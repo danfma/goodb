@@ -1,8 +1,26 @@
 <!-- SPECKIT START -->
 For additional context about technologies, project structure, conventions, and
 important decisions for the active feature, read the current plan:
-`specs/012-edgeql-constraints/plan.md` (with `research.md`, `data-model.md`,
+`specs/013-showcase-samples/plan.md` (with `research.md`, `data-model.md`,
 `contracts/`, `quickstart.md`).
+
+**Feature 013 – Showcase Samples** re-introduces the two removed samples (`Todo`, `Scheduling`) as a
+**single TUnit functional-test project** `tests/Dormant.FunctionalTests` that doubles as the project's
+own regression suite (gates CI). The two domains are separate DormantQL **modules** under one `Domain/`
+folder → generated `Dormant.FunctionalTests.Domain.Todo` / `…Domain.Scheduling` (+ user-owned `into`
+records); a shared `Infra` namespace holds **one** PostgreSQL **Testcontainers** fixture
+(`DormantPostgres.EnsureCreatedAsync` applies both modules → one DB, two schemas); per-domain
+`UseCases/Todo` + `UseCases/Scheduling` hold the named `[Test]` methods. Each capability is a use-case
+test that manipulates real data and asserts the outcome — including constraint violations **rejected**
+by the live DB (`Throws(...)` → `IsTrue()`). **PostgreSQL-only** (Docker required), mirroring
+`tests/Dormant.Providers.ConformanceTests` (ProviderHarness, csproj item groups, assert style);
+web/ASP.NET dropped; `samples/Dormant.Sample.Quickstart` console preserved (current syntax). Coverage
+emphasizes 009 shapes (to-one/to-many/nested, `into`, backlinks, `with`) and 012
+constraints/custom-scalars/inheritance, which have no living example. The project sets
+`IsAotCompatible=false` (Testcontainers/Npgsql not AOT; the AOT guarantee stays covered by
+`Dormant.Aot.SmokeTests`). Registered in `Dormant.slnx` under `/tests/`; picked up by existing `dotnet
+test --solution` CI; stale `samples/Dormant.Sample.TodoApi`/`SchedulingApi` remnants removed; README
+"A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
 **Feature 012 – EdgeQL-Style Constraints** replaces DormantQL's ad-hoc trailing type-modifiers
 (`primary`, `concurrency`, `db("…")`) with a uniform **constraint system** modeled on Gel/EdgeDB:
