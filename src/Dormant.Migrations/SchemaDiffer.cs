@@ -31,8 +31,8 @@ public static class SchemaDiffer
             ops.Add(new CreateSchemaOperation(schema));
         }
 
-        var beforeTables = before.Tables.ToDictionary(Key, StringComparer.Ordinal);
-        var afterTables = after.Tables.ToDictionary(Key, StringComparer.Ordinal);
+        var beforeTables = Index(before.Tables, Key);
+        var afterTables = Index(after.Tables, Key);
 
         // Created tables (stable order).
         foreach (var t in after.Tables.Where(t => !beforeTables.ContainsKey(Key(t))))
@@ -62,8 +62,8 @@ public static class SchemaDiffer
         List<UnsupportedChange> unsupported
     )
     {
-        var beforeCols = before.Columns.ToDictionary(c => c.Name, StringComparer.Ordinal);
-        var afterCols = after.Columns.ToDictionary(c => c.Name, StringComparer.Ordinal);
+        var beforeCols = Index(before.Columns, c => c.Name);
+        var afterCols = Index(after.Columns, c => c.Name);
 
         // Added columns.
         foreach (var c in after.Columns.Where(c => !beforeCols.ContainsKey(c.Name)))
@@ -91,8 +91,8 @@ public static class SchemaDiffer
             ops.Add(new DropColumnOperation(after.Schema, after.Name, c.Name));
         }
 
-        var beforeCons = before.Constraints.ToDictionary(c => c.Name, StringComparer.Ordinal);
-        var afterCons = after.Constraints.ToDictionary(c => c.Name, StringComparer.Ordinal);
+        var beforeCons = Index(before.Constraints, c => c.Name);
+        var afterCons = Index(after.Constraints, c => c.Name);
 
         // Added constraints.
         foreach (var c in after.Constraints.Where(c => !beforeCons.ContainsKey(c.Name)))
@@ -125,4 +125,21 @@ public static class SchemaDiffer
         && a.Columns.SequenceEqual(b.Columns, StringComparer.Ordinal);
 
     private static string Key(TableSnapshot t) => (t.Schema ?? "") + "." + t.Name;
+
+    // Build a name→item lookup that tolerates duplicate keys (last wins) instead of throwing like
+    // ToDictionary. A well-formed snapshot has unique names; this only guards against a malformed input
+    // (e.g. two same-named auto constraints) crashing the diff with a cryptic ArgumentException.
+    private static Dictionary<string, T> Index<T>(
+        IReadOnlyList<T> items,
+        Func<T, string> keySelector
+    )
+    {
+        var dict = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            dict[keySelector(item)] = item;
+        }
+
+        return dict;
+    }
 }

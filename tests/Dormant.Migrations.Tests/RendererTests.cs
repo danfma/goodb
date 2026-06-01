@@ -39,6 +39,44 @@ public sealed class RendererTests
     }
 
     [Test]
+    public async Task Type_map_covers_every_dormantql_type_matching_the_generator()
+    {
+        // Pins the runtime type map for ALL 15 DormantQL value types to the generator's documented SQL
+        // types. Combined with feature 013's real-PostgreSQL DDL tests (which lock the generator side),
+        // a silent drift between the runtime renderer and the generator would require changing both this
+        // test and the generator — guarding SC-002 (a migration-added column == a from-scratch one).
+        (string Dsl, string Pg, string Sqlite)[] types =
+        [
+            ("String", "text", "TEXT"),
+            ("Char", "text", "TEXT"),
+            ("Byte", "smallint", "INTEGER"),
+            ("Short", "smallint", "INTEGER"),
+            ("Int", "integer", "INTEGER"),
+            ("Long", "bigint", "INTEGER"),
+            ("Float", "real", "REAL"),
+            ("Double", "double precision", "REAL"),
+            ("Decimal", "numeric", "TEXT"),
+            ("Bool", "boolean", "INTEGER"),
+            ("Uuid", "uuid", "TEXT"),
+            ("DateTime", "timestamptz", "TEXT"),
+            ("Date", "date", "TEXT"),
+            ("Time", "time", "TEXT"),
+            ("Json", "jsonb", "TEXT"),
+        ];
+
+        foreach (var (dsl, pg, sqlite) in types)
+        {
+            var col = Fixtures.Col("c", dsl, notNull: false);
+            await Assert
+                .That(Pg.Render(new AddColumnOperation("s", "t", col)))
+                .IsEqualTo($"ALTER TABLE \"s\".\"t\" ADD COLUMN \"c\" {pg}");
+            await Assert
+                .That(Sqlite.Render(new AddColumnOperation("s", "t", col)))
+                .IsEqualTo($"ALTER TABLE \"s_t\" ADD COLUMN \"c\" {sqlite}");
+        }
+    }
+
+    [Test]
     public async Task Postgres_add_column_and_constraint()
     {
         var add = Pg.Render(new AddColumnOperation("todo", "todo", Fixtures.Col("done", "Bool")));

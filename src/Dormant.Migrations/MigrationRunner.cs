@@ -123,6 +123,18 @@ public static class MigrationRunner
         IReadOnlyList<MigrationRecord> applied;
         await using (var db = await dataSource.OpenAsync(ct).ConfigureAwait(false))
         {
+            // Apply is PostgreSQL-only in this prototype: the history INSERT uses PG positional
+            // placeholders and SQLite's ALTER TABLE cannot express the full operation set. Fail clearly
+            // rather than emitting SQL the target dialect will reject mid-apply.
+            if (db.Dialect != DialectId.PostgreSql)
+            {
+                return new ApplyResult(
+                    Array.Empty<string>(),
+                    false,
+                    $"Apply targets PostgreSQL in this prototype; the session dialect is {db.Dialect}."
+                );
+            }
+
             await db.BeginAsync(ct).ConfigureAwait(false);
             await MigrationHistory.EnsureTableAsync(db, ct).ConfigureAwait(false);
             applied = await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false);

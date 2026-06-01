@@ -151,7 +151,12 @@ public static class MigrationArtifactStore
             migrations.Add(migration);
         }
 
-        return migrations.OrderBy(m => m.Id, StringComparer.Ordinal).ToList();
+        // Order by (id length, then ordinal) so a widened id ("10000") sorts after "9999" rather than
+        // before it (ordinal-only would place '1' < '9'); ids are zero-padded, so same-width compare numerically.
+        return migrations
+            .OrderBy(m => m.Id.Length)
+            .ThenBy(m => m.Id, StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>Formats the next sequential ordinal id (zero-padded to 4).</summary>

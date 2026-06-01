@@ -94,7 +94,14 @@ internal static class MigrationCommands
             return NoConnection();
         }
 
-        var snapshot = CurrentSnapshotOrNull() ?? SchemaSnapshotRegistry.Empty;
+        // Without a loaded model we cannot tell drift from "no schema" — diffing against an empty model
+        // would falsely report Drift (suggesting a migration that drops everything). Refuse clearly.
+        var snapshot = CurrentSnapshotOrNull();
+        if (snapshot is null)
+        {
+            return NoSnapshot();
+        }
+
         await using var ds = DormantPostgres.CreateDataSource(cs);
         var status = await MigrationRunner.StatusAsync(ds, migrationsDir, snapshot);
         await Console.Out.WriteLineAsync($"State: {status.State}");
@@ -131,12 +138,22 @@ internal static class MigrationCommands
             return 1;
         }
 
-        var dialect = provider.ToLowerInvariant() switch
+        DialectId dialect;
+        switch (provider.ToLowerInvariant())
         {
-            "postgres" or "postgresql" => DialectId.PostgreSql,
-            "sqlite" => DialectId.Sqlite,
-            _ => throw new ArgumentException($"Unknown provider '{provider}'."),
-        };
+            case "postgres":
+            case "postgresql":
+                dialect = DialectId.PostgreSql;
+                break;
+            case "sqlite":
+                dialect = DialectId.Sqlite;
+                break;
+            default:
+                Console.Error.WriteLine(
+                    $"Unknown provider '{provider}'. Use 'postgres' or 'sqlite'."
+                );
+                return 1;
+        }
 
         Console.Write(MigrationRunner.DryRun(target, dialect));
         return 0;
