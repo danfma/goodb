@@ -8,9 +8,9 @@ namespace Dormant.FunctionalTests.UseCases.Scheduling;
 
 /// <summary>
 /// Feature 012 entity-level + multi-member constraints proven enforced: the multi-member
-/// <c>unique on (day, slot)</c> and the entity-level <c>check (start_at &lt;= end_at)</c>.
-/// Distinct <c>day</c> values per test keep the global <c>(day, slot)</c> unique space isolated
-/// across the parallel suite.
+/// <c>unique on (day, slot)</c> and the entity-level <c>check (start_at &lt;= end_at)</c>. Each test
+/// takes a process-unique <c>day</c> (<see cref="PostgresFixture.NextDay"/>) so the shared database
+/// never collides under parallel execution, and asserts the expected SqlState.
 /// </summary>
 public sealed class ConstraintUseCases
 {
@@ -19,6 +19,7 @@ public sealed class ConstraintUseCases
     [Test]
     public async Task Double_booking_same_slot_is_rejected()
     {
+        var day = PostgresFixture.NextDay();
         var resourceId = Guid.NewGuid();
         await using (var setup = await PostgresFixture.OpenSessionAsync())
         {
@@ -26,7 +27,7 @@ public sealed class ConstraintUseCases
             await setup.CreateBooking(
                 Guid.NewGuid(),
                 resourceId,
-                201,
+                day,
                 5,
                 T0,
                 T0.AddHours(1),
@@ -37,13 +38,13 @@ public sealed class ConstraintUseCases
         }
 
         await using var session = await PostgresFixture.OpenSessionAsync();
-        var rejected = await PostgresFixture.Throws(async () =>
+        var ex = await PostgresFixture.Capture(async () =>
         {
             // Second booking on the same (day, slot) violates unique on (day, slot).
             await session.CreateBooking(
                 Guid.NewGuid(),
                 resourceId,
-                201,
+                day,
                 5,
                 T0,
                 T0.AddHours(1),
@@ -53,12 +54,14 @@ public sealed class ConstraintUseCases
             await session.CommitAsync();
         });
 
-        await Assert.That(rejected).IsTrue();
+        await Assert.That(ex).IsNotNull();
+        await Assert.That(ex!.SqlState).IsEqualTo("23505"); // unique_violation
     }
 
     [Test]
     public async Task Inverted_interval_is_rejected()
     {
+        var day = PostgresFixture.NextDay();
         var resourceId = Guid.NewGuid();
         await using (var setup = await PostgresFixture.OpenSessionAsync())
         {
@@ -67,13 +70,13 @@ public sealed class ConstraintUseCases
         }
 
         await using var session = await PostgresFixture.OpenSessionAsync();
-        var rejected = await PostgresFixture.Throws(async () =>
+        var ex = await PostgresFixture.Capture(async () =>
         {
             // Entity-level check (start_at <= end_at) → inverted interval rejected.
             await session.CreateBooking(
                 Guid.NewGuid(),
                 resourceId,
-                202,
+                day,
                 1,
                 T0.AddHours(2),
                 T0,
@@ -83,6 +86,7 @@ public sealed class ConstraintUseCases
             await session.CommitAsync();
         });
 
-        await Assert.That(rejected).IsTrue();
+        await Assert.That(ex).IsNotNull();
+        await Assert.That(ex!.SqlState).IsEqualTo("23514"); // check_violation
     }
 }

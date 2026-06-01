@@ -15,21 +15,27 @@ public sealed class ShapedReadUseCases
     [Test]
     public async Task List_with_items_returns_nested_shape()
     {
-        await using var session = await PostgresFixture.OpenSessionAsync();
         var listId = Guid.NewGuid();
-        await session.CreateList(listId, "shape-" + Guid.NewGuid());
-        await session.CreateTodo(Guid.NewGuid(), "alpha", 0, true, listId);
-        await session.CreateTodo(Guid.NewGuid(), "beta", 1, false, listId);
-        await session.CommitAsync();
-
-        ListWithItemsResult? shape = null;
-        await foreach (var row in session.ListWithItems(listId))
+        var listName = "shape-" + Guid.NewGuid();
+        await using (var write = await PostgresFixture.OpenSessionAsync())
         {
-            shape = row;
+            await write.CreateList(listId, listName);
+            await write.CreateTodo(Guid.NewGuid(), "alpha", 0, true, listId);
+            await write.CreateTodo(Guid.NewGuid(), "beta", 1, false, listId);
+            await write.CommitAsync();
         }
 
-        await Assert.That(shape).IsNotNull();
-        await Assert.That(shape!.Items.Count).IsEqualTo(2);
+        await using var read = await PostgresFixture.OpenSessionAsync();
+        var rows = new List<ListWithItemsResult>();
+        await foreach (var row in read.ListWithItems(listId))
+        {
+            rows.Add(row);
+        }
+
+        await Assert.That(rows.Count).IsEqualTo(1); // exactly one parent row
+        var shape = rows[0];
+        await Assert.That(shape.Name).IsEqualTo(listName); // correct parent, not just nested data
+        await Assert.That(shape.Items.Count).IsEqualTo(2);
         await Assert.That(shape.Items.Any(i => i.Title == "alpha" && i.Done)).IsTrue();
         await Assert.That(shape.Items.Any(i => i.Title == "beta" && !i.Done)).IsTrue();
     }

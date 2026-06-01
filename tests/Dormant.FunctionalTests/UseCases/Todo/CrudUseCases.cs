@@ -7,24 +7,27 @@ using TUnit.Core;
 namespace Dormant.FunctionalTests.UseCases.Todo;
 
 /// <summary>
-/// Core CRUD over the Todo domain: insert + read-by-key, update, delete — each a use case run against
-/// the shared ephemeral PostgreSQL database and asserted on real data. A session is single-transaction
-/// (one commit), so each commit phase uses its own session.
+/// Core CRUD over the Todo domain: insert + read-by-key, update, delete. A session is
+/// single-transaction (one commit), so each commit phase uses its own session; read-backs use a
+/// fresh session too, proving the row was actually committed to PostgreSQL (not served from
+/// in-session state).
 /// </summary>
 public sealed class CrudUseCases
 {
     [Test]
     public async Task Create_then_get_returns_todo()
     {
-        await using var session = await PostgresFixture.OpenSessionAsync();
         var listId = Guid.NewGuid();
         var todoId = Guid.NewGuid();
+        await using (var write = await PostgresFixture.OpenSessionAsync())
+        {
+            await write.CreateList(listId, "crud-" + Guid.NewGuid());
+            await write.CreateTodo(todoId, "write the spec", 0, false, listId);
+            await write.CommitAsync();
+        }
 
-        await session.CreateList(listId, "crud-" + Guid.NewGuid());
-        await session.CreateTodo(todoId, "write the spec", 0, false, listId);
-        await session.CommitAsync();
-
-        var loaded = await session.GetAsync<Domain.Todo.Todo>(todoId);
+        await using var read = await PostgresFixture.OpenSessionAsync();
+        var loaded = await read.GetAsync<Domain.Todo.Todo>(todoId);
         await Assert.That(loaded).IsNotNull();
         await Assert.That(loaded!.Title).IsEqualTo("write the spec");
         await Assert.That(loaded.Done).IsFalse();
@@ -43,12 +46,16 @@ public sealed class CrudUseCases
             await setup.CommitAsync();
         }
 
-        await using var session = await PostgresFixture.OpenSessionAsync();
-        var affected = await session.CompleteTodo(todoId, true);
-        await session.CommitAsync();
+        int affected;
+        await using (var update = await PostgresFixture.OpenSessionAsync())
+        {
+            affected = await update.CompleteTodo(todoId, true);
+            await update.CommitAsync();
+        }
 
         await Assert.That(affected).IsEqualTo(1);
-        var reloaded = await session.GetAsync<Domain.Todo.Todo>(todoId);
+        await using var read = await PostgresFixture.OpenSessionAsync();
+        var reloaded = await read.GetAsync<Domain.Todo.Todo>(todoId);
         await Assert.That(reloaded!.Done).IsTrue();
     }
 
@@ -64,12 +71,16 @@ public sealed class CrudUseCases
             await setup.CommitAsync();
         }
 
-        await using var session = await PostgresFixture.OpenSessionAsync();
-        var affected = await session.DeleteTodo(todoId);
-        await session.CommitAsync();
+        int affected;
+        await using (var delete = await PostgresFixture.OpenSessionAsync())
+        {
+            affected = await delete.DeleteTodo(todoId);
+            await delete.CommitAsync();
+        }
 
         await Assert.That(affected).IsEqualTo(1);
-        var gone = await session.GetAsync<Domain.Todo.Todo>(todoId);
+        await using var read = await PostgresFixture.OpenSessionAsync();
+        var gone = await read.GetAsync<Domain.Todo.Todo>(todoId);
         await Assert.That(gone).IsNull();
     }
 }

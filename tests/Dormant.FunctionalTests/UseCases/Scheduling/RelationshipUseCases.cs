@@ -17,15 +17,27 @@ public sealed class RelationshipUseCases
     [Test]
     public async Task Bookings_by_resource_name()
     {
-        await using var session = await PostgresFixture.OpenSessionAsync();
         var resourceId = Guid.NewGuid();
         var name = "rel-" + Guid.NewGuid();
-        await session.CreateResource(resourceId, name, T0, T0);
-        await session.CreateBooking(Guid.NewGuid(), resourceId, 101, 1, T0, T0.AddHours(1), T0, T0);
-        await session.CommitAsync();
+        await using (var write = await PostgresFixture.OpenSessionAsync())
+        {
+            await write.CreateResource(resourceId, name, T0, T0);
+            await write.CreateBooking(
+                Guid.NewGuid(),
+                resourceId,
+                PostgresFixture.NextDay(),
+                1,
+                T0,
+                T0.AddHours(1),
+                T0,
+                T0
+            );
+            await write.CommitAsync();
+        }
 
+        await using var read = await PostgresFixture.OpenSessionAsync();
         var found = new List<Booking>();
-        await foreach (var b in session.BookingsByResourceName(name))
+        await foreach (var b in read.BookingsByResourceName(name))
         {
             found.Add(b);
         }
@@ -37,14 +49,26 @@ public sealed class RelationshipUseCases
     [Test]
     public async Task Booking_exposes_resource_id()
     {
-        await using var session = await PostgresFixture.OpenSessionAsync();
         var resourceId = Guid.NewGuid();
         var bookingId = Guid.NewGuid();
-        await session.CreateResource(resourceId, "rel-" + Guid.NewGuid(), T0, T0);
-        await session.CreateBooking(bookingId, resourceId, 102, 1, T0, T0.AddHours(1), T0, T0);
-        await session.CommitAsync();
+        await using (var write = await PostgresFixture.OpenSessionAsync())
+        {
+            await write.CreateResource(resourceId, "rel-" + Guid.NewGuid(), T0, T0);
+            await write.CreateBooking(
+                bookingId,
+                resourceId,
+                PostgresFixture.NextDay(),
+                1,
+                T0,
+                T0.AddHours(1),
+                T0,
+                T0
+            );
+            await write.CommitAsync();
+        }
 
-        var booking = await session.GetAsync<Booking>(bookingId);
+        await using var read = await PostgresFixture.OpenSessionAsync();
+        var booking = await read.GetAsync<Booking>(bookingId);
         await Assert.That(booking).IsNotNull();
         await Assert.That(booking!.ResourceId).IsEqualTo(resourceId);
     }

@@ -37,8 +37,9 @@
   hosting the Todo and Scheduling domains as separate modules; it doubles as the project's regression
   suite. Web/ASP.NET dropped, PostgreSQL-only via Testcontainers, Quickstart console preserved in
   `samples/`. No open markers remain.
-- NOTE: this second clarification post-dates `/speckit-plan` and `/speckit-tasks`; both `plan.md` and
-  `tasks.md` (written for two projects under `samples/`) are now stale and MUST be regenerated.
+- NOTE: this second clarification post-dated the first `/speckit-plan` and `/speckit-tasks`; both
+  `plan.md` and `tasks.md` were subsequently regenerated for the single-project `tests/` approach and
+  are current.
 - Capability/feature names (Feature 009 shapes, Feature 012 constraints/scalars/inheritance),
   "DormantQL", "TUnit", "Testcontainers", "PostgreSQL", and the `Domain`/`Infra` namespace split are
   the user's explicit, clarified structural decisions and the project's established conventions —

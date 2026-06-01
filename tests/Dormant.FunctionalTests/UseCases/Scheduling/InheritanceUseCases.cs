@@ -18,14 +18,17 @@ public sealed class InheritanceUseCases
     [Test]
     public async Task Resource_carries_timestamps()
     {
-        await using var session = await PostgresFixture.OpenSessionAsync();
         var resourceId = Guid.NewGuid();
         var created = T0;
         var updated = T0.AddHours(2);
-        await session.CreateResource(resourceId, "inh-" + Guid.NewGuid(), created, updated);
-        await session.CommitAsync();
+        await using (var write = await PostgresFixture.OpenSessionAsync())
+        {
+            await write.CreateResource(resourceId, "inh-" + Guid.NewGuid(), created, updated);
+            await write.CommitAsync();
+        }
 
-        var loaded = await session.GetAsync<Resource>(resourceId);
+        await using var read = await PostgresFixture.OpenSessionAsync();
+        var loaded = await read.GetAsync<Resource>(resourceId);
         await Assert.That(loaded).IsNotNull();
         // Inherited members persist on the flattened Resource table.
         await Assert.That(loaded!.CreatedAt).IsEqualTo(created);
@@ -37,7 +40,7 @@ public sealed class InheritanceUseCases
     {
         await using var session = await PostgresFixture.OpenSessionAsync();
 
-        var rejected = await PostgresFixture.Throws(async () =>
+        var ex = await PostgresFixture.Capture(async () =>
         {
             // Inherited Timestamped check (created_at <= updated_at) → inverted pair rejected.
             await session.CreateResource(
@@ -49,6 +52,7 @@ public sealed class InheritanceUseCases
             await session.CommitAsync();
         });
 
-        await Assert.That(rejected).IsTrue();
+        await Assert.That(ex).IsNotNull();
+        await Assert.That(ex!.SqlState).IsEqualTo("23514"); // inherited check_violation
     }
 }

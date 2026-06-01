@@ -19,23 +19,35 @@ public sealed class ProjectionUseCases
     [Test]
     public async Task Booking_digest_into_record()
     {
-        await using var session = await PostgresFixture.OpenSessionAsync();
         var resourceId = Guid.NewGuid();
         var bookingId = Guid.NewGuid();
         var name = "dig-" + Guid.NewGuid();
-        await session.CreateResource(resourceId, name, T0, T0);
-        await session.CreateBooking(bookingId, resourceId, 401, 3, T0, T0.AddHours(1), T0, T0);
-        await session.CommitAsync();
-
-        BookingDigest? digest = null;
-        await foreach (var row in session.BookingDigest(bookingId))
+        await using (var write = await PostgresFixture.OpenSessionAsync())
         {
-            digest = row;
+            await write.CreateResource(resourceId, name, T0, T0);
+            await write.CreateBooking(
+                bookingId,
+                resourceId,
+                PostgresFixture.NextDay(),
+                3,
+                T0,
+                T0.AddHours(1),
+                T0,
+                T0
+            );
+            await write.CommitAsync();
         }
 
-        await Assert.That(digest).IsNotNull();
-        await Assert.That(digest!.ResourceName).IsEqualTo(name);
-        await Assert.That(digest.Slot).IsEqualTo(3);
+        await using var read = await PostgresFixture.OpenSessionAsync();
+        var rows = new List<BookingDigest>();
+        await foreach (var row in read.BookingDigest(bookingId))
+        {
+            rows.Add(row);
+        }
+
+        await Assert.That(rows.Count).IsEqualTo(1);
+        await Assert.That(rows[0].ResourceName).IsEqualTo(name);
+        await Assert.That(rows[0].Slot).IsEqualTo(3);
     }
 
     [Test]
@@ -43,29 +55,37 @@ public sealed class ProjectionUseCases
     {
         var resourceId = Guid.NewGuid();
         var bookingId = Guid.NewGuid();
+        var expectedParticipantId = Guid.NewGuid();
         await using (var setup = await PostgresFixture.OpenSessionAsync())
         {
             await setup.CreateResource(resourceId, "flow-" + Guid.NewGuid(), T0, T0);
             await setup.CommitAsync();
         }
 
-        await using var session = await PostgresFixture.OpenSessionAsync();
-        // Mutation-level `with`: the bound Booking insert's id flows into the Participant insert.
-        var participantId = await session.BookWithParticipant(
-            bookingId,
-            resourceId,
-            402,
-            1,
-            T0,
-            T0.AddHours(1),
-            T0,
-            T0,
-            Guid.NewGuid(),
-            "Grace"
-        );
-        await session.CommitAsync();
+        Guid participantId;
+        await using (var session = await PostgresFixture.OpenSessionAsync())
+        {
+            // Mutation-level `with`: the bound Booking insert's id flows into the Participant insert.
+            participantId = await session.BookWithParticipant(
+                bookingId,
+                resourceId,
+                PostgresFixture.NextDay(),
+                1,
+                T0,
+                T0.AddHours(1),
+                T0,
+                T0,
+                expectedParticipantId,
+                "Grace"
+            );
+            await session.CommitAsync();
+        }
 
-        var participant = await session.GetAsync<Participant>(participantId);
+        // The mutation returns the dependent insert's id (returning p.id).
+        await Assert.That(participantId).IsEqualTo(expectedParticipantId);
+
+        await using var read = await PostgresFixture.OpenSessionAsync();
+        var participant = await read.GetAsync<Participant>(participantId);
         await Assert.That(participant).IsNotNull();
         await Assert.That(participant!.BookingId).IsEqualTo(bookingId);
         await Assert.That(participant.Name).IsEqualTo("Grace");

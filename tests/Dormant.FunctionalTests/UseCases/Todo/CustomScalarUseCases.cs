@@ -28,14 +28,15 @@ public sealed class CustomScalarUseCases
         var listId = await NewListAsync();
         await using var session = await PostgresFixture.OpenSessionAsync();
 
-        var rejected = await PostgresFixture.Throws(async () =>
+        var ex = await PostgresFixture.Capture(async () =>
         {
             // Inherited min_length(1) → empty title rejected.
             await session.CreateTodo(Guid.NewGuid(), "", 0, false, listId);
             await session.CommitAsync();
         });
 
-        await Assert.That(rejected).IsTrue();
+        await Assert.That(ex).IsNotNull();
+        await Assert.That(ex!.SqlState).IsEqualTo("23514"); // check_violation (scalar's length check)
     }
 
     [Test]
@@ -45,12 +46,13 @@ public sealed class CustomScalarUseCases
         await using var session = await PostgresFixture.OpenSessionAsync();
 
         var tooLong = new string('x', 201); // inherited max_length(200) → rejected.
-        var rejected = await PostgresFixture.Throws(async () =>
+        var ex = await PostgresFixture.Capture(async () =>
         {
             await session.CreateTodo(Guid.NewGuid(), tooLong, 0, false, listId);
             await session.CommitAsync();
         });
 
-        await Assert.That(rejected).IsTrue();
+        await Assert.That(ex).IsNotNull();
+        await Assert.That(ex!.SqlState).IsEqualTo("23514"); // check_violation (scalar's length check)
     }
 }

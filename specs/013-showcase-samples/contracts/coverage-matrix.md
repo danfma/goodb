@@ -34,7 +34,7 @@ mapping and the "name says the capability" property must hold).
 | To-many shaped read (resource → bookings, backlink) | `Resource_schedule_includes_bookings` | `ShapedReadUseCases` | nested set, 1 round-trip |
 | To-many shaped read (booking → participants, backlink) | `Booking_participants_includes_participants` | `ShapedReadUseCases` | nested set, 1 round-trip |
 | Projection into user-owned record | `Booking_digest_into_record` | `ProjectionUseCases` | plain record materialized |
-| Backlink-driven read (to-many via reverse nav) | `Resource_schedule_includes_bookings_and_participants` | `ShapedReadUseCases` | nested set resolved via backlink |
+| Backlink-driven read (to-many via reverse nav) | `Resource_schedule_includes_bookings` + `Booking_participants_includes_participants` | `ShapedReadUseCases` | nested sets resolved via backlink (two single-level to-many shapes) |
 | Mutation-level `with` value flow | `Book_with_participant_flows_id` | `ProjectionUseCases` | bound insert id flows to dependent insert |
 
 ## Cross-cutting acceptance
@@ -59,3 +59,7 @@ Basic CRUD ✓ · full-entity query ✓ · flat projection ✓ · relationships/
 backlink-driven read ✓ · mutation-level `with` value flow ✓ · member constraint ✓ · entity-level constraint ✓ · multi-member
 constraint ✓ · custom scalar (inherited constraints) ✓ · entity inheritance/composition ✓ ·
 PostgreSQL provider ✓ · constraint enforcement proven ✓.
+
+> Note: nested-in-nested collection shapes are intentionally NOT claimed — the generator does not
+> support them (see plan.md / research.md); the to-many capability is covered by two single-level
+> shapes (`resource_schedule`, `booking_participants`).

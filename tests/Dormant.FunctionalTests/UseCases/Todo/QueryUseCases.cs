@@ -8,22 +8,26 @@ namespace Dormant.FunctionalTests.UseCases.Todo;
 
 /// <summary>
 /// Reads over the Todo domain: a full-entity query and a flat projection into a distinct generated
-/// result type (Feature 009 — the projection contains exactly the requested fields).
+/// result type (Feature 009). Writes commit in their own session; the read runs in a fresh session
+/// (a session is one transaction — reads after a commit belong to a new session).
 /// </summary>
 public sealed class QueryUseCases
 {
     [Test]
     public async Task Todos_by_list_returns_all()
     {
-        await using var session = await PostgresFixture.OpenSessionAsync();
         var listId = Guid.NewGuid();
-        await session.CreateList(listId, "query-" + Guid.NewGuid());
-        await session.CreateTodo(Guid.NewGuid(), "first", 0, false, listId);
-        await session.CreateTodo(Guid.NewGuid(), "second", 1, false, listId);
-        await session.CommitAsync();
+        await using (var write = await PostgresFixture.OpenSessionAsync())
+        {
+            await write.CreateList(listId, "query-" + Guid.NewGuid());
+            await write.CreateTodo(Guid.NewGuid(), "first", 0, false, listId);
+            await write.CreateTodo(Guid.NewGuid(), "second", 1, false, listId);
+            await write.CommitAsync();
+        }
 
+        await using var read = await PostgresFixture.OpenSessionAsync();
         var todos = new List<Domain.Todo.Todo>();
-        await foreach (var t in session.TodosByList(listId))
+        await foreach (var t in read.TodosByList(listId))
         {
             todos.Add(t);
         }
@@ -36,15 +40,18 @@ public sealed class QueryUseCases
     [Test]
     public async Task Todo_titles_projects_id_and_title()
     {
-        await using var session = await PostgresFixture.OpenSessionAsync();
         var listId = Guid.NewGuid();
         var todoId = Guid.NewGuid();
-        await session.CreateList(listId, "query-" + Guid.NewGuid());
-        await session.CreateTodo(todoId, "only", 0, false, listId);
-        await session.CommitAsync();
+        await using (var write = await PostgresFixture.OpenSessionAsync())
+        {
+            await write.CreateList(listId, "query-" + Guid.NewGuid());
+            await write.CreateTodo(todoId, "only", 0, false, listId);
+            await write.CommitAsync();
+        }
 
+        await using var read = await PostgresFixture.OpenSessionAsync();
         var rows = new List<TodoTitlesResult>();
-        await foreach (var row in session.TodoTitles(listId))
+        await foreach (var row in read.TodoTitles(listId))
         {
             rows.Add(row);
         }

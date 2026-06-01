@@ -57,23 +57,32 @@ public static class PostgresFixture
     }
 
     /// <summary>
-    /// Runs <paramref name="action"/> and reports whether the live PostgreSQL database rejected it
-    /// with a <see cref="PostgresException"/> (the constraint-rejection idiom: a violating write must
-    /// be refused by the DB). Narrowed to <see cref="PostgresException"/> on purpose — any other
-    /// exception (a wrong column, a missing FK row, a dead transaction, a serialization fault) is NOT
-    /// a constraint rejection and is rethrown so the test fails loudly instead of passing for the
-    /// wrong reason (guards spec SC-006: "constraint enforced by the DB", not merely declared).
+    /// Runs <paramref name="action"/> and returns the <see cref="PostgresException"/> the live database
+    /// raised, or <c>null</c> if it completed. Only a <see cref="PostgresException"/> is captured — any
+    /// other exception (wrong column, missing FK row, dead transaction, serialization fault) is NOT a
+    /// constraint rejection and propagates, so a test fails loudly rather than passing for the wrong
+    /// reason. Callers assert the expected <c>SqlState</c> (e.g. <c>23505</c> unique, <c>23514</c>
+    /// check) so the *intended* constraint is proven enforced (spec SC-006), not merely some DB error.
     /// </summary>
-    public static async Task<bool> Throws(Func<Task> action)
+    public static async Task<PostgresException?> Capture(Func<Task> action)
     {
         try
         {
             await action();
-            return false;
+            return null;
         }
-        catch (PostgresException)
+        catch (PostgresException ex)
         {
-            return true;
+            return ex;
         }
     }
+
+    private static int _daySeed = 1000;
+
+    /// <summary>
+    /// A process-unique <c>day</c> value for the scheduling domain's global <c>unique (day, slot)</c>
+    /// constraint. Each call returns a distinct day, so tests never collide on the shared database
+    /// under parallel execution — no hand-picked day ranges to keep disjoint.
+    /// </summary>
+    public static int NextDay() => Interlocked.Increment(ref _daySeed);
 }
