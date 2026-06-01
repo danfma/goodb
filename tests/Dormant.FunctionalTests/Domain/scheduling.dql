@@ -1,0 +1,117 @@
+module scheduling;
+
+mutation create_resource(id: Uuid, name: String, created_at: DateTime, updated_at: DateTime) {
+  insert Resource r {
+    r.id = id
+    r.name = name
+    r.created_at = created_at
+    r.updated_at = updated_at
+  }
+}
+
+mutation create_booking(
+  id: Uuid,
+  resource: Uuid,
+  day: Int,
+  slot: Int,
+  start_at: DateTime,
+  end_at: DateTime,
+  created_at: DateTime,
+  updated_at: DateTime) {
+  insert Booking b {
+    b.id = id
+    b.resource = resource
+    b.day = day
+    b.slot = slot
+    b.start_at = start_at
+    b.end_at = end_at
+    b.created_at = created_at
+    b.updated_at = updated_at
+  }
+}
+
+mutation add_participant(id: Uuid, booking: Uuid, name: String) {
+  insert Participant p {
+    p.id = id
+    p.booking = booking
+    p.name = name
+  }
+}
+
+# Mutation-level `with` value flow: bind an inserted Booking, then insert a Participant whose
+# `booking` FK flows from the bound booking id. Each binding runs as its own statement in the
+# transaction; returns the participant id.
+mutation book_with_participant(
+  bid: Uuid,
+  resource: Uuid,
+  day: Int,
+  slot: Int,
+  start_at: DateTime,
+  end_at: DateTime,
+  created_at: DateTime,
+  updated_at: DateTime,
+  pid: Uuid,
+  pname: String) {
+  with b = (insert Booking x {
+    x.id = bid
+    x.resource = resource
+    x.day = day
+    x.slot = slot
+    x.start_at = start_at
+    x.end_at = end_at
+    x.created_at = created_at
+    x.updated_at = updated_at
+  })
+  insert Participant p {
+    p.id = pid
+    p.booking = b
+    p.name = pname
+  }
+  returning p.id
+}
+
+# Relationship navigation in a predicate: filter bookings by their resource's name (LEFT JOIN on FK).
+query bookings_by_resource_name(name: String) {
+  from Booking b
+  where b.resource.name == name
+  select b
+}
+
+# To-one shape (009): a booking with its (to-one) resource, in one query.
+query booking_card(id: Uuid) {
+  from Booking b
+  where b.id == id
+  select b {
+    slot,
+    resource: { name }
+  }
+}
+
+# To-many shape (009), one round-trip: a resource with its bookings (backlink reverse navigation),
+# resolved via JSON aggregation.
+query resource_schedule(id: Uuid) {
+  from Resource r
+  where r.id == id
+  select r {
+    name,
+    bookings: { day, slot }
+  }
+}
+
+# A second to-many shape over a different relationship: a booking with its participants (backlink).
+query booking_participants(id: Uuid) {
+  from Booking b
+  where b.id == id
+  select b {
+    slot,
+    participants: { name }
+  }
+}
+
+# Free composition + into (009 US3): materialize into a user-owned record (positional, by order).
+query booking_digest(id: Uuid) {
+  from Booking b
+  where b.id == id
+  select { resourceName = b.resource.name, slot = b.slot }
+    into Dormant.FunctionalTests.Domain.BookingDigest
+}

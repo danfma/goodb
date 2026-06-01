@@ -37,17 +37,17 @@ Schema lives in `.dqls` files:
 module app;
 
 entity User {
-  id: uuid primary;
-  email: str;
-  created_at: datetime;
-  bio: str?;
+  id: Uuid { constraint primary; }
+  email: String { constraint unique; }
+  created_at: DateTime;
+  bio: String?;
   posts: Set<Post>;
-  version: int concurrency;
+  version: Int { constraint concurrency; }
 }
 
 entity Post {
-  id: uuid primary;
-  title: str;
+  id: Uuid { constraint primary; }
+  title: String;
   author: User;
 }
 ```
@@ -57,7 +57,7 @@ Queries and mutations live in `.dql` files:
 ```dql
 module app;
 
-mutation create_user(id: uuid, email: string, created_at: datetime, version: int) {
+mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int) {
   insert User u {
     u.id = id
     u.email = email
@@ -66,7 +66,7 @@ mutation create_user(id: uuid, email: string, created_at: datetime, version: int
   }
 }
 
-query users_by_email(email: string) {
+query users_by_email(email: String) {
   from User u
   where u.email == email
   select u
@@ -74,6 +74,11 @@ query users_by_email(email: string) {
 ```
 
 The generator maps `create_user` to a C# method named `CreateUser`, and `users_by_email` to `UsersByEmail`.
+
+Runnable examples live in two places: the `samples/Dormant.Sample.Quickstart` console (one command, no
+Docker — defaults to in-memory SQLite), and `tests/Dormant.FunctionalTests`, a TUnit project that
+demonstrates each capability (shapes, constraints, custom scalars, inheritance, relationships) as a
+named use-case test against real PostgreSQL and doubles as the regression suite.
 
 ## Prerequisites
 
