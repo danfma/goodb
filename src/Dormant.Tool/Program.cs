@@ -1,4 +1,12 @@
-// Placeholder entry point for the Dormant command-line tool.
-// Commands (migrations add/apply/rollback/status, schema validate) are implemented in Phase 6 (US5).
-System.Console.WriteLine("dormant: command-line tool (not yet implemented)");
-return 0;
+using ConsoleAppFramework;
+using Dormant.Tool;
+
+// Dormant CLI (Feature 014). Thin front-end over Dormant.Migrations.MigrationRunner. The current model
+// snapshot is read from the generator-emitted SchemaSnapshotRegistry (registered at module init when the
+// consumer's compiled schema is loaded); the DB connection comes from --connection or DORMANT_DB.
+var app = ConsoleApp.Create();
+app.Add("migration create", MigrationCommands.Create);
+app.Add("migration apply", MigrationCommands.ApplyAsync);
+app.Add("migration status", MigrationCommands.StatusAsync);
+app.Add("migration dry-run", MigrationCommands.DryRun);
+await app.RunAsync(args);

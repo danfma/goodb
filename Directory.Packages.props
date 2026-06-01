@@ -12,6 +12,11 @@
     <PackageVersion Include="PolySharp" Version="1.15.0" />
   </ItemGroup>
 
+  <!-- CLI framework for Dormant.Tool (source-generated, zero-reflection, AOT-friendly — fits Dormant). -->
+  <ItemGroup>
+    <PackageVersion Include="ConsoleAppFramework" Version="5.4.1" />
+  </ItemGroup>
+
   <!-- PostgreSQL provider + spatial companion. -->
   <ItemGroup>
     <PackageVersion Include="Npgsql" Version="9.0.3" />

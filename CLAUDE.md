@@ -1,8 +1,24 @@
 <!-- SPECKIT START -->
 For additional context about technologies, project structure, conventions, and
 important decisions for the active feature, read the current plan:
-`specs/013-showcase-samples/plan.md` (with `research.md`, `data-model.md`,
+`specs/014-schema-migrations/plan.md` (with `research.md`, `data-model.md`,
 `contracts/`, `quickstart.md`).
+
+**Feature 014 – Schema Migrations** prototypes a GelData/EdgeDB-style migration tool. The generator emits
+the resolved DormantQL schema as a **dialect-neutral `SchemaSnapshot`** registered at module init (like
+`EntityBindings`, reflection-free/AOT-clean). `migration create` diffs the current snapshot vs the
+snapshot embedded in the last migration → a **neutral operation list** (additive generated; **drops
+flagged destructive**; non-derivable alters reported), written as an immutable **sequential-ordinal**
+artifact (`migrations/0001_*.json`) carrying a **parent content-hash** (git-style chain; divergent fork
+point ⇒ refuse + rebase). `migration apply` renders ops to per-dialect DDL **at runtime** (net-new
+runtime renderer — the `Ir/Dialects` ones are build-time/netstandard2.0 only) and runs pending migrations
+in order, each in a transaction, recording a history table (`dormant_migration_history`); idempotent;
+destructive gated behind `--allow-destructive`; refuses on divergence. `migration status`
+(up-to-date/pending/drift/diverged) + `dry-run --output-sql --provider`. **Forward-only**,
+**PostgreSQL-first** for apply (SQLite dry-run only). New `Dormant.Migrations` engine lib + contract types
+in `Abstractions.Migrations`; `Dormant.Tool` CLI uses **ConsoleAppFramework** (source-generated, AOT-clean
+— fits Dormant). CLI/engine not AOT-published (Npgsql), but the generated snapshot stays AOT-clean
+(`Dormant.Aot.SmokeTests`). The background plans below remain completed-feature context:
 
 **Feature 013 – Showcase Samples** re-introduces the two removed samples (`Todo`, `Scheduling`) as a
 **single TUnit functional-test project** `tests/Dormant.FunctionalTests` that doubles as the project's

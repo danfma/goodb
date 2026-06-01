@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Dormant ORM — schema migration engine (snapshot diff, neutral operations, per-dialect DDL rendering, hash-chained artifacts, apply/status). Provider-agnostic via IDbSession; AOT-clean (System.Text.Json source-gen).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Dormant.Abstractions/Dormant.Abstractions.csproj" />
+  </ItemGroup>
+</Project>
