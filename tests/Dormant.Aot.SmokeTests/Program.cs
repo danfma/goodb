@@ -71,4 +71,17 @@ await using (var sqliteFactory = DormantSqlite.CreateSessionFactory(sqliteConnec
     }
 }
 
+// Feature 014: the generator-emitted dialect-neutral schema snapshot is registered at module init
+// (reflection-free) and must be reachable under Native AOT — roots + verifies the registry path.
+var snapshot = Dormant.Abstractions.Migrations.SchemaSnapshotRegistry.Current;
+if (snapshot is null || snapshot.Tables.Count == 0)
+{
+    Console.Error.WriteLine("Dormant AOT smoke: schema snapshot was not registered.");
+    return 1;
+}
+
+Console.WriteLine(
+    $"Dormant AOT smoke: schema snapshot registered with {snapshot.Tables.Count} table(s)."
+);
+
 return 0;

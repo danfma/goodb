@@ -35,7 +35,13 @@ public sealed class SchemaEmitTests
             new TestAdditionalText("schema/app.dqls", TwoEntities)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
-        var sources = driver.GetRunResult().Results[0].GeneratedSources;
+        // Exclude the global, cross-module schema-snapshot file (Feature 014) — this test covers
+        // per-entity emission; the snapshot has its own tests (SchemaSnapshotEmitTests).
+        var sources = driver
+            .GetRunResult()
+            .Results[0]
+            .GeneratedSources.Where(s => s.HintName != "__DormantSchemaSnapshot.g.cs")
+            .ToArray();
         sourceCount = sources.Length;
         return string.Join("\n", sources.Select(s => s.SourceText.ToString()));
     }

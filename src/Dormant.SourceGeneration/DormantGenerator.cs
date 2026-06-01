@@ -4,6 +4,7 @@ using System.Linq;
 using Dormant.SourceGeneration.Command;
 using Dormant.SourceGeneration.Diagnostics;
 using Dormant.SourceGeneration.Emit;
+using Dormant.SourceGeneration.Ir;
 using Dormant.SourceGeneration.Parsing;
 using Dormant.SourceGeneration.Query;
 using Dormant.SourceGeneration.Schema;
@@ -140,6 +141,72 @@ public sealed class DormantGenerator : IIncrementalGenerator
                             refPkDslTypes
                         )
                     );
+                }
+            }
+        );
+
+        // Feature 014: emit one dialect-neutral schema snapshot across ALL modules, registered into
+        // SchemaSnapshotRegistry at module init (reflection-free). Projected from the same CreateTable IR
+        // the bindings render, so the migration tool's model matches the generated DDL by construction.
+        context.RegisterSourceOutput(
+            schemas.Collect().Combine(config),
+            static (productionContext, pair) =>
+            {
+                var (allSchemas, generatorConfig) = pair;
+
+                var refPkDslTypes = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var schema in allSchemas)
+                {
+                    if (!schema.IsValid)
+                    {
+                        continue;
+                    }
+
+                    foreach (var e in schema.Entities)
+                    {
+                        var pk = e.Properties.FirstOrDefault(p => p.IsPrimary);
+                        if (pk is not null)
+                        {
+                            refPkDslTypes[e.Name] = pk.DslType;
+                        }
+                    }
+                }
+
+                var tables = new List<CreateTableStatement>();
+                foreach (var schema in allSchemas)
+                {
+                    if (!schema.IsValid)
+                    {
+                        continue;
+                    }
+
+                    var schemaName = NamingConventions.Resolve(
+                        schema.ModuleName,
+                        null,
+                        generatorConfig.Naming
+                    );
+                    foreach (var entity in schema.Entities)
+                    {
+                        if (entity.IsAbstract)
+                        {
+                            continue;
+                        }
+
+                        tables.Add(
+                            EntityBindingEmitter.BuildCreateTable(
+                                entity,
+                                schemaName,
+                                generatorConfig.Naming,
+                                refPkDslTypes
+                            )
+                        );
+                    }
+                }
+
+                var source = SchemaSnapshotEmitter.Emit(tables);
+                if (source is not null)
+                {
+                    productionContext.AddSource("__DormantSchemaSnapshot.g.cs", source);
                 }
             }
         );

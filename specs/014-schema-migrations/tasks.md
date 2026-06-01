@@ -46,8 +46,8 @@ underpin every story; complete before US1/US2/US3.
 - [x] T008 [P] `src/Dormant.Abstractions/Migrations/ISchemaSnapshotProvider.cs` + a reflection-free registry (register/expose the current model's `SchemaSnapshot`), mirroring `EntityBindings`.
 - [x] T009 [P] Extend `src/Dormant.Abstractions/Migrations/MigrationRecord.cs` with `Hash` (applied content hash) and `AppliedAt`.
 - [x] T010 Canonical System.Text.Json source-generated context for `SchemaSnapshot` + migration artifact in `src/Dormant.Migrations/` (stable property order, no time/machine values in hashed content). Depends on T006, T007.
-- [ ] T011 (DEFERRED — generator emitter; engine proven via fixtures) Generator `src/Dormant.SourceGeneration/Schema/SchemaSnapshotEmitter.cs`: project the resolved `SchemaModel` into a `SchemaSnapshot` and emit it as generated code registered via `[ModuleInitializer]` into the snapshot registry (zero reflection). Depends on T006, T008.
-- [ ] T012 (DEFERRED — depends on T011) [P] Verify determinism test in `tests/Dormant.SourceGeneration.Tests/` — a fixed schema emits a byte-identical neutral snapshot across runs (SC-007). Depends on T011.
+- [x] T011 Generator `src/Dormant.SourceGeneration/Schema/SchemaSnapshotEmitter.cs`: project the resolved `SchemaModel` into a `SchemaSnapshot` and emit it as generated code registered via `[ModuleInitializer]` into the snapshot registry (zero reflection). Depends on T006, T008.
+- [x] T012 [P] Verify determinism test in `tests/Dormant.SourceGeneration.Tests/` — a fixed schema emits a byte-identical neutral snapshot across runs (SC-007). Depends on T011.
 - [x] T013 Runtime DDL renderer in `src/Dormant.Migrations/MigrationDdl/`: `IMigrationDdlRenderer` + `PostgreSqlMigrationDdl` (full op set: create schema/table, add/drop column, add/drop constraint) + `SqliteMigrationDdl` (renders what SQLite supports; reports unsupported ops). Reuse neutral DormantQL→SQL type map + identifier quoting. Depends on T007.
 - [x] T014 [P] Renderer unit tests in `tests/Dormant.Migrations.Tests/` — each operation → expected SQL for PostgreSQL; SQLite unsupported ops reported, not emitted. Depends on T013.
 - [x] T015 `src/Dormant.Migrations/MigrationArtifact.cs` (read/write deterministic JSON, `contentHash`, `parentHash`, ordinal+slug file naming) and `src/Dormant.Migrations/MigrationChain.cs` (load ordered chain, compute head, validate parent-link contiguity, detect fork-point divergence). Depends on T010.
@@ -115,7 +115,7 @@ migration, and a divergent history — `status` reports the correct classificati
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T033 (DEFERRED — depends on T011) [P] Extend `tests/Dormant.Aot.SmokeTests/` to assert the generated snapshot + its registry are AOT/trim-clean (Principle V).
+- [x] T033 [P] Extend `tests/Dormant.Aot.SmokeTests/` to assert the generated snapshot + its registry are AOT/trim-clean (Principle V).
 - [x] T034 [P] Document the `dormant migration` workflow in `src/Dormant.Tool/README.md` (or repo docs) linking `specs/014-schema-migrations/quickstart.md`; state prototype limits (forward-only, SQLite dry-run only, no interactive rename).
 - [x] T035 [P] Cross-check `contracts/cli-commands.md` + `contracts/migration-artifact.md` against the implemented commands/artifact; reconcile any drift.
 - [x] T036 Run `dotnet csharpier check .` + `dotnet format Dormant.slnx --verify-no-changes`; fix formatting in the new projects.
