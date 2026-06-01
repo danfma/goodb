@@ -55,6 +55,11 @@ public sealed class ShapedReadUseCases
 
         await Assert.That(schedule).IsNotNull();
         await Assert.That(schedule!.Bookings.Count).IsEqualTo(2); // to-many via backlink
+        // Assert the nested values, not just cardinality, so a wrong-join / duplicate-row bug is caught.
+        await Assert
+            .That(schedule.Bookings.Select(b => b.Slot).OrderBy(s => s))
+            .IsEquivalentTo([1, 2]);
+        await Assert.That(schedule.Bookings.All(b => b.Day == 302)).IsTrue();
     }
 
     [Test]
@@ -77,5 +82,9 @@ public sealed class ShapedReadUseCases
 
         await Assert.That(row).IsNotNull();
         await Assert.That(row!.Participants.Count).IsEqualTo(2); // to-many via backlink
+        // Assert identity, not just count, so a wrong backlink/join returning 2 unrelated rows fails.
+        await Assert
+            .That(row.Participants.Select(p => p.Name).OrderBy(n => n))
+            .IsEquivalentTo(["Ada", "Linus"]);
     }
 }

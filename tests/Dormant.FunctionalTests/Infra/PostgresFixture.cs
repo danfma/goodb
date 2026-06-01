@@ -1,5 +1,6 @@
 using Dormant.Abstractions.Sessions;
 using Dormant.Provider.PostgreSql;
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace Dormant.FunctionalTests.Infra;
@@ -56,8 +57,12 @@ public static class PostgresFixture
     }
 
     /// <summary>
-    /// Runs <paramref name="action"/> and reports whether it threw — the constraint-rejection idiom
-    /// from <c>ConstraintConformanceTests</c> (a violating write is expected to be rejected by the DB).
+    /// Runs <paramref name="action"/> and reports whether the live PostgreSQL database rejected it
+    /// with a <see cref="PostgresException"/> (the constraint-rejection idiom: a violating write must
+    /// be refused by the DB). Narrowed to <see cref="PostgresException"/> on purpose — any other
+    /// exception (a wrong column, a missing FK row, a dead transaction, a serialization fault) is NOT
+    /// a constraint rejection and is rethrown so the test fails loudly instead of passing for the
+    /// wrong reason (guards spec SC-006: "constraint enforced by the DB", not merely declared).
     /// </summary>
     public static async Task<bool> Throws(Func<Task> action)
     {
@@ -66,7 +71,7 @@ public static class PostgresFixture
             await action();
             return false;
         }
-        catch
+        catch (PostgresException)
         {
             return true;
         }
