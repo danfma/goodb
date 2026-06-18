@@ -1,0 +1,16 @@
+{
+  "grammars": [
+    {
+      "name": "goodbql",
+      "camelcase": "Goodbql",
+      "scope": "source.goql",
+      "file-types": ["goql"],
+      "injection-regex": "^goql$"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Tree-sitter grammar for GoodbQL (.goql / .goql)"
+  }
+}

@@ -1,0 +1,27 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples\Goodb.Sample.Quickstart\Goodb.Sample.Quickstart.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Goodb.Spatial.PostgreSql/Goodb.Spatial.PostgreSql.csproj" />
+    <Project Path="src/Goodb.Tool/Goodb.Tool.csproj" />
+    <Project Path="src\Goodb.Abstractions\Goodb.Abstractions.csproj" />
+    <Project Path="src\Goodb.Core\Goodb.Core.csproj" />
+    <Project Path="src\Goodb.Migrations\Goodb.Migrations.csproj" />
+    <Project Path="src\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
+    <Project Path="src\Goodb.Provider.Sqlite\Goodb.Provider.Sqlite.csproj" />
+    <Project Path="src\Goodb.SourceGeneration\Goodb.SourceGeneration.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Goodb.Aot.SmokeTests/Goodb.Aot.SmokeTests.csproj" />
+    <Project Path="tests/Goodb.Benchmarks/Goodb.Benchmarks.csproj" />
+    <Project Path="tests/Goodb.Core.Tests/Goodb.Core.Tests.csproj" />
+    <Project Path="tests/Goodb.FunctionalTests/Goodb.FunctionalTests.csproj" />
+    <Project Path="tests/Goodb.Migrations.Tests/Goodb.Migrations.Tests.csproj" />
+    <Project Path="tests/Goodb.Migrations.FunctionalTests/Goodb.Migrations.FunctionalTests.csproj" />
+    <Project Path="tests/Goodb.Provider.PostgreSql.Tests/Goodb.Provider.PostgreSql.Tests.csproj" />
+    <Project Path="tests/Goodb.Providers.ConformanceTests/Goodb.Providers.ConformanceTests.csproj" />
+    <Project Path="tests/Goodb.SourceGeneration.Tests/Goodb.SourceGeneration.Tests.csproj" />
+    <Project Path="tests/Goodb.Spatial.PostgreSql.Tests/Goodb.Spatial.PostgreSql.Tests.csproj" />
+  </Folder>
+</Solution>

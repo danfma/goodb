@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Single documented entry point for the Dormant build (Constitution IV: First-Class Tooling).
+# Single documented entry point for the Goodb build (Constitution IV: First-Class Tooling).
 # Usage: ./build.sh [restore|build|test|all]   (default: all)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -10,10 +10,10 @@ config="${CONFIGURATION:-Release}"
 # TUnit runs on Microsoft.Testing.Platform; on the .NET 10 SDK the legacy `dotnet test` VSTest path is
 # unsupported, so each test project is executed directly as its MTP host.
 TEST_PROJECTS=(
-  tests/Dormant.Core.Tests
-  tests/Dormant.SourceGeneration.Tests
-  tests/Dormant.Provider.PostgreSql.Tests
-  tests/Dormant.Spatial.PostgreSql.Tests
+  tests/Goodb.Core.Tests
+  tests/Goodb.SourceGeneration.Tests
+  tests/Goodb.Provider.PostgreSql.Tests
+  tests/Goodb.Spatial.PostgreSql.Tests
 )
 
 run_tests() {

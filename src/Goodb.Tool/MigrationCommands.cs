@@ -1,0 +1,181 @@
+using System;
+using System.Threading.Tasks;
+using Goodb.Abstractions.Migrations;
+using Goodb.Abstractions.Providers;
+using Goodb.Migrations;
+using Goodb.Provider.PostgreSql;
+
+namespace Goodb.Tool;
+
+/// <summary>
+/// The `goodb migration` command handlers (Feature 014). Each is a thin wrapper over
+/// <see cref="MigrationRunner"/>. The current schema snapshot comes from
+/// <see cref="SchemaSnapshotRegistry.Current"/> (populated by the generator when the consumer's compiled
+/// schema is loaded into this process); apply/status connect via <c>--connection</c> or <c>GOODB_DB</c>.
+/// </summary>
+internal static class MigrationCommands
+{
+    /// <summary>Create a migration capturing the change since the last migration.</summary>
+    /// <param name="name">-n, A human-readable migration name.</param>
+    /// <param name="migrationsDir">Directory holding migration artifacts.</param>
+    public static int Create(string name = "migration", string migrationsDir = "migrations")
+    {
+        var snapshot = CurrentSnapshotOrNull();
+        if (snapshot is null)
+        {
+            return NoSnapshot();
+        }
+
+        var result = MigrationRunner.Create(snapshot, migrationsDir, name);
+        if (result.Refusal is not null)
+        {
+            Console.Error.WriteLine(result.Refusal);
+            return 1;
+        }
+
+        if (!result.Created)
+        {
+            Console.WriteLine("No schema changes.");
+            return 0;
+        }
+
+        Console.WriteLine($"Created {result.Path}");
+        foreach (var u in result.Unsupported)
+        {
+            Console.WriteLine($"  ! unsupported (handle manually): {u.Description}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>Apply pending migrations to the database.</summary>
+    /// <param name="connection">-c, PostgreSQL connection string (else GOODB_DB).</param>
+    /// <param name="allowDestructive">Allow applying migrations that drop data.</param>
+    /// <param name="migrationsDir">Directory holding migration artifacts.</param>
+    public static async Task<int> ApplyAsync(
+        string? connection = null,
+        bool allowDestructive = false,
+        string migrationsDir = "migrations"
+    )
+    {
+        var cs = Connection(connection);
+        if (cs is null)
+        {
+            return NoConnection();
+        }
+
+        await using var ds = GoodbPostgres.CreateDataSource(cs);
+        var result = await MigrationRunner.ApplyAsync(ds, migrationsDir, allowDestructive);
+        if (result.Refusal is not null)
+        {
+            await Console.Error.WriteLineAsync(result.Refusal);
+            return 1;
+        }
+
+        await Console.Out.WriteLineAsync(
+            result.Applied.Count == 0
+                ? "Already up to date."
+                : "Applied: " + string.Join(", ", result.Applied)
+        );
+        return 0;
+    }
+
+    /// <summary>Report migration status (up-to-date / pending / drift / diverged).</summary>
+    /// <param name="connection">-c, PostgreSQL connection string (else GOODB_DB).</param>
+    /// <param name="migrationsDir">Directory holding migration artifacts.</param>
+    public static async Task<int> StatusAsync(
+        string? connection = null,
+        string migrationsDir = "migrations"
+    )
+    {
+        var cs = Connection(connection);
+        if (cs is null)
+        {
+            return NoConnection();
+        }
+
+        // Without a loaded model we cannot tell drift from "no schema" — diffing against an empty model
+        // would falsely report Drift (suggesting a migration that drops everything). Refuse clearly.
+        var snapshot = CurrentSnapshotOrNull();
+        if (snapshot is null)
+        {
+            return NoSnapshot();
+        }
+
+        await using var ds = GoodbPostgres.CreateDataSource(cs);
+        var status = await MigrationRunner.StatusAsync(ds, migrationsDir, snapshot);
+        await Console.Out.WriteLineAsync($"State: {status.State}");
+        if (status.Pending.Count > 0)
+        {
+            await Console.Out.WriteLineAsync("  pending: " + string.Join(", ", status.Pending));
+        }
+
+        if (status.Detail is not null)
+        {
+            await Console.Out.WriteLineAsync("  " + status.Detail);
+        }
+
+        return status.State == MigrationState.Diverged ? 1 : 0;
+    }
+
+    /// <summary>Render a migration's operations to SQL for a provider, without touching a database.</summary>
+    /// <param name="provider">Target provider: postgres or sqlite.</param>
+    /// <param name="migration">Migration id (default: latest).</param>
+    /// <param name="migrationsDir">Directory holding migration artifacts.</param>
+    public static int DryRun(
+        string provider = "postgres",
+        string? migration = null,
+        string migrationsDir = "migrations"
+    )
+    {
+        var chain = MigrationChain.Load(migrationsDir);
+        var target = migration is null
+            ? chain.Head
+            : System.Linq.Enumerable.FirstOrDefault(chain.Migrations, m => m.Id == migration);
+        if (target is null)
+        {
+            Console.Error.WriteLine("No migration found.");
+            return 1;
+        }
+
+        DialectId dialect;
+        switch (provider.ToLowerInvariant())
+        {
+            case "postgres":
+            case "postgresql":
+                dialect = DialectId.PostgreSql;
+                break;
+            case "sqlite":
+                dialect = DialectId.Sqlite;
+                break;
+            default:
+                Console.Error.WriteLine(
+                    $"Unknown provider '{provider}'. Use 'postgres' or 'sqlite'."
+                );
+                return 1;
+        }
+
+        Console.Write(MigrationRunner.DryRun(target, dialect));
+        return 0;
+    }
+
+    private static SchemaSnapshot? CurrentSnapshotOrNull() => SchemaSnapshotRegistry.Current;
+
+    private static string? Connection(string? connection) =>
+        connection ?? Environment.GetEnvironmentVariable("GOODB_DB");
+
+    private static int NoSnapshot()
+    {
+        Console.Error.WriteLine(
+            "No compiled schema snapshot is loaded. Run the tool in a context where the project's "
+                + "generated Goodb schema is available (the snapshot is registered at module init)."
+        );
+        return 1;
+    }
+
+    private static int NoConnection()
+    {
+        Console.Error.WriteLine("No database connection. Pass --connection or set GOODB_DB.");
+        return 1;
+    }
+}

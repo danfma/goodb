@@ -1,0 +1,81 @@
+module todo;
+
+# Feature 012 custom scalar: constraints declared here are inherited by every member typed `TodoTitle`.
+scalar TodoTitle extending String {
+  constraint min_length(1);
+  constraint max_length(200);
+}
+
+entity TodoList {
+  id: Uuid { constraint primary; }
+  name: String { constraint unique as todo_list_name_key; }
+  items: Set<Todo>;
+}
+
+entity Todo {
+  id: Uuid { constraint primary; }
+  title: TodoTitle;
+  position: Int { constraint check (position >= 0); }
+  done: Bool;
+  list: TodoList;
+}
+
+
+mutation create_list(id: Uuid, name: String) {
+  insert TodoList l {
+    l.id = id
+    l.name = name
+  }
+}
+
+mutation create_todo(id: Uuid, title: String, position: Int, done: Bool, list: Uuid) {
+  insert Todo t {
+    t.id = id
+    t.title = title
+    t.position = position
+    t.done = done
+    t.list = list
+  }
+}
+
+mutation complete_todo(id: Uuid, done: Bool) {
+  update Todo t
+  where t.id == id
+  set {
+    t.done = done
+  }
+}
+
+mutation delete_todo(id: Uuid) {
+  delete Todo t
+  where t.id == id
+}
+
+# Full-entity query.
+query todos_by_list(list: Uuid) {
+  from Todo t
+  where t.list.id == list
+  order by t.position asc
+  select t
+}
+
+# Flat projection → a distinct projection type exposing exactly id + title.
+query todo_titles(list: Uuid) {
+  from Todo t
+  where t.list.id == list
+  order by t.position asc
+  select {
+    t.id
+    t.title
+  }
+}
+
+# To-many shape (009): a list with its todos in one round-trip (JSON aggregation).
+query list_with_items(id: Uuid) {
+  from TodoList l
+  where l.id == id
+  select l {
+    name,
+    items: { title, done }
+  }
+}

@@ -1,6 +1,6 @@
 # Queries And Mutations
 
-DormantQL unit files use the `.dql` extension. They contain read `query` units and write `mutation` units.
+GoodbQL unit files use the `.goql` extension. They contain read `query` units and write `mutation` units.
 
 The current grammar is a LINQ/SQL-style syntax with explicit aliases, alias-qualified members, brace-delimited blocks, and C#/TypeScript-style operators.
 

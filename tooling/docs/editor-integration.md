@@ -1,14 +1,14 @@
-# DormantQL Editor Integration Guide
+# GoodbQL Editor Integration Guide
 
-This document explains how to get good syntax highlighting for DormantQL (`.dql` and `.dqls` files) in various editors and environments.
+This document explains how to get good syntax highlighting for GoodbQL (`.goql` files) in various editors and environments.
 
 > **Current Status (2026)**: Best experience is available in VS Code. Zed support is available via dev extension. GitHub and other repository viewers have best-effort support.
 
 ## Visual Studio Code (Recommended)
 
-Install the official **DormantQL** extension from the VS Code Marketplace.
+Install the official **GoodbQL** extension from the VS Code Marketplace.
 
-The extension activates automatically for `.dql` and `.dqls` files and provides:
+The extension activates automatically for `.goql` files and provides:
 - Syntax highlighting
 - Bracket matching
 - Comment toggling
@@ -19,33 +19,33 @@ No manual configuration is required.
 ## Zed
 
 1. In Zed, open the Command Palette and run **Extensions: Install Dev Extension**.
-2. Select the folder `tooling/zed-dormantql/` from the Dormant repository.
+2. Select the folder `tooling/zed-goodbql/` from the Goodb repository.
 
 The extension provides syntax highlighting powered by the shared Tree-sitter grammar, along with bracket matching and basic structure support.
 
-Note: For the best experience, the Tree-sitter grammar under `tooling/grammar/dormantql-tree-sitter/` must be present.
+Note: For the best experience, the Tree-sitter grammar under `tooling/grammar/goodbql-tree-sitter/` must be present.
 
 ## Repository Viewers (GitHub, GitLab, etc.)
 
 ### Current Best-Effort Support
 
-Because DormantQL is a custom language, full first-class syntax highlighting on public GitHub requires a contribution to [github-linguist/linguist](https://github.com/github-linguist/linguist). Until that happens, you can get reasonable results using language mapping.
+Because GoodbQL is a custom language, full first-class syntax highlighting on public GitHub requires a contribution to [github-linguist/linguist](https://github.com/github-linguist/linguist). Until that happens, you can get reasonable results using language mapping.
 
 Add this to your repository's `.gitattributes`:
 
 ```gitattributes
-*.dql linguist-language=TypeScript
-*.dqls linguist-language=TypeScript
+*.goql linguist-language=TypeScript
+*.goql linguist-language=TypeScript
 ```
 
 **Tips for better results:**
-- TypeScript usually gives decent keyword/string/comment coloring for DormantQL.
+- TypeScript usually gives decent keyword/string/comment coloring for GoodbQL.
 - You can try other languages (e.g., `Rust`, `Go`, or `JSON`) if they match your style better.
-- This only affects language detection and highlighting — it does **not** give you DormantQL-specific tokens.
+- This only affects language detection and highlighting — it does **not** give you GoodbQL-specific tokens.
 
 ### Future First-Class Support
 
-We maintain a proper Tree-sitter grammar (the recommended path for GitHub in 2026). Once we contribute it to Linguist, DormantQL files will get accurate, native highlighting on GitHub without any `.gitattributes` workaround.
+We maintain a proper Tree-sitter grammar (the recommended path for GitHub in 2026). Once we contribute it to Linguist, GoodbQL files will get accurate, native highlighting on GitHub without any `.gitattributes` workaround.
 
 See `tooling/grammar/` for the current grammar and contribution notes.
 
@@ -63,11 +63,11 @@ Detailed instructions will be added as support expands.
 
 ## Contributing
 
-See the main project documentation for how changes to the DormantQL language should be reflected in the grammar and extensions.
+See the main project documentation for how changes to the GoodbQL language should be reflected in the grammar and extensions.
 
 ## Known Limitations & Future Work (as of first release)
 
-- The grammars are functional for the core DormantQL constructs but are not yet exhaustive (some newer or edge-case syntax may have incomplete highlighting).
+- The grammars are functional for the core GoodbQL constructs but are not yet exhaustive (some newer or edge-case syntax may have incomplete highlighting).
 - VS Code extension is distributed as a local `.vsix` or development extension. A Marketplace release is planned.
 - Zed support currently requires installing as a development extension.
 - GitHub highlighting is best-effort via language mapping. First-class support requires contributing the Tree-sitter grammar to Linguist (tracked in `tooling/grammar/CONTRIBUTING.md`).

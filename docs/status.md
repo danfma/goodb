@@ -1,6 +1,6 @@
 # Capability Status
 
-Dormant is early project code. This page separates what is implemented in the current repository from what is planned or deferred in the SpecKit design artifacts.
+Goodb is early project code. This page separates what is implemented in the current repository from what is planned or deferred in the SpecKit design artifacts.
 
 ## Labels
 
@@ -14,11 +14,11 @@ Dormant is early project code. This page separates what is implemented in the cu
 | Capability | Status | Notes |
 | --- | --- | --- |
 | .NET 10 / C# 14 project baseline | **Implemented** | `global.json` pins SDK `10.0.201` with `latestFeature` roll-forward. |
-| DormantQL schema files (`.dqls`) | **Implemented** | Used by the sample and generator tests. |
-| DormantQL query/mutation files (`.dql`) | **Implemented** | Current syntax uses `query`, `mutation`, explicit aliases, alias-qualified members, and symbolic operators. |
+| GoodbQL schema files (`.goql`) | **Implemented** | Used by the sample and generator tests. |
+| GoodbQL query/mutation files (`.goql`) | **Implemented** | Current syntax uses `query`, `mutation`, explicit aliases, alias-qualified members, and symbolic operators. |
 | PostgreSQL provider | **Implemented** | Current reference provider and integration-test target. |
-| Spatial PostgreSQL companion package | **Implemented** | Present as `src/Dormant.Spatial.PostgreSql/`. |
-| `Ref<T>` and collection relationship load-state types | **Implemented** | Present under `src/Dormant.Abstractions/Entities/`. |
+| Spatial PostgreSQL companion package | **Implemented** | Present as `src/Goodb.Spatial.PostgreSql/`. |
+| `Ref<T>` and collection relationship load-state types | **Implemented** | Present under `src/Goodb.Abstractions/Entities/`. |
 | Generated raw string SQL literals | **Implemented** | The generator emits static SQL through raw string literal helpers. |
 | `returning` on mutations | **Implemented** | Covered in generator tests and the current grammar baseline. |
 | `with` value flow and ref/FK assignment | **Implemented** | Present in current parser/emitter code and sample units. Older `003` contract notes may still describe this as planned next; current source is the tie-breaker. |

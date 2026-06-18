@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Goodb ORM — public kernel contracts and Ports &amp; Adapters interfaces.</Description>
+  </PropertyGroup>
+</Project>

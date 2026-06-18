@@ -1,0 +1,20 @@
+schema_version = 1
+
+id = "goodbql"
+name = "GoodbQL"
+version = "0.1.0"
+description = "Syntax highlighting and language support for GoodbQL (.goql files)"
+authors = ["Goodb Team"]
+repository = "https://github.com/danfma/goodb"
+
+# Zed clones the grammar from a git repository at a specific commit and compiles its
+# src/parser.c — it does NOT support local/file:// grammar paths. Because the grammar
+# lives in a subdirectory of this monorepo, we point `repository` at the repo, `path` at
+# the grammar subdir, and pin `commit` to a SHA that is PUSHED to GitHub and contains
+# tooling/grammar/goodbql-tree-sitter/src/parser.c.
+[grammars.goodbql]
+repository = "https://github.com/danfma/goodb"
+path = "tooling/grammar/goodbql-tree-sitter"
+# Pinned to a pushed commit that contains tooling/grammar/goodbql-tree-sitter/src/parser.c.
+# Bump this whenever the grammar changes (regenerate parser.c, push, update SHA).
+commit = "222467c1ac4751e5dfcc2a9e4dfecaf69ea60d51"
