@@ -1,0 +1,31 @@
+; Unshipped analyzer release
+; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|------------------------------------------
+ORM001  | GoodbQL | Error    | GoodbQL syntax error
+ORM002  | GoodbQL | Error    | Link targets an undefined entity
+ORM003  | GoodbQL | Error    | Unknown property type
+ORM010  | GoodbQL | Error    | Query targets an undefined entity
+ORM011  | GoodbQL | Error    | Query references an unknown column
+ORM012  | GoodbQL | Error    | Query references an undeclared parameter
+ORM013  | GoodbQL | Error    | Database name collision
+ORM020  | GoodbQL | Error    | Removed GoodbQL syntax
+ORM021  | GoodbQL | Error    | Subject is missing an explicit alias
+ORM022  | GoodbQL | Error    | Reference to an undeclared alias
+ORM023  | GoodbQL | Error    | Duplicate alias
+ORM024  | GoodbQL | Error    | Member reference is not alias-qualified
+ORM025  | GoodbQL | Error    | Clauses are out of canonical order
+ORM026  | GoodbQL | Error    | Insert is missing a required member
+ORM027  | GoodbQL | Error    | Result member is not in the projected shape
+ORM028  | GoodbQL | Error    | Duplicate composition member
+ORM029  | GoodbQL | Error    | Unknown constraint
+ORM030  | GoodbQL | Error    | Constraint not applicable to member type
+ORM031  | GoodbQL | Error    | Constraint references an unknown member
+ORM032  | GoodbQL | Error    | Duplicate constraint name
+ORM033  | GoodbQL | Error    | Unknown scalar base type
+ORM034  | GoodbQL | Error    | Inheritance conflict
+ORM035  | GoodbQL | Error    | Removed member modifier syntax
+ORM036  | GoodbQL | Error    | Invalid annotation or constraint target

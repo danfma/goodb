@@ -14,7 +14,7 @@ Modified principles: III. Statically-Known, Safe-by-Default Data Access (load-st
 Added principles: None
 Removed sections: None
 
-Prior change recorded for context — 2.0.1 (PATCH): wording/metadata only (DormantQL branding); no
+Prior change recorded for context — 2.0.1 (PATCH): wording/metadata only (GoodbQL branding); no
 semantic change.
 
 Prior change recorded for context — 2.0.0 (MAJOR):
@@ -24,24 +24,24 @@ Prior change recorded for context — 2.0.0 (MAJOR):
   - Added III. Statically-Known, Safe-by-Default Data Access; renumbered former III→IV, IV→V, V→VI
   - Compatibility & Performance Standards reframed (SemVer over API/package/generated-code/DSL;
     PostgreSQL primary reference provider; build-time SQL generation). The project is a managed
-    .NET 10 ORM built on source generators and its own schema/query DSL (DormantQL), PostgreSQL-primary.
+    .NET 10 ORM built on source generators and its own schema/query DSL (GoodbQL), PostgreSQL-primary.
 
 Templates requiring updates:
   - .specify/templates/plan-template.md ✅ (Constitution Check gate is generic; no change needed)
   - .specify/templates/spec-template.md ✅ (no constitution-specific coupling)
   - .specify/templates/tasks-template.md ✅ (sample tasks remain generic)
-  - Feature artifacts under specs/001-orm-aot-sourcegen/ ✅ (already use the DormantQL naming)
+  - Feature artifacts under specs/001-orm-aot-sourcegen/ ✅ (already use the GoodbQL naming)
 
 Deferred TODOs: None
 -->
 
-# Dormant Constitution
+# Goodb Constitution
 
 ## Core Principles
 
 ### I. Developer Experience First (DX)
 
-The primary user of Dormant is the developer who integrates it. Every public surface
+The primary user of Goodb is the developer who integrates it. Every public surface
 MUST optimize for the integrator's clarity, discoverability, and time-to-first-success.
 
 - Public APIs and the schema/query DSL MUST be self-explanatory: names describe intent, signatures
@@ -56,7 +56,7 @@ the library. DX is the outcome the other principles serve.
 
 ### II. Interface & Compatibility Stability
 
-Dormant is a managed .NET library whose contract spans four surfaces: the public API, the
+Goodb is a managed .NET library whose contract spans four surfaces: the public API, the
 assembly/package compatibility, the code emitted by its source generators, and the schema/query DSL
 language. All four are contracts, not implementation details.
 
@@ -93,12 +93,12 @@ classic partially-loaded-data bugs.
 
 Rationale: The most common ORM defects come from data that looks loaded but is not. Encoding the
 requested shape in the result type — flat entities plus distinct projection/shape types, rather than
-load-state wrappers — eliminates that class of bug and is what makes Dormant safe by default.
+load-state wrappers — eliminates that class of bug and is what makes Goodb safe by default.
 
 ### IV. First-Class Tooling
 
 Tooling is part of the product, not an afterthought. The workflows of building, authoring,
-inspecting, diagnosing, and upgrading Dormant MUST be supported by maintained tools.
+inspecting, diagnosing, and upgrading Goodb MUST be supported by maintained tools.
 
 - The project MUST provide tooling to verify API, generated-code, and DSL compatibility between
   releases, and to manage database schema migrations (create, apply, roll back, inspect status).
@@ -113,7 +113,7 @@ observed by tooling rather than by discipline alone.
 
 ### V. Performance by Default
 
-Performance is a feature owned on behalf of the end users of the applications that embed Dormant.
+Performance is a feature owned on behalf of the end users of the applications that embed Goodb.
 The default configuration MUST be fast; speed MUST NOT require expert tuning.
 
 - The library MUST be fully compatible with Native AOT and full trimming, with zero

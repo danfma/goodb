@@ -1,0 +1,126 @@
+using Goodb.Abstractions.Migrations;
+using Goodb.Abstractions.Providers;
+using Goodb.Migrations.MigrationDdl;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Migrations.Tests;
+
+/// <summary>
+/// Runtime DDL renderer: per-dialect SQL for each operation, SQLite unsupported reporting, and the
+/// C2 parity guard — a CreateTable op renders the exact CREATE TABLE shape the generator emits at build
+/// time, so a migration-created table matches a from-scratch one (SC-002).
+/// </summary>
+public sealed class RendererTests
+{
+    private static readonly IMigrationDdlRenderer Pg = MigrationDdlRenderers.For(
+        DialectId.PostgreSql
+    );
+    private static readonly IMigrationDdlRenderer Sqlite = MigrationDdlRenderers.For(
+        DialectId.Sqlite
+    );
+
+    [Test]
+    public async Task Postgres_create_table_matches_generator_shape()
+    {
+        var table = Fixtures.Table(
+            "app",
+            "user",
+            new[] { Fixtures.Col("id", "Uuid", pk: true), Fixtures.Col("email", "String") }
+        );
+        var sql = Pg.Render(new CreateTableOperation(table));
+        // Parity with src/Goodb.SourceGeneration/Ir/Dialects build-time output (feature 013 verified shape).
+        await Assert
+            .That(sql)
+            .IsEqualTo(
+                "CREATE TABLE IF NOT EXISTS \"app\".\"user\" (\"id\" uuid NOT NULL PRIMARY KEY, \"email\" text NOT NULL)"
+            );
+    }
+
+    [Test]
+    public async Task Type_map_covers_every_goodbql_type_matching_the_generator()
+    {
+        // Pins the runtime type map for ALL 15 GoodbQL value types to the generator's documented SQL
+        // types. Combined with feature 013's real-PostgreSQL DDL tests (which lock the generator side),
+        // a silent drift between the runtime renderer and the generator would require changing both this
+        // test and the generator — guarding SC-002 (a migration-added column == a from-scratch one).
+        (string Dsl, string Pg, string Sqlite)[] types =
+        [
+            ("String", "text", "TEXT"),
+            ("Char", "text", "TEXT"),
+            ("Byte", "smallint", "INTEGER"),
+            ("Short", "smallint", "INTEGER"),
+            ("Int", "integer", "INTEGER"),
+            ("Long", "bigint", "INTEGER"),
+            ("Float", "real", "REAL"),
+            ("Double", "double precision", "REAL"),
+            ("Decimal", "numeric", "TEXT"),
+            ("Bool", "boolean", "INTEGER"),
+            ("Uuid", "uuid", "TEXT"),
+            ("DateTime", "timestamptz", "TEXT"),
+            ("Date", "date", "TEXT"),
+            ("Time", "time", "TEXT"),
+            ("Json", "jsonb", "TEXT"),
+        ];
+
+        foreach (var (dsl, pg, sqlite) in types)
+        {
+            var col = Fixtures.Col("c", dsl, notNull: false);
+            await Assert
+                .That(Pg.Render(new AddColumnOperation("s", "t", col)))
+                .IsEqualTo($"ALTER TABLE \"s\".\"t\" ADD COLUMN \"c\" {pg}");
+            await Assert
+                .That(Sqlite.Render(new AddColumnOperation("s", "t", col)))
+                .IsEqualTo($"ALTER TABLE \"s_t\" ADD COLUMN \"c\" {sqlite}");
+        }
+    }
+
+    [Test]
+    public async Task Postgres_add_column_and_constraint()
+    {
+        var add = Pg.Render(new AddColumnOperation("todo", "todo", Fixtures.Col("done", "Bool")));
+        await Assert
+            .That(add)
+            .IsEqualTo("ALTER TABLE \"todo\".\"todo\" ADD COLUMN \"done\" boolean NOT NULL");
+
+        var con = Pg.Render(
+            new AddConstraintOperation(
+                "todo",
+                "todo_list",
+                Fixtures.Unique("todo_list_name_key", "name")
+            )
+        );
+        await Assert
+            .That(con)
+            .IsEqualTo(
+                "ALTER TABLE \"todo\".\"todo_list\" ADD CONSTRAINT \"todo_list_name_key\" UNIQUE (\"name\")"
+            );
+    }
+
+    [Test]
+    public async Task Postgres_drops_render()
+    {
+        await Assert
+            .That(Pg.Render(new DropColumnOperation("todo", "todo", "done")))
+            .IsEqualTo("ALTER TABLE \"todo\".\"todo\" DROP COLUMN \"done\"");
+        await Assert
+            .That(Pg.Render(new DropTableOperation("todo", "todo_list")))
+            .IsEqualTo("DROP TABLE \"todo\".\"todo_list\"");
+    }
+
+    [Test]
+    public async Task Sqlite_folds_schema_and_reports_unsupported_drops()
+    {
+        await Assert
+            .That(
+                Sqlite.Render(new AddColumnOperation("todo", "todo", Fixtures.Col("done", "Bool")))
+            )
+            .IsEqualTo("ALTER TABLE \"todo_todo\" ADD COLUMN \"done\" INTEGER NOT NULL");
+        // SQLite cannot drop a column/constraint via ALTER → reported unsupported (null).
+        await Assert.That(Sqlite.Render(new DropColumnOperation("todo", "todo", "done"))).IsNull();
+        await Assert.That(Sqlite.Render(new DropConstraintOperation("todo", "todo", "x"))).IsNull();
+        // SQLite has no CREATE SCHEMA.
+        await Assert.That(Sqlite.Render(new CreateSchemaOperation("todo"))).IsNull();
+    }
+}

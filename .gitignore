@@ -41,9 +41,9 @@ Thumbs.db
 
 # Node.js / editor tooling (Feature 011 — tooling/)
 node_modules/
-tooling/vscode-dormantql/out/
+tooling/vscode-goodbql/out/
 # Zed clones the grammar repo here when installing the dev extension — local artifact, not ours
-tooling/zed-dormantql/grammars/
-# Note: dormantql-*.vsix and the generated tree-sitter parser (parser.c, grammar.json,
+tooling/zed-goodbql/grammars/
+# Note: goodbql-*.vsix and the generated tree-sitter parser (parser.c, grammar.json,
 # node-types.json, tree_sitter/) ARE committed — they are distributable artifacts so
 # consumers (Zed, sideload) do not need the tree-sitter CLI to build the grammar.

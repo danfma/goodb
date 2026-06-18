@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Published with PublishAot=true + TrimMode=full in CI; must report zero library-originated warnings. -->
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The AOT gate (T088): any trimming/AOT warning (IL2xxx/IL3xxx) fails the publish (SC-001). -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\Goodb.Provider.Sqlite\Goodb.Provider.Sqlite.csproj" />
+    <ProjectReference
+      Include="../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="schema/*.goql" />
+  </ItemGroup>
+</Project>

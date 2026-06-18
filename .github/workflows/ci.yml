@@ -18,7 +18,7 @@ jobs:
       postgres:
         image: postgres:latest
         env:
-          POSTGRES_DB: dormant_test
+          POSTGRES_DB: goodb_test
           POSTGRES_PASSWORD: password
         ports:
           - 5432:5432
@@ -29,7 +29,7 @@ jobs:
           --health-retries 5
 
     env:
-      DATABASE_URL: Host=localhost;Port=5432;Database=dormant_test;Username=postgres;Password=password
+      DATABASE_URL: Host=localhost;Port=5432;Database=goodb_test;Username=postgres;Password=password
 
     steps:
       - uses: actions/checkout@v4
@@ -42,13 +42,13 @@ jobs:
           cache-dependency-path: '**/Directory.Packages.props'
 
       - name: Restore dependencies
-        run: dotnet restore Dormant.slnx
+        run: dotnet restore Goodb.slnx
 
       - name: Restore .NET tools
         run: dotnet tool restore
 
       - name: Build
-        run: dotnet build Dormant.slnx -c Release --no-restore
+        run: dotnet build Goodb.slnx -c Release --no-restore
 
       - name: Format check (CSharpier)
         run: dotnet csharpier check .
@@ -58,27 +58,27 @@ jobs:
         # types. A Release-only build leaves the Debug compilation without them (CS0246), so
         # build Debug first, then verify formatting without re-restoring.
         run: |
-          dotnet build Dormant.slnx --no-restore
-          dotnet format Dormant.slnx --no-restore --verify-no-changes --severity warn
+          dotnet build Goodb.slnx --no-restore
+          dotnet format Goodb.slnx --no-restore --verify-no-changes --severity warn
 
       - name: Run tests
         # TUnit runs on Microsoft.Testing.Platform; on .NET 10 the MTP `dotnet test` (opted in via
         # global.json) takes --solution, not a positional path, and does not use VSTest --logger.
-        run: dotnet test --solution Dormant.slnx -c Release --no-build
+        run: dotnet test --solution Goodb.slnx -c Release --no-build
 
       - name: Publish AOT Smoke Tests
         # PublishAot is set in the project; passing it on the CLI makes it a global property that
         # also hits the netstandard2.0 source generator (NETSDK1207). Let the csproj own it.
-        run: dotnet publish tests/Dormant.Aot.SmokeTests/Dormant.Aot.SmokeTests.csproj -r linux-x64 -c Release -o ./publish-aot
+        run: dotnet publish tests/Goodb.Aot.SmokeTests/Goodb.Aot.SmokeTests.csproj -r linux-x64 -c Release -o ./publish-aot
 
       - name: Run AOT Smoke Tests
-        run: ./publish-aot/Dormant.Aot.SmokeTests
+        run: ./publish-aot/Goodb.Aot.SmokeTests
 
       - name: Benchmark smoke (BenchmarkDotNet Dry job)
-        # Exercises the comparative ORM benchmark suite (Dormant vs Dapper, EF Core, Insight.Database over
+        # Exercises the comparative ORM benchmark suite (Goodb vs Dapper, EF Core, Insight.Database over
         # in-memory SQLite) end to end without the multi-minute full measurement (Constitution IV/VI).
         # The Dry job runs each benchmark once; this is a "does it run" smoke, not a performance gate.
-        run: dotnet run -c Release --project tests/Dormant.Benchmarks -- --filter '*' --job dry
+        run: dotnet run -c Release --project tests/Goodb.Benchmarks -- --filter '*' --job dry
 
       - name: Upload Test Results
         if: always()
@@ -89,13 +89,13 @@ jobs:
           if-no-files-found: ignore
 
   grammar:
-    # Feature 011: validate the portable DormantQL grammar (Tree-sitter + TextMate) as
+    # Feature 011: validate the portable GoodbQL grammar (Tree-sitter + TextMate) as
     # first-class tooling per Constitution Principle IV/VI. Auxiliary to the .NET build, so it
     # runs as its own lightweight job (no .NET, no Postgres).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate DormantQL grammar
+      - name: Validate GoodbQL grammar
         working-directory: tooling/grammar
         run: bash validate-grammar.sh

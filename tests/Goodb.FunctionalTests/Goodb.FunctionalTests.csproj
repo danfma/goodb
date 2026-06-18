@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- Testcontainers/Npgsql/the MTP test host are not Native-AOT targets; AOT analysis here would
+         emit unactionable third-party warnings that TreatWarningsAsErrors turns into build failures.
+         Goodb's own AOT/trimming guarantee is enforced separately by Goodb.Aot.SmokeTests. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TUnit" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
+    <ProjectReference
+      Include="../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Domain/ folder → generated namespace Goodb.FunctionalTests.Domain.<Module> -->
+    <AdditionalFiles Include="Domain/*.goql" />
+  </ItemGroup>
+</Project>

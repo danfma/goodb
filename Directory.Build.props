@@ -1,5 +1,5 @@
 <Project>
-  <!-- Shared settings for all Dormant projects (Constitution: Performance & Quality by default). -->
+  <!-- Shared settings for all Goodb projects (Constitution: Performance & Quality by default). -->
   <PropertyGroup>
     <LangVersion>14</LangVersion>
     <Nullable>enable</Nullable>
@@ -21,7 +21,7 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 
-  <!-- Expose these to the DormantQL source generator for the namespace formula (FR-046). -->
+  <!-- Expose these to the GoodbQL source generator for the namespace formula (FR-046). -->
   <ItemGroup>
     <CompilerVisibleProperty Include="RootNamespace" />
     <CompilerVisibleProperty Include="ProjectDir" />

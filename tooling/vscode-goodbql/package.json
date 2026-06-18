@@ -1,0 +1,51 @@
+{
+  "name": "goodbql",
+  "displayName": "GoodbQL",
+  "description": "Syntax highlighting and language support for GoodbQL (.goql files)",
+  "version": "0.1.0",
+  "publisher": "goodb",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "goodbql",
+        "aliases": [
+          "GoodbQL",
+          "goodbql"
+        ],
+        "extensions": [
+          ".goql"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "goodbql",
+        "scopeName": "source.goodbql",
+        "path": "./syntaxes/goodbql.tmLanguage.json"
+      }
+    ]
+  },
+  "activationEvents": [
+    "onLanguage:goodbql"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.9.1",
+    "typescript": "^5.3.0"
+  }
+}

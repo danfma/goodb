@@ -9,17 +9,17 @@ This page maps documentation claims to source artifacts. It is meant to make doc
 | `.specify/memory/constitution.md` | Governing principles, compatibility surfaces, AOT/performance constraints, documentation and tooling expectations. |
 | `AGENTS.md` | Current local agent context pointer to the active plan. |
 | `CLAUDE.md` | Legacy/current agent-context source named by the feature spec. |
-| `specs/001-orm-aot-sourcegen/` | AOT-first ORM direction, DormantQL schema model, generated entities, `Ref*` relationship model, PostgreSQL reference provider, source layout. |
+| `specs/001-orm-aot-sourcegen/` | AOT-first ORM direction, GoodbQL schema model, generated entities, `Ref*` relationship model, PostgreSQL reference provider, source layout. |
 | `specs/002-immutable-command-dml/` | Immutable command-driven write direction, reduced mutable change-tracking model, authored write units. |
 | `specs/003-linq-dql-grammar/` | Current query/mutation grammar, generated method naming, removed forms, `returning`, operator status, `with` design history. |
 | `specs/004-raw-string-sql/` | Generated SQL raw string literal decision and constraints. |
 | `specs/005-sqlite-nmemory-providers/spec.md` | SQLite/dialect direction, NMemory deferral, provider status caveats. |
-| `samples/Dormant.Sample.Quickstart/schema/app.dqls` | Schema examples. |
-| `samples/Dormant.Sample.Quickstart/schema/app.dql` | Query/mutation examples. |
-| `samples/Dormant.Sample.Quickstart/Program.cs` | Generated C# surface usage and database-optional sample flow. |
+| `samples/Goodb.Sample.Quickstart/schema/app.goql` | Schema examples. |
+| `samples/Goodb.Sample.Quickstart/schema/app.goql` | Query/mutation examples. |
+| `samples/Goodb.Sample.Quickstart/Program.cs` | Generated C# surface usage and database-optional sample flow. |
 | `build.sh` | Local build/test entry point. |
 | `global.json` | .NET SDK version. |
-| `Dormant.slnx` | Project layout. |
+| `Goodb.slnx` | Project layout. |
 | `Directory.Packages.props` | Central package versions and test/build tooling. |
 
 ## Claim Map
@@ -27,12 +27,12 @@ This page maps documentation claims to source artifacts. It is meant to make doc
 | Documentation topic | Main docs | Source basis |
 | --- | --- | --- |
 | README overview and differentiators | `README.md` | Constitution, `001`, `002`, `003`, current `src/` layout. |
-| README status and prerequisites | `README.md`, `docs/status.md` | `global.json`, `build.sh`, `Dormant.slnx`, `001`, `004`, `005`, current source tree. |
-| Getting started sample | `docs/getting-started.md` | `samples/Dormant.Sample.Quickstart/`, `003` grammar contract. |
-| Schema language | `docs/guides/dormantql-schema.md` | `001` plan/data-model/contracts, sample `.dqls`. |
-| Query and mutation language | `docs/guides/queries-and-mutations.md` | `002` write design, `003` grammar/generated-code contracts, sample `.dql`. |
+| README status and prerequisites | `README.md`, `docs/status.md` | `global.json`, `build.sh`, `Goodb.slnx`, `001`, `004`, `005`, current source tree. |
+| Getting started sample | `docs/getting-started.md` | `samples/Goodb.Sample.Quickstart/`, `003` grammar contract. |
+| Schema language | `docs/guides/goodbql-schema.md` | `001` plan/data-model/contracts, sample `.goql`. |
+| Query and mutation language | `docs/guides/queries-and-mutations.md` | `002` write design, `003` grammar/generated-code contracts, sample `.goql`. |
 | Naming and generated code | `docs/guides/naming-and-generated-code.md` | `001` plan, `003` plan/contracts, sample program. |
-| Architecture | `docs/architecture.md` | `001` plan, constitution, `Dormant.slnx`, current `src/`, `samples/`, and `tests/`. |
+| Architecture | `docs/architecture.md` | `001` plan, constitution, `Goodb.slnx`, current `src/`, `samples/`, and `tests/`. |
 | Provider status | `docs/status.md`, `docs/architecture.md`, `docs/design-decisions.md` | `001` PostgreSQL direction, current provider projects, `005` SQLite/NMemory spec. |
 | Design decisions | `docs/design-decisions.md` | Constitution plus SpecKit features `001` through `005`. |
 

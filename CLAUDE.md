@@ -5,40 +5,40 @@ important decisions for the active feature, read the current plan:
 `contracts/`, `quickstart.md`).
 
 **Feature 014 – Schema Migrations** prototypes a GelData/EdgeDB-style migration tool. The generator emits
-the resolved DormantQL schema as a **dialect-neutral `SchemaSnapshot`** registered at module init (like
+the resolved GoodbQL schema as a **dialect-neutral `SchemaSnapshot`** registered at module init (like
 `EntityBindings`, reflection-free/AOT-clean). `migration create` diffs the current snapshot vs the
 snapshot embedded in the last migration → a **neutral operation list** (additive generated; **drops
 flagged destructive**; non-derivable alters reported), written as an immutable **sequential-ordinal**
 artifact (`migrations/0001_*.json`) carrying a **parent content-hash** (git-style chain; divergent fork
 point ⇒ refuse + rebase). `migration apply` renders ops to per-dialect DDL **at runtime** (net-new
 runtime renderer — the `Ir/Dialects` ones are build-time/netstandard2.0 only) and runs pending migrations
-in order, each in a transaction, recording a history table (`dormant_migration_history`); idempotent;
+in order, each in a transaction, recording a history table (`goodb_migration_history`); idempotent;
 destructive gated behind `--allow-destructive`; refuses on divergence. `migration status`
 (up-to-date/pending/drift/diverged) + `dry-run --output-sql --provider`. **Forward-only**,
-**PostgreSQL-first** for apply (SQLite dry-run only). New `Dormant.Migrations` engine lib + contract types
-in `Abstractions.Migrations`; `Dormant.Tool` CLI uses **ConsoleAppFramework** (source-generated, AOT-clean
-— fits Dormant). CLI/engine not AOT-published (Npgsql), but the generated snapshot stays AOT-clean
-(`Dormant.Aot.SmokeTests`). The background plans below remain completed-feature context:
+**PostgreSQL-first** for apply (SQLite dry-run only). New `Goodb.Migrations` engine lib + contract types
+in `Abstractions.Migrations`; `Goodb.Tool` CLI uses **ConsoleAppFramework** (source-generated, AOT-clean
+— fits Goodb). CLI/engine not AOT-published (Npgsql), but the generated snapshot stays AOT-clean
+(`Goodb.Aot.SmokeTests`). The background plans below remain completed-feature context:
 
 **Feature 013 – Showcase Samples** re-introduces the two removed samples (`Todo`, `Scheduling`) as a
-**single TUnit functional-test project** `tests/Dormant.FunctionalTests` that doubles as the project's
-own regression suite (gates CI). The two domains are separate DormantQL **modules** under one `Domain/`
-folder → generated `Dormant.FunctionalTests.Domain.Todo` / `…Domain.Scheduling` (+ user-owned `into`
+**single TUnit functional-test project** `tests/Goodb.FunctionalTests` that doubles as the project's
+own regression suite (gates CI). The two domains are separate GoodbQL **modules** under one `Domain/`
+folder → generated `Goodb.FunctionalTests.Domain.Todo` / `…Domain.Scheduling` (+ user-owned `into`
 records); a shared `Infra` namespace holds **one** PostgreSQL **Testcontainers** fixture
-(`DormantPostgres.EnsureCreatedAsync` applies both modules → one DB, two schemas); per-domain
+(`GoodbPostgres.EnsureCreatedAsync` applies both modules → one DB, two schemas); per-domain
 `UseCases/Todo` + `UseCases/Scheduling` hold the named `[Test]` methods. Each capability is a use-case
 test that manipulates real data and asserts the outcome — including constraint violations **rejected**
 by the live DB (`Throws(...)` → `IsTrue()`). **PostgreSQL-only** (Docker required), mirroring
-`tests/Dormant.Providers.ConformanceTests` (ProviderHarness, csproj item groups, assert style);
-web/ASP.NET dropped; `samples/Dormant.Sample.Quickstart` console preserved (current syntax). Coverage
+`tests/Goodb.Providers.ConformanceTests` (ProviderHarness, csproj item groups, assert style);
+web/ASP.NET dropped; `samples/Goodb.Sample.Quickstart` console preserved (current syntax). Coverage
 emphasizes 009 shapes (to-one/to-many/nested, `into`, backlinks, `with`) and 012
 constraints/custom-scalars/inheritance, which have no living example. The project sets
 `IsAotCompatible=false` (Testcontainers/Npgsql not AOT; the AOT guarantee stays covered by
-`Dormant.Aot.SmokeTests`). Registered in `Dormant.slnx` under `/tests/`; picked up by existing `dotnet
-test --solution` CI; stale `samples/Dormant.Sample.TodoApi`/`SchedulingApi` remnants removed; README
+`Goodb.Aot.SmokeTests`). Registered in `Goodb.slnx` under `/tests/`; picked up by existing `dotnet
+test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
-**Feature 012 – EdgeQL-Style Constraints** replaces DormantQL's ad-hoc trailing type-modifiers
+**Feature 012 – EdgeQL-Style Constraints** replaces GoodbQL's ad-hoc trailing type-modifiers
 (`primary`, `concurrency`, `db("…")`) with a uniform **constraint system** modeled on Gel/EdgeDB:
 named constraints in a `{ constraint …; }` block on a member or at the entity level, from a standard
 library with familiar names (`exclusive`→`unique`, `expression`→`check`, `max_len_value`→`max_length`,
@@ -51,7 +51,7 @@ syntax is **removed (clean break, MAJOR)** with a migration guide. Touches lexer
 fallback)→`EntityBindingEmitter`, plus the 011 grammar and all in-repo `.dqls`. Phased P-A…P-F;
 constraint IR + DDL is the high-risk core. The background plans below remain completed-feature context:
 
-**Feature 011 – DQL Syntax Highlighting** turns the DormantQL DSL into a first-class citizen in editors. It delivers:
+**Feature 011 – DQL Syntax Highlighting** turns the GoodbQL DSL into a first-class citizen in editors. It delivers:
 - A portable grammar (Tree-sitter primary + TextMate secondary) maintained in `tooling/grammar/`.
 - A proper VS Code extension (initial focus) with automatic activation for `.dql` and `.dqls`.
 - Support for Zed (via Tree-sitter queries) immediately after VS Code.
@@ -74,18 +74,18 @@ composition `select { x = a.f, y = b.g }`, read-side `with` as **CTEs** (single 
 "links loaded/unloaded" clause to be amended (`/speckit-constitution`). Phased P-A…P-G;
 to-many/JSON is the high-risk core. The background plans below remain completed-feature
 context:
-Feature 008 turns the placeholder `tests/Dormant.Benchmarks` into a real
-**BenchmarkDotNet** suite comparing **Dormant vs Dapper, EF Core, Insight.Database**
+Feature 008 turns the placeholder `tests/Goodb.Benchmarks` into a real
+**BenchmarkDotNet** suite comparing **Goodb vs Dapper, EF Core, Insight.Database**
 across five operations (read-by-key, filtered read, insert, update, delete) over one
-shared **in-memory SQLite** DB — Dormant owns the DDL (`DormantSqlite.EnsureCreatedAsync`),
-peers bind to the same table; `MemoryDiagnoser` + Dormant baseline; single-command run
-(`dotnet run -c Release --project tests/Dormant.Benchmarks`) + CI `Dry`-job smoke. The
-project ref swaps PG → `Dormant.Provider.Sqlite`; not AOT (peers use reflection); Insight
+shared **in-memory SQLite** DB — Goodb owns the DDL (`GoodbSqlite.EnsureCreatedAsync`),
+peers bind to the same table; `MemoryDiagnoser` + Goodb baseline; single-command run
+(`dotnet run -c Release --project tests/Goodb.Benchmarks`) + CI `Dry`-job smoke. The
+project ref swaps PG → `Goodb.Provider.Sqlite`; not AOT (peers use reflection); Insight
 via inline-SQL APIs (provider shim as fallback — primary risk). The background plans
 below remain completed-feature context:
 `specs/005-sqlite-nmemory-providers/plan.md` — Feature 005 generalizes the PostgreSQL-only `SqlRenderer` into a **multi-variant
 dialect framework** (per-dialect renderers over the existing neutral `SqlIr`,
-rendered at build time) and adds the **SQLite** provider (`Dormant.Provider.Sqlite`,
+rendered at build time) and adds the **SQLite** provider (`Goodb.Provider.Sqlite`,
 AOT-clean via `Microsoft.Data.Sqlite.Core` + `bundle_e_sqlite3` + explicit
 `Batteries_V2.Init()`). Generated code selects the SQL variant by `session.Dialect`
 (`enum DialectId { PostgreSql, Sqlite }`) — a branch over const strings, no runtime
@@ -122,7 +122,7 @@ Key conventions: .NET 10 / C# 14; AOT-first (zero library trimming/AOT warnings,
 no runtime reflection or query compilation on hot paths, no boxing); build-time SQL
 via a Roslyn incremental source generator; ValueTask-first async (await-once
 discipline) + IAsyncEnumerable streaming; feature-first layout with dependencies
-pointing one direction inward (Dormant.Abstractions = stable kernel, Dormant.Core =
+pointing one direction inward (Goodb.Abstractions = stable kernel, Goodb.Core =
 engine, adapters = Provider.PostgreSql / Spatial.PostgreSql / Tool). Use semantic
 folder/namespace names, NOT architectural labels: there is no `Ports` namespace —
 abstraction interfaces are grouped by capability (Abstractions.Providers, .Mapping,
@@ -135,10 +135,10 @@ provider-specific behavior are verified against a REAL provider in ephemeral Doc
 via Testcontainers — never mocks; a Docker daemon is required. Generator tests use
 Verify (`Verify.TUnit` + `Verify.SourceGenerators`) snapshots + cacheability checks.
 
-DormantQL conventions: a module maps to a DB schema (schema-qualified DDL/SQL).
+GoodbQL conventions: a module maps to a DB schema (schema-qualified DDL/SQL).
 Generated namespace = PascalCaseEachPart(project RootNamespace + schema-file folders
-+ module) — e.g. schema/app.dqls in Dormant.Sample.Quickstart → namespace
-Dormant.Sample.Quickstart.Schema.App (NOT the bare module). Member syntax is
++ module) — e.g. schema/app.dqls in Goodb.Sample.Quickstart → namespace
+Goodb.Sample.Quickstart.Schema.App (NOT the bare module). Member syntax is
 `name: TypeExpr[?]`: value type ⇒ property; single ref `name: Target`; collections
 `Set<T>`/`List<T>`/`Bag<T>`/`Map<K,V>`. Relationship types (kernel): `Ref<T>`,
 `RefSet<T>`, `RefList<T>`, `RefBag<T>`, `RefMap<K,V>` (renamed from Link/LinkSet) —
@@ -152,13 +152,13 @@ C# `required`; materialize via a generated [SetsRequiredMembers] ctor on the ent
 partial (ordinary setters; public parameterless ctor kept for required-init) — NOT
 UnsafeAccessor/backing-field (fragile). Reads via public getters. Entities get
 PK identity Equals/GetHashCode by default (opt out `[NoIdentityEquality]`).
-Projections may target user-owned plain records (no Dormant types) — the Clean-Arch
+Projections may target user-owned plain records (no Goodb types) — the Clean-Arch
 boundary. (The committed kernel/generator predate the Ref rename + collections +
 equality — revision pending; see plan.md Phase notes.)
 <!-- SPECKIT END -->
 
 ## Commands
-- Build: `dotnet build Dormant.slnx`
-- Test: `dotnet test Dormant.slnx`
-- Lint: `dotnet format Dormant.slnx --verify-no-changes`
+- Build: `dotnet build Goodb.slnx`
+- Test: `dotnet test Goodb.slnx`
+- Lint: `dotnet format Goodb.slnx --verify-no-changes`
 - CI: GitHub Actions (`.github/workflows/ci.yml`)

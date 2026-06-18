@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Goodb ORM — SQLite provider adapter (Microsoft.Data.Sqlite.Core slim path, dialect, file + in-memory; AOT-friendly).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Goodb.Abstractions\Goodb.Abstractions.csproj" />
+    <ProjectReference Include="..\Goodb.Core\Goodb.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+  </ItemGroup>
+</Project>

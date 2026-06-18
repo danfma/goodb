@@ -1,10 +1,10 @@
 # Naming And Generated Code
 
-DormantQL is authored in a database-friendly style, while generated C# uses .NET naming conventions.
+GoodbQL is authored in a database-friendly style, while generated C# uses .NET naming conventions.
 
 ## Unit Names To Methods
 
-DormantQL unit names are snake_case:
+GoodbQL unit names are snake_case:
 
 ```dql
 query users_by_email(email: string) {
@@ -49,7 +49,7 @@ PascalCaseEachPart(RootNamespace + schema folders + module)
 The quickstart sample uses:
 
 ```csharp
-using Dormant.Sample.Quickstart.Schema.App;
+using Goodb.Sample.Quickstart.Schema.App;
 ```
 
 ## Query Results
@@ -96,7 +96,7 @@ Use `returning` when you want the generated method signature to be obvious to re
 Generated methods carry build-time SQL in C# raw string literals. This keeps quoted identifiers readable in generated code:
 
 ```csharp
-var statement = new global::Dormant.Abstractions.Querying.PreparedStatement(
+var statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
     """
     SELECT "id", "email" FROM "app"."user" WHERE "email" = $1
     """,

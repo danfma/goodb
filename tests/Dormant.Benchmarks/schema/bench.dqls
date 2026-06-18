@@ -1,9 +1,0 @@
-module bench;
-
-entity Product {
-  id: Uuid { constraint primary; }
-  name: String;
-  category: String;
-  price: Decimal;
-  quantity: Int;
-}

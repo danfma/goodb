@@ -1,4 +1,4 @@
-# DormantQL Tooling Releases
+# GoodbQL Tooling Releases
 
 ## Unreleased
 
@@ -22,11 +22,11 @@
 
 ## 2026-05 (Initial Release)
 
-**First public delivery of DormantQL editor support.**
+**First public delivery of GoodbQL editor support.**
 
 ### Highlights
 
-- **VS Code**: Initial release of the DormantQL extension providing syntax highlighting and basic language configuration for `.dql` and `.dqls` files. Automatic activation, no manual setup required.
+- **VS Code**: Initial release of the GoodbQL extension providing syntax highlighting and basic language configuration for `.goql` files. Automatic activation, no manual setup required.
 - **Zed**: Initial support via development extension using the shared Tree-sitter grammar.
 - **Grammar**: Portable grammar strategy established (Tree-sitter as primary + TextMate as secondary) and published under `tooling/grammar/`.
 - **Documentation**: Comprehensive [Editor Integration Guide](docs/editor-integration.md) with installation instructions and best-effort guidance for GitHub and other repository viewers.
@@ -38,17 +38,17 @@ This release focuses on **syntax highlighting only**. More advanced language fea
 
 ### Artifacts
 
-- VS Code extension package: `tooling/vscode-dormantql/dormantql-0.1.0.vsix`
+- VS Code extension package: `tooling/vscode-goodbql/goodbql-0.1.0.vsix`
 - Shared grammar: `tooling/grammar/`
-- Zed development extension: `tooling/zed-dormantql/`
+- Zed development extension: `tooling/zed-goodbql/`
 
 ### Next Steps (planned)
 
-- Improve grammar coverage for newer DormantQL constructs.
+- Improve grammar coverage for newer GoodbQL constructs.
 - Publish VS Code extension to the Marketplace.
 - Contribute Tree-sitter grammar to GitHub Linguist for first-class web highlighting.
 - Explore richer support in other editors (JetBrains Rider, etc.).
 
 ---
 
-*This is the first delivery of dedicated tooling for the DormantQL language.*
+*This is the first delivery of dedicated tooling for the GoodbQL language.*

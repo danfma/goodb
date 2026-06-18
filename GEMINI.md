@@ -4,7 +4,7 @@ shell commands, and other important information, read the current plan
 <!-- SPECKIT END -->
 
 ## Commands
-- Build: `dotnet build Dormant.slnx`
-- Test: `dotnet test Dormant.slnx`
-- Lint: `dotnet format Dormant.slnx --verify-no-changes`
+- Build: `dotnet build Goodb.slnx`
+- Test: `dotnet test Goodb.slnx`
+- Lint: `dotnet format Goodb.slnx --verify-no-changes`
 - CI: GitHub Actions (`.github/workflows/ci.yml`)

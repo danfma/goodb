@@ -1,6 +1,6 @@
-# Dormant Documentation
+# Goodb Documentation
 
-This documentation is for developers evaluating, trying, or contributing to Dormant. It is intentionally plain Markdown so it works in the repository and on GitHub without a documentation-site build step.
+This documentation is for developers evaluating, trying, or contributing to Goodb. It is intentionally plain Markdown so it works in the repository and on GitHub without a documentation-site build step.
 
 ## Reading Paths
 
@@ -10,10 +10,10 @@ New to the project:
 - Check the [capability status](status.md).
 - Follow [getting started](getting-started.md).
 
-Trying Dormant in code:
+Trying Goodb in code:
 
 - Read [getting started](getting-started.md).
-- Learn the [DormantQL schema language](guides/dormantql-schema.md).
+- Learn the [GoodbQL schema language](guides/goodbql-schema.md).
 - Learn [queries and mutations](guides/queries-and-mutations.md).
 - Check [naming and generated code](guides/naming-and-generated-code.md).
 
@@ -27,7 +27,7 @@ Reviewing or contributing:
 
 - [Getting started](getting-started.md)
 - [Capability status](status.md)
-- [DormantQL schema guide](guides/dormantql-schema.md)
+- [GoodbQL schema guide](guides/goodbql-schema.md)
 - [Queries and mutations guide](guides/queries-and-mutations.md)
 - [Naming and generated code](guides/naming-and-generated-code.md)
 - [Architecture](architecture.md)

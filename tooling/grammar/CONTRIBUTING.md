@@ -1,15 +1,15 @@
-# Contributing to the DormantQL Grammar
+# Contributing to the GoodbQL Grammar
 
-This directory contains the canonical grammars for DormantQL.
+This directory contains the canonical grammars for GoodbQL.
 
 ## Structure
 
-- `dormantql-tree-sitter/` — Primary grammar (Tree-sitter)
-- `dormantql-textmate/` — Secondary grammar (TextMate) for VS Code baseline and GitHub fallback
+- `goodbql-tree-sitter/` — Primary grammar (Tree-sitter)
+- `goodbql-textmate/` — Secondary grammar (TextMate) for VS Code baseline and GitHub fallback
 
 ## When to Update the Grammar
 
-Update the grammar whenever new syntax is added to DormantQL (new keywords, constructs, expression forms, etc.).
+Update the grammar whenever new syntax is added to GoodbQL (new keywords, constructs, expression forms, etc.).
 
 The Tree-sitter grammar is considered the source of truth for new features.
 
@@ -38,4 +38,4 @@ Current status: Not yet contributed (as of 2026).
 
 A basic validation script exists at `validate-grammar.sh`.
 
-For full Tree-sitter testing, run `tree-sitter generate && tree-sitter test` inside the `dormantql-tree-sitter/` directory.
+For full Tree-sitter testing, run `tree-sitter generate && tree-sitter test` inside the `goodbql-tree-sitter/` directory.

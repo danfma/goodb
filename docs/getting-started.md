@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide shows the intended first-success path for a local checkout. Dormant is not documented here as a published NuGet package; use project references while working in this repository.
+This guide shows the intended first-success path for a local checkout. Goodb is not documented here as a published NuGet package; use project references while working in this repository.
 
 ## Prerequisites
 
@@ -36,33 +36,33 @@ The full path runs provider tests that need Docker.
 The sample project lives at:
 
 ```text
-samples/Dormant.Sample.Quickstart/
+samples/Goodb.Sample.Quickstart/
 ```
 
-Its DormantQL files are:
+Its GoodbQL files are:
 
 ```text
-samples/Dormant.Sample.Quickstart/schema/app.dqls
-samples/Dormant.Sample.Quickstart/schema/app.dql
+samples/Goodb.Sample.Quickstart/schema/app.goql
+samples/Goodb.Sample.Quickstart/schema/app.goql
 ```
 
 Run the sample without a database to preview the generated surface:
 
 ```sh
-dotnet run --project samples/Dormant.Sample.Quickstart
+dotnet run --project samples/Goodb.Sample.Quickstart
 ```
 
-Set `DORMANT_SAMPLE_DB` to a PostgreSQL connection string to run schema apply, insert, load, and query operations:
+Set `GOODB_SAMPLE_DB` to a PostgreSQL connection string to run schema apply, insert, load, and query operations:
 
 ```sh
-DORMANT_SAMPLE_DB="Host=localhost;Database=dormant;Username=postgres;Password=postgres" dotnet run --project samples/Dormant.Sample.Quickstart
+GOODB_SAMPLE_DB="Host=localhost;Database=goodb;Username=postgres;Password=postgres" dotnet run --project samples/Goodb.Sample.Quickstart
 ```
 
 The exact connection string depends on your local PostgreSQL setup.
 
 ## Define A Schema
 
-Schema modules use `.dqls` files:
+Schema modules use `.goql` files:
 
 ```dql
 module app;
@@ -92,11 +92,11 @@ Important first-pass rules:
 - `author: User` is a single reference.
 - `posts: Set<Post>` is a relationship collection.
 
-More detail: [DormantQL schema guide](guides/dormantql-schema.md).
+More detail: [GoodbQL schema guide](guides/goodbql-schema.md).
 
 ## Author A Mutation
 
-Write units live in `.dql` files and use `mutation`:
+Write units live in `.goql` files and use `mutation`:
 
 ```dql
 module app;
@@ -148,7 +148,7 @@ That produces a distinct projection result type instead of a partially-populated
 The sample demonstrates the generated entity and session extension methods:
 
 ```csharp
-await using var factory = DormantPostgres.CreateSessionFactory(connectionString);
+await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
 
 await using (var session = await factory.OpenSessionAsync())
 {
@@ -165,7 +165,7 @@ await using (var session = await factory.OpenSessionAsync())
 }
 ```
 
-Generated namespaces use `PascalCaseEachPart(RootNamespace + schema folders + module)`. In the sample, the generated namespace is `Dormant.Sample.Quickstart.Schema.App`.
+Generated namespaces use `PascalCaseEachPart(RootNamespace + schema folders + module)`. In the sample, the generated namespace is `Goodb.Sample.Quickstart.Schema.App`.
 
 More detail: [naming and generated code](guides/naming-and-generated-code.md).
 

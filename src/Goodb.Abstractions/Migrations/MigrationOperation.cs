@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+namespace Goodb.Abstractions.Migrations;
+
+/// <summary>
+/// A dialect-neutral schema-evolution operation (Feature 014). The diff produces a list of these; the
+/// runtime per-dialect renderer turns each into provider DDL at apply / dry-run time. Closed set for the
+/// prototype. Additive ops are non-destructive; drops are flagged <see cref="IsDestructive"/>.
+/// The polymorphic discriminator (<c>op</c>) keeps the on-disk artifact stable and source-gen friendly.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "op")]
+[JsonDerivedType(typeof(CreateSchemaOperation), "createSchema")]
+[JsonDerivedType(typeof(CreateTableOperation), "createTable")]
+[JsonDerivedType(typeof(DropTableOperation), "dropTable")]
+[JsonDerivedType(typeof(AddColumnOperation), "addColumn")]
+[JsonDerivedType(typeof(DropColumnOperation), "dropColumn")]
+[JsonDerivedType(typeof(AddConstraintOperation), "addConstraint")]
+[JsonDerivedType(typeof(DropConstraintOperation), "dropConstraint")]
+public abstract record MigrationOperation
+{
+    private protected MigrationOperation() { }
+
+    /// <summary>Whether this operation can lose data (drops) and must be gated at apply time.</summary>
+    public abstract bool IsDestructive { get; }
+}
+
+/// <summary>Create a database schema/namespace (no-op for dialects without a schema concept).</summary>
+public sealed record CreateSchemaOperation(string Schema) : MigrationOperation
+{
+    /// <inheritdoc />
+    public override bool IsDestructive => false;
+}
+
+/// <summary>Create a whole new table from its snapshot.</summary>
+public sealed record CreateTableOperation(TableSnapshot Table) : MigrationOperation
+{
+    /// <inheritdoc />
+    public override bool IsDestructive => false;
+}
+
+/// <summary>Drop a table (data loss).</summary>
+public sealed record DropTableOperation(string? Schema, string Name) : MigrationOperation
+{
+    /// <inheritdoc />
+    public override bool IsDestructive => true;
+}
+
+/// <summary>Add a column to an existing table.</summary>
+public sealed record AddColumnOperation(string? Schema, string Table, ColumnSnapshot Column)
+    : MigrationOperation
+{
+    /// <inheritdoc />
+    public override bool IsDestructive => false;
+}
+
+/// <summary>Drop a column from an existing table (data loss).</summary>
+public sealed record DropColumnOperation(string? Schema, string Table, string Column)
+    : MigrationOperation
+{
+    /// <inheritdoc />
+    public override bool IsDestructive => true;
+}
+
+/// <summary>Add a table-level constraint.</summary>
+public sealed record AddConstraintOperation(
+    string? Schema,
+    string Table,
+    ConstraintSnapshot Constraint
+) : MigrationOperation
+{
+    /// <inheritdoc />
+    public override bool IsDestructive => false;
+}
+
+/// <summary>Drop a named table-level constraint (may invalidate data expectations).</summary>
+public sealed record DropConstraintOperation(string? Schema, string Table, string ConstraintName)
+    : MigrationOperation
+{
+    /// <inheritdoc />
+    public override bool IsDestructive => true;
+}
+
+/// <summary>
+/// A schema change the differ could not safely express as an executable operation (e.g. a column type
+/// change). Carried for reporting to the developer — it is NOT applied and never written as DDL.
+/// </summary>
+public sealed record UnsupportedChange(string Description);
+
+/// <summary>
+/// The result of diffing two snapshots: the executable operations plus any unsupported changes that
+/// need manual handling.
+/// </summary>
+/// <param name="Operations">The neutral operations to apply, in order.</param>
+/// <param name="Unsupported">Changes that could not be expressed and need manual handling.</param>
+public sealed record SchemaDiff(
+    IReadOnlyList<MigrationOperation> Operations,
+    IReadOnlyList<UnsupportedChange> Unsupported
+)
+{
+    /// <summary>Whether any operation is destructive.</summary>
+    public bool IsDestructive
+    {
+        get
+        {
+            foreach (var op in Operations)
+            {
+                if (op.IsDestructive)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Whether the diff has no operations (no schema change to capture).</summary>
+    public bool IsEmpty => Operations.Count == 0;
+}

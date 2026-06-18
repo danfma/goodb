@@ -1,9 +1,0 @@
-module smoke;
-
-entity Item {
-  id: Uuid { constraint primary; }
-  name: String;
-  quantity: Int;
-  tags: Json;
-  version: Int { constraint concurrency; }
-}
