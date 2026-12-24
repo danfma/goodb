@@ -14,6 +14,7 @@ namespace Goodb.SourceGeneration.Command;
 /// </summary>
 internal sealed class WithBindingValidator(
     string mutationName,
+    string moduleName,
     string filePath,
     EntityCatalog entities,
     List<DiagnosticInfo> diagnostics
@@ -27,7 +28,7 @@ internal sealed class WithBindingValidator(
 
         foreach (var binding in mutation.Bindings)
         {
-            var boundRoot = entities.Find(binding.Command.RootEntity, root.Module)!;
+            var boundRoot = entities.Find(binding.Command.RootEntity, moduleName)!;
             isValid &= ValidateAssignments(binding.Command, boundRoot);
 
             if (BoundValue.Of(binding.Command, boundRoot) is { } value)

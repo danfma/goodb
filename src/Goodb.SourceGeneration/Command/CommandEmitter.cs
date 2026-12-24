@@ -74,6 +74,7 @@ internal static class CommandEmitter
 
             var bindingValues = new WithBindingValidator(
                 command.Name,
+                file.ModuleName,
                 file.FilePath,
                 entities,
                 diagnostics

@@ -125,6 +125,48 @@ public sealed class ModuleScopeTests
         await Assert.That(Generated(result)).Contains("JOIN \"support\".\"customer\"");
     }
 
+    // The terminal entity is borrowed from another module; the bindings still belong to the unit's own.
+    [Test]
+    [Arguments("Uuid", "Int", "ORM044")]
+    [Arguments("Int", "Uuid", null)]
+    [Arguments("Int", null, null)]
+    public async Task Binding_of_a_mutation_on_a_borrowed_entity_resolves_in_the_module_of_the_unit(
+        string ownKey,
+        string? borrowedKey,
+        string? expected
+    )
+    {
+        var app = $$"""
+            module app;
+
+            entity Customer { id: {{ownKey}} { constraint primary; } name: String; }
+
+            mutation q(id: Int, key: {{ownKey}}, name: String) {
+              with c = (insert Customer x { x.id = key x.name = name })
+              insert Ticket t { t.id = id t.note = c }
+            }
+            """;
+        var support = $$"""
+            module support;
+
+            {{(
+                borrowedKey is null
+                    ? ""
+                    : $"entity Customer {{ id: {borrowedKey} {{ constraint primary; }} }}"
+            )}}
+            entity Ticket { id: Int { constraint primary; } note: Int; }
+            """;
+        var other = "module other; entity Customer { id: Int { constraint primary; } }";
+
+        var result = borrowedKey is null ? Run(app, support, other) : Run(app, support);
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+
+        await Assert
+            .That(result.Diagnostics.Select(x => x.Id))
+            .IsEquivalentTo(expected is null ? Array.Empty<string>() : [expected]);
+    }
+
     private static string Generated(GeneratorDriverRunResult result) =>
         string.Concat(result.GeneratedTrees.Select(x => x.ToString()));
 
