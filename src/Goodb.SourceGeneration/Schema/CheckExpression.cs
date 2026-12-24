@@ -9,10 +9,24 @@ internal static class CheckExpression
     public static string? ComparedMember(EquatableArray<CheckToken> tokens, int index) =>
         Beyond(tokens, index, step: -1) ?? Beyond(tokens, index, step: 1);
 
+    /// <summary>
+    /// Whether the token at <paramref name="index"/> is the minus of a negative number: the lexer keeps it apart.
+    /// </summary>
+    public static bool IsSign(EquatableArray<CheckToken> tokens, int index) =>
+        index >= 0
+        && index + 1 < tokens.Count
+        && tokens[index].Text == "-"
+        && tokens[index + 1].Kind == CheckTokenKind.Number
+        && (
+            index == 0
+            || tokens[index - 1].Kind is (CheckTokenKind.Operator or CheckTokenKind.LParen)
+        );
+
     // The identifier on the other side of the comparison operator next to the operand, past any parentheses.
     private static string? Beyond(EquatableArray<CheckToken> tokens, int operand, int step)
     {
-        var comparison = SkipParentheses(tokens, operand + step, step);
+        var start = step < 0 && IsSign(tokens, operand - 1) ? operand - 1 : operand;
+        var comparison = SkipParentheses(tokens, start + step, step);
 
         if (
             comparison < 0

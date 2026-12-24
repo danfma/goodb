@@ -89,6 +89,7 @@ public sealed class DecimalConformanceTests
                 await AddProducts(session, 3.0m, 18.0m, 100m);
 
                 var repriced = await session.Reprice(20m);
+
                 var marked = string.Join(
                     ' ',
                     (await session.ProductsByPrice().ToListAsync())
@@ -212,6 +213,24 @@ public sealed class DecimalConformanceTests
             "rejected",
             "rejected",
             "rejected",
+            "rejected"
+        );
+    }
+
+    [Test]
+    public async Task Negative_bound_keeps_every_digit()
+    {
+        await AssertSameOnBoth(
+            async session =>
+                [
+                    await Outcome(async () => await session.AddDebt(1, -12345678901234567.89m)),
+                    await Outcome(async () => await session.AddDebt(2, -12345678901234567.90m)),
+                    await Outcome(async () => await session.AddDebt(3, -6m)),
+                    await Outcome(async () => await session.AddDebt(4, -4m)),
+                ],
+            "stored",
+            "rejected",
+            "stored",
             "rejected"
         );
     }

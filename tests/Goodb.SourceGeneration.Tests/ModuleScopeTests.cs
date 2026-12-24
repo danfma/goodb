@@ -146,6 +146,7 @@ public sealed class ModuleScopeTests
               insert Ticket t { t.id = id t.note = c }
             }
             """;
+
         var support = $$"""
             module support;
 
@@ -156,6 +157,7 @@ public sealed class ModuleScopeTests
             )}}
             entity Ticket { id: Int { constraint primary; } note: Int; }
             """;
+
         var other = "module other; entity Customer { id: Int { constraint primary; } }";
 
         var result = borrowedKey is null ? Run(app, support, other) : Run(app, support);

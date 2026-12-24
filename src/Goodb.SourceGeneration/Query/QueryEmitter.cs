@@ -599,6 +599,7 @@ internal static class QueryEmitter
             var dslType = TypeOf(entity, filter.Column);
 
             var column = $"\"{Lit(ColByName(entity, filter.Column, convention))}";
+
             var collated = NeedsCollation(dslType)
                 ? $"{column}\" + {CollationVariable(dslType)} + \""
                 : column;

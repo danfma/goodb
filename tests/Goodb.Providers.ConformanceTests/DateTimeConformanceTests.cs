@@ -206,6 +206,7 @@ public sealed class DateTimeConformanceTests
                 }
 
                 refusals.Add(await Ids(session.MeetingsInOrder()));
+
                 refusals.Add(
                     string.Join(
                         ' ',

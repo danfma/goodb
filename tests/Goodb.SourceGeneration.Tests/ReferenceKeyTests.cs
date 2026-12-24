@@ -56,6 +56,7 @@ public sealed class ReferenceKeyTests
     [Arguments("price: Decimal { constraint max(999999999999999999999999999999); }")]
     [Arguments("price: Decimal { constraint one_of(\"ten\"); }")]
     [Arguments("price: Decimal; constraint check (price < 999999999999999999999999999999);")]
+    [Arguments("price: Decimal; constraint check (price > -999999999999999999999999999999);")]
     public async Task Constraint_literal_that_is_not_a_decimal_reports_ORM047(string members)
     {
         var result = Run($"entity Item {{ id: Int {{ constraint primary; }} {members} }}");

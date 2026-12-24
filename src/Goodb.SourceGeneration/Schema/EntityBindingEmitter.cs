@@ -350,7 +350,16 @@ internal static class EntityBindingEmitter
                     parts.Add("\"" + col + "\"");
                     break;
                 case CheckTokenKind.Number:
-                    parts.Add(member?.DslType == "Decimal" ? DecimalLiteral.Sql(t.Text) : t.Text);
+                    var number = member?.DslType == "Decimal" ? DecimalLiteral.Sql(t.Text) : t.Text;
+
+                    // A quoted number takes its sign inside the quotes: SQLite negates a text as a double.
+                    if (number != t.Text && CheckExpression.IsSign(tokens, i - 1))
+                    {
+                        parts.RemoveAt(parts.Count - 1);
+                        number = DecimalLiteral.Sql("-" + t.Text);
+                    }
+
+                    parts.Add(number);
                     break;
                 case CheckTokenKind.String:
                     parts.Add(
