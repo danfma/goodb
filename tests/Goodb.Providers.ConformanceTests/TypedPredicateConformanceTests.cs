@@ -115,6 +115,11 @@ public sealed class TypedPredicateConformanceTests
                     await Ids(session.PricedWhenLimitIsListed(2.5m, [2])),
                     await Ids(session.PricedWhenThreeIsBelow()),
                     await Ids(session.PricedWhenOneIsBelow()),
+                    // Parentheses change nothing.
+                    await Ids(session.PricedWhenGroupedCountIsBelow(3, 2.5m)),
+                    await Ids(session.PricedWhenGroupedThreeIsBelow()),
+                    await Ids(session.PricedWhenGroupedCountIsListed(2, [2.0m])),
+                    await Ids(session.PricedWhenGroupedOneIsWritten(2.0m)),
                 ];
             },
             "4",
@@ -128,6 +133,10 @@ public sealed class TypedPredicateConformanceTests
             "1 2 3 4",
             "",
             "",
+            "1 2 3 4",
+            "",
+            "",
+            "1 2 3 4",
             "1 2 3 4"
         );
     }

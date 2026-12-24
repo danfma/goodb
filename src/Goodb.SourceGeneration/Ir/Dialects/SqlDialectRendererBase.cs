@@ -59,7 +59,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var sql = RenderExpr(operand, numbered);
 
         return RenderOperand(
-            operand is ParamExpr bound ? ConvertValue(sql, bound.Type, type) : sql,
+            BoundIn(operand) is { } bound ? ConvertValue(sql, bound.Type, type) : sql,
             type
         );
     }
@@ -493,6 +493,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         GoodbType elementType,
         GoodbType type
     );
+
+    // Parentheses change nothing about the value they hold.
+    private static ParamExpr? BoundIn(SqlExpr operand) =>
+        operand switch
+        {
+            ParamExpr bound => bound,
+            GroupExpr group => BoundIn(group.Inner),
+            _ => null,
+        };
 
     private static string Marked(int index) =>
         Marker + index.ToString(CultureInfo.InvariantCulture) + Marker;

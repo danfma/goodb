@@ -378,3 +378,31 @@ mutation delete_items_of_products_below(@price: Decimal) {
   delete Item i
   where i.product.price < @price
 }
+
+query priced_when_grouped_count_is_below(@count: Int, @limit: Decimal) {
+  from p in Product
+  where (@count) < @limit
+  order by p.id
+  select p
+}
+
+query priced_when_grouped_three_is_below() {
+  from p in Product
+  where ((3)) < 2.5
+  order by p.id
+  select p
+}
+
+query priced_when_grouped_count_is_listed(@count: Int, @values: List<Decimal>) {
+  from p in Product
+  where (@count) in @values
+  order by p.id
+  select p
+}
+
+query priced_when_grouped_one_is_written(@limit: Decimal) {
+  from p in Product
+  where (@limit) in [1, 2]
+  order by p.id
+  select p
+}
