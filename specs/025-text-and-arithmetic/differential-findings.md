@@ -64,3 +64,31 @@ query eq_dbl(@x: Double) { from a in A where a.l == @x select a }   # l: Long
 Data: `l = 9007199254740993`, `@x = 9007199254740992.0`. PostgreSQL returns the row, as C# does (`long` converts to
 `double`, and the values are then equal). SQLite returns none: it compares an integer with a real exactly. The same with
 two columns (`a.l == a.g`). Breaks 016 SC-001.
+
+## D4. `EndsWith` on a parameter or a literal breaks the SQLite statement of a unit with `when`
+
+```goql
+module p;
+
+entity B {
+  id: Int { constraint primary; }
+  t: String;
+}
+
+mutation add(@id: Int, @t: String) { insert B b { b.id = @id b.t = @t } }
+query q(@x: String, @id: optional Int) { from b in B where @x.EndsWith(b.t) where b.id == @id when @id order by b.id select b }
+```
+
+Data: rows `(1, "bc")`, `(2, "zz")`; call `Q("abc")`.
+
+PostgreSQL returns row 1. SQLite throws `SqliteException: SQLite Error 1: 'incomplete input'`, whether or not `@id` is
+supplied. The same happens with a literal receiver (`"abc".EndsWith(b.t)`), with a conditional `skip` or `take` in place
+of the `where … when`, and in a composition (`select { e = @x.EndsWith(b.t) }`). Without any `when` it works, and so does
+`b.t.EndsWith(@x)`.
+
+Expected: 025 FR-009 and 016 FR-012 together, and 016 SC-001 (the same rows on all databases).
+
+Cause: `PreparedStatementWriter.WriteComposed` takes the number and order of placeholders from the first dialect
+(PostgreSQL) for all of them. The SQLite text of `EndsWith` writes the receiver twice and PostgreSQL writes it once, so
+the SQLite text is cut after PostgreSQL's last placeholder. Any future difference in placeholder count or order between
+dialects would hit the same line, so the fix belongs there (bind per dialect), not only in `EndsWith`.
