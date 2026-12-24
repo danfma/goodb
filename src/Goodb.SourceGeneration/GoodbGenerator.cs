@@ -237,14 +237,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return;
                 }
 
-                var entities = new EntityCatalog(allSchemas, generatorConfig);
-
                 var @namespace = Naming.ComputeNamespace(
                     generatorConfig.RootNamespace,
                     generatorConfig.ProjectDir,
                     queryFile.FilePath,
                     queryFile.ModuleName
                 );
+
+                var entities = new EntityCatalog(allSchemas, generatorConfig, @namespace);
 
                 var (source, diagnostics) = QueryEmitter.Emit(
                     @namespace,
@@ -348,14 +348,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return;
                 }
 
-                var entities = new EntityCatalog(allSchemas, generatorConfig);
-
                 var @namespace = Naming.ComputeNamespace(
                     generatorConfig.RootNamespace,
                     generatorConfig.ProjectDir,
                     commandFile.FilePath,
                     commandFile.ModuleName
                 );
+
+                var entities = new EntityCatalog(allSchemas, generatorConfig, @namespace);
 
                 var (source, diagnostics) = CommandEmitter.Emit(
                     @namespace,
