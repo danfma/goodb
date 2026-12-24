@@ -68,12 +68,20 @@ public sealed class LocalDateTimeTests
     }
 
     [Test]
-    public async Task Check_that_compares_two_comparisons_of_different_types_is_accepted()
+    [Arguments("flag == (i < l)")]
+    [Arguments("(i > j) == (i < l)")]
+    [Arguments("((l)) <= ((i))")]
+    public async Task Comparison_of_the_two_types_inside_a_group_reports_ORM048(string check) =>
+        await AssertReports(RunCheck(check), "ORM048");
+
+    [Test]
+    [Arguments("(l > m) == (i > j)")]
+    [Arguments("(i > j) == (l > m)")]
+    [Arguments("(l > \"2024-01-01T00:00:00\") == (i > \"2024-01-01T00:00:00Z\")")]
+    [Arguments("(i > j) == (\"2024-01-01T00:00:00\" < l)")]
+    public async Task Comparisons_of_each_type_with_its_own_are_accepted(string check)
     {
-        var result = Run(
-            "entity E { id: Int { constraint primary; } a: LocalDateTime; b: DateTime; "
-                + "constraint check ((a > \"2024-01-01T00:00:00\") == (b > \"2024-01-01T00:00:00Z\")); }"
-        );
+        var result = RunCheck(check);
 
         await Assert.That(result.Diagnostics).IsEmpty();
     }
@@ -140,6 +148,12 @@ public sealed class LocalDateTimeTests
         await Assert.That(generated).Contains("TIMESTAMP '2024-01-01 09:30:00.000000'");
         await Assert.That(generated).Contains("\"at\" > '2024-01-01 09:30:00.000000'");
     }
+
+    private static GeneratorDriverRunResult RunCheck(string check) =>
+        Run(
+            "entity E { id: Int { constraint primary; } flag: Bool; i: DateTime; j: DateTime; "
+                + $"l: LocalDateTime; m: LocalDateTime; constraint check ({check}); }}"
+        );
 
     private static async Task AssertReports(GeneratorDriverRunResult result, string id) =>
         await Assert

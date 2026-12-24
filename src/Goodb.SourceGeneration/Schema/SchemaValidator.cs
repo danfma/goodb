@@ -194,22 +194,24 @@ internal static class SchemaValidator
 
         for (var i = 0; i < tokens.Count; i++)
         {
-            if (tokens[i].Kind != CheckTokenKind.Identifier)
+            if (!CheckExpression.IsComparison(tokens, i))
             {
                 continue;
             }
 
-            var instant = Member(tokens[i].Text);
-            var wallClock = Member(CheckExpression.ComparedMember(tokens, i));
+            var left = Member(CheckExpression.Operand(tokens, i, step: -1));
+            var right = Member(CheckExpression.Operand(tokens, i, step: 1));
 
-            // Each comparison is seen from both sides, so looking from the instant reports it once.
             if (
-                instant is not { DslType: "DateTime" }
-                || wallClock is not { DslType: "LocalDateTime" }
+                left is null
+                || right is null
+                || !ValueComparison.Mixes(left.DslType, right.DslType)
             )
             {
                 continue;
             }
+
+            var (instant, wallClock) = left.DslType == "DateTime" ? (left, right) : (right, left);
 
             diagnostics.Add(
                 new DiagnosticInfo(
