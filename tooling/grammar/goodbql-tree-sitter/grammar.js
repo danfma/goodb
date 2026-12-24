@@ -20,6 +20,7 @@ module.exports = grammar({
       $.entity_definition,
       $.query_definition,
       $.mutation_definition,
+      $.group_definition,
     )),
 
     module_declaration: $ => seq('module', $.identifier, ';'),
@@ -121,6 +122,15 @@ module.exports = grammar({
     ),
 
     // --- Operations (.goql) ------------------------------------------------
+
+    // `group name { … }` (022): units reached as `session.Name`. One level only.
+    group_definition: $ => seq(
+      'group',
+      field('name', $.identifier),
+      '{',
+      repeat(choice($.query_definition, $.mutation_definition)),
+      '}',
+    ),
 
     query_definition: $ => seq(
       'query',

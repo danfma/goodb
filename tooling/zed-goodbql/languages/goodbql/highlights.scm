@@ -9,6 +9,7 @@
   "entity"
   "query"
   "mutation"
+  "group"
   "from"
   "where"
   "select"
@@ -55,6 +56,9 @@
 (type_identifier) @type
 (entity_definition (identifier) @type)
 (into_clause (qualified_identifier) @type)
+
+; Group names (022): a group becomes a property of the session
+(group_definition name: (identifier) @property)
 
 ; Declared member / field names
 (member_declaration name: (identifier) @property)

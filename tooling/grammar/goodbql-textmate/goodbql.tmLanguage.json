@@ -2,6 +2,7 @@
   "scopeName": "source.goodbql",
   "patterns": [
     { "include": "#comment" },
+    { "include": "#group" },
     { "include": "#keyword" },
     { "include": "#entity" },
     { "include": "#query" },
@@ -16,6 +17,13 @@
         { "match": "(#|//).*$", "name": "comment.line.double-slash.goodbql" },
         { "begin": "/\\*", "end": "\\*/", "name": "comment.block.goodbql" }
       ]
+    },
+    "group": {
+      "match": "\\b(group)\\s+([a-z][a-z0-9_]*)",
+      "captures": {
+        "1": { "name": "keyword.control.goodbql" },
+        "2": { "name": "entity.name.namespace.goodbql" }
+      }
     },
     "keyword": {
       "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|optional|scalar|extending|abstract|constraint|annotation|on|as)\\b",
