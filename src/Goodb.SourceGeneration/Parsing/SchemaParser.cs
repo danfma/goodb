@@ -119,6 +119,10 @@ internal sealed class SchemaParser
                 // Skip their balanced { … } body here so a single file can hold both schema and units.
                 SkipUnitDeclaration();
             }
+            else if (Current.Kind == TokenKind.RightBrace)
+            {
+                _pos++; // a stray '}' is the UnitParser's to report: it may be what a broken unit left behind
+            }
             else
             {
                 Error(
