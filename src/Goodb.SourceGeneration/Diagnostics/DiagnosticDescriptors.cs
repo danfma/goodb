@@ -496,6 +496,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A mutation declares an <c>optional</c> parameter.</summary>
+    public static readonly DiagnosticDescriptor OptionalMutationParameter = new(
+        id: "ORM059",
+        title: "Clause the unit cannot use",
+        messageFormat: "Mutation '{0}' declares the parameter '{1}' as optional, which would have to leave its assignment or condition out; conditional assignments are not supported yet, so make it required or write a mutation without it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

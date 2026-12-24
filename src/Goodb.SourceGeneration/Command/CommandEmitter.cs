@@ -42,7 +42,13 @@ internal static class CommandEmitter
                 continue;
             }
 
-            if (!Validate(command, root, entities, file.FilePath, diagnostics))
+            var optionals = OptionalParameters(command, file.FilePath);
+            diagnostics.AddRange(optionals);
+
+            if (
+                !Validate(command, root, entities, file.FilePath, diagnostics)
+                || optionals.Count > 0
+            )
             {
                 continue;
             }
@@ -124,6 +130,20 @@ internal static class CommandEmitter
 
         return (writer.ToString(), diagnostics);
     }
+
+    // An optional value would have to leave its assignment or condition out of the statement, which has one text.
+    private static List<DiagnosticInfo> OptionalParameters(CommandModel command, string filePath) =>
+        command
+            .Parameters.Where(x => x.IsOptional)
+            .Select(x =>
+                Diag(
+                    DiagnosticDescriptors.OptionalMutationParameter,
+                    filePath,
+                    command.Name,
+                    x.Name
+                )
+            )
+            .ToList();
 
     private static bool Validate(
         CommandModel command,
