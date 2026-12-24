@@ -486,6 +486,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary><c>into</c> follows a <c>select</c> that is not a composition.</summary>
+    public static readonly DiagnosticDescriptor IntoWithoutComposition = new(
+        id: "ORM059",
+        title: "Clause the unit cannot use",
+        messageFormat: "Query '{0}' has 'into', which only a composition can use: write 'select {{ name = alias.member, … }} into Type'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>
