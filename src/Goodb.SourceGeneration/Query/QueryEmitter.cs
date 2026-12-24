@@ -216,6 +216,16 @@ internal static class QueryEmitter
             $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
         );
 
+        foreach (var bounded in plan.NonNegative)
+        {
+            var name = Naming.Identifier(bounded.Name);
+            var value = bounded.IsOptional ? name + ".GetValueOrDefault()" : name;
+
+            writer.Line(
+                $"global::System.ArgumentOutOfRangeException.ThrowIfNegative({value}, nameof({name}));"
+            );
+        }
+
         PreparedStatementWriter.Write(writer, "__statement", plan.Statement, plan.Binds, receiver);
 
         writer

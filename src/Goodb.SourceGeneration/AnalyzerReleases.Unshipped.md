@@ -40,4 +40,6 @@ ORM045  | GoodbQL | Error    | Optional parameter in a mutation
 ORM046  | GoodbQL | Error    | Required parameter after an optional one
 ORM047  | GoodbQL | Error    | Unusable name
 ORM048  | GoodbQL | Error    | Invalid expression
+ORM050  | GoodbQL | Warning  | Page without an order
+ORM051  | GoodbQL | Error    | Negative page bound
 ORM052  | GoodbQL | Error    | Invalid when

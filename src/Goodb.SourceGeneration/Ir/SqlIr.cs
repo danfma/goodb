@@ -120,7 +120,16 @@ internal sealed record CreateTableStatement(
 ) : SqlStatement;
 
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>
-internal sealed record SqlLimit(bool IsParameter, int ParameterIndex, int Literal);
+/// <param name="IsParameter">Whether the value is bound.</param>
+/// <param name="ParameterIndex">The bind number of a bound value.</param>
+/// <param name="Literal">The value when it is not bound.</param>
+/// <param name="Guards">The parameters whose presence makes it part of the command; empty when it always is.</param>
+internal sealed record SqlLimit(
+    bool IsParameter,
+    int ParameterIndex,
+    int Literal,
+    IReadOnlyList<string> Guards
+);
 
 // ---------------------------------------------------------------------------------------------------
 // Relational / expression IR (009 P-B). The flat single-table SelectStatement above is kept for the
@@ -212,4 +221,11 @@ internal sealed record JoinedSelectStatement(
     IReadOnlyList<SqlOrderExpr> OrderBy,
     SqlLimit? Limit,
     SqlLimit? Offset
-) : SqlStatement;
+) : SqlStatement
+{
+    /// <summary>
+    /// Set when the page has to be chosen before the collections are read (016 FR-021): the joins that the
+    /// conditions need inside the derived table that chooses it.
+    /// </summary>
+    public IReadOnlyList<SqlJoin>? PageJoins { get; init; }
+}

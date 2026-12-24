@@ -211,8 +211,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         ComposeWhere(composer, select.Where, numbered);
         composer.Append(OrderByClause(select.OrderBy));
-        composer.Append(LimitClause("LIMIT", select.Limit));
-        composer.Append(LimitClause("OFFSET", select.Offset));
+        ComposePage(composer, select.Limit, select.Offset, numbered);
     }
 
     // 009 P-B: a relational SELECT with aliased FROM, JOINs, and qualified-column expressions.
@@ -222,17 +221,103 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         bool numbered
     )
     {
-        var sb = new StringBuilder();
-        sb.Append("SELECT ").Append(string.Join(", ", select.Items.SelectMany(RenderSelectItem)));
-        AppendSource(sb, select.From, select.Joins);
-        AppendCollections(sb, select.Items);
-        composer.Append(sb.ToString());
+        var items = "SELECT " + string.Join(", ", select.Items.SelectMany(RenderSelectItem));
+
+        if (select.PageJoins is null)
+        {
+            composer.Append(items + SourceClause(select.From, select.Joins, select.Items));
+            ComposeWhere(composer, select.Where, numbered);
+            composer.Append(OrderByClause(select.OrderBy));
+            ComposePage(composer, select.Limit, select.Offset, numbered);
+            return;
+        }
+
+        // The derived table chooses the page; the collections are read for its rows alone.
+        var alias = Quote(select.From.Alias);
+        var page = new StringBuilder(items + " FROM (SELECT " + alias + ".*");
+        AppendSource(page, select.From, select.PageJoins);
+        composer.Append(page.ToString());
 
         ComposeWhere(composer, select.Where, numbered);
         composer.Append(OrderByClause(select.OrderBy));
-        composer.Append(LimitClause("LIMIT", select.Limit));
-        composer.Append(LimitClause("OFFSET", select.Offset));
+        ComposePage(composer, select.Limit, select.Offset, numbered);
+
+        var outer = new StringBuilder(") " + alias);
+        AppendJoins(outer, select.Joins);
+        AppendCollections(outer, select.Items);
+        composer.Append(outer.ToString());
+        composer.Append(OrderByClause(select.OrderBy));
     }
+
+    private string SourceClause(
+        FromItem from,
+        IReadOnlyList<SqlJoin> joins,
+        IReadOnlyList<SqlSelectItem> items
+    )
+    {
+        var sb = new StringBuilder();
+        AppendSource(sb, from, joins);
+        AppendCollections(sb, items);
+
+        return sb.ToString();
+    }
+
+    private void ComposePage(SqlComposer composer, SqlLimit? take, SqlLimit? skip, bool numbered)
+    {
+        // What stands for the omitted 'take' of a statement that skips rows.
+        var unbounded = skip is null ? string.Empty : UnboundedLimit;
+
+        if (take is null)
+        {
+            if (skip is not null)
+            {
+                Append(composer, unbounded + " OFFSET " + Value(skip, numbered), skip.Guards);
+            }
+
+            return;
+        }
+
+        var limit = " LIMIT " + Value(take, numbered);
+
+        if (take.Guards.Count == 0)
+        {
+            composer.Append(limit);
+        }
+        else
+        {
+            composer.Append(new SqlFragment(limit, take.Guards, unbounded));
+        }
+
+        if (skip is not null)
+        {
+            Append(composer, " OFFSET " + Value(skip, numbered), skip.Guards);
+        }
+    }
+
+    private static void Append(SqlComposer composer, string text, IReadOnlyList<string> guards)
+    {
+        if (guards.Count == 0)
+        {
+            composer.Append(text);
+        }
+        else
+        {
+            composer.Append(new SqlFragment(text, guards));
+        }
+    }
+
+    private string Value(SqlLimit limit, bool numbered)
+    {
+        if (!limit.IsParameter)
+        {
+            return limit.Literal.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return numbered ? Placeholder(limit.ParameterIndex) : Marked(limit.ParameterIndex);
+    }
+
+    /// <summary>What a dialect writes before an <c>OFFSET</c> that has no <c>LIMIT</c>.</summary>
+    protected virtual string UnboundedLimit => string.Empty;
 
     // Unconditional conditions come first, so that what follows them knows its keyword.
     private void ComposeWhere(SqlComposer composer, IReadOnlyList<SqlExpr> where, bool numbered)
@@ -275,7 +360,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected void AppendSource(StringBuilder sb, FromItem from, IReadOnlyList<SqlJoin> joins)
     {
         sb.Append(" FROM ").Append(RenderFromItem(from));
+        AppendJoins(sb, joins);
+    }
 
+    private void AppendJoins(StringBuilder sb, IReadOnlyList<SqlJoin> joins)
+    {
         foreach (var join in joins)
         {
             sb.Append(join.Kind == JoinKind.Left ? " LEFT JOIN " : " INNER JOIN ")
@@ -390,19 +479,5 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         }
 
         sb.Append(" RETURNING ").Append(string.Join(", ", columns.Select(Quote)));
-    }
-
-    private string LimitClause(string keyword, SqlLimit? limit)
-    {
-        if (limit is null)
-        {
-            return string.Empty;
-        }
-
-        var value = limit.IsParameter
-            ? Placeholder(limit.ParameterIndex)
-            : limit.Literal.ToString(CultureInfo.InvariantCulture);
-
-        return " " + keyword + " " + value;
     }
 }

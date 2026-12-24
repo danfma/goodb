@@ -21,8 +21,13 @@ internal static class WhereClauses
 
         foreach (var clause in clauses)
         {
-            var guards = Guards(clause, scope, parameters);
-            CheckOptionalUses(clause, guards, scope, parameters);
+            var guards = CheckGuards(
+                clause.When,
+                clause.Condition.DescendantsAndSelf().OfType<ParameterExpression>(),
+                "where " + clause.ConditionText,
+                scope,
+                parameters
+            );
 
             scope.Guards = guards;
             var condition = translator.Condition(clause.Condition);
@@ -39,13 +44,19 @@ internal static class WhereClauses
         return conditions;
     }
 
-    private static List<string> Guards(
-        WhereClause clause,
+    /// <summary>
+    /// Checks a clause's <c>when</c> and returns the parameters it names. An omitted value must remove the clause,
+    /// so <c>when</c> has to name every optional parameter the clause uses (FR-013).
+    /// </summary>
+    public static List<string> CheckGuards(
+        EquatableArray<ParameterExpression> when,
+        IEnumerable<ParameterExpression> used,
+        string clauseText,
         UnitScope scope,
         EquatableArray<QueryParameter> parameters
     )
     {
-        foreach (var guard in clause.When)
+        foreach (var guard in when)
         {
             if (!parameters.Any(x => x.Name == guard.Name && x.IsOptional))
             {
@@ -53,37 +64,24 @@ internal static class WhereClauses
             }
         }
 
-        return [.. clause.When.Select(x => x.Name).Distinct()];
-    }
-
-    // An omitted value must remove the clause, so 'when' has to name every optional parameter in it (FR-013).
-    private static void CheckOptionalUses(
-        WhereClause clause,
-        List<string> guards,
-        UnitScope scope,
-        EquatableArray<QueryParameter> parameters
-    )
-    {
-        var unguarded = clause
-            .Condition.DescendantsAndSelf()
-            .OfType<ParameterExpression>()
-            .Where(x => parameters.Any(p => p.Name == x.Name && p.IsOptional))
+        var guards = when.Select(x => x.Name).Distinct().ToList();
+        var unguarded = used.Where(x => parameters.Any(p => p.Name == x.Name && p.IsOptional))
             .Where(x => !guards.Contains(x.Name))
             .ToList();
 
-        if (unguarded.Count == 0)
+        if (unguarded.Count > 0)
         {
-            return;
+            var missing = unguarded.Select(x => x.Name).Distinct();
+            var required = string.Join(" && ", guards.Concat(missing).Select(x => "@" + x));
+
+            scope.Report(
+                DiagnosticDescriptors.OptionalWithoutGuard,
+                unguarded[0].Location,
+                unguarded[0].Name,
+                $"{clauseText} when {required}"
+            );
         }
 
-        var missing = unguarded.Select(x => x.Name).Distinct();
-        var when = string.Join(" && ", guards.Concat(missing).Select(x => "@" + x));
-
-        scope.Report(
-            DiagnosticDescriptors.OptionalWithoutGuard,
-            unguarded[0].Location,
-            unguarded[0].Name,
-            $"where {clause.ConditionText} when {when}"
-        );
+        return guards;
     }
 }

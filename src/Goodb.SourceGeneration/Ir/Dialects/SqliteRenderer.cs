@@ -19,6 +19,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override bool RendersCreateSchema => false;
 
+    // SQLite accepts OFFSET only after LIMIT.
+    protected override string UnboundedLimit => " LIMIT -1";
+
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
     // SQLite has no schemas: fold the module schema into a single prefixed, quoted table identifier.

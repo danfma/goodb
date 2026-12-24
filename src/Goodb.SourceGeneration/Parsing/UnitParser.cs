@@ -1,3 +1,4 @@
+using System.Globalization;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
@@ -179,14 +180,17 @@ internal sealed class UnitParser
         string? intoType = null;
         var seenOrder = false;
         var seenSelect = false;
+        PageBound? skip = null;
+        PageBound? take = null;
+        const string clauses = "from → where → order by → skip → take → select";
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
             if (IsKeyword("where"))
             {
-                if (seenOrder || seenSelect)
+                if (seenOrder || seenSelect || skip is not null || take is not null)
                 {
-                    ClauseOrder("where", "from → where → order by → select");
+                    ClauseOrder("where", clauses);
                 }
 
                 _pos++;
@@ -199,14 +203,44 @@ internal sealed class UnitParser
             }
             else if (IsOrderBy())
             {
-                if (seenSelect)
+                if (seenSelect || skip is not null || take is not null)
                 {
-                    ClauseOrder("order by", "from → where → order by → select");
+                    ClauseOrder("order by", clauses);
                 }
 
                 seenOrder = true;
                 _pos++;
                 ParseOrderBy(alias, orderBy);
+            }
+            else if (IsKeyword("skip"))
+            {
+                if (seenSelect || skip is not null || take is not null)
+                {
+                    ClauseOrder("skip", clauses);
+                }
+
+                skip = ParsePageBound();
+
+                if (skip is null)
+                {
+                    RecoverToUnitEnd();
+                    return null;
+                }
+            }
+            else if (IsKeyword("take"))
+            {
+                if (seenSelect || take is not null)
+                {
+                    ClauseOrder("take", clauses);
+                }
+
+                take = ParsePageBound();
+
+                if (take is null)
+                {
+                    RecoverToUnitEnd();
+                    return null;
+                }
             }
             else if (IsKeyword("select"))
             {
@@ -242,7 +276,7 @@ internal sealed class UnitParser
             else
             {
                 Error(
-                    $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'order by', or 'select'"
+                    $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'order by', 'skip', 'take', or 'select'"
                 );
                 RecoverToUnitEnd();
                 return null;
@@ -264,8 +298,8 @@ internal sealed class UnitParser
             new EquatableArray<string>([.. projection]),
             new EquatableArray<WhereClause>([.. filters]),
             new EquatableArray<OrderTerm>([.. orderBy]),
-            Limit: null,
-            Offset: null,
+            Skip: skip,
+            Take: take,
             Shape: shape,
             Composition: composition,
             IntoType: intoType
@@ -759,6 +793,67 @@ internal sealed class UnitParser
         );
 
         return true;
+    }
+
+    // page := ('skip' | 'take') (integer | '@' name) ('when' …)? (016 FR-014). The current token is the keyword.
+    // Returns null after reporting why there is no clause.
+    private PageBound? ParsePageBound()
+    {
+        var keyword = Current.Text;
+        var location = LocationOf(Current);
+        _pos++;
+        ParameterExpression? parameter = null;
+        var literal = 0;
+
+        if (Current.Kind == TokenKind.Parameter)
+        {
+            parameter = new ParameterExpression(Current.Text, LocationOf(Current));
+        }
+        else if (Current.Text == "-" && Peek().Kind == TokenKind.Number)
+        {
+            var sign = LocationOf(Current);
+            var span = TextSpan.FromBounds(sign.TextSpan.Start, LocationOf(Peek()).TextSpan.End);
+
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.NegativePageBound,
+                    sign with
+                    {
+                        TextSpan = span,
+                    },
+                    new EquatableArray<string>([keyword])
+                )
+            );
+            return null;
+        }
+        else if (
+            Current.Kind != TokenKind.Number
+            || !int.TryParse(
+                Current.Text,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out literal
+            )
+        )
+        {
+            Error($"'{keyword}' takes an integer or a parameter, but found '{Describe(Current)}'");
+            return null;
+        }
+
+        _pos++;
+        var guards = new List<ParameterExpression>();
+
+        if (ConsumeKeyword("when") && !ParseGuards(guards))
+        {
+            return null;
+        }
+
+        return new PageBound(
+            parameter,
+            literal,
+            new EquatableArray<ParameterExpression>([.. guards]),
+            location
+        );
     }
 
     private bool ParseGuards(List<ParameterExpression> guards)

@@ -672,3 +672,53 @@ query tagged_articles(@writer: optional String, @title: optional String) {
   order by a.title
   select a { title, tags: { label } }
 }
+
+# The page window (016, FR-014).
+query ticket_page(@offset: Int, @size: Int) {
+  from t in Ticket
+  order by t.title
+  skip @offset
+  take @size
+  select t
+}
+
+query tickets_first_two() {
+  from t in Ticket
+  where !t.done
+  order by t.title descending
+  take 2
+  select t
+}
+
+query tickets_after(@offset: Int) {
+  from t in Ticket
+  order by t.title
+  skip @offset
+  select t
+}
+
+query ticket_window(@status: optional String, @offset: optional Int, @size: optional Int) {
+  from t in Ticket
+  where t.status == @status when @status
+  order by t.title
+  skip @offset when @offset
+  take @size when @size
+  select t
+}
+
+# A page of a shape with a collection, filtered through a relationship.
+query article_page(@offset: Int, @size: Int, @writer: optional String) {
+  from a in Article
+  where a.writer.name == @writer when @writer
+  order by a.title descending
+  skip @offset
+  take @size
+  select a { title, tags: { label } }
+}
+
+query articles_after(@offset: Int) {
+  from a in Article
+  order by a.title
+  skip @offset
+  select a { title, writer: { name }, tags: { label } }
+}

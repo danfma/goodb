@@ -14,10 +14,12 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="Statement">The SELECT.</param>
 /// <param name="Binds">The values it binds, in the order of its parameter numbers.</param>
 /// <param name="Shape">The plan of a shaped result, or null.</param>
+/// <param name="NonNegative">The caller's values that must not be negative.</param>
 internal sealed record PlannedQuery(
     SqlStatement Statement,
     IReadOnlyList<SqlBind> Binds,
-    ShapePlan? Shape
+    ShapePlan? Shape,
+    IReadOnlyList<QueryParameter> NonNegative
 );
 
 /// <summary>Checks a query against the schema and builds its SELECT in the same pass.</summary>
@@ -46,6 +48,9 @@ internal sealed class QueryPlanner(
             diagnostics
         );
         var where = WhereClauses.Translate(query.Filters, scope, query.Parameters);
+        var skip = Limit(query.Skip, "skip", scope);
+        var take = Limit(query.Take, "take", scope);
+        CheckOrderOfPage();
 
         if (ErrorCount() > errorsBefore)
         {
@@ -60,7 +65,77 @@ internal sealed class QueryPlanner(
             )
             : null;
 
-        return new PlannedQuery(Select(shape, where, scope.Joins), scope.Binds, shape);
+        var nonNegative = new[] { query.Skip, query.Take }
+            .Select(x => x?.Parameter?.Name)
+            .Where(x => x is not null)
+            .Distinct()
+            .Select(x => query.Parameters.First(p => p.Name == x))
+            .ToList();
+
+        return new PlannedQuery(
+            Select(shape, where, scope.Joins, take, skip),
+            scope.Binds,
+            shape,
+            nonNegative
+        );
+    }
+
+    // Translated after the conditions, so a bound value takes the next parameter number.
+    private SqlLimit? Limit(PageBound? bound, string keyword, UnitScope scope)
+    {
+        if (bound is null)
+        {
+            return null;
+        }
+
+        var written = bound.Parameter is { } named
+            ? "@" + named.Name
+            : bound.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var guards = WhereClauses.CheckGuards(
+            bound.When,
+            bound.Parameter is null ? [] : [bound.Parameter],
+            keyword + " " + written,
+            scope,
+            query.Parameters
+        );
+
+        if (bound.Parameter is not { } parameter)
+        {
+            return new SqlLimit(false, 0, bound.Literal, guards);
+        }
+
+        scope.Guards = guards;
+        var operand = scope.Parameter(parameter);
+        scope.Guards = [];
+
+        if (operand?.Sql is not ParamExpr bind)
+        {
+            return null;
+        }
+
+        if (!operand.Type.IsInteger)
+        {
+            scope.Invalid(
+                parameter.Location,
+                $"'{keyword}' takes an integer, and '@{parameter.Name}' is {operand.Type.Name}"
+            );
+        }
+
+        return new SqlLimit(true, bind.Index, 0, guards);
+    }
+
+    private void CheckOrderOfPage()
+    {
+        if (query.OrderBy.Count == 0 && (query.Skip ?? query.Take) is { } bound)
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.UnorderedPage,
+                    bound.Location,
+                    new EquatableArray<string>([query.Name])
+                )
+            );
+        }
     }
 
     private int ErrorCount() =>
@@ -143,7 +218,9 @@ internal sealed class QueryPlanner(
     private SqlStatement Select(
         ShapePlan? shape,
         IReadOnlyList<SqlExpr> where,
-        IReadOnlyList<SqlJoin> filterJoins
+        IReadOnlyList<SqlJoin> filterJoins,
+        SqlLimit? take,
+        SqlLimit? skip
     )
     {
         var table = new TableRef(
@@ -166,13 +243,21 @@ internal sealed class QueryPlanner(
 
         if (!query.IsRelational)
         {
-            return new SelectStatement(table, RootColumns(), where, orderBy, null, null);
+            return new SelectStatement(table, RootColumns(), where, orderBy, take, skip);
         }
 
         var joins = shape?.Joins.ToList() ?? [];
         var items = shape?.Items ?? (query.IsComposed ? CompositionItems(joins) : RootItems());
 
-        joins.AddRange(filterJoins.Where(x => joins.All(j => j.Target.Alias != x.Target.Alias)));
+        var pagesFirst = (take ?? skip) is not null && items.OfType<CollectionItem>().Any();
+
+        // A derived table needs the filter's joins inside it; the shape keeps its own outside.
+        if (!pagesFirst)
+        {
+            joins.AddRange(
+                filterJoins.Where(x => joins.All(j => j.Target.Alias != x.Target.Alias))
+            );
+        }
 
         return new JoinedSelectStatement(
             new FromItem(table, query.Alias),
@@ -180,9 +265,12 @@ internal sealed class QueryPlanner(
             items,
             where,
             orderBy,
-            null,
-            null
-        );
+            take,
+            skip
+        )
+        {
+            PageJoins = pagesFirst ? filterJoins : null,
+        };
     }
 
     private List<string> RootColumns() =>

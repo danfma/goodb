@@ -376,6 +376,26 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A <c>skip</c> or <c>take</c> without <c>order by</c> (016 FR-014).</summary>
+    public static readonly DiagnosticDescriptor UnorderedPage = new(
+        id: "ORM050",
+        title: "Page without an order",
+        messageFormat: "Query '{0}' takes a page without 'order by', so which rows it holds is not deterministic",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A negative literal in <c>skip</c> or <c>take</c>.</summary>
+    public static readonly DiagnosticDescriptor NegativePageBound = new(
+        id: "ORM051",
+        title: "Negative page bound",
+        messageFormat: "'{0}' does not take a negative number",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

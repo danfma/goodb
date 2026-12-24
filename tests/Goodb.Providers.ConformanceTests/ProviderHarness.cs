@@ -23,21 +23,33 @@ internal sealed class ProviderHarness : IAsyncDisposable
 
     public ISessionFactory Factory { get; }
 
+    /// <summary>A PostgreSQL store whose server logs the executed plan of every statement.</summary>
+    public static Task<ProviderHarness> CreateExplainingPostgresAsync() =>
+        StartPostgresAsync(
+            new PostgreSqlBuilder("postgres:16-alpine").WithCommand(
+                "-c",
+                "shared_preload_libraries=auto_explain",
+                "-c",
+                "auto_explain.log_min_duration=0",
+                "-c",
+                "auto_explain.log_analyze=on"
+            )
+        );
+
+    /// <summary>What the PostgreSQL server has logged.</summary>
+    public async Task<string> ServerLogAsync()
+    {
+        var (output, errors) = await _container!.GetLogsAsync();
+
+        return output + errors;
+    }
+
     public static async Task<ProviderHarness> CreateAsync(string provider)
     {
         switch (provider)
         {
             case "postgres":
-            {
-                var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-                await container.StartAsync();
-                var connectionString = container.GetConnectionString();
-                await GoodbPostgres.EnsureCreatedAsync(connectionString);
-                return new ProviderHarness(
-                    GoodbPostgres.CreateSessionFactory(connectionString),
-                    container
-                );
-            }
+                return await StartPostgresAsync(new PostgreSqlBuilder("postgres:16-alpine"));
 
             case "sqlite":
             {
@@ -57,6 +69,16 @@ internal sealed class ProviderHarness : IAsyncDisposable
                     "Unknown provider."
                 );
         }
+    }
+
+    private static async Task<ProviderHarness> StartPostgresAsync(PostgreSqlBuilder builder)
+    {
+        var container = builder.Build();
+        await container.StartAsync();
+        var connectionString = container.GetConnectionString();
+        await GoodbPostgres.EnsureCreatedAsync(connectionString);
+
+        return new ProviderHarness(GoodbPostgres.CreateSessionFactory(connectionString), container);
     }
 
     public async ValueTask DisposeAsync()

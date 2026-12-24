@@ -29,8 +29,8 @@ internal sealed record QueryFile(
 /// <param name="ProjectionFields">Projected field names; empty ⇒ full-entity result.</param>
 /// <param name="Filters">The condition of each <c>where</c>, in source order; all of them apply.</param>
 /// <param name="OrderBy">Order-by terms, in source order.</param>
-/// <param name="Limit">Optional LIMIT (literal or parameter). // TODO(003): no surface grammar yet; always null.</param>
-/// <param name="Offset">Optional OFFSET (literal or parameter). // TODO(003): no surface grammar yet; always null.</param>
+/// <param name="Skip">The <c>skip</c> clause, or null.</param>
+/// <param name="Take">The <c>take</c> clause, or null.</param>
 /// <param name="Shape">The 009 root-object select shape, or null for full-entity / flat-projection selects.</param>
 /// <param name="Composition">The 009 free-composition select, or null.</param>
 /// <param name="IntoType">The 009 US3 <c>into</c> target — a user-owned record type name to materialize into, or null.</param>
@@ -42,8 +42,8 @@ internal sealed record QueryModel(
     EquatableArray<string> ProjectionFields,
     EquatableArray<WhereClause> Filters,
     EquatableArray<OrderTerm> OrderBy,
-    LimitValue? Limit,
-    LimitValue? Offset,
+    PageBound? Skip,
+    PageBound? Take,
     SelectShape? Shape = null,
     FreeComposition? Composition = null,
     string? IntoType = null
@@ -121,8 +121,14 @@ internal sealed record QueryParameter(
 /// <param name="Descending">Whether the term is descending.</param>
 internal sealed record OrderTerm(string Column, bool Descending);
 
-/// <summary>A LIMIT/OFFSET value: either an integer literal or a bound parameter.</summary>
-/// <param name="IsParameter">Whether the value is a parameter (vs a literal).</param>
-/// <param name="ParameterName">The parameter name when <paramref name="IsParameter"/> is true.</param>
-/// <param name="Literal">The integer literal when <paramref name="IsParameter"/> is false.</param>
-internal sealed record LimitValue(bool IsParameter, string ParameterName, int Literal);
+/// <summary>A <c>skip</c> or <c>take</c>: an integer literal or a parameter.</summary>
+/// <param name="Parameter">The parameter, or null for a literal.</param>
+/// <param name="Literal">The literal when there is no parameter.</param>
+/// <param name="When">The parameters of <c>when</c>; empty when the clause always applies.</param>
+/// <param name="Location">Where the clause is.</param>
+internal sealed record PageBound(
+    ParameterExpression? Parameter,
+    int Literal,
+    EquatableArray<ParameterExpression> When,
+    LocationInfo Location
+);
