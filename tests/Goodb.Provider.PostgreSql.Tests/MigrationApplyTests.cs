@@ -29,7 +29,6 @@ public sealed class MigrationApplyTests
         await using (var session = await factory.OpenSessionAsync())
         {
             await session.CreateWidget(id, "applied", 3);
-            await session.CommitAsync();
         }
 
         await using (var session = await factory.OpenSessionAsync())

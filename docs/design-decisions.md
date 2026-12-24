@@ -32,6 +32,12 @@ The design moved away from implicit mutable change tracking toward authored `mut
 
 Rationale: Command-driven writes make data mutation visible in source and align writes with the same build-time model as queries.
 
+## Explicit Transactions
+
+A session begins no transaction by itself: each unit commits on its own. `session.BeginTransactionAsync()` groups several units, and every call on that session then runs inside it. See [Sessions And Transactions](guides/sessions-and-transactions.md).
+
+Rationale: An automatic transaction costs an extra round trip on every session, even for one read. The session already owns the connection, so it can make the transaction transparent without ambient state such as `AsyncLocal`.
+
 ## LINQ/SQL-Style GoodbQL Grammar
 
 Feature `003` replaces earlier command syntax with `query` and `mutation` blocks, explicit aliases, alias-qualified members, and symbolic operators.

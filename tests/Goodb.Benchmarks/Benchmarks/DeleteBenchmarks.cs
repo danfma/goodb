@@ -77,18 +77,14 @@ public class DeleteBenchmarks : BenchmarkBase
     {
         await using var session = await Harness.OpenGoodbSessionAsync();
         await session.DeleteProduct(NextKey());
-        await session.CommitAsync();
     }
 
     [Benchmark]
     public async Task Dapper()
     {
         await using var connection = await Harness.OpenConnectionAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
 
-        await SqlMapper.ExecuteAsync(connection, DeleteSql, new { id = NextKey() }, transaction);
-
-        await transaction.CommitAsync();
+        await SqlMapper.ExecuteAsync(connection, DeleteSql, new { id = NextKey() });
     }
 
     [Benchmark]

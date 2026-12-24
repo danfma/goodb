@@ -28,7 +28,6 @@ await GoodbSqlite.EnsureCreatedAsync(connectionString);
 await using var factory = GoodbSqlite.CreateSessionFactory(connectionString);
 await using var session = await factory.OpenSessionAsync();
 // ... authored DQL units run unchanged: session.CreateWidget(...), session.WidgetsByName(...), etc.
-await session.CommitAsync();
 ```
 
 ### In-memory

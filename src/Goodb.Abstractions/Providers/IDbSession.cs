@@ -2,23 +2,27 @@ using Goodb.Abstractions.Querying;
 
 namespace Goodb.Abstractions.Providers;
 
-/// <summary>Driver port: a connection bound to a transaction, executing prebuilt statements.</summary>
+/// <summary>Driver port: a connection executing prebuilt statements, inside a transaction once one is begun.</summary>
 public interface IDbSession : IAsyncDisposable
 {
     /// <summary>The dialect this session executes — generated code selects its SQL variant by this (005 FR-003).</summary>
     DialectId Dialect { get; }
 
-    /// <summary>Begins the transaction.</summary>
+    /// <summary>Begins a transaction that the following statements run inside. Without one, each commits on its own.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the transaction has begun.</returns>
     ValueTask BeginAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Commits the transaction.</summary>
+    /// <summary>Commits the active transaction, if any, and ends it.</summary>
+    /// <remarks>
+    /// After a statement of the transaction failed, call <see cref="RollbackAsync"/> instead: a database may answer
+    /// the commit with a rollback that the driver reports as success.
+    /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when committed.</returns>
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Rolls back the transaction.</summary>
+    /// <summary>Rolls back the active transaction, if any, and ends it.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>
     ValueTask RollbackAsync(CancellationToken cancellationToken = default);

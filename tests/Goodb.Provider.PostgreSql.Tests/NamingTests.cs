@@ -29,7 +29,6 @@ public sealed class NamingTests
         await using (var session = await factory.OpenSessionAsync())
         {
             await session.CreateStockItem(id, "bolt");
-            await session.CommitAsync();
         }
 
         await using (var session = await factory.OpenSessionAsync())

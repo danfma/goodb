@@ -34,7 +34,6 @@ public sealed class ConstraintUseCases
                 T0,
                 T0
             );
-            await setup.CommitAsync();
         }
 
         await using var session = await PostgresFixture.OpenSessionAsync();
@@ -51,7 +50,6 @@ public sealed class ConstraintUseCases
                 T0,
                 T0
             );
-            await session.CommitAsync();
         });
 
         await Assert.That(ex).IsNotNull();
@@ -66,7 +64,6 @@ public sealed class ConstraintUseCases
         await using (var setup = await PostgresFixture.OpenSessionAsync())
         {
             await setup.CreateResource(resourceId, "con-" + Guid.NewGuid(), T0, T0);
-            await setup.CommitAsync();
         }
 
         await using var session = await PostgresFixture.OpenSessionAsync();
@@ -83,7 +80,6 @@ public sealed class ConstraintUseCases
                 T0,
                 T0
             );
-            await session.CommitAsync();
         });
 
         await Assert.That(ex).IsNotNull();

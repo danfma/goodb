@@ -27,7 +27,6 @@ public sealed class JsonbTests
         await using (var session = await factory.OpenSessionAsync())
         {
             await session.CreateDocument(id, "{\"k\": \"v\", \"n\": 42}");
-            await session.CommitAsync();
         }
 
         await using (var session = await factory.OpenSessionAsync())

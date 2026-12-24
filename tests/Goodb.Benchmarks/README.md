@@ -30,6 +30,10 @@ Each operation is one BenchmarkDotNet group with three methods — `Goodb` (base
 `EfCore`. `MemoryDiagnoser` reports allocated bytes/op; the ratio and rank columns show relative
 standing against the Goodb baseline.
 
+If it stops with "Found more than one matching project file", this checkout contains other copies of the repository (Zed's grammar
+clone under `tooling/zed-goodbql/grammars/`, or agent worktrees under `.claude/worktrees/`). BenchmarkDotNet searches all of them:
+run it from a checkout without copies.
+
 ## Operations
 
 | Class | Operation |
@@ -43,15 +47,15 @@ standing against the Goodb baseline.
 ## Measurement policy (read results in this light)
 
 - **Relative, not absolute.** Results are relative library overhead on one machine, not
-  production throughput, and do not generalize to networked databases.
+  production throughput. There is no network here, so extra round trips are invisible: use
+  `tests/Goodb.Benchmarks.PostgreSql` to compare what a networked database costs.
 - **One shared schema + seed.** Goodb's generator owns the DDL (`bench_product`);
   `GoodbSqlite.EnsureCreatedAsync` creates it and the kept-alive session factory holds the
   shared-cache in-memory database alive. Dapper and EF Core bind to that same table — there is no
   second hand-written schema. Seed is ~1,000 rows over ~10 categories with a fixed RNG (deterministic).
 - **Async everywhere.** Every operation uses each library's async API and async connections.
-- **Explicit transactions.** Goodb always runs inside a session transaction; to match, Dapper opens
-  an explicit `BeginTransactionAsync`/`CommitAsync` around each operation, and EF Core persists through
-  `SaveChangesAsync`.
+- **One commit per operation.** Every operation is a single statement, so no library opens an explicit
+  transaction: each statement commits on its own (feature 017).
 - **Per-operation handle.** Each measured call acquires its library's per-operation handle (Goodb
   session / fresh `DbContext` / opened `SqliteConnection`), reflecting realistic per-request cost and
   avoiding Goodb identity-map cache bias on repeated reads.
@@ -76,7 +80,7 @@ lifecycle). To add an operation:
 2. Add a `[Benchmark]` method per library — mark the Goodb one `[Benchmark(Baseline = true)]`.
 3. Use `Harness` for the shared database (`OpenGoodbSessionAsync`, `OpenConnectionAsync`,
    `NewEfContext`, seeded keys/category). For Goodb queries/mutations, add the unit to
-   `schema/bench.dql` (and any new entity member to `schema/bench.dqls`).
+   `schema/bench.goql`.
 4. If the operation needs extra preparation, override `GlobalSetup` and call `base.GlobalSetup()`
    first (see `DeleteBenchmarks`).
 

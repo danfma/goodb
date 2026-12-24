@@ -22,7 +22,6 @@ public sealed class QueryUseCases
             await write.CreateList(listId, "query-" + Guid.NewGuid());
             await write.CreateTodo(Guid.NewGuid(), "first", 0, false, listId);
             await write.CreateTodo(Guid.NewGuid(), "second", 1, false, listId);
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
@@ -46,7 +45,6 @@ public sealed class QueryUseCases
         {
             await write.CreateList(listId, "query-" + Guid.NewGuid());
             await write.CreateTodo(todoId, "only", 0, false, listId);
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();

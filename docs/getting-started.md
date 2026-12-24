@@ -153,7 +153,6 @@ await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
 await using (var session = await factory.OpenSessionAsync())
 {
     await session.CreateUser(id, "ada@example.com", DateTime.UtcNow, 1);
-    await session.CommitAsync();
 }
 
 await using (var session = await factory.OpenSessionAsync())

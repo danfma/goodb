@@ -22,7 +22,6 @@ public sealed class ShapedReadUseCases
             await write.CreateList(listId, listName);
             await write.CreateTodo(Guid.NewGuid(), "alpha", 0, true, listId);
             await write.CreateTodo(Guid.NewGuid(), "beta", 1, false, listId);
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();

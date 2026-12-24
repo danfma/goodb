@@ -22,14 +22,12 @@ public sealed class ConstraintUseCases
         await using (var session = await PostgresFixture.OpenSessionAsync())
         {
             await session.CreateList(Guid.NewGuid(), name);
-            await session.CommitAsync();
         }
 
         await using var fresh = await PostgresFixture.OpenSessionAsync();
         var ex = await PostgresFixture.Capture(async () =>
         {
             await fresh.CreateList(Guid.NewGuid(), name); // TodoList.name is unique
-            await fresh.CommitAsync();
         });
 
         await Assert.That(ex).IsNotNull();
@@ -43,16 +41,14 @@ public sealed class ConstraintUseCases
         await using (var setup = await PostgresFixture.OpenSessionAsync())
         {
             await setup.CreateList(listId, "chk-" + Guid.NewGuid());
-            await setup.CommitAsync();
         }
 
-        // Fresh session so the only thing that can fail the commit is the DB check, not a stale tx.
+        // The database refuses the statement itself: the check is not deferred.
         await using var session = await PostgresFixture.OpenSessionAsync();
         var ex = await PostgresFixture.Capture(async () =>
         {
             // Todo.position has constraint check (position >= 0).
             await session.CreateTodo(Guid.NewGuid(), "bad", -1, false, listId);
-            await session.CommitAsync();
         });
 
         await Assert.That(ex).IsNotNull();
