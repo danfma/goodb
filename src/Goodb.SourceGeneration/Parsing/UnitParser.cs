@@ -76,6 +76,11 @@ internal sealed class UnitParser
 
             Expect(TokenKind.Semicolon, "';' after the module declaration");
         }
+        else if (Current.Kind != TokenKind.EndOfFile)
+        {
+            // Said here for every file, whatever it declares: the schema side reads the same text.
+            _diagnostics.Add(Located(DiagnosticDescriptors.MissingModule, Current));
+        }
 
         while (Current.Kind != TokenKind.EndOfFile)
         {
