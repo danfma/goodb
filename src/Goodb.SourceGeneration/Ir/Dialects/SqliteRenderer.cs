@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -51,6 +52,39 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         type == GoodbType.Decimal && valueType != GoodbType.Decimal
             ? "CAST(" + sql + " AS TEXT)"
             : sql;
+
+    // SQLite's own operators compute a text as a floating-point number, so a Decimal is computed by functions that
+    // the provider registers on every connection.
+    protected override string RenderArithmetic(
+        ArithmeticExpr arithmetic,
+        string left,
+        string right
+    ) =>
+        arithmetic.Type == GoodbType.Decimal
+            ? "goodb_decimal_" + Function(arithmetic.Operator) + "(" + left + ", " + right + ")"
+            : base.RenderArithmetic(arithmetic, left, right);
+
+    protected override string RenderNegation(NegateExpr negation, string operand) =>
+        negation.Type == GoodbType.Decimal
+            ? "goodb_decimal_neg(" + operand + ")"
+            : base.RenderNegation(negation, operand);
+
+    protected override string RenderFit(string sql) => "goodb_decimal_fit(" + sql + ")";
+
+    protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>
+        to == GoodbType.Decimal ? "CAST(" + sql + " AS TEXT)"
+        : to.IsReal && from.IsInteger ? "CAST(" + sql + " AS REAL)"
+        : sql;
+
+    private static string Function(ArithmeticOperator operation) =>
+        operation switch
+        {
+            ArithmeticOperator.Add => "add",
+            ArithmeticOperator.Subtract => "sub",
+            ArithmeticOperator.Multiply => "mul",
+            ArithmeticOperator.Divide => "div",
+            _ => "mod",
+        };
 
     protected override string NativeFunc(string func) =>
         func switch

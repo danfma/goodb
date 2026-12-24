@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -13,6 +14,11 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 {
+    // The places a quotient of two Decimal values is rounded to (025 FR-007).
+    private const string QuotientScale = "12";
+
+    private static readonly string ExactZero = "0." + new string('0', 60);
+
     public static readonly PostgreSqlRenderer Instance = new();
 
     public override string EnumMember => "PostgreSql";
@@ -45,6 +51,32 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             "JsonText" => "::json",
             _ => string.Empty,
         };
+
+    // PostgreSQL would compute two smallint as one and a real with an integer in double precision, so the operands
+    // are first made of the type C# gives the result.
+    protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>
+        "CAST(" + sql + " AS " + TypeName(to) + ")";
+
+    // PostgreSQL chooses the scale of a quotient by the size of its operands. A dividend with more places than any
+    // pair of decimals needs makes it exact enough to be rounded once to the places of the language.
+    protected override string RenderArithmetic(
+        ArithmeticExpr arithmetic,
+        string left,
+        string right
+    ) =>
+        arithmetic is { Operator: ArithmeticOperator.Divide }
+        && arithmetic.Type == GoodbType.Decimal
+            ? "round((" + left + " + " + ExactZero + ") / " + right + ", " + QuotientScale + ")"
+            : base.RenderArithmetic(arithmetic, left, right);
+
+    // The driver cannot read a numeric with more digits than a decimal holds, and numeric keeps every one. The
+    // subqueries name the value and the places it can keep, so the expression is written once.
+    protected override string RenderFit(string sql) =>
+        "(SELECT CASE WHEN scale(\"v\") > \"s\" THEN round(\"v\", \"s\") ELSE \"v\" END FROM (SELECT \"v\", "
+        + "CASE WHEN abs(\"v\") < 1 THEN 28 ELSE greatest(0, 28 - length(trunc(abs(\"v\"))::text)) END AS \"s\" "
+        + "FROM (SELECT "
+        + sql
+        + " AS \"v\") AS \"__value\") AS \"__fit\")";
 
     // The list travels as one array; an empty one is in nothing.
     protected override string RenderInList(

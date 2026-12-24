@@ -40,6 +40,9 @@ internal abstract record SqlValue;
 /// </summary>
 internal sealed record ParamValue(int Index, GoodbType? DslType) : SqlValue;
 
+/// <summary>A value the database computes (025).</summary>
+internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
+
 /// <summary>An inline native function call (e.g. <c>now</c>) the dialect spells out.</summary>
 internal sealed record NativeValue(string Func) : SqlValue;
 
@@ -209,6 +212,26 @@ internal sealed record ExistsExpr(IReadOnlyList<SqlJoin> Joins, IReadOnlyList<Sq
 internal sealed record GroupExpr(SqlExpr Inner) : SqlExpr;
 
 internal sealed record IsNullExpr(SqlExpr Operand, bool Negated) : SqlExpr;
+
+/// <summary>Arithmetic between two numbers already of <paramref name="Type"/>, the type of its result.</summary>
+internal sealed record ArithmeticExpr(
+    SqlExpr Left,
+    ArithmeticOperator Operator,
+    SqlExpr Right,
+    GoodbType Type
+) : SqlExpr;
+
+/// <summary>Unary minus.</summary>
+internal sealed record NegateExpr(SqlExpr Operand, GoodbType Type) : SqlExpr;
+
+/// <summary>A number of type <paramref name="From"/> used as one of type <paramref name="To"/>.</summary>
+internal sealed record CastExpr(SqlExpr Operand, GoodbType From, GoodbType To) : SqlExpr;
+
+/// <summary>
+/// A computed <c>Decimal</c> that leaves the statement, stored or returned: rounded, when it has to be, to the 28
+/// digits that a <c>decimal</c> holds.
+/// </summary>
+internal sealed record FitExpr(SqlExpr Operand) : SqlExpr;
 
 /// <summary>A JOIN onto an aliased table with an ON predicate.</summary>
 internal sealed record SqlJoin(FromItem Target, JoinKind Kind, SqlExpr On);

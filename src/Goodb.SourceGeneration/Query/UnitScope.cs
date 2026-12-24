@@ -72,7 +72,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             new ColumnExpr(QualifiesRoot || path.Hops.Count > 0 ? alias : null, column),
             GoodbType.From(path.Member.DslType),
             path.Member
-        );
+        )
+        {
+            CanBeNull = path.Member.IsNullable || path.MayBeAbsent,
+        };
     }
 
     public override Operand? Parameter(ParameterExpression parameter) =>
@@ -157,9 +160,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     {
         if (unit.Bindings.TryGetValue(segment.Text, out var binding))
         {
-            if (binding is { } type)
+            if (binding is { } held)
             {
-                return Bind(Naming.Identifier(segment.Text), type) with { Input = segment.Text };
+                return Bind(Naming.Identifier(segment.Text), held.Type) with
+                {
+                    Input = segment.Text,
+                    CanBeNull = held.IsNullable,
+                };
             }
 
             Invalid(segment.Location, $"the result of '{segment.Text}' is not a single value");
@@ -180,11 +187,19 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return null;
     }
 
+    /// <summary>Binds a C# expression as it is written and returns its parameter number.</summary>
+    public int Add(string value)
+    {
+        _binds.Add(new SqlBind(value, Guards));
+
+        return _binds.Count;
+    }
+
     private Operand Bind(string value, GoodbType type, bool isList = false)
     {
         _binds.Add(new SqlBind(ValueConversion.Bind(type, value), Guards, isList));
 
-        return new Operand(new ParamExpr(unit.ParameterOffset + _binds.Count, type), type);
+        return new Operand(new ParamExpr(_binds.Count, type), type);
     }
 
     private static string CSharpLiteral(string text, GoodbType type) =>
@@ -202,6 +217,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         };
 }
 
+/// <summary>The one value a <c>with</c> binding holds, as an expression reads it.</summary>
+internal sealed record BindingValue(GoodbType Type, bool IsNullable);
+
 /// <summary>What a unit declares, for the expressions written in it.</summary>
 /// <param name="Name">The unit, as diagnostics name it.</param>
 /// <param name="Alias">The alias of the row.</param>
@@ -218,12 +236,9 @@ internal sealed record UnitContext(
     NamingConvention Convention
 )
 {
-    /// <summary>The <c>with</c> bindings in scope; the type is null when the result is not a single value.</summary>
-    public IReadOnlyDictionary<string, GoodbType?> Bindings { get; init; } =
-        new Dictionary<string, GoodbType?>();
-
-    /// <summary>How many parameters the statement numbers before those of its conditions.</summary>
-    public int ParameterOffset { get; init; }
+    /// <summary>The <c>with</c> bindings in scope; null when the result is not a single value.</summary>
+    public IReadOnlyDictionary<string, BindingValue?> Bindings { get; init; } =
+        new Dictionary<string, BindingValue?>();
 
     /// <summary>Whether the statement reads its row under the alias, as a statement with joins does.</summary>
     public bool QualifiesRoot { get; init; }

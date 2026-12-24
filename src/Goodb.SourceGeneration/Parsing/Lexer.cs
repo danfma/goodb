@@ -33,6 +33,14 @@ internal enum TokenKind
     Comma,
     Arrow,
     Question,
+    QuestionQuestion,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Percent,
+    PlusEquals,
+    MinusEquals,
     EndOfFile,
     Unknown,
 }
@@ -152,6 +160,19 @@ internal static class Lexer
                         new Token(TokenKind.RightBrace, "}", start, 1, startLine, startColumn)
                     );
                     continue;
+                case '?' when i + 1 < text.Length && text[i + 1] == '?':
+                    Advance(2);
+                    tokens.Add(
+                        new Token(
+                            TokenKind.QuestionQuestion,
+                            "??",
+                            start,
+                            2,
+                            startLine,
+                            startColumn
+                        )
+                    );
+                    continue;
                 case '?':
                     Advance();
                     tokens.Add(
@@ -231,6 +252,36 @@ internal static class Lexer
                 case '-' when i + 1 < text.Length && text[i + 1] == '>':
                     Advance(2);
                     tokens.Add(new Token(TokenKind.Arrow, "->", start, 2, startLine, startColumn));
+                    continue;
+                case '+' or '-' when i + 1 < text.Length && text[i + 1] == '=':
+                    Advance(2);
+                    tokens.Add(
+                        new Token(
+                            c == '+' ? TokenKind.PlusEquals : TokenKind.MinusEquals,
+                            text.Substring(start, 2),
+                            start,
+                            2,
+                            startLine,
+                            startColumn
+                        )
+                    );
+                    continue;
+                case '+' or '-' or '*' or '/' or '%':
+                    Advance();
+
+                    var arithmetic = c switch
+                    {
+                        '+' => TokenKind.Plus,
+                        '-' => TokenKind.Minus,
+                        '*' => TokenKind.Star,
+                        '/' => TokenKind.Slash,
+                        _ => TokenKind.Percent,
+                    };
+
+                    tokens.Add(
+                        new Token(arithmetic, c.ToString(), start, 1, startLine, startColumn)
+                    );
+
                     continue;
                 case '.' when !(i + 1 < text.Length && char.IsDigit(text[i + 1])):
                     Advance();

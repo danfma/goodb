@@ -1,0 +1,208 @@
+module warehouse;
+
+entity Bin {
+  id: Int { constraint primary; }
+  name: String;
+  stock: Int;
+  reserved: Int?;
+  small: Short;
+  tiny: Byte;
+  big: Long;
+  ratio: Double;
+  weight: Float;
+  price: Decimal;
+  discount: Decimal?;
+}
+
+mutation add_bin(@id: Int, @name: String, @stock: Int, @reserved: Int, @small: Short, @tiny: Byte, @big: Long, @ratio: Double, @weight: Float, @price: Decimal) {
+  insert Bin b {
+    b.id = @id
+    b.name = @name
+    b.stock = @stock
+    b.reserved = @reserved
+    b.small = @small
+    b.tiny = @tiny
+    b.big = @big
+    b.ratio = @ratio
+    b.weight = @weight
+    b.price = @price
+  }
+}
+
+query bin_by_id(@id: Int) {
+  from b in Bin
+  where b.id == @id
+  select b
+}
+
+# The computed values of an insert come from the parameters.
+mutation add_computed_bin(@id: Int, @count: Int, @price: Decimal) {
+  insert Bin b {
+    b.id = @id
+    b.name = "computed"
+    b.stock = @count * 2 + 1
+    b.small = @id
+    b.tiny = @id
+    b.big = @count * 3000000000
+    b.ratio = @count / 4
+    b.weight = @count
+    b.price = @price * @count
+    b.discount = -@price
+  }
+}
+
+mutation take_stock(@id: Int, @n: Int) {
+  update Bin b
+  where b.id == @id
+  set { b.stock = b.stock - @n }
+}
+
+mutation receive(@id: Int, @n: Int) {
+  update Bin b
+  where b.id == @id
+  set {
+    b.stock += @n
+    b.reserved += @n
+    b.big -= @n
+    b.small += 1
+    b.tiny += 1
+    b.ratio += @n
+    b.weight -= 0.5
+    b.price += @n
+  }
+}
+
+mutation shuffle(@id: Int, @n: Int) {
+  update Bin b
+  where b.id == @id && b.stock - @n >= 0
+  set {
+    b.stock = (b.stock + 1) * @n
+    b.big = -b.big + b.stock % 7
+  }
+}
+
+mutation set_price(@id: Int, @price: Decimal) {
+  update Bin b
+  where b.id == @id
+  set { b.price = @price }
+}
+
+mutation multiply_price(@id: Int, @factor: Decimal) {
+  update Bin b
+  where b.id == @id
+  set { b.price = b.price * @factor }
+  returning b.price
+}
+
+mutation divide_price(@id: Int, @divisor: Decimal) {
+  update Bin b
+  where b.id == @id
+  set { b.price = b.price / @divisor }
+  returning b.price
+}
+
+mutation remainder_price(@id: Int, @divisor: Decimal) {
+  update Bin b
+  where b.id == @id
+  set { b.price = b.price % @divisor }
+  returning b.price
+}
+
+mutation combine_price(@id: Int, @n: Int) {
+  update Bin b
+  where b.id == @id
+  set { b.price = -b.price - b.price / @n + @n * b.price - (b.price + 1) * 2 }
+  returning b.price
+}
+
+query bins_priced_above(@price: Decimal) {
+  from b in Bin
+  where b.price * b.stock > @price
+  order by b.id
+  select b
+}
+
+query bins_at_third(@third: Decimal) {
+  from b in Bin
+  where b.price / 3 == @third
+  order by b.id
+  select b
+}
+
+query bins_over_computed(@n: Int) {
+  from b in Bin
+  where b.stock * @n > b.price + 1 && (b.price * 2) in [2, 4]
+  order by b.id
+  select b
+}
+
+mutation grow_stock(@id: Int, @n: Int) {
+  update Bin b
+  where b.id == @id
+  set { b.stock += @n }
+}
+
+mutation grow_big(@id: Int, @n: Long) {
+  update Bin b
+  where b.id == @id
+  set { b.big += @n }
+}
+
+mutation grow_small(@id: Int, @n: Short) {
+  update Bin b
+  where b.id == @id
+  set { b.small += @n }
+}
+
+mutation split_stock(@id: Int, @n: Int) {
+  update Bin b
+  where b.id == @id
+  set { b.stock = b.stock / @n }
+}
+
+mutation split_reserved(@id: Int, @n: Int) {
+  update Bin b
+  where b.id == @id
+  set { b.reserved = b.reserved / @n }
+}
+
+query bins_dividing_stock(@n: Int) {
+  from b in Bin
+  where b.stock / @n >= 0
+  select b
+}
+
+query bins_dividing_ratio(@n: Double) {
+  from b in Bin
+  where b.ratio / @n >= 0
+  select b
+}
+
+query bins_with_whole_quotient(@q: Int, @r: Int) {
+  from b in Bin
+  where b.stock / 4 == @q && b.stock % 4 == @r
+  order by b.id
+  select b
+}
+
+query bins_by_precedence(@n: Int) {
+  from b in Bin
+  where b.stock + 2 * 3 - (b.stock - 1) / 3 == @n && -b.stock < -b.tiny + 100 && - -b.stock > 0
+  order by b.id
+  select b
+}
+
+# Int results from narrow operands, which neither database may compute in the narrow type.
+query bins_beyond_narrow(@n: Int) {
+  from b in Bin
+  where b.small * b.small > @n && b.tiny + b.tiny > 255 && -b.tiny < 0
+  order by b.id
+  select b
+}
+
+query bins_by_real(@n: Double) {
+  from b in Bin
+  where b.stock / 4.0 == @n || b.ratio * b.stock == @n && b.weight * 2 > 0
+  order by b.id
+  select b
+}

@@ -773,6 +773,15 @@ internal sealed class UnitParser
     private void ReportUnprefixed(Token token) =>
         _diagnostics.Add(Located(DiagnosticDescriptors.UnprefixedParameter, token, token.Text));
 
+    private void ReportUnprefixed(string name, LocationInfo location) =>
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.UnprefixedParameter,
+                location,
+                new EquatableArray<string>([name])
+            )
+        );
+
     // where := expression ('when' '@' name ('&&' '@' name)*)? (016 FR-001, FR-012)
     // Returns false after reporting why there is no clause.
     private bool ParseWherePredicate(List<WhereClause> filters)
@@ -783,7 +792,8 @@ internal sealed class UnitParser
             _pos,
             _diagnostics,
             DecodeText,
-            _parameterNames
+            _parameterNames,
+            computes: true
         );
 
         var first = Current;
@@ -1379,15 +1389,16 @@ internal sealed class UnitParser
                 return;
             }
 
-            if (!Expect(TokenKind.Equals, "'=' between the member and its value"))
+            if (ParseAssignmentOperator() is not var (operation, location))
             {
                 return;
             }
 
             var value = ParseValue();
+
             if (value is not null)
             {
-                assignments.Add(new Assignment(column, value));
+                assignments.Add(new Assignment(column, value, operation, location));
             }
 
             if (Current.Kind == TokenKind.Comma)
@@ -1399,73 +1410,114 @@ internal sealed class UnitParser
         Expect(TokenKind.RightBrace, "'}' to close the assignment block");
     }
 
-    // value := STRING | NUMBER | IDENT '::' IDENT '(' ')' | IDENT(param)
-    private CommandValue? ParseValue()
+    private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()
     {
+        var location = LocationOf(Current);
+
         switch (Current.Kind)
         {
-            case TokenKind.String:
-                var s = DecodeText(Current.Text);
+            case TokenKind.PlusEquals:
                 _pos++;
-                return new CommandValue(CommandValueKind.StringLiteral, s);
-            case TokenKind.Number:
-                var n = Current.Text;
+                return (AssignmentOperator.Add, location);
+            case TokenKind.MinusEquals:
                 _pos++;
-                return new CommandValue(CommandValueKind.NumberLiteral, n);
-            case TokenKind.Identifier when Peek().Kind == TokenKind.DoubleColon:
-                _pos++; // namespace
-                _pos++; // '::'
-                if (Current.Kind != TokenKind.Identifier)
-                {
-                    Error("expected a native function name after '::'");
-                    return null;
-                }
-
-                var func = Current.Text;
-                _pos++;
-                Expect(TokenKind.LeftParen, "'(' after the native function name");
-                Expect(TokenKind.RightParen, "')' to close the native function call");
-                return new CommandValue(CommandValueKind.NativeCall, func);
-            case TokenKind.Parameter:
-                var parameter = Current;
-                _pos++;
-
-                return new CommandValue(
-                    CommandValueKind.Parameter,
-                    parameter.Text,
-                    LocationOf(parameter)
-                );
-            case TokenKind.Identifier:
-                return ParseBindingReference();
+                return (AssignmentOperator.Subtract, location);
             default:
-                Error(
-                    $"expected a value (parameter, literal, or native call) but found '{Describe(Current)}'"
-                );
-                return null;
+                return Expect(
+                    TokenKind.Equals,
+                    "'=', '+=' or '-=' between the member and its value"
+                )
+                    ? (AssignmentOperator.Replace, location)
+                    : null;
         }
     }
 
-    // A bare name in a value position is a `with` binding (FR-021); a parameter carries '@'.
-    private CommandValue? ParseBindingReference()
+    // value := IDENT '::' IDENT '(' ')' | expression
+    private CommandValue? ParseValue()
     {
-        var name = Current;
+        if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.DoubleColon)
+        {
+            return ParseNativeCall();
+        }
 
+        var parser = new ExpressionParser(
+            _filePath,
+            _tokens,
+            _pos,
+            _diagnostics,
+            DecodeText,
+            _parameterNames,
+            computes: true
+        );
+
+        var expression = parser.Parse();
+        _pos = parser.Position;
+
+        return expression switch
+        {
+            null => null,
+            ParameterExpression x => new CommandValue(
+                CommandValueKind.Parameter,
+                x.Name,
+                x.Location
+            ),
+            LiteralExpression { Kind: LiteralKind.Text } x => new CommandValue(
+                CommandValueKind.StringLiteral,
+                x.Text
+            ),
+            LiteralExpression { Kind: LiteralKind.Number } x => new CommandValue(
+                CommandValueKind.NumberLiteral,
+                x.Text
+            ),
+            NameExpression { Segments.Count: 1 } x => BindingReference(x.Segments[0]),
+            var x => new CommandValue(CommandValueKind.Computed, string.Empty, x.Location, x),
+        };
+    }
+
+    private CommandValue? ParseNativeCall()
+    {
+        _pos++; // namespace
+        _pos++; // '::'
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error("expected a native function name after '::'");
+            return null;
+        }
+
+        var function = Current.Text;
+        _pos++;
+        Expect(TokenKind.LeftParen, "'(' after the native function name");
+        Expect(TokenKind.RightParen, "')' to close the native function call");
+
+        return new CommandValue(CommandValueKind.NativeCall, function);
+    }
+
+    // A bare name in a value position is a `with` binding (FR-021); a parameter carries '@'.
+    private CommandValue? BindingReference(NameSegment name)
+    {
         if (_bindingNames.Contains(name.Text))
         {
-            _pos++;
-            return new CommandValue(CommandValueKind.WithRef, name.Text, LocationOf(name));
+            return new CommandValue(CommandValueKind.WithRef, name.Text, name.Location);
         }
 
         if (_parameterNames.Contains(name.Text))
         {
-            ReportUnprefixed(name);
+            ReportUnprefixed(name.Text, name.Location);
         }
         else
         {
-            Error($"'{name.Text}' is not a `with` binding; a parameter is written '@{name.Text}'");
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.SyntaxError,
+                    name.Location,
+                    new EquatableArray<string>([
+                        $"'{name.Text}' is not a `with` binding; a parameter is written '@{name.Text}'",
+                    ])
+                )
+            );
         }
 
-        _pos++;
         return null;
     }
 

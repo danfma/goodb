@@ -17,7 +17,6 @@ public sealed class PredicateDiagnosticsTests
     [Arguments("not a.done", "ORM020 'not':", "'!'")]
     [Arguments("a.words = @words", "ORM020 '=':", "'=='")]
     [Arguments("a.words == a.words == a.words", "ORM001 '==':", "parentheses")]
-    [Arguments("a.words + 1 == @words", "ORM001 '+':", "arithmetic")]
     public async Task A_rejected_form_states_the_replacement(
         string predicate,
         string at,

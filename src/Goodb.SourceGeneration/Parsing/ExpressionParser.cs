@@ -6,9 +6,10 @@ using Microsoft.CodeAnalysis;
 namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>
-/// Parses the boolean expressions of <c>where</c> and <c>check</c> (016 FR-001 to FR-008). From the tightest:
-/// <c>!</c>, comparison, <c>&amp;&amp;</c>, <c>||</c>. Comparisons do not chain. The expression ends at the first
-/// token that cannot continue it, which the caller reads next.
+/// Parses the expressions of units and of <c>check</c> (016 FR-001 to FR-008, 025 FR-001). From the tightest:
+/// <c>! -</c>, <c>* / %</c>, <c>+ -</c>, comparison, <c>&amp;&amp;</c>, <c>||</c>. Comparisons do not chain. The
+/// expression ends at the first token that cannot continue it, which the caller reads next. A <c>check</c> does not
+/// compute, so <paramref name="computes"/> is false there and arithmetic is refused.
 /// </summary>
 internal sealed class ExpressionParser(
     string filePath,
@@ -16,7 +17,8 @@ internal sealed class ExpressionParser(
     int position,
     List<DiagnosticInfo> diagnostics,
     System.Func<string, string> decodeText,
-    ICollection<string> parameterNames
+    ICollection<string> parameterNames,
+    bool computes
 )
 {
     /// <summary>The index of the first token after what was parsed.</summary>
@@ -66,7 +68,7 @@ internal sealed class ExpressionParser(
     private Expression? ParseComparison()
     {
         var start = Current;
-        var left = ParseUnary();
+        var left = ParseAdditive();
 
         if (left is null)
         {
@@ -110,7 +112,7 @@ internal sealed class ExpressionParser(
         }
 
         var rightStart = Current;
-        var right = ParseUnary();
+        var right = ParseAdditive();
 
         if (right is null)
         {
@@ -258,7 +260,7 @@ internal sealed class ExpressionParser(
             return Removed("single '=' is assignment; use '==' for equality comparison");
         }
 
-        if (Current.Kind == TokenKind.Unknown && "+-*/%".Contains(Current.Text))
+        if (!computes && (AdditiveAt(Current) ?? MultiplicativeAt(Current)) is not null)
         {
             return Fail(
                 Current,
@@ -269,8 +271,51 @@ internal sealed class ExpressionParser(
         return expression;
     }
 
+    private Expression? ParseAdditive()
+    {
+        var left = ParseMultiplicative();
+
+        while (computes && left is not null && AdditiveAt(Current) is { } operation)
+        {
+            var location = Take();
+            var right = ParseMultiplicative();
+
+            left = right is null
+                ? null
+                : new ArithmeticExpression(left, operation, right, location);
+        }
+
+        return left;
+    }
+
+    private Expression? ParseMultiplicative()
+    {
+        var left = ParseUnary();
+
+        while (computes && left is not null && MultiplicativeAt(Current) is { } operation)
+        {
+            var location = Take();
+            var right = ParseUnary();
+
+            left = right is null
+                ? null
+                : new ArithmeticExpression(left, operation, right, location);
+        }
+
+        return left;
+    }
+
     private Expression? ParseUnary()
     {
+        // '- 1' is a literal, which ParsePrimary reads.
+        if (computes && Current.Kind == TokenKind.Minus && Next.Kind != TokenKind.Number)
+        {
+            var location = Take();
+            var negated = ParseUnary();
+
+            return negated is null ? null : new NegationExpression(negated, location);
+        }
+
         if (Current.Kind != TokenKind.Bang)
         {
             return ParsePrimary();
@@ -308,7 +353,7 @@ internal sealed class ExpressionParser(
                 return new LiteralExpression(LiteralKind.Text, decodeText(token.Text), Take());
             case TokenKind.Number:
                 return new LiteralExpression(LiteralKind.Number, token.Text, Take());
-            case TokenKind.Unknown when token.Text == "-" && Next.Kind == TokenKind.Number:
+            case TokenKind.Minus when Next.Kind == TokenKind.Number:
                 var number = Next;
                 Position += 2;
 
@@ -428,6 +473,23 @@ internal sealed class ExpressionParser(
 
         return null;
     }
+
+    private static ArithmeticOperator? AdditiveAt(Token token) =>
+        token.Kind switch
+        {
+            TokenKind.Plus => ArithmeticOperator.Add,
+            TokenKind.Minus => ArithmeticOperator.Subtract,
+            _ => null,
+        };
+
+    private static ArithmeticOperator? MultiplicativeAt(Token token) =>
+        token.Kind switch
+        {
+            TokenKind.Star => ArithmeticOperator.Multiply,
+            TokenKind.Slash => ArithmeticOperator.Divide,
+            TokenKind.Percent => ArithmeticOperator.Modulo,
+            _ => null,
+        };
 
     private static ComparisonOperator? OperatorAt(Token token) =>
         token.Kind switch

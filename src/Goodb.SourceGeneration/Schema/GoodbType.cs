@@ -25,6 +25,8 @@ internal readonly record struct GoodbType
 
     public bool IsNumeric => IsInteger || Name is "Float" or "Double" or "Decimal";
 
+    public bool IsReal => Name is "Float" or "Double";
+
     public bool IsText => Name is "String" or "Char";
 
     public bool IsJson => Name is "Json" or "JsonText";
@@ -52,6 +54,8 @@ internal readonly record struct GoodbType
     public static GoodbType Long { get; } = new("Long");
 
     public static GoodbType Decimal { get; } = new("Decimal");
+
+    public static GoodbType Double { get; } = new("Double");
 
     /// <summary>The type written as <paramref name="name"/>; an unknown name is reported where it is declared.</summary>
     public static GoodbType From(string name)
@@ -82,6 +86,34 @@ internal readonly record struct GoodbType
     /// build can keep them apart.
     /// </summary>
     public bool MixesInstantWith(GoodbType other) => ValueComparison.Mixes(Name, other.Name);
+
+    /// <summary>
+    /// The type of arithmetic between two numbers, as in C#: at least an <c>Int</c>. Null for a <c>Decimal</c> with a
+    /// <c>Float</c> or a <c>Double</c>, which C# does not combine without a cast.
+    /// </summary>
+    public GoodbType? Promoted(GoodbType other)
+    {
+        if (Name == "Decimal" || other.Name == "Decimal")
+        {
+            return IsReal || other.IsReal ? null : Decimal;
+        }
+
+        var wider = ComparedWith(other);
+
+        return System.Array.IndexOf(Widening, wider.Name) < System.Array.IndexOf(Widening, "Int")
+            ? Int
+            : wider;
+    }
+
+    /// <summary>Whether C# converts a value of this type to <paramref name="target"/> without a cast.</summary>
+    public bool ConvertsTo(GoodbType target) =>
+        this == target
+        || (
+            IsNumeric
+            && target.IsNumeric
+            && ComparedWith(target) == target
+            && !(IsReal && target == Decimal)
+        );
 
     public static implicit operator string(GoodbType self) => self.Name;
 

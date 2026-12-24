@@ -38,6 +38,15 @@ internal enum ComparisonOperator
     GreaterOrEqual,
 }
 
+internal enum ArithmeticOperator
+{
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Modulo,
+}
+
 internal enum LiteralKind
 {
     Text,
@@ -66,6 +75,24 @@ internal sealed record GroupedExpression(Expression Inner, LocationInfo Location
     : Expression(Location)
 {
     public override IEnumerable<Expression> Children => [Inner];
+}
+
+/// <summary><c>+ - * / %</c> between two values; the location is the operator's.</summary>
+internal sealed record ArithmeticExpression(
+    Expression Left,
+    ArithmeticOperator Operator,
+    Expression Right,
+    LocationInfo Location
+) : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+/// <summary>Unary <c>-</c> before something that is not a number literal.</summary>
+internal sealed record NegationExpression(Expression Operand, LocationInfo Location)
+    : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Operand];
 }
 
 /// <summary>A comparison; its location is the operator's.</summary>

@@ -118,6 +118,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ParamValue p => Placeholder(p.Index)
                 + (p.DslType is { } type ? ParameterCast(type) : string.Empty),
             NativeValue n => NativeFunc(n.Func),
+            ComputedValue c => RenderExpr(c.Expr),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
 
@@ -451,6 +452,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             LogicalExpr l => RenderExpr(l.Left, numbered) + " OR " + RenderExpr(l.Right, numbered),
             NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
+            ArithmeticExpr a => RenderArithmetic(
+                a,
+                RenderTerm(a.Left, a.Operator, isRight: false, numbered),
+                RenderTerm(a.Right, a.Operator, isRight: true, numbered)
+            ),
+            NegateExpr n => RenderNegation(n, RenderExpr(n.Operand, numbered)),
+            CastExpr c => RenderCast(RenderExpr(c.Operand, numbered), c.From, c.To),
+            FitExpr f => RenderFit(RenderExpr(f.Operand, numbered)),
             ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
             InListExpr x => RenderInList(
@@ -466,6 +475,55 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 $"Unknown expression: {expr.GetType().Name}"
             ),
         };
+
+    /// <summary>Writes arithmetic over operands already written.</summary>
+    protected virtual string RenderArithmetic(
+        ArithmeticExpr arithmetic,
+        string left,
+        string right
+    ) =>
+        left
+        + arithmetic.Operator switch
+        {
+            ArithmeticOperator.Add => " + ",
+            ArithmeticOperator.Subtract => " - ",
+            ArithmeticOperator.Multiply => " * ",
+            ArithmeticOperator.Divide => " / ",
+            _ => " % ",
+        }
+        + right;
+
+    // The space keeps two minus signs from starting a comment.
+    protected virtual string RenderNegation(NegateExpr negation, string operand) => "- " + operand;
+
+    /// <summary>Writes a number of one type where another is wanted.</summary>
+    protected abstract string RenderCast(string sql, GoodbType from, GoodbType to);
+
+    /// <summary>Rounds a computed Decimal to what a <c>decimal</c> holds.</summary>
+    protected abstract string RenderFit(string sql);
+
+    // An operand that binds less tightly than the operation around it keeps its own grouping, as in the tree.
+    private string RenderTerm(
+        SqlExpr operand,
+        ArithmeticOperator around,
+        bool isRight,
+        bool numbered
+    )
+    {
+        var sql = RenderExpr(operand, numbered);
+
+        var needsGroup =
+            operand is ArithmeticExpr inner
+            && (
+                Precedence(inner.Operator) < Precedence(around)
+                || (isRight && Precedence(inner.Operator) == Precedence(around))
+            );
+
+        return needsGroup || operand is NegateExpr ? "(" + sql + ")" : sql;
+    }
+
+    private static int Precedence(ArithmeticOperator operation) =>
+        operation is ArithmeticOperator.Add or ArithmeticOperator.Subtract ? 1 : 2;
 
     private string RenderIn(InExpr expr, bool numbered)
     {

@@ -1,0 +1,101 @@
+# Feature Specification: Text Matching and Arithmetic in Expressions
+
+**Feature Branch**: `025-text-and-arithmetic`
+
+**Created**: 2026-12-24
+
+**Status**: In progress
+
+**Input**: The expression tree of 016 lacks what everyday queries miss most: matching text, computing, and ordering by something other than a
+member of the row.
+
+## Context
+
+A unit could compare members, parameters and literals, and nothing else. Changing a value in place (`stock - @n`) needed a read and a write,
+and `order by` took only a member of the row.
+
+The language reads like C#, so types and precedence follow C#. NULL follows SQL, as it already does for comparisons (016). The statement is
+fixed at build time, one text per dialect.
+
+## Requirements
+
+### Grammar
+
+- **FR-001**: From the loosest: `c ? a : b`; `??` (right associative); `||`; `&&`; comparison (with `in`, `is` and `like`, which do not
+  chain); `+ -`; `* / %`; unary `! -`; postfix `.name` and `.name(…)`.
+- **FR-002**: These expressions are accepted in `where`, in the members of a composition (`select { x = … }`), in `order by` and on the
+  right side of an assignment. A `check` keeps the rules of 016: it takes none of what this feature adds.
+
+### Numbers
+
+- **FR-003**: `+ - * / %` and unary `-` take numbers. The result type is that of C#:
+
+  | Operands | Result |
+  | --- | --- |
+  | `Byte`, `Short`, `Int` with each other | `Int` |
+  | `Long` with `Byte` … `Long` | `Long` |
+  | `Float` with `Byte` … `Float` | `Float` |
+  | `Double` with `Byte` … `Double` | `Double` |
+  | `Decimal` with `Byte` … `Long` or `Decimal` | `Decimal` |
+  | `Decimal` with `Float` or `Double` | build error |
+  | `Char`, `Bool`, `Uuid`, temporal or JSON values | build error |
+
+  Unary `-` gives `Int` for `Byte`, `Short` and `Int`, and the operand's type otherwise.
+- **FR-004**: A number literal takes the type of the other operand when it is a value of that type. Otherwise it is an `Int`, a `Long` or a
+  `Decimal` when it is whole, and a `Double` when it has a fraction.
+- **FR-005**: Integer division truncates towards zero and `%` takes the sign of the dividend, as in C#. A literal zero divisor of an integer
+  or `Decimal` is a build error.
+- **FR-006**: `%` of a `Float` or `Double` is a build error: PostgreSQL has none, and SQLite truncates the operands to integers.
+- **FR-007**: `Decimal` arithmetic MUST give the same digits on both databases. `+ - * %` are exact. `/` is rounded to **12 decimal places**,
+  half away from zero. SQLite computes it with functions that the provider registers on every connection (`goodb_decimal_add`, `_sub`,
+  `_mul`, `_div`, `_mod`, `_neg`, `_fit`), because its own operators would use floating point.
+- **FR-007a**: A computed `Decimal` that a statement stores or returns is rounded, only when it has more, to **28 significant digits** (at
+  most 28 places), half away from zero, on both databases: it is what a `decimal` holds, and Npgsql cannot read a longer `numeric`. A value
+  computed inside a comparison or a sort key keeps every digit.
+
+### Text
+
+- **FR-008**: `+` concatenates when both sides are `String` or `Char` and at least one is a `String`. Text with a number is a build error.
+  A NULL side gives NULL (C# would give the other text).
+- **FR-009**: `s.Contains(x)`, `s.StartsWith(x)` and `s.EndsWith(x)` take `x` literally (`%` and `_` are not wildcards) and are
+  case-sensitive. An empty `x` matches every text that is not NULL. `s` is a `String`; `x` is a `String` or a `Char`.
+- **FR-010**: `s like "pattern"` takes a literal pattern: `%` is any run, `_` one character, and `\%`, `\_`, `\\` are those characters.
+  It is case-sensitive. A pattern that is not a literal is a build error that suggests `Contains` or `StartsWith`. A pattern with another
+  escape or with a control character is a build error.
+- **FR-011**: `s.ToLower()`, `s.ToUpper()`, `s.Trim()` give a `String` and `s.Length` an `Int`. `Trim` removes what C# `char.IsWhiteSpace`
+  accepts. SQLite changes the case of ASCII letters only, which a build warning says (ORM066).
+- **FR-012**: `!` applies to a call that returns `Bool`.
+
+### Choice
+
+- **FR-013**: `c ? a : b` takes a `Bool` condition and two values of one type: the same type, or numbers of which one converts implicitly to
+  the other. A NULL condition takes `b`.
+- **FR-014**: `a ?? b` takes two values of one type, under the same rule. `a` must be able to be NULL when it is not a `String`.
+- **FR-015**: A `DateTime` never meets a `LocalDateTime` (ORM048).
+
+### Assignment
+
+- **FR-016**: The right side of an assignment is a value. A computed value MUST convert implicitly to the member, as in C#, and MUST NOT be
+  able to be NULL when the member is required. A lone parameter, literal, `std::now()` or binding keeps the rules it had.
+- **FR-017**: `+=` and `-=` add to and subtract from the stored value of the member: `p.stock -= @n` is `p.stock = p.stock - @n`, with the
+  right side only required to convert to the member (as C# compound assignment). `+=` also concatenates text.
+- **FR-018**: A computed value reads members of the row being changed, not through a reference. An `insert` has no row to read, so it takes
+  neither members nor `+=`.
+
+### Order
+
+- **FR-019**: `order by` takes any sortable expression that reads at least one member, through references too.
+- **FR-020**: A key that can be NULL (an optional member, a member reached through an optional reference, or an expression with such an
+  operand) sorts as FR-027 of 016 says: first ascending, last descending, on both levels of a paged query.
+
+## Limits
+
+- **Overflow** differs. PostgreSQL fails the statement. SQLite computes integers in 64 bits: it stores a result beyond the range of an `Int`
+  or a `Short`, and a `Long` sum beyond its range as a floating-point number; reading the row afterwards fails.
+- **Division by zero** differs. PostgreSQL fails the statement. SQLite gives NULL for integers and real numbers: a `where` drops the row, a
+  required column refuses it, an optional column stores it. A `Decimal` division by zero fails on both.
+- A `Float` is computed with single precision on PostgreSQL and with double precision on SQLite, so the last digits can differ.
+- A `Decimal` beyond the magnitude of a `decimal` is stored, and reading it fails. SQLite compares two values that differ only beyond the
+  digits of a `decimal` as equal, which PostgreSQL does not; only a value computed inside a comparison can have them.
+- `Length` counts code points, not the UTF-16 units of C#.
+- The case rules of PostgreSQL follow the collation of the database.
