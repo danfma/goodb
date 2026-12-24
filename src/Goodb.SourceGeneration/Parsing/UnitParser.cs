@@ -178,6 +178,7 @@ internal sealed class UnitParser
             Removed(
                 "'command' was removed; write 'mutation name(...) { insert|update|delete … }' instead"
             );
+
             _pos++;
             RecoverToUnitEnd();
         }
