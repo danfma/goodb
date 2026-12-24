@@ -168,6 +168,82 @@ so `a.id` is not a value: write `returning x.id` in the binding.
 
 This is the current form used in the sample. Older SpecKit notes may refer to "multi-command" wording; the current decided shape is `with` binding plus a terminal command/result.
 
+## Groups
+
+`group` gathers units under one property of the session:
+
+```goodbql
+group products {
+  query by_id(id: Int) {
+    from Product p
+    where p.id == id
+    select p
+  }
+
+  mutation rename(id: Int, name: String) {
+    update Product p
+    where p.id == id
+    set { p.name = name }
+  }
+}
+```
+
+```csharp
+await session.Products.Rename(3, "Syrup");
+
+var products = session.Products; // a struct that holds only the session: nothing is allocated
+
+await foreach (var product in products.ById(3)) { }
+```
+
+- The group name is snake_case, because it becomes a property (`ORM052`). Grouping is optional: units outside a group stay
+  directly on the session.
+- A group holds `query` and `mutation` units, not entities or scalars, and no other group (`ORM051`).
+- A group may be split over several files of the same folder and module.
+- A group is a view of the session: its units run in the open [transaction](sessions-and-transactions.md), whether you reach it
+  from the session or from `transaction.Session`.
+- A result type the generator declares carries the group's name: `ProductsByNameResult`.
+
+Add your own members to a group with an extension block. `Session` is the session the group came from:
+
+```csharp
+extension(ProductsGroup products)
+{
+    public async ValueTask RenameAll(IReadOnlyDictionary<int, string> names)
+    {
+        await using var transaction = await products.Session.JoinOrBeginTransactionAsync();
+
+        foreach (var (id, name) in names)
+        {
+            await products.Rename(id, name);
+        }
+
+        await transaction.CommitAsync();
+    }
+}
+```
+
+The build refuses these names:
+
+| Code | Case |
+| --- | --- |
+| `ORM053` | A group and a unit outside any group have the same C# name |
+| `ORM054` | A type the group needs (`ProductsGroup`, `ShopGroups`) is an entity, or the group is called `<module>_groups` |
+| `ORM055` | A group named like a member of the session, such as `dialect` |
+| `ORM056` | A unit of a group called `session`, `equals`, `get_hash_code`, `get_type`, `to_string` or like the group's own type |
+| `ORM057` | Two units of one group with the same name, in any of its files |
+
+A group named like an entity (`group product` with `entity Product`) is fine.
+
+Two modules may each declare `group products`. A file that imports both namespaces cannot use `session.Products` (`CS9286`): import
+one, or name the other group's type:
+
+```csharp
+using CatalogProducts = MyApp.Schema.Catalog.ProductsGroup;
+
+var products = new CatalogProducts(session);
+```
+
 ## Operators
 
 Implemented:

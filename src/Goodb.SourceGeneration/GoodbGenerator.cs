@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
@@ -248,6 +249,43 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
+        // 022: a group may be split over files, so what they share is emitted, and their names checked, from the
+        // names every file declares.
+        var unitDeclarations = context
+            .AdditionalTextsProvider.Where(static text =>
+                text.Path.EndsWith(".goql", StringComparison.Ordinal)
+            )
+            .Select(
+                static (text, cancellationToken) =>
+                    new DslFile(
+                        text.Path,
+                        text.GetText(cancellationToken)?.ToString() ?? string.Empty
+                    )
+            )
+            .Select(static (file, _) => BuildDeclarations(file))
+            .WithTrackingName(TrackingNames.DeclareUnits);
+
+        context.RegisterSourceOutput(
+            unitDeclarations.Collect().Combine(schemas.Collect()).Combine(config),
+            static (productionContext, pair) =>
+            {
+                var ((files, allSchemas), generatorConfig) = pair;
+
+                foreach (var scope in NamespaceUnits.Of(files, allSchemas, generatorConfig))
+                {
+                    foreach (var diagnostic in GroupNameRules.Check(scope))
+                    {
+                        productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                    }
+
+                    if (GroupDeclarationEmitter.Emit(scope) is { } source)
+                    {
+                        productionContext.AddSource($"{scope.Namespace}.__Groups.g.cs", source);
+                    }
+                }
+            }
+        );
+
         // Command files (.dql) compile to ISession write-command extension methods carrying build-time SQL
         // (002 fork, FR-002). Same files as queries; the command parser extracts `command` blocks.
         var commands = context
@@ -360,6 +398,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
     }
 
+    private static UnitDeclarations BuildDeclarations(DslFile file) =>
+        UnitDeclarations.Of(file.Path, UnitParser.Parse(file.Path, file.Text));
+
     // A condition that does not parse is missing from its command, so a file with a syntax error emits no
     // command: a `delete` would lose its filter.
     private static CommandFile BuildCommands(DslFile file)
@@ -405,6 +446,9 @@ internal static class TrackingNames
 
     /// <summary>The step that parses a query file.</summary>
     public const string ParseQueries = "ParseQueries";
+
+    /// <summary>The step that lists the units a file declares.</summary>
+    public const string DeclareUnits = "DeclareUnits";
 
     /// <summary>The step that loads GoodbQL command files from additional texts.</summary>
     public const string LoadCommandFiles = "LoadCommandFiles";

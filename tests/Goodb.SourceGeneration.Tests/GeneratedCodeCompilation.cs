@@ -7,7 +7,11 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Compiles what the generator emits, together with user code, and returns the C# errors.</summary>
 internal static class GeneratedCodeCompilation
 {
-    public static IReadOnlyList<Diagnostic> Errors(string goql, string userCode)
+    public static IReadOnlyList<Diagnostic> Errors(string goql, string userCode) =>
+        Errors([goql], userCode);
+
+    /// <summary>The same, for units split over several files of one folder.</summary>
+    public static IReadOnlyList<Diagnostic> Errors(IReadOnlyList<string> files, string userCode)
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
 
@@ -25,7 +29,12 @@ internal static class GeneratedCodeCompilation
         CSharpGeneratorDriver
             .Create(
                 generators: [new GoodbGenerator().AsSourceGenerator()],
-                additionalTexts: [new TestAdditionalText("schema/app.goql", goql)],
+                additionalTexts:
+                [
+                    .. files.Select(
+                        (x, i) => new TestAdditionalText($"schema/app{i}.goql", x) as AdditionalText
+                    ),
+                ],
                 parseOptions: parseOptions
             )
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);

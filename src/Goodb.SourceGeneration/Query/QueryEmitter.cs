@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -31,9 +32,8 @@ internal static class QueryEmitter
     )
     {
         var diagnostics = new List<DiagnosticInfo>();
-        var bodies = new List<string>();
+        var units = new List<EmittedUnit>();
         var projections = new List<string>();
-        var helpers = new List<string>();
 
         foreach (var query in file.Queries)
         {
@@ -48,28 +48,24 @@ internal static class QueryEmitter
                 continue;
             }
 
-            bodies.Add(
-                EmitMethod(
-                    query,
-                    root,
-                    convention,
-                    entities,
-                    out var projection,
-                    out var queryHelpers
-                )
+            var method = EmitMethod(
+                query,
+                root,
+                convention,
+                entities,
+                out var projection,
+                out var helpers
             );
+
+            units.Add(new EmittedUnit(query.Group, method, helpers));
+
             if (projection is not null)
             {
                 projections.Add(projection);
             }
-
-            if (queryHelpers is not null)
-            {
-                helpers.Add(queryHelpers);
-            }
         }
 
-        if (bodies.Count == 0)
+        if (units.Count == 0)
         {
             return (null, diagnostics);
         }
@@ -80,34 +76,9 @@ internal static class QueryEmitter
             .Line("#nullable enable")
             .Line()
             .Line($"namespace {@namespace};")
-            .Line()
-            .Open($"public static partial class {className}")
-            // C# 14 extension block (FR-058): lets the generated surface grow to extension
-            // properties/static members without a breaking shape change. The receiver `session` is in
-            // scope for every member, so the method bodies reference it directly.
-            .Open($"extension({Abs}.Sessions.ISession session)");
+            .Line();
 
-        foreach (var body in bodies)
-        {
-            foreach (var line in body.Split('\n'))
-            {
-                writer.Line(line);
-            }
-        }
-
-        writer.Close(); // close the extension block
-
-        // Collection readers (018) are plain static methods on the query class — in
-        // scope for the materializer lambdas, but outside the extension block.
-        foreach (var helper in helpers)
-        {
-            foreach (var line in helper.Split('\n'))
-            {
-                writer.Line(line);
-            }
-        }
-
-        writer.Close().Line(); // close the class
+        UnitWriter.Write(writer, className, units);
 
         foreach (var projection in projections)
         {
@@ -388,6 +359,8 @@ internal static class QueryEmitter
         // 003: the authored snake_case unit name becomes a PascalCase C# method; the projection record
         // mirrors it ({Method}Result).
         var methodName = Naming.ToPascalCase(query.Name);
+        // 022: two groups may hold a unit of one name, so a declared result type carries the group's.
+        var resultStem = query.Group?.PropertyName + methodName;
         string resultType;
         string materializer;
         ShapePlan? shape = null;
@@ -395,7 +368,7 @@ internal static class QueryEmitter
         if (query.IsShaped)
         {
             // 009 US1: an EdgeQL-style root-object shape → a nested immutable record tree.
-            resultType = methodName + "Result";
+            resultType = resultStem + "Result";
             shape = new ShapePlanner(convention, entities).Plan(resultType, query, root);
             projection = string.Join("\n", shape.Records);
             materializer = shape.Materializer;
@@ -418,7 +391,7 @@ internal static class QueryEmitter
             }
             else
             {
-                resultType = methodName + "Result";
+                resultType = resultStem + "Result";
                 projection = BuildCompositionRecord(resultType, query, root, convention, entities);
             }
 
@@ -432,7 +405,7 @@ internal static class QueryEmitter
         }
         else if (query.IsProjection)
         {
-            resultType = methodName + "Result";
+            resultType = resultStem + "Result";
             projection = BuildProjectionRecord(resultType, query, entity);
             materializer = BuildProjectionMaterializer(resultType, query, entity);
         }
@@ -470,6 +443,13 @@ internal static class QueryEmitter
 
         if (dynamic)
         {
+            // The fragments are placed by a local function, which a struct does not let read the parameter it was
+            // built with.
+            if (query.Group is not null)
+            {
+                writer.Line("var session = Session;");
+            }
+
             EmitDynamicStatement(writer, query, entity, schema, convention, optionalNames);
         }
         else

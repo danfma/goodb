@@ -43,3 +43,10 @@ ORM047  | GoodbQL | Error    | Literal that is not a Decimal
 ORM048  | GoodbQL | Error    | DateTime mixed with LocalDateTime
 ORM049  | GoodbQL | Error    | std::now() assigned to a LocalDateTime
 ORM050  | GoodbQL | Error    | Literal that is not a LocalDateTime
+ORM051  | GoodbQL | Error    | Group inside a group
+ORM052  | GoodbQL | Error    | Group name that is not snake_case
+ORM053  | GoodbQL | Error    | Group and unit of one name
+ORM054  | GoodbQL | Error    | Type of a group already taken
+ORM055  | GoodbQL | Error    | Group named like a member of the session
+ORM056  | GoodbQL | Error    | Reserved unit name in a group
+ORM057  | GoodbQL | Error    | Two units of one name in a group
