@@ -20,6 +20,12 @@ Generating code from small samples on 2026-12-24 also showed three cases where a
 | Query whose `select` is a shape | The SQL selects the entity's columns instead of the shape's, so the result is read from the wrong columns |
 | `update` / `delete` | `optional` is ignored and the parameter becomes required |
 
+Feature 018 has since turned the first two cases, and an `optional` filter in a composition, into a build error (ORM040). This feature makes them
+work and removes that error. The third case is unchanged.
+
+Collections of a shape are aggregated in a lateral subquery (018), which PostgreSQL evaluates before `LIMIT`. For a page of 20 out of 5000 parents,
+applying the limit last took 168 ms; choosing the page first, in a derived table, took 0.7 ms.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Express real conditions (Priority: P1)
@@ -89,6 +95,8 @@ A developer returns only a slice of the results, with fixed or caller-supplied s
 2. **Given** a shaped query with a to-many collection, **When** a limit is applied, **Then** it limits root rows, not collection items.
 3. **Given** `limit` or `offset` without `order by`, **When** the project builds, **Then** a warning says that the page contents are not deterministic.
 4. **Given** `offset` without `limit`, **When** the query runs, **Then** it works on every supported database.
+5. **Given** a page of a shaped query with a collection, **When** it runs, **Then** only the children of the rows in the page are read, and the rows
+   keep the requested order.
 
 ---
 
@@ -111,6 +119,8 @@ A developer filters by membership, with a fixed list or one supplied by the call
 - `!a == b` is ambiguous to readers: it is rejected, and the message asks for parentheses.
 - `x == null` and `x != null` are rejected, and the message suggests `is null` or `is not null`.
 - A relationship that is absent on a row must not drop that row when another side of `||` matches.
+- `update` and `delete` accept filters through a relationship (`where a.writer.name == @name`). Until this feature ships they are a build error
+  (ORM042): the path used to be ignored, and the filter compared the target's own column of the same name.
 - Comparisons with a missing value follow SQL rules: `d.status != "draft"` does not return rows where `status` is missing. This differs from C# and must be documented.
 - Text literals containing quotes or line breaks must reach the database unchanged.
 - Negative literal limits or offsets are rejected at build time.
@@ -143,6 +153,9 @@ A developer filters by membership, with a fixed list or one supplied by the call
 
 - **FR-014**: Queries MUST accept `limit` and `offset`, in that order, after `order by` and before `select`, each with an integer literal or parameter.
 - **FR-015**: An optional `limit` or `offset` parameter that is omitted MUST remove that clause.
+- **FR-021**: In a shape with a collection, the page MUST be chosen before the children are aggregated: filters, `order by`, `limit` and `offset`
+  apply in a derived table over the root, as in `FROM (SELECT a.* … ORDER BY … LIMIT 20) a CROSS JOIN LATERAL …`. The outer query MUST sort again,
+  because a join does not keep the order of a derived table.
 
 **Cross-cutting**
 
@@ -168,6 +181,7 @@ A developer filters by membership, with a fixed list or one supplied by the call
 - **SC-004**: Zero existing `check` definitions change, so upgrading produces no new migration for an unchanged schema.
 - **SC-005**: Every rejected form in this document produces a message that states the replacement and points at the exact location.
 - **SC-006**: Existing performance budgets and ahead-of-time compilation checks pass with no new warnings.
+- **SC-007**: On PostgreSQL, the plan for a page of a shaped query reads the children of the page's rows only.
 
 ## Assumptions
 
@@ -178,4 +192,5 @@ A developer filters by membership, with a fixed list or one supplied by the call
 
 ## Dependencies
 
-- The dependency update on `danfma/fix-vulnerable-packages` must be merged first, because the solution does not build without it.
+- Built on features 017 (explicit transactions), 018 (typed collections) and 020 (`JsonText`), all merged. Operand checks (FR-007) replace the
+  comparison rules of 018 and 020 (ORM040, ORM041) and must keep the restrictions on JSON types.
