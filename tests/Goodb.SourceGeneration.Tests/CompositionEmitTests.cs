@@ -93,7 +93,7 @@ public sealed class CompositionEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "static reader => new global::App.FeedDto(reader.GetValue<string>(0), reader.GetValue<string>(1))"
+                "static reader => new global::App.FeedDto(Headline: reader.GetValue<string>(0), AuthorName: reader.GetValue<string>(1))"
             );
         await Assert.That(generated).DoesNotContain("record FeedDtoResult");
     }

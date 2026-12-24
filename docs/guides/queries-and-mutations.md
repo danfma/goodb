@@ -67,6 +67,28 @@ The result is a tree of immutable records: `Writer` is a nested record, nullable
 A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
 member is null for a row without one, so a record named in `into` has to declare it as nullable.
 
+## Into A Type Of Your Own
+
+A composition may build a type you declare, such as a record of your application layer:
+
+```dql
+query article_feed(id: Uuid) {
+  from Article a
+  where a.id == id
+  select { headline = a.title, authorName = a.writer.name } into MyApp.ArticleFeedDto
+}
+```
+
+```csharp
+public sealed record ArticleFeedDto(string AuthorName, string Headline);
+```
+
+The members are matched to the constructor parameters **by name**, not by position: the generated code is
+`new ArticleFeedDto(Headline: ..., AuthorName: ...)`. The name of a parameter is the member's name in PascalCase (`last_name`
+fills `LastName`), so a class whose constructor parameters are camelCase does not match. A member whose name the constructor
+does not have (`CS1739`), a required parameter that no member fills (`CS7036`) and a wrong type (`CS1503`) are C# build errors
+on the generated call.
+
 ## Mutation
 
 ```dql

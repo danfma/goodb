@@ -393,10 +393,9 @@ internal static class QueryEmitter
         {
             // 009 US2: a free composition → a flat record of named members drawn from own columns and
             // to-one navigation paths; materialized positionally from a JOIN-flattened SELECT.
-            // 009 US3: `into <Type>` materializes into a user-owned record instead of the generated one
-            // (positional, by declaration order; a name/type mismatch surfaces as a C# build error on the
-            // generated constructor call — by-name structural matching needs compilation symbols and is a
-            // follow-up).
+            // 009 US3: `into <Type>` materializes into a user-owned record instead of the generated one. The
+            // constructor arguments are named, so each member reaches the parameter of its name; a missing
+            // name or a wrong type is a C# build error on the generated call.
             if (query.IntoType is { } into)
             {
                 resultType = "global::" + into;
@@ -1056,9 +1055,13 @@ internal static class QueryEmitter
 
                 var read = $"reader.GetValue<{terminal.ClrType}>({i})";
 
-                return terminal.IsNullable || mayBeAbsent
-                    ? $"reader.IsNull({i}) ? null : {read}"
-                    : read;
+                var value =
+                    terminal.IsNullable || mayBeAbsent
+                        ? $"reader.IsNull({i}) ? null : {read}"
+                        : read;
+
+                // The generated record declares the members in this order; a user's type may not.
+                return query.IntoType is null ? value : $"{Naming.ToPascalCase(m.Name)}: {value}";
             }
         );
 

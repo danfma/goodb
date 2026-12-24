@@ -17,5 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj" />
+    <!-- Generated code is compiled against it, so that a test can see the C# errors it produces. -->
+    <ProjectReference Include="../../src/Goodb.Abstractions/Goodb.Abstractions.csproj" />
   </ItemGroup>
 </Project>
