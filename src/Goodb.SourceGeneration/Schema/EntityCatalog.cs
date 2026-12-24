@@ -33,13 +33,17 @@ internal sealed record CatalogEntity(
 
 /// <summary>
 /// The entities of every module. A name means the entity of the module that uses it; only when that module has
-/// none does it mean the one other entity of that name.
+/// none does it mean the one other entity of that name. An abstract entity has no table, so no unit means it by a
+/// name; it only types the key of a reference of its own module.
 /// </summary>
 internal sealed class EntityCatalog
 {
     private readonly Dictionary<string, SortedDictionary<string, CatalogEntity>> _entities = new(
         System.StringComparer.Ordinal
     );
+
+    private readonly Dictionary<(string Module, string Name), CatalogEntity> _abstractEntities =
+        new();
 
     /// <summary>The catalog as the units of <paramref name="unitNamespace"/> see it.</summary>
     public EntityCatalog(
@@ -54,6 +58,7 @@ internal sealed class EntityCatalog
 
         var homonyms = new HashSet<string>(
             declarations
+                .Where(x => !x.Entity.IsAbstract)
                 .GroupBy(x => x.Entity.Name, System.StringComparer.Ordinal)
                 .Where(x => x.Select(d => d.Schema.ModuleName).Distinct().Count() > 1)
                 .Select(x => x.Key),
@@ -95,7 +100,9 @@ internal sealed class EntityCatalog
 
     /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>
-        Find(reference.TargetEntity, owner.Module);
+        _abstractEntities.TryGetValue((owner.Module, reference.TargetEntity), out var template)
+            ? template
+            : Find(reference.TargetEntity, owner.Module);
 
     /// <summary>Reports why <see cref="Find"/> found nothing for a unit (ORM010 or ORM043).</summary>
     public DiagnosticInfo Unresolved(string unitName, string filePath, string name)
@@ -122,17 +129,26 @@ internal sealed class EntityCatalog
         NamingConvention convention
     )
     {
+        var catalogued = new CatalogEntity(
+            entity,
+            schema.ModuleName,
+            NamingConventions.Resolve(schema.ModuleName, null, convention),
+            clrName
+        );
+
+        if (entity.IsAbstract)
+        {
+            _abstractEntities[(schema.ModuleName, entity.Name)] = catalogued;
+
+            return;
+        }
+
         if (!_entities.TryGetValue(entity.Name, out var byModule))
         {
             byModule = new SortedDictionary<string, CatalogEntity>(System.StringComparer.Ordinal);
             _entities[entity.Name] = byModule;
         }
 
-        byModule[schema.ModuleName] = new CatalogEntity(
-            entity,
-            schema.ModuleName,
-            NamingConventions.Resolve(schema.ModuleName, null, convention),
-            clrName
-        );
+        byModule[schema.ModuleName] = catalogued;
     }
 }
