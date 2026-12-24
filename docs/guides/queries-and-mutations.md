@@ -153,6 +153,19 @@ mutation create_user_with_post(
 }
 ```
 
+A binding holds **one value**, and the build checks that the value fits each member it is assigned to:
+
+| The binding's command | The value |
+| --- | --- |
+| `insert` without `returning` | The primary key of the new row |
+| `returning x.member` | That member |
+| `update` or `delete` without `returning` | The number of affected rows (`Int`) |
+| `returning x` or `returning { ... }` | None: build error `ORM045` |
+
+`ORM044` refuses a value of another type than the member; a nullable value for a required member; and, for a reference, an
+affected-row count or the key of another entity than the one the reference points to. A binding does not give access to fields,
+so `a.id` is not a value: write `returning x.id` in the binding.
+
 This is the current form used in the sample. Older SpecKit notes may refer to "multi-command" wording; the current decided shape is `with` binding plus a terminal command/result.
 
 ## Operators

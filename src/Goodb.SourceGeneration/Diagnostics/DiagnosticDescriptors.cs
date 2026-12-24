@@ -326,6 +326,26 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A <c>with</c> binding is assigned to a member of another type.</summary>
+    public static readonly DiagnosticDescriptor WithBindingTypeMismatch = new(
+        id: "ORM044",
+        title: "With binding of another type than the member",
+        messageFormat: "Mutation '{0}' binds '{1}', {2}, to '{3}', {4}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>with</c> binding returns a whole entity or a projection.</summary>
+    public static readonly DiagnosticDescriptor WithBindingNotAValue = new(
+        id: "ORM045",
+        title: "With binding that is not one value",
+        messageFormat: "Mutation '{0}' binds '{1}' to {2}, but a binding holds one value; write 'returning x.<member>'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

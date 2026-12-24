@@ -72,7 +72,14 @@ internal static class CommandEmitter
                 }
             }
 
-            if (!bindingsOk)
+            var bindingValues = new WithBindingValidator(
+                command.Name,
+                file.FilePath,
+                entities,
+                diagnostics
+            );
+
+            if (!bindingsOk || !bindingValues.Validate(command, root))
             {
                 continue;
             }

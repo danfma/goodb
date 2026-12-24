@@ -513,3 +513,21 @@ query article_dto_reordered(id: Uuid) {
   where a.id == id
   select { authorName = a.writer.name, headline = a.title } into Goodb.Providers.ConformanceTests.ArticleFeedDto
 }
+
+# A binding holds one value: the key of a new row, or the member it returns.
+mutation create_article_named_after_its_writer(aid: Uuid, aname: String, artid: Uuid) {
+  with a = (insert Author x {
+    x.id = aid
+    x.name = aname
+  })
+  with n = (update Author y
+  where y.id == aid
+  set { y.name = aname }
+  returning y.name)
+  insert Article r {
+    r.id = artid
+    r.title = n
+    r.writer = a
+  }
+  returning r.title
+}
