@@ -253,3 +253,34 @@ mutation drop_short(@n: Int) {
   delete Book b
   where b.title.Length < @n
 }
+
+# Values bound in the select list and in the keys of a statement assembled at run time.
+query ranked(@weight: Int, @bonus: Int, @x: optional String, @take: optional Int) {
+  from b in Book
+  where b.title.Contains(@x) when @x
+  where b.pages > @bonus - @bonus
+  order by b.pages * @weight % 7 descending, b.price * -1, b.id
+  take @take when @take
+  select { score = b.pages * @weight + @bonus, id = b.id }
+}
+
+query subtitles_without_length() {
+  from b in Book
+  where b.subtitle.Length is null
+  order by b.id
+  select b
+}
+
+mutation take_pages(@id: Int, @from: Int) {
+  with taken = (update Book a where a.id == @from set { a.pages -= 1 } returning a.pages)
+  update Book b
+  where b.id == @id
+  set { b.pages = b.pages + taken * 2 }
+  returning b.pages
+}
+
+mutation shout_edited_by(@name: String) {
+  update Book b
+  where b.editor.name.StartsWith(@name) && b.title.Length > 0
+  set { b.title += "!" }
+}

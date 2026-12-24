@@ -656,7 +656,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        var operand = scope.Name(name);
+        var operand = Name(name);
 
         return operand is null
             ? null

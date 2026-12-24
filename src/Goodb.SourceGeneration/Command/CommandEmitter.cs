@@ -472,7 +472,37 @@ internal static class CommandEmitter
                 filePath,
                 $"{text} is not a value of type {type}"
             ),
+            // SQLite would store a negative number that the member cannot read back.
+            "Byte"
+            or "Short"
+            or "Int"
+            or "Long"
+                when assignment.Value.Kind == CommandValueKind.NumberLiteral
+                    && text.StartsWith("-", System.StringComparison.Ordinal)
+                    && !IsNegativeInteger(text, type) => Diag(
+                DiagnosticDescriptors.InvalidOperand,
+                filePath,
+                $"{text} is not a value of type {type}"
+            ),
             _ => null,
+        };
+    }
+
+    private static bool IsNegativeInteger(string text, string type)
+    {
+        const System.Globalization.NumberStyles style = System
+            .Globalization
+            .NumberStyles
+            .AllowLeadingSign;
+
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+        return type switch
+        {
+            "Short" => short.TryParse(text, style, invariant, out _),
+            "Int" => int.TryParse(text, style, invariant, out _),
+            "Long" => long.TryParse(text, style, invariant, out _),
+            _ => false,
         };
     }
 

@@ -60,6 +60,17 @@ public sealed class ArithmeticDiagnosticsTests
     }
 
     [Test]
+    [Arguments("a.words = -3000000000", "is not a value of type Int")]
+    [Arguments("a.words = -1.5", "is not a value of type Int")]
+    public async Task A_negative_literal_out_of_range_is_refused(string assignment, string message)
+    {
+        var diagnostics = Update(assignment);
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains(message);
+    }
+
+    [Test]
     public async Task A_value_that_can_be_null_does_not_go_into_a_required_member()
     {
         var diagnostics = UnitRun.Diagnostics(
