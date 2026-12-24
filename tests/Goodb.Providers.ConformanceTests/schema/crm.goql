@@ -54,3 +54,14 @@ query crm_customer_orders(@id: Uuid) {
     orders: { id }
   }
 }
+
+mutation delete_crm_orders_of(@name: String) {
+  delete Order o
+  where o.customer.name == @name
+}
+
+mutation move_crm_orders_of(@name: String, @to: Uuid) {
+  update Order o
+  where o.customer.name == @name
+  set { o.customer = @to }
+}

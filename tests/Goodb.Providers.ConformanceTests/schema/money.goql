@@ -251,3 +251,130 @@ query product_ids_above(@x: Decimal) {
   order by p.price ascending
   select { p.id }
 }
+
+# Lists, optional bounds and pages of Decimal values, and filters through a relationship on one.
+query priced_in(@prices: List<Decimal>) {
+  from p in Product
+  where p.price in @prices
+  order by p.id
+  select p
+}
+
+query priced_outside(@prices: List<Decimal>) {
+  from p in Product
+  where p.price not in @prices
+  order by p.id
+  select p
+}
+
+query priced_in_literals() {
+  from p in Product
+  where p.price in [2, 10.50]
+  order by p.id
+  select p
+}
+
+query stocked_in(@values: List<Decimal>) {
+  from p in Product
+  where p.stock in @values
+  order by p.id
+  select p
+}
+
+query priced_in_counts(@values: List<Int>) {
+  from p in Product
+  where p.price in @values
+  order by p.id
+  select p
+}
+
+query price_between(@min: optional Decimal, @max: optional Decimal) {
+  from p in Product
+  where p.price >= @min when @min
+  where p.price <= @max when @max
+  order by p.price
+  select p
+}
+
+query price_page(@offset: Int, @size: Int) {
+  from p in Product
+  order by p.price descending
+  skip @offset
+  take @size
+  select p
+}
+
+query price_page_with_items(@offset: Int, @size: Int) {
+  from p in Product
+  order by p.price descending
+  skip @offset
+  take @size
+  select p { id, items: { cost } }
+}
+
+query priced_under_stock() {
+  from p in Product
+  where p.price < p.stock
+  order by p.id
+  select p
+}
+
+query stock_under_price() {
+  from p in Product
+  where p.stock < p.price
+  order by p.id
+  select p
+}
+
+query priced_when_count_is_below(@count: Int, @limit: Decimal) {
+  from p in Product
+  where @count < @limit
+  order by p.id
+  select p
+}
+
+query priced_when_limit_is_above(@count: Int, @limit: Decimal) {
+  from p in Product
+  where @limit > @count
+  order by p.id
+  select p
+}
+
+query priced_when_count_is_listed(@count: Int, @values: List<Decimal>) {
+  from p in Product
+  where @count in @values
+  order by p.id
+  select p
+}
+
+query priced_when_limit_is_listed(@limit: Decimal, @values: List<Int>) {
+  from p in Product
+  where @limit in @values
+  order by p.id
+  select p
+}
+
+query priced_when_three_is_below() {
+  from p in Product
+  where 3 < 2.5
+  order by p.id
+  select p
+}
+
+query priced_when_one_is_below() {
+  from p in Product
+  where 1 < 2.5
+  order by p.id
+  select p
+}
+
+mutation cost_items_of_products_above(@price: Decimal, @cost: Decimal) {
+  update Item i
+  where i.product.price > @price
+  set { i.cost = @cost }
+}
+
+mutation delete_items_of_products_below(@price: Decimal) {
+  delete Item i
+  where i.product.price < @price
+}

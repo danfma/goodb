@@ -58,3 +58,14 @@ query sales_customer_orders(@id: Int) {
     orders: { id }
   }
 }
+
+mutation delete_sales_orders_of(@name: String) {
+  delete Order o
+  where o.customer.name == @name
+}
+
+mutation move_sales_orders_of(@name: String, @to: Int) {
+  update Order o
+  where o.customer.name == @name
+  set { o.customer = @to }
+}

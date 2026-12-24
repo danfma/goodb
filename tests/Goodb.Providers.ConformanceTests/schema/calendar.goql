@@ -165,3 +165,34 @@ query reminders() {
   order by r.id ascending
   select r
 }
+
+# Lists of instants.
+query meetings_at_any(@times: List<DateTime>) {
+  from m in Meeting
+  where m.at in @times
+  order by m.id
+  select m
+}
+
+query meetings_at_none(@times: List<DateTime>) {
+  from m in Meeting
+  where m.at not in @times
+  order by m.id
+  select m
+}
+
+query meetings_of_hosts_since_any(@times: List<DateTime>) {
+  from m in Meeting
+  where m.host.since in @times
+  order by m.id
+  select m
+}
+
+mutation add_host_and_cancel(@hostId: Int, @since: DateTime, @times: List<DateTime>) {
+  with h = (insert Host x {
+    x.id = @hostId
+    x.since = @since
+  })
+  delete Meeting m
+  where m.at in @times
+}
