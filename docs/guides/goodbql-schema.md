@@ -90,7 +90,7 @@ shapes and collections.
   offset), so that the order of the texts is the order of the instants. `std::now()` produces the same format, to the
   millisecond that SQLite's clock has.
 
-A local date and time of day with no zone (a wall-clock time) has no type of its own yet.
+For a date and time of day with no zone, such as an appointment or opening hours, use `LocalDateTime`.
 
 ### Values Stored By Earlier Versions
 
@@ -112,6 +112,37 @@ A text with a `T` or an offset was not written by Goodb from a `DateTime` parame
 
 - **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression, so the next
   `migration create` replaces that constraint. A table that already exists keeps the old one until then.
+
+## LocalDateTime
+
+A `LocalDateTime` is **what a clock on the wall shows**, without a zone: an appointment at 09:00 stays at 09:00, wherever it
+is read. It is a `System.DateTime` in C#.
+
+```dql
+entity Appointment {
+  id: Uuid { constraint primary; }
+  starts: LocalDateTime { constraint min("2000-01-01T00:00:00"); }
+  cancelled: LocalDateTime?;
+}
+```
+
+| | `DateTime` | `LocalDateTime` |
+| --- | --- | --- |
+| Means | An instant | A date and time without a zone |
+| PostgreSQL column | `timestamptz` | `timestamp without time zone` |
+| SQLite column | `TEXT`, in UTC | `TEXT`, as written |
+| `Kind` to write | `Utc` or `Local` | `Unspecified` |
+| `Kind` read back | `Utc` | `Unspecified` |
+| `std::now()` | Yes | No (`ORM049`) |
+| Literal | `"2024-01-31T13:45:00Z"` (`ORM046`) | `"2024-01-31T13:45:00"` (`ORM050`) |
+
+- **Writing.** A `Utc` or `Local` value throws `ArgumentException` before anything is sent, since storing it would drop its zone.
+  Convert it to the zone you mean, then use `DateTime.SpecifyKind(value, DateTimeKind.Unspecified)`. `new DateTime(2024, 1, 31, 9, 0, 0)`
+  is already `Unspecified`.
+- **Mixing** the two types in a filter, an assignment or a `check` is a build error (`ORM048`; `ORM044` through a `with` binding).
+- **Precision.** Microseconds, as for `DateTime`. On SQLite the text is `yyyy-MM-dd HH:mm:ss.ffffff`, so it sorts by time.
+- **Changing** a member from one type to the other is reported by `migration create`. The values are not converted for you:
+  only the application knows which zone they are in.
 
 ## Decimal
 

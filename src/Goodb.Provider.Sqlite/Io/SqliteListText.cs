@@ -78,7 +78,11 @@ internal static class SqliteListText
                 json.WriteStringValue(id.ToString().ToUpperInvariant());
                 break;
             case DateTime moment:
-                json.WriteStringValue(SqliteInstantText.Write(UtcInstant.From(moment)));
+                json.WriteStringValue(SqliteDateTimeText.Write(UtcInstant.From(moment)));
+
+                break;
+            case WallClockDateTime wallClock:
+                json.WriteStringValue(SqliteDateTimeText.Write(wallClock));
 
                 break;
             case DateOnly day:

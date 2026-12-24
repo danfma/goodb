@@ -59,6 +59,7 @@ public sealed class RendererTests
             ("Bool", "boolean", "INTEGER"),
             ("Uuid", "uuid", "TEXT"),
             ("DateTime", "timestamptz", "TEXT"),
+            ("LocalDateTime", "timestamp", "TEXT"),
             ("Date", "date", "TEXT"),
             ("Time", "time", "TEXT"),
             ("Json", "jsonb", "TEXT"),
@@ -123,5 +124,22 @@ public sealed class RendererTests
         await Assert.That(Sqlite.Render(new DropConstraintOperation("todo", "todo", "x"))).IsNull();
         // SQLite has no CREATE SCHEMA.
         await Assert.That(Sqlite.Render(new CreateSchemaOperation("todo"))).IsNull();
+    }
+
+    [Test]
+    public async Task Sqlite_check_literal_of_a_local_time_is_the_text_it_is_stored_as()
+    {
+        var constraint = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Check,
+            "t_at_check",
+            ["at"],
+            "\"at\" > TIMESTAMP '2024-01-01 09:30:00.000000'"
+        );
+
+        var sql = Sqlite.Render(
+            new CreateTableOperation(Fixtures.Table("s", "t", [], [constraint]))
+        );
+
+        await Assert.That(sql).Contains("\"at\" > '2024-01-01 09:30:00.000000')");
     }
 }

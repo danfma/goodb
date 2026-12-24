@@ -115,7 +115,7 @@ aliases and C#/TypeScript operators. Units are `query name(...) { from E u where
 u.x == p select u }` (reads) and `mutation name(...) { insert|update|delete E u …
 [returning …] }` (writes); unit names are snake_case → PascalCase C# methods;
 entities PascalCase; value types **PascalCase** (Feature 012): `String Char Byte Short Int Long
-Float Double Decimal Bool Uuid DateTime Date Time Json JsonText` (+ `optional T`); old lowercase aliases
+Float Double Decimal Bool Uuid DateTime LocalDateTime Date Time Json JsonText` (+ `optional T`); old lowercase aliases
 removed (ORM003). Operators: `== != < <= > >= && || !`,
 assignment `=`; members alias-qualified (`u.email`). Mutation result is inferred
 (insert→id, update/delete→affected count) and optionally shaped by `returning`

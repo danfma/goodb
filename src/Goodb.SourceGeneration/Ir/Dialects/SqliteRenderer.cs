@@ -17,9 +17,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 {
     private const string DecimalCollation = "goodb_decimal";
 
-    // Matches InstantLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
-    private const string InstantPattern =
-        @"TIMESTAMP WITH TIME ZONE '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
+    // Matches InstantLiteral.Sql and LocalDateTimeLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
+    private const string TimestampPattern =
+        @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})(?:\+00)?'";
 
     public static readonly SqliteRenderer Instance = new();
 
@@ -55,7 +55,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string NativeFunc(string func) =>
         func switch
         {
-            // The fixed format of SqliteInstantText; SQLite's clock stops at the millisecond.
+            // The fixed format of SqliteDateTimeText; SQLite's clock stops at the millisecond.
             "now" => "strftime('%Y-%m-%d %H:%M:%f000', 'now')",
             _ => func + "()",
         };
@@ -76,10 +76,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         + placeholder
         + "))";
 
-    // An instant is stored without an offset, so its literal drops the one PostgreSQL needs.
+    // A date and time is stored as bare text, so its literal drops the type and offset PostgreSQL needs.
     protected override string RenderConstraint(ConstraintDef constraint) =>
         constraint.Kind == ConstraintIrKind.Check
-            ? Regex.Replace(base.RenderConstraint(constraint), InstantPattern, "'$1'")
+            ? Regex.Replace(base.RenderConstraint(constraint), TimestampPattern, "'$1'")
             : base.RenderConstraint(constraint);
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
@@ -119,6 +119,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         ["Bool"] = "INTEGER",
         ["Uuid"] = "TEXT",
         ["DateTime"] = "TEXT",
+        ["LocalDateTime"] = "TEXT",
         ["Date"] = "TEXT",
         ["Time"] = "TEXT",
         ["Json"] = "TEXT",

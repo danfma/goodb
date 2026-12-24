@@ -28,6 +28,7 @@ internal static class TypeMap
         ["Bool"] = "bool",
         ["Uuid"] = "global::System.Guid",
         ["DateTime"] = "global::System.DateTime",
+        ["LocalDateTime"] = "global::System.DateTime",
         ["Date"] = "global::System.DateOnly",
         ["Time"] = "global::System.TimeOnly",
         ["Json"] = "string",

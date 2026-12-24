@@ -30,6 +30,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>Whether columns of the row are written with its alias.</summary>
     public bool QualifiesRoot { get; set; } = unit.QualifiesRoot;
 
+    protected override string Subject => unit.Name;
+
     public override Operand? Name(NameExpression name)
     {
         var first = name.Segments[0];
@@ -132,7 +134,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             isNullableValue ? name + ".Value" : name,
             GoodbType.From(declared.DslType),
             declared.IsList
-        );
+        ) with
+        {
+            Input = declared.Name,
+        };
     }
 
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
@@ -154,7 +159,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             if (binding is { } type)
             {
-                return Bind(Naming.Identifier(segment.Text), type);
+                return Bind(Naming.Identifier(segment.Text), type) with { Input = segment.Text };
             }
 
             Invalid(segment.Location, $"the result of '{segment.Text}' is not a single value");
@@ -177,7 +182,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     private Operand Bind(string value, GoodbType type, bool isList = false)
     {
-        _binds.Add(new SqlBind(value, Guards, isList));
+        _binds.Add(new SqlBind(ValueConversion.Bind(type, value), Guards, isList));
 
         return new Operand(new ParamExpr(unit.ParameterOffset + _binds.Count, type), type);
     }

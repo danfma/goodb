@@ -29,7 +29,7 @@ internal readonly record struct GoodbType
 
     public bool IsJson => Name is "Json" or "JsonText";
 
-    public bool IsTemporal => Name is "DateTime" or "Date" or "Time";
+    public bool IsTemporal => Name is "DateTime" or "LocalDateTime" or "Date" or "Time";
 
     /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>
     public bool IsComparable => Name != "JsonText";
@@ -76,6 +76,12 @@ internal readonly record struct GoodbType
     /// <summary>Whether a value of this type can be compared with one of <paramref name="other"/>.</summary>
     public bool IsCompatibleWith(GoodbType other) =>
         this == other || (IsNumeric && other.IsNumeric) || (IsText && other.IsText);
+
+    /// <summary>
+    /// Whether one is an instant and the other a wall-clock time. Both are a <c>DateTime</c> in C#, so only the
+    /// build can keep them apart.
+    /// </summary>
+    public bool MixesInstantWith(GoodbType other) => ValueComparison.Mixes(Name, other.Name);
 
     public static implicit operator string(GoodbType self) => self.Name;
 

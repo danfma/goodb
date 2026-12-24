@@ -301,6 +301,11 @@ internal static class CommandEmitter
             ok = false;
         }
 
+        if (!ValidateDateTimeTypes(command, root, entities, filePath, diagnostics))
+        {
+            ok = false;
+        }
+
         if (command.Returning is { } returning)
         {
             foreach (var member in returning.Members)
@@ -324,7 +329,62 @@ internal static class CommandEmitter
         return ok;
     }
 
-    // A literal assigned to a DateTime, a Decimal or a real number, a member's own or the key a reference holds, has to
+    // What an assignment writes into a date and time is of its type: std::now() is an instant.
+    private static bool ValidateDateTimeTypes(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        string filePath,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var problems = new List<DiagnosticInfo>();
+
+        foreach (var assignment in command.Assignments)
+        {
+            if (AssignedType(assignment.Column, root, entities) is not { } assigned)
+            {
+                continue;
+            }
+
+            var value = assignment.Value;
+
+            if (value.Kind == CommandValueKind.NativeCall)
+            {
+                if (value.Text == "now" && assigned == "LocalDateTime")
+                {
+                    problems.Add(
+                        Diag(
+                            DiagnosticDescriptors.NowIsNotLocal,
+                            filePath,
+                            command.Name,
+                            assignment.Column
+                        )
+                    );
+                }
+            }
+            else if (
+                value.Kind == CommandValueKind.Parameter
+                && ValueComparison.CheckParameter(
+                    command.Name,
+                    filePath,
+                    assignment.Column,
+                    assigned,
+                    command.Parameters.FirstOrDefault(x => x.Name == value.Text)
+                )
+                    is { } mixed
+            )
+            {
+                problems.Add(mixed);
+            }
+        }
+
+        diagnostics.AddRange(problems);
+
+        return problems.Count == 0;
+    }
+
+    // A literal assigned to a date and time, a Decimal or a real number, a member's own or the key a reference holds, has to
     // be one.
     private static bool ValidateLiterals(
         CommandModel command,
@@ -373,6 +433,12 @@ internal static class CommandEmitter
 
         return type switch
         {
+            "LocalDateTime" when !IsLocalDateTime(assignment.Value) => Diag(
+                DiagnosticDescriptors.NotALocalDateTime,
+                filePath,
+                assignment.Value.Text,
+                assignment.Column
+            ),
             "DateTime" when !IsInstant(assignment.Value) => Diag(
                 DiagnosticDescriptors.NotAnInstant,
                 filePath,
@@ -414,6 +480,10 @@ internal static class CommandEmitter
 
     private static bool IsInstant(CommandValue value) =>
         value.Kind == CommandValueKind.StringLiteral && InstantLiteral.TryParse(value.Text, out _);
+
+    private static bool IsLocalDateTime(CommandValue value) =>
+        value.Kind == CommandValueKind.StringLiteral
+        && LocalDateTimeLiteral.TryParse(value.Text, out _);
 
     private static string EmitMethod(
         CommandModel command,
@@ -463,9 +533,8 @@ internal static class CommandEmitter
         {
             var prop = entity.Properties.First(x => x.Name == shape.Members[0]);
             var clr = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
-            var read = prop.IsNullable
-                ? $"reader.IsNull(0) ? null : reader.GetValue<{prop.ClrType}>(0)"
-                : $"reader.GetValue<{prop.ClrType}>(0)";
+            var value = ValueConversion.Read(prop.DslType, $"reader.GetValue<{prop.ClrType}>(0)");
+            var read = prop.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
             return (clr, $"static reader => {read}", null);
         }
 
@@ -483,7 +552,12 @@ internal static class CommandEmitter
                 (m, i) =>
                 {
                     var prop = entity.Properties.First(x => x.Name == m);
-                    var read = $"reader.GetValue<{prop.ClrType}>({i})";
+
+                    var read = ValueConversion.Read(
+                        prop.DslType,
+                        $"reader.GetValue<{prop.ClrType}>({i})"
+                    );
+
                     return prop.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
                 }
             );
@@ -656,7 +730,7 @@ internal static class CommandEmitter
         }
 
         var w = OpenMethod(terminal, $"global::System.Threading.Tasks.ValueTask<{terminalClr}>");
-        EmitInstantGuards(w, terminal);
+        EmitDateTimeGuards(w, terminal);
 
         w.Line(
             $"var __transaction = await {Receiver(terminal)}.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
@@ -847,9 +921,13 @@ internal static class CommandEmitter
         {
             var property = entity.Properties.First(x => x.Name == shape.Members[0]);
             var clr = property.IsNullable ? property.ClrType + "?" : property.ClrType;
-            var read = property.IsNullable
-                ? $"reader.IsNull(0) ? null : reader.GetValue<{property.ClrType}>(0)"
-                : $"reader.GetValue<{property.ClrType}>(0)";
+
+            var value = ValueConversion.Read(
+                property.DslType,
+                $"reader.GetValue<{property.ClrType}>(0)"
+            );
+
+            var read = property.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
             var ws = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}>");
             EmitStatement(ws, statement, binds, Receiver(command));
 
@@ -880,7 +958,12 @@ internal static class CommandEmitter
                 (m, i) =>
                 {
                     var prop = entity.Properties.First(x => x.Name == m);
-                    var read = $"reader.GetValue<{prop.ClrType}>({i})";
+
+                    var read = ValueConversion.Read(
+                        prop.DslType,
+                        $"reader.GetValue<{prop.ClrType}>({i})"
+                    );
+
                     return prop.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
                 }
             );
@@ -973,7 +1056,9 @@ internal static class CommandEmitter
             case CommandValueKind.Parameter:
             case CommandValueKind.WithRef:
                 p++;
-                binds.Add(new SqlBind(Naming.Identifier(value.Text), []));
+                binds.Add(
+                    new SqlBind(ValueConversion.Bind(valueType, Naming.Identifier(value.Text)), [])
+                );
                 return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
                 p++;
@@ -994,7 +1079,7 @@ internal static class CommandEmitter
         );
 
     // A literal is converted to the type of its column at build time, so that it is bound like any other value of
-    // that type: a DateTime goes in UTC, and a Decimal is never a double.
+    // that type: a DateTime goes in UTC, a LocalDateTime as written, and a Decimal is never a double.
     private static string Literal(CommandValue value, string valueType)
     {
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
@@ -1002,6 +1087,16 @@ internal static class CommandEmitter
         if (valueType == "DateTime" && InstantLiteral.TryParse(value.Text, out var ticks))
         {
             return $"new global::System.DateTime({ticks.ToString(invariant)}L, global::System.DateTimeKind.Utc)";
+        }
+
+        if (
+            valueType == "LocalDateTime"
+            && LocalDateTimeLiteral.TryParse(value.Text, out var local)
+        )
+        {
+            var clock = $"new global::System.DateTime({local.ToString(invariant)}L)";
+
+            return ValueConversion.Bind(valueType, clock);
         }
 
         if (valueType == "Decimal" && DecimalLiteral.TryParse(value.Text, out var number))
@@ -1014,9 +1109,9 @@ internal static class CommandEmitter
             : value.Text;
     }
 
-    // A bound DateTime is refused when its statement is bound; in a mutation with bindings the statements before
-    // it would already have run, so every one is checked first.
-    private static void EmitInstantGuards(SourceWriter w, CommandModel terminal)
+    // A bound date and time of the wrong kind is refused when its statement is bound; in a mutation with bindings
+    // the statements before it would already have run, so every one is checked first.
+    private static void EmitDateTimeGuards(SourceWriter w, CommandModel terminal)
     {
         var commands = terminal.Bindings.Select(x => x.Command).Append(terminal);
 
@@ -1025,23 +1120,24 @@ internal static class CommandEmitter
             System.StringComparer.Ordinal
         );
 
-        foreach (
-            var parameter in terminal.Parameters.Where(x =>
-                x.DslType == "DateTime" && bound.Contains(x.Name)
-            )
-        )
+        foreach (var parameter in terminal.Parameters.Where(x => bound.Contains(x.Name)))
         {
             var name = Naming.Identifier(parameter.Name);
 
+            if (ValueConversion.Guard(parameter.DslType, name) is not { } guard)
+            {
+                continue;
+            }
+
             if (!parameter.IsList)
             {
-                w.Line($"_ = {Abs}.Mapping.UtcInstant.From({name});");
+                w.Line($"_ = {guard};");
                 continue;
             }
 
             w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
-            w.Open($"foreach (var __instant in {name})");
-            w.Line($"_ = {Abs}.Mapping.UtcInstant.From(__instant);");
+            w.Open($"foreach (var __element in {name})");
+            w.Line($"_ = {ValueConversion.Guard(parameter.DslType, "__element")};");
             w.Close();
         }
     }

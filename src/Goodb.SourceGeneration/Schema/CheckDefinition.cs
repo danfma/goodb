@@ -60,6 +60,8 @@ internal static class CheckDefinition
     {
         public override bool DatabaseParsesText => true;
 
+        protected override string Subject => entity.Name;
+
         public override Operand? Name(NameExpression name)
         {
             if (name.Segments.Count > 1)
@@ -117,6 +119,7 @@ internal static class CheckDefinition
             var descriptor = expected?.Name switch
             {
                 "DateTime" => DiagnosticDescriptors.NotAnInstant,
+                "LocalDateTime" => DiagnosticDescriptors.NotALocalDateTime,
                 "Decimal" => DiagnosticDescriptors.NotADecimal,
                 _ => null,
             };
@@ -144,12 +147,20 @@ internal static class CheckDefinition
                 type
             );
 
-        // The translator has refused a DateTime that is not an instant.
+        // The translator has refused a date and time that is not of its type.
         private static SqlExpr Definition(LiteralExpression literal, GoodbType type)
         {
             if (type.Name == "DateTime" && InstantLiteral.TryParse(literal.Text, out var ticks))
             {
                 return new InstantExpr(ticks);
+            }
+
+            if (
+                type.Name == "LocalDateTime"
+                && LocalDateTimeLiteral.TryParse(literal.Text, out var clock)
+            )
+            {
+                return new WallClockExpr(clock);
             }
 
             // A Decimal that loses digits as a number is quoted, its sign included.

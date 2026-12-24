@@ -87,7 +87,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
 
         return (
             property.IsNullable ? property.ClrType + "?" : property.ClrType,
-            columns.Read(ColumnOf(owner, property), property.ClrType, presence)
+            columns.Read(ColumnOf(owner, property), property, presence)
         );
     }
 

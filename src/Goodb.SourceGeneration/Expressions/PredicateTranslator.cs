@@ -131,6 +131,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
+        if (operand.Type.MixesInstantWith(list.Type))
+        {
+            scope.Mixed(operand, list, parameter.Location);
+
+            return null;
+        }
+
         if (!operand.Type.IsCompatibleWith(list.Type))
         {
             scope.Invalid(
@@ -203,6 +210,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var left = literalOnTheLeft ? secondOperand : firstOperand;
         var right = literalOnTheLeft ? firstOperand : secondOperand;
+
+        if (left.Type.MixesInstantWith(right.Type))
+        {
+            scope.Mixed(left, right, comparison.Location);
+
+            return null;
+        }
 
         if (!left.Type.IsCompatibleWith(right.Type))
         {
@@ -284,11 +298,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return fits ? type : null;
     }
 
-    // A DateTime has to say which instant it is; the database reads the other forms.
+    // A DateTime has to say which instant it is and a LocalDateTime must not; the database reads the other forms.
     private static bool DatabaseReads(string text, GoodbType type) =>
-        type.Name == "DateTime"
-            ? InstantLiteral.TryParse(text, out _)
-            : type.IsTemporal || type.Name == "Uuid";
+        type.Name switch
+        {
+            "DateTime" => InstantLiteral.TryParse(text, out _),
+            "LocalDateTime" => LocalDateTimeLiteral.TryParse(text, out _),
+            _ => type.IsTemporal || type.Name == "Uuid",
+        };
 
     private static GoodbType? NumberType(string text, GoodbType? expected)
     {

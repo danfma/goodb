@@ -265,7 +265,10 @@ internal static class QueryEmitter
                 var path = NavigationPath.Resolve(root, [.. m.Path], entities, out _)!;
                 var (terminal, mayBeAbsent) = (path.Member, path.MayBeAbsent);
 
-                var read = $"reader.GetValue<{terminal.ClrType}>({i})";
+                var read = ValueConversion.Read(
+                    terminal.DslType,
+                    $"reader.GetValue<{terminal.ClrType}>({i})"
+                );
 
                 var value =
                     terminal.IsNullable || mayBeAbsent
@@ -305,7 +308,12 @@ internal static class QueryEmitter
             (field, i) =>
             {
                 var property = entity.Properties.First(p => p.Name == field);
-                var read = $"reader.GetValue<{property.ClrType}>({i})";
+
+                var read = ValueConversion.Read(
+                    property.DslType,
+                    $"reader.GetValue<{property.ClrType}>({i})"
+                );
+
                 return property.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
             }
         );

@@ -110,7 +110,7 @@ module.exports = grammar({
     // 012: PascalCase value-type vocabulary.
     primitive_type: $ => choice(
       'String', 'Char', 'Byte', 'Short', 'Int', 'Long', 'Float', 'Double',
-      'Decimal', 'Bool', 'Uuid', 'DateTime', 'Date', 'Time', 'Json', 'JsonText',
+      'Decimal', 'Bool', 'Uuid', 'DateTime', 'LocalDateTime', 'Date', 'Time', 'Json', 'JsonText',
     ),
 
     generic_arguments: $ => seq(

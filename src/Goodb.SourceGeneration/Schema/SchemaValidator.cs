@@ -156,6 +156,8 @@ internal static class SchemaValidator
             {
                 "DateTime" when !InstantLiteral.TryParse(argument.Value, out _) =>
                     DiagnosticDescriptors.NotAnInstant,
+                "LocalDateTime" when !LocalDateTimeLiteral.TryParse(argument.Value, out _) =>
+                    DiagnosticDescriptors.NotALocalDateTime,
                 "Decimal" when !DecimalLiteral.TryParse(argument.Value, out _) =>
                     DiagnosticDescriptors.NotADecimal,
                 _ => null,

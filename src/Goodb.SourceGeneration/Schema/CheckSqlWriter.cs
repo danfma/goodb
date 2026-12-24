@@ -18,6 +18,7 @@ internal static class CheckSqlWriter
             ColumnExpr x => "\"" + x.Column + "\"",
             LiteralExpr x => Literal(x),
             InstantExpr x => InstantLiteral.Sql(x.UtcTicks),
+            WallClockExpr x => LocalDateTimeLiteral.Sql(x.Ticks),
             GroupExpr x => "( " + Write(x.Inner) + " )",
             NotExpr x => "NOT " + Write(x.Operand),
             LogicalExpr x => Write(x.Left)

@@ -4,6 +4,7 @@ using System.Linq;
 using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace Goodb.Provider.PostgreSql.Io;
 
@@ -15,13 +16,7 @@ namespace Goodb.Provider.PostgreSql.Io;
 internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parameters)
     : IParameterWriter
 {
-    // A UTC DateTime is sent as timestamptz; Npgsql would send any other kind as a time without a zone.
-    public void Write<T>(int index, T value) =>
-        parameters.Add(
-            value is DateTime instant
-                ? new NpgsqlParameter<DateTime> { TypedValue = UtcInstant.From(instant) }
-                : new NpgsqlParameter<T> { TypedValue = value }
-        );
+    public void Write<T>(int index, T value) => parameters.Add(ParameterOf(value));
 
     public void WriteList<T>(int index, IReadOnlyList<T> values)
     {
@@ -39,9 +34,41 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
             case IReadOnlyList<DateTime> instants:
                 Write(index, instants.Select(x => UtcInstant.From(x).Value).ToArray());
                 break;
+            case IReadOnlyList<WallClockDateTime> wallClocks:
+                parameters.Add(
+                    new NpgsqlParameter<DateTime[]>
+                    {
+                        NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Timestamp,
+                        TypedValue = [.. wallClocks.Select(x => x.Value)],
+                    }
+                );
+
+                break;
             default:
                 Write(index, values.ToArray());
                 break;
         }
     }
+
+    // A UTC DateTime is sent as timestamptz; Npgsql would send any other kind as a time without a zone, which
+    // is what a wall-clock time is. Npgsql does not know the wall-clock type, so an absent one is typed here.
+    private static NpgsqlParameter ParameterOf<T>(T value) =>
+        value switch
+        {
+            DateTime instant => new NpgsqlParameter<DateTime>
+            {
+                TypedValue = UtcInstant.From(instant),
+            },
+            WallClockDateTime wallClock => new NpgsqlParameter<DateTime>
+            {
+                NpgsqlDbType = NpgsqlDbType.Timestamp,
+                TypedValue = wallClock,
+            },
+            null when typeof(T) == typeof(WallClockDateTime?) => new NpgsqlParameter<DateTime?>
+            {
+                NpgsqlDbType = NpgsqlDbType.Timestamp,
+                TypedValue = null,
+            },
+            _ => new NpgsqlParameter<T> { TypedValue = value },
+        };
 }

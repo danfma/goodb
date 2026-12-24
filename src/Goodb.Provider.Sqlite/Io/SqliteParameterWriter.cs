@@ -10,8 +10,8 @@ namespace Goodb.Provider.Sqlite.Io;
 /// <summary>
 /// An <see cref="IParameterWriter"/> over a <see cref="SqliteParameterCollection"/>. Binds named
 /// <c>@pN</c> parameters (matching <see cref="SqliteDialect"/>'s placeholders) so binding is order-independent.
-/// Microsoft.Data.Sqlite maps Guid to TEXT and <c>byte[]</c> to BLOB; an instant is formatted here
-/// (<see cref="SqliteInstantText"/>). The value is boxed (an inherent cost of the SQLite parameter API, isolated to
+/// Microsoft.Data.Sqlite maps Guid to TEXT and <c>byte[]</c> to BLOB; a date and time is formatted here
+/// (<see cref="SqliteDateTimeText"/>). The value is boxed (an inherent cost of the SQLite parameter API, isolated to
 /// this adapter — not the core hot path).
 /// </summary>
 internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters) : IParameterWriter
@@ -19,9 +19,12 @@ internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters
     public void Write<T>(int index, T value) =>
         parameters.AddWithValue(
             "@p" + index.ToString(CultureInfo.InvariantCulture),
-            value is DateTime instant
-                ? SqliteInstantText.Write(UtcInstant.From(instant))
-                : (object?)value ?? DBNull.Value
+            value switch
+            {
+                DateTime instant => SqliteDateTimeText.Write(UtcInstant.From(instant)),
+                WallClockDateTime wallClock => SqliteDateTimeText.Write(wallClock),
+                _ => (object?)value ?? DBNull.Value,
+            }
         );
 
     // SQLite has no arrays: the list travels as one JSON text that 'json_each' reads.

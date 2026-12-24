@@ -169,6 +169,9 @@ internal sealed record LiteralExpr(LiteralKind Kind, string Text) : SqlExpr;
 /// <summary>An instant written in a <c>check</c> definition.</summary>
 internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 
+/// <summary>A date and time without a zone written in a <c>check</c> definition.</summary>
+internal sealed record WallClockExpr(long Ticks) : SqlExpr;
+
 /// <summary>A comparison of two operands of type <paramref name="Type"/>.</summary>
 internal sealed record ComparisonExpr(
     SqlExpr Left,

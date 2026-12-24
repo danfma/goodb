@@ -38,6 +38,9 @@ ORM044  | GoodbQL | Error    | With binding of another type than the member
 ORM045  | GoodbQL | Error    | With binding that is not one value
 ORM046  | GoodbQL | Error    | DateTime literal that is not an instant
 ORM047  | GoodbQL | Error    | Literal that is not a Decimal
+ORM048  | GoodbQL | Error    | DateTime mixed with LocalDateTime
+ORM049  | GoodbQL | Error    | std::now() assigned to a LocalDateTime
+ORM050  | GoodbQL | Error    | Literal that is not a LocalDateTime
 ORM060  | GoodbQL | Error    | Parameter without prefix
 ORM061  | GoodbQL | Error    | Optional parameter in a clause that does not depend on it
 ORM062  | GoodbQL | Error    | Optional parameter in a mutation

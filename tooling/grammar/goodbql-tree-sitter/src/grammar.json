@@ -553,6 +553,10 @@
         },
         {
           "type": "STRING",
+          "value": "LocalDateTime"
+        },
+        {
+          "type": "STRING",
           "value": "Date"
         },
         {

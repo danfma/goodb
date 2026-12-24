@@ -8,7 +8,11 @@ using Microsoft.CodeAnalysis;
 namespace Goodb.SourceGeneration.Expressions;
 
 /// <summary>A typed operand, ready for SQL, and the member it reads, if it reads one.</summary>
-internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Member = null);
+internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Member = null)
+{
+    /// <summary>The parameter or binding the value comes from, if it is one.</summary>
+    public string? Input { get; init; }
+}
 
 /// <summary>What the names, parameters and literals of an expression mean where it is written.</summary>
 internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
@@ -45,6 +49,31 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         var type = expected ?? GoodbType.Decimal;
 
         Invalid(literal.Location, $"{written} is not a value of type {type}{advice}");
+    }
+
+    /// <summary>The unit or entity that diagnostics name.</summary>
+    protected abstract string Subject { get; }
+
+    /// <summary>Reports an instant that meets a wall-clock time (ORM048).</summary>
+    public void Mixed(Operand left, Operand right, LocationInfo location)
+    {
+        // A member is named before an input, and of two members the instant before the wall-clock time.
+        var isSwapped =
+            left.Member is null == right.Member is null
+                ? left.Type.Name != "DateTime"
+                : left.Member is null;
+
+        var (first, second) = isSwapped ? (right, left) : (left, right);
+
+        Report(
+            DiagnosticDescriptors.MixedDateTimeTypes,
+            location,
+            Subject,
+            first.Type,
+            first.Member?.Name ?? first.Input ?? "a value",
+            second.Type,
+            second.Member?.Name ?? second.Input ?? "a value"
+        );
     }
 
     /// <summary>Reports a comparison that <paramref name="type"/> does not support.</summary>
