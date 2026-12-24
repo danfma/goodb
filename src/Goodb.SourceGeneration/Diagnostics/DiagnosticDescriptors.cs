@@ -396,6 +396,76 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A <c>group</c> is declared inside another.</summary>
+    public static readonly DiagnosticDescriptor NestedGroup = new(
+        id: "ORM051",
+        title: "Group inside a group",
+        messageFormat: "Group '{0}' holds another group; groups have one level",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>group</c> name is not snake_case.</summary>
+    public static readonly DiagnosticDescriptor GroupNameNotSnakeCase = new(
+        id: "ORM052",
+        title: "Group name that is not snake_case",
+        messageFormat: "Group '{0}' is not named in snake_case; its name becomes a property of the session, so write it in lower case with underscores",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A group and a unit outside any group have the same C# name.</summary>
+    public static readonly DiagnosticDescriptor GroupNamedLikeUnit = new(
+        id: "ORM053",
+        title: "Group and unit of one name",
+        messageFormat: "Group '{0}' and the unit '{1}' outside any group are both session members of one name",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A type generated for a group has a name that is taken.</summary>
+    public static readonly DiagnosticDescriptor GroupTypeNameTaken = new(
+        id: "ORM054",
+        title: "Type of a group already taken",
+        messageFormat: "Group '{0}' needs the type name '{1}', which is already taken; rename the group or the entity",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A group is named like a member of the session.</summary>
+    public static readonly DiagnosticDescriptor GroupHidesSessionMember = new(
+        id: "ORM055",
+        title: "Group named like a member of the session",
+        messageFormat: "Group '{0}' cannot be reached: the session already has a member '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A unit of a group has a name the group itself uses.</summary>
+    public static readonly DiagnosticDescriptor ReservedUnitName = new(
+        id: "ORM056",
+        title: "Reserved unit name in a group",
+        messageFormat: "Unit '{0}' of group '{1}' cannot be called '{2}': the group already uses that name",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two units of a group have the same C# name.</summary>
+    public static readonly DiagnosticDescriptor DuplicateGroupUnit = new(
+        id: "ORM057",
+        title: "Two units of one name in a group",
+        messageFormat: "Group '{0}' declares '{1}' more than once, counting all its files",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

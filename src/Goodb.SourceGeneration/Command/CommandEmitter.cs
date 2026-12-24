@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -29,7 +30,7 @@ internal static class CommandEmitter
     )
     {
         var diagnostics = new List<DiagnosticInfo>();
-        var bodies = new List<string>();
+        var units = new List<EmittedUnit>();
         var projections = new List<string>();
 
         foreach (var command in file.Commands)
@@ -85,9 +86,16 @@ internal static class CommandEmitter
                 continue;
             }
 
-            bodies.Add(
-                EmitMethod(command, root, file.ModuleName, convention, entities, out var projection)
+            var method = EmitMethod(
+                command,
+                root,
+                file.ModuleName,
+                convention,
+                entities,
+                out var projection
             );
+
+            units.Add(new EmittedUnit(command.Group, method, Helpers: null));
 
             if (projection is not null)
             {
@@ -95,7 +103,7 @@ internal static class CommandEmitter
             }
         }
 
-        if (bodies.Count == 0)
+        if (units.Count == 0)
         {
             return (null, diagnostics);
         }
@@ -106,19 +114,9 @@ internal static class CommandEmitter
             .Line("#nullable enable")
             .Line()
             .Line($"namespace {@namespace};")
-            .Line()
-            .Open($"public static partial class {className}")
-            .Open($"extension({Abs}.Sessions.ISession session)");
+            .Line();
 
-        foreach (var body in bodies)
-        {
-            foreach (var line in body.Split('\n'))
-            {
-                writer.Line(line);
-            }
-        }
-
-        writer.Close().Close().Line();
+        UnitWriter.Write(writer, className, units);
 
         foreach (var projection in projections)
         {
@@ -470,7 +468,7 @@ internal static class CommandEmitter
     private static (string Clr, string Materializer, string? Projection) ShapeResult(
         ReturningShape shape,
         CatalogEntity root,
-        string methodName
+        string resultStem
     )
     {
         var entity = root.Model;
@@ -486,7 +484,7 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Projection)
         {
-            var resultType = methodName + "Result";
+            var resultType = resultStem + "Result";
             var members = shape.Members.ToArray();
             var fields = members.Select(m =>
             {
@@ -657,7 +655,7 @@ internal static class CommandEmitter
         string? terminalMat = null;
         if (!terminalIsCount)
         {
-            var (clr, mat, proj) = ShapeResult(terminalShape!, terminalEntry, methodName);
+            var (clr, mat, proj) = ShapeResult(terminalShape!, terminalEntry, ResultStem(terminal));
             terminalClr = clr;
             terminalMat = mat;
             projection = proj;
@@ -882,7 +880,7 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Projection)
         {
-            var resultType = Naming.ToPascalCase(command.Name) + "Result";
+            var resultType = ResultStem(command) + "Result";
             var members = shape.Members.ToArray();
             var recordFields = members.Select(m =>
             {
@@ -1080,6 +1078,10 @@ internal static class CommandEmitter
 
         return where;
     }
+
+    // 022: two groups may hold a unit of one name, so a declared result type carries the group's.
+    private static string ResultStem(CommandModel command) =>
+        command.Group?.PropertyName + Naming.ToPascalCase(command.Name);
 
     private static SourceWriter OpenMethod(CommandModel command, string returnType)
     {
