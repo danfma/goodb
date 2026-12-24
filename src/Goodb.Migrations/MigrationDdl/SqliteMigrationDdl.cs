@@ -25,6 +25,8 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 
     protected override bool RendersCreateSchema => false;
 
+    protected override bool DeclaresForeignKeysInTable => true;
+
     protected override string QualifyTable(string? schema, string name) =>
         schema is null ? Quote(name) : Quote(schema + "_" + name);
 

@@ -19,6 +19,11 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     /// <summary>Whether the dialect has a CREATE SCHEMA concept (false folds schema into the table name).</summary>
     protected abstract bool RendersCreateSchema { get; }
 
+    /// <summary>
+    /// Whether the dialect declares foreign keys in <c>CREATE TABLE</c> and cannot add one to a table that exists.
+    /// </summary>
+    protected virtual bool DeclaresForeignKeysInTable => false;
+
     protected static string Quote(string identifier) => "\"" + identifier + "\"";
 
     protected abstract string QualifyTable(string? schema, string name);
@@ -45,6 +50,83 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             _ => null,
         };
 
+    public IReadOnlyList<MigrationStatement> RenderAll(IReadOnlyList<MigrationOperation> operations)
+    {
+        var statements = new List<MigrationStatement>();
+        var foreignKeys = new List<MigrationStatement>();
+
+        foreach (var operation in operations)
+        {
+            switch (operation)
+            {
+                case AddConstraintOperation { Constraint.References: not null } add
+                    when !DeclaresForeignKeysInTable:
+                    foreignKeys.Add(
+                        ForeignKeyStatement(Render(add), add, add.Schema, add.Table, add.Constraint)
+                    );
+
+                    break;
+                case CreateTableOperation create when !DeclaresForeignKeysInTable:
+                    statements.Add(new MigrationStatement(Render(create), create));
+                    foreignKeys.AddRange(ForeignKeysOfCreated(create));
+
+                    break;
+                default:
+                    statements.Add(new MigrationStatement(Render(operation), operation));
+
+                    break;
+            }
+        }
+
+        statements.AddRange(foreignKeys);
+
+        return statements;
+    }
+
+    // As CREATE TABLE IF NOT EXISTS accepts a table that is there, its foreign keys may be there too.
+    private IEnumerable<MigrationStatement> ForeignKeysOfCreated(CreateTableOperation create)
+    {
+        var table = create.Table;
+
+        return table
+            .Constraints.Where(x => x.References is not null)
+            .Select(x =>
+            {
+                var add = Render(new AddConstraintOperation(table.Schema, table.Name, x));
+                var guarded =
+                    "DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "
+                    + Literal(x.Name)
+                    + " AND conrelid = "
+                    + Literal(QualifyTable(table.Schema, table.Name))
+                    + "::regclass) THEN "
+                    + add
+                    + "; END IF; END $goodb$";
+
+                return ForeignKeyStatement(guarded, create, table.Schema, table.Name, x);
+            });
+    }
+
+    private MigrationStatement ForeignKeyStatement(
+        string? sql,
+        MigrationOperation operation,
+        string? schema,
+        string table,
+        ConstraintSnapshot constraint
+    )
+    {
+        var references = constraint.References!;
+        var addition = new ForeignKeyAddition(
+            QualifyTable(schema, table),
+            constraint.Columns[0],
+            constraint.Name,
+            QualifyTable(references.Schema, references.Table)
+        );
+
+        return new MigrationStatement(sql, operation, addition);
+    }
+
+    private static string Literal(string text) => "'" + text.Replace("'", "''") + "'";
+
     protected string RenderCreateTable(TableSnapshot table)
     {
         var parts = new List<string>(table.Columns.Count + table.Constraints.Count);
@@ -53,7 +135,11 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             parts.Add(RenderColumn(c));
         }
 
-        foreach (var c in table.Constraints)
+        var declared = table.Constraints.Where(x =>
+            x.References is null || DeclaresForeignKeysInTable
+        );
+
+        foreach (var c in declared)
         {
             parts.Add(RenderConstraint(c));
         }
@@ -93,6 +179,14 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 + ")",
             ConstraintSnapshotKind.Unique => prefix + "UNIQUE (" + ColumnList(c.Columns) + ")",
             ConstraintSnapshotKind.Check => prefix + "CHECK (" + c.CheckSql + ")",
+            ConstraintSnapshotKind.ForeignKey => prefix
+                + "FOREIGN KEY ("
+                + ColumnList(c.Columns)
+                + ") REFERENCES "
+                + QualifyTable(c.References!.Schema, c.References.Table)
+                + " ("
+                + Quote(c.References.Column)
+                + ")",
             _ => prefix,
         };
     }

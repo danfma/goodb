@@ -32,6 +32,27 @@ public sealed class ArtifactChainTests
         await Assert.That(a.HashMatches()).IsTrue();
     }
 
+    // Written before snapshots had foreign keys (024): adding to the format must not read as an edit.
+    [Test]
+    public async Task A_migration_written_by_an_earlier_version_keeps_its_hash()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "goodb_mig_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(dir, "0001_init.json"), EarlierArtifact);
+
+            var chain = MigrationChain.Load(dir);
+
+            await Assert.That(chain.Validate()).IsEmpty();
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Test]
     public async Task Tampered_migration_fails_hash_check()
     {
@@ -102,4 +123,154 @@ public sealed class ArtifactChainTests
             .That(new MigrationChain(new[] { m1, orphan }).Validate().Count)
             .IsGreaterThan(0);
     }
+
+    private const string EarlierArtifact = """
+        {
+          "SchemaVersion": 1,
+          "Id": "0001",
+          "Name": "init",
+          "ParentHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "ContentHash": "sha256:d53e36429a62f72c152bb16e3292ecaa9b1e94baa85222b671406b47c7715364",
+          "IsDestructive": false,
+          "Operations": [
+            {
+              "op": "createSchema",
+              "Schema": "todo",
+              "IsDestructive": false
+            },
+            {
+              "op": "createTable",
+              "Table": {
+                "Schema": "todo",
+                "Name": "todo",
+                "Columns": [
+                  {
+                    "Name": "id",
+                    "DslType": "Uuid",
+                    "NotNull": true,
+                    "PrimaryKey": true,
+                    "Default": null
+                  },
+                  {
+                    "Name": "title",
+                    "DslType": "String",
+                    "NotNull": true,
+                    "PrimaryKey": false,
+                    "Default": null
+                  },
+                  {
+                    "Name": "done",
+                    "DslType": "Bool",
+                    "NotNull": true,
+                    "PrimaryKey": false,
+                    "Default": null
+                  }
+                ],
+                "Constraints": []
+              },
+              "IsDestructive": false
+            },
+            {
+              "op": "createTable",
+              "Table": {
+                "Schema": "todo",
+                "Name": "todo_list",
+                "Columns": [
+                  {
+                    "Name": "id",
+                    "DslType": "Uuid",
+                    "NotNull": true,
+                    "PrimaryKey": true,
+                    "Default": null
+                  },
+                  {
+                    "Name": "name",
+                    "DslType": "String",
+                    "NotNull": true,
+                    "PrimaryKey": false,
+                    "Default": null
+                  }
+                ],
+                "Constraints": [
+                  {
+                    "Kind": "Unique",
+                    "Name": "todo_list_name_key",
+                    "Columns": [
+                      "name"
+                    ],
+                    "CheckSql": null
+                  }
+                ]
+              },
+              "IsDestructive": false
+            }
+          ],
+          "PostSnapshot": {
+            "SchemaVersion": 1,
+            "Schemas": [
+              "todo"
+            ],
+            "Tables": [
+              {
+                "Schema": "todo",
+                "Name": "todo",
+                "Columns": [
+                  {
+                    "Name": "id",
+                    "DslType": "Uuid",
+                    "NotNull": true,
+                    "PrimaryKey": true,
+                    "Default": null
+                  },
+                  {
+                    "Name": "title",
+                    "DslType": "String",
+                    "NotNull": true,
+                    "PrimaryKey": false,
+                    "Default": null
+                  },
+                  {
+                    "Name": "done",
+                    "DslType": "Bool",
+                    "NotNull": true,
+                    "PrimaryKey": false,
+                    "Default": null
+                  }
+                ],
+                "Constraints": []
+              },
+              {
+                "Schema": "todo",
+                "Name": "todo_list",
+                "Columns": [
+                  {
+                    "Name": "id",
+                    "DslType": "Uuid",
+                    "NotNull": true,
+                    "PrimaryKey": true,
+                    "Default": null
+                  },
+                  {
+                    "Name": "name",
+                    "DslType": "String",
+                    "NotNull": true,
+                    "PrimaryKey": false,
+                    "Default": null
+                  }
+                ],
+                "Constraints": [
+                  {
+                    "Kind": "Unique",
+                    "Name": "todo_list_name_key",
+                    "Columns": [
+                      "name"
+                    ],
+                    "CheckSql": null
+                  }
+                ]
+              }
+            ]
+          }
+        }
+        """;
 }

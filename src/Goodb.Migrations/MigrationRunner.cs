@@ -1,6 +1,8 @@
+using System.Data.Common;
 using System.Text;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
 using Goodb.Migrations.History;
 using Goodb.Migrations.MigrationDdl;
 
@@ -54,6 +56,9 @@ public sealed record StatusResult(
 /// </summary>
 public static class MigrationRunner
 {
+    // The SQL standard's foreign_key_violation.
+    private const string ForeignKeyViolation = "23503";
+
     /// <summary>Captures the change between the recorded head snapshot and <paramref name="current"/>.</summary>
     public static CreateResult Create(SchemaSnapshot current, string migrationsDir, string name)
     {
@@ -89,11 +94,12 @@ public static class MigrationRunner
     {
         var renderer = MigrationDdlRenderers.For(dialect);
         var sb = new StringBuilder();
-        foreach (var op in migration.Operations)
+        foreach (var statement in renderer.RenderAll(migration.Operations))
         {
-            var sql = renderer.Render(op);
             sb.AppendLine(
-                sql is null ? $"-- unsupported for {dialect}: {op.GetType().Name}" : sql + ";"
+                statement.Sql is null
+                    ? $"-- unsupported for {dialect}: {statement.Operation.GetType().Name}"
+                    : statement.Sql + ";"
             );
         }
 
@@ -158,32 +164,11 @@ public static class MigrationRunner
                 );
             }
 
-            await using var db = await dataSource.OpenAsync(ct).ConfigureAwait(false);
-            var renderer = MigrationDdlRenderers.For(db.Dialect);
-            await db.BeginAsync(ct).ConfigureAwait(false);
-            try
-            {
-                foreach (var op in migration.Operations)
-                {
-                    var sql =
-                        renderer.Render(op)
-                        ?? throw new NotSupportedException(
-                            $"Operation {op.GetType().Name} is not supported for dialect {db.Dialect}."
-                        );
-                    await db.ExecuteAsync(
-                            new Goodb.Abstractions.Querying.PreparedStatement(sql),
-                            ct
-                        )
-                        .ConfigureAwait(false);
-                }
+            var refusal = await ApplyOneAsync(dataSource, migration, ct).ConfigureAwait(false);
 
-                await MigrationHistory.RecordAsync(db, migration, ct).ConfigureAwait(false);
-                await db.CommitAsync(ct).ConfigureAwait(false);
-            }
-            catch
+            if (refusal is not null)
             {
-                await db.RollbackAsync(ct).ConfigureAwait(false);
-                throw;
+                return new ApplyResult(done, false, refusal);
             }
 
             done.Add(migration.Id);
@@ -191,6 +176,65 @@ public static class MigrationRunner
 
         return new ApplyResult(done, false, null);
     }
+
+    // In one transaction with its history record. Returns why the data of the database does not allow it.
+    private static async ValueTask<string?> ApplyOneAsync(
+        IDataSource dataSource,
+        Migration migration,
+        CancellationToken ct
+    )
+    {
+        await using var db = await dataSource.OpenAsync(ct).ConfigureAwait(false);
+        var statements = MigrationDdlRenderers.For(db.Dialect).RenderAll(migration.Operations);
+        await db.BeginAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            foreach (var statement in statements)
+            {
+                var sql =
+                    statement.Sql
+                    ?? throw new NotSupportedException(
+                        $"Operation {statement.Operation.GetType().Name} is not supported for dialect {db.Dialect}."
+                    );
+
+                try
+                {
+                    await db.ExecuteAsync(new PreparedStatement(sql), ct).ConfigureAwait(false);
+                }
+                catch (DbException exception)
+                    when (exception.SqlState == ForeignKeyViolation
+                        && statement.ForeignKey is { } foreignKey
+                    )
+                {
+                    await db.RollbackAsync(ct).ConfigureAwait(false);
+
+                    return Orphans(migration, foreignKey, exception.Message);
+                }
+            }
+
+            await MigrationHistory.RecordAsync(db, migration, ct).ConfigureAwait(false);
+            await db.CommitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            await db.RollbackAsync(ct).ConfigureAwait(false);
+            throw;
+        }
+
+        return null;
+    }
+
+    private static string Orphans(
+        Migration migration,
+        ForeignKeyAddition foreignKey,
+        string databaseMessage
+    ) =>
+        $"Migration {migration.Id} '{migration.Name}' was not applied: table {foreignKey.Table} has rows whose "
+        + $"\"{foreignKey.Column}\" matches no row of {foreignKey.ReferencedTable}, so foreign key "
+        + $"\"{foreignKey.Constraint}\" cannot be added. Nothing of this migration was changed. Fix those rows and "
+        + "apply again; docs/guides/goodbql-schema.md has the query that finds them.\n"
+        + databaseMessage;
 
     /// <summary>Reports applied / pending / drift / diverged.</summary>
     public static async ValueTask<StatusResult> StatusAsync(

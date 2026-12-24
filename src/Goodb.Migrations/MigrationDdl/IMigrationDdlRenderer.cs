@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 
@@ -22,6 +23,15 @@ public interface IMigrationDdlRenderer
     /// <param name="operation">The neutral operation.</param>
     /// <returns>The DDL text, or <see langword="null"/> if unsupported for this provider.</returns>
     string? Render(MigrationOperation operation);
+
+    /// <summary>
+    /// Renders the statements of a whole migration, in the order to run them. Where a dialect adds foreign keys to
+    /// tables that exist, they come last, so that every table and column they name is there (024); those of a created
+    /// table are only reachable this way, since <see cref="Render"/> gives its <c>CREATE TABLE</c> alone.
+    /// </summary>
+    /// <param name="operations">The operations of one migration.</param>
+    /// <returns>The statements.</returns>
+    IReadOnlyList<MigrationStatement> RenderAll(IReadOnlyList<MigrationOperation> operations);
 }
 
 /// <summary>Resolves the renderer for a dialect.</summary>

@@ -214,6 +214,51 @@ author: User;
 
 Generated entities use explicit relationship load-state types, such as `Ref<T>`, so a relationship can be unloaded without pretending to be present.
 
+### Foreign Keys
+
+A single reference to an entity with a single-column key is a foreign key on both databases, named
+`{table}_{column}_fkey`, such as `article_writer_id_fkey`. The column has the type of the key. So a write that refers to a row
+that does not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`). `on delete`
+cannot be chosen.
+
+A reference to an entity with a composite key, to one without a key, or to an abstract entity has no foreign key.
+
+- **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the index.
+  Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Create it
+  yourself where that matters: `CREATE INDEX ON "app"."article" ("writer_id");`
+- **References in both directions.** An entity may refer to itself, and two entities to each other. The constraints are checked
+  by each statement, not at commit, so one of the two references has to be optional (`Team?`): insert that row first without
+  it, then set it. Deleting them needs the same step the other way round. A row with a required reference to its own entity can
+  only be inserted referring to itself or to a row that is already there.
+- **SQLite.** The provider turns `foreign_keys` on for every connection it opens, and refuses a connection string with
+  `Foreign Keys=False`. Other tools that write to the same file have to turn it on themselves.
+
+#### Databases Created By Earlier Versions
+
+`EnsureCreated` gives foreign keys to the tables it creates and leaves a table that exists as it is.
+
+On **PostgreSQL**, `migration create` finds the foreign keys that the last migration does not have, even when the schema is
+unchanged, and `migration apply` adds them. If a row refers to nothing, `apply` fails, names the table, the column and the
+constraint, and changes nothing of that migration. This query lists those rows; here for `writer: Author` of entity `Article`
+of module `app`:
+
+```sql
+SELECT child.*
+FROM "app"."article" AS child
+LEFT JOIN "app"."author" AS parent ON parent."id" = child."writer_id"
+WHERE child."writer_id" IS NOT NULL AND parent."id" IS NULL;
+```
+
+Correct each row (point it to a row that exists, set it to `NULL` if the reference is optional, or delete it) and apply again.
+The constraint is added while PostgreSQL holds a lock that stops writes to both tables until every row is checked.
+
+A column whose type was not the type of the key it refers to (a reference to a key declared with `constraint primary on (…)`
+was typed `Uuid`) is reported by `migration create` as a change to make by hand. Change it before applying the migration.
+
+**SQLite** cannot add a constraint to a table that exists, and `dry-run` reports it as unsupported. To get the foreign keys,
+[rebuild the table](https://www.sqlite.org/lang_altertable.html#otheralter); the same query, with `"app_article"` and
+`"app_author"`, finds the rows that would break them.
+
 ## Collections
 
 Relationship collections use collection type expressions:
