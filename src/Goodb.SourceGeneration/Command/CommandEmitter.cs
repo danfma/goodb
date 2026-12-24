@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -468,7 +467,7 @@ internal static class CommandEmitter
     private static (string Clr, string Materializer, string? Projection) ShapeResult(
         ReturningShape shape,
         CatalogEntity root,
-        string resultStem
+        string projectionName
     )
     {
         var entity = root.Model;
@@ -484,7 +483,7 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Projection)
         {
-            var resultType = resultStem + "Result";
+            var resultType = projectionName;
             var members = shape.Members.ToArray();
             var fields = members.Select(m =>
             {
@@ -655,7 +654,11 @@ internal static class CommandEmitter
         string? terminalMat = null;
         if (!terminalIsCount)
         {
-            var (clr, mat, proj) = ShapeResult(terminalShape!, terminalEntry, ResultStem(terminal));
+            var (clr, mat, proj) = ShapeResult(
+                terminalShape!,
+                terminalEntry,
+                ResultTypeName(terminal)
+            );
             terminalClr = clr;
             terminalMat = mat;
             projection = proj;
@@ -705,7 +708,11 @@ internal static class CommandEmitter
             string? bmat = null;
             if (!bIsCount)
             {
-                var (clr, mat, _) = ShapeResult(bshape!, bentry, methodName + "_" + binding.Name);
+                var (clr, mat, _) = ShapeResult(
+                    bshape!,
+                    bentry,
+                    methodName + "_" + binding.Name + "Result"
+                );
                 bclr = clr;
                 bmat = mat;
             }
@@ -880,7 +887,7 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Projection)
         {
-            var resultType = ResultStem(command) + "Result";
+            var resultType = ResultTypeName(command);
             var members = shape.Members.ToArray();
             var recordFields = members.Select(m =>
             {
@@ -1079,9 +1086,8 @@ internal static class CommandEmitter
         return where;
     }
 
-    // 022: two groups may hold a unit of one name, so a declared result type carries the group's.
-    private static string ResultStem(CommandModel command) =>
-        command.Group?.PropertyName + Naming.ToPascalCase(command.Name);
+    private static string ResultTypeName(CommandModel command) =>
+        GroupName.ResultTypeName(command.Group, Naming.ToPascalCase(command.Name));
 
     private static SourceWriter OpenMethod(CommandModel command, string returnType)
     {

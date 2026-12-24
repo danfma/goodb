@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Goodb.SourceGeneration.Groups;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -13,6 +13,8 @@ internal sealed record EmittedUnit(GroupName? Group, string Method, string? Help
 /// </summary>
 internal static class UnitWriter
 {
+    public const string SessionType = "global::Goodb.Abstractions.Sessions.ISession";
+
     public static void Write(
         SourceWriter writer,
         string className,
@@ -28,7 +30,7 @@ internal static class UnitWriter
                 // C# 14 extension block (FR-058): lets the generated surface grow to extension
                 // properties/static members without a breaking shape change. The receiver `session` is in
                 // scope for every member, so the method bodies reference it directly.
-                .Open("extension(global::Goodb.Abstractions.Sessions.ISession session)");
+                .Open($"extension({SessionType} session)");
 
             WriteBlocks(writer, loose.Select(x => x.Method));
             writer.Close(); // close the extension block

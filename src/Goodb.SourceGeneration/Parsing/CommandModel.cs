@@ -1,5 +1,4 @@
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Groups;
 
 namespace Goodb.SourceGeneration.Parsing;
 

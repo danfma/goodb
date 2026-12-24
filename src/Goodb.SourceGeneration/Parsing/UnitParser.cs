@@ -1,6 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Groups;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Parsing;

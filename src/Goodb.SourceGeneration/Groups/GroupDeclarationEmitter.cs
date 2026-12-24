@@ -9,8 +9,6 @@ namespace Goodb.SourceGeneration.Groups;
 /// </summary>
 internal static class GroupDeclarationEmitter
 {
-    private const string Session = "global::Goodb.Abstractions.Sessions.ISession";
-
     public static string? Emit(NamespaceUnits scope)
     {
         var groups = scope.Groups.Select(x => x.First().Unit.Group!.Value).ToList();
@@ -27,7 +25,7 @@ internal static class GroupDeclarationEmitter
             .Line($"namespace {scope.Namespace};")
             .Line()
             .Open($"public static partial class {scope.DeclaringClass}")
-            .Open($"extension({Session} session)");
+            .Open($"extension({UnitWriter.SessionType} session)");
 
         foreach (var group in groups)
         {
@@ -40,8 +38,10 @@ internal static class GroupDeclarationEmitter
         {
             writer
                 .Line()
-                .Open($"public readonly partial struct {group.TypeName}({Session} session)")
-                .Line($"public {Session} Session => session;")
+                .Open(
+                    $"public readonly partial struct {group.TypeName}({UnitWriter.SessionType} session)"
+                )
+                .Line($"public {UnitWriter.SessionType} Session => session;")
                 .Close();
         }
 
