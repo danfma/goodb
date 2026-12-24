@@ -15,6 +15,12 @@ internal static class UnitWriter
 {
     public const string SessionType = "global::Goodb.Abstractions.Sessions.ISession";
 
+    /// <summary>
+    /// The session in generated code. A unit names its parameters and <c>with</c> bindings freely, and they share the
+    /// scope of the method, so this is not <c>session</c>.
+    /// </summary>
+    public const string SessionName = "__session";
+
     public static void Write(
         SourceWriter writer,
         string className,
@@ -28,9 +34,9 @@ internal static class UnitWriter
             writer
                 .Open($"public static partial class {className}")
                 // C# 14 extension block (FR-058): lets the generated surface grow to extension
-                // properties/static members without a breaking shape change. The receiver `session` is in
+                // properties/static members without a breaking shape change. The receiver is in
                 // scope for every member, so the method bodies reference it directly.
-                .Open($"extension({SessionType} session)");
+                .Open($"extension({SessionType} {SessionName})");
 
             WriteBlocks(writer, loose.Select(x => x.Method));
             writer.Close(); // close the extension block
