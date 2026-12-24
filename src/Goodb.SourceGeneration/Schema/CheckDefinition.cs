@@ -106,7 +106,29 @@ internal static class CheckDefinition
             Parameter(parameter);
 
         public override Operand Literal(LiteralExpression literal, GoodbType type) =>
-            new(new LiteralExpr(literal.Kind, literal.Text), type);
+            new(Definition(literal, type), type);
+
+        public override void Refused(
+            LiteralExpression literal,
+            GoodbType? expected,
+            PropertyModel? member
+        )
+        {
+            var descriptor = expected?.Name switch
+            {
+                "DateTime" => DiagnosticDescriptors.NotAnInstant,
+                "Decimal" => DiagnosticDescriptors.NotADecimal,
+                _ => null,
+            };
+
+            if (descriptor is null || member is null)
+            {
+                base.Refused(literal, expected, member);
+                return;
+            }
+
+            Report(descriptor, literal.Location, literal.Text, member.Name);
+        }
 
         public override void Unsupported(
             PropertyModel? member,
@@ -121,5 +143,20 @@ internal static class CheckDefinition
                 member?.Name ?? "a literal",
                 type
             );
+
+        // The translator has refused a DateTime that is not an instant.
+        private static SqlExpr Definition(LiteralExpression literal, GoodbType type)
+        {
+            if (type.Name == "DateTime" && InstantLiteral.TryParse(literal.Text, out var ticks))
+            {
+                return new InstantExpr(ticks);
+            }
+
+            // A Decimal that loses digits as a number is quoted, its sign included.
+            var isLongDecimal =
+                type == GoodbType.Decimal && DecimalLiteral.Sql(literal.Text) != literal.Text;
+
+            return new LiteralExpr(isLongDecimal ? LiteralKind.Text : literal.Kind, literal.Text);
+        }
     }
 }

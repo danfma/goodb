@@ -6,9 +6,15 @@
 // against an in-memory database (no Docker), proving the SQLite provider executes under Native AOT.
 
 using System;
+using System.Globalization;
+using System.Text;
+using System.Threading.Tasks;
+using Goodb.Abstractions.Sessions;
 using Goodb.Aot.SmokeTests.Schema.Smoke;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
+
+const string ExpectedPayments = "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc";
 
 const string connectionString =
     "Host=localhost;Port=5432;Database=smoke;Username=postgres;Password=postgres;Timeout=2;Command Timeout=2";
@@ -47,6 +53,7 @@ try
     {
         Console.WriteLine(item.Name);
     }
+    Console.WriteLine($"Goodb AOT smoke (PostgreSQL): payments {await Payments(session)}");
 }
 catch (Exception ex)
 {
@@ -77,6 +84,15 @@ await using (var sqliteFactory = GoodbSqlite.CreateSessionFactory(sqliteConnecti
     {
         var loaded = await session.GetAsync<Item>(sqliteId);
         Console.WriteLine($"Goodb AOT smoke (SQLite): loaded '{loaded?.Name}'.");
+
+        var payments = await Payments(session);
+        Console.WriteLine($"Goodb AOT smoke (SQLite): payments {payments}");
+
+        if (payments != ExpectedPayments)
+        {
+            Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedPayments}");
+            return 1;
+        }
 
         await foreach (var item in session.ItemsByName("smoke-sqlite"))
         {
@@ -111,3 +127,39 @@ Console.WriteLine(
 );
 
 return 0;
+
+// Decimals that text order would get wrong, and a local time, read directly and through a collection.
+static async Task<string> Payments(ISession session)
+{
+    var ten = new DateTime(2024, 1, 1, 10, 0, 0, DateTimeKind.Utc);
+    var order = Random.Shared.Next();
+    var first = Random.Shared.Next();
+
+    await session.CreateOrder(order);
+    await session.CreatePayment(first, 100m, ten.ToLocalTime(), order);
+    await session.CreatePayment(first + 1, 18m, ten, order);
+    await session.CreatePayment(first + 2, 3m, ten, order);
+
+    var read = new StringBuilder();
+
+    await foreach (var payment in session.PaymentsAbove(9m))
+    {
+        if (payment.Id >= first && payment.Id <= first + 2)
+        {
+            read.Append(
+                CultureInfo.InvariantCulture,
+                $"{payment.Amount:G29}@{payment.At:HH:mm}{payment.At.Kind} "
+            );
+        }
+    }
+
+    await foreach (var row in session.OrderPayments(order))
+    {
+        foreach (var payment in row.Payments)
+        {
+            read.Append(CultureInfo.InvariantCulture, $"{payment.At:HH:mm}{payment.At.Kind} ");
+        }
+    }
+
+    return read.ToString().TrimEnd();
+}

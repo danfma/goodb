@@ -8,11 +8,11 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class PagingDiagnosticsTests
 {
     [Test]
-    [Arguments("order by a.title skip -1", "ORM051 '-1':")]
-    [Arguments("order by a.title take -5", "ORM051 '-5':")]
-    [Arguments("order by a.title take @t", "ORM048 '@t':")]
-    [Arguments("order by a.title take @n", "ORM044 '@n':")]
-    [Arguments("order by a.title skip @n when @n take @n", "ORM044 '@n':")]
+    [Arguments("order by a.title skip -1", "ORM068 '-1':")]
+    [Arguments("order by a.title take -5", "ORM068 '-5':")]
+    [Arguments("order by a.title take @t", "ORM065 '@t':")]
+    [Arguments("order by a.title take @n", "ORM061 '@n':")]
+    [Arguments("order by a.title skip @n when @n take @n", "ORM061 '@n':")]
     [Arguments("order by a.title take @missing", "ORM012 '@missing':")]
     [Arguments("order by a.title take 1.5", "ORM0")]
     [Arguments("order by a.title take a.words", "ORM0")]
@@ -40,7 +40,7 @@ public sealed class PagingDiagnosticsTests
     {
         var unit = Unit(clauses);
 
-        await Assert.That(UnitRun.DiagnosticIds(unit)).IsEquivalentTo(["ORM050"]);
+        await Assert.That(UnitRun.DiagnosticIds(unit)).IsEquivalentTo(["ORM067"]);
         await Assert.That(UnitRun.Generated(unit)).Contains("SELECT ");
     }
 

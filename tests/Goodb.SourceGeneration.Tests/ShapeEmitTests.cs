@@ -265,7 +265,7 @@ public sealed class ShapeEmitTests
             """
         );
 
-        await Assert.That(ids).IsEquivalentTo(["ORM044"]);
+        await Assert.That(ids).IsEquivalentTo(["ORM061"]);
     }
 
     [Test]

@@ -31,18 +31,20 @@ where w.quantity >= @min when @min
 where w.name == @name when @name
 ```
 
-The build reports each clause that lacks it (`ORM044`) and shows the line to write. Optional filters now also work through references and
+The build reports each clause that lacks it (`ORM061`) and shows the line to write. Optional filters now also work through references and
 in shaped, composed and `into` results (`ORM040` is gone).
 
 ## 3. Other changes that can stop a build
 
-- A required parameter cannot follow an optional one (`ORM046`). The generated method used to move optional parameters to the end; now it
+- A required parameter cannot follow an optional one (`ORM063`). The generated method used to move optional parameters to the end; now it
   keeps the order of the unit, so move them yourself and the signature stays the same.
-- A mutation takes no `optional` parameter (`ORM045`).
-- A parameter cannot be called `cancellationToken`, start with `__` or repeat (`ORM047`).
-- Predicates are type-checked (`ORM048`): a `String` member cannot be compared with an `Int` parameter.
+- A mutation takes no `optional` parameter (`ORM062`).
+- A parameter cannot be called `cancellationToken`, start with `__` or repeat (`ORM064`).
+- Predicates are type-checked (`ORM065`): a `String` member cannot be compared with an `Int` parameter.
 - In `check` constraints, a single `=` and arithmetic are now errors; write `==`. The SQL of every other `check` is unchanged, so no new
   migration is produced.
+- A text literal compared with a `DateTime` in a `check` has to be an instant with its offset (`ORM046`).
+- The diagnostics of this feature are `ORM060` and up.
 - Text literals in units now read the escapes `\"`, `\\`, `\n`, `\r` and `\t`.
 - A custom `IParameterWriter` has to implement `WriteList<T>`.
 

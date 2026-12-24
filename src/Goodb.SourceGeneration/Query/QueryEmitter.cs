@@ -26,7 +26,7 @@ internal static class QueryEmitter
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
         QueryFile file,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         NamingConvention convention
     )
     {
@@ -37,23 +37,15 @@ internal static class QueryEmitter
 
         foreach (var query in file.Queries)
         {
-            if (!entities.TryGetValue(query.RootEntity, out var entry))
+            if (entities.Find(query.RootEntity, file.ModuleName) is not { } root)
             {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryEntity,
-                        file.FilePath,
-                        query.Name,
-                        query.RootEntity
-                    )
-                );
+                diagnostics.Add(entities.Unresolved(query.Name, file.FilePath, query.RootEntity));
                 continue;
             }
 
             var plan = new QueryPlanner(
                 query,
-                entry.Entity,
-                entry.Schema,
+                root,
                 file.FilePath,
                 entities,
                 convention,
@@ -70,7 +62,7 @@ internal static class QueryEmitter
             var body = EmitMethod(
                 query,
                 plan,
-                entry.Entity,
+                root,
                 convention,
                 entities,
                 receiver,
@@ -131,14 +123,15 @@ internal static class QueryEmitter
     private static string EmitMethod(
         QueryModel query,
         PlannedQuery plan,
-        EntityModel entity,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         string receiver,
         out string? projection,
         out string? helpers
     )
     {
+        var entity = root.Model;
         helpers = null;
         // 003: the authored snake_case unit name becomes a PascalCase C# method; the projection record
         // mirrors it ({Method}Result).
@@ -162,10 +155,9 @@ internal static class QueryEmitter
         {
             // 009 US2: a free composition → a flat record of named members drawn from own columns and
             // to-one navigation paths; materialized positionally from a JOIN-flattened SELECT.
-            // 009 US3: `into <Type>` materializes into a user-owned record instead of the generated one
-            // (positional, by declaration order; a name/type mismatch surfaces as a C# build error on the
-            // generated constructor call — by-name structural matching needs compilation symbols and is a
-            // follow-up).
+            // 009 US3: `into <Type>` materializes into a user-owned record instead of the generated one. The
+            // constructor arguments are named, so each member reaches the parameter of its name; a missing
+            // name or a wrong type is a C# build error on the generated call.
             if (query.IntoType is { } into)
             {
                 resultType = "global::" + into;
@@ -174,19 +166,13 @@ internal static class QueryEmitter
             else
             {
                 resultType = methodName + "Result";
-                projection = BuildCompositionRecord(
-                    resultType,
-                    query,
-                    entity,
-                    convention,
-                    entities
-                );
+                projection = BuildCompositionRecord(resultType, query, root, convention, entities);
             }
 
             materializer = BuildCompositionMaterializer(
                 resultType,
                 query,
-                entity,
+                root,
                 convention,
                 entities
             );
@@ -199,9 +185,9 @@ internal static class QueryEmitter
         }
         else
         {
-            resultType = entity.Name;
+            resultType = root.ClrName;
             projection = null;
-            materializer = $"static reader => new {entity.Name}(reader)";
+            materializer = $"static reader => new {root.ClrName}(reader)";
         }
 
         // The declared order (016 FR-022); optional value types become nullable and default to null.
@@ -246,14 +232,14 @@ internal static class QueryEmitter
     private static string BuildCompositionRecord(
         string resultType,
         QueryModel query,
-        EntityModel entity,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
+        EntityCatalog entities
     )
     {
         var members = query.Composition!.Members.Select(m =>
         {
-            var path = NavigationPath.Resolve(entity, [.. m.Path], entities, out _)!;
+            var path = NavigationPath.Resolve(root, [.. m.Path], entities, out _)!;
             var (terminal, mayBeAbsent) = (path.Member, path.MayBeAbsent);
 
             var clr =
@@ -268,22 +254,26 @@ internal static class QueryEmitter
     private static string BuildCompositionMaterializer(
         string resultType,
         QueryModel query,
-        EntityModel entity,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
+        EntityCatalog entities
     )
     {
         var args = query.Composition!.Members.Select(
             (m, i) =>
             {
-                var path = NavigationPath.Resolve(entity, [.. m.Path], entities, out _)!;
+                var path = NavigationPath.Resolve(root, [.. m.Path], entities, out _)!;
                 var (terminal, mayBeAbsent) = (path.Member, path.MayBeAbsent);
 
                 var read = $"reader.GetValue<{terminal.ClrType}>({i})";
 
-                return terminal.IsNullable || mayBeAbsent
-                    ? $"reader.IsNull({i}) ? null : {read}"
-                    : read;
+                var value =
+                    terminal.IsNullable || mayBeAbsent
+                        ? $"reader.IsNull({i}) ? null : {read}"
+                        : read;
+
+                // The generated record declares the members in this order; a user's type may not.
+                return query.IntoType is null ? value : $"{Naming.ToPascalCase(m.Name)}: {value}";
             }
         );
 

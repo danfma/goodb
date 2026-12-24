@@ -82,7 +82,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
         return sql;
     }
 
-    protected static string RenderConstraint(ConstraintSnapshot c)
+    protected virtual string RenderConstraint(ConstraintSnapshot c)
     {
         var prefix = "CONSTRAINT " + Quote(c.Name) + " ";
         return c.Kind switch

@@ -51,8 +51,8 @@ query user_contacts(@since: DateTime) {
 ## Parameters
 
 The generated method declares the parameters in the order of the unit, so every required parameter comes before the optional ones
-(`ORM046`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be called `cancellationToken`, start with
-`__`, or be declared twice (`ORM047`).
+(`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be called `cancellationToken`, start with
+`__`, or be declared twice (`ORM064`).
 
 ## Predicates
 
@@ -104,7 +104,7 @@ query search_posts(@status: String, @author: optional String, @title: optional S
 The clause is part of the command only when the caller supplied the value, and then as a whole. `when` takes one optional parameter, or
 several joined by `&&`. It asks whether the value was supplied: `when @flag` on an `optional Bool` also applies for `false`.
 
-An optional parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM044`). The SQL is
+An optional parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM061`). The SQL is
 assembled from pieces fixed at build time.
 
 ## Paging
@@ -120,7 +120,7 @@ query user_page(@offset: Int, @size: Int) {
 ```
 
 `skip` and `take` accept an integer literal or parameter, and may take a `when` like `where` does. A negative literal is a build error
-(`ORM051`); a negative argument throws `ArgumentOutOfRangeException`. Without `order by` the page is not deterministic (`ORM050`,
+(`ORM068`); a negative argument throws `ArgumentOutOfRangeException`. Without `order by` the page is not deterministic (`ORM067`,
 a warning).
 
 In a shape with a collection, the page counts root rows and is chosen before the children are read, so only the children of the page's
@@ -153,6 +153,28 @@ The result is a tree of immutable records: `Writer` is a nested record, nullable
 A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
 member is null for a row without one, so a record named in `into` has to declare it as nullable.
 
+## Into A Type Of Your Own
+
+A composition may build a type you declare, such as a record of your application layer:
+
+```dql
+query article_feed(@id: Uuid) {
+  from a in Article
+  where a.id == @id
+  select { headline = a.title, authorName = a.writer.name } into MyApp.ArticleFeedDto
+}
+```
+
+```csharp
+public sealed record ArticleFeedDto(string AuthorName, string Headline);
+```
+
+The members are matched to the constructor parameters **by name**, not by position: the generated code is
+`new ArticleFeedDto(Headline: ..., AuthorName: ...)`. The name of a parameter is the member's name in PascalCase (`last_name`
+fills `LastName`), so a class whose constructor parameters are camelCase does not match. A member whose name the constructor
+does not have (`CS1739`), a required parameter that no member fills (`CS7036`) and a wrong type (`CS1503`) are C# build errors
+on the generated call.
+
 ## Mutation
 
 ```goql
@@ -178,7 +200,7 @@ mutation archive_posts_of(@email: String) {
 }
 ```
 
-A mutation takes no `optional` parameter (`ORM045`): leaving a filter out would widen the rows it changes.
+A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would widen the rows it changes.
 
 ## Returning
 
@@ -222,6 +244,19 @@ mutation create_user_with_post(
   returning p.id
 }
 ```
+
+A binding holds **one value**, and the build checks that the value fits each member it is assigned to:
+
+| The binding's command | The value |
+| --- | --- |
+| `insert` without `returning` | The primary key of the new row |
+| `returning x.member` | That member |
+| `update` or `delete` without `returning` | The number of affected rows (`Int`) |
+| `returning x` or `returning { ... }` | None: build error `ORM045` |
+
+`ORM044` refuses a value of another type than the member; a nullable value for a required member; and, for a reference, an
+affected-row count or the key of another entity than the one the reference points to. A binding does not give access to fields,
+so `a.id` is not a value: write `returning x.id` in the binding.
 
 ## Removed Forms
 

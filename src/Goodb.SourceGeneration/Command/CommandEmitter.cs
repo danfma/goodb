@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -26,7 +27,7 @@ internal static class CommandEmitter
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
         CommandFile file,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         NamingConvention convention
     )
     {
@@ -36,20 +37,15 @@ internal static class CommandEmitter
 
         foreach (var command in file.Commands)
         {
-            if (!entities.TryGetValue(command.RootEntity, out var entry))
+            if (entities.Find(command.RootEntity, file.ModuleName) is not { } root)
             {
                 diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryEntity,
-                        file.FilePath,
-                        command.Name,
-                        command.RootEntity
-                    )
+                    entities.Unresolved(command.Name, file.FilePath, command.RootEntity)
                 );
                 continue;
             }
 
-            if (!Validate(command, entry.Entity, file.FilePath, diagnostics))
+            if (!Validate(command, root, entities, file.FilePath, diagnostics))
             {
                 continue;
             }
@@ -58,15 +54,10 @@ internal static class CommandEmitter
             var bindingsOk = true;
             foreach (var binding in command.Bindings)
             {
-                if (!entities.TryGetValue(binding.Command.RootEntity, out var bentry))
+                if (entities.Find(binding.Command.RootEntity, file.ModuleName) is not { } boundRoot)
                 {
                     diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.UnknownQueryEntity,
-                            file.FilePath,
-                            command.Name,
-                            binding.Command.RootEntity
-                        )
+                        entities.Unresolved(command.Name, file.FilePath, binding.Command.RootEntity)
                     );
                     bindingsOk = false;
                     continue;
@@ -78,18 +69,32 @@ internal static class CommandEmitter
                     Name = command.Name,
                 };
 
-                if (!Validate(bound, bentry.Entity, file.FilePath, diagnostics))
+                if (!Validate(bound, boundRoot, entities, file.FilePath, diagnostics))
                 {
                     bindingsOk = false;
                 }
             }
 
-            if (!bindingsOk)
+            var bindingValues = new WithBindingValidator(
+                command.Name,
+                file.ModuleName,
+                file.FilePath,
+                entities,
+                diagnostics
+            );
+
+            if (!bindingsOk || !bindingValues.Validate(command, root))
             {
                 continue;
             }
 
-            var filters = TranslateFilters(command, entities, convention, diagnostics);
+            var filters = TranslateFilters(
+                command,
+                file.ModuleName,
+                entities,
+                convention,
+                diagnostics
+            );
 
             if (filters is null)
             {
@@ -98,8 +103,8 @@ internal static class CommandEmitter
 
             var body = EmitMethod(
                 command,
-                entry.Entity,
-                entry.Schema,
+                root,
+                file.ModuleName,
                 convention,
                 entities,
                 filters,
@@ -145,7 +150,8 @@ internal static class CommandEmitter
     // a write whose filter cannot be honored never runs with another filter or with none.
     private static Dictionary<CommandModel, Filter>? TranslateFilters(
         CommandModel terminal,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        string module,
+        EntityCatalog entities,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     )
@@ -156,13 +162,13 @@ internal static class CommandEmitter
 
         foreach (var (name, command) in Steps(terminal))
         {
-            var entity = entities[command.RootEntity].Entity;
+            var root = entities.Find(command.RootEntity, module)!;
 
             var scope = new UnitScope(
                 new UnitContext(
                     terminal.Name,
                     command.Alias,
-                    entity,
+                    root,
                     terminal.Parameters,
                     entities,
                     convention
@@ -183,7 +189,7 @@ internal static class CommandEmitter
 
             if (name is not null)
             {
-                bindings[name] = BindingType(command, entity);
+                bindings[name] = BindingType(command, root);
             }
         }
 
@@ -196,26 +202,18 @@ internal static class CommandEmitter
             .Concat([((string?)null, terminal)]);
 
     // The type of the value a 'with' binding holds, or null when it holds a row or a projection.
-    private static GoodbType? BindingType(CommandModel command, EntityModel entity) =>
-        command.Returning switch
-        {
-            null when command.Kind == CommandKind.Insert => GoodbType.From(
-                entity.Properties.First(x => x.IsPrimary).DslType
-            ),
-            null => GoodbType.Int,
-            { Kind: ReturningKind.Scalar } returning => GoodbType.From(
-                entity.Properties.First(x => x.Name == returning.Members[0]).DslType
-            ),
-            _ => null,
-        };
+    private static GoodbType? BindingType(CommandModel command, CatalogEntity root) =>
+        BoundValue.Of(command, root) is { } value ? GoodbType.From(value.DslType) : null;
 
     private static bool Validate(
         CommandModel command,
-        EntityModel entity,
+        CatalogEntity root,
+        EntityCatalog entities,
         string filePath,
         List<DiagnosticInfo> diagnostics
     )
     {
+        var entity = root.Model;
         var ok = true;
         var columns = new HashSet<string>(
             entity.Properties.Select(p => p.Name),
@@ -288,6 +286,21 @@ internal static class CommandEmitter
             }
         }
 
+        // A reference to an entity that does not exist is the schema's ORM002: there is no key to write.
+        if (
+            command.Assignments.Any(x =>
+                singleRefs.Contains(x.Column) && AssignedType(x.Column, root, entities) is null
+            )
+        )
+        {
+            ok = false;
+        }
+
+        if (!ValidateLiterals(command, root, entities, filePath, diagnostics))
+        {
+            ok = false;
+        }
+
         if (command.Returning is { } returning)
         {
             foreach (var member in returning.Members)
@@ -311,12 +324,72 @@ internal static class CommandEmitter
         return ok;
     }
 
+    // A literal assigned to a DateTime or a Decimal, a member's own or the key a reference holds, has to be one.
+    private static bool ValidateLiterals(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        string filePath,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var ok = true;
+
+        foreach (var assignment in command.Assignments)
+        {
+            if (
+                assignment.Value.Kind
+                is not (CommandValueKind.StringLiteral or CommandValueKind.NumberLiteral)
+            )
+            {
+                continue;
+            }
+
+            var descriptor = AssignedType(assignment.Column, root, entities) switch
+            {
+                "DateTime" when !IsInstant(assignment.Value) => DiagnosticDescriptors.NotAnInstant,
+                "Decimal" when !DecimalLiteral.TryParse(assignment.Value.Text, out _) =>
+                    DiagnosticDescriptors.NotADecimal,
+                _ => null,
+            };
+
+            if (descriptor is not null)
+            {
+                diagnostics.Add(
+                    Diag(descriptor, filePath, assignment.Value.Text, assignment.Column)
+                );
+
+                ok = false;
+            }
+        }
+
+        return ok;
+    }
+
+    // The type of what an assignment writes; null when the target is neither a member nor a single reference.
+    private static string? AssignedType(string name, CatalogEntity root, EntityCatalog entities)
+    {
+        if (root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+        {
+            return property.DslType;
+        }
+
+        var reference = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == name
+        );
+
+        return reference is null ? null : entities.Target(root, reference)?.KeyType;
+    }
+
+    private static bool IsInstant(CommandValue value) =>
+        value.Kind == CommandValueKind.StringLiteral && InstantLiteral.TryParse(value.Text, out _);
+
     private static string EmitMethod(
         CommandModel command,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
+        string module,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         IReadOnlyDictionary<CommandModel, Filter> filters,
         out string? projection
     )
@@ -325,26 +398,18 @@ internal static class CommandEmitter
         // the terminal command, all in one transaction.
         if (command.Bindings.Count > 0)
         {
-            return EmitWithBlock(command, entities, filters, convention, out projection);
+            return EmitWithBlock(command, module, entities, filters, convention, out projection);
         }
 
         projection = null;
 
         return command.Kind switch
         {
-            CommandKind.Insert => EmitInsert(command, entity, schema, convention, out projection),
-            CommandKind.Update => EmitWrite(
+            CommandKind.Insert => EmitInsert(command, root, entities, convention, out projection),
+            CommandKind.Update or CommandKind.Delete => EmitWrite(
                 command,
-                entity,
-                schema,
-                convention,
-                filters[command],
-                out projection
-            ),
-            CommandKind.Delete => EmitWrite(
-                command,
-                entity,
-                schema,
+                root,
+                entities,
                 convention,
                 filters[command],
                 out projection
@@ -357,10 +422,12 @@ internal static class CommandEmitter
     // with-block emitter (and mirrors EmitShapedMethod's single-command shaping).
     private static (string Clr, string Materializer, string? Projection) ShapeResult(
         ReturningShape shape,
-        EntityModel entity,
+        CatalogEntity root,
         string methodName
     )
     {
+        var entity = root.Model;
+
         if (shape.Kind == ReturningKind.Scalar)
         {
             var prop = entity.Properties.First(x => x.Name == shape.Members[0]);
@@ -396,28 +463,24 @@ internal static class CommandEmitter
             );
         }
 
-        return (entity.Name, $"static reader => new {entity.Name}(reader)", null);
+        return (root.ClrName, $"static reader => new {root.ClrName}(reader)", null);
     }
 
     // Builds the statement IR + bind statements for one command under a result shape (null shape on
     // update/delete ⇒ affected-count, no RETURNING). Reuses the single-command building blocks.
     private static SqlStatement BuildStatement(
         CommandModel cmd,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         ReturningShape? shape,
         Filter filter,
         out List<SqlBind> binds
     )
     {
-        // Without a condition an update or delete would reach every row.
-        if (cmd.Kind != CommandKind.Insert && filter.Where.Count == 0)
-        {
-            throw new System.InvalidOperationException($"'{cmd.Name}' has no filter.");
-        }
-
         binds = [];
+        var entity = root.Model;
+        var schema = root.Schema;
         var p = 0;
         var table = new TableRef(schema, Col(entity.Name, entity.NameOverride, convention));
 
@@ -427,7 +490,15 @@ internal static class CommandEmitter
             var values = new List<SqlValue>();
             foreach (var assignment in cmd.Assignments)
             {
-                var (col, value) = ResolveAssignment(assignment, entity, convention, ref p, binds);
+                var (col, value) = ResolveAssignment(
+                    assignment,
+                    root,
+                    entities,
+                    convention,
+                    ref p,
+                    binds
+                );
+
                 cols.Add(col);
                 values.Add(value);
             }
@@ -450,7 +521,15 @@ internal static class CommandEmitter
             var assigns = new List<SqlAssignment>();
             foreach (var assignment in cmd.Assignments)
             {
-                var (col, value) = ResolveAssignment(assignment, entity, convention, ref p, binds);
+                var (col, value) = ResolveAssignment(
+                    assignment,
+                    root,
+                    entities,
+                    convention,
+                    ref p,
+                    binds
+                );
+
                 assigns.Add(new SqlAssignment(col, value));
             }
 
@@ -518,7 +597,8 @@ internal static class CommandEmitter
     // the unit is all-or-nothing (provider-portable, no CTE). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
     private static string EmitWithBlock(
         CommandModel terminal,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        string module,
+        EntityCatalog entities,
         IReadOnlyDictionary<CommandModel, Filter> filters,
         NamingConvention convention,
         out string? projection
@@ -533,18 +613,19 @@ internal static class CommandEmitter
             : terminal.Returning
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
 
-        var terminalEntry = entities[terminal.RootEntity];
+        var terminalEntry = entities.Find(terminal.RootEntity, module)!;
         string terminalClr = "int";
         string? terminalMat = null;
         if (!terminalIsCount)
         {
-            var (clr, mat, proj) = ShapeResult(terminalShape!, terminalEntry.Entity, methodName);
+            var (clr, mat, proj) = ShapeResult(terminalShape!, terminalEntry, methodName);
             terminalClr = clr;
             terminalMat = mat;
             projection = proj;
         }
 
         var w = OpenMethod(terminal, $"global::System.Threading.Tasks.ValueTask<{terminalClr}>");
+        EmitInstantGuards(w, terminal);
 
         w.Line(
             $"var __transaction = await {Receiver(terminal)}.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
@@ -558,7 +639,7 @@ internal static class CommandEmitter
         foreach (var binding in terminal.Bindings)
         {
             var bcmd = binding.Command;
-            var bentry = entities[bcmd.RootEntity];
+            var bentry = entities.Find(bcmd.RootEntity, module)!;
             var bIsCount = bcmd.Kind != CommandKind.Insert && bcmd.Returning is null;
 
             // A binding's default shape is the inserted PK (a scalar) so the local is usable as a FK; an
@@ -574,7 +655,8 @@ internal static class CommandEmitter
             }
             else
             {
-                var pk = bentry.Entity.Properties.First(x => x.IsPrimary);
+                var pk = bentry.Model.Properties.First(x => x.IsPrimary);
+
                 bshape = new ReturningShape(
                     ReturningKind.Scalar,
                     new EquatableArray<string>([pk.Name])
@@ -583,8 +665,8 @@ internal static class CommandEmitter
 
             var bstmt = BuildStatement(
                 bcmd,
-                bentry.Entity,
-                bentry.Schema,
+                bentry,
+                entities,
                 convention,
                 bshape,
                 filters[bcmd],
@@ -595,11 +677,7 @@ internal static class CommandEmitter
             string? bmat = null;
             if (!bIsCount)
             {
-                var (clr, mat, _) = ShapeResult(
-                    bshape!,
-                    bentry.Entity,
-                    methodName + "_" + binding.Name
-                );
+                var (clr, mat, _) = ShapeResult(bshape!, bentry, methodName + "_" + binding.Name);
                 bclr = clr;
                 bmat = mat;
             }
@@ -619,8 +697,8 @@ internal static class CommandEmitter
 
         var tstmt = BuildStatement(
             terminal,
-            terminalEntry.Entity,
-            terminalEntry.Schema,
+            terminalEntry,
+            entities,
             convention,
             terminalShape,
             filters[terminal],
@@ -648,8 +726,8 @@ internal static class CommandEmitter
 
     private static string EmitInsert(
         CommandModel command,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         out string? projection
     )
@@ -661,23 +739,23 @@ internal static class CommandEmitter
 
         var statement = BuildStatement(
             command,
-            entity,
-            schema,
+            root,
+            entities,
             convention,
             shape,
             new Filter([], []),
             out var binds
         );
 
-        return EmitShapedMethod(command, entity, shape, statement, binds, out projection);
+        return EmitShapedMethod(command, root, shape, statement, binds, out projection);
     }
 
     // With an explicit `returning`, an update or delete RETURNs rows shaped like a select (003 FR-017); otherwise
     // it returns the affected-row count (the default + the optimistic-concurrency conflict signal).
     private static string EmitWrite(
         CommandModel command,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         Filter filter,
         out string? projection
@@ -687,8 +765,8 @@ internal static class CommandEmitter
 
         var statement = BuildStatement(
             command,
-            entity,
-            schema,
+            root,
+            entities,
             convention,
             command.Returning,
             filter,
@@ -696,7 +774,7 @@ internal static class CommandEmitter
         );
 
         return command.Returning is { } shape
-            ? EmitShapedMethod(command, entity, shape, statement, binds, out projection)
+            ? EmitShapedMethod(command, root, shape, statement, binds, out projection)
             : EmitWriteMethod(command, statement, binds);
     }
 
@@ -724,13 +802,14 @@ internal static class CommandEmitter
     // scalar) — shared by insert and by update/delete with an explicit `returning` (003 FR-017).
     private static string EmitShapedMethod(
         CommandModel command,
-        EntityModel entity,
+        CatalogEntity root,
         ReturningShape shape,
         SqlStatement statement,
         List<SqlBind> binds,
         out string? projection
     )
     {
+        var entity = root.Model;
         projection = null;
 
         if (shape.Kind == ReturningKind.Scalar)
@@ -790,11 +869,11 @@ internal static class CommandEmitter
         }
 
         // Entity (default) → the full immutable entity via its generated ctor.
-        var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{entity.Name}>");
+        var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{root.ClrName}>");
         EmitStatement(w, statement, binds, Receiver(command));
 
         w.Line(
-                $"var __command = new {Abs}.Querying.CompiledCommand<{entity.Name}>(__statement, static reader => new {entity.Name}(reader));"
+                $"var __command = new {Abs}.Querying.CompiledCommand<{root.ClrName}>(__statement, static reader => new {root.ClrName}(reader));"
             )
             .Line(
                 $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
@@ -809,35 +888,48 @@ internal static class CommandEmitter
     // the value is the target's primary key).
     private static (string Column, SqlValue Value) ResolveAssignment(
         Assignment assignment,
-        EntityModel entity,
+        CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         ref int p,
         List<SqlBind> binds
     )
     {
+        var entity = root.Model;
         var property = entity.Properties.FirstOrDefault(x => x.Name == assignment.Column);
 
         if (property is not null)
         {
             return (
                 Col(property.Name, property.NameOverride, convention),
-                BuildValue(assignment.Value, GoodbType.From(property.DslType), ref p, binds)
+                BuildValue(
+                    assignment.Value,
+                    property.DslType,
+                    GoodbType.From(property.DslType),
+                    ref p,
+                    binds
+                )
             );
         }
 
         var reference = entity.References.First(r =>
             r.Kind == ReferenceKind.Ref && r.Name == assignment.Column
         );
+
+        var keyType = entities.Target(root, reference)!.KeyType;
+
         return (
             NamingConventions.Resolve(reference.Name, null, convention) + "_id",
-            BuildValue(assignment.Value, dslType: null, ref p, binds)
+            BuildValue(assignment.Value, keyType, dslType: null, ref p, binds)
         );
     }
 
     // The neutral value for an assignment: param/literal → a bound positional parameter (the dialect renders
-    // its placeholder + any json cast); native → an inline native call (the dialect spells it out).
+    // its placeholder + any json cast); native → an inline native call (the dialect spells it out). A literal is
+    // converted to `valueType`; `dslType` is what the parameter is cast to.
     private static SqlValue BuildValue(
         CommandValue value,
+        string valueType,
         GoodbType? dslType,
         ref int p,
         List<SqlBind> binds
@@ -854,11 +946,11 @@ internal static class CommandEmitter
                 return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
                 p++;
-                binds.Add(new SqlBind(SymbolDisplay.FormatLiteral(value.Text, quote: true), []));
+                binds.Add(new SqlBind(Literal(value, valueType), []));
                 return new ParamValue(p, dslType);
             case CommandValueKind.NumberLiteral:
                 p++;
-                binds.Add(new SqlBind(value.Text, []));
+                binds.Add(new SqlBind(Literal(value, valueType), []));
                 return new ParamValue(p, dslType);
             default: // NativeCall
                 return new NativeValue(value.Text);
@@ -869,6 +961,71 @@ internal static class CommandEmitter
         Naming.SessionReceiver(
             command.Parameters.Select(x => x.Name).Concat(command.Bindings.Select(x => x.Name))
         );
+
+    // A literal is converted to the type of its column at build time, so that it is bound like any other value of
+    // that type: a DateTime goes in UTC, and a Decimal is never a double.
+    private static string Literal(CommandValue value, string valueType)
+    {
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+        if (valueType == "DateTime" && InstantLiteral.TryParse(value.Text, out var ticks))
+        {
+            return $"new global::System.DateTime({ticks.ToString(invariant)}L, global::System.DateTimeKind.Utc)";
+        }
+
+        if (valueType == "Decimal" && DecimalLiteral.TryParse(value.Text, out var number))
+        {
+            return number.ToString(invariant) + "m";
+        }
+
+        return value.Kind == CommandValueKind.StringLiteral
+            ? SymbolDisplay.FormatLiteral(value.Text, quote: true)
+            : value.Text;
+    }
+
+    // A bound DateTime is refused when its statement is bound; in a mutation with bindings the statements before
+    // it would already have run, so every one is checked first.
+    private static void EmitInstantGuards(SourceWriter w, CommandModel terminal)
+    {
+        var commands = terminal.Bindings.Select(x => x.Command).Append(terminal);
+
+        var bound = new HashSet<string>(
+            commands.SelectMany(BoundParameters),
+            System.StringComparer.Ordinal
+        );
+
+        foreach (
+            var parameter in terminal.Parameters.Where(x =>
+                x.DslType == "DateTime" && bound.Contains(x.Name)
+            )
+        )
+        {
+            var name = Naming.Identifier(parameter.Name);
+
+            if (!parameter.IsList)
+            {
+                w.Line($"_ = {Abs}.Mapping.UtcInstant.From({name});");
+                continue;
+            }
+
+            w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
+            w.Open($"foreach (var __instant in {name})");
+            w.Line($"_ = {Abs}.Mapping.UtcInstant.From(__instant);");
+            w.Close();
+        }
+    }
+
+    // What a command binds from the caller: assigned values, and the parameters of its conditions.
+    private static IEnumerable<string> BoundParameters(CommandModel command) =>
+        command
+            .Assignments.Where(x => x.Value.Kind == CommandValueKind.Parameter)
+            .Select(x => x.Value.Text)
+            .Concat(
+                command
+                    .Filters.SelectMany(x => x.Condition.DescendantsAndSelf())
+                    .OfType<ParameterExpression>()
+                    .Select(x => x.Name)
+            );
 
     private static SourceWriter OpenMethod(CommandModel command, string returnType)
     {

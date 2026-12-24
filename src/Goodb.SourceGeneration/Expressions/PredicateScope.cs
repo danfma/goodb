@@ -28,6 +28,22 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
     public abstract Operand Literal(LiteralExpression literal, GoodbType type);
 
+    /// <summary>
+    /// Reports a literal that cannot be a value of <paramref name="expected"/>, the type of what
+    /// <paramref name="member"/> holds when it is compared with a member.
+    /// </summary>
+    public virtual void Refused(
+        LiteralExpression literal,
+        GoodbType? expected,
+        PropertyModel? member
+    )
+    {
+        var written = literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
+        var advice = literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
+
+        Invalid(literal.Location, $"{written} is not a value of type {expected}{advice}");
+    }
+
     /// <summary>Reports a comparison that <paramref name="type"/> does not support.</summary>
     public abstract void Unsupported(
         PropertyModel? member,

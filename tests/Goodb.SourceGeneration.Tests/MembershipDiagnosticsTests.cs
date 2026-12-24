@@ -8,11 +8,11 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class MembershipDiagnosticsTests
 {
     [Test]
-    [Arguments("a.words in [\"one\"]", "ORM048 '\"one\"':")]
-    [Arguments("a.words in @titles", "ORM048 '@titles':")]
-    [Arguments("a.words in @words", "ORM048 '@words':")]
-    [Arguments("a.words == @numbers", "ORM048 '@numbers':")]
-    [Arguments("@numbers is null", "ORM048")]
+    [Arguments("a.words in [\"one\"]", "ORM065 '\"one\"':")]
+    [Arguments("a.words in @titles", "ORM065 '@titles':")]
+    [Arguments("a.words in @words", "ORM065 '@words':")]
+    [Arguments("a.words == @numbers", "ORM065 '@numbers':")]
+    [Arguments("@numbers is null", "ORM065")]
     [Arguments("a.words in (1, 2)", "ORM0")]
     [Arguments("a.words in [1,]", "ORM0")]
     [Arguments("a.words in [a.words]", "ORM0")]
@@ -43,7 +43,7 @@ public sealed class MembershipDiagnosticsTests
     )]
     public async Task A_list_is_only_the_right_side_of_in(string unit)
     {
-        await Assert.That(UnitRun.DiagnosticIds(unit)).Contains("ORM048");
+        await Assert.That(UnitRun.DiagnosticIds(unit)).Contains("ORM065");
     }
 
     [Test]

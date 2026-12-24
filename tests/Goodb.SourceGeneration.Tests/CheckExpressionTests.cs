@@ -27,7 +27,11 @@ public sealed class CheckExpressionTests
     [Arguments("!done || a > 0", "NOT \"done\" OR \"a\" > 0")]
     [Arguments("name != \"o'neil\"", "\"name\" <> 'o''neil'")]
     [Arguments("name != \"a\\b\"", "\"name\" <> 'a\\b'")]
-    [Arguments("at >= \"2020-01-01\"", "\"at\" >= '2020-01-01'")]
+    [Arguments("day >= \"2020-01-01\"", "\"day\" >= '2020-01-01'")]
+    [Arguments(
+        "at >= \"2020-01-01T00:00:00Z\"",
+        "\"at\" >= TIMESTAMP WITH TIME ZONE '2020-01-01 00:00:00.000000+00'"
+    )]
     [Arguments("a in [1, 2]", "\"a\" IN ( 1 , 2 )")]
     [Arguments("name not in [\"x\"]", "\"name\" NOT IN ( 'x' )")]
     public async Task The_definition_is_written_as_before(string expression, string sql)
@@ -67,6 +71,7 @@ public sealed class CheckExpressionTests
               name: String;
               done: Bool;
               at: DateTime;
+              day: Date;
               constraint check ({{expression}});
             }
             """;

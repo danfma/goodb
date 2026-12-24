@@ -25,14 +25,15 @@ internal sealed record PlannedQuery(
 /// <summary>Checks a query against the schema and builds its SELECT in the same pass.</summary>
 internal sealed class QueryPlanner(
     QueryModel query,
-    EntityModel entity,
-    string schema,
+    CatalogEntity root,
     string filePath,
-    IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+    EntityCatalog entities,
     NamingConvention convention,
     List<DiagnosticInfo> diagnostics
 )
 {
+    private readonly EntityModel entity = root.Model;
+
     /// <summary>Returns the plan, or <see langword="null"/> after reporting why the query cannot be generated.</summary>
     public PlannedQuery? Plan()
     {
@@ -41,7 +42,7 @@ internal sealed class QueryPlanner(
         CheckResult();
 
         var scope = new UnitScope(
-            new UnitContext(query.Name, query.Alias, entity, query.Parameters, entities, convention)
+            new UnitContext(query.Name, query.Alias, root, query.Parameters, entities, convention)
             {
                 QualifiesRoot = query.IsRelational,
             },
@@ -62,7 +63,7 @@ internal sealed class QueryPlanner(
             ? new ShapePlanner(convention, entities).Plan(
                 Naming.ToPascalCase(query.Name) + "Result",
                 query,
-                entity
+                root
             )
             : null;
 
@@ -168,7 +169,7 @@ internal sealed class QueryPlanner(
         {
             new ShapeValidator(query.Name, filePath, entities, diagnostics).Validate(
                 query.Shape!.Nodes,
-                entity
+                root
             );
         }
 
@@ -197,7 +198,7 @@ internal sealed class QueryPlanner(
                 Report(DiagnosticDescriptors.DuplicateCompositionMember, member.Name);
             }
 
-            if (NavigationPath.Resolve(entity, [.. member.Path], entities, out var failure) is null)
+            if (NavigationPath.Resolve(root, [.. member.Path], entities, out var failure) is null)
             {
                 Report(
                     DiagnosticDescriptors.UnknownQueryColumn,
@@ -226,7 +227,7 @@ internal sealed class QueryPlanner(
     )
     {
         var table = new TableRef(
-            schema,
+            root.Schema,
             NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
         );
 
@@ -293,7 +294,7 @@ internal sealed class QueryPlanner(
         [
             .. query.Composition!.Members.Select(x =>
             {
-                var path = NavigationPath.Resolve(entity, [.. x.Path], entities, out _)!;
+                var path = NavigationPath.Resolve(root, [.. x.Path], entities, out _)!;
                 var owner = JoinPath.Add(path, query.Alias, joins, convention);
 
                 return new ExpressionItem(new ColumnExpr(owner, ColumnName(path.Member)));

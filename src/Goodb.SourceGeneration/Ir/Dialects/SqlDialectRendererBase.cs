@@ -47,17 +47,22 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// </summary>
     protected virtual string RenderOperand(string sql, GoodbType type) => sql;
 
-    private string RenderComparison(
-        string left,
-        ComparisonOperator comparison,
-        string right,
-        GoodbType type
-    ) =>
-        RenderOperand(left, type)
-        + " "
-        + SqlOperator.Of(comparison)
-        + " "
-        + RenderOperand(right, type);
+    /// <summary>
+    /// Writes a value of <paramref name="valueType"/> that has no column behind it (a parameter, or the items of a
+    /// list) where it is compared as <paramref name="type"/>. A dialect whose database does not convert between the
+    /// two by itself does it here (default: nothing to do).
+    /// </summary>
+    protected virtual string ConvertValue(string sql, GoodbType valueType, GoodbType type) => sql;
+
+    private string RenderCompared(SqlExpr operand, GoodbType type, bool numbered)
+    {
+        var sql = RenderExpr(operand, numbered);
+
+        return RenderOperand(
+            operand is ParamExpr bound ? ConvertValue(sql, bound.Type, type) : sql,
+            type
+        );
+    }
 
     /// <summary>
     /// What follows the direction of a key that can be NULL, so that NULL sorts as in C# <c>OrderBy</c>: first when
@@ -435,12 +440,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
             ParamExpr p => (numbered ? Placeholder(p.Index) : Marked(p.Index))
                 + ParameterCast(p.Type),
-            ComparisonExpr c => RenderComparison(
-                RenderExpr(c.Left, numbered),
-                c.Operator,
-                RenderExpr(c.Right, numbered),
-                c.Type
-            ),
+            ComparisonExpr c => RenderCompared(c.Left, c.Type, numbered)
+                + " "
+                + SqlOperator.Of(c.Operator)
+                + " "
+                + RenderCompared(c.Right, c.Type, numbered),
             LogicalExpr { Operator: LogicalOperator.And } l => RenderConjunct(l.Left, 2, numbered)
                 + " AND "
                 + RenderConjunct(l.Right, 2, numbered),
@@ -450,7 +454,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
             InListExpr x => RenderInList(
-                RenderOperand(RenderExpr(x.Operand, numbered), x.Type),
+                RenderCompared(x.Operand, x.Type, numbered),
                 numbered ? Placeholder(x.List.Index) : Marked(x.List.Index),
                 x.Negated,
                 x.List.Type,
@@ -470,9 +474,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             return expr.Negated ? "TRUE" : "FALSE";
         }
 
-        var items = expr.Items.Select(x => RenderOperand(RenderExpr(x, numbered), expr.Type));
+        var items = expr.Items.Select(x => RenderCompared(x, expr.Type, numbered));
 
-        return RenderOperand(RenderExpr(expr.Operand, numbered), expr.Type)
+        return RenderCompared(expr.Operand, expr.Type, numbered)
             + (expr.Negated ? " NOT IN (" : " IN (")
             + string.Join(", ", items)
             + ")";

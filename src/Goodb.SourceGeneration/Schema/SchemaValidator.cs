@@ -96,6 +96,7 @@ internal static class SchemaValidator
                 }
 
                 CheckExpression(c, entity, diagnostics);
+                CheckArgumentLiterals(c, p, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -141,6 +142,37 @@ internal static class SchemaValidator
         EntityModel entity,
         List<DiagnosticInfo> diagnostics
     ) => CheckDefinition.Condition(constraint, entity, NamingConvention.SnakeCase, diagnostics);
+
+    // A literal that bounds a DateTime or a Decimal has to be one; a check types its own.
+    private static void CheckArgumentLiterals(
+        ConstraintModel constraint,
+        PropertyModel member,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        foreach (var argument in constraint.Args)
+        {
+            var descriptor = member.DslType switch
+            {
+                "DateTime" when !InstantLiteral.TryParse(argument.Value, out _) =>
+                    DiagnosticDescriptors.NotAnInstant,
+                "Decimal" when !DecimalLiteral.TryParse(argument.Value, out _) =>
+                    DiagnosticDescriptors.NotADecimal,
+                _ => null,
+            };
+
+            if (descriptor is not null)
+            {
+                diagnostics.Add(
+                    new DiagnosticInfo(
+                        descriptor,
+                        constraint.Location,
+                        new EquatableArray<string>([argument.Value, member.Name])
+                    )
+                );
+            }
+        }
+    }
 
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
         new(

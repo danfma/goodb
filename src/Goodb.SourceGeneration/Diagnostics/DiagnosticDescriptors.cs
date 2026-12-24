@@ -299,7 +299,7 @@ internal static class DiagnosticDescriptors
 
     /// <summary>A parameter was written without its <c>@</c> prefix (016 FR-010).</summary>
     public static readonly DiagnosticDescriptor UnprefixedParameter = new(
-        id: "ORM043",
+        id: "ORM060",
         title: "Parameter without prefix",
         messageFormat: "Parameter '{0}' must be written '@{0}'",
         category: Category,
@@ -309,7 +309,7 @@ internal static class DiagnosticDescriptors
 
     /// <summary>A mutation declares an optional parameter (016 FR-013).</summary>
     public static readonly DiagnosticDescriptor OptionalInMutation = new(
-        id: "ORM045",
+        id: "ORM062",
         title: "Optional parameter in a mutation",
         messageFormat: "Parameter '@{0}' cannot be optional in a mutation; omitting it would widen the affected rows or write a different value",
         category: Category,
@@ -319,7 +319,7 @@ internal static class DiagnosticDescriptors
 
     /// <summary>Parameters keep the declared order, so the optional ones come last (016 FR-022).</summary>
     public static readonly DiagnosticDescriptor RequiredAfterOptional = new(
-        id: "ORM046",
+        id: "ORM063",
         title: "Required parameter after an optional one",
         messageFormat: "Parameter '@{0}' is required, so it must be declared before every optional parameter",
         category: Category,
@@ -329,7 +329,7 @@ internal static class DiagnosticDescriptors
 
     /// <summary>A parameter or binding name the generated method cannot declare (016 FR-023).</summary>
     public static readonly DiagnosticDescriptor UnusableName = new(
-        id: "ORM047",
+        id: "ORM064",
         title: "Unusable name",
         messageFormat: "'{0}' cannot be used as a name: {1}",
         category: Category,
@@ -339,7 +339,7 @@ internal static class DiagnosticDescriptors
 
     /// <summary>An optional parameter is used where omitting it would not remove the clause (016 FR-013).</summary>
     public static readonly DiagnosticDescriptor OptionalWithoutGuard = new(
-        id: "ORM044",
+        id: "ORM061",
         title: "Optional parameter in a clause that does not depend on it",
         messageFormat: "Parameter '@{0}' is optional, so the clause has to depend on it; write '{1}'",
         category: Category,
@@ -349,7 +349,7 @@ internal static class DiagnosticDescriptors
 
     /// <summary>An operand does not fit where it is written (016 FR-007).</summary>
     public static readonly DiagnosticDescriptor InvalidOperand = new(
-        id: "ORM048",
+        id: "ORM065",
         title: "Invalid expression",
         messageFormat: "{0}",
         category: Category,
@@ -359,7 +359,7 @@ internal static class DiagnosticDescriptors
 
     /// <summary>A <c>when</c> names something that cannot be left out (016 FR-012).</summary>
     public static readonly DiagnosticDescriptor InvalidGuard = new(
-        id: "ORM052",
+        id: "ORM069",
         title: "Invalid when",
         messageFormat: "'when @{0}' names something that is not an optional parameter of the unit",
         category: Category,
@@ -369,7 +369,7 @@ internal static class DiagnosticDescriptors
 
     /// <summary>A <c>skip</c> or <c>take</c> without <c>order by</c> (016 FR-014).</summary>
     public static readonly DiagnosticDescriptor UnorderedPage = new(
-        id: "ORM050",
+        id: "ORM067",
         title: "Page without an order",
         messageFormat: "Query '{0}' takes a page without 'order by', so which rows it holds is not deterministic",
         category: Category,
@@ -379,9 +379,59 @@ internal static class DiagnosticDescriptors
 
     /// <summary>A negative literal in <c>skip</c> or <c>take</c>.</summary>
     public static readonly DiagnosticDescriptor NegativePageBound = new(
-        id: "ORM051",
+        id: "ORM068",
         title: "Negative page bound",
         messageFormat: "'{0}' does not take a negative number",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A unit names an entity that its module does not declare and several other modules do.</summary>
+    public static readonly DiagnosticDescriptor AmbiguousEntity = new(
+        id: "ORM043",
+        title: "Entity name declared by more than one module",
+        messageFormat: "'{0}' targets the entity '{1}', which is declared in more than one module ({2}); write the unit in the module whose entity it means",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>with</c> binding is assigned to a member of another type.</summary>
+    public static readonly DiagnosticDescriptor WithBindingTypeMismatch = new(
+        id: "ORM044",
+        title: "With binding of another type than the member",
+        messageFormat: "Mutation '{0}' binds '{1}', {2}, to '{3}', {4}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>with</c> binding returns a whole entity or a projection.</summary>
+    public static readonly DiagnosticDescriptor WithBindingNotAValue = new(
+        id: "ORM045",
+        title: "With binding that is not one value",
+        messageFormat: "Mutation '{0}' binds '{1}' to {2}, but a binding holds one value; write 'returning x.<member>'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A literal given to a <c>DateTime</c> does not say which instant it is.</summary>
+    public static readonly DiagnosticDescriptor NotAnInstant = new(
+        id: "ORM046",
+        title: "DateTime literal that is not an instant",
+        messageFormat: "'{0}' is not an instant, so it cannot be a value of the DateTime '{1}'; write ISO 8601 with its offset, such as \"2024-01-31T13:45:00Z\" or \"2024-01-31T10:45:00-03:00\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A literal given to a <c>Decimal</c> is not a number it can hold.</summary>
+    public static readonly DiagnosticDescriptor NotADecimal = new(
+        id: "ORM047",
+        title: "Literal that is not a Decimal",
+        messageFormat: "'{0}' is not a number that the Decimal '{1}' can hold",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

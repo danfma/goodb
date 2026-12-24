@@ -26,7 +26,7 @@ public sealed class ParameterSyntaxTests
 
         await Assert
             .That(diagnostics)
-            .Contains("ORM043 'title': Parameter 'title' must be written '@title'");
+            .Contains("ORM060 'title': Parameter 'title' must be written '@title'");
     }
 
     [Test]
@@ -39,7 +39,7 @@ public sealed class ParameterSyntaxTests
     {
         await Assert
             .That(UnitRun.Diagnostics(unit))
-            .IsEquivalentTo(["ORM043 'title': Parameter 'title' must be written '@title'"]);
+            .IsEquivalentTo(["ORM060 'title': Parameter 'title' must be written '@title'"]);
     }
 
     [Test]
@@ -84,7 +84,7 @@ public sealed class ParameterSyntaxTests
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM046 '@words':");
+        await Assert.That(diagnostics[0]).StartsWith("ORM063 '@words':");
     }
 
     [Test]
@@ -105,7 +105,7 @@ public sealed class ParameterSyntaxTests
         await Assert
             .That(
                 diagnostics.Any(x =>
-                    x.StartsWith($"ORM047 '{at}':", System.StringComparison.Ordinal)
+                    x.StartsWith($"ORM064 '{at}':", System.StringComparison.Ordinal)
                 )
             )
             .IsTrue();
@@ -119,6 +119,6 @@ public sealed class ParameterSyntaxTests
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM045 '@title':");
+        await Assert.That(diagnostics[0]).StartsWith("ORM062 '@title':");
     }
 }

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
 using Microsoft.Data.Sqlite;
 
@@ -9,9 +11,32 @@ internal sealed class SqliteFieldReader(SqliteDataReader reader) : IFieldReader
 {
     public bool IsNull(int ordinal) => reader.IsDBNull(ordinal);
 
-    public T GetValue<T>(int ordinal) => reader.GetFieldValue<T>(ordinal);
+    public T GetValue<T>(int ordinal)
+    {
+        if (typeof(T) == typeof(DateTime))
+        {
+            var instant = ReadInstant(ordinal);
+
+            return Unsafe.As<DateTime, T>(ref instant);
+        }
+
+        if (typeof(T) == typeof(DateTime?))
+        {
+            var instant = reader.IsDBNull(ordinal) ? default(DateTime?) : ReadInstant(ordinal);
+
+            return Unsafe.As<DateTime?, T>(ref instant);
+        }
+
+        return reader.GetFieldValue<T>(ordinal);
+    }
 
     // SQLite hands over TEXT as its UTF-8 bytes, which is what the JSON reader works on.
     public ICollectionReader GetCollection(int ordinal) =>
         new SqliteCollectionReader(reader.GetFieldValue<byte[]>(ordinal));
+
+    // Another tool may have stored a Julian day, which only the driver reads.
+    private DateTime ReadInstant(int ordinal) =>
+        reader.GetFieldType(ordinal) == typeof(string)
+            ? SqliteInstantText.Read(reader.GetString(ordinal))
+            : UtcInstant.FromStored(reader.GetDateTime(ordinal));
 }

@@ -33,12 +33,17 @@ ORM037  | GoodbQL | Error    | Collection inside a collection
 ORM038  | GoodbQL | Error    | Collection without a reference back to its owner
 ORM039  | GoodbQL | Error    | Collection with more than one reference back to its owner
 ORM041  | GoodbQL | Error    | Unsupported comparison
-ORM043  | GoodbQL | Error    | Parameter without prefix
-ORM044  | GoodbQL | Error    | Optional parameter in a clause that does not depend on it
-ORM045  | GoodbQL | Error    | Optional parameter in a mutation
-ORM046  | GoodbQL | Error    | Required parameter after an optional one
-ORM047  | GoodbQL | Error    | Unusable name
-ORM048  | GoodbQL | Error    | Invalid expression
-ORM050  | GoodbQL | Warning  | Page without an order
-ORM051  | GoodbQL | Error    | Negative page bound
-ORM052  | GoodbQL | Error    | Invalid when
+ORM043  | GoodbQL | Error    | Entity name declared by more than one module
+ORM044  | GoodbQL | Error    | With binding of another type than the member
+ORM045  | GoodbQL | Error    | With binding that is not one value
+ORM046  | GoodbQL | Error    | DateTime literal that is not an instant
+ORM047  | GoodbQL | Error    | Literal that is not a Decimal
+ORM060  | GoodbQL | Error    | Parameter without prefix
+ORM061  | GoodbQL | Error    | Optional parameter in a clause that does not depend on it
+ORM062  | GoodbQL | Error    | Optional parameter in a mutation
+ORM063  | GoodbQL | Error    | Required parameter after an optional one
+ORM064  | GoodbQL | Error    | Unusable name
+ORM065  | GoodbQL | Error    | Invalid expression
+ORM067  | GoodbQL | Warning  | Page without an order
+ORM068  | GoodbQL | Error    | Negative page bound
+ORM069  | GoodbQL | Error    | Invalid when

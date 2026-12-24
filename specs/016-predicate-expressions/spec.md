@@ -29,7 +29,7 @@ applying the limit last took 168 ms; choosing the page first, in a derived table
 ### The syntax
 
 ```goodbql
-query search_products(@category: String, @min_price: optional Decimal, @text: optional String, @skip: Int, @size: Int) {
+query search_products(@category: String, @skip: Int, @size: Int, @min_price: optional Decimal, @text: optional String) {
   from p in Product
   where p.category.name == @category && !p.discontinued
   where p.unit_price >= @min_price when @min_price

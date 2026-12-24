@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Goodb.Abstractions.Mapping;
 
 namespace Goodb.Provider.Sqlite.Io;
 
@@ -77,9 +78,7 @@ internal static class SqliteListText
                 json.WriteStringValue(id.ToString().ToUpperInvariant());
                 break;
             case DateTime moment:
-                json.WriteStringValue(
-                    moment.ToString(@"yyyy\-MM\-dd HH\:mm\:ss.FFFFFFF", invariant)
-                );
+                json.WriteStringValue(SqliteInstantText.Write(UtcInstant.From(moment)));
 
                 break;
             case DateOnly day:

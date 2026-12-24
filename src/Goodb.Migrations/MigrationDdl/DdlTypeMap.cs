@@ -45,7 +45,7 @@ internal static class DdlTypeMap
         ["Long"] = "INTEGER",
         ["Float"] = "REAL",
         ["Double"] = "REAL",
-        ["Decimal"] = "TEXT",
+        ["Decimal"] = "TEXT COLLATE goodb_decimal",
         ["Bool"] = "INTEGER",
         ["Uuid"] = "TEXT",
         ["DateTime"] = "TEXT",

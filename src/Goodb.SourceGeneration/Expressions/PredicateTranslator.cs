@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Expressions;
@@ -35,18 +36,22 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return operand.Sql;
     }
 
-    private Operand? Translate(Expression expression, GoodbType? expected) =>
+    private Operand? Translate(
+        Expression expression,
+        GoodbType? expected,
+        PropertyModel? against = null
+    ) =>
         expression switch
         {
             LogicalExpression x => Logical(x),
             NotExpression x => Not(x),
-            GroupedExpression x => Grouped(x, expected),
+            GroupedExpression x => Grouped(x, expected, against),
             ComparisonExpression x => Comparison(x),
             NullTestExpression x => NullTest(x),
             MembershipExpression x => Membership(x),
             NameExpression x => scope.Name(x),
             ParameterExpression x => scope.Parameter(x),
-            LiteralExpression x => Literal(x, expected),
+            LiteralExpression x => Literal(x, expected, against),
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expression.GetType().Name}"
             ),
@@ -69,9 +74,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return operand is null ? null : new Operand(new NotExpr(operand), GoodbType.Bool);
     }
 
-    private Operand? Grouped(GroupedExpression group, GoodbType? expected)
+    private Operand? Grouped(GroupedExpression group, GoodbType? expected, PropertyModel? against)
     {
-        var inner = Translate(group.Inner, expected);
+        var inner = Translate(group.Inner, expected, against);
 
         return inner is null ? null : inner with { Sql = new GroupExpr(inner.Sql) };
     }
@@ -149,7 +154,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         foreach (var literal in membership.Items)
         {
-            var item = Literal(literal, operand.Type);
+            var item = Literal(literal, operand.Type, operand.Member);
 
             if (item is null)
             {
@@ -186,7 +191,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var second = literalOnTheLeft ? comparison.Left : comparison.Right;
 
         var firstOperand = Translate(first, expected: null);
-        var secondOperand = Translate(second, firstOperand?.Type);
+        var secondOperand = Translate(second, firstOperand?.Type, firstOperand?.Member);
 
         if (firstOperand is null || secondOperand is null)
         {
@@ -233,18 +238,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return new Operand(sql, GoodbType.Bool);
     }
 
-    private Operand? Literal(LiteralExpression literal, GoodbType? expected)
+    private Operand? Literal(LiteralExpression literal, GoodbType? expected, PropertyModel? against)
     {
         var type = LiteralType(literal, expected);
 
         if (type is null)
         {
-            var written = literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
-
-            var advice =
-                literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
-
-            scope.Invalid(literal.Location, $"{written} is not a value of type {expected}{advice}");
+            scope.Refused(literal, expected, against);
             return null;
         }
 
@@ -276,10 +276,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             type.IsJson
             || type.Name == "String"
             || (type.Name == "Char" && text.Length == 1)
-            || (scope.DatabaseParsesText && (type.IsTemporal || type.Name == "Uuid"));
+            || (scope.DatabaseParsesText && DatabaseReads(text, type));
 
         return fits ? type : null;
     }
+
+    // A DateTime has to say which instant it is; the database reads the other forms.
+    private static bool DatabaseReads(string text, GoodbType type) =>
+        type.Name == "DateTime"
+            ? InstantLiteral.TryParse(text, out _)
+            : type.IsTemporal || type.Name == "Uuid";
 
     private static GoodbType? NumberType(string text, GoodbType? expected)
     {

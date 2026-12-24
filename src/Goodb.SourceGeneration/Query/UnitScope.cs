@@ -202,14 +202,14 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 /// <param name="Alias">The alias of the row.</param>
 /// <param name="Root">The entity of the row.</param>
 /// <param name="Parameters">The declared parameters.</param>
-/// <param name="Entities">Every entity, with its database schema.</param>
+/// <param name="Entities">The entities of every module.</param>
 /// <param name="Convention">The naming convention.</param>
 internal sealed record UnitContext(
     string Name,
     string Alias,
-    EntityModel Root,
+    CatalogEntity Root,
     EquatableArray<QueryParameter> Parameters,
-    IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> Entities,
+    EntityCatalog Entities,
     NamingConvention Convention
 )
 {

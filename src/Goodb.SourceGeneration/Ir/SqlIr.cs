@@ -166,6 +166,9 @@ internal sealed record ParamExpr(int Index, GoodbType Type) : SqlExpr;
 /// <summary>A literal that is part of the text, which only a <c>check</c> definition has.</summary>
 internal sealed record LiteralExpr(LiteralKind Kind, string Text) : SqlExpr;
 
+/// <summary>An instant written in a <c>check</c> definition.</summary>
+internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
+
 /// <summary>A comparison of two operands of type <paramref name="Type"/>.</summary>
 internal sealed record ComparisonExpr(
     SqlExpr Left,

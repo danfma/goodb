@@ -20,7 +20,7 @@ public sealed class ReviewFindingsTests
 
         await Assert
             .That(diagnostics[0])
-            .IsEqualTo("ORM043 'n': Parameter 'n' must be written '@n'");
+            .IsEqualTo("ORM060 'n': Parameter 'n' must be written '@n'");
     }
 
     [Test]

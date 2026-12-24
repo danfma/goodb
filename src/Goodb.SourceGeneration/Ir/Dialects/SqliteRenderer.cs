@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -14,6 +15,12 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed class SqliteRenderer : SqlDialectRendererBase
 {
+    private const string DecimalCollation = "goodb_decimal";
+
+    // Matches InstantLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
+    private const string InstantPattern =
+        @"TIMESTAMP WITH TIME ZONE '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
+
     public static readonly SqliteRenderer Instance = new();
 
     public override string EnumMember => "Sqlite";
@@ -34,10 +41,22 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string ParameterCast(string dslType) => string.Empty;
 
+    // A Decimal is TEXT, to keep its 28 digits; the provider registers this collation on every connection.
+    protected override string RenderOperand(string sql, GoodbType type) =>
+        type == GoodbType.Decimal ? sql + " COLLATE " + DecimalCollation : sql;
+
+    // A column converts what it is compared with to its affinity; two bound values have none, and SQLite then orders
+    // every number before every text. A number compared with a Decimal is therefore made a text.
+    protected override string ConvertValue(string sql, GoodbType valueType, GoodbType type) =>
+        type == GoodbType.Decimal && valueType != GoodbType.Decimal
+            ? "CAST(" + sql + " AS TEXT)"
+            : sql;
+
     protected override string NativeFunc(string func) =>
         func switch
         {
-            "now" => "CURRENT_TIMESTAMP",
+            // The fixed format of SqliteInstantText; SQLite's clock stops at the millisecond.
+            "now" => "strftime('%Y-%m-%d %H:%M:%f000', 'now')",
             _ => func + "()",
         };
 
@@ -52,10 +71,16 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         operand
         + (negated ? " NOT IN (" : " IN (")
         + "SELECT "
-        + RenderOperand("value", type)
+        + RenderOperand(ConvertValue("value", elementType, type), type)
         + " FROM json_each("
         + placeholder
         + "))";
+
+    // An instant is stored without an offset, so its literal drops the one PostgreSQL needs.
+    protected override string RenderConstraint(ConstraintDef constraint) =>
+        constraint.Kind == ConstraintIrKind.Check
+            ? Regex.Replace(base.RenderConstraint(constraint), InstantPattern, "'$1'")
+            : base.RenderConstraint(constraint);
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.
@@ -90,7 +115,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         ["Long"] = "INTEGER",
         ["Float"] = "REAL",
         ["Double"] = "REAL",
-        ["Decimal"] = "TEXT",
+        ["Decimal"] = "TEXT COLLATE " + DecimalCollation,
         ["Bool"] = "INTEGER",
         ["Uuid"] = "TEXT",
         ["DateTime"] = "TEXT",

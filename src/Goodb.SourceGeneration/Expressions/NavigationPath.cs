@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Expressions;
 
@@ -28,9 +29,9 @@ internal sealed record NavigationPath(
     /// segment that does not resolve.
     /// </summary>
     public static NavigationPath? Resolve(
-        EntityModel root,
+        CatalogEntity root,
         IReadOnlyList<string> names,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         out NavigationFailure? failure
     )
     {
@@ -40,31 +41,31 @@ internal sealed record NavigationPath(
 
         for (var i = 0; i < names.Count - 1; i++)
         {
-            var reference = owner.References.FirstOrDefault(x => x.Name == names[i]);
+            var reference = owner.Model.References.FirstOrDefault(x => x.Name == names[i]);
 
             if (
                 reference is not { Kind: ReferenceKind.Ref }
-                || !entities.TryGetValue(reference.TargetEntity, out var target)
+                || entities.Target(owner, reference) is not { } target
             )
             {
-                failure = new NavigationFailure(i, owner, reference?.Kind);
+                failure = new NavigationFailure(i, owner.Model, reference?.Kind);
                 return null;
             }
 
-            hops.Add(new NavigationHop(reference, target.Entity, target.Schema));
-            owner = target.Entity;
+            hops.Add(new NavigationHop(reference, target.Model, target.Schema));
+            owner = target;
         }
 
         var last = names[names.Count - 1];
-        var member = owner.Properties.FirstOrDefault(x => x.Name == last);
+        var member = owner.Model.Properties.FirstOrDefault(x => x.Name == last);
 
         if (member is null)
         {
-            var reference = owner.References.FirstOrDefault(x => x.Name == last);
-            failure = new NavigationFailure(names.Count - 1, owner, reference?.Kind);
+            var reference = owner.Model.References.FirstOrDefault(x => x.Name == last);
+            failure = new NavigationFailure(names.Count - 1, owner.Model, reference?.Kind);
             return null;
         }
 
-        return new NavigationPath(hops, owner, member);
+        return new NavigationPath(hops, owner.Model, member);
     }
 }

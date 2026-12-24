@@ -80,3 +80,42 @@ query items_in(@ids: List<Uuid>, @names: List<String>, @quantities: List<Int>, @
   take 10
   select i
 }
+
+# Comparisons and conversions that run in native callbacks and generic readers under Native AOT.
+entity Order {
+  id: Int { constraint primary; }
+  payments: Set<Payment>;
+}
+
+entity Payment {
+  id: Int { constraint primary; }
+  amount: Decimal;
+  at: DateTime;
+  order: Order;
+}
+
+mutation create_order(@id: Int) {
+  insert Order o { o.id = @id }
+}
+
+mutation create_payment(@id: Int, @amount: Decimal, @at: DateTime, @order: Int) {
+  insert Payment p {
+    p.id = @id
+    p.amount = @amount
+    p.at = @at
+    p.order = @order
+  }
+}
+
+query payments_above(@amount: Decimal) {
+  from p in Payment
+  where p.amount > @amount
+  order by p.amount ascending
+  select p
+}
+
+query order_payments(@id: Int) {
+  from o in Order
+  where o.id == @id
+  select o { payments: { at } }
+}

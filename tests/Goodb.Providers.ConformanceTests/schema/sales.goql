@@ -1,0 +1,60 @@
+module sales;
+
+# Entities with the same names as the ones of module `crm`, with other columns and key types.
+entity Customer {
+  id: Int { constraint primary; }
+  name: String;
+  orders: Set<Order>;
+}
+
+entity Order {
+  id: Int { constraint primary; }
+  customer: Customer;
+}
+
+mutation add_sales_customer(@id: Int, @name: String) {
+  insert Customer c {
+    c.id = @id
+    c.name = @name
+  }
+}
+
+mutation add_sales_order(@customerId: Int, @name: String, @orderId: Int) {
+  with c = (insert Customer x {
+    x.id = @customerId
+    x.name = @name
+  })
+  insert Order o {
+    o.id = @orderId
+    o.customer = c
+  }
+  returning o.id
+}
+
+mutation delete_sales_customer(@id: Int) {
+  delete Customer c where c.id == @id
+}
+
+query sales_customers() {
+  from c in Customer
+  order by c.id ascending
+  select c
+}
+
+query sales_orders_of(@name: String) {
+  from o in Order
+  where o.customer.name == @name
+  select o {
+    id,
+    customer: { name }
+  }
+}
+
+query sales_customer_orders(@id: Int) {
+  from c in Customer
+  where c.id == @id
+  select c {
+    name,
+    orders: { id }
+  }
+}
