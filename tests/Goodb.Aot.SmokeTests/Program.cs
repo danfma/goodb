@@ -74,6 +74,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
     await using var session = await factory.OpenSessionAsync();
 
     return Matches(provider, "items", items, "key:1/0 name shape alone:note/- joined:note/-")
+        && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(
             provider,
             "payments",
@@ -154,6 +155,29 @@ static async Task<string> Items(ISessionFactory factory)
     }
 
     return read.ToString().TrimEnd();
+}
+
+// The units of a group, one of them with its SQL assembled when it runs.
+static async Task<string> Group(ISession session)
+{
+    var id = Guid.NewGuid();
+    var name = $"grouped-{id}";
+
+    await session.CreateItem(id, "ungrouped", 1, "{}", 0);
+
+    var read = new StringBuilder().Append(await session.Items.Rename(id, name));
+
+    await foreach (var item in session.Items.ById(id))
+    {
+        read.Append(item.Name == name ? " grouped" : " other");
+    }
+
+    await foreach (var item in session.Items.Named(name))
+    {
+        read.Append(item.Id == id ? " grouped" : " other");
+    }
+
+    return read.ToString();
 }
 
 // Decimals that text order would get wrong, and a local time, read directly and through a collection.

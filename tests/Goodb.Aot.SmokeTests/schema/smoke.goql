@@ -144,3 +144,24 @@ query agenda_appointments(id: Int) {
   where a.id == id
   select a { appointments: { starts, cancelled } }
 }
+
+# Units of a group (022): a struct that holds the session, with a static query, a dynamic one and a mutation.
+group items {
+  mutation rename(id: Uuid, name: String) {
+    update Item i
+    where i.id == id
+    set { i.name = name }
+  }
+
+  query by_id(id: Uuid) {
+    from Item i
+    where i.id == id
+    select i
+  }
+
+  query named(name: optional String) {
+    from Item i
+    where i.name == name
+    select i
+  }
+}
