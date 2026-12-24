@@ -306,6 +306,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>An update or delete filters through a reference.</summary>
+    public static readonly DiagnosticDescriptor NavigatedWriteFilter = new(
+        id: "ORM042",
+        title: "Update or delete filtered through a reference",
+        messageFormat: "Mutation '{0}' filters by '{1}', but an update or delete cannot navigate references yet; query the keys of the '{2}' rows first, then run a mutation that filters by key for each one",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

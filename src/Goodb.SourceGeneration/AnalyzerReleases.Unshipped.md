@@ -34,3 +34,4 @@ ORM038  | GoodbQL | Error    | Collection without a reference back to its owner
 ORM039  | GoodbQL | Error    | Collection with more than one reference back to its owner
 ORM040  | GoodbQL | Error    | Optional filter in a query that reads relationships
 ORM041  | GoodbQL | Error    | Unsupported comparison
+ORM042  | GoodbQL | Error    | Update or delete filtered through a reference
