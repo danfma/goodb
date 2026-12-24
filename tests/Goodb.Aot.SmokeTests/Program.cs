@@ -15,10 +15,6 @@ using Goodb.Aot.SmokeTests.Schema.Smoke;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 
-const string ExpectedPayments = "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc";
-
-const string ExpectedAppointments = "09:00Unspecified/- 09:00Unspecified/-";
-
 const string LocalDatabase =
     "Host=localhost;Port=5432;Database=smoke;Username=postgres;Password=postgres;Timeout=2;Command Timeout=2";
 
@@ -30,46 +26,9 @@ try
     await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
     await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
-    await using var session = await factory.OpenSessionAsync();
 
-    var id = Guid.NewGuid();
-    await session.CreateItem(id, "smoke", 1, "{\"k\":1}", 0);
-
-    var loaded = await session.GetAsync<Item>(id);
-    Console.WriteLine(loaded?.Name);
-
-    await session.CreateItemWithNote(Guid.NewGuid(), "smoke-with", Guid.NewGuid(), "note");
-
-    await foreach (var item in session.ItemNotes("smoke-with"))
+    if (!await ReadsAsExpected("PostgreSQL", factory))
     {
-        Console.WriteLine($"{item.Name}: {item.Notes[0].Text}");
-    }
-
-    await foreach (var item in session.ItemsByName("smoke"))
-    {
-        Console.WriteLine(item.Name);
-    }
-
-    await foreach (var row in session.ItemNames(0))
-    {
-        Console.WriteLine(row.Name);
-    }
-
-    var payments = await Payments(session);
-    Console.WriteLine($"Goodb AOT smoke (PostgreSQL): payments {payments}");
-
-    if (payments != ExpectedPayments)
-    {
-        Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedPayments}");
-        return 1;
-    }
-
-    var appointments = await Appointments(session);
-    Console.WriteLine($"Goodb AOT smoke (PostgreSQL): appointments {appointments}");
-
-    if (appointments != ExpectedAppointments)
-    {
-        Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedAppointments}");
         return 1;
     }
 }
@@ -88,49 +47,9 @@ await using (var sqliteFactory = GoodbSqlite.CreateSessionFactory(sqliteConnecti
 {
     await GoodbSqlite.EnsureCreatedAsync(sqliteConnectionString);
 
-    var sqliteId = Guid.NewGuid();
-    await using (var session = await sqliteFactory.OpenSessionAsync())
+    if (!await ReadsAsExpected("SQLite", sqliteFactory))
     {
-        await using var transaction = await session.BeginTransactionAsync();
-        await session.CreateItem(sqliteId, "smoke-sqlite", 1, "{\"k\":1}", 0);
-        await session.CreateItemWithNote(Guid.NewGuid(), "smoke-with", Guid.NewGuid(), "note");
-        await transaction.CommitAsync();
-    }
-
-    await using (var session = await sqliteFactory.OpenSessionAsync())
-    {
-        var loaded = await session.GetAsync<Item>(sqliteId);
-        Console.WriteLine($"Goodb AOT smoke (SQLite): loaded '{loaded?.Name}'.");
-
-        var payments = await Payments(session);
-        Console.WriteLine($"Goodb AOT smoke (SQLite): payments {payments}");
-
-        if (payments != ExpectedPayments)
-        {
-            Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedPayments}");
-            return 1;
-        }
-
-        var appointments = await Appointments(session);
-        Console.WriteLine($"Goodb AOT smoke (SQLite): appointments {appointments}");
-
-        if (appointments != ExpectedAppointments)
-        {
-            Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedAppointments}");
-            return 1;
-        }
-
-        await foreach (var item in session.ItemsByName("smoke-sqlite"))
-        {
-            Console.WriteLine(item.Name);
-        }
-
-        await foreach (var item in session.ItemNotes("smoke-with"))
-        {
-            Console.WriteLine(
-                $"{item.Name}: {item.Notes[0].Text}, stars {item.Notes[0].Stars?.ToString() ?? "null"}"
-            );
-        }
+        return 1;
     }
 }
 
@@ -148,6 +67,94 @@ Console.WriteLine(
 );
 
 return 0;
+
+static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory)
+{
+    var items = await Items(factory);
+    await using var session = await factory.OpenSessionAsync();
+
+    return Matches(provider, "items", items, "key:1/0 name shape alone:note/- joined:note/-")
+        && Matches(
+            provider,
+            "payments",
+            await Payments(session),
+            "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc"
+        )
+        && Matches(
+            provider,
+            "appointments",
+            await Appointments(session),
+            "09:00Unspecified/- 09:00Unspecified/-"
+        );
+}
+
+static bool Matches(string provider, string reading, string read, string expected)
+{
+    Console.WriteLine($"Goodb AOT smoke ({provider}): {reading} {read}");
+
+    if (read == expected)
+    {
+        return true;
+    }
+
+    Console.Error.WriteLine($"Goodb AOT smoke ({provider}): {reading} should be {expected}");
+
+    return false;
+}
+
+// What one session committed, in its own transaction and in the one a unit begins, as another session reads it: by
+// key, by a filter, through a composition and with its collection.
+static async Task<string> Items(ISessionFactory factory)
+{
+    var id = Guid.NewGuid();
+    var name = $"smoke-{id}";
+
+    await using (var writing = await factory.OpenSessionAsync())
+    {
+        await writing.CreateItemWithNote(Guid.NewGuid(), $"alone-{id}", Guid.NewGuid(), "note");
+
+        await using var transaction = await writing.BeginTransactionAsync();
+        await writing.CreateItem(id, name, 1, "{\"k\":1}", 0);
+        await writing.CreateItemWithNote(Guid.NewGuid(), $"joined-{id}", Guid.NewGuid(), "note");
+        await transaction.CommitAsync();
+    }
+
+    await using var session = await factory.OpenSessionAsync();
+    var read = new StringBuilder();
+
+    if (await session.GetAsync<Item>(id) is { } loaded && loaded.Name == name)
+    {
+        read.Append(CultureInfo.InvariantCulture, $"key:{loaded.Quantity}/{loaded.Version} ");
+    }
+
+    await foreach (var item in session.ItemsByName(name))
+    {
+        read.Append(item.Id == id && item.Name == name ? "name " : "other ");
+    }
+
+    await foreach (var row in session.ItemNames(0))
+    {
+        read.Append(row.Id == id && row.Name == name ? "shape " : string.Empty);
+    }
+
+    foreach (var origin in new[] { "alone", "joined" })
+    {
+        await foreach (var item in session.ItemNotes($"{origin}-{id}"))
+        {
+            read.Append(item.Name == $"{origin}-{id}" ? $"{origin}:" : "other:");
+
+            foreach (var note in item.Notes)
+            {
+                read.Append(
+                    CultureInfo.InvariantCulture,
+                    $"{note.Text}/{note.Stars?.ToString() ?? "-"} "
+                );
+            }
+        }
+    }
+
+    return read.ToString().TrimEnd();
+}
 
 // Decimals that text order would get wrong, and a local time, read directly and through a collection.
 static async Task<string> Payments(ISession session)
