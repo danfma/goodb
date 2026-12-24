@@ -33,20 +33,19 @@ internal sealed record NamespaceUnits(
 
     public static IEnumerable<NamespaceUnits> Of(
         IEnumerable<UnitDeclarations> files,
-        IEnumerable<SchemaModel> schemas,
+        IEnumerable<DeclaredEntities> declaredEntities,
         GeneratorConfig config
     )
     {
         string NamespaceOf(string filePath, string moduleName) =>
             Naming.ComputeNamespace(config.RootNamespace, config.ProjectDir, filePath, moduleName);
 
-        var entities = schemas
+        var entities = declaredEntities
             .SelectMany(
-                x => x.Entities.Where(e => !e.IsAbstract),
-                (schema, entity) =>
-                    (Namespace: NamespaceOf(schema.FilePath, schema.ModuleName), entity.Name)
+                x => x.Names,
+                (file, name) => (Namespace: NamespaceOf(file.FilePath, file.ModuleName), name)
             )
-            .ToLookup(x => x.Namespace, x => x.Name, System.StringComparer.Ordinal);
+            .ToLookup(x => x.Namespace, x => x.name, System.StringComparer.Ordinal);
 
         return files
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)

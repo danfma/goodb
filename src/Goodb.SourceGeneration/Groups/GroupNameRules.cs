@@ -42,82 +42,105 @@ internal static class GroupNameRules
     };
 
     public static IEnumerable<DiagnosticInfo> Check(NamespaceUnits scope) =>
-        scope.Groups.SelectMany(x => CheckGroup(scope, x.Key, [.. x]));
+        scope.Groups.SelectMany(x => CheckGroup(scope, x.ToList()));
 
     private static IEnumerable<DiagnosticInfo> CheckGroup(
         NamespaceUnits scope,
-        string propertyName,
-        IReadOnlyList<PlacedUnit> units
+        List<PlacedUnit> units
     )
     {
         var group = units[0].Unit.Group!.Value;
         var filePath = units[0].FilePath;
-        var loose = scope.Units.FirstOrDefault(x =>
-            x.Unit.Group is null && Naming.ToPascalCase(x.Unit.Name) == propertyName
-        );
 
-        if (loose is not null)
-        {
-            yield return Report(
-                DiagnosticDescriptors.GroupNamedLikeUnit,
-                loose.FilePath,
-                group.Authored,
-                loose.Unit.Name
+        return CheckLooseUnits(scope, group)
+            .Concat(CheckTypeNames(scope, group, filePath))
+            .Concat(CheckSessionMembers(group, filePath))
+            .Concat(CheckReservedUnitNames(group, units))
+            .Concat(CheckDuplicateUnits(group, units));
+    }
+
+    private static IEnumerable<DiagnosticInfo> CheckLooseUnits(
+        NamespaceUnits scope,
+        GroupName group
+    ) =>
+        scope
+            .Units.Where(x =>
+                x.Unit.Group is null && Naming.ToPascalCase(x.Unit.Name) == group.PropertyName
+            )
+            .Take(1)
+            .Select(x =>
+                Report(DiagnosticDescriptors.GroupNamedLikeUnit, x.FilePath, group, x.Unit.Name)
             );
-        }
 
-        var takenType = new[] { group.TypeName, scope.DeclaringClass }.FirstOrDefault(
+    private static IEnumerable<DiagnosticInfo> CheckTypeNames(
+        NamespaceUnits scope,
+        GroupName group,
+        string filePath
+    )
+    {
+        var takenByEntity = new[] { group.TypeName, scope.DeclaringClass }.FirstOrDefault(
             scope.Entities.Contains
         );
 
-        if (takenType is not null || propertyName == scope.DeclaringClass)
-        {
-            yield return Report(
-                DiagnosticDescriptors.GroupTypeNameTaken,
-                filePath,
-                group.Authored,
-                takenType ?? scope.DeclaringClass
-            );
-        }
+        // A member cannot have the name of the class that declares it.
+        var taken =
+            takenByEntity
+            ?? (group.PropertyName == scope.DeclaringClass ? scope.DeclaringClass : null);
 
-        if (SessionMembers.Contains(propertyName))
+        if (taken is not null)
+        {
+            yield return Report(DiagnosticDescriptors.GroupTypeNameTaken, filePath, group, taken);
+        }
+    }
+
+    private static IEnumerable<DiagnosticInfo> CheckSessionMembers(GroupName group, string filePath)
+    {
+        if (SessionMembers.Contains(group.PropertyName))
         {
             yield return Report(
                 DiagnosticDescriptors.GroupHidesSessionMember,
                 filePath,
-                group.Authored,
-                propertyName
+                group,
+                group.PropertyName
             );
         }
-
-        var seen = new HashSet<string>(System.StringComparer.Ordinal);
-
-        foreach (var unit in units)
-        {
-            var methodName = Naming.ToPascalCase(unit.Unit.Name);
-
-            if (StructMembers.Contains(methodName) || methodName == group.TypeName)
-            {
-                yield return Report(
-                    DiagnosticDescriptors.ReservedUnitName,
-                    unit.FilePath,
-                    unit.Unit.Name,
-                    group.Authored,
-                    methodName
-                );
-            }
-
-            if (!seen.Add(methodName))
-            {
-                yield return Report(
-                    DiagnosticDescriptors.DuplicateGroupUnit,
-                    unit.FilePath,
-                    group.Authored,
-                    methodName
-                );
-            }
-        }
     }
+
+    private static IEnumerable<DiagnosticInfo> CheckReservedUnitNames(
+        GroupName group,
+        List<PlacedUnit> units
+    ) =>
+        units
+            .Select(x => (Placed: x, MethodName: Naming.ToPascalCase(x.Unit.Name)))
+            .Where(x => StructMembers.Contains(x.MethodName) || x.MethodName == group.TypeName)
+            .Select(x =>
+                Report(
+                    DiagnosticDescriptors.ReservedUnitName,
+                    x.Placed.FilePath,
+                    x.Placed.Unit.Name,
+                    group,
+                    x.MethodName
+                )
+            );
+
+    // Every unit of a name but the first one.
+    private static IEnumerable<DiagnosticInfo> CheckDuplicateUnits(
+        GroupName group,
+        List<PlacedUnit> units
+    ) =>
+        units
+            .GroupBy(x => Naming.ToPascalCase(x.Unit.Name), System.StringComparer.Ordinal)
+            .SelectMany(x =>
+                x.Skip(1)
+                    .Select(unit =>
+                        Report(
+                            DiagnosticDescriptors.DuplicateGroupUnit,
+                            unit.FilePath,
+                            group,
+                            x.Key
+                        )
+                    )
+            );
 
     private static DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,

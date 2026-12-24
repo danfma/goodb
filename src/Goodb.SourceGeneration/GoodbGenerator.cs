@@ -265,13 +265,21 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Select(static (file, _) => BuildDeclarations(file))
             .WithTrackingName(TrackingNames.DeclareUnits);
 
+        var declaredEntities = schemas
+            .Select(static (schema, _) => DeclaredEntities.Of(schema))
+            .WithTrackingName(TrackingNames.DeclareEntities);
+
         context.RegisterSourceOutput(
-            unitDeclarations.Collect().Combine(schemas.Collect()).Combine(config),
+            unitDeclarations
+                .Collect()
+                .Combine(declaredEntities.Collect())
+                .Combine(config)
+                .WithTrackingName(TrackingNames.GroupInputs),
             static (productionContext, pair) =>
             {
-                var ((files, allSchemas), generatorConfig) = pair;
+                var ((files, entities), generatorConfig) = pair;
 
-                foreach (var scope in NamespaceUnits.Of(files, allSchemas, generatorConfig))
+                foreach (var scope in NamespaceUnits.Of(files, entities, generatorConfig))
                 {
                     foreach (var diagnostic in GroupNameRules.Check(scope))
                     {
@@ -449,6 +457,12 @@ internal static class TrackingNames
 
     /// <summary>The step that lists the units a file declares.</summary>
     public const string DeclareUnits = "DeclareUnits";
+
+    /// <summary>The step that lists the entities a file declares.</summary>
+    public const string DeclareEntities = "DeclareEntities";
+
+    /// <summary>The step that gathers what the declarations and name rules of groups depend on.</summary>
+    public const string GroupInputs = "GroupInputs";
 
     /// <summary>The step that loads GoodbQL command files from additional texts.</summary>
     public const string LoadCommandFiles = "LoadCommandFiles";

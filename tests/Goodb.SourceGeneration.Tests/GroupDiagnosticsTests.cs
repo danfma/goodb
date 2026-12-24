@@ -193,6 +193,7 @@ public sealed class GroupDiagnosticsTests
         );
 
         await Assert.That(result.Diagnostics.Any(x => x.Id == "ORM001")).IsTrue();
+
         await Assert
             .That(result.GeneratedTrees.Any(x => x.ToString().Contains("Remove(")))
             .IsFalse();

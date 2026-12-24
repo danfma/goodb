@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -359,8 +358,6 @@ internal static class QueryEmitter
         // 003: the authored snake_case unit name becomes a PascalCase C# method; the projection record
         // mirrors it ({Method}Result).
         var methodName = Naming.ToPascalCase(query.Name);
-        // 022: two groups may hold a unit of one name, so a declared result type carries the group's.
-        var resultStem = query.Group?.PropertyName + methodName;
         string resultType;
         string materializer;
         ShapePlan? shape = null;
@@ -368,7 +365,7 @@ internal static class QueryEmitter
         if (query.IsShaped)
         {
             // 009 US1: an EdgeQL-style root-object shape → a nested immutable record tree.
-            resultType = resultStem + "Result";
+            resultType = GroupName.ResultTypeName(query.Group, methodName);
             shape = new ShapePlanner(convention, entities).Plan(resultType, query, root);
             projection = string.Join("\n", shape.Records);
             materializer = shape.Materializer;
@@ -391,7 +388,7 @@ internal static class QueryEmitter
             }
             else
             {
-                resultType = resultStem + "Result";
+                resultType = GroupName.ResultTypeName(query.Group, methodName);
                 projection = BuildCompositionRecord(resultType, query, root, convention, entities);
             }
 
@@ -405,7 +402,7 @@ internal static class QueryEmitter
         }
         else if (query.IsProjection)
         {
-            resultType = resultStem + "Result";
+            resultType = GroupName.ResultTypeName(query.Group, methodName);
             projection = BuildProjectionRecord(resultType, query, entity);
             materializer = BuildProjectionMaterializer(resultType, query, entity);
         }

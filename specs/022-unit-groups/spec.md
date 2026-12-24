@@ -69,6 +69,8 @@ await session.Products.Rename(3, "Syrup");
   know which namespaces a file imports, so this is not a build error of the module.
 - `default(ProductsGroup)` has no session, and its units throw `NullReferenceException`, like any uninitialized struct.
 - A result type name joins the group's and the unit's, so a unit `products_by_id` outside a group and a unit `by_id` of `group products`
-  both declare `ProductsByIdResult`, which the C# compiler refuses (CS0101).
+  both declare `ProductsByIdResult`, which the C# compiler refuses (CS0101). So do a unit `by_id` of `group products` and a unit `id`
+  of `group products_by`.
+- The errors ORM053 to ORM057 name the group and the unit, and point at the start of the file.
 - A group with no units in any file of its namespace declares nothing, so there is no `session.<Name>`.
 - Builders and named shapes do not exist yet. When they do, a group will still hold units only as far as C# names go.
