@@ -63,10 +63,16 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .WithTrackingName(TrackingNames.ParseSchema);
 
         context.RegisterSourceOutput(
-            declaredSchemas.Collect(),
-            static (productionContext, allSchemas) =>
+            declaredSchemas.Collect().Combine(config),
+            static (productionContext, pair) =>
             {
-                foreach (var diagnostic in EntityDeclarations.Repeated(allSchemas))
+                var (allSchemas, generatorConfig) = pair;
+
+                var clashes = EntityDeclarations
+                    .Repeated(allSchemas)
+                    .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming));
+
+                foreach (var diagnostic in clashes)
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }

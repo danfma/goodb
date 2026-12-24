@@ -546,6 +546,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>Two entities would be one table on SQLite.</summary>
+    public static readonly DiagnosticDescriptor SharedTableName = new(
+        id: "ORM013",
+        title: "Database name collision",
+        messageFormat: "Entities {0} are both the table '{1}' on SQLite, which names a table after its module and entity; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

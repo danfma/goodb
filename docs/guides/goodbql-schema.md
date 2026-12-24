@@ -21,6 +21,10 @@ Two modules may declare entities of the same name. A name then means the entity 
 
 ## Entity
 
+A module declares an entity once, over all its files (`ORM013`); an `abstract entity` is the exception, since every file
+that extends it declares it. SQLite has no schemas, so there a table is named `{module}_{entity}`: two entities that come
+to the same name, such as `C` of module `a_b` and `B_C` of module `a`, are `ORM013` too.
+
 ```dql
 entity User {
   id: uuid primary;

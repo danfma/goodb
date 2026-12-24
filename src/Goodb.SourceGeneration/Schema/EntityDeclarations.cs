@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -23,6 +24,37 @@ internal static class EntityDeclarations
                     x.Key.Name,
                     x.Key.ModuleName,
                     string.Join(" and ", x.Select(d => $"'{d.Schema.FilePath}'")),
+                ])
+            ));
+
+    /// <summary>
+    /// ORM013 for entities that become one table on SQLite, which has no schemas: its table is named
+    /// <c>{module}_{entity}</c>, and it ignores case.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> SharingATable(
+        IEnumerable<SchemaModel> schemas,
+        NamingConvention convention
+    ) =>
+        Concrete(FirstOfEach(schemas))
+            .GroupBy(
+                x =>
+                    NamingConventions.Resolve(x.Schema.ModuleName, null, convention)
+                    + "_"
+                    + NamingConventions.Resolve(x.Entity.Name, x.Entity.NameOverride, convention),
+                System.StringComparer.OrdinalIgnoreCase
+            )
+            .Where(x => x.Count() > 1)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.SharedTableName,
+                Location: null,
+                new EquatableArray<string>([
+                    string.Join(
+                        " and ",
+                        x.Select(d =>
+                            $"'{d.Entity.Name}' of module '{d.Schema.ModuleName}' ('{d.Schema.FilePath}')"
+                        )
+                    ),
+                    x.Key,
                 ])
             ));
 
