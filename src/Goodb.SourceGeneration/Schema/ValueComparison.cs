@@ -1,0 +1,75 @@
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>Which GoodbQL value types can be compared, and how.</summary>
+internal static class ValueComparison
+{
+    /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>
+    public static bool IsComparable(string dslType) => dslType != "JsonText";
+
+    /// <summary>Whether values of the type can identify a row or its version. A whole document cannot.</summary>
+    public static bool CanIdentify(string dslType) => dslType is not ("Json" or "JsonText");
+
+    /// <summary>
+    /// Whether values of the type have an order. PostgreSQL has one for <c>Json</c>, but it means nothing to a reader
+    /// and differs from the text SQLite sorts by.
+    /// </summary>
+    public static bool IsSortable(string dslType) => dslType is not ("Json" or "JsonText");
+
+    /// <summary>Reports <paramref name="op"/> on a member whose type does not support it (ORM041).</summary>
+    public static DiagnosticInfo? Check(
+        string unitName,
+        string filePath,
+        PropertyModel member,
+        CompareOp op
+    ) =>
+        Supports(member.DslType, op)
+            ? null
+            : Unsupported(unitName, filePath, member, $"compares it with '{Symbol(op)}'");
+
+    /// <summary>Reports sorting by a member whose type has no order (ORM041).</summary>
+    public static DiagnosticInfo? CheckSort(
+        string unitName,
+        string filePath,
+        PropertyModel member
+    ) => IsSortable(member.DslType) ? null : Unsupported(unitName, filePath, member, "sorts by it");
+
+    private static bool Supports(string dslType, CompareOp op) =>
+        op is CompareOp.Eq or CompareOp.Neq ? IsComparable(dslType) : IsSortable(dslType);
+
+    private static DiagnosticInfo Unsupported(
+        string unitName,
+        string filePath,
+        PropertyModel member,
+        string use
+    ) =>
+        new(
+            DiagnosticDescriptors.UnsupportedComparison,
+            new LocationInfo(filePath, default, default),
+            new EquatableArray<string>([
+                member.Name,
+                member.DslType,
+                unitName,
+                use,
+                member.DslType == "Json"
+                    ? "Json supports only '==' and '!='"
+                    : "declare it as Json if '==' and '!=' are enough",
+            ])
+        );
+
+    private static string Symbol(CompareOp op) =>
+        op switch
+        {
+            CompareOp.Eq => "==",
+            CompareOp.Neq => "!=",
+            CompareOp.Lt => "<",
+            CompareOp.Gt => ">",
+            CompareOp.Le => "<=",
+            CompareOp.Ge => ">=",
+            CompareOp.Like => "like",
+            CompareOp.ILike => "ilike",
+            _ => op.ToString(),
+        };
+}

@@ -28,6 +28,12 @@ internal interface ISqlDialectRenderer
     /// <summary>Maps a GoodbQL value type to this dialect's SQL column type.</summary>
     string TypeName(string dslType);
 
+    /// <summary>
+    /// The cast a parameter needs to be stored in or compared with a column of type <paramref name="dslType"/>
+    /// (e.g. <c>::jsonb</c>), or empty when its own type is enough.
+    /// </summary>
+    string ParameterCast(string dslType);
+
     /// <summary>Renders a statement node to this dialect's SQL text (the single string boundary).</summary>
     string Render(SqlStatement statement);
 

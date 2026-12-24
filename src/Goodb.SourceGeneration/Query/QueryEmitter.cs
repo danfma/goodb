@@ -181,11 +181,27 @@ internal static class QueryEmitter
             Column(field);
         }
 
+        void ReportUnsupported(DiagnosticInfo? unsupported)
+        {
+            if (unsupported is not null)
+            {
+                diagnostics.Add(unsupported);
+                ok = false;
+            }
+        }
+
         foreach (var filter in query.Filters)
         {
             if (filter.NavRefs.Count == 0)
             {
                 Column(filter.Column);
+
+                if (entity.Properties.FirstOrDefault(x => x.Name == filter.Column) is { } member)
+                {
+                    ReportUnsupported(
+                        ValueComparison.Check(query.Name, filePath, member, filter.Op)
+                    );
+                }
             }
             else
             {
@@ -219,7 +235,15 @@ internal static class QueryEmitter
                     cur = target.Entity;
                 }
 
-                if (navOk && !cur.Properties.Any(p => p.Name == filter.Column))
+                var terminal = cur.Properties.FirstOrDefault(x => x.Name == filter.Column);
+
+                if (navOk && terminal is not null)
+                {
+                    ReportUnsupported(
+                        ValueComparison.Check(query.Name, filePath, terminal, filter.Op)
+                    );
+                }
+                else if (navOk)
                 {
                     diagnostics.Add(
                         Diag(
@@ -240,6 +264,11 @@ internal static class QueryEmitter
         foreach (var term in query.OrderBy)
         {
             Column(term.Column);
+
+            if (entity.Properties.FirstOrDefault(x => x.Name == term.Column) is { } member)
+            {
+                ReportUnsupported(ValueComparison.CheckSort(query.Name, filePath, member));
+            }
         }
 
         if (query.Limit is { IsParameter: true } limit)
@@ -554,11 +583,34 @@ internal static class QueryEmitter
             .Line("var conds = new global::System.Collections.Generic.List<string>();");
         EmitPlaceholderLocal(writer);
 
+        var typesWithCast = query
+            .Filters.Select(x => TypeOf(entity, x.Column))
+            .Distinct()
+            .Where(NeedsCast)
+            .ToList();
+
+        foreach (var dslType in typesWithCast)
+        {
+            writer.Line($"var {CastVariable(dslType)} =");
+
+            DialectSwitch.WriteSwitchArg(
+                writer,
+                "    ",
+                "session.Dialect",
+                x => x.ParameterCast(dslType),
+                ";"
+            );
+        }
+
         // Required filters always contribute; optional filters only when their parameter is non-null.
         foreach (var filter in query.Filters)
         {
+            var dslType = TypeOf(entity, filter.Column);
+
             var fragment =
-                $"\"{Lit(ColByName(entity, filter.Column, convention))} {OperatorSql(filter.Op)} \" + Ph(++p)";
+                $"\"{Lit(ColByName(entity, filter.Column, convention))} {OperatorSql(filter.Op)} \" + Ph(++p)"
+                + (NeedsCast(dslType) ? " + " + CastVariable(dslType) : string.Empty);
+
             if (optionalNames.Contains(filter.ParameterName))
             {
                 writer.Line($"if ({filter.ParameterName} != null) {{ conds.Add({fragment}); }}");
@@ -611,6 +663,14 @@ internal static class QueryEmitter
         EmitDynamicLimitBind(writer, query.Offset, query);
         writer.Line("});");
     }
+
+    private static string TypeOf(EntityModel entity, string member) =>
+        entity.Properties.First(x => x.Name == member).DslType;
+
+    private static bool NeedsCast(string dslType) =>
+        DialectRenderers.All.Any(x => x.ParameterCast(dslType).Length > 0);
+
+    private static string CastVariable(string dslType) => "castTo" + dslType;
 
     // The runtime positional-placeholder builder for the dynamic path: one arm per registered dialect
     // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `Ph(++p)`.
@@ -704,7 +764,8 @@ internal static class QueryEmitter
                 new SqlCondition(
                     ColByName(entity, filter.Column, convention),
                     OperatorSql(filter.Op),
-                    parameterOrder.Count
+                    parameterOrder.Count,
+                    TypeOf(entity, filter.Column)
                 )
             );
         }
@@ -913,7 +974,7 @@ internal static class QueryEmitter
                         NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
                     ),
                     OperatorSql(filter.Op),
-                    new ParamExpr(parameterOrder.Count)
+                    new ParamExpr(parameterOrder.Count, terminal.DslType)
                 )
             );
         }

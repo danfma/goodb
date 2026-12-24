@@ -41,7 +41,7 @@ public sealed class RendererTests
     [Test]
     public async Task Type_map_covers_every_goodbql_type_matching_the_generator()
     {
-        // Pins the runtime type map for ALL 15 GoodbQL value types to the generator's documented SQL
+        // Pins the runtime type map for ALL 16 GoodbQL value types to the generator's documented SQL
         // types. Combined with feature 013's real-PostgreSQL DDL tests (which lock the generator side),
         // a silent drift between the runtime renderer and the generator would require changing both this
         // test and the generator — guarding SC-002 (a migration-added column == a from-scratch one).
@@ -62,6 +62,7 @@ public sealed class RendererTests
             ("Date", "date", "TEXT"),
             ("Time", "time", "TEXT"),
             ("Json", "jsonb", "TEXT"),
+            ("JsonText", "json", "TEXT"),
         ];
 
         foreach (var (dsl, pg, sqlite) in types)

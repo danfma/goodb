@@ -28,7 +28,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string Placeholder(int index) =>
         "@p" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    protected override string JsonCast => string.Empty;
+    public override string ParameterCast(string dslType) => string.Empty;
 
     protected override string NativeFunc(string func) =>
         func switch
@@ -80,6 +80,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         ["Date"] = "TEXT",
         ["Time"] = "TEXT",
         ["Json"] = "TEXT",
+        ["JsonText"] = "TEXT",
     };
 
     public override string TypeName(string dslType) =>

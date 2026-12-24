@@ -30,6 +30,7 @@ internal static class TypeMap
         ["Date"] = "global::System.DateOnly",
         ["Time"] = "global::System.TimeOnly",
         ["Json"] = "string",
+        ["JsonText"] = "string",
     };
 
     /// <summary>Attempts to map a GoodbQL value type to a CLR type.</summary>

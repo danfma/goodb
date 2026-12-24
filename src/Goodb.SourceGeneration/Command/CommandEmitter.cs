@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
 
@@ -187,7 +188,9 @@ internal static class CommandEmitter
 
         foreach (var filter in command.Filters)
         {
-            if (!columns.Contains(filter.Column))
+            var member = entity.Properties.FirstOrDefault(x => x.Name == filter.Column);
+
+            if (member is null)
             {
                 diagnostics.Add(
                     Diag(
@@ -198,6 +201,13 @@ internal static class CommandEmitter
                         entity.Name
                     )
                 );
+                ok = false;
+            }
+            else if (
+                ValueComparison.Check(command.Name, filePath, member, filter.Op) is { } unsupported
+            )
+            {
+                diagnostics.Add(unsupported);
                 ok = false;
             }
 
@@ -717,7 +727,7 @@ internal static class CommandEmitter
         {
             return (
                 Col(property.Name, property.NameOverride, convention),
-                BuildValue(assignment.Value, property.DslType == "Json", ref p, binds)
+                BuildValue(assignment.Value, property.DslType, ref p, binds)
             );
         }
 
@@ -726,13 +736,18 @@ internal static class CommandEmitter
         );
         return (
             NamingConventions.Resolve(reference.Name, null, convention) + "_id",
-            BuildValue(assignment.Value, json: false, ref p, binds)
+            BuildValue(assignment.Value, dslType: null, ref p, binds)
         );
     }
 
     // The neutral value for an assignment: param/literal → a bound positional parameter (the dialect renders
     // its placeholder + any json cast); native → an inline native call (the dialect spells it out).
-    private static SqlValue BuildValue(CommandValue value, bool json, ref int p, List<string> binds)
+    private static SqlValue BuildValue(
+        CommandValue value,
+        string? dslType,
+        ref int p,
+        List<string> binds
+    )
     {
         switch (value.Kind)
         {
@@ -742,15 +757,15 @@ internal static class CommandEmitter
             case CommandValueKind.WithRef:
                 p++;
                 binds.Add($"writer.Write({p}, {value.Text});");
-                return new ParamValue(p, json);
+                return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
                 p++;
                 binds.Add($"writer.Write({p}, {Quote(value.Text)});");
-                return new ParamValue(p, json);
+                return new ParamValue(p, dslType);
             case CommandValueKind.NumberLiteral:
                 p++;
                 binds.Add($"writer.Write({p}, {value.Text});");
-                return new ParamValue(p, json);
+                return new ParamValue(p, dslType);
             default: // NativeCall
                 return new NativeValue(value.Text);
         }
@@ -773,7 +788,8 @@ internal static class CommandEmitter
                 new SqlCondition(
                     Col(property.Name, property.NameOverride, convention),
                     OperatorSql(filter.Op),
-                    p
+                    p,
+                    property.DslType
                 )
             );
             binds.Add($"writer.Write({p}, {filter.ParameterName});");

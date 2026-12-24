@@ -441,7 +441,7 @@ internal static class EntityBindingEmitter
             var select = new SelectStatement(
                 table,
                 colNames,
-                [new SqlCondition(Col(key, convention), "=", 1)],
+                [new SqlCondition(Col(key, convention), "=", 1, key.DslType)],
                 [],
                 Limit: null,
                 Offset: null
