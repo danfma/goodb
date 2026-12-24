@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
@@ -39,7 +38,7 @@ public sealed class ForeignKeyConformanceTests
             ]
         );
 
-        string[] expected = [Refused, Refused, Refused, Refused];
+        var expected = new[] { Refused, Refused, Refused, Refused };
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);
@@ -249,7 +248,7 @@ public sealed class ForeignKeyConformanceTests
     {
         await using var connection = new NpgsqlConnection(harness.ConnectionString);
         await connection.OpenAsync();
-        await using DbCommand command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = sql;
         await command.ExecuteNonQueryAsync();
     }
@@ -266,6 +265,7 @@ public sealed class ForeignKeyConformanceTests
         command.CommandText =
             "SELECT conname FROM pg_constraint WHERE contype = 'f' "
             + $"AND connamespace = '{schema}'::regnamespace ORDER BY conname";
+
         await using var reader = await command.ExecuteReaderAsync();
 
         var names = new List<string>();
