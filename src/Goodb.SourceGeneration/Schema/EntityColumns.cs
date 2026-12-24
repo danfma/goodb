@@ -35,9 +35,15 @@ internal static class EntityColumns
         IReadOnlyDictionary<string, string> refPkDslTypes
     )
     {
-        var dsl = refPkDslTypes.TryGetValue(reference.TargetEntity, out var t) ? t : "Uuid";
+        var dsl = ForeignKeyDslType(reference, refPkDslTypes);
         return TypeMap.TryMap(dsl, out var clr) ? clr : "global::System.Guid";
     }
+
+    /// <summary>The GoodbQL type of a to-one reference's foreign key (the target entity's PK type).</summary>
+    internal static string ForeignKeyDslType(
+        ReferenceModel reference,
+        IReadOnlyDictionary<string, string> refPkDslTypes
+    ) => refPkDslTypes.TryGetValue(reference.TargetEntity, out var type) ? type : "Uuid";
 
     /// <summary>Value-column database names (declaration order) followed by the to-one FK columns.</summary>
     internal static List<string> SelectColumnNames(EntityModel entity, NamingConvention convention)

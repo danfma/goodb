@@ -95,6 +95,7 @@ internal static class SchemaValidator
                 }
 
                 CheckMemberRefs(c, entity, diagnostics);
+                CheckMixedTypes(c, entity, diagnostics);
                 CheckLiterals(c, p, entity, diagnostics);
             }
 
@@ -128,6 +129,7 @@ internal static class SchemaValidator
             }
 
             CheckMemberRefs(c, entity, diagnostics);
+            CheckMixedTypes(c, entity, diagnostics);
             CheckLiterals(c, member: null, entity, diagnostics);
         }
 
@@ -181,7 +183,46 @@ internal static class SchemaValidator
         }
     }
 
-    // A literal that bounds a DateTime or a Decimal, as an argument or in a check, has to be one.
+    // A check does not compare an instant with a wall-clock time.
+    private static void CheckMixedTypes(
+        ConstraintModel constraint,
+        EntityModel entity,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        foreach (var comparison in CheckExpression.Comparisons(constraint.CheckTokens))
+        {
+            var members = comparison
+                .Where(x => x.Kind == CheckTokenKind.Identifier)
+                .Select(x => entity.Properties.FirstOrDefault(p => p.Name == x.Text))
+                .OfType<PropertyModel>()
+                .ToList();
+
+            var instant = members.FirstOrDefault(x => x.DslType == "DateTime");
+            var wallClock = members.FirstOrDefault(x => x.DslType == "LocalDateTime");
+
+            if (instant is null || wallClock is null)
+            {
+                continue;
+            }
+
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.MixedDateTimeTypes,
+                    constraint.Location,
+                    new EquatableArray<string>([
+                        entity.Name,
+                        instant.DslType,
+                        instant.Name,
+                        wallClock.DslType,
+                        wallClock.Name,
+                    ])
+                )
+            );
+        }
+    }
+
+    // A literal that bounds a date and time or a Decimal, as an argument or in a check, has to be one.
     private static void CheckLiterals(
         ConstraintModel constraint,
         PropertyModel? member,
@@ -220,6 +261,8 @@ internal static class SchemaValidator
             {
                 "DateTime" when !InstantLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.NotAnInstant,
+                "LocalDateTime" when !LocalDateTimeLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.NotALocalDateTime,
                 "Decimal" when !DecimalLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.NotADecimal,
                 _ => null,
@@ -325,6 +368,7 @@ internal static class SchemaValidator
                 or "Double"
                 or "Decimal"
                 or "DateTime"
+                or "LocalDateTime"
                 or "Date"
                 or "Time";
 

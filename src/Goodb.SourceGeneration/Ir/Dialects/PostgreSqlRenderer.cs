@@ -92,6 +92,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         ["Bool"] = "boolean",
         ["Uuid"] = "uuid",
         ["DateTime"] = "timestamptz",
+        ["LocalDateTime"] = "timestamp",
         ["Date"] = "date",
         ["Time"] = "time",
         ["Json"] = "jsonb",

@@ -368,7 +368,9 @@ internal static class EntityBindingEmitter
                     break;
                 case CheckTokenKind.String:
                     parts.Add(
-                        member?.DslType == "DateTime" ? Literal(t.Text, member) : Quoted(t.Text)
+                        member is { DslType: "DateTime" or "LocalDateTime" }
+                            ? Literal(t.Text, member)
+                            : Quoted(t.Text)
                     );
 
                     break;
@@ -388,7 +390,7 @@ internal static class EntityBindingEmitter
         foreach (var a in c.Args)
         {
             parts.Add(
-                member.DslType == "DateTime" ? Literal(a.Value, member)
+                member.DslType is "DateTime" or "LocalDateTime" ? Literal(a.Value, member)
                 : a.IsString ? Quoted(a.Value)
                 : Literal(a.Value, member)
             );
@@ -397,13 +399,15 @@ internal static class EntityBindingEmitter
         return string.Join(", ", parts);
     }
 
-    // A bound of a constraint, as written; SchemaValidator has refused a DateTime that is not an instant.
+    // A bound of a constraint, as written; SchemaValidator has refused a date and time that is not of its type.
     private static string Literal(string value, PropertyModel member) =>
         member.DslType switch
         {
             "DateTime" when InstantLiteral.TryParse(value, out var ticks) => InstantLiteral.Sql(
                 ticks
             ),
+            "LocalDateTime" when LocalDateTimeLiteral.TryParse(value, out var ticks) =>
+                LocalDateTimeLiteral.Sql(ticks),
             "Decimal" => DecimalLiteral.Sql(value),
             _ => value,
         };
@@ -526,7 +530,8 @@ internal static class EntityBindingEmitter
             );
             writer.Line($"return new {Stmt}(");
             DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
-            writer.Line($"    writer => writer.Write(1, ({key.ClrType})key));");
+            var value = ValueConversion.Bind(key.DslType, $"({key.ClrType})key");
+            writer.Line($"    writer => writer.Write(1, {value}));");
         }
 
         writer.Close();

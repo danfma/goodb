@@ -183,6 +183,15 @@ internal static class QueryEmitter
             }
         }
 
+        DiagnosticInfo? MixedParameter(PropertyModel member, FilterCondition filter) =>
+            ValueComparison.CheckParameter(
+                query.Name,
+                filePath,
+                member.Name,
+                member.DslType,
+                query.Parameters.FirstOrDefault(x => x.Name == filter.ParameterName)
+            );
+
         foreach (var filter in query.Filters)
         {
             if (filter.NavRefs.Count == 0)
@@ -194,6 +203,8 @@ internal static class QueryEmitter
                     ReportUnsupported(
                         ValueComparison.Check(query.Name, filePath, member, filter.Op)
                     );
+
+                    ReportUnsupported(MixedParameter(member, filter));
                 }
             }
             else
@@ -233,6 +244,8 @@ internal static class QueryEmitter
                     ReportUnsupported(
                         ValueComparison.Check(query.Name, filePath, terminal, filter.Op)
                     );
+
+                    ReportUnsupported(MixedParameter(terminal, filter));
                 }
                 else if (navOk)
                 {
@@ -512,7 +525,9 @@ internal static class QueryEmitter
 
         for (var i = 0; i < parameterOrder.Count; i++)
         {
-            writer.Line($"        writer.Write({i + 1}, {parameterOrder[i]});");
+            var name = parameterOrder[i];
+            var value = ValueConversion.Bind(ParameterType(name, query), name);
+            writer.Line($"        writer.Write({i + 1}, {value});");
         }
 
         writer.Line("    });");
@@ -738,13 +753,16 @@ internal static class QueryEmitter
     private static string BindExpression(string parameterName, QueryModel query)
     {
         var parameter = query.Parameters.FirstOrDefault(p => p.Name == parameterName);
-        if (parameter is { IsOptional: true } && IsValueType(parameter.ClrType))
-        {
-            return parameterName + ".Value";
-        }
+        var value =
+            parameter is { IsOptional: true } && IsValueType(parameter.ClrType)
+                ? parameterName + ".Value"
+                : parameterName;
 
-        return parameterName;
+        return ValueConversion.Bind(ParameterType(parameterName, query), value);
     }
+
+    private static string ParameterType(string name, QueryModel query) =>
+        query.Parameters.First(x => x.Name == name).DslType;
 
     private static bool IsValueType(string clrType) => clrType is not ("string" or "byte[]");
 
@@ -1107,7 +1125,10 @@ internal static class QueryEmitter
                     []
                 );
 
-                var read = $"reader.GetValue<{terminal.ClrType}>({i})";
+                var read = ValueConversion.Read(
+                    terminal.DslType,
+                    $"reader.GetValue<{terminal.ClrType}>({i})"
+                );
 
                 var value =
                     terminal.IsNullable || mayBeAbsent
@@ -1163,7 +1184,11 @@ internal static class QueryEmitter
             (field, i) =>
             {
                 var property = entity.Properties.First(p => p.Name == field);
-                var read = $"reader.GetValue<{property.ClrType}>({i})";
+                var read = ValueConversion.Read(
+                    property.DslType,
+                    $"reader.GetValue<{property.ClrType}>({i})"
+                );
+
                 return property.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
             }
         );
