@@ -99,6 +99,33 @@ public sealed class AssignedValueTests
     }
 
     [Test]
+    [Arguments("d")]
+    [Arguments("hour")]
+    [Arguments("n")]
+    [Arguments("u")]
+    [Arguments("owner")]
+    public async Task Now_assigned_to_a_member_that_is_not_an_instant_is_refused(string member)
+    {
+        var diagnostics = Diagnostics(
+            $$"""mutation m(id: Int) { update T t where t.id == id set { t.{{member}} = std::now() } }"""
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);
+    }
+
+    [Test]
+    [Arguments("at")]
+    [Arguments("s")]
+    public async Task Now_assigned_to_an_instant_or_a_text_is_accepted(string member)
+    {
+        var diagnostics = Diagnostics(
+            $$"""mutation m(id: Int) { update T t where t.id == id set { t.{{member}} = std::now() } }"""
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
     public async Task Values_of_the_type_compile()
     {
         const string unit = """
