@@ -40,100 +40,100 @@ entity Account {
 
 
 # Insert … RETURNING the full inserted entity.
-mutation create_widget(id: Uuid, name: String, quantity: Int) {
+mutation create_widget(@id: Uuid, @name: String, @quantity: Int) {
   insert Widget w {
-    w.id = id
-    w.name = name
-    w.quantity = quantity
+    w.id = @id
+    w.name = @name
+    w.quantity = @quantity
   }
 }
 
-mutation set_widget_quantity(id: Uuid, quantity: Int) {
+mutation set_widget_quantity(@id: Uuid, @quantity: Int) {
   update Widget w
-  where w.id == id
-  set { w.quantity = quantity }
+  where w.id == @id
+  set { w.quantity = @quantity }
 }
 
 # Feature 012: insert into the constrained Account (unique + max_length on email).
-mutation create_account(id: Uuid, email: String) {
+mutation create_account(@id: Uuid, @email: String) {
   insert Account a {
-    a.id = id
-    a.email = email
+    a.id = @id
+    a.email = @email
   }
 }
 
 # JSON value round-trip (stored as jsonb on PostgreSQL, TEXT on SQLite).
-mutation create_document(id: Uuid, data: Json) {
+mutation create_document(@id: Uuid, @data: Json) {
   insert Document d {
-    d.id = id
-    d.data = data
+    d.id = @id
+    d.data = @data
   }
 }
 
 # with-block (FR-021/FR-022): bind an inserted Author, then insert an Article whose `writer` FK flows from
 # the bound author id. Each binding is its own statement in the transaction. Returns the article id.
-mutation create_author_with_article(aid: Uuid, aname: String, artid: Uuid, title: String) {
+mutation create_author_with_article(@aid: Uuid, @aname: String, @artid: Uuid, @title: String) {
   with a = (insert Author x {
-    x.id = aid
-    x.name = aname
+    x.id = @aid
+    x.name = @aname
   })
   insert Article r {
-    r.id = artid
-    r.title = title
+    r.id = @artid
+    r.title = @title
     r.writer = a
   }
   returning r.id
 }
 
 # Static full-entity query.
-query widgets_by_name(name: String) {
-  from Widget w
-  where w.name == name
+query widgets_by_name(@name: String) {
+  from w in Widget
+  where w.name == @name
   select w
 }
 
 # Optional parameters (dynamic fragment selection): each filter is included only when supplied; the
 # result type is identical for every combination.
-query search_widgets(minQuantity: optional Int, name: optional String) {
-  from Widget w
-  where w.quantity >= minQuantity && w.name == name
-  order by w.name asc
+query search_widgets(@minQuantity: optional Int, @name: optional String) {
+  from w in Widget
+  where w.quantity >= @minQuantity && w.name == @name
+  order by w.name ascending
   select w
 }
 
 # Relationship navigation in a predicate (009 P-B): filter Articles by their writer's name. The
 # `a.writer.name` path generates a LEFT JOIN from Article to Author on the writer_id FK.
-query articles_by_author_name(authorName: String) {
-  from Article a
-  where a.writer.name == authorName
+query articles_by_author_name(@authorName: String) {
+  from a in Article
+  where a.writer.name == @authorName
   select a
 }
 
 # Root-object shape (009 US1): fetch an Article with its (to-one) writer, in one query. The nested
 # `writer: { … }` generates a JOIN; the result is a nested immutable record (shape = type).
-query article_card(id: Uuid) {
-  from Article a
-  where a.id == id
+query article_card(@id: Uuid) {
+  from a in Article
+  where a.id == @id
   select a {
     title,
     writer: { name }
   }
 }
 
-mutation create_tag(id: Uuid, label: String, article: Uuid) {
+mutation create_tag(@id: Uuid, @label: String, @article: Uuid) {
   insert Tag t {
-    t.id = id
-    t.label = label
-    t.article = article
+    t.id = @id
+    t.label = @label
+    t.article = @article
   }
 }
 
 # To-many shape (009 US1): fetch an Article with its tags in one query. The nested `tags: { … }`
 # (a Set<Tag> collection, backlinked via Tag.article) is fetched with its parent (018);
 # the result's Tags is a fully materialized IReadOnlyList.
-query article_with_tags(id: Uuid) {
-  from Article a
-  where a.id == id
+query article_with_tags(@id: Uuid) {
+  from a in Article
+  where a.id == @id
   select a {
     title,
     tags: { label }
@@ -141,16 +141,16 @@ query article_with_tags(id: Uuid) {
 }
 
 # Free composition (009 US2): assemble a new result object from a field plus a navigated value.
-query article_feed_item(id: Uuid) {
-  from Article a
-  where a.id == id
+query article_feed_item(@id: Uuid) {
+  from a in Article
+  where a.id == @id
   select { headline = a.title, authorName = a.writer.name }
 }
 
 # into (009 US3): materialize the composition into a user-owned record (positional, by declaration order).
-query article_dto(id: Uuid) {
-  from Article a
-  where a.id == id
+query article_dto(@id: Uuid) {
+  from a in Article
+  where a.id == @id
   select { headline = a.title, authorName = a.writer.name } into Goodb.Providers.ConformanceTests.ArticleFeedDto
 }
 
@@ -235,118 +235,118 @@ entity Sample {
   maybe_document: Json?;
 }
 
-mutation create_batch(id: Uuid, name: String) {
+mutation create_batch(@id: Uuid, @name: String) {
   insert Batch b {
-    b.id = id
-    b.name = name
+    b.id = @id
+    b.name = @name
   }
 }
 
-mutation create_company(id: Uuid, name: String) {
+mutation create_company(@id: Uuid, @name: String) {
   insert Company c {
-    c.id = id
-    c.name = name
+    c.id = @id
+    c.name = @name
   }
 }
 
-mutation create_inspector(id: Uuid, name: String, level: Int, company: Uuid) {
+mutation create_inspector(@id: Uuid, @name: String, @level: Int, @company: Uuid) {
   insert Inspector i {
-    i.id = id
-    i.name = name
-    i.level = level
-    i.company = company
+    i.id = @id
+    i.name = @name
+    i.level = @level
+    i.company = @company
   }
 }
 
-mutation create_full_sample(id: Uuid, batch: Uuid, inspector: Uuid, text: String, letter: Char, tiny: Byte, small: Short, whole: Int, large: Long, single: Float, ratio: Double, amount: Decimal, flag: Bool, code: Uuid, moment: DateTime, day: Date, hour: Time, document: Json, maybeText: String, maybeWhole: Int, maybeAmount: Decimal, maybeFlag: Bool, maybeMoment: DateTime, maybeLetter: Char, maybeTiny: Byte, maybeSmall: Short, maybeLarge: Long, maybeSingle: Float, maybeRatio: Double, maybeCode: Uuid, maybeDay: Date, maybeHour: Time, maybeDocument: Json) {
+mutation create_full_sample(@id: Uuid, @batch: Uuid, @inspector: Uuid, @text: String, @letter: Char, @tiny: Byte, @small: Short, @whole: Int, @large: Long, @single: Float, @ratio: Double, @amount: Decimal, @flag: Bool, @code: Uuid, @moment: DateTime, @day: Date, @hour: Time, @document: Json, @maybeText: String, @maybeWhole: Int, @maybeAmount: Decimal, @maybeFlag: Bool, @maybeMoment: DateTime, @maybeLetter: Char, @maybeTiny: Byte, @maybeSmall: Short, @maybeLarge: Long, @maybeSingle: Float, @maybeRatio: Double, @maybeCode: Uuid, @maybeDay: Date, @maybeHour: Time, @maybeDocument: Json) {
   insert Sample s {
-    s.id = id
-    s.batch = batch
-    s.inspector = inspector
-    s.text = text
-    s.letter = letter
-    s.tiny = tiny
-    s.small = small
-    s.whole = whole
-    s.large = large
-    s.single = single
-    s.ratio = ratio
-    s.amount = amount
-    s.flag = flag
-    s.code = code
-    s.moment = moment
-    s.day = day
-    s.hour = hour
-    s.document = document
-    s.maybe_text = maybeText
-    s.maybe_whole = maybeWhole
-    s.maybe_amount = maybeAmount
-    s.maybe_flag = maybeFlag
-    s.maybe_moment = maybeMoment
-    s.maybe_letter = maybeLetter
-    s.maybe_tiny = maybeTiny
-    s.maybe_small = maybeSmall
-    s.maybe_large = maybeLarge
-    s.maybe_single = maybeSingle
-    s.maybe_ratio = maybeRatio
-    s.maybe_code = maybeCode
-    s.maybe_day = maybeDay
-    s.maybe_hour = maybeHour
-    s.maybe_document = maybeDocument
+    s.id = @id
+    s.batch = @batch
+    s.inspector = @inspector
+    s.text = @text
+    s.letter = @letter
+    s.tiny = @tiny
+    s.small = @small
+    s.whole = @whole
+    s.large = @large
+    s.single = @single
+    s.ratio = @ratio
+    s.amount = @amount
+    s.flag = @flag
+    s.code = @code
+    s.moment = @moment
+    s.day = @day
+    s.hour = @hour
+    s.document = @document
+    s.maybe_text = @maybeText
+    s.maybe_whole = @maybeWhole
+    s.maybe_amount = @maybeAmount
+    s.maybe_flag = @maybeFlag
+    s.maybe_moment = @maybeMoment
+    s.maybe_letter = @maybeLetter
+    s.maybe_tiny = @maybeTiny
+    s.maybe_small = @maybeSmall
+    s.maybe_large = @maybeLarge
+    s.maybe_single = @maybeSingle
+    s.maybe_ratio = @maybeRatio
+    s.maybe_code = @maybeCode
+    s.maybe_day = @maybeDay
+    s.maybe_hour = @maybeHour
+    s.maybe_document = @maybeDocument
   }
 }
 
 # Leaves every optional member null.
-mutation create_bare_sample(id: Uuid, batch: Uuid, text: String, letter: Char, tiny: Byte, small: Short, whole: Int, large: Long, single: Float, ratio: Double, amount: Decimal, flag: Bool, code: Uuid, moment: DateTime, day: Date, hour: Time, document: Json) {
+mutation create_bare_sample(@id: Uuid, @batch: Uuid, @text: String, @letter: Char, @tiny: Byte, @small: Short, @whole: Int, @large: Long, @single: Float, @ratio: Double, @amount: Decimal, @flag: Bool, @code: Uuid, @moment: DateTime, @day: Date, @hour: Time, @document: Json) {
   insert Sample s {
-    s.id = id
-    s.batch = batch
-    s.text = text
-    s.letter = letter
-    s.tiny = tiny
-    s.small = small
-    s.whole = whole
-    s.large = large
-    s.single = single
-    s.ratio = ratio
-    s.amount = amount
-    s.flag = flag
-    s.code = code
-    s.moment = moment
-    s.day = day
-    s.hour = hour
-    s.document = document
+    s.id = @id
+    s.batch = @batch
+    s.text = @text
+    s.letter = @letter
+    s.tiny = @tiny
+    s.small = @small
+    s.whole = @whole
+    s.large = @large
+    s.single = @single
+    s.ratio = @ratio
+    s.amount = @amount
+    s.flag = @flag
+    s.code = @code
+    s.moment = @moment
+    s.day = @day
+    s.hour = @hour
+    s.document = @document
   }
 }
 
-query samples_by_whole(whole: Int) {
-  from Sample s
-  where s.whole == whole
+query samples_by_whole(@whole: Int) {
+  from s in Sample
+  where s.whole == @whole
   select s
 }
 
-query batch_samples(id: Uuid) {
-  from Batch b
-  where b.id == id
+query batch_samples(@id: Uuid) {
+  from b in Batch
+  where b.id == @id
   select b {
     name,
     samples: { text, letter, tiny, small, whole, large, single, ratio, amount, flag, code, moment, day, hour, document, maybe_text, maybe_whole, maybe_amount, maybe_flag, maybe_moment, maybe_letter, maybe_tiny, maybe_small, maybe_large, maybe_single, maybe_ratio, maybe_code, maybe_day, maybe_hour, maybe_document }
   }
 }
 
-query batch_inspections(id: Uuid) {
-  from Batch b
-  where b.id == id
+query batch_inspections(@id: Uuid) {
+  from b in Batch
+  where b.id == @id
   select b {
     name,
     samples: { whole, inspector: { name, level, company: { name } } }
   }
 }
 
-query batches_by_name(name: String) {
-  from Batch b
-  where b.name == name
-  order by b.id asc
+query batches_by_name(@name: String) {
+  from b in Batch
+  where b.name == @name
+  order by b.id ascending
   select b {
     id,
     samples: { whole }
@@ -354,27 +354,27 @@ query batches_by_name(name: String) {
 }
 
 # A required reference below an optional one must not drop the row.
-query sample_company(whole: Int) {
-  from Sample s
-  where s.whole == whole
+query sample_company(@whole: Int) {
+  from s in Sample
+  where s.whole == @whole
   select s {
     whole,
     inspector: { name, company: { name } }
   }
 }
 
-mutation create_label(id: Uuid, batch: Uuid, text: String) {
+mutation create_label(@id: Uuid, @batch: Uuid, @text: String) {
   insert Label l {
-    l.id = id
-    l.batch = batch
-    l.text = text
+    l.id = @id
+    l.batch = @batch
+    l.text = @text
   }
 }
 
 # Two collections with a scalar after them: every member keeps its own ordinal.
-query batch_overview(id: Uuid) {
-  from Batch b
-  where b.id == id
+query batch_overview(@id: Uuid) {
+  from b in Batch
+  where b.id == @id
   select b {
     samples: { whole, amount },
     labels: { text, id },
@@ -383,34 +383,34 @@ query batch_overview(id: Uuid) {
 }
 
 # A collection below a reference that may be absent.
-query sample_colleagues(whole: Int) {
-  from Sample s
-  where s.whole == whole
+query sample_colleagues(@whole: Int) {
+  from s in Sample
+  where s.whole == @whole
   select s {
     inspector: { name, samples: { whole } },
     whole
   }
 }
 
-mutation create_root_section(id: Uuid, title: String) {
+mutation create_root_section(@id: Uuid, @title: String) {
   insert Section s {
-    s.id = id
-    s.title = title
+    s.id = @id
+    s.title = @title
   }
 }
 
-mutation create_section(id: Uuid, title: String, parent: Uuid) {
+mutation create_section(@id: Uuid, @title: String, @parent: Uuid) {
   insert Section s {
-    s.id = id
-    s.title = title
-    s.parent = parent
+    s.id = @id
+    s.title = @title
+    s.parent = @parent
   }
 }
 
 # The root has the collection's name, and both are the same entity.
-query section_tree(id: Uuid) {
-  from Section sections
-  where sections.id == id
+query section_tree(@id: Uuid) {
+  from sections in Section
+  where sections.id == @id
   select sections {
     title,
     parent: { title },
@@ -419,90 +419,106 @@ query section_tree(id: Uuid) {
 }
 
 # The filter navigates a reference whose terminal member has the same name as one of the root's.
-query sections_below(title: String) {
-  from Section s
-  where s.parent.title == title
+query sections_below(@title: String) {
+  from s in Section
+  where s.parent.title == @title
   select s { title, parent: { title } }
 }
 
 # The filter navigates references that the shape does not select.
-query samples_of_company(company: String) {
-  from Sample s
-  where s.inspector.company.name == company
+query samples_of_company(@company: String) {
+  from s in Sample
+  where s.inspector.company.name == @company
   select s { whole }
 }
 
 # A composition through an optional reference: its members are null when the reference is absent.
-query sample_origin(whole: Int) {
-  from Sample s
-  where s.whole == whole
+query sample_origin(@whole: Int) {
+  from s in Sample
+  where s.whole == @whole
   select { whole = s.whole, inspector = s.inspector.name, level = s.inspector.level, company = s.inspector.company.name }
 }
 
-mutation assign_company(whole: Int, company: Uuid) {
+mutation assign_company(@whole: Int, @company: Uuid) {
   update Sample s
-  where s.whole == whole
-  set { s.inspector_company = company }
+  where s.whole == @whole
+  set { s.inspector_company = @company }
 }
 
 # A reference called like a path with underscores is not that path.
-query sample_companies(whole: Int) {
-  from Sample s
-  where s.whole == whole
+query sample_companies(@whole: Int) {
+  from s in Sample
+  where s.whole == @whole
   select { own = s.inspector_company.name, inspectors = s.inspector.company.name }
 }
 
-query sample_company_shapes(company: String) {
-  from Sample s
-  where s.inspector_company.name == company
+query sample_company_shapes(@company: String) {
+  from s in Sample
+  where s.inspector_company.name == @company
   select s { inspector: { company: { name } } }
 }
 
 # into (009 US3) through an optional reference: the record declares the members as nullable.
-query sample_origin_dto(whole: Int) {
-  from Sample s
-  where s.whole == whole
+query sample_origin_dto(@whole: Int) {
+  from s in Sample
+  where s.whole == @whole
   select { whole = s.whole, level = s.inspector.level, company = s.inspector.company.name } into Goodb.Providers.ConformanceTests.SampleOriginDto
 }
 
-mutation create_memo(id: Uuid, batch: Uuid, data: Json, raw: JsonText) {
+mutation create_memo(@id: Uuid, @batch: Uuid, @data: Json, @raw: JsonText) {
   insert Memo m {
-    m.id = id
-    m.batch = batch
-    m.data = data
-    m.raw = raw
+    m.id = @id
+    m.batch = @batch
+    m.data = @data
+    m.raw = @raw
   }
 }
 
-mutation rewrite_memos(data: Json, raw: JsonText) {
+mutation rewrite_memos(@data: Json, @raw: JsonText) {
   update Memo m
-  where m.data == data
+  where m.data == @data
   set {
-    m.raw = raw
-    m.maybe_raw = raw
+    m.raw = @raw
+    m.maybe_raw = @raw
   }
 }
 
-query memos_with(data: Json) {
-  from Memo m
-  where m.data == data
+query memos_with(@data: Json) {
+  from m in Memo
+  where m.data == @data
   select m
 }
 
-query memos_without(data: Json) {
-  from Memo m
-  where m.data != data
+query memos_without(@data: Json) {
+  from m in Memo
+  where m.data != @data
   select m { id, batch: { name } }
 }
 
-query search_memos(data: optional Json) {
-  from Memo m
-  where m.data == data
+query search_memos(@data: optional Json) {
+  from m in Memo
+  where m.data == @data
   select m
 }
 
-query batch_memos(id: Uuid) {
-  from Batch b
-  where b.id == id
+query batch_memos(@id: Uuid) {
+  from b in Batch
+  where b.id == @id
   select b { memos: { raw, maybe_raw, data } }
+}
+
+# Feature 016: parameters called like the locals of the generated method, or like a C# keyword.
+mutation add_widget_named_like_locals(@session: Uuid, @class: String, @writer: Int) {
+  insert Widget w {
+    w.id = @session
+    w.name = @class
+    w.quantity = @writer
+  }
+}
+
+query widgets_named_like_locals(@writer: Int, @statement: String) {
+  from w in Widget
+  where w.quantity == @writer
+  where w.name == @statement
+  select w
 }

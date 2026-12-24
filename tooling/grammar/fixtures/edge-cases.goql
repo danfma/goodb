@@ -37,15 +37,15 @@ entity Tag {
 # special characters inside string literals, and operators packed without spaces.
 
 # String literal containing escaped quotes, backslashes and a newline escape.
-query notes_by_title(needle: string) {
-  from Note n
+query notes_by_title(@needle: string) {
+  from n in Note
   where n.title == "a \"quoted\" word, a backslash \\ and a tab \t end"
   select n
 }
 
 # Operators with no surrounding whitespace + comparison chain.
-query dense(min: int, max: int) {
-  from Note n
-  where n.version>=min&&n.version<=max
+query dense(@min: int, @max: int) {
+  from n in Note
+  where n.version>=@min&&n.version<=@max
   select { n.id n.title }
 }

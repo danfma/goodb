@@ -98,7 +98,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor MissingAlias = new(
         id: "ORM021",
         title: "Subject is missing an explicit alias",
-        messageFormat: "Subject '{0}' must declare an explicit alias such as '{0} u'",
+        messageFormat: "Subject '{0}' must declare an explicit alias such as '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -312,6 +312,46 @@ internal static class DiagnosticDescriptors
         id: "ORM042",
         title: "Update or delete filtered through a reference",
         messageFormat: "Mutation '{0}' filters by '{1}', but an update or delete cannot navigate references yet; query the keys of the '{2}' rows first, then run a mutation that filters by key for each one",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A parameter was written without its <c>@</c> prefix (016 FR-010).</summary>
+    public static readonly DiagnosticDescriptor UnprefixedParameter = new(
+        id: "ORM043",
+        title: "Parameter without prefix",
+        messageFormat: "Parameter '{0}' must be written '@{0}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A mutation declares an optional parameter (016 FR-013).</summary>
+    public static readonly DiagnosticDescriptor OptionalInMutation = new(
+        id: "ORM045",
+        title: "Optional parameter in a mutation",
+        messageFormat: "Parameter '@{0}' cannot be optional in a mutation; omitting it would widen the affected rows or write a different value",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Parameters keep the declared order, so the optional ones come last (016 FR-022).</summary>
+    public static readonly DiagnosticDescriptor RequiredAfterOptional = new(
+        id: "ORM046",
+        title: "Required parameter after an optional one",
+        messageFormat: "Parameter '@{0}' is required, so it must be declared before every optional parameter",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A parameter or binding name the generated method cannot declare (016 FR-023).</summary>
+    public static readonly DiagnosticDescriptor UnusableName = new(
+        id: "ORM047",
+        title: "Unusable name",
+        messageFormat: "'{0}' cannot be used as a name: {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

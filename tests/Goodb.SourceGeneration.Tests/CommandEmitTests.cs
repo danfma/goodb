@@ -23,11 +23,11 @@ public sealed class CommandEmitTests
     private const string Commands = """
         module catalog;
 
-        mutation create_widget(id: Uuid, name: String, quantity: Int) {
+        mutation create_widget(@id: Uuid, @name: String, @quantity: Int) {
           insert Widget w {
-            w.id = id
-            w.name = name
-            w.quantity = quantity
+            w.id = @id
+            w.name = @name
+            w.quantity = @quantity
           }
         }
         """;
@@ -71,11 +71,11 @@ public sealed class CommandEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "new global::Goodb.Abstractions.Querying.CompiledCommand<Widget>(statement, static reader => new Widget(reader))"
+                "new global::Goodb.Abstractions.Querying.CompiledCommand<Widget>(__statement, static reader => new Widget(reader))"
             );
         await Assert
             .That(generated)
-            .Contains("session.ExecuteCommandAsync(command, cancellationToken)");
+            .Contains("session.ExecuteCommandAsync(__command, cancellationToken)");
     }
 
     private static string RunWith(string commands)
@@ -99,7 +99,7 @@ public sealed class CommandEmitTests
     public async Task Insert_returning_entity_emits_entity_result()
     {
         var generated = RunWith(
-            "module catalog;\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id w.name = name w.quantity = quantity } returning w }"
+            "module catalog;\nmutation create_widget(@id: Uuid, @name: String, @quantity: Int) { insert Widget w { w.id = @id w.name = @name w.quantity = @quantity } returning w }"
         );
 
         await Assert
@@ -113,7 +113,7 @@ public sealed class CommandEmitTests
     public async Task Insert_returning_scalar_emits_scalar_result()
     {
         var generated = RunWith(
-            "module catalog;\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id w.name = name w.quantity = quantity } returning w.id }"
+            "module catalog;\nmutation create_widget(@id: Uuid, @name: String, @quantity: Int) { insert Widget w { w.id = @id w.name = @name w.quantity = @quantity } returning w.id }"
         );
 
         await Assert
@@ -130,7 +130,7 @@ public sealed class CommandEmitTests
     public async Task Insert_returning_projection_emits_distinct_record()
     {
         var generated = RunWith(
-            "module catalog;\nmutation create_widget(id: Uuid, name: String, quantity: Int) { insert Widget w { w.id = id w.name = name w.quantity = quantity } returning { w.id, w.name } }"
+            "module catalog;\nmutation create_widget(@id: Uuid, @name: String, @quantity: Int) { insert Widget w { w.id = @id w.name = @name w.quantity = @quantity } returning { w.id, w.name } }"
         );
 
         await Assert
@@ -149,7 +149,7 @@ public sealed class CommandEmitTests
     public async Task Update_returning_entity_emits_update_returning()
     {
         var generated = RunWith(
-            "module catalog;\nmutation bump_widget(id: Uuid, quantity: Int) { update Widget w where w.id == id set { w.quantity = quantity } returning w }"
+            "module catalog;\nmutation bump_widget(@id: Uuid, @quantity: Int) { update Widget w where w.id == @id set { w.quantity = @quantity } returning w }"
         );
 
         await Assert
@@ -167,7 +167,7 @@ public sealed class CommandEmitTests
     public async Task Delete_returning_scalar_emits_delete_returning()
     {
         var generated = RunWith(
-            "module catalog;\nmutation drop_widget(id: Uuid) { delete Widget w where w.id == id returning w.id }"
+            "module catalog;\nmutation drop_widget(@id: Uuid) { delete Widget w where w.id == @id returning w.id }"
         );
 
         await Assert
@@ -178,7 +178,7 @@ public sealed class CommandEmitTests
             .Contains("DELETE FROM \"catalog\".\"widget\" WHERE \"id\" = $1 RETURNING \"id\"");
         await Assert
             .That(generated)
-            .Contains("session.ExecuteCommandAsync(command, cancellationToken)");
+            .Contains("session.ExecuteCommandAsync(__command, cancellationToken)");
     }
 
     // 003 T037/T038/FR-020: a command assigns a single ref via `alias.ref = expr`, writing the `<ref>_id`
@@ -193,7 +193,7 @@ public sealed class CommandEmitTests
             entity Post { id: Uuid { constraint primary; } title: String; author: User; }
             """;
         const string commands =
-            "module app;\nmutation create_post(id: Uuid, title: String, author: Uuid) { insert Post p { p.id = id p.title = title p.author = author } }";
+            "module app;\nmutation create_post(@id: Uuid, @title: String, @author: Uuid) { insert Post p { p.id = @id p.title = @title p.author = @author } }";
 
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", refSchema),
@@ -230,7 +230,7 @@ public sealed class CommandEmitTests
             entity Post { id: Uuid { constraint primary; } title: String; author: User; }
             """;
         const string commands =
-            "module app;\nmutation create_user_with_post(uid: Uuid, name: String, pid: Uuid, title: String) { with u = (insert User x { x.id = uid x.name = name }) insert Post p { p.id = pid p.title = title p.author = u } returning p.id }";
+            "module app;\nmutation create_user_with_post(@uid: Uuid, @name: String, @pid: Uuid, @title: String) { with u = (insert User x { x.id = @uid x.name = @name }) insert Post p { p.id = @pid p.title = @title p.author = u } returning p.id }";
 
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", refSchema),
@@ -261,7 +261,7 @@ public sealed class CommandEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "global::Goodb.Abstractions.Querying.CompiledCommand<global::System.Guid>(statement_u"
+                "global::Goodb.Abstractions.Querying.CompiledCommand<global::System.Guid>(__statement_u"
             );
         // Terminal writes the FK column; the `p.author = u` value binds the local `u`.
         await Assert
@@ -269,7 +269,7 @@ public sealed class CommandEmitTests
             .Contains(
                 "INSERT INTO \"app\".\"post\" (\"id\", \"title\", \"author_id\") VALUES ($1, $2, $3) RETURNING \"id\""
             );
-        await Assert.That(generated).Contains("writer.Write(3, u);");
+        await Assert.That(generated).Contains("__writer.Write(3, u);");
         // The statements succeed or fail together, inside the caller's transaction or one of the unit's own (017).
         await Assert.That(generated).Contains("await session.JoinOrBeginTransactionAsync(");
         await Assert.That(generated).Contains("await __transaction.CommitAsync(");

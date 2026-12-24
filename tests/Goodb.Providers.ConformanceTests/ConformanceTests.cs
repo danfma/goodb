@@ -15,6 +15,23 @@ public sealed class ConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_parameter_called_like_a_local_sends_its_own_value(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        var id = Guid.NewGuid();
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddWidgetNamedLikeLocals(id, "gizmo", 7);
+
+        var widgets = await Drain(session.WidgetsNamedLikeLocals(7, "gizmo"));
+
+        await Assert.That(widgets.Count).IsEqualTo(1);
+        await Assert.That(widgets[0].Id).IsEqualTo(id);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task Insert_returning_then_get_by_key(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

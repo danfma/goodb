@@ -146,11 +146,13 @@ internal enum CompareOp
 /// <param name="Column">The terminal column on the left.</param>
 /// <param name="Op">The comparison operator.</param>
 /// <param name="ParameterName">The bound parameter on the right.</param>
+/// <param name="ParameterLocation">Where the parameter is referenced.</param>
 /// <param name="NavRefs">To-one reference names navigated before the terminal column (empty for own-column).</param>
 internal sealed record FilterCondition(
     string Column,
     CompareOp Op,
     string ParameterName,
+    LocationInfo ParameterLocation,
     EquatableArray<string> NavRefs = default
 );
 

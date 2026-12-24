@@ -29,9 +29,9 @@ public sealed class ShapeEmitTests
     private const string Queries = """
         module app;
 
-        query article_card(id: Uuid) {
-          from Article a
-          where a.id == id
+        query article_card(@id: Uuid) {
+          from a in Article
+          where a.id == @id
           select a {
             title,
             writer: { name }
@@ -59,9 +59,9 @@ public sealed class ShapeEmitTests
     private const string ToManyQueries = """
         module app;
 
-        query article_tags(id: Uuid) {
-          from Article a
-          where a.id == id
+        query article_tags(@id: Uuid) {
+          from a in Article
+          where a.id == @id
           select a {
             title,
             tags: { label, votes }
@@ -178,9 +178,9 @@ public sealed class ShapeEmitTests
             """
             module app;
 
-            query article_tags(id: Uuid) {
-              from Article a
-              where a.id == id
+            query article_tags(@id: Uuid) {
+              from a in Article
+              where a.id == @id
               select a { tags: { label, votes }, title }
             }
             """
@@ -204,7 +204,7 @@ public sealed class ShapeEmitTests
             entity Article { id: Uuid { constraint primary; } blog: Blog; tags: Set<Tag>; }
             entity Tag { id: Uuid { constraint primary; } label: String; article: Article; }
 
-            query blogs() { from Blog b select b { articles: { tags: { label } } } }
+            query blogs() { from b in Blog select b { articles: { tags: { label } } } }
             """
         );
 
@@ -221,7 +221,7 @@ public sealed class ShapeEmitTests
             entity Article { id: Uuid { constraint primary; } tags: Set<Tag>; }
             entity Tag { id: Uuid { constraint primary; } label: String; }
 
-            query articles() { from Article a select a { tags: { label } } }
+            query articles() { from a in Article select a { tags: { label } } }
             """
         );
 
@@ -238,7 +238,7 @@ public sealed class ShapeEmitTests
             entity User { id: Uuid { constraint primary; } messages: Set<Message>; }
             entity Message { id: Uuid { constraint primary; } text: String; sender: User; recipient: User; }
 
-            query users() { from User u select u { messages: { text } } }
+            query users() { from u in User select u { messages: { text } } }
             """
         );
 
@@ -261,7 +261,7 @@ public sealed class ShapeEmitTests
             entity Author { id: Uuid { constraint primary; } name: String; }
             entity Article { id: Uuid { constraint primary; } title: String; writer: Author; }
 
-            query articles(value: optional String) { from Article a where {{member}} == value {{select}} }
+            query articles(@value: optional String) { from a in Article where {{member}} == @value {{select}} }
             """
         );
 
@@ -282,7 +282,7 @@ public sealed class ShapeEmitTests
             entity Article { id: Uuid { constraint primary; } writer: Author; tags: Set<Tag>; }
             entity Tag { id: Uuid { constraint primary; } label: String; article: Article; }
 
-            query articles() { from Article a {{select}} }
+            query articles() { from a in Article {{select}} }
             """
         );
 
@@ -304,7 +304,7 @@ public sealed class ShapeEmitTests
             module app;
 
             query companies() {
-              from Article a
+              from a in Article
               select { writer = a.writer.company.name, editor = a.editor.company.name }
             }
             """
@@ -335,7 +335,7 @@ public sealed class ShapeEmitTests
             entity Author { id: Uuid { constraint primary; } name: String; }
             entity Article { id: Uuid { constraint primary; } title: String; writer: Author; }
 
-            query articles() { from Article a {{select}} }
+            query articles() { from a in Article {{select}} }
             """
         );
 

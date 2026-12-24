@@ -29,7 +29,7 @@ internal static class CommandEmitter
     )
     {
         var diagnostics = new List<DiagnosticInfo>();
-        var bodies = new List<string>();
+        var bodies = new List<(string Receiver, string Body)>();
         var projections = new List<string>();
 
         foreach (var command in file.Commands)
@@ -87,16 +87,16 @@ internal static class CommandEmitter
                 continue;
             }
 
-            bodies.Add(
-                EmitMethod(
-                    command,
-                    entry.Entity,
-                    entry.Schema,
-                    convention,
-                    entities,
-                    out var projection
-                )
+            var body = EmitMethod(
+                command,
+                entry.Entity,
+                entry.Schema,
+                convention,
+                entities,
+                out var projection
             );
+            bodies.Add((Receiver(command), body));
+
             if (projection is not null)
             {
                 projections.Add(projection);
@@ -115,18 +115,11 @@ internal static class CommandEmitter
             .Line()
             .Line($"namespace {@namespace};")
             .Line()
-            .Open($"public static partial class {className}")
-            .Open($"extension({Abs}.Sessions.ISession session)");
+            .Open($"public static partial class {className}");
 
-        foreach (var body in bodies)
-        {
-            foreach (var line in body.Split('\n'))
-            {
-                writer.Line(line);
-            }
-        }
+        ExtensionBlocks.Write(writer, bodies);
 
-        writer.Close().Close().Line();
+        writer.Close().Line();
 
         foreach (var projection in projections)
         {
@@ -186,7 +179,10 @@ internal static class CommandEmitter
                         filePath,
                         command.Name,
                         assignment.Value.Text
-                    )
+                    ) with
+                    {
+                        Location = assignment.Value.Location!,
+                    }
                 );
                 ok = false;
             }
@@ -240,11 +236,10 @@ internal static class CommandEmitter
             if (!parameters.Contains(filter.ParameterName))
             {
                 problems.Add(
-                    Diag(
+                    new DiagnosticInfo(
                         DiagnosticDescriptors.UnknownQueryParameter,
-                        filePath,
-                        command.Name,
-                        filter.ParameterName
+                        filter.ParameterLocation,
+                        new EquatableArray<string>([command.Name, filter.ParameterName])
                     )
                 );
             }
@@ -433,29 +428,30 @@ internal static class CommandEmitter
         string clr,
         string? materializer,
         bool isCount,
-        string local
+        string local,
+        string session
     )
     {
-        var stmtVar = "statement" + suffix;
-        WriteStatement(w, stmtVar, statement, binds);
+        var stmtVar = "__statement" + suffix;
+        WriteStatement(w, stmtVar, statement, binds, session);
 
         string call;
         if (isCount)
         {
             call =
-                $"await session.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {session}.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
         }
         else
         {
-            var cmdVar = "command" + suffix;
+            var cmdVar = "__command" + suffix;
             w.Line(
                 $"var {cmdVar} = new {Abs}.Querying.CompiledCommand<{clr}>({stmtVar}, {materializer});"
             );
             call =
-                $"await session.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {session}.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
         }
 
-        w.Line($"var {local} = {call};");
+        w.Line($"var {Naming.Identifier(local)} = {call};");
     }
 
     // 003 FR-021/FR-022: a `with`-block mutation — each binding runs as its own statement (result → C# local),
@@ -491,7 +487,7 @@ internal static class CommandEmitter
         var w = OpenMethod(terminal, $"global::System.Threading.Tasks.ValueTask<{terminalClr}>");
 
         w.Line(
-            "var __transaction = await session.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
+            $"var __transaction = await {Receiver(terminal)}.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
         );
 
         // Called as a static method: the extension form needs a using that the consumer may not have.
@@ -554,7 +550,8 @@ internal static class CommandEmitter
                 bclr,
                 bmat,
                 bIsCount,
-                binding.Name
+                binding.Name,
+                Receiver(terminal)
             );
         }
 
@@ -574,7 +571,8 @@ internal static class CommandEmitter
             terminalClr,
             terminalMat,
             terminalIsCount,
-            "__result"
+            "__result",
+            Receiver(terminal)
         );
         w.Line("await __transaction.CommitAsync(cancellationToken).ConfigureAwait(false);");
         w.Line("return __result;");
@@ -695,12 +693,12 @@ internal static class CommandEmitter
                 ? $"reader.IsNull(0) ? null : reader.GetValue<{property.ClrType}>(0)"
                 : $"reader.GetValue<{property.ClrType}>(0)";
             var ws = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}>");
-            EmitStatement(ws, statement, binds);
+            EmitStatement(ws, statement, binds, Receiver(command));
             ws.Line(
-                    $"var command = new {Abs}.Querying.CompiledCommand<{clr}>(statement, static reader => {read});"
+                    $"var __command = new {Abs}.Querying.CompiledCommand<{clr}>(__statement, static reader => {read});"
                 )
                 .Line(
-                    "return await session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                    $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
                 )
                 .Close();
             return ws.ToString().TrimEnd('\n');
@@ -728,12 +726,12 @@ internal static class CommandEmitter
             );
 
             var wp = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{resultType}>");
-            EmitStatement(wp, statement, binds);
+            EmitStatement(wp, statement, binds, Receiver(command));
             wp.Line(
-                    $"var command = new {Abs}.Querying.CompiledCommand<{resultType}>(statement, static reader => new {resultType}({string.Join(", ", args)}));"
+                    $"var __command = new {Abs}.Querying.CompiledCommand<{resultType}>(__statement, static reader => new {resultType}({string.Join(", ", args)}));"
                 )
                 .Line(
-                    "return await session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                    $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
                 )
                 .Close();
             return wp.ToString().TrimEnd('\n');
@@ -741,12 +739,12 @@ internal static class CommandEmitter
 
         // Entity (default) → the full immutable entity via its generated ctor.
         var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{entity.Name}>");
-        EmitStatement(w, statement, binds);
+        EmitStatement(w, statement, binds, Receiver(command));
         w.Line(
-                $"var command = new {Abs}.Querying.CompiledCommand<{entity.Name}>(statement, static reader => new {entity.Name}(reader));"
+                $"var __command = new {Abs}.Querying.CompiledCommand<{entity.Name}>(__statement, static reader => new {entity.Name}(reader));"
             )
             .Line(
-                "return await session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
             )
             .Close();
         return w.ToString().TrimEnd('\n');
@@ -797,15 +795,15 @@ internal static class CommandEmitter
             case CommandValueKind.Parameter:
             case CommandValueKind.WithRef:
                 p++;
-                binds.Add($"writer.Write({p}, {value.Text});");
+                binds.Add($"__writer.Write({p}, {Naming.Identifier(value.Text)});");
                 return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
                 p++;
-                binds.Add($"writer.Write({p}, {Quote(value.Text)});");
+                binds.Add($"__writer.Write({p}, {Quote(value.Text)});");
                 return new ParamValue(p, dslType);
             case CommandValueKind.NumberLiteral:
                 p++;
-                binds.Add($"writer.Write({p}, {value.Text});");
+                binds.Add($"__writer.Write({p}, {value.Text});");
                 return new ParamValue(p, dslType);
             default: // NativeCall
                 return new NativeValue(value.Text);
@@ -834,37 +832,50 @@ internal static class CommandEmitter
                     property.DslType
                 )
             );
-            binds.Add($"writer.Write({p}, {filter.ParameterName});");
+            binds.Add($"__writer.Write({p}, {Naming.Identifier(filter.ParameterName)});");
         }
 
         return where;
     }
 
+    private static string Receiver(CommandModel command) =>
+        Naming.SessionReceiver(
+            command.Parameters.Select(x => x.Name).Concat(command.Bindings.Select(x => x.Name))
+        );
+
     private static SourceWriter OpenMethod(CommandModel command, string returnType)
     {
         // 003: the authored snake_case unit name becomes a PascalCase C# method.
         var methodName = Naming.ToPascalCase(command.Name);
-        var declared = string.Join(", ", command.Parameters.Select(x => $"{x.ClrType} {x.Name}"));
+        var declared = string.Join(
+            ", ",
+            command.Parameters.Select(x => $"{x.ClrType} {Naming.Identifier(x.Name)}")
+        );
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
         return new SourceWriter().Open(
             $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
         );
     }
 
-    private static void EmitStatement(SourceWriter w, SqlStatement statement, List<string> binds) =>
-        WriteStatement(w, "statement", statement, binds);
+    private static void EmitStatement(
+        SourceWriter w,
+        SqlStatement statement,
+        List<string> binds,
+        string session
+    ) => WriteStatement(w, "__statement", statement, binds, session);
 
     // Emits `var {stmtVar} = new PreparedStatement(<dialect switch>, writer => { binds });`.
     private static void WriteStatement(
         SourceWriter w,
         string stmtVar,
         SqlStatement statement,
-        List<string> binds
+        List<string> binds,
+        string session
     )
     {
         w.Line($"var {stmtVar} = new {Abs}.Querying.PreparedStatement(");
-        DialectSwitch.WriteStatementArg(w, "    ", "session.Dialect", statement, ",");
-        w.Line("    writer =>").Line("    {");
+        DialectSwitch.WriteStatementArg(w, "    ", session + ".Dialect", statement, ",");
+        w.Line("    __writer =>").Line("    {");
         foreach (var bind in binds)
         {
             w.Line("        " + bind);
@@ -881,9 +892,9 @@ internal static class CommandEmitter
     )
     {
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
-        EmitStatement(w, statement, binds);
+        EmitStatement(w, statement, binds, Receiver(command));
         w.Line(
-                "return await session.ExecuteWriteAsync(statement, cancellationToken).ConfigureAwait(false);"
+                $"return await {Receiver(command)}.ExecuteWriteAsync(__statement, cancellationToken).ConfigureAwait(false);"
             )
             .Close();
         return w.ToString().TrimEnd('\n');

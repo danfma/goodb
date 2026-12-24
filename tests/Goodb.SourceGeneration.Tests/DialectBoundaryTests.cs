@@ -23,10 +23,10 @@ public sealed class DialectBoundaryTests
     private const string Commands = """
         module catalog;
 
-        mutation create_doc(id: Uuid, data: Json) {
+        mutation create_doc(@id: Uuid, @data: Json) {
           insert Doc d {
-            d.id = id
-            d.data = data
+            d.id = @id
+            d.data = @data
           }
         }
         """;

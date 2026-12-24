@@ -24,20 +24,20 @@ public sealed class ProjectionEmitTests
     private const string Queries = """
         module catalog;
 
-        query widget_names(min: Int) {
-          from Widget w
-          where w.quantity >= min
-          order by w.name asc
+        query widget_names(@min: Int) {
+          from w in Widget
+          where w.quantity >= @min
+          order by w.name ascending
           select {
             w.id
             w.name
           }
         }
 
-        query all_widgets(min: Int) {
-          from Widget w
-          where w.quantity >= min
-          order by w.quantity desc
+        query all_widgets(@min: Int) {
+          from w in Widget
+          where w.quantity >= @min
+          order by w.quantity descending
           select w
         }
         """;

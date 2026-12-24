@@ -31,7 +31,7 @@ internal static class QueryEmitter
     )
     {
         var diagnostics = new List<DiagnosticInfo>();
-        var bodies = new List<string>();
+        var bodies = new List<(string Receiver, string Body)>();
         var projections = new List<string>();
         var helpers = new List<string>();
 
@@ -55,17 +55,19 @@ internal static class QueryEmitter
                 continue;
             }
 
-            bodies.Add(
-                EmitMethod(
-                    query,
-                    entry.Entity,
-                    entry.Schema,
-                    convention,
-                    entities,
-                    out var projection,
-                    out var queryHelpers
-                )
+            var receiver = Naming.SessionReceiver(query.Parameters.Select(x => x.Name));
+            var body = EmitMethod(
+                query,
+                entry.Entity,
+                entry.Schema,
+                convention,
+                entities,
+                receiver,
+                out var projection,
+                out var queryHelpers
             );
+            bodies.Add((receiver, body));
+
             if (projection is not null)
             {
                 projections.Add(projection);
@@ -89,21 +91,9 @@ internal static class QueryEmitter
             .Line()
             .Line($"namespace {@namespace};")
             .Line()
-            .Open($"public static partial class {className}")
-            // C# 14 extension block (FR-058): lets the generated surface grow to extension
-            // properties/static members without a breaking shape change. The receiver `session` is in
-            // scope for every member, so the method bodies reference it directly.
-            .Open($"extension({Abs}.Sessions.ISession session)");
+            .Open($"public static partial class {className}");
 
-        foreach (var body in bodies)
-        {
-            foreach (var line in body.Split('\n'))
-            {
-                writer.Line(line);
-            }
-        }
-
-        writer.Close(); // close the extension block
+        ExtensionBlocks.Write(writer, bodies);
 
         // Collection readers (018) are plain static methods on the query class — in
         // scope for the materializer lambdas, but outside the extension block.
@@ -160,16 +150,15 @@ internal static class QueryEmitter
             }
         }
 
-        void Parameter(string parameter)
+        void Parameter(string parameter, LocationInfo location)
         {
             if (!parameters.Contains(parameter))
             {
                 diagnostics.Add(
-                    Diag(
+                    new DiagnosticInfo(
                         DiagnosticDescriptors.UnknownQueryParameter,
-                        filePath,
-                        query.Name,
-                        parameter
+                        location,
+                        new EquatableArray<string>([query.Name, parameter])
                     )
                 );
                 ok = false;
@@ -258,7 +247,7 @@ internal static class QueryEmitter
                 }
             }
 
-            Parameter(filter.ParameterName);
+            Parameter(filter.ParameterName, filter.ParameterLocation);
         }
 
         foreach (var term in query.OrderBy)
@@ -269,16 +258,6 @@ internal static class QueryEmitter
             {
                 ReportUnsupported(ValueComparison.CheckSort(query.Name, filePath, member));
             }
-        }
-
-        if (query.Limit is { IsParameter: true } limit)
-        {
-            Parameter(limit.ParameterName);
-        }
-
-        if (query.Offset is { IsParameter: true } offset)
-        {
-            Parameter(offset.ParameterName);
         }
 
         if (query.IsShaped)
@@ -374,6 +353,7 @@ internal static class QueryEmitter
         string schema,
         NamingConvention convention,
         IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        string receiver,
         out string? projection,
         out string? helpers
     )
@@ -444,15 +424,14 @@ internal static class QueryEmitter
             materializer = $"static reader => new {entity.Name}(reader)";
         }
 
-        // Required parameters first, optional last (C# default-value ordering); optional value types
-        // become nullable and default to null (FR-012/FR-031).
+        // The declared order (016 FR-022); optional value types become nullable and default to null.
         var declared = string.Join(
             ", ",
-            query
-                .Parameters.OrderBy(p => p.IsOptional)
-                .Select(p =>
-                    p.IsOptional ? $"{p.ClrType}? {p.Name} = default" : $"{p.ClrType} {p.Name}"
-                )
+            query.Parameters.Select(p =>
+                p.IsOptional
+                    ? $"{p.ClrType}? {Naming.Identifier(p.Name)} = default"
+                    : $"{p.ClrType} {Naming.Identifier(p.Name)}"
+            )
         );
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
 
@@ -471,18 +450,35 @@ internal static class QueryEmitter
 
         if (dynamic)
         {
-            EmitDynamicStatement(writer, query, entity, schema, convention, optionalNames);
+            EmitDynamicStatement(
+                writer,
+                query,
+                entity,
+                schema,
+                convention,
+                optionalNames,
+                receiver
+            );
         }
         else
         {
-            EmitStaticStatement(writer, query, entity, schema, convention, entities, shape);
+            EmitStaticStatement(
+                writer,
+                query,
+                entity,
+                schema,
+                convention,
+                entities,
+                shape,
+                receiver
+            );
         }
 
         writer
             .Line(
-                $"var query = new {Abs}.Querying.CompiledQuery<{resultType}>(statement, {materializer});"
+                $"var __query = new {Abs}.Querying.CompiledQuery<{resultType}>(__statement, {materializer});"
             )
-            .Line("return session.QueryAsync(query, cancellationToken);")
+            .Line($"return {receiver}.QueryAsync(__query, cancellationToken);")
             .Close();
 
         return writer.ToString().TrimEnd('\n');
@@ -497,7 +493,8 @@ internal static class QueryEmitter
         string schema,
         NamingConvention convention,
         IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        ShapePlan? shape
+        ShapePlan? shape,
+        string receiver
     )
     {
         var parameterOrder = new List<string>();
@@ -534,13 +531,15 @@ internal static class QueryEmitter
             select = BuildSelect(query, entity, schema, convention, parameterOrder);
         }
 
-        writer.Line($"var statement = new {Abs}.Querying.PreparedStatement(");
-        DialectSwitch.WriteStatementArg(writer, "    ", "session.Dialect", select, ",");
-        writer.Line("    writer =>").Line("    {");
+        writer.Line($"var __statement = new {Abs}.Querying.PreparedStatement(");
+        DialectSwitch.WriteStatementArg(writer, "    ", receiver + ".Dialect", select, ",");
+        writer.Line("    __writer =>").Line("    {");
 
         for (var i = 0; i < parameterOrder.Count; i++)
         {
-            writer.Line($"        writer.Write({i + 1}, {parameterOrder[i]});");
+            writer.Line(
+                $"        __writer.Write({i + 1}, {Naming.Identifier(parameterOrder[i])});"
+            );
         }
 
         writer.Line("    });");
@@ -555,7 +554,8 @@ internal static class QueryEmitter
         EntityModel entity,
         string schema,
         NamingConvention convention,
-        HashSet<string> optionalNames
+        HashSet<string> optionalNames,
+        string receiver
     )
     {
         var colNames = query.IsProjection
@@ -566,11 +566,11 @@ internal static class QueryEmitter
         // The static seed (SELECT cols FROM table) varies by dialect (table qualification); the dynamic WHERE
         // fragments below append per-dialect placeholders via the Ph local (fragment selection, FR-031 — NOT
         // SQL compilation). Column quoting is identical across v1 dialects, so fragments use build-time literals.
-        writer.Line("var sql = new global::System.Text.StringBuilder(");
+        writer.Line("var __sql = new global::System.Text.StringBuilder(");
         DialectSwitch.WriteSwitchArg(
             writer,
             "    ",
-            "session.Dialect",
+            receiver + ".Dialect",
             r =>
                 "SELECT "
                 + string.Join(", ", colNames.Select(r.Quote))
@@ -579,9 +579,9 @@ internal static class QueryEmitter
             ");"
         );
         writer
-            .Line("int p = 0;")
-            .Line("var conds = new global::System.Collections.Generic.List<string>();");
-        EmitPlaceholderLocal(writer);
+            .Line("int __p = 0;")
+            .Line("var __conds = new global::System.Collections.Generic.List<string>();");
+        EmitPlaceholderLocal(writer, receiver);
 
         var typesWithCast = query
             .Filters.Select(x => TypeOf(entity, x.Column))
@@ -596,7 +596,7 @@ internal static class QueryEmitter
             DialectSwitch.WriteSwitchArg(
                 writer,
                 "    ",
-                "session.Dialect",
+                receiver + ".Dialect",
                 x => x.ParameterCast(dslType),
                 ";"
             );
@@ -608,21 +608,23 @@ internal static class QueryEmitter
             var dslType = TypeOf(entity, filter.Column);
 
             var fragment =
-                $"\"{Lit(ColByName(entity, filter.Column, convention))} {OperatorSql(filter.Op)} \" + Ph(++p)"
+                $"\"{Lit(ColByName(entity, filter.Column, convention))} {OperatorSql(filter.Op)} \" + __Ph(++__p)"
                 + (NeedsCast(dslType) ? " + " + CastVariable(dslType) : string.Empty);
 
             if (optionalNames.Contains(filter.ParameterName))
             {
-                writer.Line($"if ({filter.ParameterName} != null) {{ conds.Add({fragment}); }}");
+                writer.Line(
+                    $"if ({Naming.Identifier(filter.ParameterName)} != null) {{ __conds.Add({fragment}); }}"
+                );
             }
             else
             {
-                writer.Line($"conds.Add({fragment});");
+                writer.Line($"__conds.Add({fragment});");
             }
         }
 
         writer.Line(
-            "if (conds.Count > 0) { sql.Append(\" WHERE \").Append(string.Join(\" AND \", conds)); }"
+            "if (__conds.Count > 0) { __sql.Append(\" WHERE \").Append(string.Join(\" AND \", __conds)); }"
         );
 
         if (query.OrderBy.Count > 0)
@@ -633,16 +635,18 @@ internal static class QueryEmitter
                     Lit(ColByName(entity, t.Column, convention)) + (t.Descending ? " DESC" : " ASC")
                 )
             );
-            writer.Line($"sql.Append(\" ORDER BY {orderLit}\");");
+            writer.Line($"__sql.Append(\" ORDER BY {orderLit}\");");
         }
 
         EmitDynamicLimit(writer, "LIMIT", query.Limit);
         EmitDynamicLimit(writer, "OFFSET", query.Offset);
 
         writer
-            .Line($"var statement = new {Abs}.Querying.PreparedStatement(sql.ToString(), writer =>")
+            .Line(
+                $"var __statement = new {Abs}.Querying.PreparedStatement(__sql.ToString(), __writer =>"
+            )
             .Line("{")
-            .Line("    int i = 0;");
+            .Line("    int __i = 0;");
 
         foreach (var filter in query.Filters)
         {
@@ -650,12 +654,12 @@ internal static class QueryEmitter
             if (optionalNames.Contains(filter.ParameterName))
             {
                 writer.Line(
-                    $"    if ({filter.ParameterName} != null) {{ writer.Write(++i, {value}); }}"
+                    $"    if ({Naming.Identifier(filter.ParameterName)} != null) {{ __writer.Write(++__i, {value}); }}"
                 );
             }
             else
             {
-                writer.Line($"    writer.Write(++i, {value});");
+                writer.Line($"    __writer.Write(++__i, {value});");
             }
         }
 
@@ -673,10 +677,10 @@ internal static class QueryEmitter
     private static string CastVariable(string dslType) => "castTo" + dslType;
 
     // The runtime positional-placeholder builder for the dynamic path: one arm per registered dialect
-    // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `Ph(++p)`.
-    private static void EmitPlaceholderLocal(SourceWriter writer)
+    // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `__Ph(++__p)`.
+    private static void EmitPlaceholderLocal(SourceWriter writer, string receiver)
     {
-        writer.Line("string Ph(int n) => session.Dialect switch");
+        writer.Line($"string __Ph(int n) => {receiver}.Dialect switch");
         writer.Line("{");
         foreach (var renderer in Ir.Dialects.DialectRenderers.All)
         {
@@ -686,7 +690,9 @@ internal static class QueryEmitter
         }
 
         writer.Line(
-            "    _ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + session.Dialect + \".\"),"
+            "    _ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + "
+                + receiver
+                + ".Dialect + \".\"),"
         );
         writer.Line("};");
     }
@@ -701,12 +707,12 @@ internal static class QueryEmitter
         // Optional LIMIT/OFFSET parameters are a later slice; here they are literals or required params.
         if (limit.IsParameter)
         {
-            writer.Line($"sql.Append(\" {keyword} \").Append(Ph(++p));");
+            writer.Line($"__sql.Append(\" {keyword} \").Append(__Ph(++__p));");
         }
         else
         {
             writer.Line(
-                $"sql.Append(\" {keyword} {limit.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture)}\");"
+                $"__sql.Append(\" {keyword} {limit.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture)}\");"
             );
         }
     }
@@ -719,7 +725,9 @@ internal static class QueryEmitter
     {
         if (limit is { IsParameter: true })
         {
-            writer.Line($"    writer.Write(++i, {BindExpression(limit.ParameterName, query)});");
+            writer.Line(
+                $"    __writer.Write(++__i, {BindExpression(limit.ParameterName, query)});"
+            );
         }
     }
 
@@ -730,10 +738,10 @@ internal static class QueryEmitter
         var parameter = query.Parameters.FirstOrDefault(p => p.Name == parameterName);
         if (parameter is { IsOptional: true } && IsValueType(parameter.ClrType))
         {
-            return parameterName + ".Value";
+            return Naming.Identifier(parameterName) + ".Value";
         }
 
-        return parameterName;
+        return Naming.Identifier(parameterName);
     }
 
     private static bool IsValueType(string clrType) => clrType is not ("string" or "byte[]");

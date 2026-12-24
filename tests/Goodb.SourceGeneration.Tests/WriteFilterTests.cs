@@ -10,13 +10,13 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class WriteFilterTests
 {
     [Test]
-    [Arguments("mutation m(name: String) { delete Article a where a.writer.name == name }")]
+    [Arguments("mutation m(@name: String) { delete Article a where a.writer.name == @name }")]
     [Arguments(
-        "mutation m(id: Uuid, name: String) { update Article a where a.writer.id == id set { a.name = name } }"
+        "mutation m(@id: Uuid, @name: String) { update Article a where a.writer.id == @id set { a.name = @name } }"
     )]
-    [Arguments("mutation m(city: String) { delete Article a where a.writer.city == city }")]
+    [Arguments("mutation m(@city: String) { delete Article a where a.writer.city == @city }")]
     [Arguments(
-        "mutation m(id: Uuid, name: String) { with w = (update Article a where a.writer.id == id set { a.name = name } returning a) delete Author x where x.id == id }"
+        "mutation m(@id: Uuid, @name: String) { with w = (update Article a where a.writer.id == @id set { a.name = @name } returning a) delete Author x where x.id == @id }"
     )]
     public async Task Write_filtered_through_a_reference_reports_ORM042(string mutation)
     {
@@ -36,7 +36,7 @@ public sealed class WriteFilterTests
     [Test]
     public async Task Write_filtered_by_its_own_members_is_accepted()
     {
-        var result = Run("mutation m(name: String) { delete Article a where a.name == name }");
+        var result = Run("mutation m(@name: String) { delete Article a where a.name == @name }");
 
         await Assert.That(result.Diagnostics).IsEmpty();
 
@@ -46,9 +46,9 @@ public sealed class WriteFilterTests
     }
 
     [Test]
-    [Arguments("mutation m(name: String) { delete Article a where b.name == name }")]
-    [Arguments("mutation m(name: String) { delete Article a where a.name == }")]
-    [Arguments("mutation m(name: String) { delete Article a where }")]
+    [Arguments("mutation m(@name: String) { delete Article a where b.name == @name }")]
+    [Arguments("mutation m(@name: String) { delete Article a where a.name == }")]
+    [Arguments("mutation m(@name: String) { delete Article a where }")]
     public async Task Write_with_a_filter_that_does_not_parse_emits_no_command(string mutation)
     {
         var result = Run(mutation);

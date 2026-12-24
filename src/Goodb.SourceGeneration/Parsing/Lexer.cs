@@ -6,6 +6,7 @@ namespace Goodb.SourceGeneration.Parsing;
 internal enum TokenKind
 {
     Identifier,
+    Parameter,
     Number,
     String,
     Colon,
@@ -271,6 +272,30 @@ internal static class Lexer
                         startColumn
                     )
                 );
+                continue;
+            }
+
+            // '@name' is one token whose text is the bare name; its span keeps the prefix.
+            if (c == '@' && i + 1 < text.Length && IsIdentifierStart(text[i + 1]))
+            {
+                Advance();
+
+                while (i < text.Length && IsIdentifierPart(text[i]))
+                {
+                    Advance();
+                }
+
+                tokens.Add(
+                    new Token(
+                        TokenKind.Parameter,
+                        text.Substring(start + 1, i - start - 1),
+                        start,
+                        i - start,
+                        startLine,
+                        startColumn
+                    )
+                );
+
                 continue;
             }
 

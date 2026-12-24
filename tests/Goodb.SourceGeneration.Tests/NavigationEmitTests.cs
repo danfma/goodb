@@ -30,9 +30,9 @@ public sealed class NavigationEmitTests
     private const string Queries = """
         module app;
 
-        query articles_by_author(name: String) {
-          from Article a
-          where a.writer.name == name
+        query articles_by_author(@name: String) {
+          from a in Article
+          where a.writer.name == @name
           select a
         }
         """;

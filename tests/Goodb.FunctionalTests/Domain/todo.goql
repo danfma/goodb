@@ -21,49 +21,49 @@ entity Todo {
 }
 
 
-mutation create_list(id: Uuid, name: String) {
+mutation create_list(@id: Uuid, @name: String) {
   insert TodoList l {
-    l.id = id
-    l.name = name
+    l.id = @id
+    l.name = @name
   }
 }
 
-mutation create_todo(id: Uuid, title: String, position: Int, done: Bool, list: Uuid) {
+mutation create_todo(@id: Uuid, @title: String, @position: Int, @done: Bool, @list: Uuid) {
   insert Todo t {
-    t.id = id
-    t.title = title
-    t.position = position
-    t.done = done
-    t.list = list
+    t.id = @id
+    t.title = @title
+    t.position = @position
+    t.done = @done
+    t.list = @list
   }
 }
 
-mutation complete_todo(id: Uuid, done: Bool) {
+mutation complete_todo(@id: Uuid, @done: Bool) {
   update Todo t
-  where t.id == id
+  where t.id == @id
   set {
-    t.done = done
+    t.done = @done
   }
 }
 
-mutation delete_todo(id: Uuid) {
+mutation delete_todo(@id: Uuid) {
   delete Todo t
-  where t.id == id
+  where t.id == @id
 }
 
 # Full-entity query.
-query todos_by_list(list: Uuid) {
-  from Todo t
-  where t.list.id == list
-  order by t.position asc
+query todos_by_list(@list: Uuid) {
+  from t in Todo
+  where t.list.id == @list
+  order by t.position ascending
   select t
 }
 
 # Flat projection → a distinct projection type exposing exactly id + title.
-query todo_titles(list: Uuid) {
-  from Todo t
-  where t.list.id == list
-  order by t.position asc
+query todo_titles(@list: Uuid) {
+  from t in Todo
+  where t.list.id == @list
+  order by t.position ascending
   select {
     t.id
     t.title
@@ -71,9 +71,9 @@ query todo_titles(list: Uuid) {
 }
 
 # To-many shape (009): a list with its todos in one round-trip.
-query list_with_items(id: Uuid) {
-  from TodoList l
-  where l.id == id
+query list_with_items(@id: Uuid) {
+  from l in TodoList
+  where l.id == @id
   select l {
     name,
     items: { title, done }
