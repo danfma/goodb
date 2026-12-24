@@ -27,6 +27,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     public List<SqlJoin> Joins { get; } = [];
 
+    /// <summary>Whether columns of the row are written with its alias.</summary>
+    public bool QualifiesRoot { get; set; } = unit.QualifiesRoot;
+
     public override Operand? Name(NameExpression name)
     {
         var first = name.Segments[0];
@@ -55,18 +58,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        if (path.Hops.Count > 0 && !unit.AllowsNavigation)
-        {
-            Report(
-                DiagnosticDescriptors.NavigatedWriteFilter,
-                name.Location,
-                unit.Name,
-                string.Join(".", name.Segments.Skip(1).Select(x => x.Text)),
-                unit.Root.Name
-            );
-            return null;
-        }
-
         var alias = JoinPath.Add(path, unit.Alias, Joins, unit.Convention);
         var column = NamingConventions.Resolve(
             path.Member.Name,
@@ -75,7 +66,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         );
 
         return new Operand(
-            new ColumnExpr(unit.QualifiesRoot ? alias : null, column),
+            new ColumnExpr(QualifiesRoot || path.Hops.Count > 0 ? alias : null, column),
             GoodbType.From(path.Member.DslType),
             path.Member
         );
@@ -226,8 +217,6 @@ internal sealed record UnitContext(
 
     /// <summary>How many parameters the statement numbers before those of its conditions.</summary>
     public int ParameterOffset { get; init; }
-
-    public bool AllowsNavigation { get; init; } = true;
 
     /// <summary>Whether the statement reads its row under the alias, as a statement with joins does.</summary>
     public bool QualifiesRoot { get; init; }

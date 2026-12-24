@@ -65,7 +65,8 @@ internal sealed record SelectStatement(
 internal sealed record DeleteStatement(
     TableRef Table,
     IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<string>? Returning = null
+    IReadOnlyList<string>? Returning = null,
+    string? Alias = null
 ) : SqlStatement;
 
 /// <summary>A SET assignment in an UPDATE: <c>"column" = &lt;value&gt;</c> (value rendered per dialect).</summary>
@@ -76,7 +77,8 @@ internal sealed record UpdateStatement(
     TableRef Table,
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<string>? Returning = null
+    IReadOnlyList<string>? Returning = null,
+    string? Alias = null
 ) : SqlStatement;
 
 /// <summary>A <c>CREATE SCHEMA IF NOT EXISTS</c> for a module's database schema (FR-045).</summary>
@@ -189,6 +191,12 @@ internal sealed record InExpr(
 
 /// <summary><c>IN</c> over a list bound as one parameter, so the text does not depend on its length.</summary>
 internal sealed record InListExpr(SqlExpr Operand, ParamExpr List, bool Negated, GoodbType Type)
+    : SqlExpr;
+
+/// <summary>
+/// Whether the joined sources, which are correlated with the row of the enclosing statement, meet every condition.
+/// </summary>
+internal sealed record ExistsExpr(IReadOnlyList<SqlJoin> Joins, IReadOnlyList<SqlExpr> Conditions)
     : SqlExpr;
 
 /// <summary>Parentheses the author wrote.</summary>

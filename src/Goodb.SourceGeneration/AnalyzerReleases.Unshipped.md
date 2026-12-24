@@ -33,7 +33,6 @@ ORM037  | GoodbQL | Error    | Collection inside a collection
 ORM038  | GoodbQL | Error    | Collection without a reference back to its owner
 ORM039  | GoodbQL | Error    | Collection with more than one reference back to its owner
 ORM041  | GoodbQL | Error    | Unsupported comparison
-ORM042  | GoodbQL | Error    | Update or delete filtered through a reference
 ORM043  | GoodbQL | Error    | Parameter without prefix
 ORM044  | GoodbQL | Error    | Optional parameter in a clause that does not depend on it
 ORM045  | GoodbQL | Error    | Optional parameter in a mutation

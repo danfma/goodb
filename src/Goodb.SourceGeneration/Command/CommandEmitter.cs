@@ -166,7 +166,6 @@ internal static class CommandEmitter
                 )
                 {
                     Bindings = bindings,
-                    AllowsNavigation = false,
                     // An UPDATE numbers its assignments first.
                     ParameterOffset = command.Assignments.Count(x =>
                         x.Value.Kind != CommandValueKind.NativeCall
@@ -174,7 +173,7 @@ internal static class CommandEmitter
                 },
                 diagnostics
             );
-            var where = WhereClauses.Translate(command.Filters, scope, terminal.Parameters);
+            var where = WriteFilter.Translate(command.Filters, scope, terminal.Parameters);
             filters.Add(command, new Filter(where, scope.Binds));
 
             if (name is not null)
@@ -429,6 +428,9 @@ internal static class CommandEmitter
             );
         }
 
+        // A subquery in the condition is correlated with the row through its alias.
+        var rowAlias = filter.Where.Any(x => x is ExistsExpr) ? cmd.Alias : null;
+
         if (cmd.Kind == CommandKind.Update)
         {
             var assigns = new List<SqlAssignment>();
@@ -443,7 +445,8 @@ internal static class CommandEmitter
                 table,
                 assigns,
                 filter.Where,
-                shape is null ? null : ReturningColumns(shape, entity, convention)
+                shape is null ? null : ReturningColumns(shape, entity, convention),
+                rowAlias
             );
         }
 
@@ -451,7 +454,8 @@ internal static class CommandEmitter
         return new DeleteStatement(
             table,
             filter.Where,
-            shape is null ? null : ReturningColumns(shape, entity, convention)
+            shape is null ? null : ReturningColumns(shape, entity, convention),
+            rowAlias
         );
     }
 

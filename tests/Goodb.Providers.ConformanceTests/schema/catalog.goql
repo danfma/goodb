@@ -870,3 +870,47 @@ query tickets_of(@names: List<String>, @title: String) {
   order by t.title
   select t
 }
+
+# Writes choose their rows like reads do (016, P-F).
+mutation restate_tickets_of(@name: String, @status: String) {
+  update Ticket t
+  where t.owner.name == @name
+  set { t.status = @status }
+}
+
+mutation delete_tickets_of_or_titled(@name: String, @title: String) {
+  delete Ticket t
+  where t.owner.name == @name || t.title == @title
+}
+
+# A relationship that is absent does not take the row out of the other side.
+mutation delete_unowned_tickets() {
+  delete Ticket t
+  where t.owner.name is null
+}
+
+mutation purge_tickets() {
+  delete Ticket t
+  where !t.done && (t.status == "draft" || t.priority >= 9)
+}
+
+# Columns of the row and of the relationship, numbered after the assignments.
+mutation escalate_reviews(@names: List<String>, @priority: Int) {
+  update Ticket t
+  where t.status == "review" && t.owner.name in @names
+  where t.priority < @priority
+  set { t.priority = @priority }
+}
+
+mutation restate_and_delete(@name: String, @status: String, @title: String) {
+  with touched = (update Ticket t where t.owner.name == @name set { t.status = @status })
+  delete Ticket x
+  where x.owner.name == @name && x.title == @title
+}
+
+# The filter reads the table it writes.
+mutation rename_below(@parent: String, @title: String) {
+  update Section s
+  where s.parent.title == @parent
+  set { s.title = @title }
+}

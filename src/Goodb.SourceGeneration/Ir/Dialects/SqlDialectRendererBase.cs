@@ -435,6 +435,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             LogicalExpr l => RenderExpr(l.Left, numbered) + " OR " + RenderExpr(l.Right, numbered),
             NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
+            ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
             InListExpr x => RenderInList(
                 RenderExpr(x.Operand, numbered),
@@ -482,6 +483,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         var sb = new StringBuilder();
         sb.Append("DELETE FROM ").Append(QualifyTable(delete.Table.Schema, delete.Table.Name));
+        AppendAlias(sb, delete.Alias);
         AppendWhere(sb, delete.Where);
         AppendReturning(sb, delete.Returning);
         return sb.ToString();
@@ -490,9 +492,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderUpdate(UpdateStatement update)
     {
         var sb = new StringBuilder();
-        sb.Append("UPDATE ")
-            .Append(QualifyTable(update.Table.Schema, update.Table.Name))
-            .Append(" SET ");
+        sb.Append("UPDATE ").Append(QualifyTable(update.Table.Schema, update.Table.Name));
+        AppendAlias(sb, update.Alias);
+        sb.Append(" SET ");
         sb.Append(
             string.Join(
                 ", ",
@@ -502,6 +504,25 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         AppendWhere(sb, update.Where);
         AppendReturning(sb, update.Returning);
         return sb.ToString();
+    }
+
+    private void AppendAlias(StringBuilder sb, string? alias)
+    {
+        if (alias is not null)
+        {
+            sb.Append(" AS ").Append(Quote(alias));
+        }
+    }
+
+    private string RenderExists(ExistsExpr exists, bool numbered)
+    {
+        var sb = new StringBuilder("EXISTS (SELECT 1 FROM (SELECT 1) AS \"__one\"");
+        AppendJoins(sb, exists.Joins);
+        var conditions = exists.Conditions.Select(x =>
+            RenderConjunct(x, exists.Conditions.Count, numbered)
+        );
+
+        return sb.Append(" WHERE ").Append(string.Join(" AND ", conditions)).Append(')').ToString();
     }
 
     private void AppendReturning(StringBuilder sb, IReadOnlyList<string>? columns)
