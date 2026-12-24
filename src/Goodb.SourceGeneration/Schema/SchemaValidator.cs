@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
 
@@ -83,12 +84,6 @@ internal static class SchemaValidator
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
     private static void ValidateConstraints(EntityModel entity, List<DiagnosticInfo> diagnostics)
     {
-        var members = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var p in entity.Properties)
-        {
-            members.Add(p.Name);
-        }
-
         // Member-level: type compatibility (ORM030) + member-check member refs (ORM031) + annotations.
         foreach (var p in entity.Properties)
         {
@@ -96,16 +91,10 @@ internal static class SchemaValidator
             {
                 if (!AppliesTo(c.Kind, p.DslType))
                 {
-                    diagnostics.Add(
-                        new DiagnosticInfo(
-                            DiagnosticDescriptors.ConstraintTypeMismatch,
-                            c.Location,
-                            new EquatableArray<string>([KindName(c.Kind), p.Name, p.DslType])
-                        )
-                    );
+                    diagnostics.Add(TypeMismatch(c, p));
                 }
 
-                CheckMemberRefs(c, entity.Name, members, diagnostics);
+                CheckMemberRefs(c, entity, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -119,7 +108,9 @@ internal static class SchemaValidator
         {
             foreach (var target in c.Targets)
             {
-                if (!members.Contains(target))
+                var member = entity.Properties.FirstOrDefault(x => x.Name == target);
+
+                if (member is null)
                 {
                     diagnostics.Add(
                         new DiagnosticInfo(
@@ -129,9 +120,13 @@ internal static class SchemaValidator
                         )
                     );
                 }
+                else if (!AppliesTo(c.Kind, member.DslType))
+                {
+                    diagnostics.Add(TypeMismatch(c, member));
+                }
             }
 
-            CheckMemberRefs(c, entity.Name, members, diagnostics);
+            CheckMemberRefs(c, entity, diagnostics);
         }
 
         foreach (var a in entity.Annotations)
@@ -140,27 +135,73 @@ internal static class SchemaValidator
         }
     }
 
+    // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
     private static void CheckMemberRefs(
         ConstraintModel c,
-        string entityName,
-        HashSet<string> members,
+        EntityModel entity,
         List<DiagnosticInfo> diagnostics
     )
     {
-        foreach (var t in c.CheckTokens)
+        for (var i = 0; i < c.CheckTokens.Count; i++)
         {
-            if (t.Kind == CheckTokenKind.Identifier && !members.Contains(t.Text))
+            var token = c.CheckTokens[i];
+
+            if (token.Kind != CheckTokenKind.Identifier)
+            {
+                continue;
+            }
+
+            var member = entity.Properties.FirstOrDefault(x => x.Name == token.Text);
+
+            if (member is null)
             {
                 diagnostics.Add(
                     new DiagnosticInfo(
                         DiagnosticDescriptors.ConstraintUnknownMember,
                         c.Location,
-                        new EquatableArray<string>([t.Text, entityName])
+                        new EquatableArray<string>([token.Text, entity.Name])
                     )
                 );
             }
+            else if (
+                !ValueComparison.IsComparable(member.DslType)
+                || (
+                    !ValueComparison.IsSortable(member.DslType)
+                    && (
+                        IsOrdering(c.CheckTokens, i, step: -1)
+                        || IsOrdering(c.CheckTokens, i, step: 1)
+                    )
+                )
+            )
+            {
+                diagnostics.Add(TypeMismatch(c, member));
+            }
         }
     }
+
+    // Whether the operator next to an operand, past any parentheses, compares by order.
+    private static bool IsOrdering(EquatableArray<CheckToken> tokens, int operand, int step)
+    {
+        var i = operand + step;
+
+        while (
+            i >= 0
+            && i < tokens.Count
+            && tokens[i].Kind is (CheckTokenKind.LParen or CheckTokenKind.RParen)
+        )
+        {
+            i += step;
+        }
+
+        return i >= 0 && i < tokens.Count && tokens[i].Text is ("<" or "<=" or ">" or ">=");
+    }
+
+    private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
+        new(
+            DiagnosticDescriptors.ConstraintTypeMismatch,
+            constraint.Location,
+            new EquatableArray<string>([KindName(constraint.Kind), member.Name, member.DslType])
+        );
 
     private static void ValidateAnnotation(AnnotationModel a, List<DiagnosticInfo> diagnostics)
     {
@@ -204,8 +245,13 @@ internal static class SchemaValidator
             or ConstraintKind.MaxExclusive
             or ConstraintKind.MinExclusive
             or ConstraintKind.Range => IsOrderedType(dslType),
-            // unique/primary/concurrency/check/one_of apply to any scalar member.
-            _ => true,
+            ConstraintKind.Primary or ConstraintKind.Concurrency => ValueComparison.CanIdentify(
+                dslType
+            ),
+            // CheckMemberRefs looks at the operators of the expression.
+            ConstraintKind.Check => true,
+            // unique/one_of compare the member's value.
+            _ => ValueComparison.IsComparable(dslType),
         };
 
     private static bool IsStringType(string dsl) => dsl is "String" or "Char";

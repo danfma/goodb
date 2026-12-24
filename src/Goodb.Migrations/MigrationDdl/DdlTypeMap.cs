@@ -29,6 +29,7 @@ internal static class DdlTypeMap
         ["Date"] = "date",
         ["Time"] = "time",
         ["Json"] = "jsonb",
+        ["JsonText"] = "json",
     };
 
     internal static readonly IReadOnlyDictionary<string, string> Sqlite = new Dictionary<
@@ -51,5 +52,6 @@ internal static class DdlTypeMap
         ["Date"] = "TEXT",
         ["Time"] = "TEXT",
         ["Json"] = "TEXT",
+        ["JsonText"] = "TEXT",
     };
 }

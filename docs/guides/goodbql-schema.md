@@ -41,6 +41,22 @@ bio: str?;
 
 The sample schema uses scalar types such as `uuid`, `str`, `datetime`, and `int`.
 
+## JSON
+
+Two types hold a JSON document. Both are `string` in C#, and both take any valid document:
+
+| | `Json` | `JsonText` |
+| --- | --- | --- |
+| PostgreSQL column | `jsonb` | `json` |
+| SQLite column | `TEXT` | `TEXT` |
+| Gives back the exact text | On SQLite only: PostgreSQL reorders keys and drops spacing and repeated keys | Yes |
+| `==` and `!=` in filters | Yes | No (`ORM041`) |
+| `unique`, `one_of`, `check` with `==` or `!=` | Yes | No (`ORM030`) |
+| Sorting, `<`, `>` (`ORM041`), `primary`, `concurrency` (`ORM030`) | No | No |
+
+Use `Json` unless the text itself matters, as in a signed payload or an audit record. On SQLite `==` compares the text of a `Json`, so the
+same document with its keys in another order is different.
+
 ## Primary Keys And Concurrency
 
 ```dql

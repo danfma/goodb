@@ -63,6 +63,9 @@ Key decisions from clarify: web/repository highlighting stays in scope; grammar 
 PostgreSQL sends one typed array per column (`array_agg` in a lateral subquery), SQLite one JSON array per column; the generated
 reader is the same for both, over `IFieldReader.GetCollection`.
 
+**Feature 020 – JsonText** (`specs/020-json-text/spec.md`): `Json` is `jsonb` (compares with `==`/`!=`), `JsonText` is `json` (exact text,
+no comparison: ORM041/ORM030).
+
 **Feature 017 – Explicit Transactions**: a session is **stateless**, without an identity map (FR-009).
 
 Feature 009 turns the query `select` into an **EdgeQL-style shape** blended with the
@@ -112,7 +115,7 @@ aliases and C#/TypeScript operators. Units are `query name(...) { from E u where
 u.x == p select u }` (reads) and `mutation name(...) { insert|update|delete E u …
 [returning …] }` (writes); unit names are snake_case → PascalCase C# methods;
 entities PascalCase; value types **PascalCase** (Feature 012): `String Char Byte Short Int Long
-Float Double Decimal Bool Uuid DateTime Date Time Json` (+ `optional T`); old lowercase aliases
+Float Double Decimal Bool Uuid DateTime Date Time Json JsonText` (+ `optional T`); old lowercase aliases
 removed (ORM003). Operators: `== != < <= > >= && || !`,
 assignment `=`; members alias-qualified (`u.email`). Mutation result is inferred
 (insert→id, update/delete→affected count) and optionally shaped by `returning`

@@ -37,7 +37,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Use a GoodbQL value type such as String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, Date, Time, or Json (PascalCase; the old lowercase names were removed)."
+        description: "Use a GoodbQL value type such as String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, Date, Time, Json, or JsonText (PascalCase; the old lowercase names were removed)."
     );
 
     /// <summary>A query selects an entity that is not defined in any schema of the same module.</summary>
@@ -292,6 +292,16 @@ internal static class DiagnosticDescriptors
         id: "ORM040",
         title: "Optional filter in a query that reads relationships",
         messageFormat: "Query '{0}' filters by the optional parameter '{1}', which is not supported yet together with a shape, a composition or a filter that navigates a reference; make the parameter required or select the entity",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A unit compares or sorts by a member whose type does not support it (020).</summary>
+    public static readonly DiagnosticDescriptor UnsupportedComparison = new(
+        id: "ORM041",
+        title: "Unsupported comparison",
+        messageFormat: "Member '{0}' is {1}, but '{2}' {3}; {4}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -32,8 +32,11 @@ internal sealed record ColumnDef(
 /// </summary>
 internal abstract record SqlValue;
 
-/// <summary>A bound positional parameter at one-based <paramref name="Index"/>; <paramref name="Json"/> marks a JSON value.</summary>
-internal sealed record ParamValue(int Index, bool Json) : SqlValue;
+/// <summary>
+/// A bound positional parameter at one-based <paramref name="Index"/>, for a column of GoodbQL type
+/// <paramref name="DslType"/> (<see langword="null"/> for a reference, whose key never needs a cast).
+/// </summary>
+internal sealed record ParamValue(int Index, string? DslType) : SqlValue;
 
 /// <summary>An inline native function call (e.g. <c>now</c>) the dialect spells out.</summary>
 internal sealed record NativeValue(string Func) : SqlValue;
@@ -116,7 +119,12 @@ internal sealed record CreateTableStatement(
 
 /// <summary>A <c>"column" op $index</c> comparison (database column name already resolved; operator is the
 /// canonical SQL keyword — the renderer remaps where a dialect differs, e.g. <c>ILIKE</c> → <c>LIKE</c>).</summary>
-internal sealed record SqlCondition(string Column, string Operator, int ParameterIndex);
+internal sealed record SqlCondition(
+    string Column,
+    string Operator,
+    int ParameterIndex,
+    string DslType
+);
 
 /// <summary>An ORDER BY term.</summary>
 internal sealed record SqlOrder(string Column, bool Descending);
@@ -151,8 +159,8 @@ internal abstract record SqlExpr;
 /// <summary>An alias-qualified column reference, rendered as <c>"alias"."column"</c>.</summary>
 internal sealed record ColumnExpr(string Alias, string Column) : SqlExpr;
 
-/// <summary>A one-based positional bound parameter.</summary>
-internal sealed record ParamExpr(int Index) : SqlExpr;
+/// <summary>A one-based positional bound parameter, compared with a column of type <paramref name="DslType"/>.</summary>
+internal sealed record ParamExpr(int Index, string DslType) : SqlExpr;
 
 /// <summary>A binary expression; <paramref name="Operator"/> is the canonical SQL keyword (renderer remaps).</summary>
 internal sealed record BinaryExpr(SqlExpr Left, string Operator, SqlExpr Right) : SqlExpr;

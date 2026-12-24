@@ -160,6 +160,16 @@ entity Batch {
   name: String;
   samples: Set<Sample>;
   labels: Set<Label>;
+  memos: Set<Memo>;
+}
+
+# Feature 020: the two JSON types.
+entity Memo {
+  id: Uuid { constraint primary; }
+  batch: Batch;
+  data: Json;
+  raw: JsonText;
+  maybe_raw: JsonText?;
 }
 
 entity Label {
@@ -453,4 +463,46 @@ query sample_origin_dto(whole: Int) {
   from Sample s
   where s.whole == whole
   select { whole = s.whole, level = s.inspector.level, company = s.inspector.company.name } into Goodb.Providers.ConformanceTests.SampleOriginDto
+}
+
+mutation create_memo(id: Uuid, batch: Uuid, data: Json, raw: JsonText) {
+  insert Memo m {
+    m.id = id
+    m.batch = batch
+    m.data = data
+    m.raw = raw
+  }
+}
+
+mutation rewrite_memos(data: Json, raw: JsonText) {
+  update Memo m
+  where m.data == data
+  set {
+    m.raw = raw
+    m.maybe_raw = raw
+  }
+}
+
+query memos_with(data: Json) {
+  from Memo m
+  where m.data == data
+  select m
+}
+
+query memos_without(data: Json) {
+  from Memo m
+  where m.data != data
+  select m { id, batch: { name } }
+}
+
+query search_memos(data: optional Json) {
+  from Memo m
+  where m.data == data
+  select m
+}
+
+query batch_memos(id: Uuid) {
+  from Batch b
+  where b.id == id
+  select b { memos: { raw, maybe_raw, data } }
 }

@@ -8,7 +8,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// <summary>
 /// Shared statement-rendering for SQL dialects: walks the neutral <see cref="SqlStatement"/> IR and defers
 /// every lexical choice to the dialect primitives (<see cref="Quote"/>, <see cref="Placeholder"/>,
-/// <see cref="JsonCast"/>, <see cref="NativeFunc"/>, <see cref="MapOperator"/>, <see cref="TypeName"/>,
+/// <see cref="ParameterCast"/>, <see cref="NativeFunc"/>, <see cref="MapOperator"/>, <see cref="TypeName"/>,
 /// <see cref="QualifyTable"/>). Concrete dialects override only what differs (005 D1).
 /// </summary>
 internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
@@ -26,8 +26,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>The positional placeholder for a one-based parameter index (e.g. <c>$1</c> or <c>?</c>).</summary>
     protected abstract string Placeholder(int index);
 
-    /// <summary>The cast appended to a JSON parameter (e.g. <c>::jsonb</c>), or empty when none.</summary>
-    protected abstract string JsonCast { get; }
+    public abstract string ParameterCast(string dslType);
 
     /// <summary>Spells out a native function call (e.g. <c>now</c> → <c>now()</c>).</summary>
     protected abstract string NativeFunc(string func);
@@ -61,7 +60,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected string RenderValue(SqlValue value) =>
         value switch
         {
-            ParamValue p => Placeholder(p.Index) + (p.Json ? JsonCast : string.Empty),
+            ParamValue p => Placeholder(p.Index)
+                + (p.DslType is null ? string.Empty : ParameterCast(p.DslType)),
             NativeValue n => NativeFunc(n.Func),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
@@ -258,7 +258,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         expr switch
         {
             ColumnExpr c => Quote(c.Alias) + "." + Quote(c.Column),
-            ParamExpr p => Placeholder(p.Index),
+            ParamExpr p => Placeholder(p.Index) + ParameterCast(p.DslType),
             BinaryExpr b => RenderExpr(b.Left)
                 + " "
                 + MapOperator(b.Operator)
@@ -317,7 +317,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             string.Join(
                 " AND ",
                 where.Select(c =>
-                    $"{Quote(c.Column)} {MapOperator(c.Operator)} {Placeholder(c.ParameterIndex)}"
+                    $"{Quote(c.Column)} {MapOperator(c.Operator)} {Placeholder(c.ParameterIndex)}{ParameterCast(c.DslType)}"
                 )
             )
         );

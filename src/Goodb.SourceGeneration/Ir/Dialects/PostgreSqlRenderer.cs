@@ -7,7 +7,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 
 /// <summary>
 /// The PostgreSQL dialect renderer: double-quoted identifiers, positional <c>$n</c> placeholders,
-/// <c>::jsonb</c> casts, real <c>CREATE SCHEMA</c>, and PostgreSQL column types. Its output is byte-identical
+/// JSON casts, real <c>CREATE SCHEMA</c>, and PostgreSQL column types. Its output is byte-identical
 /// to the pre-005 single static renderer (the regression guard for the dialect refactor).
 /// </summary>
 internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
@@ -32,7 +32,14 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string Placeholder(int index) =>
         "$" + index.ToString(CultureInfo.InvariantCulture);
 
-    protected override string JsonCast => "::jsonb";
+    // The driver sends JSON as text, which PostgreSQL neither stores in nor compares with a JSON column.
+    public override string ParameterCast(string dslType) =>
+        dslType switch
+        {
+            "Json" => "::jsonb",
+            "JsonText" => "::json",
+            _ => string.Empty,
+        };
 
     // One typed array per column, taken from a lateral subquery that carries the collection's alias.
     protected override IReadOnlyList<string> RenderCollection(CollectionItem collection) =>
@@ -88,6 +95,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         ["Date"] = "date",
         ["Time"] = "time",
         ["Json"] = "jsonb",
+        ["JsonText"] = "json",
     };
 
     public override string TypeName(string dslType) =>

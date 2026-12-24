@@ -1019,6 +1019,10 @@
     "named": false
   },
   {
+    "type": "JsonText",
+    "named": false
+  },
+  {
     "type": "Long",
     "named": false
   },
