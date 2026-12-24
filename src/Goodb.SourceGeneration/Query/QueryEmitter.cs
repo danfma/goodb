@@ -276,6 +276,14 @@ internal static class QueryEmitter
             ok = false;
         }
 
+        if (query.IntoType is not null && !query.IsComposed)
+        {
+            diagnostics.Add(
+                Diag(DiagnosticDescriptors.IntoWithoutComposition, filePath, query.Name)
+            );
+            ok = false;
+        }
+
         if (query.IsComposed)
         {
             var seenMembers = new HashSet<string>(System.StringComparer.Ordinal);

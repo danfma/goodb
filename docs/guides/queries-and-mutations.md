@@ -89,6 +89,8 @@ fills `LastName`), so a class whose constructor parameters are camelCase does no
 does not have (`CS1739`), a required parameter that no member fills (`CS7036`) and a wrong type (`CS1503`) are C# build errors
 on the generated call.
 
+Only a composition takes `into`: after a `select` of an entity, of members or of a shape it is a build error (`ORM059`).
+
 ## Mutation
 
 ```dql
