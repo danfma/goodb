@@ -13,6 +13,9 @@ namespace Goodb.Migrations.MigrationDdl;
 /// </summary>
 internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 {
+    private const string InstantPattern =
+        @"TIMESTAMP WITH TIME ZONE '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
+
     public override DialectId Dialect => DialectId.Sqlite;
 
     protected override IReadOnlyDictionary<string, string> TypeMap => DdlTypeMap.Sqlite;
@@ -27,9 +30,6 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
         constraint.Kind == ConstraintSnapshotKind.Check
             ? Regex.Replace(base.RenderConstraint(constraint), InstantPattern, "'$1'")
             : base.RenderConstraint(constraint);
-
-    private const string InstantPattern =
-        @"timestamptz '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
 
     public override string? Render(MigrationOperation operation) =>
         operation switch

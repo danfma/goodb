@@ -274,6 +274,63 @@ public sealed class DateTimeConformanceTests
         );
     }
 
+    // PostgreSQL holds these two as -infinity and infinity, where earlier versions also put them.
+    [Test]
+    public async Task Smallest_and_largest_values_stay_what_they_are()
+    {
+        var first = DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc);
+        var last = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc);
+
+        await AssertSameOnBoth(
+            async session =>
+            {
+                await session.AddHost(1, first);
+                await session.AddMeeting(1, last, 1);
+                await session.AddMeeting(2, last.AddTicks(-5), 1);
+
+                var card = (await session.MeetingCard(1).ToListAsync()).Single();
+                var host = (await session.HostMeetings(1).ToListAsync()).Single();
+
+                return
+                [
+                    $"{card.Host.Since == first} {card.At == last}",
+                    $"{host.Since == first} {host.Meetings.All(x => x.At == last)}",
+                    await Ids(session.MeetingsAt(last)),
+                ];
+            },
+            "True True",
+            "True True",
+            "1 2"
+        );
+    }
+
+    [Test]
+    public async Task Infinity_stored_in_PostgreSQL_is_still_found_and_read()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+
+        await using (var connection = new Npgsql.NpgsqlConnection(harness.ConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO "calendar"."host" ("id", "since") VALUES (1, '-infinity');
+                INSERT INTO "calendar"."meeting" ("id", "at", "host_id") VALUES (1, 'infinity', 1);
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var last = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc);
+        var found = (await session.MeetingsAt(last).ToListAsync()).Single();
+        var host = (await session.HostMeetings(1).ToListAsync()).Single();
+
+        await Assert.That(found.At).IsEqualTo(last);
+        await Assert.That(host.Since).IsEqualTo(DateTime.MinValue);
+        await Assert.That(host.Meetings.Single().At).IsEqualTo(last);
+        await Assert.That(host.Meetings.Single().At.Kind).IsEqualTo(DateTimeKind.Utc);
+    }
+
     private static async Task AssertSameOnBoth(
         Func<ISession, Task<IReadOnlyList<string>>> scenario,
         params string[] expected

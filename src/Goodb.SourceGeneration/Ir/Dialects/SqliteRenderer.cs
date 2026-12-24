@@ -14,6 +14,12 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed class SqliteRenderer : SqlDialectRendererBase
 {
+    private const string DecimalCollation = "goodb_decimal";
+
+    // Matches InstantLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
+    private const string InstantPattern =
+        @"TIMESTAMP WITH TIME ZONE '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
+
     public static readonly SqliteRenderer Instance = new();
 
     public override string EnumMember => "Sqlite";
@@ -35,8 +41,6 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     public override string Collation(string? dslType) =>
         dslType == "Decimal" ? " COLLATE " + DecimalCollation : string.Empty;
 
-    private const string DecimalCollation = "goodb_decimal";
-
     protected override string NativeFunc(string func) =>
         func switch
         {
@@ -53,10 +57,6 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         constraint.Kind == ConstraintIrKind.Check
             ? Regex.Replace(base.RenderConstraint(constraint), InstantPattern, "'$1'")
             : base.RenderConstraint(constraint);
-
-    // Matches InstantLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
-    private const string InstantPattern =
-        @"timestamptz '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.

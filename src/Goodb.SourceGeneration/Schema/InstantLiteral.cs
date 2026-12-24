@@ -27,9 +27,9 @@ internal static class InstantLiteral
         return isInstant && Shape.IsMatch(text);
     }
 
-    /// <summary>The literal in a constraint. PostgreSQL reads it as written; the SQLite renderers drop the type and the offset.</summary>
+    /// <summary>The literal in a constraint. It is standard SQL, which PostgreSQL reads as written; the SQLite renderers drop the type and the offset.</summary>
     public static string Sql(long utcTicks) =>
-        "timestamptz '"
+        "TIMESTAMP WITH TIME ZONE '"
         + new DateTime(utcTicks).ToString(
             "yyyy-MM-dd HH:mm:ss.ffffff",
             CultureInfo.InvariantCulture

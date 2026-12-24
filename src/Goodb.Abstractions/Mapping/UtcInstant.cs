@@ -7,9 +7,13 @@ namespace Goodb.Abstractions.Mapping;
 /// </summary>
 public readonly record struct UtcInstant
 {
+    // The last microsecond stands for DateTime.MaxValue, which PostgreSQL holds as infinity: cut like any
+    // other value, it would no longer match what is stored.
     private UtcInstant(DateTime utc) =>
         Value = new DateTime(
-            utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMicrosecond),
+            utc.Ticks > DateTime.MaxValue.Ticks - TimeSpan.TicksPerMicrosecond
+                ? DateTime.MaxValue.Ticks
+                : utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMicrosecond),
             DateTimeKind.Utc
         );
 
