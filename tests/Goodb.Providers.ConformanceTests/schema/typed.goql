@@ -50,3 +50,33 @@ query sample_by_id(id: Uuid) {
   where s.id == id
   select s
 }
+
+# The constraints write the keys in lower case, which a parameter is not sent in on SQLite.
+entity Device {
+  id: Uuid { constraint primary; }
+  model: Uuid {
+    constraint one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d");
+  }
+  constraint check (model != "0000000c-0000-0000-0000-00000000000d");
+}
+
+mutation insert_literal_device() {
+  insert Device d {
+    d.id = "dddddddd-0000-0000-0000-000000000001"
+    d.model = "0000000a-0000-0000-0000-00000000000b"
+  }
+}
+
+mutation insert_device(id: Uuid, model: Uuid) { insert Device d { d.id = id d.model = model } }
+
+query device_by_id(id: Uuid) {
+  from Device d
+  where d.id == id
+  select d
+}
+
+query devices_by_model(model: Uuid) {
+  from Device d
+  where d.model == model
+  select d
+}
