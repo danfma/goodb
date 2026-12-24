@@ -10,7 +10,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="Model">The declaration.</param>
 /// <param name="Module">The module that declares it.</param>
 /// <param name="Schema">The database schema of that module.</param>
-/// <param name="ClrName">How generated code names its type: qualified when another module uses the same name.</param>
+/// <param name="ClrName">
+/// How the generated units name its type: in full when it is in another namespace than theirs, or when another module
+/// uses the same name.
+/// </param>
 internal sealed record CatalogEntity(
     EntityModel Model,
     string Module,
@@ -38,7 +41,12 @@ internal sealed class EntityCatalog
         System.StringComparer.Ordinal
     );
 
-    public EntityCatalog(IEnumerable<SchemaModel> schemas, GeneratorConfig config)
+    /// <summary>The catalog as the units of <paramref name="unitNamespace"/> see it.</summary>
+    public EntityCatalog(
+        IEnumerable<SchemaModel> schemas,
+        GeneratorConfig config,
+        string unitNamespace
+    )
     {
         var declarations = schemas
             .SelectMany(x => x.Entities, (schema, entity) => (Schema: schema, Entity: entity))
@@ -54,7 +62,21 @@ internal sealed class EntityCatalog
 
         foreach (var (schema, entity) in declarations)
         {
-            Add(schema, entity, homonyms.Contains(entity.Name), config);
+            var @namespace = Naming.ComputeNamespace(
+                config.RootNamespace,
+                config.ProjectDir,
+                schema.FilePath,
+                schema.ModuleName
+            );
+
+            var isInScope = @namespace == unitNamespace && !homonyms.Contains(entity.Name);
+
+            Add(
+                schema,
+                entity,
+                isInScope ? entity.Name : $"global::{@namespace}.{entity.Name}",
+                config.Naming
+            );
         }
     }
 
@@ -93,7 +115,12 @@ internal sealed class EntityCatalog
             );
     }
 
-    private void Add(SchemaModel schema, EntityModel entity, bool isHomonym, GeneratorConfig config)
+    private void Add(
+        SchemaModel schema,
+        EntityModel entity,
+        string clrName,
+        NamingConvention convention
+    )
     {
         if (!_entities.TryGetValue(entity.Name, out var byModule))
         {
@@ -101,22 +128,10 @@ internal sealed class EntityCatalog
             _entities[entity.Name] = byModule;
         }
 
-        var clrName = isHomonym
-            ? "global::"
-                + Naming.ComputeNamespace(
-                    config.RootNamespace,
-                    config.ProjectDir,
-                    schema.FilePath,
-                    schema.ModuleName
-                )
-                + "."
-                + entity.Name
-            : entity.Name;
-
         byModule[schema.ModuleName] = new CatalogEntity(
             entity,
             schema.ModuleName,
-            NamingConventions.Resolve(schema.ModuleName, null, config.Naming),
+            NamingConventions.Resolve(schema.ModuleName, null, convention),
             clrName
         );
     }
