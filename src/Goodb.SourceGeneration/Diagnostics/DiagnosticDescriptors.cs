@@ -566,6 +566,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A file declares something without saying first which module it belongs to.</summary>
+    public static readonly DiagnosticDescriptor MissingModule = new(
+        id: "ORM095",
+        title: "Missing module declaration",
+        messageFormat: "A GoodbQL file declares its module first; add 'module <name>;' at the top of the file",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>
