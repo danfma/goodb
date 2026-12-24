@@ -41,7 +41,10 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         var written = literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
         var advice = literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
 
-        Invalid(literal.Location, $"{written} is not a value of type {expected}{advice}");
+        // Where no type is expected, only a number beyond the widest one is refused.
+        var type = expected ?? GoodbType.Decimal;
+
+        Invalid(literal.Location, $"{written} is not a value of type {type}{advice}");
     }
 
     /// <summary>Reports a comparison that <paramref name="type"/> does not support.</summary>

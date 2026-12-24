@@ -32,6 +32,16 @@ public sealed class LiteralComparisonTests
         await Assert.That(diagnostics[0]).StartsWith("ORM065");
     }
 
+    // Only a number beyond the range of decimal is refused where no type is expected of it.
+    [Test]
+    public async Task A_number_no_type_can_hold_is_refused_by_the_name_of_the_widest_one()
+    {
+        var diagnostics = Diagnose("1 < 100000000000000000000000000000.0");
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains("is not a value of type Decimal");
+    }
+
     private static string[] Diagnose(string predicate) =>
         UnitRun.Diagnostics($"query q() {{ from a in Article where {predicate} select a }}");
 }

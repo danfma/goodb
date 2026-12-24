@@ -121,7 +121,8 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
 - **The SQLite collation.** Goodb compares that text with a collation of its own, `goodb_decimal`, which it registers on every
   connection it opens. The column is declared with it, and every filter and `order by` on a `Decimal` names it. Comparing
   is several times slower than on an integer; an index (from `primary` or `unique`) serves equality and range filters.
-- **Literals** are read as `decimal`, never as `double`. A literal that `decimal` cannot hold is a build error (`ORM047`).
+- **Literals** are read as `decimal`, never as `double`. A literal that `decimal` cannot hold is a build error: `ORM047`
+  in a `check` or an assignment, `ORM065` in `where`.
 - **Other tools** can open the file and read the rows, but cannot evaluate an expression, an index or a constraint that names
   the collation: a `where` or `order by` on the column, and a write to a table that has an index or a check on it, fail with
   `no such collation sequence: goodb_decimal`.
