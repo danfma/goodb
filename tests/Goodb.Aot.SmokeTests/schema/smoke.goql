@@ -68,3 +68,15 @@ query item_names(@min: optional Int) {
     i.name
   }
 }
+
+# A list parameter of a value type, a reference type and a byte: generic code the compiler has to keep.
+query items_in(@ids: List<Uuid>, @names: List<String>, @quantities: List<Int>, @min: optional Int) {
+  from i in Item
+  where i.id in @ids || i.name in @names
+  where i.quantity not in @quantities
+  where i.quantity >= @min when @min
+  order by i.name
+  skip 0
+  take 10
+  select i
+}

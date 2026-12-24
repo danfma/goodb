@@ -23,6 +23,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
     public abstract Operand? Parameter(ParameterExpression parameter);
 
+    /// <summary>A parameter after <c>in</c>; the operand has the type of its values.</summary>
+    public abstract Operand? ListParameter(ParameterExpression parameter);
+
     public abstract Operand Literal(LiteralExpression literal, GoodbType type);
 
     /// <summary>Reports a comparison that <paramref name="type"/> does not support.</summary>

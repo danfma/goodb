@@ -11,4 +11,13 @@ public interface IParameterWriter
     /// <param name="index">One-based positional parameter index (<c>$1</c>, <c>$2</c>, …).</param>
     /// <param name="value">The value to bind.</param>
     void Write<T>(int index, T value);
+
+    /// <summary>
+    /// Binds a whole list as the one parameter <paramref name="index"/>, for <c>in</c> and <c>not in</c>: the
+    /// statement does not depend on how many values it holds.
+    /// </summary>
+    /// <typeparam name="T">The CLR type of the values.</typeparam>
+    /// <param name="index">One-based positional parameter index.</param>
+    /// <param name="values">The values; may be empty.</param>
+    void WriteList<T>(int index, System.Collections.Generic.IReadOnlyList<T> values);
 }

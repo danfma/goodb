@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
@@ -41,6 +42,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             GroupedExpression x => Grouped(x, expected),
             ComparisonExpression x => Comparison(x),
             NullTestExpression x => NullTest(x),
+            MembershipExpression x => Membership(x),
             NameExpression x => scope.Name(x),
             ParameterExpression x => scope.Parameter(x),
             LiteralExpression x => Literal(x, expected),
@@ -86,6 +88,90 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return operand is null
             ? null
             : new Operand(new IsNullExpr(operand.Sql, test.Negated), GoodbType.Bool);
+    }
+
+    private Operand? Membership(MembershipExpression membership)
+    {
+        var operand = Translate(membership.Operand, expected: null);
+
+        if (operand is null)
+        {
+            return null;
+        }
+
+        if (!operand.Type.IsComparable)
+        {
+            scope.Unsupported(
+                operand.Member,
+                operand.Type,
+                ComparisonOperator.Equal,
+                membership.Location
+            );
+            return null;
+        }
+
+        return membership.Parameter is { } parameter
+            ? InList(operand, parameter, membership.Negated)
+            : InLiterals(operand, membership);
+    }
+
+    private Operand? InList(Operand operand, ParameterExpression parameter, bool negated)
+    {
+        var list = scope.ListParameter(parameter);
+
+        if (list?.Sql is not ParamExpr bind)
+        {
+            return null;
+        }
+
+        if (!operand.Type.IsCompatibleWith(list.Type))
+        {
+            scope.Invalid(
+                parameter.Location,
+                $"a value of type {operand.Type} cannot be in a list of {list.Type}"
+            );
+            return null;
+        }
+
+        return new Operand(
+            new InListExpr(operand.Sql, bind, negated, operand.Type),
+            GoodbType.Bool
+        );
+    }
+
+    private Operand? InLiterals(Operand operand, MembershipExpression membership)
+    {
+        var items = new List<SqlExpr>();
+        var failed = false;
+
+        foreach (var literal in membership.Items)
+        {
+            var item = Literal(literal, operand.Type);
+
+            if (item is null)
+            {
+                failed = true;
+                continue;
+            }
+
+            if (!operand.Type.IsCompatibleWith(item.Type))
+            {
+                scope.Invalid(
+                    literal.Location,
+                    $"a value of type {operand.Type} cannot be in a list of {item.Type}"
+                );
+                failed = true;
+            }
+
+            items.Add(item.Sql);
+        }
+
+        return failed
+            ? null
+            : new Operand(
+                new InExpr(operand.Sql, items, membership.Negated, operand.Type),
+                GoodbType.Bool
+            );
     }
 
     private Operand? Comparison(ComparisonExpression comparison)

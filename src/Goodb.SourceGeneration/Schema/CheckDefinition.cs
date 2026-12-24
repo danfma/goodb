@@ -83,6 +83,9 @@ internal static class CheckDefinition
             return null;
         }
 
+        public override Operand? ListParameter(ParameterExpression parameter) =>
+            Parameter(parameter);
+
         public override Operand Literal(LiteralExpression literal, GoodbType type) =>
             new(new LiteralExpr(literal.Kind, literal.Text), type);
 

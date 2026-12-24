@@ -108,12 +108,14 @@ internal sealed record ShapeNode(string Name, bool IsRef, EquatableArray<ShapeNo
 /// <param name="Name">The parameter name.</param>
 /// <param name="DslType">The GoodbQL type as written.</param>
 /// <param name="ClrType">The mapped CLR type, or empty when unknown.</param>
+/// <param name="IsList">Whether declared <c>List&lt;T&gt;</c>; the types are those of its values.</param>
 /// <param name="IsOptional">Whether declared <c>optional</c> (FR-012/FR-031): a filter on it is a conditional fragment.</param>
 internal sealed record QueryParameter(
     string Name,
     string DslType,
     string ClrType,
-    bool IsOptional = false
+    bool IsOptional = false,
+    bool IsList = false
 );
 
 /// <summary>An order-by term.</summary>

@@ -42,6 +42,11 @@ try
     {
         Console.WriteLine(row.Name);
     }
+
+    await foreach (var item in session.ItemsIn([id], ["smoke-with"], [7], 0))
+    {
+        Console.WriteLine(item.Name);
+    }
 }
 catch (Exception ex)
 {
@@ -76,6 +81,11 @@ await using (var sqliteFactory = GoodbSqlite.CreateSessionFactory(sqliteConnecti
         await foreach (var item in session.ItemsByName("smoke-sqlite"))
         {
             Console.WriteLine(item.Name);
+        }
+
+        await foreach (var item in session.ItemsIn([sqliteId], ["smoke-with"], [7], 0))
+        {
+            Console.WriteLine($"Goodb AOT smoke (SQLite): in a list, '{item.Name}'.");
         }
 
         await foreach (var item in session.ItemNotes("smoke-with"))

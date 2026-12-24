@@ -299,7 +299,7 @@ public sealed class CollectionConformanceTests
         await Assert.That(shaped.Inspector!.Company.Name).IsEqualTo("Acme");
     }
 
-    private static async Task<Guid> CreateBatch(ISession session, string name)
+    internal static async Task<Guid> CreateBatch(ISession session, string name)
     {
         var id = Guid.NewGuid();
         await session.CreateBatch(id, name);
@@ -358,7 +358,11 @@ public sealed class CollectionConformanceTests
             values.Document
         );
 
-    private static async Task CreateBareSample(ISession session, Guid batch, SampleValues values) =>
+    internal static async Task CreateBareSample(
+        ISession session,
+        Guid batch,
+        SampleValues values
+    ) =>
         await session.CreateBareSample(
             Guid.NewGuid(),
             batch,

@@ -81,7 +81,29 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         );
     }
 
-    public override Operand? Parameter(ParameterExpression parameter)
+    public override Operand? Parameter(ParameterExpression parameter) =>
+        Declared(parameter) switch
+        {
+            null => null,
+            { IsList: true } => Refuse(
+                parameter,
+                $"'@{parameter.Name}' is a list; it is only written after 'in' and 'not in'"
+            ),
+            var declared => Bound(declared),
+        };
+
+    public override Operand? ListParameter(ParameterExpression parameter) =>
+        Declared(parameter) switch
+        {
+            null => null,
+            { IsList: false } declared => Refuse(
+                parameter,
+                $"'@{parameter.Name}' is not a list; declare it as 'List<{declared.DslType}>'"
+            ),
+            var declared => Bound(declared),
+        };
+
+    private QueryParameter? Declared(ParameterExpression parameter)
     {
         var declared = unit.Parameters.FirstOrDefault(x => x.Name == parameter.Name);
 
@@ -93,16 +115,31 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 unit.Name,
                 parameter.Name
             );
-            return null;
         }
 
-        // An optional value type is only read under its 'when', where it has a value.
-        var value =
-            declared.IsOptional && declared.ClrType is not ("string" or "byte[]")
-                ? Naming.Identifier(declared.Name) + ".Value"
-                : Naming.Identifier(declared.Name);
+        return declared;
+    }
 
-        return Bind(value, GoodbType.From(declared.DslType));
+    private Operand? Refuse(ParameterExpression parameter, string message)
+    {
+        Invalid(parameter.Location, message);
+        return null;
+    }
+
+    private Operand Bound(QueryParameter declared)
+    {
+        // An optional value type is only read under its 'when', where it has a value.
+        var isNullableValue =
+            declared.IsOptional
+            && !declared.IsList
+            && declared.ClrType is not ("string" or "byte[]");
+        var name = Naming.Identifier(declared.Name);
+
+        return Bind(
+            isNullableValue ? name + ".Value" : name,
+            GoodbType.From(declared.DslType),
+            declared.IsList
+        );
     }
 
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
@@ -145,9 +182,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return null;
     }
 
-    private Operand Bind(string value, GoodbType type)
+    private Operand Bind(string value, GoodbType type, bool isList = false)
     {
-        _binds.Add(new SqlBind(value, Guards));
+        _binds.Add(new SqlBind(value, Guards, isList));
 
         return new Operand(new ParamExpr(unit.ParameterOffset + _binds.Count, type), type);
     }

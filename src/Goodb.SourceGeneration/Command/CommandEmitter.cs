@@ -262,6 +262,24 @@ internal static class CommandEmitter
                 );
                 ok = false;
             }
+
+            if (
+                assignment.Value.Kind == CommandValueKind.Parameter
+                && command.Parameters.Any(x => x.Name == assignment.Value.Text && x.IsList)
+            )
+            {
+                diagnostics.Add(
+                    Diag(
+                        DiagnosticDescriptors.InvalidOperand,
+                        filePath,
+                        $"'@{assignment.Value.Text}' is a list; it is only written after 'in' and 'not in'"
+                    ) with
+                    {
+                        Location = assignment.Value.Location!,
+                    }
+                );
+                ok = false;
+            }
         }
 
         if (command.Returning is { } returning)

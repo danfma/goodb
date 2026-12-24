@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
@@ -39,6 +40,19 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             "now" => "CURRENT_TIMESTAMP",
             _ => func + "()",
         };
+
+    // The list travels as one JSON array.
+    protected override string RenderInList(
+        string operand,
+        string placeholder,
+        bool negated,
+        GoodbType type
+    ) =>
+        operand
+        + (negated ? " NOT IN (" : " IN (")
+        + "SELECT value FROM json_each("
+        + placeholder
+        + "))";
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.

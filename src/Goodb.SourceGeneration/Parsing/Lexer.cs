@@ -8,6 +8,8 @@ internal enum TokenKind
     Identifier,
     Parameter,
     Number,
+    LeftBracket,
+    RightBracket,
     String,
     Colon,
     Assign,
@@ -120,6 +122,18 @@ internal static class Lexer
                     Advance();
                     tokens.Add(
                         new Token(TokenKind.Semicolon, ";", start, 1, startLine, startColumn)
+                    );
+                    continue;
+                case '[':
+                    Advance();
+                    tokens.Add(
+                        new Token(TokenKind.LeftBracket, "[", start, 1, startLine, startColumn)
+                    );
+                    continue;
+                case ']':
+                    Advance();
+                    tokens.Add(
+                        new Token(TokenKind.RightBracket, "]", start, 1, startLine, startColumn)
                     );
                     continue;
                 case '{':

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.Abstractions.Querying;
 using Npgsql;
 
@@ -13,4 +16,23 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
 {
     public void Write<T>(int index, T value) =>
         parameters.Add(new NpgsqlParameter<T> { TypedValue = value });
+
+    public void WriteList<T>(int index, IReadOnlyList<T> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        switch (values)
+        {
+            // Npgsql sends a byte[] as bytea, and the column of a Byte is a smallint.
+            case IReadOnlyList<byte> bytes:
+                Write(index, bytes.Select(x => (short)x).ToArray());
+                break;
+            case IReadOnlyList<char> characters:
+                Write(index, characters.Select(x => x.ToString()).ToArray());
+                break;
+            default:
+                Write(index, values.ToArray());
+                break;
+        }
+    }
 }

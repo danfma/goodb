@@ -1,3 +1,4 @@
+using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -27,6 +28,11 @@ internal static class CheckSqlWriter
                 + " "
                 + Write(x.Right),
             IsNullExpr x => Write(x.Operand) + (x.Negated ? " IS NOT NULL" : " IS NULL"),
+            InExpr { Items.Count: 0 } x => x.Negated ? "TRUE" : "FALSE",
+            InExpr x => Write(x.Operand)
+                + (x.Negated ? " NOT IN ( " : " IN ( ")
+                + string.Join(" , ", x.Items.Select(Write))
+                + " )",
             _ => throw new System.NotSupportedException(
                 $"A check cannot hold {expression.GetType().Name}."
             ),

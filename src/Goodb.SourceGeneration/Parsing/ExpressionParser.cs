@@ -83,6 +83,11 @@ internal sealed class ExpressionParser(
             return ParseNullTest(left);
         }
 
+        if (StartsMembership())
+        {
+            return ParseMembership(left);
+        }
+
         if (OperatorAt(Current) is not { } comparison)
         {
             return ReportAfterOperand(left);
@@ -148,6 +153,84 @@ internal sealed class ExpressionParser(
 
         return ReportAfterOperand(new NullTestExpression(operand, negated, location));
     }
+
+    private Expression? ParseMembership(Expression operand)
+    {
+        var negated = IsWord("not");
+        var location = Take();
+
+        if (negated)
+        {
+            Position++;
+        }
+
+        if (Current.Kind == TokenKind.Parameter)
+        {
+            var name = Current.Text;
+            var parameter = new ParameterExpression(name, Take());
+
+            return ReportAfterMembership(
+                new MembershipExpression(operand, parameter, default, negated, location)
+            );
+        }
+
+        return ParseList() is { } items
+            ? ReportAfterMembership(
+                new MembershipExpression(operand, null, items, negated, location)
+            )
+            : null;
+    }
+
+    private EquatableArray<LiteralExpression>? ParseList()
+    {
+        if (Current.Kind != TokenKind.LeftBracket)
+        {
+            Fail(Current, "'in' takes a list in brackets, such as '[1, 2]', or a list parameter");
+            return null;
+        }
+
+        Position++;
+        var items = new List<LiteralExpression>();
+
+        while (Current.Kind != TokenKind.RightBracket)
+        {
+            var start = Current;
+
+            switch (ParsePrimary())
+            {
+                case null:
+                    return null;
+                case LiteralExpression literal:
+                    items.Add(literal);
+                    break;
+                default:
+                    Fail(
+                        start,
+                        "a list in brackets holds literals; pass other values as a list parameter"
+                    );
+                    return null;
+            }
+
+            if (Current.Kind == TokenKind.Comma && Next.Kind != TokenKind.RightBracket)
+            {
+                Position++;
+            }
+            else if (Current.Kind != TokenKind.RightBracket)
+            {
+                Fail(Current, $"expected ',' and a value, or ']', but found '{Describe(Current)}'");
+                return null;
+            }
+        }
+
+        Position++;
+
+        return new EquatableArray<LiteralExpression>([.. items]);
+    }
+
+    private Expression? ReportAfterMembership(Expression expression) =>
+        StartsTest()
+            ? Fail(Current, "comparisons do not chain; add parentheses")
+            : ReportAfterOperand(expression);
 
     // What may follow is '&&', '||', ')' or the next clause; the other spellings people try get their replacement.
     private Expression? ReportAfterOperand(Expression expression)
@@ -298,7 +381,11 @@ internal sealed class ExpressionParser(
         );
     }
 
-    private bool StartsTest() => OperatorAt(Current) is not null || IsWord("is");
+    private bool StartsTest() =>
+        OperatorAt(Current) is not null || IsWord("is") || StartsMembership();
+
+    private bool StartsMembership() =>
+        IsWord("in") || (IsWord("not") && Next.Kind == TokenKind.Identifier && Next.Text == "in");
 
     private bool IsWord(string word) =>
         Current.Kind == TokenKind.Identifier && Current.Text == word;

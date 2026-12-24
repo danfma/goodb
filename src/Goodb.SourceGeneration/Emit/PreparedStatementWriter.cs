@@ -7,7 +7,11 @@ using Microsoft.CodeAnalysis.CSharp;
 namespace Goodb.SourceGeneration.Emit;
 
 /// <summary>A value the statement binds: the C# expression, and the parameters its clause depends on.</summary>
-internal sealed record SqlBind(string Value, IReadOnlyList<string> Guards);
+internal sealed record SqlBind(string Value, IReadOnlyList<string> Guards, bool IsList = false)
+{
+    /// <summary>The method of the parameter writer that binds it.</summary>
+    public string Method => IsList ? "WriteList" : "Write";
+}
 
 /// <summary>Writes the generated <c>PreparedStatement</c> of a unit.</summary>
 internal static class PreparedStatementWriter
@@ -56,7 +60,7 @@ internal static class PreparedStatementWriter
 
         for (var i = 0; i < binds.Count; i++)
         {
-            writer.Line($"        __writer.Write({i + 1}, {binds[i].Value});");
+            writer.Line($"        __writer.{binds[i].Method}({i + 1}, {binds[i].Value});");
         }
 
         writer.Line("    });");
@@ -132,7 +136,7 @@ internal static class PreparedStatementWriter
 
         foreach (var bind in order)
         {
-            var write = $"__writer.Write(++__i, {bind.Value});";
+            var write = $"__writer.{bind.Method}(++__i, {bind.Value});";
 
             writer.Line(
                 bind.Guards.Count > 0 ? $"if ({Condition(bind.Guards)}) {{ {write} }}" : write

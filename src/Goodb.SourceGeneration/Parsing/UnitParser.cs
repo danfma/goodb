@@ -714,6 +714,19 @@ internal sealed class UnitParser
             return null;
         }
 
+        var isList = Current.Text == "List" && Peek().Kind == TokenKind.LeftAngle;
+
+        if (isList)
+        {
+            _pos += 2;
+        }
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error("expected the type of the values of the list");
+            return null;
+        }
+
         var dslType = Current.Text;
         _pos++;
         var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
@@ -723,7 +736,13 @@ internal sealed class UnitParser
             Error($"unknown parameter type '{dslType}'");
         }
 
-        return new QueryParameter(name, dslType, clrType, isOptional);
+        if (isList)
+        {
+            Expect(TokenKind.RightAngle, "'>' to close 'List<'");
+            clrType = $"global::System.Collections.Generic.IReadOnlyList<{clrType}>";
+        }
+
+        return new QueryParameter(name, dslType, clrType, isOptional, isList);
     }
 
     // The generated method declares the parameters as written, so what C# cannot declare is refused here.

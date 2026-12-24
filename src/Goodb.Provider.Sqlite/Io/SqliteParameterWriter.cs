@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Goodb.Abstractions.Querying;
 using Microsoft.Data.Sqlite;
@@ -18,4 +19,8 @@ internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters
             "@p" + index.ToString(CultureInfo.InvariantCulture),
             (object?)value ?? DBNull.Value
         );
+
+    // SQLite has no arrays: the list travels as one JSON text that 'json_each' reads.
+    public void WriteList<T>(int index, IReadOnlyList<T> values) =>
+        Write(index, SqliteListText.From(values));
 }

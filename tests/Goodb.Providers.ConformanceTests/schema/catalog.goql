@@ -722,3 +722,151 @@ query articles_after(@offset: Int) {
   skip @offset
   select a { title, writer: { name }, tags: { label } }
 }
+
+# Membership in a list the caller supplies, one unit per value type (016, FR-009).
+query samples_in_string(@values: List<String>) {
+  from s in Sample
+  where s.text in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_char(@values: List<Char>) {
+  from s in Sample
+  where s.letter in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_byte(@values: List<Byte>) {
+  from s in Sample
+  where s.tiny in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_short(@values: List<Short>) {
+  from s in Sample
+  where s.small in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_int(@values: List<Int>) {
+  from s in Sample
+  where s.whole in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_long(@values: List<Long>) {
+  from s in Sample
+  where s.large in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_float(@values: List<Float>) {
+  from s in Sample
+  where s.single in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_double(@values: List<Double>) {
+  from s in Sample
+  where s.ratio in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_decimal(@values: List<Decimal>) {
+  from s in Sample
+  where s.amount in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_bool(@values: List<Bool>) {
+  from s in Sample
+  where s.flag in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_uuid(@values: List<Uuid>) {
+  from s in Sample
+  where s.code in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_datetime(@values: List<DateTime>) {
+  from s in Sample
+  where s.moment in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_date(@values: List<Date>) {
+  from s in Sample
+  where s.day in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_time(@values: List<Time>) {
+  from s in Sample
+  where s.hour in @values
+  order by s.whole
+  select s
+}
+
+query samples_in_json(@values: List<Json>) {
+  from s in Sample
+  where s.document in @values
+  order by s.whole
+  select s
+}
+
+query samples_not_in_whole(@values: List<Int>) {
+  from s in Sample
+  where s.whole not in @values
+  order by s.whole
+  select s
+}
+
+query samples_maybe_in(@values: optional List<Int>) {
+  from s in Sample
+  where s.whole in @values when @values
+  order by s.whole
+  select s
+}
+
+query samples_in_literals() {
+  from s in Sample
+  where s.text in ["bare", "[1,2]", "quote \" none"] && s.tiny not in [7]
+  order by s.whole
+  select s
+}
+
+query samples_in_nothing() {
+  from s in Sample
+  where s.whole in []
+  select s
+}
+
+query samples_not_in_nothing() {
+  from s in Sample
+  where s.whole not in []
+  order by s.whole
+  select s
+}
+
+# Through a relationship, next to '||'.
+query tickets_of(@names: List<String>, @title: String) {
+  from t in Ticket
+  where t.owner.name in @names || t.title == @title
+  order by t.title
+  select t
+}

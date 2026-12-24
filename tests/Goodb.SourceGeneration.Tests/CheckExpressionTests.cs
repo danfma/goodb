@@ -28,6 +28,8 @@ public sealed class CheckExpressionTests
     [Arguments("name != \"o'neil\"", "\"name\" <> 'o''neil'")]
     [Arguments("name != \"a\\b\"", "\"name\" <> 'a\\b'")]
     [Arguments("at >= \"2020-01-01\"", "\"at\" >= '2020-01-01'")]
+    [Arguments("a in [1, 2]", "\"a\" IN ( 1 , 2 )")]
+    [Arguments("name not in [\"x\"]", "\"name\" NOT IN ( 'x' )")]
     public async Task The_definition_is_written_as_before(string expression, string sql)
     {
         var result = Run(expression);

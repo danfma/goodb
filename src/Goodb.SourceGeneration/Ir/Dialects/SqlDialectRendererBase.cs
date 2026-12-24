@@ -435,12 +435,45 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             LogicalExpr l => RenderExpr(l.Left, numbered) + " OR " + RenderExpr(l.Right, numbered),
             NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
+            InExpr x => RenderIn(x, numbered),
+            InListExpr x => RenderInList(
+                RenderExpr(x.Operand, numbered),
+                numbered ? Placeholder(x.List.Index) : Marked(x.List.Index),
+                x.Negated,
+                x.Type
+            ),
             IsNullExpr n => RenderExpr(n.Operand, numbered)
                 + (n.Negated ? " IS NOT NULL" : " IS NULL"),
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expr.GetType().Name}"
             ),
         };
+
+    private string RenderIn(InExpr expr, bool numbered)
+    {
+        if (expr.Items.Count == 0)
+        {
+            return expr.Negated ? "TRUE" : "FALSE";
+        }
+
+        var items = expr.Items.Select(x => RenderExpr(x, numbered));
+
+        return RenderExpr(expr.Operand, numbered)
+            + (expr.Negated ? " NOT IN (" : " IN (")
+            + string.Join(", ", items)
+            + ")";
+    }
+
+    /// <summary>
+    /// Membership of <paramref name="operand"/>, of type <paramref name="type"/>, in the list bound at
+    /// <paramref name="placeholder"/>.
+    /// </summary>
+    protected abstract string RenderInList(
+        string operand,
+        string placeholder,
+        bool negated,
+        GoodbType type
+    );
 
     private static string Marked(int index) =>
         Marker + index.ToString(CultureInfo.InvariantCulture) + Marker;

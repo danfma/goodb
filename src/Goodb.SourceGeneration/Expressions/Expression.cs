@@ -82,6 +82,22 @@ internal sealed record NullTestExpression(Expression Operand, bool Negated, Loca
     public override IEnumerable<Expression> Children => [Operand];
 }
 
+/// <summary>
+/// <c>in</c>, or <c>not in</c> when negated. The list is either <paramref name="Parameter"/> or the literal
+/// <paramref name="Items"/>; the location is the operator's.
+/// </summary>
+internal sealed record MembershipExpression(
+    Expression Operand,
+    ParameterExpression? Parameter,
+    EquatableArray<LiteralExpression> Items,
+    bool Negated,
+    LocationInfo Location
+) : Expression(Location)
+{
+    public override IEnumerable<Expression> Children =>
+        Parameter is null ? [Operand, .. Items] : [Operand, Parameter];
+}
+
 /// <summary>One part of a dotted name.</summary>
 internal sealed record NameSegment(string Text, LocationInfo Location);
 

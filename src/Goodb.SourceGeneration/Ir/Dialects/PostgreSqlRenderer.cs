@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
@@ -42,6 +43,20 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         };
 
     // One typed array per column, taken from a lateral subquery that carries the collection's alias.
+    // The list travels as one array; an empty one is in nothing.
+    protected override string RenderInList(
+        string operand,
+        string placeholder,
+        bool negated,
+        GoodbType type
+    )
+    {
+        var cast = ParameterCast(type);
+        var list = cast.Length == 0 ? placeholder : placeholder + cast + "[]";
+
+        return operand + (negated ? " <> ALL(" : " = ANY(") + list + ")";
+    }
+
     protected override IReadOnlyList<string> RenderCollection(CollectionItem collection) =>
         [.. collection.Columns.Select((_, i) => Quote(collection.From.Alias) + "." + ArrayName(i))];
 

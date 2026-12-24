@@ -179,6 +179,18 @@ internal sealed record NotExpr(SqlExpr Operand) : SqlExpr;
 /// <summary>A condition of <c>WHERE</c> that applies only when every parameter in <paramref name="Guards"/> was supplied.</summary>
 internal sealed record ConditionalExpr(SqlExpr Condition, IReadOnlyList<string> Guards) : SqlExpr;
 
+/// <summary><c>IN</c> over values fixed by the unit; an empty list matches nothing.</summary>
+internal sealed record InExpr(
+    SqlExpr Operand,
+    IReadOnlyList<SqlExpr> Items,
+    bool Negated,
+    GoodbType Type
+) : SqlExpr;
+
+/// <summary><c>IN</c> over a list bound as one parameter, so the text does not depend on its length.</summary>
+internal sealed record InListExpr(SqlExpr Operand, ParamExpr List, bool Negated, GoodbType Type)
+    : SqlExpr;
+
 /// <summary>Parentheses the author wrote.</summary>
 internal sealed record GroupExpr(SqlExpr Inner) : SqlExpr;
 
