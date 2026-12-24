@@ -81,14 +81,13 @@ internal sealed class WithBindingValidator(
 
         var reference = root.Model.References.First(x => x.Name == assignment.Column);
         var target = entities.Target(root, reference)!;
-        var key = target.Model.Properties.First(x => x.IsPrimary);
         var optional = reference.IsRequired ? string.Empty : "?";
 
         return value.Fits(reference, target)
             || Mismatch(
                 assignment,
                 value,
-                $"a reference to '{target.Model.Name}{optional}' ({key.DslType})"
+                $"a reference to '{target.Model.Name}{optional}' ({target.KeyType})"
             );
     }
 

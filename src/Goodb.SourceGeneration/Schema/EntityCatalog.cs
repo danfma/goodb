@@ -16,7 +16,17 @@ internal sealed record CatalogEntity(
     string Module,
     string Schema,
     string ClrName
-);
+)
+{
+    /// <summary>The primary key member, if a single member is the key.</summary>
+    public PropertyModel? Key => Model.Properties.FirstOrDefault(x => x.IsPrimary);
+
+    /// <summary>
+    /// The type of the column that refers to this entity: the key's, or <c>Uuid</c> when no single member is the
+    /// key, as the DDL declares it.
+    /// </summary>
+    public string KeyType => Key?.DslType ?? "Uuid";
+}
 
 /// <summary>
 /// The entities of every module. A name means the entity of the module that uses it; only when that module has

@@ -35,9 +35,7 @@ internal sealed record BoundValue(
         }
 
         // An insert without `returning` yields the primary key of the new row.
-        return root.Model.Properties.FirstOrDefault(x => x.IsPrimary) is { } key
-            ? OfMember(root, key.Name)
-            : null;
+        return root.Key is { } key ? OfMember(root, key.Name) : null;
     }
 
     /// <summary>Whether a value member can take it.</summary>
@@ -50,7 +48,7 @@ internal sealed record BoundValue(
     public bool Fits(ReferenceModel reference, CatalogEntity target) =>
         !IsRowCount
         && (KeyOf is null || KeyOf == target)
-        && DslType == target.Model.Properties.First(x => x.IsPrimary).DslType
+        && DslType == target.KeyType
         && (!IsNullable || !reference.IsRequired);
 
     /// <summary>The value as a diagnostic names it.</summary>

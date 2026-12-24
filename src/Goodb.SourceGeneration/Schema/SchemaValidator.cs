@@ -95,7 +95,7 @@ internal static class SchemaValidator
                 }
 
                 CheckMemberRefs(c, entity, diagnostics);
-                CheckInstants(c, p, entity, diagnostics);
+                CheckLiterals(c, p, entity, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -128,7 +128,7 @@ internal static class SchemaValidator
             }
 
             CheckMemberRefs(c, entity, diagnostics);
-            CheckInstants(c, member: null, entity, diagnostics);
+            CheckLiterals(c, member: null, entity, diagnostics);
         }
 
         foreach (var a in entity.Annotations)
@@ -181,19 +181,19 @@ internal static class SchemaValidator
         }
     }
 
-    // A literal that bounds a DateTime, as an argument or in a check, has to say which instant it is.
-    private static void CheckInstants(
+    // A literal that bounds a DateTime or a Decimal, as an argument or in a check, has to be one.
+    private static void CheckLiterals(
         ConstraintModel constraint,
         PropertyModel? member,
         EntityModel entity,
         List<DiagnosticInfo> diagnostics
     )
     {
-        if (member?.DslType == "DateTime")
+        if (member is not null)
         {
             foreach (var argument in constraint.Args)
             {
-                CheckInstant(argument.Value, member);
+                CheckLiteral(argument.Value, member);
             }
         }
 
@@ -208,22 +208,28 @@ internal static class SchemaValidator
 
             var compared = CheckExpression.ComparedMember(constraint.CheckTokens, i);
 
-            if (
-                entity.Properties.FirstOrDefault(x => x.Name == compared) is
-                { DslType: "DateTime" } other
-            )
+            if (entity.Properties.FirstOrDefault(x => x.Name == compared) is { } other)
             {
-                CheckInstant(token.Text, other);
+                CheckLiteral(token.Text, other);
             }
         }
 
-        void CheckInstant(string text, PropertyModel target)
+        void CheckLiteral(string text, PropertyModel target)
         {
-            if (!InstantLiteral.TryParse(text, out _))
+            var descriptor = target.DslType switch
+            {
+                "DateTime" when !InstantLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.NotAnInstant,
+                "Decimal" when !DecimalLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.NotADecimal,
+                _ => null,
+            };
+
+            if (descriptor is not null)
             {
                 diagnostics.Add(
                     new DiagnosticInfo(
-                        DiagnosticDescriptors.NotAnInstant,
+                        descriptor,
                         constraint.Location,
                         new EquatableArray<string>([text, target.Name])
                     )

@@ -336,6 +336,7 @@ internal static class EntityBindingEmitter
     )
     {
         var parts = new List<string>();
+
         for (var i = 0; i < tokens.Count; i++)
         {
             var t = tokens[i];

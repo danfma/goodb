@@ -42,7 +42,7 @@ internal static class CommandEmitter
                 continue;
             }
 
-            if (!Validate(command, root.Model, file.FilePath, diagnostics))
+            if (!Validate(command, root, entities, file.FilePath, diagnostics))
             {
                 continue;
             }
@@ -66,7 +66,7 @@ internal static class CommandEmitter
                     Name = command.Name,
                 };
 
-                if (!Validate(bound, boundRoot.Model, file.FilePath, diagnostics))
+                if (!Validate(bound, boundRoot, entities, file.FilePath, diagnostics))
                 {
                     bindingsOk = false;
                 }
@@ -128,11 +128,13 @@ internal static class CommandEmitter
 
     private static bool Validate(
         CommandModel command,
-        EntityModel entity,
+        CatalogEntity root,
+        EntityCatalog entities,
         string filePath,
         List<DiagnosticInfo> diagnostics
     )
     {
+        var entity = root.Model;
         var ok = true;
         var columns = new HashSet<string>(
             entity.Properties.Select(p => p.Name),
@@ -182,52 +184,9 @@ internal static class CommandEmitter
             }
         }
 
-        foreach (var assignment in command.Assignments)
+        if (!ValidateLiterals(command, root, entities, filePath, diagnostics))
         {
-            var member = entity.Properties.FirstOrDefault(x => x.Name == assignment.Column);
-
-            if (
-                member?.DslType == "DateTime"
-                && assignment.Value.Kind
-                    is CommandValueKind.StringLiteral
-                        or CommandValueKind.NumberLiteral
-                && !IsInstant(assignment.Value)
-            )
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.NotAnInstant,
-                        filePath,
-                        assignment.Value.Text,
-                        member.Name
-                    )
-                );
-                ok = false;
-            }
-        }
-
-        foreach (var assignment in command.Assignments)
-        {
-            var member = entity.Properties.FirstOrDefault(x => x.Name == assignment.Column);
-
-            if (
-                member?.DslType == "Decimal"
-                && assignment.Value.Kind
-                    is CommandValueKind.StringLiteral
-                        or CommandValueKind.NumberLiteral
-                && !DecimalLiteral.TryParse(assignment.Value.Text, out _)
-            )
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.NotADecimal,
-                        filePath,
-                        assignment.Value.Text,
-                        member.Name
-                    )
-                );
-                ok = false;
-            }
+            ok = false;
         }
 
         if (!ValidateFilters(command, entity, parameters, filePath, diagnostics))
@@ -256,6 +215,62 @@ internal static class CommandEmitter
         }
 
         return ok;
+    }
+
+    // A literal assigned to a DateTime or a Decimal, a member's own or the key a reference holds, has to be one.
+    private static bool ValidateLiterals(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        string filePath,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var ok = true;
+
+        foreach (var assignment in command.Assignments)
+        {
+            if (
+                assignment.Value.Kind
+                is not (CommandValueKind.StringLiteral or CommandValueKind.NumberLiteral)
+            )
+            {
+                continue;
+            }
+
+            var descriptor = AssignedType(assignment.Column, root, entities) switch
+            {
+                "DateTime" when !IsInstant(assignment.Value) => DiagnosticDescriptors.NotAnInstant,
+                "Decimal" when !DecimalLiteral.TryParse(assignment.Value.Text, out _) =>
+                    DiagnosticDescriptors.NotADecimal,
+                _ => null,
+            };
+
+            if (descriptor is not null)
+            {
+                diagnostics.Add(
+                    Diag(descriptor, filePath, assignment.Value.Text, assignment.Column)
+                );
+                ok = false;
+            }
+        }
+
+        return ok;
+    }
+
+    // The type of what an assignment writes; null when the target is neither a member nor a single reference.
+    private static string? AssignedType(string name, CatalogEntity root, EntityCatalog entities)
+    {
+        if (root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+        {
+            return property.DslType;
+        }
+
+        var reference = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == name
+        );
+
+        return reference is null ? null : entities.Target(root, reference)?.KeyType;
     }
 
     private static bool IsInstant(CommandValue value) =>
@@ -365,6 +380,7 @@ internal static class CommandEmitter
     )
     {
         var entity = root.Model;
+
         if (shape.Kind == ReturningKind.Scalar)
         {
             var prop = entity.Properties.First(x => x.Name == shape.Members[0]);
@@ -827,11 +843,11 @@ internal static class CommandEmitter
         var reference = entity.References.First(r =>
             r.Kind == ReferenceKind.Ref && r.Name == assignment.Column
         );
-        var key = entities.Target(root, reference)!.Model.Properties.First(x => x.IsPrimary);
+        var keyType = entities.Target(root, reference)!.KeyType;
 
         return (
             NamingConventions.Resolve(reference.Name, null, convention) + "_id",
-            BuildValue(assignment.Value, key.DslType, dslType: null, ref p, binds)
+            BuildValue(assignment.Value, keyType, dslType: null, ref p, binds)
         );
     }
 
