@@ -49,6 +49,13 @@
 (binary_operator) @operator
 "!" @operator
 "=" @operator
+"+=" @operator
+"-=" @operator
+"?" @operator
+(negation_expression "-" @operator)
+
+; Text methods
+(call_expression function: (member_expression (identifier) @function .))
 
 ; Literals
 (string_literal) @string
@@ -80,7 +87,6 @@
   ":"
   "."
   ","
-  "?"
 ] @punctuation.delimiter
 
 [

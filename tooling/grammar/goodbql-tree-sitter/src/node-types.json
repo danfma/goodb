@@ -124,14 +124,50 @@
     }
   },
   {
-    "type": "binary_operator",
+    "type": "boolean_literal",
     "named": true,
     "fields": {}
   },
   {
-    "type": "boolean_literal",
+    "type": "call_expression",
     "named": true,
-    "fields": {}
+    "fields": {
+      "function": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "member_expression",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "conditional_expression",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
   },
   {
     "type": "constraint_statement",
@@ -249,6 +285,14 @@
           "named": true
         },
         {
+          "type": "call_expression",
+          "named": true
+        },
+        {
+          "type": "conditional_expression",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -258,6 +302,10 @@
         },
         {
           "type": "membership_expression",
+          "named": true
+        },
+        {
+          "type": "negation_expression",
           "named": true
         },
         {
@@ -536,6 +584,21 @@
         },
         {
           "type": "with_clause",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "negation_expression",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
           "named": true
         }
       ]
@@ -1080,6 +1143,10 @@
           "named": true
         },
         {
+          "type": "returning_clause",
+          "named": true
+        },
+        {
           "type": "update_statement",
           "named": true
         }
@@ -1088,10 +1155,6 @@
   },
   {
     "type": "!",
-    "named": false
-  },
-  {
-    "type": "!=",
     "named": false
   },
   {
@@ -1107,7 +1170,19 @@
     "named": false
   },
   {
+    "type": "+=",
+    "named": false
+  },
+  {
     "type": ",",
+    "named": false
+  },
+  {
+    "type": "-",
+    "named": false
+  },
+  {
+    "type": "-=",
     "named": false
   },
   {
@@ -1127,23 +1202,11 @@
     "named": false
   },
   {
-    "type": "<=",
-    "named": false
-  },
-  {
     "type": "=",
     "named": false
   },
   {
-    "type": "==",
-    "named": false
-  },
-  {
     "type": ">",
-    "named": false
-  },
-  {
-    "type": ">=",
     "named": false
   },
   {
@@ -1241,6 +1304,10 @@
   {
     "type": "ascending",
     "named": false
+  },
+  {
+    "type": "binary_operator",
+    "named": true
   },
   {
     "type": "by",
@@ -1389,10 +1456,6 @@
   },
   {
     "type": "{",
-    "named": false
-  },
-  {
-    "type": "||",
     "named": false
   },
   {

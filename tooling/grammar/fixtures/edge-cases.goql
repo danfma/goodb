@@ -67,3 +67,22 @@ mutation purge(@name: String) {
   where !n.done
   where n.author == @name
 }
+
+# Text, arithmetic and choices (025).
+query text_and_numbers(@x: String, @n: Int) {
+  from b in Book
+  where !b.title.Contains(@x) && b.title like "a\\%_%" && b.pages -1 > -@n * (b.pages + 2) % 3
+  where (@n > 0 ? b.title.Trim().ToLower() : b.subtitle ?? "none").StartsWith("a")
+  order by b.editor.name ?? "", b.pages / 2 descending, b.title.Length ascending
+  select { total = b.pages * b.price - 1.5, label = b.title + " (" + b.author.name + ")" }
+}
+
+mutation change_in_place(@id: Int, @n: Int) {
+  update Book b
+  where b.id == @id
+  set {
+    b.pages += @n
+    b.extra -= 1
+    b.price = -b.price / @n
+  }
+}
