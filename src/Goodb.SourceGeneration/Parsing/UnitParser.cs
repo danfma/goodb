@@ -221,7 +221,7 @@ internal sealed class UnitParser
             CheckClauseOrder("order by", body.HasSelect || body.HasPage);
             body.HasOrder = true;
             _pos++;
-            ParseOrderBy(alias, body.OrderBy);
+            ParseOrderBy(body.OrderBy);
             return true;
         }
 
@@ -786,19 +786,8 @@ internal sealed class UnitParser
     // Returns false after reporting why there is no clause.
     private bool ParseWherePredicate(List<WhereClause> filters)
     {
-        var parser = new ExpressionParser(
-            _filePath,
-            _tokens,
-            _pos,
-            _diagnostics,
-            DecodeText,
-            _parameterNames,
-            computes: true
-        );
-
         var first = Current;
-        var condition = parser.Parse();
-        _pos = parser.Position;
+        var condition = ParseExpression();
 
         if (condition is null)
         {
@@ -1074,7 +1063,7 @@ internal sealed class UnitParser
     }
 
     // order by := 'order' 'by' term (',' term)* ; term := member ('asc'|'desc')?
-    private void ParseOrderBy(string alias, List<OrderTerm> terms)
+    private void ParseOrderBy(List<OrderTerm> terms)
     {
         if (!ExpectKeyword("by"))
         {
@@ -1083,8 +1072,9 @@ internal sealed class UnitParser
 
         while (true)
         {
-            var column = ParseMemberRef(alias);
-            if (column is null)
+            var key = ParseExpression();
+
+            if (key is null)
             {
                 break;
             }
@@ -1101,7 +1091,7 @@ internal sealed class UnitParser
                 _pos++;
             }
 
-            terms.Add(new OrderTerm(column, descending));
+            terms.Add(new OrderTerm(key, descending));
 
             if (Current.Kind == TokenKind.Comma)
             {
@@ -1177,15 +1167,14 @@ internal sealed class UnitParser
                         return false;
                     }
 
-                    var path = ParseMemberPath(alias);
-                    if (path is null || path.Count == 0)
+                    var value = ParseExpression();
+
+                    if (value is null)
                     {
                         return false;
                     }
 
-                    members.Add(
-                        new CompositionMember(name, alias, new EquatableArray<string>([.. path]))
-                    );
+                    members.Add(new CompositionMember(name, value));
 
                     if (Current.Kind == TokenKind.Comma)
                     {
@@ -1410,6 +1399,24 @@ internal sealed class UnitParser
         Expect(TokenKind.RightBrace, "'}' to close the assignment block");
     }
 
+    private Expression? ParseExpression()
+    {
+        var parser = new ExpressionParser(
+            _filePath,
+            _tokens,
+            _pos,
+            _diagnostics,
+            DecodeText,
+            _parameterNames,
+            computes: true
+        );
+
+        var expression = parser.Parse();
+        _pos = parser.Position;
+
+        return expression;
+    }
+
     private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()
     {
         var location = LocationOf(Current);
@@ -1440,18 +1447,7 @@ internal sealed class UnitParser
             return ParseNativeCall();
         }
 
-        var parser = new ExpressionParser(
-            _filePath,
-            _tokens,
-            _pos,
-            _diagnostics,
-            DecodeText,
-            _parameterNames,
-            computes: true
-        );
-
-        var expression = parser.Parse();
-        _pos = parser.Position;
+        var expression = ParseExpression();
 
         return expression switch
         {

@@ -1,0 +1,118 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>What the text functions, the choices and the keys refuse (025 FR-008 to FR-020).</summary>
+public sealed class TextDiagnosticsTests
+{
+    [Test]
+    [Arguments("a.title like @words", "ORM065 '@words':", "'Contains' or 'StartsWith'")]
+    [Arguments("a.title like a.title", "ORM065 'a.title':", "literal pattern")]
+    [Arguments("a.title like \"a\\\\b\"", "ORM065 ", "followed by")]
+    [Arguments("a.title like \"a\\n\"", "ORM065 ", "control character")]
+    [Arguments("a.words like \"a%\"", "ORM065 'like':", "not a Int")]
+    [Arguments("a.title.Contains(1)", "ORM065 '1':", "not a value of type String")]
+    [Arguments("a.title.Contains()", "ORM065 'Contains':", "one argument")]
+    [Arguments("a.title.Trim(\"x\") == @words", "ORM065 'Trim':", "no argument")]
+    [Arguments("a.title.Replace(\"x\") == @words", "ORM065 'Replace':", "not a method")]
+    [Arguments("a.words.Contains(\"x\")", "ORM065 'Contains':", "method of a String")]
+    [Arguments("a.words.Length == 1", "ORM065 'Length':", "property of a String")]
+    [Arguments("a.title.Trim().Size == 1", "ORM065 'Size':", "not a property")]
+    [Arguments("a.title + 1 == @words", "ORM065 '+':", "two numbers")]
+    [Arguments("a.title - a.title == @words", "ORM065 '-':", "two numbers")]
+    [Arguments("a.words ?? 1", "ORM065 '??':", "can be null")]
+    [Arguments("(a.done ? a.words : a.title) == 1", "ORM065 '?':", "one type")]
+    [Arguments("(a.done ? a.price : a.rating) == 1", "ORM065 '?':", "one type")]
+    public async Task A_refused_form_is_located(string predicate, string at, string message)
+    {
+        var diagnostics = Diagnose(predicate);
+
+        await Assert.That(diagnostics[0]).StartsWith(at);
+        await Assert.That(diagnostics[0]).Contains(message);
+    }
+
+    [Test]
+    [Arguments("!a.title.Contains(@words) && a.title.StartsWith(\"a\")")]
+    [Arguments("a.editor.nick.Length > 0 && a.writer.name.Trim().Length == 1")]
+    [Arguments("(a.editor.nick ?? a.title) like \"a%\"")]
+    [Arguments("(a.done ? a.words : 0) > (a.rating ?? 1)")]
+    [Arguments("a.done ? a.words > 1 : a.editor.nick is null")]
+    [Arguments("a.title + a.writer.name == @words + \"!\"")]
+    public async Task An_accepted_form_has_no_diagnostic(string predicate)
+    {
+        await Assert.That(Diagnose(predicate)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("ToLower")]
+    [Arguments("ToUpper")]
+    public async Task Changing_case_warns_about_sqlite(string method)
+    {
+        var diagnostics = Diagnose($"a.title.{method}() == @words");
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith($"ORM066 '{method}':");
+        await Assert.That(diagnostics[0]).Contains("ASCII");
+
+        var generated = UnitRun.Generated(
+            $"query q(@words: String) {{ from a in Article where a.title.{method}() == @words select a }}"
+        );
+
+        await Assert.That(generated).Contains("Q(string words");
+    }
+
+    [Test]
+    [Arguments("order by 1", "takes a value of the row")]
+    [Arguments("order by @words", "takes a value of the row")]
+    [Arguments("order by a.title + @extra", "has no 'when'")]
+    [Arguments("order by a.writer", "relationship")]
+    public async Task A_key_that_cannot_sort_is_refused(string clause, string message)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            $"query q(@words: String, @extra: optional String) {{ from a in Article {clause} select a }}"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains(message);
+    }
+
+    [Test]
+    public async Task A_selected_value_cannot_depend_on_an_optional_parameter()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "query q(@extra: optional Int) { from a in Article select { n = a.words + @extra } }"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains("has no 'when'");
+    }
+
+    [Test]
+    [Arguments("name.Contains(\"a\")")]
+    [Arguments("name like \"a%\"")]
+    [Arguments("size + 1 > 0")]
+    [Arguments("name.Length > 0")]
+    [Arguments("size > 0 ? name == \"a\" : size == 0")]
+    public async Task A_check_takes_nothing_of_this(string check)
+    {
+        var diagnostics = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/check.goql",
+                    $"module checks; entity Thing {{ id: Int {{ constraint primary; }} name: String; size: Int; constraint check ({check}); }}"
+                )
+            )
+            .RunGenerators(Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("Tests"))
+            .GetRunResult()
+            .Diagnostics;
+
+        await Assert.That(diagnostics).IsNotEmpty();
+    }
+
+    private static string[] Diagnose(string predicate) =>
+        UnitRun.Diagnostics(
+            $"query q(@words: String) {{ from a in Article where {predicate} select a }}"
+        );
+}

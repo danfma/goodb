@@ -25,7 +25,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>The <c>when</c> parameters of the clause being translated.</summary>
     public IReadOnlyList<string> Guards { get; set; } = [];
 
-    public List<SqlJoin> Joins { get; } = [];
+    public List<SqlJoin> Joins { get; set; } = [];
 
     /// <summary>Whether columns of the row are written with its alias.</summary>
     public bool QualifiesRoot { get; set; } = unit.QualifiesRoot;
@@ -77,6 +77,41 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             CanBeNull = path.Member.IsNullable || path.MayBeAbsent,
         };
     }
+
+    public override bool EndsInLength(NameExpression name)
+    {
+        var segments = name.Segments;
+
+        if (segments.Count < 2 || segments[segments.Count - 1].Text != "Length")
+        {
+            return false;
+        }
+
+        // 'alias.Length' is a member of the row or nothing; after a binding, it is the length of its text.
+        if (segments[0].Text != unit.Alias)
+        {
+            return segments.Count == 2 && unit.Bindings.ContainsKey(segments[0].Text);
+        }
+
+        return segments.Count > 2
+            && NavigationPath.Resolve(
+                unit.Root,
+                [.. segments.Skip(1).Select(x => x.Text)],
+                unit.Entities,
+                out _
+            )
+                is null;
+    }
+
+    /// <summary>Whether an expression reads a member of another entity through a reference of the row.</summary>
+    public bool Navigates(Expression expression) =>
+        expression
+            .DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .Any(x =>
+                x.Segments.Count > 2
+                && unit.Root.Model.References.Any(r => r.Name == x.Segments[1].Text)
+            );
 
     public override Operand? Parameter(ParameterExpression parameter) =>
         Declared(parameter) switch

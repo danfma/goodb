@@ -1,0 +1,255 @@
+module library;
+
+entity Author {
+  id: Int { constraint primary; }
+  name: String;
+}
+
+entity Book {
+  id: Int { constraint primary; }
+  title: String;
+  subtitle: String?;
+  initial: Char;
+  pages: Int;
+  extra: Int?;
+  price: Decimal;
+  author: Author;
+  editor: Author?;
+  notes: Set<Note>;
+}
+
+entity Note {
+  id: Int { constraint primary; }
+  body: String;
+  book: Book;
+}
+
+mutation add_author(@id: Int, @name: String) {
+  insert Author a {
+    a.id = @id
+    a.name = @name
+  }
+}
+
+mutation add_book(@id: Int, @title: String, @initial: Char, @pages: Int, @price: Decimal, @author: Int) {
+  insert Book b {
+    b.id = @id
+    b.title = @title
+    b.initial = @initial
+    b.pages = @pages
+    b.price = @price
+    b.author = @author
+  }
+}
+
+mutation describe_book(@id: Int, @subtitle: String, @extra: Int, @editor: Int) {
+  update Book b
+  where b.id == @id
+  set {
+    b.subtitle = @subtitle
+    b.extra = @extra
+    b.editor = @editor
+  }
+}
+
+mutation add_note(@id: Int, @body: String, @book: Int) {
+  insert Note n {
+    n.id = @id
+    n.body = @body
+    n.book = @book
+  }
+}
+
+query titles_containing(@x: String) {
+  from b in Book
+  where b.title.Contains(@x)
+  order by b.id
+  select b
+}
+
+query titles_not_containing(@x: String) {
+  from b in Book
+  where !b.title.Contains(@x)
+  order by b.id
+  select b
+}
+
+query titles_starting(@x: String) {
+  from b in Book
+  where b.title.StartsWith(@x)
+  order by b.id
+  select b
+}
+
+query titles_ending(@x: String) {
+  from b in Book
+  where b.title.EndsWith(@x)
+  order by b.id
+  select b
+}
+
+query subtitles_containing(@x: String) {
+  from b in Book
+  where b.subtitle.Contains(@x)
+  order by b.id
+  select b
+}
+
+query subtitles_ending_empty() {
+  from b in Book
+  where b.subtitle.EndsWith("")
+  order by b.id
+  select b
+}
+
+query titles_holding_author() {
+  from b in Book
+  where b.title.Contains(b.author.name) || b.title.StartsWith(b.initial) && b.title.EndsWith("!")
+  order by b.id
+  select b
+}
+
+query titles_holding_initial(@c: Char) {
+  from b in Book
+  where b.title.Contains(@c)
+  order by b.id
+  select b
+}
+
+query titles_like_prefix() {
+  from b in Book
+  where b.title like "Ab%"
+  order by b.id
+  select b
+}
+
+query titles_like_one() {
+  from b in Book
+  where b.title like "_b_" || b.title like "%\\%%" || b.title like "%\\_%"
+  order by b.id
+  select b
+}
+
+query titles_like_glob_characters() {
+  from b in Book
+  where b.title like "%*?[%" || b.title like "it's%"
+  order by b.id
+  select b
+}
+
+query titles_by_case(@lower: String, @upper: String) {
+  from b in Book
+  where b.title.ToLower() == @lower || b.title.ToUpper() == @upper
+  order by b.id
+  select b
+}
+
+query titles_of_length(@n: Int) {
+  from b in Book
+  where b.title.Length == @n
+  order by b.id
+  select b
+}
+
+query titles_trimmed_to(@x: String) {
+  from b in Book
+  where b.title.Trim() == @x && b.title.Trim().Length > 0
+  order by b.id
+  select b
+}
+
+query titles_joined(@x: String) {
+  from b in Book
+  where b.initial + "-" + b.title == @x
+  order by b.id
+  select b
+}
+
+query chosen_over(@n: Int, @short: Bool) {
+  from b in Book
+  where (@short ? b.pages : b.pages + b.extra ?? 0) > @n
+  order by b.id
+  select b
+}
+
+query book_facts() {
+  from b in Book
+  order by b.id
+  select {
+    label = b.title + " by " + b.author.name,
+    heading = b.subtitle ?? b.title,
+    size = b.pages > 100 ? "long" : "short",
+    total = b.pages + b.extra,
+    known = b.extra ?? b.pages,
+    cost = b.price * b.pages,
+    share = b.price / 3,
+    mixed = b.pages > 100 ? b.price : b.pages,
+    half = b.pages / 2,
+    exact = b.pages / 2.0,
+    letters = b.subtitle.Length,
+    shouting = b.title.ToUpper(),
+    big = b.pages >= 100,
+    editorName = b.editor.name ?? "none"
+  }
+}
+
+query by_pages_times_price() {
+  from b in Book
+  order by b.pages * b.price descending, b.id
+  select b
+}
+
+query by_total_ascending() {
+  from b in Book
+  order by b.pages + b.extra, b.id
+  select b
+}
+
+query by_total_descending() {
+  from b in Book
+  order by b.pages + b.extra descending, b.id
+  select b
+}
+
+query by_editor_name() {
+  from b in Book
+  order by b.editor.name, b.id
+  select b
+}
+
+query by_author_name_length() {
+  from b in Book
+  order by b.author.name.Length descending, b.title.ToLower(), b.id
+  select b
+}
+
+query page_by_editor_name(@skip: Int, @take: Int) {
+  from b in Book
+  order by b.editor.name, b.id
+  skip @skip
+  take @take
+  select b { id, notes: { body } }
+}
+
+query page_by_editor_name_descending(@take: Int, @author: optional String) {
+  from b in Book
+  where b.author.name == @author when @author
+  order by b.editor.name descending, b.id
+  take @take
+  select b { id, author: { name }, notes: { body } }
+}
+
+mutation annotate(@id: Int, @suffix: String) {
+  update Book b
+  where b.id == @id && !b.title.Contains(@suffix)
+  set {
+    b.title += @suffix
+    b.subtitle = b.subtitle ?? b.title
+    b.pages = b.title.Length > 3 ? b.pages + 1 : b.pages
+  }
+}
+
+mutation drop_short(@n: Int) {
+  delete Book b
+  where b.title.Length < @n
+}

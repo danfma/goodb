@@ -47,6 +47,7 @@ ORM062  | GoodbQL | Error    | Optional parameter in a mutation
 ORM063  | GoodbQL | Error    | Required parameter after an optional one
 ORM064  | GoodbQL | Error    | Unusable name
 ORM065  | GoodbQL | Error    | Invalid expression
+ORM066  | GoodbQL | Warning  | Case changed for ASCII letters only on SQLite
 ORM067  | GoodbQL | Warning  | Page without an order
 ORM068  | GoodbQL | Error    | Negative page bound
 ORM069  | GoodbQL | Error    | Invalid when

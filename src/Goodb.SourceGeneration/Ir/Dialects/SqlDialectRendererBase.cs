@@ -230,7 +230,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             .Append(" FROM " + QualifyTable(select.Table.Schema, select.Table.Name));
 
         ComposeWhere(composer, select.Where, numbered);
-        composer.Append(OrderByClause(select.OrderBy));
+        composer.Append(OrderByClause(select.OrderBy, numbered));
         ComposePage(composer, select.Limit, select.Offset, numbered);
     }
 
@@ -241,13 +241,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         bool numbered
     )
     {
-        var items = "SELECT " + string.Join(", ", select.Items.SelectMany(RenderSelectItem));
+        var items =
+            "SELECT "
+            + string.Join(", ", select.Items.SelectMany(x => RenderSelectItem(x, numbered)));
 
         if (select.PageJoins is null)
         {
             composer.Append(items + SourceClause(select.From, select.Joins, select.Items));
             ComposeWhere(composer, select.Where, numbered);
-            composer.Append(OrderByClause(select.OrderBy));
+            composer.Append(OrderByClause(select.OrderBy, numbered));
             ComposePage(composer, select.Limit, select.Offset, numbered);
             return;
         }
@@ -259,14 +261,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         composer.Append(page.ToString());
 
         ComposeWhere(composer, select.Where, numbered);
-        composer.Append(OrderByClause(select.OrderBy));
+        composer.Append(OrderByClause(select.OrderBy, numbered));
         ComposePage(composer, select.Limit, select.Offset, numbered);
 
         var outer = new StringBuilder(") " + alias);
         AppendJoins(outer, select.Joins);
         AppendCollections(outer, select.Items);
         composer.Append(outer.ToString());
-        composer.Append(OrderByClause(select.OrderBy));
+        composer.Append(OrderByClause(select.OrderBy, numbered));
     }
 
     private string SourceClause(
@@ -359,13 +361,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         }
     }
 
-    private string OrderByClause(IReadOnlyList<SqlOrderExpr> terms) =>
+    private string OrderByClause(IReadOnlyList<SqlOrderExpr> terms, bool numbered) =>
         terms.Count == 0
             ? string.Empty
-            : " ORDER BY " + string.Join(", ", terms.Select(RenderOrderTerm));
+            : " ORDER BY " + string.Join(", ", terms.Select(x => RenderOrderTerm(x, numbered)));
 
-    private string RenderOrderTerm(SqlOrderExpr term) =>
-        RenderOperand(RenderExpr(term.Expr), term.Type)
+    private string RenderOrderTerm(SqlOrderExpr term, bool numbered) =>
+        RenderOperand(RenderExpr(term.Expr, numbered), term.Type)
         + (term.Descending ? " DESC" : " ASC")
         + (term.CanBeNull ? NullPlacement(term.Descending) : string.Empty);
 
@@ -410,11 +412,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderFromItem(FromItem from) =>
         QualifyTable(from.Table.Schema, from.Table.Name) + " " + Quote(from.Alias);
 
-    private IReadOnlyList<string> RenderSelectItem(SqlSelectItem item) =>
+    private IReadOnlyList<string> RenderSelectItem(SqlSelectItem item, bool numbered) =>
         item switch
         {
-            ExpressionItem { Alias: null } x => [RenderExpr(x.Expr)],
-            ExpressionItem x => [RenderExpr(x.Expr) + " AS " + Quote(x.Alias!)],
+            ExpressionItem { Alias: null } x => [RenderExpr(x.Expr, numbered)],
+            ExpressionItem x => [RenderExpr(x.Expr, numbered) + " AS " + Quote(x.Alias!)],
             CollectionItem x => RenderCollectionInItsOrdinals(x),
             _ => throw new System.NotSupportedException(
                 $"Unknown select item: {item.GetType().Name}"
@@ -460,6 +462,25 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             NegateExpr n => RenderNegation(n, RenderExpr(n.Operand, numbered)),
             CastExpr c => RenderCast(RenderExpr(c.Operand, numbered), c.From, c.To),
             FitExpr f => RenderFit(RenderExpr(f.Operand, numbered)),
+            ConcatExpr c => RenderExpr(c.Left, numbered) + " || " + RenderExpr(c.Right, numbered),
+            TextFunctionExpr t => RenderTextFunction(
+                t.Function,
+                RenderExpr(t.Text, numbered),
+                t.Argument is null ? string.Empty : RenderExpr(t.Argument, numbered)
+            ),
+            LikeExpr l => "(" + RenderLike(RenderExpr(l.Text, numbered), l.Pattern) + ")",
+            CaseExpr c => "CASE WHEN "
+                + RenderExpr(c.Condition, numbered)
+                + " THEN "
+                + RenderExpr(c.Then, numbered)
+                + " ELSE "
+                + RenderExpr(c.Otherwise, numbered)
+                + " END",
+            CoalesceExpr c => "COALESCE("
+                + RenderExpr(c.Value, numbered)
+                + ", "
+                + RenderExpr(c.Fallback, numbered)
+                + ")",
             ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
             InListExpr x => RenderInList(
@@ -498,6 +519,22 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>Writes a number of one type where another is wanted.</summary>
     protected abstract string RenderCast(string sql, GoodbType from, GoodbType to);
+
+    /// <summary>
+    /// Writes a text function over operands already written; <paramref name="argument"/> is empty for the functions
+    /// that take none. What answers yes or no is written so that it can be an operand itself.
+    /// </summary>
+    protected abstract string RenderTextFunction(
+        TextFunction function,
+        string text,
+        string argument
+    );
+
+    /// <summary>Writes the case-sensitive match of a text against a pattern of the unit.</summary>
+    protected abstract string RenderLike(string text, LikePattern pattern);
+
+    /// <summary>A text literal of the statement.</summary>
+    protected static string TextLiteral(string value) => "'" + value.Replace("'", "''") + "'";
 
     /// <summary>Rounds a computed Decimal to what a <c>decimal</c> holds.</summary>
     protected abstract string RenderFit(string sql);

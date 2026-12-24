@@ -367,6 +367,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A unit changes the case of a text, which SQLite does for ASCII letters only (025 FR-011).</summary>
+    public static readonly DiagnosticDescriptor AsciiOnlyCase = new(
+        id: "ORM066",
+        title: "Case changed for ASCII letters only on SQLite",
+        messageFormat: "'{0}' changes only ASCII letters on SQLite, and every letter on PostgreSQL",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A <c>skip</c> or <c>take</c> without <c>order by</c> (016 FR-014).</summary>
     public static readonly DiagnosticDescriptor UnorderedPage = new(
         id: "ORM067",

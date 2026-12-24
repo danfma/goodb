@@ -233,6 +233,36 @@ internal sealed record CastExpr(SqlExpr Operand, GoodbType From, GoodbType To) :
 /// </summary>
 internal sealed record FitExpr(SqlExpr Operand) : SqlExpr;
 
+/// <summary>Two texts, one after the other.</summary>
+internal sealed record ConcatExpr(SqlExpr Left, SqlExpr Right) : SqlExpr;
+
+/// <summary>The text functions of the language.</summary>
+internal enum TextFunction
+{
+    Contains,
+    StartsWith,
+    EndsWith,
+    ToLower,
+    ToUpper,
+    Trim,
+    Length,
+}
+
+/// <summary>A function of <paramref name="Text"/>, with the text it looks for if it looks for one.</summary>
+internal sealed record TextFunctionExpr(
+    TextFunction Function,
+    SqlExpr Text,
+    SqlExpr? Argument = null
+) : SqlExpr;
+
+/// <summary>Whether a text matches a pattern written in the unit, which is therefore part of the SQL.</summary>
+internal sealed record LikeExpr(SqlExpr Text, LikePattern Pattern) : SqlExpr;
+
+/// <summary><c>CASE WHEN condition THEN then ELSE otherwise END</c>.</summary>
+internal sealed record CaseExpr(SqlExpr Condition, SqlExpr Then, SqlExpr Otherwise) : SqlExpr;
+
+internal sealed record CoalesceExpr(SqlExpr Value, SqlExpr Fallback) : SqlExpr;
+
 /// <summary>A JOIN onto an aliased table with an ON predicate.</summary>
 internal sealed record SqlJoin(FromItem Target, JoinKind Kind, SqlExpr On);
 

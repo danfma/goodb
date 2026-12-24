@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
@@ -50,8 +51,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             NullTestExpression x => NullTest(x),
             ArithmeticExpression x => Arithmetic(x, expected),
             NegationExpression x => Negation(x, expected),
+            CallExpression x => Call(x),
+            PropertyExpression x => Property(x),
+            LikeExpression x => Like(x),
+            ChoiceExpression x => Choice(x, expected),
+            CoalesceExpression x => Coalesce(x, expected),
             MembershipExpression x => Membership(x),
-            NameExpression x => scope.Name(x),
+            NameExpression x => Name(x),
             ParameterExpression x => scope.Parameter(x),
             LiteralExpression x => Literal(x, expected, against),
             _ => throw new System.NotSupportedException(
@@ -102,7 +108,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        if (!right.Type.ConvertsTo(target.Type))
+        var appends =
+            operation == ArithmeticOperator.Add
+            && target.Type == GoodbType.String
+            && right.Type.IsText;
+
+        if (!appends && !right.Type.ConvertsTo(target.Type))
         {
             scope.Invalid(
                 location,
@@ -173,6 +184,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     )
     {
         var symbol = Symbol(operation);
+
+        if (operation == ArithmeticOperator.Add && IsConcatenation(left.Type, right.Type))
+        {
+            return new Operand(new ConcatExpr(left.Sql, right.Sql), GoodbType.String)
+            {
+                CanBeNull = left.CanBeNull || right.CanBeNull,
+            };
+        }
 
         if (!left.Type.IsNumeric || !right.Type.IsNumeric)
         {
@@ -246,8 +265,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         };
     }
 
+    // As in C#, '+' joins two texts of which at least one is a String.
+    private static bool IsConcatenation(GoodbType left, GoodbType right) =>
+        left.IsText && right.IsText && (left == GoodbType.String || right == GoodbType.String);
+
     private static SqlExpr Converted(Operand operand, GoodbType type) =>
-        operand.Type == type ? operand.Sql : new CastExpr(operand.Sql, operand.Type, type);
+        operand.Type == type || !type.IsNumeric
+            ? operand.Sql
+            : new CastExpr(operand.Sql, operand.Type, type);
 
     // SQLite keeps a Decimal as text, so what it computes or binds as another number is made text before it meets
     // one; a column of another type beside a computed Decimal too, or SQLite would compare them as doubles.
@@ -293,6 +318,311 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ArithmeticOperator.Divide => "/",
             _ => "%",
         };
+
+    /// <summary>The value a result or a key is made of, with its own type.</summary>
+    public Operand? Read(Expression expression) => Translate(expression, expected: null);
+
+    // 'alias.member.Length' is written like a path, so it is one until no member is found under that name.
+    private Operand? Name(NameExpression name)
+    {
+        if (!scope.EndsInLength(name))
+        {
+            return scope.Name(name);
+        }
+
+        var receiver = scope.Name(
+            name with
+            {
+                Segments = new EquatableArray<NameSegment>([
+                    .. name.Segments.Take(name.Segments.Count - 1),
+                ]),
+            }
+        );
+
+        return receiver is null
+            ? null
+            : Length(receiver, name.Segments[name.Segments.Count - 1].Location);
+    }
+
+    private Operand? Property(PropertyExpression property)
+    {
+        var receiver = Translate(property.Receiver, expected: null);
+
+        if (receiver is null)
+        {
+            return null;
+        }
+
+        if (property.Name != "Length")
+        {
+            scope.Invalid(
+                property.Location,
+                $"'{property.Name}' is not a property of a value; a String has 'Length'"
+            );
+
+            return null;
+        }
+
+        return Length(receiver, property.Location);
+    }
+
+    private Operand? Length(Operand receiver, LocationInfo location)
+    {
+        if (receiver.Type != GoodbType.String)
+        {
+            scope.Invalid(
+                location,
+                $"'Length' is a property of a String, not of a {receiver.Type}"
+            );
+            return null;
+        }
+
+        return new Operand(new TextFunctionExpr(TextFunction.Length, receiver.Sql), GoodbType.Int)
+        {
+            CanBeNull = receiver.CanBeNull,
+        };
+    }
+
+    private Operand? Call(CallExpression call)
+    {
+        var function = call.Method switch
+        {
+            "Contains" => TextFunction.Contains,
+            "StartsWith" => TextFunction.StartsWith,
+            "EndsWith" => TextFunction.EndsWith,
+            "ToLower" => TextFunction.ToLower,
+            "ToUpper" => TextFunction.ToUpper,
+            "Trim" => TextFunction.Trim,
+            _ => (TextFunction?)null,
+        };
+
+        if (function is not { } known)
+        {
+            scope.Invalid(
+                call.Location,
+                $"'{call.Method}' is not a method; a String has 'Contains', 'StartsWith', 'EndsWith', 'ToLower', 'ToUpper' and 'Trim'"
+            );
+
+            return null;
+        }
+
+        var looks =
+            known is TextFunction.Contains or TextFunction.StartsWith or TextFunction.EndsWith;
+
+        var arguments = looks ? 1 : 0;
+
+        if (call.Arguments.Count != arguments)
+        {
+            scope.Invalid(
+                call.Location,
+                $"'{call.Method}' takes {(looks ? "one argument" : "no argument")}"
+            );
+
+            return null;
+        }
+
+        var receiver = Translate(call.Receiver, expected: null);
+
+        if (receiver is null)
+        {
+            return null;
+        }
+
+        if (receiver.Type != GoodbType.String)
+        {
+            scope.Invalid(
+                call.Location,
+                $"'{call.Method}' is a method of a String, not of a {receiver.Type}"
+            );
+
+            return null;
+        }
+
+        return looks ? Search(call, known, receiver) : Transformed(call, known, receiver);
+    }
+
+    private Operand? Search(CallExpression call, TextFunction function, Operand receiver)
+    {
+        var written = call.Arguments[0];
+        var argument = Translate(written, GoodbType.String);
+
+        if (argument is null)
+        {
+            return null;
+        }
+
+        if (!argument.Type.IsText)
+        {
+            scope.Invalid(
+                written.Location,
+                $"'{call.Method}' looks for a text, not for a {argument.Type}"
+            );
+
+            return null;
+        }
+
+        return new Operand(
+            new TextFunctionExpr(function, receiver.Sql, argument.Sql),
+            GoodbType.Bool
+        )
+        {
+            CanBeNull = receiver.CanBeNull || argument.CanBeNull,
+        };
+    }
+
+    private Operand Transformed(CallExpression call, TextFunction function, Operand receiver)
+    {
+        if (function is TextFunction.ToLower or TextFunction.ToUpper)
+        {
+            scope.Report(DiagnosticDescriptors.AsciiOnlyCase, call.Location, call.Method);
+        }
+
+        return new Operand(new TextFunctionExpr(function, receiver.Sql), GoodbType.String)
+        {
+            CanBeNull = receiver.CanBeNull,
+        };
+    }
+
+    private Operand? Like(LikeExpression like)
+    {
+        var operand = Translate(like.Operand, expected: null);
+
+        if (operand is null)
+        {
+            return null;
+        }
+
+        if (operand.Type != GoodbType.String)
+        {
+            scope.Invalid(like.Location, $"'like' matches a String, not a {operand.Type}");
+            return null;
+        }
+
+        if (Unwrapped(like.Pattern) is not LiteralExpression { Kind: LiteralKind.Text } literal)
+        {
+            scope.Invalid(
+                like.Pattern.Location,
+                "'like' takes a literal pattern; for a value use 'Contains' or 'StartsWith'"
+            );
+
+            return null;
+        }
+
+        if (!LikePattern.TryParse(literal.Text, out var pattern, out var problem))
+        {
+            scope.Invalid(literal.Location, problem);
+            return null;
+        }
+
+        return new Operand(new LikeExpr(operand.Sql, pattern), GoodbType.Bool)
+        {
+            CanBeNull = operand.CanBeNull,
+        };
+    }
+
+    private Operand? Choice(ChoiceExpression choice, GoodbType? expected)
+    {
+        var condition = Condition(choice.Condition);
+        var (then, otherwise) = Pair(choice.Then, choice.Otherwise, expected);
+
+        if (condition is null || then is null || otherwise is null)
+        {
+            return null;
+        }
+
+        if (Common(then, otherwise, choice.Location) is not { } type)
+        {
+            return null;
+        }
+
+        var sql = new CaseExpr(condition, Converted(then, type), Converted(otherwise, type));
+
+        return new Operand(sql, type) { CanBeNull = then.CanBeNull || otherwise.CanBeNull };
+    }
+
+    private Operand? Coalesce(CoalesceExpression coalesce, GoodbType? expected)
+    {
+        var (value, fallback) = Pair(coalesce.Left, coalesce.Right, expected);
+
+        if (value is null || fallback is null)
+        {
+            return null;
+        }
+
+        if (!value.CanBeNull && value.Type != GoodbType.String)
+        {
+            scope.Invalid(
+                coalesce.Location,
+                $"'??' takes a value that can be null on its left, and this {value.Type} cannot"
+            );
+
+            return null;
+        }
+
+        if (Common(value, fallback, coalesce.Location) is not { } type)
+        {
+            return null;
+        }
+
+        var sql = new CoalesceExpr(Converted(value, type), Converted(fallback, type));
+
+        return new Operand(sql, type) { CanBeNull = value.CanBeNull && fallback.CanBeNull };
+    }
+
+    // Two values that have to be of one type: a literal takes it from the other one.
+    private (Operand? First, Operand? Second) Pair(
+        Expression first,
+        Expression second,
+        GoodbType? expected
+    )
+    {
+        if (IsLiteral(first) && !IsLiteral(second))
+        {
+            var (typed, literal) = Pair(second, first, expected);
+
+            return (literal, typed);
+        }
+
+        var one = Typed(first, expected);
+        var other = Typed(second, one is not null && !IsLiteral(first) ? one.Type : expected);
+
+        return (one, other);
+    }
+
+    // A number literal keeps its own type where the hint cannot hold it, and so does any other literal.
+    private Operand? Typed(Expression expression, GoodbType? hint) =>
+        Unwrapped(expression) is LiteralExpression { Kind: not LiteralKind.Number }
+            ? Translate(expression, hint)
+            : Hinted(expression, hint);
+
+    private GoodbType? Common(Operand first, Operand second, LocationInfo location)
+    {
+        if (first.Type.MixesInstantWith(second.Type))
+        {
+            scope.Mixed(first, second, location);
+            return null;
+        }
+
+        if (first.Type.ConvertsTo(second.Type))
+        {
+            return second.Type;
+        }
+
+        if (second.Type.ConvertsTo(first.Type))
+        {
+            return first.Type;
+        }
+
+        scope.Invalid(
+            location,
+            $"the two values are a {first.Type} and a {second.Type}, which C# does not take as one type without a cast"
+        );
+
+        return null;
+    }
+
+    private static Expression Unwrapped(Expression expression) =>
+        expression is GroupedExpression group ? Unwrapped(group.Inner) : expression;
 
     private Operand? Logical(LogicalExpression logical)
     {

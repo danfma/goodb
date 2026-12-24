@@ -39,21 +39,13 @@ internal static class ValueComparison
                 ])
             );
 
-    /// <summary>Reports sorting by a member whose type has no order.</summary>
-    public static DiagnosticInfo? CheckSort(string unitName, string filePath, PropertyModel member)
-    {
-        var type = GoodbType.From(member.DslType);
-
-        return type.IsSortable
-            ? null
-            : Report(
-                unitName,
-                new LocationInfo(filePath, default, default),
-                member.Name,
-                type,
-                "sorts by it"
-            );
-    }
+    /// <summary>Reports sorting by a value whose type has no order.</summary>
+    public static DiagnosticInfo Unsortable(
+        string unitName,
+        LocationInfo location,
+        string? member,
+        GoodbType type
+    ) => Report(unitName, location, member ?? "a value", type, "sorts by it");
 
     /// <summary>Reports a comparison that the type of its operands does not have.</summary>
     public static DiagnosticInfo Unsupported(

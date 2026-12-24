@@ -15,11 +15,27 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="Binds">The values it binds, in the order of its parameter numbers.</param>
 /// <param name="Shape">The plan of a shaped result, or null.</param>
 /// <param name="NonNegative">The caller's values that must not be negative.</param>
+/// <param name="Composition">The members of a composed result, in the order of its columns.</param>
 internal sealed record PlannedQuery(
     SqlStatement Statement,
     IReadOnlyList<SqlBind> Binds,
     ShapePlan? Shape,
-    IReadOnlyList<QueryParameter> NonNegative
+    IReadOnlyList<QueryParameter> NonNegative,
+    IReadOnlyList<ComposedMember> Composition
+);
+
+/// <summary>One column of a composed result.</summary>
+/// <param name="Name">The member name, as written.</param>
+/// <param name="ClrType">The C# type of its value.</param>
+/// <param name="DslType">The GoodbQL type of its value.</param>
+/// <param name="CanBeNull">Whether a row may have no value for it.</param>
+/// <param name="Sql">What the column selects.</param>
+internal sealed record ComposedMember(
+    string Name,
+    string ClrType,
+    string DslType,
+    bool CanBeNull,
+    SqlExpr Sql
 );
 
 /// <summary>Checks a query against the schema and builds its SELECT in the same pass.</summary>
@@ -33,6 +49,8 @@ internal sealed class QueryPlanner(
 )
 {
     private readonly EntityModel entity = root.Model;
+
+    private IReadOnlyList<SqlJoin> _compositionJoins = [];
 
     /// <summary>Returns the plan, or <see langword="null"/> after reporting why the query cannot be generated.</summary>
     public PlannedQuery? Plan()
@@ -50,6 +68,9 @@ internal sealed class QueryPlanner(
         );
 
         var where = WhereClauses.Translate(query.Filters, scope, query.Parameters);
+        var filterJoins = scope.Joins;
+        var composition = Composition(scope);
+        var (orderBy, orderJoins) = Order(scope);
         var skip = Limit(query.Skip, "skip", scope);
         var take = Limit(query.Take, "take", scope);
         CheckOrderOfPage();
@@ -74,13 +95,127 @@ internal sealed class QueryPlanner(
             .Select(x => query.Parameters.First(p => p.Name == x))
             .ToList();
 
+        var clauses = new Clauses(where, filterJoins, orderBy, orderJoins, take, skip);
+
         return new PlannedQuery(
-            Select(shape, where, scope.Joins, take, skip),
+            Select(shape, composition, clauses),
             scope.Binds,
             shape,
-            nonNegative
+            nonNegative,
+            composition
         );
     }
+
+    private List<ComposedMember> Composition(UnitScope scope)
+    {
+        if (!query.IsComposed)
+        {
+            return [];
+        }
+
+        // The joins of the selected values are the statement's own, like those of a shape.
+        var conditionJoins = scope.Joins;
+        scope.Joins = [];
+        var translator = new PredicateTranslator(scope);
+        var names = new HashSet<string>(System.StringComparer.Ordinal);
+        var members = new List<ComposedMember>();
+
+        foreach (var member in query.Composition!.Members)
+        {
+            if (!names.Add(member.Name))
+            {
+                Report(DiagnosticDescriptors.DuplicateCompositionMember, member.Name);
+            }
+
+            RefuseOptional(member.Value, scope, "select");
+
+            if (translator.Read(member.Value) is not { } value)
+            {
+                continue;
+            }
+
+            var clrType = value.Member?.ClrType ?? ClrTypeOf(value.Type);
+
+            members.Add(
+                new ComposedMember(
+                    member.Name,
+                    clrType,
+                    value.Type,
+                    value.CanBeNull,
+                    PredicateTranslator.Output(value)
+                )
+            );
+        }
+
+        _compositionJoins = scope.Joins;
+        scope.Joins = conditionJoins;
+
+        return members;
+    }
+
+    private (IReadOnlyList<SqlOrderExpr> Terms, IReadOnlyList<SqlJoin> Joins) Order(UnitScope scope)
+    {
+        var conditionJoins = scope.Joins;
+        scope.Joins = [];
+        var translator = new PredicateTranslator(scope);
+        var terms = new List<SqlOrderExpr>();
+
+        foreach (var term in query.OrderBy)
+        {
+            RefuseOptional(term.Key, scope, "order by");
+
+            if (translator.Read(term.Key) is not { } key)
+            {
+                continue;
+            }
+
+            if (!term.Key.DescendantsAndSelf().OfType<NameExpression>().Any())
+            {
+                scope.Invalid(
+                    term.Key.Location,
+                    "'order by' takes a value of the row, not a fixed one"
+                );
+            }
+            else if (!key.Type.IsSortable)
+            {
+                diagnostics.Add(
+                    ValueComparison.Unsortable(
+                        query.Name,
+                        term.Key.Location,
+                        key.Member?.Name,
+                        key.Type
+                    )
+                );
+            }
+
+            terms.Add(new SqlOrderExpr(key.Sql, term.Descending, key.Type, key.CanBeNull));
+        }
+
+        var joins = scope.Joins;
+        scope.Joins = conditionJoins;
+
+        return (terms, joins);
+    }
+
+    // There is no 'when' on a selected value or on a key, so neither can depend on a value that may be omitted.
+    private void RefuseOptional(Expression expression, UnitScope scope, string clause)
+    {
+        foreach (var used in expression.DescendantsAndSelf().OfType<ParameterExpression>())
+        {
+            if (query.Parameters.Any(x => x.Name == used.Name && x.IsOptional))
+            {
+                scope.Invalid(
+                    used.Location,
+                    $"'@{used.Name}' is optional, and '{clause}' has no 'when' to leave it out"
+                );
+            }
+        }
+    }
+
+    private static string ClrTypeOf(GoodbType type) =>
+        TypeMap.TryMap(type, out var clrType)
+            ? clrType
+            : throw new System.InvalidOperationException($"No C# type for {type.Name}.");
 
     // Translated after the conditions, so a bound value takes the next parameter number.
     private SqlLimit? Limit(PageBound? bound, string keyword, UnitScope scope)
@@ -144,24 +279,14 @@ internal sealed class QueryPlanner(
     private int ErrorCount() =>
         diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
 
-    // The select list and the order by; the conditions are checked while they are translated.
+    // The names of the select list; expressions are checked while they are translated.
     private void CheckResult()
     {
         foreach (var field in query.ProjectionFields)
         {
-            CheckColumn(field);
-        }
-
-        foreach (var term in query.OrderBy)
-        {
-            CheckColumn(term.Column);
-
-            if (
-                entity.Properties.FirstOrDefault(x => x.Name == term.Column) is { } member
-                && ValueComparison.CheckSort(query.Name, filePath, member) is { } unsortable
-            )
+            if (entity.Properties.All(x => x.Name != field))
             {
-                diagnostics.Add(unsortable);
+                Report(DiagnosticDescriptors.UnknownQueryColumn, field, entity.Name);
             }
         }
 
@@ -171,41 +296,6 @@ internal sealed class QueryPlanner(
                 query.Shape!.Nodes,
                 root
             );
-        }
-
-        if (query.IsComposed)
-        {
-            CheckComposition();
-        }
-    }
-
-    private void CheckColumn(string column)
-    {
-        if (entity.Properties.All(x => x.Name != column))
-        {
-            Report(DiagnosticDescriptors.UnknownQueryColumn, column, entity.Name);
-        }
-    }
-
-    private void CheckComposition()
-    {
-        var names = new HashSet<string>(System.StringComparer.Ordinal);
-
-        foreach (var member in query.Composition!.Members)
-        {
-            if (!names.Add(member.Name))
-            {
-                Report(DiagnosticDescriptors.DuplicateCompositionMember, member.Name);
-            }
-
-            if (NavigationPath.Resolve(root, [.. member.Path], entities, out var failure) is null)
-            {
-                Report(
-                    DiagnosticDescriptors.UnknownQueryColumn,
-                    member.Path[failure!.Segment],
-                    failure.Owner.Name
-                );
-            }
         }
     }
 
@@ -220,10 +310,8 @@ internal sealed class QueryPlanner(
 
     private SqlStatement Select(
         ShapePlan? shape,
-        IReadOnlyList<SqlExpr> where,
-        IReadOnlyList<SqlJoin> filterJoins,
-        SqlLimit? take,
-        SqlLimit? skip
+        IReadOnlyList<ComposedMember> composition,
+        Clauses clauses
     )
     {
         var table = new TableRef(
@@ -231,53 +319,62 @@ internal sealed class QueryPlanner(
             NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
         );
 
-        var alias = query.IsRelational ? query.Alias : null;
-
-        var orderBy = query
-            .OrderBy.Select(x =>
-            {
-                var member = entity.Properties.First(p => p.Name == x.Column);
-
-                return new SqlOrderExpr(
-                    new ColumnExpr(alias, ColumnName(member)),
-                    x.Descending,
-                    GoodbType.From(member.DslType),
-                    member.IsNullable
-                );
-            })
-            .ToList();
-
         if (!query.IsRelational)
         {
-            return new SelectStatement(table, RootColumns(), where, orderBy, take, skip);
+            return new SelectStatement(
+                table,
+                RootColumns(),
+                clauses.Where,
+                clauses.OrderBy,
+                clauses.Take,
+                clauses.Skip
+            );
         }
 
         var joins = shape?.Joins.ToList() ?? [];
-        var items = shape?.Items ?? (query.IsComposed ? CompositionItems(joins) : RootItems());
 
-        var pagesFirst = (take ?? skip) is not null && items.OfType<CollectionItem>().Any();
+        var items =
+            shape?.Items
+            ?? (
+                query.IsComposed
+                    ? [.. composition.Select(x => new ExpressionItem(x.Sql))]
+                    : RootItems()
+            );
 
-        // A derived table needs the filter's joins inside it; the shape keeps its own outside.
+        var pagesFirst =
+            (clauses.Take ?? clauses.Skip) is not null && items.OfType<CollectionItem>().Any();
+
+        Add(joins, _compositionJoins);
+
+        // A derived table needs the joins of its conditions and keys inside it; the statement around it sorts
+        // again, so it needs those of the keys too.
         if (!pagesFirst)
         {
-            joins.AddRange(
-                filterJoins.Where(x => joins.All(j => j.Target.Alias != x.Target.Alias))
-            );
+            Add(joins, clauses.FilterJoins);
         }
+
+        Add(joins, clauses.OrderJoins);
+
+        var pageJoins = clauses.FilterJoins.ToList();
+        Add(pageJoins, clauses.OrderJoins);
 
         return new JoinedSelectStatement(
             new FromItem(table, query.Alias),
             joins,
             items,
-            where,
-            orderBy,
-            take,
-            skip
+            clauses.Where,
+            clauses.OrderBy,
+            clauses.Take,
+            clauses.Skip
         )
         {
-            PageJoins = pagesFirst ? filterJoins : null,
+            PageJoins = pagesFirst ? pageJoins : null,
         };
     }
+
+    // Each path is joined once, under its alias.
+    private static void Add(List<SqlJoin> joins, IReadOnlyList<SqlJoin> more) =>
+        joins.AddRange(more.Where(x => joins.All(j => j.Target.Alias != x.Target.Alias)).ToList());
 
     private List<string> RootColumns() =>
         query.IsProjection
@@ -289,18 +386,16 @@ internal sealed class QueryPlanner(
     private IReadOnlyList<SqlSelectItem> RootItems() =>
         [.. RootColumns().Select(x => new ExpressionItem(new ColumnExpr(query.Alias, x)))];
 
-    // One column per named member, with the joins its path needs.
-    private IReadOnlyList<SqlSelectItem> CompositionItems(List<SqlJoin> joins) =>
-        [
-            .. query.Composition!.Members.Select(x =>
-            {
-                var path = NavigationPath.Resolve(root, [.. x.Path], entities, out _)!;
-                var owner = JoinPath.Add(path, query.Alias, joins, convention);
-
-                return new ExpressionItem(new ColumnExpr(owner, ColumnName(path.Member)));
-            }),
-        ];
-
     private string ColumnName(PropertyModel property) =>
         NamingConventions.Resolve(property.Name, property.NameOverride, convention);
+
+    /// <summary>What the clauses of the query translated to.</summary>
+    private sealed record Clauses(
+        IReadOnlyList<SqlExpr> Where,
+        IReadOnlyList<SqlJoin> FilterJoins,
+        IReadOnlyList<SqlOrderExpr> OrderBy,
+        IReadOnlyList<SqlJoin> OrderJoins,
+        SqlLimit? Take,
+        SqlLimit? Skip
+    );
 }

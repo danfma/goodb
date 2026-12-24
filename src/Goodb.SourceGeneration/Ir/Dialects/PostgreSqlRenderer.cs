@@ -78,6 +78,36 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         + sql
         + " AS \"v\") AS \"__value\") AS \"__fit\")";
 
+    // What C# trims (char.IsWhiteSpace); PostgreSQL trims spaces alone by itself.
+    private const string WhiteSpace =
+        @"E'\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'";
+
+    protected override string RenderTextFunction(
+        TextFunction function,
+        string text,
+        string argument
+    ) =>
+        function switch
+        {
+            TextFunction.Contains => "(strpos(" + text + ", " + argument + ") > 0)",
+            TextFunction.StartsWith => "starts_with(" + text + ", " + argument + ")",
+            TextFunction.EndsWith => "(right("
+                + text
+                + ", length("
+                + argument
+                + ")) = "
+                + argument
+                + ")",
+            TextFunction.ToLower => "lower(" + text + ")",
+            TextFunction.ToUpper => "upper(" + text + ")",
+            TextFunction.Trim => "btrim(" + text + ", " + WhiteSpace + ")",
+            _ => "length(" + text + ")",
+        };
+
+    // LIKE is case-sensitive and takes '\' as its escape.
+    protected override string RenderLike(string text, LikePattern pattern) =>
+        text + " LIKE " + TextLiteral(pattern.Like);
+
     // The list travels as one array; an empty one is in nothing.
     protected override string RenderInList(
         string operand,

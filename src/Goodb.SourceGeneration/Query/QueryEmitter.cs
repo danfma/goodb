@@ -166,16 +166,10 @@ internal static class QueryEmitter
             else
             {
                 resultType = methodName + "Result";
-                projection = BuildCompositionRecord(resultType, query, root, convention, entities);
+                projection = BuildCompositionRecord(resultType, plan.Composition);
             }
 
-            materializer = BuildCompositionMaterializer(
-                resultType,
-                query,
-                root,
-                convention,
-                entities
-            );
+            materializer = BuildCompositionMaterializer(resultType, query, plan.Composition);
         }
         else if (query.IsProjection)
         {
@@ -231,21 +225,14 @@ internal static class QueryEmitter
 
     private static string BuildCompositionRecord(
         string resultType,
-        QueryModel query,
-        CatalogEntity root,
-        NamingConvention convention,
-        EntityCatalog entities
+        IReadOnlyList<ComposedMember> composition
     )
     {
-        var members = query.Composition!.Members.Select(m =>
+        var members = composition.Select(x =>
         {
-            var path = NavigationPath.Resolve(root, [.. m.Path], entities, out _)!;
-            var (terminal, mayBeAbsent) = (path.Member, path.MayBeAbsent);
+            var clr = x.CanBeNull ? x.ClrType + "?" : x.ClrType;
 
-            var clr =
-                terminal.IsNullable || mayBeAbsent ? terminal.ClrType + "?" : terminal.ClrType;
-
-            return $"{clr} {Naming.ToPascalCase(m.Name)}";
+            return $"{clr} {Naming.ToPascalCase(x.Name)}";
         });
 
         return $"public sealed record {resultType}({string.Join(", ", members)});";
@@ -254,29 +241,17 @@ internal static class QueryEmitter
     private static string BuildCompositionMaterializer(
         string resultType,
         QueryModel query,
-        CatalogEntity root,
-        NamingConvention convention,
-        EntityCatalog entities
+        IReadOnlyList<ComposedMember> composition
     )
     {
-        var args = query.Composition!.Members.Select(
-            (m, i) =>
+        var args = composition.Select(
+            (x, i) =>
             {
-                var path = NavigationPath.Resolve(root, [.. m.Path], entities, out _)!;
-                var (terminal, mayBeAbsent) = (path.Member, path.MayBeAbsent);
-
-                var read = ValueConversion.Read(
-                    terminal.DslType,
-                    $"reader.GetValue<{terminal.ClrType}>({i})"
-                );
-
-                var value =
-                    terminal.IsNullable || mayBeAbsent
-                        ? $"reader.IsNull({i}) ? null : {read}"
-                        : read;
+                var read = ValueConversion.Read(x.DslType, $"reader.GetValue<{x.ClrType}>({i})");
+                var value = x.CanBeNull ? $"reader.IsNull({i}) ? null : {read}" : read;
 
                 // The generated record declares the members in this order; a user's type may not.
-                return query.IntoType is null ? value : $"{Naming.ToPascalCase(m.Name)}: {value}";
+                return query.IntoType is null ? value : $"{Naming.ToPascalCase(x.Name)}: {value}";
             }
         );
 

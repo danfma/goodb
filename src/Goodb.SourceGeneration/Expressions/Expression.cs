@@ -95,6 +95,52 @@ internal sealed record NegationExpression(Expression Operand, LocationInfo Locat
     public override IEnumerable<Expression> Children => [Operand];
 }
 
+/// <summary><c>receiver.Method(arguments)</c>; the location is the method's name.</summary>
+internal sealed record CallExpression(
+    Expression Receiver,
+    string Method,
+    EquatableArray<Expression> Arguments,
+    LocationInfo Location
+) : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Receiver, .. Arguments];
+}
+
+/// <summary>
+/// <c>.name</c> after something that is not itself a name, as in <c>a.title.Trim().Length</c>; the location is the
+/// property's name.
+/// </summary>
+internal sealed record PropertyExpression(Expression Receiver, string Name, LocationInfo Location)
+    : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Receiver];
+}
+
+/// <summary><c>operand like pattern</c>; the location is the word's.</summary>
+internal sealed record LikeExpression(Expression Operand, Expression Pattern, LocationInfo Location)
+    : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Operand, Pattern];
+}
+
+/// <summary><c>condition ? then : otherwise</c>; the location is the <c>?</c>.</summary>
+internal sealed record ChoiceExpression(
+    Expression Condition,
+    Expression Then,
+    Expression Otherwise,
+    LocationInfo Location
+) : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Condition, Then, Otherwise];
+}
+
+/// <summary><c>left ?? right</c>; the location is the operator's.</summary>
+internal sealed record CoalesceExpression(Expression Left, Expression Right, LocationInfo Location)
+    : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
 /// <summary>A comparison; its location is the operator's.</summary>
 internal sealed record ComparisonExpression(
     Expression Left,

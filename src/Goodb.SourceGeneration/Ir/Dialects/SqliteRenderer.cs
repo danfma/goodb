@@ -69,6 +69,40 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? "goodb_decimal_neg(" + operand + ")"
             : base.RenderNegation(negation, operand);
 
+    // The same characters as PostgreSQL trims.
+    private const string WhiteSpace =
+        "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
+
+    // LIKE ignores the case of ASCII letters, so texts are searched with instr and substr, which compare bytes.
+    protected override string RenderTextFunction(
+        TextFunction function,
+        string text,
+        string argument
+    ) =>
+        function switch
+        {
+            TextFunction.Contains => "(instr(" + text + ", " + argument + ") > 0)",
+            TextFunction.StartsWith => "(instr(" + text + ", " + argument + ") = 1)",
+            // A start before the text takes less than the argument is long, so it never matches.
+            TextFunction.EndsWith => "(substr("
+                + text
+                + ", length("
+                + text
+                + ") - length("
+                + argument
+                + ") + 1) = "
+                + argument
+                + ")",
+            TextFunction.ToLower => "lower(" + text + ")",
+            TextFunction.ToUpper => "upper(" + text + ")",
+            TextFunction.Trim => "trim(" + text + ", " + WhiteSpace + ")",
+            _ => "length(" + text + ")",
+        };
+
+    // GLOB is the case-sensitive match SQLite has.
+    protected override string RenderLike(string text, LikePattern pattern) =>
+        text + " GLOB " + TextLiteral(pattern.Glob);
+
     protected override string RenderFit(string sql) => "goodb_decimal_fit(" + sql + ")";
 
     protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>

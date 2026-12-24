@@ -62,7 +62,11 @@ internal sealed record QueryModel(
     /// Whether the query needs the relational SELECT, with qualified columns and joins: a shape, a composition, or a
     /// filter through a relationship (<c>alias.reference.member</c>).
     /// </summary>
-    public bool IsRelational => IsShaped || IsComposed || Filters.Any(x => x.Condition.Navigates);
+    public bool IsRelational =>
+        IsShaped
+        || IsComposed
+        || Filters.Any(x => x.Condition.Navigates)
+        || OrderBy.Any(x => x.Key.Navigates);
 }
 
 /// <summary>
@@ -73,13 +77,10 @@ internal sealed record QueryModel(
 /// <param name="Members">The named members, in source order.</param>
 internal sealed record FreeComposition(EquatableArray<CompositionMember> Members);
 
-/// <summary>
-/// One named member of a <see cref="FreeComposition"/>: <c>name = alias.[ref.]*column</c>.
-/// </summary>
+/// <summary>One named member of a <see cref="FreeComposition"/>: <c>name = expression</c>.</summary>
 /// <param name="Name">The result member name.</param>
-/// <param name="Alias">The source alias the path is rooted at.</param>
-/// <param name="Path">The member's value path after the alias (to-one refs then a terminal column).</param>
-internal sealed record CompositionMember(string Name, string Alias, EquatableArray<string> Path);
+/// <param name="Value">What it holds.</param>
+internal sealed record CompositionMember(string Name, Expression Value);
 
 /// <summary>
 /// A root-object select shape: <c>select alias { node, ref: { … } }</c> (009 US1). The result type is a
@@ -113,9 +114,9 @@ internal sealed record QueryParameter(
 );
 
 /// <summary>An order-by term.</summary>
-/// <param name="Column">The entity column to order by.</param>
+/// <param name="Key">What the rows are sorted by.</param>
 /// <param name="Descending">Whether the term is descending.</param>
-internal sealed record OrderTerm(string Column, bool Descending);
+internal sealed record OrderTerm(Expression Key, bool Descending);
 
 /// <summary>A <c>skip</c> or <c>take</c>: an integer literal or a parameter.</summary>
 /// <param name="Parameter">The parameter, or null for a literal.</param>

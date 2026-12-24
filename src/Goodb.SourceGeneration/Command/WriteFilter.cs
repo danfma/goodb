@@ -35,7 +35,7 @@ internal static class WriteFilter
 
             foreach (var condition in Conjuncts(clause.Condition))
             {
-                var navigates = condition.Navigates;
+                var navigates = scope.Navigates(condition);
 
                 // Next to a joined source, a bare column name could mean either row.
                 scope.QualifiesRoot = navigates;
