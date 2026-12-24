@@ -17,6 +17,8 @@ using Goodb.Provider.Sqlite;
 
 const string ExpectedPayments = "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc";
 
+const string ExpectedAppointments = "09:00Unspecified/- 09:00Unspecified/-";
+
 const string LocalDatabase =
     "Host=localhost;Port=5432;Database=smoke;Username=postgres;Password=postgres;Timeout=2;Command Timeout=2";
 
@@ -61,6 +63,15 @@ try
         Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedPayments}");
         return 1;
     }
+
+    var appointments = await Appointments(session);
+    Console.WriteLine($"Goodb AOT smoke (PostgreSQL): appointments {appointments}");
+
+    if (appointments != ExpectedAppointments)
+    {
+        Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedAppointments}");
+        return 1;
+    }
 }
 catch (Exception ex) when (requiredDatabase is null)
 {
@@ -97,6 +108,15 @@ await using (var sqliteFactory = GoodbSqlite.CreateSessionFactory(sqliteConnecti
         if (payments != ExpectedPayments)
         {
             Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedPayments}");
+            return 1;
+        }
+
+        var appointments = await Appointments(session);
+        Console.WriteLine($"Goodb AOT smoke (SQLite): appointments {appointments}");
+
+        if (appointments != ExpectedAppointments)
+        {
+            Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedAppointments}");
             return 1;
         }
 
@@ -163,4 +183,40 @@ static async Task<string> Payments(ISession session)
     }
 
     return read.ToString().TrimEnd();
+}
+
+// A wall-clock time, read directly and through a collection, has no kind on either side.
+static async Task<string> Appointments(ISession session)
+{
+    var nine = new DateTime(2024, 1, 1, 9, 0, 0);
+    var agenda = Random.Shared.Next();
+
+    await session.CreateAgenda(agenda);
+    await session.CreateAppointment(Random.Shared.Next(), nine, agenda);
+
+    var read = new StringBuilder();
+
+    await foreach (var appointment in session.AppointmentsAt(nine))
+    {
+        if (appointment.AgendaId == agenda)
+        {
+            Describe(read, appointment.Starts, appointment.Cancelled);
+        }
+    }
+
+    await foreach (var row in session.AgendaAppointments(agenda))
+    {
+        foreach (var appointment in row.Appointments)
+        {
+            Describe(read, appointment.Starts, appointment.Cancelled);
+        }
+    }
+
+    return read.ToString().TrimEnd();
+
+    static void Describe(StringBuilder read, DateTime starts, DateTime? cancelled) =>
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $"{starts:HH:mm}{starts.Kind}/{cancelled?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "-"} "
+        );
 }

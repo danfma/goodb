@@ -37,7 +37,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Use a GoodbQL value type such as String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, Date, Time, Json, or JsonText (PascalCase; the old lowercase names were removed)."
+        description: "Use a GoodbQL value type such as String, Char, Byte, Short, Int, Long, Float, Double, Decimal, Bool, Uuid, DateTime, LocalDateTime, Date, Time, Json, or JsonText (PascalCase; the old lowercase names were removed)."
     );
 
     /// <summary>A query selects an entity that is not defined in any schema of the same module.</summary>
@@ -362,6 +362,36 @@ internal static class DiagnosticDescriptors
         id: "ORM047",
         title: "Literal that is not a Decimal",
         messageFormat: "'{0}' is not a number that the Decimal '{1}' can hold",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>DateTime</c> and a <c>LocalDateTime</c> meet in a filter, an assignment or a check.</summary>
+    public static readonly DiagnosticDescriptor MixedDateTimeTypes = new(
+        id: "ORM048",
+        title: "DateTime mixed with LocalDateTime",
+        messageFormat: "'{0}' mixes the {1} '{2}' with the {3} '{4}'; a DateTime is an instant and a LocalDateTime is a wall-clock time without a zone",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>std::now()</c>, an instant, is assigned to a <c>LocalDateTime</c>.</summary>
+    public static readonly DiagnosticDescriptor NowIsNotLocal = new(
+        id: "ORM049",
+        title: "std::now() assigned to a LocalDateTime",
+        messageFormat: "Mutation '{0}' assigns std::now(), an instant, to the LocalDateTime '{1}'; pass the wall-clock time as a parameter",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A literal given to a <c>LocalDateTime</c> is not a date and time without a zone.</summary>
+    public static readonly DiagnosticDescriptor NotALocalDateTime = new(
+        id: "ORM050",
+        title: "Literal that is not a LocalDateTime",
+        messageFormat: "'{0}' is not a date and time without a zone, so it cannot be a value of the LocalDateTime '{1}'; write ISO 8601 without an offset, such as \"2024-01-31T13:45:00\"",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

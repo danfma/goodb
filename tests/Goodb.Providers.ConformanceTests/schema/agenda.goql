@@ -1,0 +1,187 @@
+module agenda;
+
+scalar OpeningTime extending LocalDateTime {
+  constraint min("2000-01-01T00:00:00");
+}
+
+entity Shop {
+  id: Int { constraint primary; }
+  opens: OpeningTime;
+  visits: Set<Visit>;
+}
+
+entity Visit {
+  id: Int { constraint primary; }
+  at: LocalDateTime;
+  ends: LocalDateTime?;
+  shop: Shop;
+  constraint check (at < ends && at <= "2030-01-01T00:00:00");
+}
+
+# A wall-clock time as a key, and a reference that holds it.
+entity Day {
+  starts: LocalDateTime { constraint primary; }
+  slots: Set<Slot>;
+}
+
+entity Slot {
+  id: Int { constraint primary; }
+  day: Day;
+}
+
+mutation add_shop(id: Int, opens: LocalDateTime) {
+  insert Shop s {
+    s.id = id
+    s.opens = opens
+  }
+}
+
+mutation add_visit(id: Int, at: LocalDateTime, shop: Int) {
+  insert Visit v {
+    v.id = id
+    v.at = at
+    v.shop = shop
+  }
+}
+
+mutation add_visit_literal(id: Int, shop: Int) {
+  insert Visit v {
+    v.id = id
+    v.at = "2024-01-01T09:00:00.1234567"
+    v.shop = shop
+  }
+}
+
+mutation add_shop_and_visit(shopId: Int, opens: LocalDateTime, id: Int, at: LocalDateTime) {
+  with s = (insert Shop x {
+    x.id = shopId
+    x.opens = opens
+  })
+  insert Visit v {
+    v.id = id
+    v.at = at
+    v.shop = s
+  }
+  returning v.at
+}
+
+mutation copy_opening(shopId: Int, opens: LocalDateTime, id: Int) {
+  with o = (insert Shop x {
+    x.id = shopId
+    x.opens = opens
+  } returning x.opens)
+  insert Visit v {
+    v.id = id
+    v.at = o
+    v.shop = shopId
+  }
+  returning v
+}
+
+mutation copy_absent_end(id: Int, copyId: Int, at: LocalDateTime, shop: Int) {
+  with e = (insert Visit x {
+    x.id = id
+    x.at = at
+    x.shop = shop
+  } returning x.ends)
+  insert Visit v {
+    v.id = copyId
+    v.at = at
+    v.ends = e
+    v.shop = shop
+  }
+  returning v.ends
+}
+
+mutation move_visit(at: LocalDateTime, to: LocalDateTime) {
+  update Visit v
+  where v.at == at
+  set { v.ends = to }
+}
+
+mutation drop_visits_at(at: LocalDateTime) {
+  delete Visit v
+  where v.at == at
+  returning { v.id, v.at, v.ends }
+}
+
+mutation add_day(starts: LocalDateTime) {
+  insert Day d { d.starts = starts }
+}
+
+mutation add_slot(id: Int, day: LocalDateTime) {
+  insert Slot s {
+    s.id = id
+    s.day = day
+  }
+}
+
+query visits_in_order() {
+  from Visit v
+  order by v.at asc
+  select v
+}
+
+query visits_at(at: LocalDateTime) {
+  from Visit v
+  where v.at == at
+  order by v.id asc
+  select v
+}
+
+query visits_after(at: LocalDateTime) {
+  from Visit v
+  where v.at > at
+  order by v.id asc
+  select v
+}
+
+query search_visits(at: optional LocalDateTime) {
+  from Visit v
+  where v.at == at
+  order by v.id asc
+  select v
+}
+
+query visits_of_shops_opening(opens: LocalDateTime) {
+  from Visit v
+  where v.shop.opens == opens
+  order by v.id asc
+  select v
+}
+
+query visit_card(id: Int) {
+  from Visit v
+  where v.id == id
+  select v { at, ends, shop: { opens } }
+}
+
+query visit_times(id: Int) {
+  from Visit v
+  where v.id == id
+  select { at = v.at, ends = v.ends, opens = v.shop.opens }
+}
+
+query visit_columns(id: Int) {
+  from Visit v
+  where v.id == id
+  select { v.at, v.ends }
+}
+
+query visit_into(id: Int) {
+  from Visit v
+  where v.id == id
+  select { at = v.at, ends = v.ends } into Goodb.Providers.ConformanceTests.VisitTimesDto
+}
+
+query shop_visits(id: Int) {
+  from Shop s
+  where s.id == id
+  select s { opens, visits: { id, at, ends } }
+}
+
+query slots_of(day: LocalDateTime) {
+  from Slot s
+  where s.day.starts == day
+  select s
+}

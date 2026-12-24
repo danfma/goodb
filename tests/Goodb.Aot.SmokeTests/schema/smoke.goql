@@ -107,3 +107,40 @@ query order_payments(id: Int) {
   where o.id == id
   select o { payments: { at } }
 }
+
+# Wall-clock times: bound, read directly, absent and through a collection.
+entity Agenda {
+  id: Int { constraint primary; }
+  appointments: Set<Appointment>;
+}
+
+entity Appointment {
+  id: Int { constraint primary; }
+  starts: LocalDateTime;
+  cancelled: LocalDateTime?;
+  agenda: Agenda;
+}
+
+mutation create_agenda(id: Int) {
+  insert Agenda a { a.id = id }
+}
+
+mutation create_appointment(id: Int, starts: LocalDateTime, agenda: Int) {
+  insert Appointment a {
+    a.id = id
+    a.starts = starts
+    a.agenda = agenda
+  }
+}
+
+query appointments_at(starts: LocalDateTime) {
+  from Appointment a
+  where a.starts == starts
+  select a
+}
+
+query agenda_appointments(id: Int) {
+  from Agenda a
+  where a.id == id
+  select a { appointments: { starts, cancelled } }
+}

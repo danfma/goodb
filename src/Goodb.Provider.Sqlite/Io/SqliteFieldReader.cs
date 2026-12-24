@@ -37,6 +37,6 @@ internal sealed class SqliteFieldReader(SqliteDataReader reader) : IFieldReader
     // Another tool may have stored a Julian day, which only the driver reads.
     private DateTime ReadInstant(int ordinal) =>
         reader.GetFieldType(ordinal) == typeof(string)
-            ? SqliteInstantText.Read(reader.GetString(ordinal))
+            ? SqliteDateTimeText.Read(reader.GetString(ordinal))
             : UtcInstant.FromStored(reader.GetDateTime(ordinal));
 }
