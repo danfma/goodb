@@ -40,24 +40,6 @@ internal sealed class AssignedValueValidator(
         return isValid;
     }
 
-    /// <summary>
-    /// The type of what an assignment to <paramref name="name"/> writes; null when it is neither a member nor a single
-    /// reference.
-    /// </summary>
-    public static string? TypeOf(string name, CatalogEntity root, EntityCatalog entities)
-    {
-        if (root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
-        {
-            return property.DslType;
-        }
-
-        var reference = root.Model.References.FirstOrDefault(x =>
-            x.Kind == ReferenceKind.Ref && x.Name == name
-        );
-
-        return reference is null ? null : entities.Target(root, reference)?.KeyType;
-    }
-
     private DiagnosticInfo? Problem(Assignment assignment, string assigned) =>
         assignment.Value.Kind switch
         {
@@ -124,19 +106,6 @@ internal sealed class AssignedValueValidator(
             );
     }
 
-    // The member's own type, or a narrower number of the same family, which loses nothing on either database.
-    private static bool Holds(string memberType, string valueType) =>
-        memberType == valueType
-        || (memberType, valueType)
-            is
-                ("Short", "Byte")
-                or
-                ("Int", "Byte" or "Short")
-                or
-                ("Long", "Byte" or "Short" or "Int")
-                or
-                ("Double", "Float");
-
     // std::now() is the only function, and it is an instant.
     private DiagnosticInfo? NativeCallProblem(Assignment assignment, string assigned)
     {
@@ -167,6 +136,44 @@ internal sealed class AssignedValueValidator(
         };
     }
 
+    private DiagnosticInfo Report(DiagnosticDescriptor descriptor, params string[] args) =>
+        new(
+            descriptor,
+            new LocationInfo(filePath, default, default),
+            new EquatableArray<string>(args)
+        );
+
+    /// <summary>
+    /// The type of what an assignment to <paramref name="name"/> writes; null when it is neither a member nor a single
+    /// reference.
+    /// </summary>
+    public static string? TypeOf(string name, CatalogEntity root, EntityCatalog entities)
+    {
+        if (root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+        {
+            return property.DslType;
+        }
+
+        var reference = root.Model.References.FirstOrDefault(x =>
+            x.Kind == ReferenceKind.Ref && x.Name == name
+        );
+
+        return reference is null ? null : entities.Target(root, reference)?.KeyType;
+    }
+
+    // The member's own type, or a narrower number of the same family, which loses nothing on either database.
+    private static bool Holds(string memberType, string valueType) =>
+        memberType == valueType
+        || (memberType, valueType)
+            is
+                ("Short", "Byte")
+                or
+                ("Int", "Byte" or "Short")
+                or
+                ("Long", "Byte" or "Short" or "Int")
+                or
+                ("Double", "Float");
+
     // How a literal of the type is written, for the diagnostic.
     private static string Written(string dslType) =>
         dslType switch
@@ -181,11 +188,4 @@ internal sealed class AssignedValueValidator(
             "Json" or "JsonText" => "write a JSON document in quotes",
             _ => "pass a parameter",
         };
-
-    private DiagnosticInfo Report(DiagnosticDescriptor descriptor, params string[] args) =>
-        new(
-            descriptor,
-            new LocationInfo(filePath, default, default),
-            new EquatableArray<string>(args)
-        );
 }

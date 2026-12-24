@@ -33,7 +33,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // SQLite has no schemas: fold the module schema into a single prefixed, quoted table identifier.
     public override string QualifyTable(string? schema, string name) =>
-        schema is null ? Quote(name) : Quote(schema + "_" + name);
+        Quote(schema is null ? name : TableName(schema, name));
+
+    /// <summary>The name of the table of a module schema, which SQLite compares ignoring case.</summary>
+    public static string TableName(string schema, string name) => schema + "_" + name;
 
     protected override string Placeholder(int index) =>
         "@p" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);

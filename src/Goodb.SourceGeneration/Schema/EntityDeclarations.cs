@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -19,7 +20,7 @@ internal static class EntityDeclarations
             .Where(x => x.Count() > 1)
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.DuplicateEntity,
-                Location: null,
+                FileOf(x.Last().Schema),
                 new EquatableArray<string>([
                     x.Key.Name,
                     x.Key.ModuleName,
@@ -38,15 +39,16 @@ internal static class EntityDeclarations
         Concrete(FirstOfEach(schemas))
             .GroupBy(
                 x =>
-                    NamingConventions.Resolve(x.Schema.ModuleName, null, convention)
-                    + "_"
-                    + NamingConventions.Resolve(x.Entity.Name, x.Entity.NameOverride, convention),
+                    SqliteRenderer.TableName(
+                        NamingConventions.Resolve(x.Schema.ModuleName, null, convention),
+                        NamingConventions.Resolve(x.Entity.Name, x.Entity.NameOverride, convention)
+                    ),
                 System.StringComparer.OrdinalIgnoreCase
             )
             .Where(x => x.Count() > 1)
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.SharedTableName,
-                Location: null,
+                FileOf(x.Last().Schema),
                 new EquatableArray<string>([
                     string.Join(
                         " and ",
@@ -75,15 +77,27 @@ internal static class EntityDeclarations
             .ToList();
     }
 
-    private static SchemaModel Without(SchemaModel schema, HashSet<(string, string)> declared) =>
-        schema with
+    // Adds what it keeps to what is already declared.
+    private static SchemaModel Without(SchemaModel schema, HashSet<(string, string)> declared)
+    {
+        var kept = new List<EntityModel>();
+
+        foreach (var entity in schema.Entities)
         {
-            Entities = new EquatableArray<EntityModel>([
-                .. schema.Entities.Where(x =>
-                    x.IsAbstract || declared.Add((schema.ModuleName, x.Name))
-                ),
-            ]),
+            if (entity.IsAbstract || declared.Add((schema.ModuleName, entity.Name)))
+            {
+                kept.Add(entity);
+            }
+        }
+
+        return schema with
+        {
+            Entities = new EquatableArray<EntityModel>([.. kept]),
         };
+    }
+
+    private static LocationInfo FileOf(SchemaModel schema) =>
+        new(schema.FilePath, default, default);
 
     private static IEnumerable<(SchemaModel Schema, EntityModel Entity)> Concrete(
         IEnumerable<SchemaModel> schemas

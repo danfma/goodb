@@ -35,12 +35,12 @@ public sealed class LiteralConformanceTests
             ];
         });
 
-        string[] expected =
-        [
+        var expected = new[]
+        {
             @"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee plain \ text x 255 32767 2147483647 9223372036854775807",
             "1.5 0.25 1.25 11111111-2222-3333-4444-555555555555",
             "2024-01-01T13:00:00.0000000Z 2024-01-01T10:00:00.1234560 2024-01-02 23:59:59.9999990",
-        ];
+        };
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);
@@ -98,14 +98,14 @@ public sealed class LiteralConformanceTests
             ];
         });
 
-        string[] expected =
-        [
+        var expected = new[]
+        {
             "at most, last: stored",
             "below, last: refused",
             "below, earlier: stored",
             "checked, last: stored",
             "checked, earlier: refused",
-        ];
+        };
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);
