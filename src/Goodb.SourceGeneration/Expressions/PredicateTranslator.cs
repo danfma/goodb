@@ -191,7 +191,10 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         var second = literalOnTheLeft ? comparison.Left : comparison.Right;
 
         var firstOperand = Translate(first, expected: null);
-        var secondOperand = Translate(second, firstOperand?.Type, firstOperand?.Member);
+
+        // Two literals each keep their own type: typing one by the other would make the order they are written matter.
+        var expected = IsLiteral(first) && IsLiteral(second) ? null : firstOperand?.Type;
+        var secondOperand = Translate(second, expected, firstOperand?.Member);
 
         if (firstOperand is null || secondOperand is null)
         {
