@@ -536,6 +536,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A module declares an entity more than once.</summary>
+    public static readonly DiagnosticDescriptor DuplicateEntity = new(
+        id: "ORM013",
+        title: "Database name collision",
+        messageFormat: "Entity '{0}' is declared more than once in module '{1}', in {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

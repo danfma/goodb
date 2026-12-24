@@ -47,7 +47,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             )
             .WithTrackingName(TrackingNames.Config);
 
-        var schemas = context
+        var declaredSchemas = context
             .AdditionalTextsProvider.Where(static text =>
                 text.Path.EndsWith(".goql", StringComparison.Ordinal)
             )
@@ -61,6 +61,21 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .WithTrackingName(TrackingNames.LoadDslFiles)
             .Select(static (file, _) => BuildSchema(file))
             .WithTrackingName(TrackingNames.ParseSchema);
+
+        context.RegisterSourceOutput(
+            declaredSchemas.Collect(),
+            static (productionContext, allSchemas) =>
+            {
+                foreach (var diagnostic in EntityDeclarations.Repeated(allSchemas))
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
+        );
+
+        var schemas = declaredSchemas
+            .Collect()
+            .SelectMany(static (all, _) => EntityDeclarations.FirstOfEach(all));
 
         context.RegisterSourceOutput(
             schemas.Combine(config),
