@@ -80,3 +80,26 @@ query devices_by_model(model: Uuid) {
   where d.model == model
   select d
 }
+
+# Bounds that are cut to the last microsecond of year 9999, which stands for DateTime.MaxValue.
+entity Horizon {
+  id: Int { constraint primary; }
+  at_most: DateTime? { constraint max("9999-12-31T23:59:59.9999999Z"); }
+  wall_at_most: LocalDateTime? { constraint max("9999-12-31T23:59:59.9999999"); }
+  below: DateTime? { constraint max_exclusive("9999-12-31T23:59:59.999999Z"); }
+  wall_below: LocalDateTime? { constraint max_exclusive("9999-12-31T23:59:59.999999"); }
+  checked: DateTime? { constraint check (checked >= "9999-12-31T23:59:59.999999Z"); }
+  wall_chosen: LocalDateTime? { constraint one_of("9999-12-31T23:59:59.999999"); }
+}
+
+mutation insert_at_most(id: Int, at: DateTime, wall: LocalDateTime) {
+  insert Horizon h { h.id = id h.at_most = at h.wall_at_most = wall }
+}
+
+mutation insert_below(id: Int, at: DateTime, wall: LocalDateTime) {
+  insert Horizon h { h.id = id h.below = at h.wall_below = wall }
+}
+
+mutation insert_checked(id: Int, at: DateTime, wall: LocalDateTime) {
+  insert Horizon h { h.id = id h.checked = at h.wall_chosen = wall }
+}

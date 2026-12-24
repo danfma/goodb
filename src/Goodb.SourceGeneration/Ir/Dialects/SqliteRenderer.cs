@@ -18,7 +18,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // Matches InstantLiteral.Sql and LocalDateTimeLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
     private const string TimestampPattern =
-        @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})(?:\+00)?'";
+        @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|infinity)(?:\+00)?'";
+
+    // How SQLite stores DateTime.MaxValue, which PostgreSQL holds as infinity.
+    private const string LastMicrosecond = "9999-12-31 23:59:59.999999";
 
     public static readonly SqliteRenderer Instance = new();
 
@@ -55,8 +58,15 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // A date and time is stored as bare text, so its literal drops the type and offset PostgreSQL needs.
     protected override string RenderConstraint(ConstraintDef constraint) =>
         constraint.Kind == ConstraintIrKind.Check
-            ? Regex.Replace(base.RenderConstraint(constraint), TimestampPattern, "'$1'")
+            ? Regex.Replace(base.RenderConstraint(constraint), TimestampPattern, BareText)
             : base.RenderConstraint(constraint);
+
+    private static string BareText(Match timestamp)
+    {
+        var text = timestamp.Groups[1].Value;
+
+        return "'" + (text == "infinity" ? LastMicrosecond : text) + "'";
+    }
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.

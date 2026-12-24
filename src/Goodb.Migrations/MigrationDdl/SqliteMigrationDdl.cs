@@ -14,7 +14,10 @@ namespace Goodb.Migrations.MigrationDdl;
 internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 {
     private const string TimestampPattern =
-        @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})(?:\+00)?'";
+        @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|infinity)(?:\+00)?'";
+
+    // How SQLite stores DateTime.MaxValue, which PostgreSQL holds as infinity.
+    private const string LastMicrosecond = "9999-12-31 23:59:59.999999";
 
     public override DialectId Dialect => DialectId.Sqlite;
 
@@ -28,8 +31,15 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     // As the generator's SqliteRenderer: a date and time is stored without its type or offset.
     protected override string RenderConstraint(ConstraintSnapshot constraint) =>
         constraint.Kind == ConstraintSnapshotKind.Check
-            ? Regex.Replace(base.RenderConstraint(constraint), TimestampPattern, "'$1'")
+            ? Regex.Replace(base.RenderConstraint(constraint), TimestampPattern, BareText)
             : base.RenderConstraint(constraint);
+
+    private static string BareText(Match timestamp)
+    {
+        var text = timestamp.Groups[1].Value;
+
+        return "'" + (text == "infinity" ? LastMicrosecond : text) + "'";
+    }
 
     public override string? Render(MigrationOperation operation) =>
         operation switch

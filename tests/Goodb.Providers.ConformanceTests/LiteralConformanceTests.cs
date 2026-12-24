@@ -75,7 +75,43 @@ public sealed class LiteralConformanceTests
         await Assert.That(sqlite).IsEquivalentTo(["1 2 refused"]);
     }
 
-    private static async Task<string> Outcome(Func<ValueTask<Device>> insert)
+    [Test]
+    public async Task Bounds_at_the_last_microsecond_agree_with_the_largest_value()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+            var last = DateTime.MaxValue;
+            var lastUtc = DateTime.SpecifyKind(last, DateTimeKind.Utc);
+            var earlier = last.AddTicks(-20);
+            var earlierUtc = lastUtc.AddTicks(-20);
+
+            return
+            [
+                "at most, last: " + await Outcome(() => session.InsertAtMost(1, lastUtc, last)),
+                "below, last: " + await Outcome(() => session.InsertBelow(2, lastUtc, last)),
+                "below, earlier: "
+                    + await Outcome(() => session.InsertBelow(3, earlierUtc, earlier)),
+                "checked, last: " + await Outcome(() => session.InsertChecked(4, lastUtc, last)),
+                "checked, earlier: "
+                    + await Outcome(() => session.InsertChecked(5, earlierUtc, earlier)),
+            ];
+        });
+
+        string[] expected =
+        [
+            "at most, last: stored",
+            "below, last: refused",
+            "below, earlier: stored",
+            "checked, last: stored",
+            "checked, earlier: refused",
+        ];
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    private static async Task<string> Outcome<T>(Func<ValueTask<T>> insert)
     {
         try
         {
