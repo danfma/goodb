@@ -82,6 +82,11 @@ mutation create_user(id: uuid, email: string, created_at: datetime, version: int
 
 Mutations support `insert`, `update`, and `delete` command forms. Assignment uses single `=` inside insert/set bodies. Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`.
 
+The `where` of an `update` or `delete` compares members of the entity itself. A filter through a reference, such as
+`where p.author.email == email`, is a build error (`ORM042`): query the keys of the rows
+to change first, then run a mutation that filters by key for each one. A transaction makes those writes atomic, but by
+default it does not stop another session from changing the rows between the query and the writes.
+
 ## Returning
 
 `returning` controls mutation result shape:
