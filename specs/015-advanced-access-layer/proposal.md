@@ -817,9 +817,24 @@ mutation create_doc_with_capitulo(
 
 ## 7. Pontos em aberto (precisam decisão do mantenedor)
 
-1. **`@params` (2.3)** — confirma o breaking change com tooling de migração, ou mantém resolução
+### Decisões de 2026-12-24
+
+- **F0 criada, antes da F1**: árvore de expressões, `@params` e `limit/offset` viram a spec
+  `016-predicate-expressions`. Onde esta proposta divergir da 016, vale a 016.
+- **Operadores lógicos**: ficam `&&`, `||` e `!`, pela proximidade com o C#. Isso substitui o
+  `AND/OR/NOT` da seção 2.4 e dos exemplos; a 003 já havia removido `and`/`or`.
+- **`@params`**: aprovado, entra na F0.
+- **`optional` dentro de `||` ou `!`**: erro de build; pode ser afrouxado depois.
+- **Representação C# do JSON tipado**: deve ser opção do usuário na declaração. Sintaxe a definir.
+- **Builders**: importantes para queries dinâmicas. Devem fazer parte da linguagem, ser seguros por
+  default e abrir espaço para customização só de forma explícita. Sintaxe a definir.
+- **Macros**: adiadas; se vierem, a direção é algo próximo de definições genéricas.
+
+### Pontos
+
+1. **Decidido (2026-12-24), entra na F0.** **`@params` (2.3)** — confirma o breaking change com tooling de migração, ou mantém resolução
    por escopo? **Único item breaking da proposta.**
-2. **`==` vs `=` para equals (2.4)** — recomendado manter `==` (comparação) e `=` (assignment).
+2. **Decidido: mantém `==`, como na 003.** **`==` vs `=` para equals (2.4)** — recomendado manter `==` (comparação) e `=` (assignment).
    Confirmar?
 3. **`Json<Shape> validated` (2.5)** — vale o custo de validação em runtime para fronteiras
    não-confiáveis, ou só `Json<Shape>` (tipagem build-time) já basta?
