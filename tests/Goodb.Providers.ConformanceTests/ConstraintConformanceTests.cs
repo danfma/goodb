@@ -35,7 +35,6 @@ public sealed class ConstraintConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
 
         await session.CreateAccount(Guid.NewGuid(), "ok");
-        await session.CommitAsync();
     }
 
     [Test]
@@ -50,7 +49,6 @@ public sealed class ConstraintConformanceTests
         var rejected = await Throws(async () =>
         {
             await session.CreateAccount(Guid.NewGuid(), "this-is-way-too-long");
-            await session.CommitAsync();
         });
 
         await Assert.That(rejected).IsTrue();
@@ -66,7 +64,6 @@ public sealed class ConstraintConformanceTests
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
             await session.CreateAccount(Guid.NewGuid(), "dup");
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -74,7 +71,6 @@ public sealed class ConstraintConformanceTests
             var rejected = await Throws(async () =>
             {
                 await session.CreateAccount(Guid.NewGuid(), "dup");
-                await session.CommitAsync();
             });
 
             await Assert.That(rejected).IsTrue();

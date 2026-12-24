@@ -27,7 +27,7 @@ mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int
 }
 
 # 003 with-block (FR-021/FR-022): bind an inserted User, then insert a Post whose `author` FK flows from the
-# bound user id; each binding runs as its own statement in the session transaction. Terminal returns the post id.
+# bound user id; each binding runs as its own statement in one transaction. Terminal returns the post id.
 mutation create_user_with_post(
   uid: Uuid, email: String, created_at: DateTime, version: Int, pid: Uuid, title: String) {
   with u = (insert User x {

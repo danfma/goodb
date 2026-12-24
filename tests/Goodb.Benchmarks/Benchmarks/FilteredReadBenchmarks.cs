@@ -30,17 +30,13 @@ public class FilteredReadBenchmarks : BenchmarkBase
     public async Task<List<PocoProduct>> Dapper()
     {
         await using var connection = await Harness.OpenConnectionAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
 
         // Dapper's QueryAsync via the static form so it doesn't collide with Insight's QueryAsync extension.
         var rows = await SqlMapper.QueryAsync<PocoProduct>(
             connection,
             Sql,
-            new { category = Harness.ReadCategory },
-            transaction
+            new { category = Harness.ReadCategory }
         );
-
-        await transaction.CommitAsync();
         return rows.AsList();
     }
 

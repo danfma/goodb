@@ -18,7 +18,6 @@ public sealed class CustomScalarUseCases
         await using var session = await PostgresFixture.OpenSessionAsync();
         var listId = Guid.NewGuid();
         await session.CreateList(listId, "scalar-" + Guid.NewGuid());
-        await session.CommitAsync();
         return listId;
     }
 
@@ -32,7 +31,6 @@ public sealed class CustomScalarUseCases
         {
             // Inherited min_length(1) → empty title rejected.
             await session.CreateTodo(Guid.NewGuid(), "", 0, false, listId);
-            await session.CommitAsync();
         });
 
         await Assert.That(ex).IsNotNull();
@@ -49,7 +47,6 @@ public sealed class CustomScalarUseCases
         var ex = await PostgresFixture.Capture(async () =>
         {
             await session.CreateTodo(Guid.NewGuid(), tooLong, 0, false, listId);
-            await session.CommitAsync();
         });
 
         await Assert.That(ex).IsNotNull();

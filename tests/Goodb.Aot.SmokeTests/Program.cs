@@ -5,6 +5,7 @@
 // PostgreSQL path is rooted but skips at runtime when no database is present; the SQLite path runs for real
 // against an in-memory database (no Docker), proving the SQLite provider executes under Native AOT.
 
+using System;
 using Goodb.Aot.SmokeTests.Schema.Smoke;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
@@ -21,7 +22,6 @@ try
 
     var id = Guid.NewGuid();
     await session.CreateItem(id, "smoke", 1, "{\"k\":1}", 0);
-    await session.CommitAsync();
 
     var loaded = await session.GetAsync<Item>(id);
     Console.WriteLine(loaded?.Name);
@@ -55,8 +55,10 @@ await using (var sqliteFactory = GoodbSqlite.CreateSessionFactory(sqliteConnecti
     var sqliteId = Guid.NewGuid();
     await using (var session = await sqliteFactory.OpenSessionAsync())
     {
+        await using var transaction = await session.BeginTransactionAsync();
         await session.CreateItem(sqliteId, "smoke-sqlite", 1, "{\"k\":1}", 0);
-        await session.CommitAsync();
+        await session.CreateItemWithNote(Guid.NewGuid(), "smoke-with", Guid.NewGuid(), "note");
+        await transaction.CommitAsync();
     }
 
     await using (var session = await sqliteFactory.OpenSessionAsync())

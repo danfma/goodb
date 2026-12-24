@@ -20,14 +20,12 @@ public class InsertBenchmarks : BenchmarkBase
     {
         await using var session = await Harness.OpenGoodbSessionAsync();
         await session.CreateProduct(Guid.NewGuid(), "ins", "ins", 1.23m, 1);
-        await session.CommitAsync();
     }
 
     [Benchmark]
     public async Task Dapper()
     {
         await using var connection = await Harness.OpenConnectionAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
 
         await SqlMapper.ExecuteAsync(
             connection,
@@ -39,11 +37,8 @@ public class InsertBenchmarks : BenchmarkBase
                 category = "ins",
                 price = 1.23m,
                 quantity = 1,
-            },
-            transaction
+            }
         );
-
-        await transaction.CommitAsync();
     }
 
     [Benchmark]

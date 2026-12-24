@@ -48,6 +48,12 @@ mutation create_widget(id: Uuid, name: String, quantity: Int) {
   }
 }
 
+mutation set_widget_quantity(id: Uuid, quantity: Int) {
+  update Widget w
+  where w.id == id
+  set { w.quantity = quantity }
+}
+
 # Feature 012: insert into the constrained Account (unique + max_length on email).
 mutation create_account(id: Uuid, email: String) {
   insert Account a {

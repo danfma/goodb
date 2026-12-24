@@ -27,7 +27,6 @@ public sealed class CrudTests
         await using (var session = await factory.OpenSessionAsync())
         {
             await session.CreateWidget(id, "gizmo", 7);
-            await session.CommitAsync();
         }
 
         await using (var session = await factory.OpenSessionAsync())

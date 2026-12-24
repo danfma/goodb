@@ -15,6 +15,7 @@ Trying Goodb in code:
 - Read [getting started](getting-started.md).
 - Learn the [GoodbQL schema language](guides/goodbql-schema.md).
 - Learn [queries and mutations](guides/queries-and-mutations.md).
+- Group writes with [sessions and transactions](guides/sessions-and-transactions.md).
 - Check [naming and generated code](guides/naming-and-generated-code.md).
 
 Reviewing or contributing:
@@ -29,6 +30,7 @@ Reviewing or contributing:
 - [Capability status](status.md)
 - [GoodbQL schema guide](guides/goodbql-schema.md)
 - [Queries and mutations guide](guides/queries-and-mutations.md)
+- [Sessions and transactions](guides/sessions-and-transactions.md)
 - [Naming and generated code](guides/naming-and-generated-code.md)
 - [Architecture](architecture.md)
 - [Design decisions](design-decisions.md)

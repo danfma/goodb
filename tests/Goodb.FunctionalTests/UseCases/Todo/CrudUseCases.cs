@@ -23,7 +23,6 @@ public sealed class CrudUseCases
         {
             await write.CreateList(listId, "crud-" + Guid.NewGuid());
             await write.CreateTodo(todoId, "write the spec", 0, false, listId);
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
@@ -43,14 +42,12 @@ public sealed class CrudUseCases
         {
             await setup.CreateList(listId, "crud-" + Guid.NewGuid());
             await setup.CreateTodo(todoId, "ship it", 0, false, listId);
-            await setup.CommitAsync();
         }
 
         int affected;
         await using (var update = await PostgresFixture.OpenSessionAsync())
         {
             affected = await update.CompleteTodo(todoId, true);
-            await update.CommitAsync();
         }
 
         await Assert.That(affected).IsEqualTo(1);
@@ -68,14 +65,12 @@ public sealed class CrudUseCases
         {
             await setup.CreateList(listId, "crud-" + Guid.NewGuid());
             await setup.CreateTodo(todoId, "obsolete", 0, false, listId);
-            await setup.CommitAsync();
         }
 
         int affected;
         await using (var delete = await PostgresFixture.OpenSessionAsync())
         {
             affected = await delete.DeleteTodo(todoId);
-            await delete.CommitAsync();
         }
 
         await Assert.That(affected).IsEqualTo(1);

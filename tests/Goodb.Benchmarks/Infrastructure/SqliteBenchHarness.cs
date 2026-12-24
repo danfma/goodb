@@ -70,7 +70,7 @@ public sealed class SqliteBenchHarness : IAsyncDisposable
     /// <summary>Reserved keys for the delete benchmarks (rows are (re)created per iteration), indexed by <see cref="OrmKind"/>.</summary>
     public Guid[] DeleteKeys { get; }
 
-    /// <summary>Opens a Goodb session (its per-operation unit of work).</summary>
+    /// <summary>Opens a Goodb session (its per-operation handle).</summary>
     public ValueTask<ISession> OpenGoodbSessionAsync() => _goodbFactory.OpenSessionAsync();
 
     /// <summary>Opens a fresh pooled SQLite connection (for Dapper and Insight).</summary>
@@ -117,6 +117,9 @@ public sealed class SqliteBenchHarness : IAsyncDisposable
         Guid readKey;
         await using (var session = await goodbFactory.OpenSessionAsync().ConfigureAwait(false))
         {
+            // One transaction for the whole seed: about a thousand separate commits would only slow the setup.
+            await using var seeding = await session.BeginTransactionAsync().ConfigureAwait(false);
+
             readKey = Guid.NewGuid();
             await session
                 .CreateProduct(readKey, "seed-0", categories[0], 9.99m, 1)
@@ -144,7 +147,7 @@ public sealed class SqliteBenchHarness : IAsyncDisposable
                     .ConfigureAwait(false);
             }
 
-            await session.CommitAsync().ConfigureAwait(false);
+            await seeding.CommitAsync().ConfigureAwait(false);
         }
 
         return new SqliteBenchHarness(

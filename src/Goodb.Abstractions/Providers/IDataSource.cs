@@ -1,6 +1,6 @@
 namespace Goodb.Abstractions.Providers;
 
-/// <summary>Driver port: opens provider sessions (connection + transaction scope).</summary>
+/// <summary>Driver port: opens provider sessions (one connection each).</summary>
 public interface IDataSource : IAsyncDisposable
 {
     /// <summary>Opens a new provider session.</summary>

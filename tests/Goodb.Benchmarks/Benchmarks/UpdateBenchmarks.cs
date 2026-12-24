@@ -21,23 +21,18 @@ public class UpdateBenchmarks : BenchmarkBase
     {
         await using var session = await Harness.OpenGoodbSessionAsync();
         await session.UpdateProductQuantity(Harness.UpdateKeys[(int)OrmKind.Goodb], NewQuantity);
-        await session.CommitAsync();
     }
 
     [Benchmark]
     public async Task Dapper()
     {
         await using var connection = await Harness.OpenConnectionAsync();
-        await using var trx = await connection.BeginTransactionAsync();
 
         await SqlMapper.ExecuteAsync(
             connection,
             Sql,
-            new { quantity = NewQuantity, id = Harness.UpdateKeys[(int)OrmKind.Dapper] },
-            transaction: trx
+            new { quantity = NewQuantity, id = Harness.UpdateKeys[(int)OrmKind.Dapper] }
         );
-
-        await trx.CommitAsync();
     }
 
     [Benchmark]

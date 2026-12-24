@@ -71,7 +71,6 @@ public sealed class EntityQueryTests
             await session.CreateWidget(Guid.NewGuid(), "five", 5);
             await session.CreateWidget(Guid.NewGuid(), "seven", 7);
             await session.CreateWidget(Guid.NewGuid(), "nine", 9);
-            await session.CommitAsync();
         }
 
         return factory;

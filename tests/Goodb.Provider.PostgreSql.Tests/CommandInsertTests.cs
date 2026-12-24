@@ -29,7 +29,6 @@ public sealed class CommandInsertTests
             await Assert.That(created.Id).IsEqualTo(id);
             await Assert.That(created.Name).IsEqualTo("gizmo");
             await Assert.That(created.Quantity).IsEqualTo(7);
-            await session.CommitAsync();
         }
 
         await using (var session = await factory.OpenSessionAsync())

@@ -7,5 +7,10 @@ using Goodb.Benchmarks;
 
 // BenchmarkSwitcher (not BenchmarkRunner) so CLI args work: `--filter '<glob>'` selects a subset and
 // `--job dry` runs each benchmark once for the CI smoke. BenchmarkRunner.Run(assembly) ignores args.
-BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, BenchmarkConfig.Create());
-return 0;
+var summaries = BenchmarkSwitcher
+    .FromAssembly(typeof(Program).Assembly)
+    .Run(args, BenchmarkConfig.Create());
+
+// BenchmarkDotNet reports a benchmark that threw as "NA" and still exits with success, which would hide it in CI.
+var reports = summaries.SelectMany(x => x.Reports).ToList();
+return args.Contains("--list") || (reports.Count > 0 && reports.All(x => x.Success)) ? 0 : 1;
