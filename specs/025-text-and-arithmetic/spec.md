@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-24
 
-**Status**: In progress
+**Status**: Implemented
 
 **Input**: The expression tree of 016 lacks what everyday queries miss most: matching text, computing, and ordering by something other than a
 member of the row.
@@ -59,7 +59,8 @@ fixed at build time, one text per dialect.
   A NULL side gives NULL (C# would give the other text).
 - **FR-009**: `s.Contains(x)`, `s.StartsWith(x)` and `s.EndsWith(x)` take `x` literally (`%` and `_` are not wildcards) and are
   case-sensitive. An empty `x` matches every text that is not NULL. `s` is a `String`; `x` is a `String` or a `Char`.
-- **FR-010**: `s like "pattern"` takes a literal pattern: `%` is any run, `_` one character, and `\%`, `\_`, `\\` are those characters.
+- **FR-010**: `s like "pattern"` takes a literal pattern: `%` is any run, `_` one character, and `\%`, `\_`, `\\` are those characters
+  (a backslash of the pattern is written `\\` in the text literal).
   It is case-sensitive. A pattern that is not a literal is a build error that suggests `Contains` or `StartsWith`. A pattern with another
   escape or with a control character is a build error.
 - **FR-011**: `s.ToLower()`, `s.ToUpper()`, `s.Trim()` give a `String` and `s.Length` an `Int`. `Trim` removes what C# `char.IsWhiteSpace`
@@ -93,7 +94,8 @@ fixed at build time, one text per dialect.
 - **Overflow** differs. PostgreSQL fails the statement. SQLite computes integers in 64 bits: it stores a result beyond the range of an `Int`
   or a `Short`, and a `Long` sum beyond its range as a floating-point number; reading the row afterwards fails.
 - **Division by zero** differs. PostgreSQL fails the statement. SQLite gives NULL for integers and real numbers: a `where` drops the row, a
-  required column refuses it, an optional column stores it. A `Decimal` division by zero fails on both.
+  required column refuses it, an optional column stores it, and a
+  selected value that is required fails to read. A `Decimal` division by zero fails on both.
 - A `Float` is computed with single precision on PostgreSQL and with double precision on SQLite, so the last digits can differ.
 - A `Decimal` beyond the magnitude of a `decimal` is stored, and reading it fails. SQLite compares two values that differ only beyond the
   digits of a `decimal` as equal, which PostgreSQL does not; only a value computed inside a comparison can have them.

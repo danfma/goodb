@@ -25,10 +25,21 @@ Members must be alias-qualified, such as `u.email`. A name introduced by `with` 
 
 ## Order
 
-`order by` takes members of the row, each `ascending` (the default) or `descending`. A missing value sorts as in C# `OrderBy` on every
+`order by` takes any sortable expression that reads at least one member, each key `ascending` (the default) or `descending`:
+
+```goql
+query posts_by_weight(@bonus: Int) {
+  from p in Post
+  order by p.author.name, p.title.Length * 2 + @bonus descending, p.summary ?? p.title
+  select p
+}
+```
+
+A member may be reached through references. An `optional` parameter cannot appear in `order by` or in `select`. A key that can be missing
+(an optional member, one behind an optional reference, or an expression with such an operand) follows the same rule. A missing value sorts as in C# `OrderBy` on every
 database: first when ascending, last when descending.
 
-PostgreSQL does the opposite by itself, so for an optional member the SQL says `NULLS FIRST` or `NULLS LAST`. An index with the default
+PostgreSQL does the opposite by itself, so for such a key the SQL says `NULLS FIRST` or `NULLS LAST`. An index with the default
 order cannot serve such a clause, and PostgreSQL sorts the rows instead. Where that matters, create the index in your own migration as
 `(column ASC NULLS FIRST)`, which serves a sort on that column in either direction. Required members, and SQLite, are not affected.
 
@@ -56,12 +67,13 @@ The generated method declares the parameters in the order of the unit, so every 
 
 ## Predicates
 
-From the tightest to the loosest: `!`, comparison, `&&`, `||`. Parentheses group.
+From the tightest to the loosest: `.member` and `.Method()`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
+`like`, which do not chain); `&&`; `||`; `??`; `c ? a : b`. Parentheses group.
 
 | Form | Meaning |
 | --- | --- |
 | `==` `!=` `<` `<=` `>` `>=` | Comparison of members, parameters and literals of compatible types. |
-| `a && b`, `a \|\| b`, `!(a)` | Logic. `!` applies to a boolean member or to parentheses. |
+| `a && b`, `a \|\| b`, `!(a)` | Logic. `!` applies to a boolean member, to a call that returns `Bool`, or to parentheses. |
 | `x is null`, `x is not null` | Whether a value is missing. `== null` is an error. |
 | `x in [1, 2]`, `x not in @ids` | Membership in a literal list or in a list parameter. |
 | `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
@@ -86,6 +98,61 @@ another side of `||` matches.
 `not in` with an empty list matches everything.
 
 A date, time or UUID has no literal in a `where`: pass it as a parameter.
+
+## Arithmetic
+
+`+ - * / %` and unary `-` work on numbers, in `where`, in the members of `select { … }`, in `order by` and on the right side of an
+assignment. A `check` constraint takes none of them. The result type is the one C# would give:
+
+| Operands | Result |
+| --- | --- |
+| `Byte`, `Short`, `Int` with each other | `Int` |
+| `Long` with `Byte` … `Long` | `Long` |
+| `Float` with `Byte` … `Float` | `Float` |
+| `Double` with `Byte` … `Double` | `Double` |
+| `Decimal` with `Byte` … `Long` or `Decimal` | `Decimal` |
+| `Decimal` with `Float` or `Double` | build error |
+| `Char`, `Bool`, `Uuid`, dates, times, JSON | build error |
+
+- Unary `-` gives `Int` for `Byte`, `Short` and `Int`, and the operand's type otherwise.
+- A number literal takes the type of the other side when its value fits; otherwise a whole number is an `Int`, `Long` or `Decimal`, and a
+  number with a fraction a `Double`.
+- Integer division truncates towards zero, and `%` takes the sign of the dividend. A literal zero divisor of an integer or `Decimal` is a
+  build error. `%` of a `Float` or `Double` is a build error.
+
+### Decimal
+
+Both databases give the same digits. `+ - * %` are exact, and `/` is rounded to 12 decimal places, half away from zero. A computed value
+that is stored or returned is rounded, only when it is longer, to the 28 significant digits a `decimal` holds. SQLite computes with
+functions the provider registers on every connection (`goodb_decimal_*`), so SQL run by another tool on the same file does not have them.
+
+### Where The Databases Differ
+
+| Case | PostgreSQL | SQLite |
+| --- | --- | --- |
+| Integer beyond the range of its type | The statement fails. | Stored or computed in 64 bits; reading it as the member's type fails. |
+| Integer or real divided by zero | The statement fails. | NULL: a `where` drops the row, a required column refuses it, an optional one stores it, and a required selected value fails to read. |
+| `Decimal` divided by zero | The statement fails. | The statement fails. |
+| `Float` | Single precision. | Double precision: the last digits can differ. |
+
+## Text
+
+| Form | Meaning |
+| --- | --- |
+| `a + b` | Concatenation of `String` and `Char`, at least one a `String`. |
+| `s.Contains(x)`, `s.StartsWith(x)`, `s.EndsWith(x)` | `x` taken literally, case-sensitive. An empty `x` matches every text that is not missing. |
+| `s like "a%_"` | A **literal** pattern, case-sensitive: `%` is any run, `_` one character, `\\%`, `\\_`, `\\\\` are themselves. A parameter is a build error. |
+| `s.ToLower()`, `s.ToUpper()` | SQLite changes ASCII letters only (warning `ORM066`); PostgreSQL follows the collation of the database. |
+| `s.Trim()` | Removes what C# `char.IsWhiteSpace` accepts. |
+| `s.Length` | An `Int` counting code points, not the UTF-16 units of C#. |
+
+Concatenation follows SQL: if **either side is missing, the result is missing**. C# would treat it as empty text. Write
+`(u.nickname ?? "") + u.name` to get that.
+
+## Choices
+
+`c ? a : b` takes a `Bool` condition and two values of one type, or numbers of which one converts implicitly to the other. A missing
+condition takes `b`. `a ?? b` gives `a`, or `b` when `a` is missing; `a` must be able to be missing unless it is a `String`.
 
 ## Optional Filters
 
@@ -189,6 +256,24 @@ mutation create_user(@id: Uuid, @email: String, @created_at: DateTime, @version:
 ```
 
 Mutations support `insert`, `update`, and `delete`. Assignment uses a single `=` inside insert and set bodies.
+
+The right side may be computed. In `set`, it may read members of the row being changed (not through a reference), and `+=` and `-=` add to
+and subtract from the stored value:
+
+```goql
+mutation take_stock(@id: Uuid, @n: Int) {
+  update Product p
+  where p.id == @id && p.stock >= @n
+  set {
+    p.stock -= @n
+    p.sold = p.sold + @n
+  }
+}
+```
+
+The computation happens in the database, so no read comes first and concurrent commands do not lose each other's changes. A computed value
+must convert implicitly to the member, as in C#, and must not be able to be missing when the member is required. `+=` also appends text. A
+missing stored value stays missing. An `insert` has no stored row, so it takes computations over parameters and literals only.
 
 The `where` of an `update` or `delete` takes the same predicates as a query, including references:
 

@@ -162,3 +162,31 @@ query agenda_appointments(@id: Int) {
   where a.id == @id
   select a { appointments: { starts, cancelled } }
 }
+
+# Expressions: the Decimal functions of SQLite are native callbacks, and text functions differ per dialect.
+mutation raise_payment(@id: Int, @by: Decimal) {
+  update Payment p
+  where p.id == @id
+  set { p.amount += @by / 3 }
+}
+
+query payment_shares(@id: Int) {
+  from p in Payment
+  where p.id == @id && p.amount % 7 > 1 + 2
+  select {
+    third = p.amount / 3
+    fee = -p.amount * 1.5
+    rest = p.amount % 7
+  }
+}
+
+query items_matching(@part: String) {
+  from i in Item
+  where i.name.Contains(@part) && i.name.StartsWith("joined") && i.name like "%-%"
+  order by i.name.Length + i.quantity
+  select {
+    label = i.name.Trim() + "!"
+    size = i.name.Length
+    kind = i.quantity > 0 ? "some" : "none"
+  }
+}
