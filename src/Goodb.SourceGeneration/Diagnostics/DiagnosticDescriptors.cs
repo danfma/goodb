@@ -556,6 +556,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary><c>std::now()</c>, an instant, is assigned to a member that cannot hold one.</summary>
+    public static readonly DiagnosticDescriptor NowOfAnotherType = new(
+        id: "ORM058",
+        title: "Value of another type than the member",
+        messageFormat: "Mutation '{0}' assigns std::now(), an instant, to the {1} '{2}'; pass the value as a parameter",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

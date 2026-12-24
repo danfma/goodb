@@ -184,6 +184,9 @@ A `Uuid` literal in a constraint is checked too, and written in the form SQLite 
 a `Guid` parameter is bound as. A constraint that already had one is replaced by the next `migration create`. On SQLite, a key
 that another tool stored in lower case is still another text.
 
+`std::now()` is an instant: it goes into a `DateTime`, or into a `String` as the text each database writes it. On any other
+member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
+
 A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal,
 and neither has a negative number other than a `Decimal`: pass a parameter.
 

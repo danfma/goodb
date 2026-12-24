@@ -149,9 +149,22 @@ internal sealed class AssignedValueValidator(
             );
         }
 
-        return assigned == "LocalDateTime"
-            ? Report(DiagnosticDescriptors.NowIsNotLocal, command.Name, assignment.Column)
-            : null;
+        return assigned switch
+        {
+            // A String takes the instant as the text each database writes it.
+            "DateTime" or "String" => null,
+            "LocalDateTime" => Report(
+                DiagnosticDescriptors.NowIsNotLocal,
+                command.Name,
+                assignment.Column
+            ),
+            _ => Report(
+                DiagnosticDescriptors.NowOfAnotherType,
+                command.Name,
+                assigned,
+                assignment.Column
+            ),
+        };
     }
 
     // How a literal of the type is written, for the diagnostic.
