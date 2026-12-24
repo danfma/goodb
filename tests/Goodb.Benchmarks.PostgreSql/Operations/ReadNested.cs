@@ -8,7 +8,7 @@ namespace Goodb.Benchmarks.PostgreSql.Operations;
 
 /// <summary>
 /// Reads twenty posts with their ten comments each. Every library does it in one round trip: Goodb aggregates
-/// the comments as JSON, EF Core and Dapper join and group the repeated rows on the client.
+/// the comments into arrays, EF Core and Dapper join and group the repeated rows on the client.
 /// </summary>
 public class ReadNested : OperationBenchmark
 {

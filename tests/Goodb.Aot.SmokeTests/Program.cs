@@ -26,6 +26,13 @@ try
     var loaded = await session.GetAsync<Item>(id);
     Console.WriteLine(loaded?.Name);
 
+    await session.CreateItemWithNote(Guid.NewGuid(), "smoke-with", Guid.NewGuid(), "note");
+
+    await foreach (var item in session.ItemNotes("smoke-with"))
+    {
+        Console.WriteLine($"{item.Name}: {item.Notes[0].Text}");
+    }
+
     await foreach (var item in session.ItemsByName("smoke"))
     {
         Console.WriteLine(item.Name);
@@ -69,6 +76,13 @@ await using (var sqliteFactory = GoodbSqlite.CreateSessionFactory(sqliteConnecti
         await foreach (var item in session.ItemsByName("smoke-sqlite"))
         {
             Console.WriteLine(item.Name);
+        }
+
+        await foreach (var item in session.ItemNotes("smoke-with"))
+        {
+            Console.WriteLine(
+                $"{item.Name}: {item.Notes[0].Text}, stars {item.Notes[0].Stars?.ToString() ?? "null"}"
+            );
         }
     }
 }

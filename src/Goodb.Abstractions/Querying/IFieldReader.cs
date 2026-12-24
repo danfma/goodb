@@ -16,4 +16,9 @@ public interface IFieldReader
     /// <param name="ordinal">Zero-based column ordinal.</param>
     /// <returns>The typed value.</returns>
     T GetValue<T>(int ordinal);
+
+    /// <summary>Opens the collection that starts at <paramref name="ordinal"/> and spans one ordinal per column.</summary>
+    /// <param name="ordinal">Zero-based ordinal of the collection's first column.</param>
+    /// <returns>A reader over the collection's columns.</returns>
+    ICollectionReader GetCollection(int ordinal);
 }

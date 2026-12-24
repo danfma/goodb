@@ -38,6 +38,35 @@ query user_contacts(since: datetime) {
 
 `select u` returns full entities. `select { ... }` returns a distinct generated projection type with exactly the selected members.
 
+## Shape Query
+
+A shape selects an object with its relationships, in one round trip. Braces after a reference or a collection choose its members:
+
+```dql
+query article_with_tags(id: Uuid) {
+  from Article a
+  where a.id == id
+  select a {
+    title,
+    writer: { name },
+    tags: { label, owner: { name } }
+  }
+}
+```
+
+The result is a tree of immutable records: `Writer` is a nested record, nullable when the reference is optional, and `Tags` is an
+`IReadOnlyList`, empty when there are no elements. Every value reads exactly as it does through the entity.
+
+- The elements of a collection come in no particular order.
+- An element can select references at any depth, but not another collection (`ORM037`).
+- The collection's entity needs one reference back to the owner, such as `Tag.article`: without any (`ORM038`) or with several
+  (`ORM039`), its elements cannot be told.
+- A filter may navigate references, as in `where a.writer.name == name`, whether or not the shape selects them. An `optional`
+  parameter cannot be used yet in the filter of a query with a shape, a composition or a navigated filter (`ORM040`).
+
+A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
+member is null for a row without one, so a record named in `into` has to declare it as nullable.
+
 ## Mutation
 
 ```dql

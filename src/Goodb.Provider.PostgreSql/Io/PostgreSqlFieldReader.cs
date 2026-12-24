@@ -9,4 +9,7 @@ internal sealed class PostgreSqlFieldReader(NpgsqlDataReader reader) : IFieldRea
     public bool IsNull(int ordinal) => reader.IsDBNull(ordinal);
 
     public T GetValue<T>(int ordinal) => reader.GetFieldValue<T>(ordinal);
+
+    public ICollectionReader GetCollection(int ordinal) =>
+        new PostgreSqlCollectionReader(reader, ordinal);
 }

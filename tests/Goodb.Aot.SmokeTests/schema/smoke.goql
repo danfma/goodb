@@ -6,11 +6,13 @@ entity Item {
   quantity: Int;
   tags: Json;
   version: Int { constraint concurrency; }
+  notes: Set<Note>;
 }
 
 entity Note {
   id: Uuid { constraint primary; }
   text: String;
+  stars: Int?;
   item: Item;
 }
 
@@ -46,6 +48,16 @@ query items_by_name(name: String) {
   where i.name == name
   order by i.name asc
   select i
+}
+
+# A collection: covers the generic column reads of each provider, value types and nullable ones included.
+query item_notes(name: String) {
+  from Item i
+  where i.name == name
+  select i {
+    name,
+    notes: { id, text, stars }
+  }
 }
 
 query item_names(min: optional Int) {

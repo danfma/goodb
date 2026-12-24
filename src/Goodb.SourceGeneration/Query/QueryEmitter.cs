@@ -105,7 +105,7 @@ internal static class QueryEmitter
 
         writer.Close(); // close the extension block
 
-        // JSON-parse helpers (to-many materialization) are plain static methods on the query class — in
+        // Collection readers (018) are plain static methods on the query class — in
         // scope for the materializer lambdas, but outside the extension block.
         foreach (var helper in helpers)
         {
@@ -254,14 +254,23 @@ internal static class QueryEmitter
 
         if (query.IsShaped)
         {
-            ok &= ValidateShape(
-                query.Name,
+            ok &= new ShapeValidator(query.Name, filePath, entities, diagnostics).Validate(
                 query.Shape!.Nodes,
-                entity,
-                filePath,
-                diagnostics,
-                entities
+                entity
             );
+        }
+
+        if (query.IsRelational && query.OptionalFilters.FirstOrDefault() is { } optional)
+        {
+            diagnostics.Add(
+                Diag(
+                    DiagnosticDescriptors.OptionalFilterWithRelationships,
+                    filePath,
+                    query.Name,
+                    optional.ParameterName
+                )
+            );
+            ok = false;
         }
 
         if (query.IsComposed)
@@ -346,31 +355,19 @@ internal static class QueryEmitter
         var methodName = Naming.ToPascalCase(query.Name);
         string resultType;
         string materializer;
+        ShapePlan? shape = null;
+
         if (query.IsShaped)
         {
-            // 009 US1: an EdgeQL-style root-object shape → a nested immutable record tree. To-one nests via
-            // a JOIN + positional read; to-many nests via a JSON-array correlated subquery parsed into a list.
+            // 009 US1: an EdgeQL-style root-object shape → a nested immutable record tree.
             resultType = methodName + "Result";
-            var records = new List<string>();
-            BuildShapeRecords(
-                resultType,
-                query.Shape!.Nodes,
-                entity,
-                entities,
-                convention,
-                records
-            );
-            projection = string.Join("\n", records);
-            var helperMethods = new List<string>();
-            materializer = BuildShapeMaterializer(
-                resultType,
-                query,
-                entity,
-                convention,
-                entities,
-                helperMethods
-            );
-            helpers = helperMethods.Count > 0 ? string.Join("\n", helperMethods) : null;
+            shape = new ShapePlanner(convention, entities).Plan(resultType, query, entity);
+            projection = string.Join("\n", shape.Records);
+            materializer = shape.Materializer;
+            helpers =
+                shape.CollectionReaders.Count > 0
+                    ? string.Join("\n", shape.CollectionReaders)
+                    : null;
         }
         else if (query.IsComposed)
         {
@@ -434,10 +431,9 @@ internal static class QueryEmitter
             query.Parameters.Where(p => p.IsOptional).Select(p => p.Name),
             System.StringComparer.Ordinal
         );
-        // 009 P-B: a query that navigates a relationship uses the relational (joined) SQL path. Navigation
-        // combined with optional-parameter fragment selection is not supported yet; nav forces the static path.
-        var hasNav = query.Filters.Any(f => f.NavRefs.Count > 0);
-        var dynamic = !hasNav && query.Filters.Any(f => optionalNames.Contains(f.ParameterName));
+
+        // Fragment selection reads one table; validation rejects it with a relational query (ORM040).
+        var dynamic = query.OptionalFilters.Any();
 
         // Inside the extension block the receiver `session` is implicit — no `this` parameter.
         var writer = new SourceWriter().Open(
@@ -450,7 +446,7 @@ internal static class QueryEmitter
         }
         else
         {
-            EmitStaticStatement(writer, query, entity, schema, convention, entities);
+            EmitStaticStatement(writer, query, entity, schema, convention, entities, shape);
         }
 
         writer
@@ -471,14 +467,23 @@ internal static class QueryEmitter
         EntityModel entity,
         string schema,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
+        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        ShapePlan? shape
     )
     {
         var parameterOrder = new List<string>();
         SqlStatement select;
-        if (query.IsShaped)
+        if (shape is not null)
         {
-            select = BuildShapeSelect(query, entity, schema, convention, entities, parameterOrder);
+            select = BuildShapeSelect(
+                shape,
+                query,
+                entity,
+                schema,
+                convention,
+                entities,
+                parameterOrder
+            );
         }
         else if (query.IsComposed)
         {
@@ -726,8 +731,7 @@ internal static class QueryEmitter
 
     // 009 P-B: builds the relational (joined) SELECT for a query that navigates to-one references in its
     // WHERE. Root columns are selected (qualified by the root alias, same order as the flat path so the
-    // materializer is unchanged); each distinct navigated reference becomes a LEFT JOIN on its `<ref>_id`
-    // FK to the target's primary key; filters render over the owning alias's column.
+    // materializer is unchanged).
     private static JoinedSelectStatement BuildJoinedSelect(
         QueryModel query,
         EntityModel entity,
@@ -747,77 +751,12 @@ internal static class QueryEmitter
         );
 
         var joins = new List<SqlJoin>();
-        var aliasEntities = new Dictionary<string, EntityModel>(System.StringComparer.Ordinal)
-        {
-            [rootAlias] = entity,
-        };
-        var joined = new HashSet<string>(System.StringComparer.Ordinal);
-
-        foreach (var filter in query.Filters.Where(f => f.NavRefs.Count > 0))
-        {
-            var prevAlias = rootAlias;
-            var cur = entity;
-            foreach (var refName in filter.NavRefs)
-            {
-                var reference = cur.References.First(r =>
-                    r.Kind == ReferenceKind.Ref && r.Name == refName
-                );
-                var target = entities[reference.TargetEntity];
-                if (joined.Add(refName))
-                {
-                    var targetTable = NamingConventions.Resolve(
-                        target.Entity.Name,
-                        target.Entity.NameOverride,
-                        convention
-                    );
-                    var targetPk = target.Entity.Properties.First(p => p.IsPrimary);
-                    var targetPkCol = NamingConventions.Resolve(
-                        targetPk.Name,
-                        targetPk.NameOverride,
-                        convention
-                    );
-                    joins.Add(
-                        new SqlJoin(
-                            new FromItem(new TableRef(target.Schema, targetTable), refName),
-                            JoinKind.Left,
-                            new BinaryExpr(
-                                new ColumnExpr(
-                                    prevAlias,
-                                    EntityColumns.ForeignKeyColumn(reference, convention)
-                                ),
-                                "=",
-                                new ColumnExpr(refName, targetPkCol)
-                            )
-                        )
-                    );
-                    aliasEntities[refName] = target.Entity;
-                }
-
-                prevAlias = refName;
-                cur = target.Entity;
-            }
-        }
+        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
 
         var itemCols = query.IsProjection
             ? query.ProjectionFields.Select(f => ColByName(entity, f, convention)).ToList()
             : EntityColumns.SelectColumnNames(entity, convention);
-        var items = itemCols.Select(c => new SqlSelectItem(new ColumnExpr(rootAlias, c))).ToList();
-
-        var where = new List<SqlExpr>(query.Filters.Count);
-        foreach (var filter in query.Filters)
-        {
-            var ownerAlias =
-                filter.NavRefs.Count == 0 ? rootAlias : filter.NavRefs[filter.NavRefs.Count - 1];
-            var ownerEntity = aliasEntities[ownerAlias];
-            parameterOrder.Add(filter.ParameterName);
-            where.Add(
-                new BinaryExpr(
-                    new ColumnExpr(ownerAlias, ColByName(ownerEntity, filter.Column, convention)),
-                    OperatorSql(filter.Op),
-                    new ParamExpr(parameterOrder.Count)
-                )
-            );
-        }
+        var items = itemCols.Select(c => new ExpressionItem(new ColumnExpr(rootAlias, c))).ToList();
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
@@ -838,9 +777,10 @@ internal static class QueryEmitter
     }
 
     // 009 US1: build the JOIN-flattened relational SELECT for a root-object shape — root + a JOIN per
-    // to-one reference node, columns in depth-first shape order (matching the materializer). Where/order
-    // are own-column on the root for this slice (navigation-in-shape-where is a later slice).
+    // to-one reference node, columns in depth-first shape order (matching the materializer). A filter that
+    // navigates a reference the shape already joins uses that join.
     private static JoinedSelectStatement BuildShapeSelect(
+        ShapePlan shape,
         QueryModel query,
         EntityModel entity,
         string schema,
@@ -858,35 +798,8 @@ internal static class QueryEmitter
             rootAlias
         );
 
-        var items = new List<SqlSelectItem>();
-        var joins = new List<SqlJoin>();
-        var ord = new int[1];
-        _ = BuildShapeLevel(
-            string.Empty,
-            query.Shape!.Nodes,
-            rootAlias,
-            entity,
-            rootAlias,
-            convention,
-            entities,
-            items,
-            joins,
-            ord,
-            new List<string>()
-        );
-
-        var where = new List<SqlExpr>(query.Filters.Count);
-        foreach (var filter in query.Filters)
-        {
-            parameterOrder.Add(filter.ParameterName);
-            where.Add(
-                new BinaryExpr(
-                    new ColumnExpr(rootAlias, ColByName(entity, filter.Column, convention)),
-                    OperatorSql(filter.Op),
-                    new ParamExpr(parameterOrder.Count)
-                )
-            );
-        }
+        var joins = shape.Joins.ToList();
+        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
@@ -898,366 +811,12 @@ internal static class QueryEmitter
         return new JoinedSelectStatement(
             rootFrom,
             joins,
-            items,
+            shape.Items,
             where,
             orderBy,
             ToLimit(query.Limit, parameterOrder),
             ToLimit(query.Offset, parameterOrder)
         );
-    }
-
-    private static string BuildShapeMaterializer(
-        string resultType,
-        QueryModel query,
-        EntityModel entity,
-        NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        List<string> helpers
-    )
-    {
-        var items = new List<SqlSelectItem>();
-        var joins = new List<SqlJoin>();
-        var ord = new int[1];
-        var rootArgs = BuildShapeLevel(
-            resultType,
-            query.Shape!.Nodes,
-            query.Alias,
-            entity,
-            query.Alias,
-            convention,
-            entities,
-            items,
-            joins,
-            ord,
-            helpers
-        );
-        return $"static reader => new {resultType}({rootArgs})";
-    }
-
-    // The single shared traversal: appends SELECT items + JOINs and returns this record level's
-    // constructor arguments. Column order is depth-first (scalar ⇒ one column; to-one ⇒ a target-PK probe
-    // column then the nested columns), so the materializer ordinals always match the SELECT.
-    private static string BuildShapeLevel(
-        string recordType,
-        EquatableArray<ShapeNode> nodes,
-        string ownerAlias,
-        EntityModel ownerEntity,
-        string rootAlias,
-        NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        List<SqlSelectItem> items,
-        List<SqlJoin> joins,
-        int[] ord,
-        List<string> helpers
-    )
-    {
-        var args = new List<string>();
-        foreach (var node in nodes)
-        {
-            if (!node.IsRef)
-            {
-                var prop = ownerEntity.Properties.First(p => p.Name == node.Name);
-                items.Add(
-                    new SqlSelectItem(
-                        new ColumnExpr(
-                            ownerAlias,
-                            NamingConventions.Resolve(prop.Name, prop.NameOverride, convention)
-                        )
-                    )
-                );
-                var read = $"reader.GetValue<{prop.ClrType}>({ord[0]})";
-                args.Add(prop.IsNullable ? $"reader.IsNull({ord[0]}) ? null : {read}" : read);
-                ord[0]++;
-                continue;
-            }
-
-            var reference = ownerEntity.References.First(r => r.Name == node.Name);
-            var target = entities[reference.TargetEntity];
-            var childRecordType = recordType + Naming.ToPascalCase(node.Name);
-
-            if (reference.Kind != ReferenceKind.Ref)
-            {
-                // to-many (009 US1): a correlated JSON-array subquery over the child relation, parsed into
-                // an IReadOnlyList at materialize. Backlink = the child's to-one ref pointing back here.
-                var collectionAlias = node.Name;
-                var inverse = target.Entity.References.First(r =>
-                    r.Kind == ReferenceKind.Ref && r.TargetEntity == ownerEntity.Name
-                );
-                var ownerPk = ownerEntity.Properties.First(p => p.IsPrimary);
-                var elementMembers = node
-                    .Children.Select(c =>
-                    {
-                        var cp = target.Entity.Properties.First(p => p.Name == c.Name);
-                        return new JsonMember(
-                            c.Name,
-                            new ColumnExpr(
-                                collectionAlias,
-                                NamingConventions.Resolve(cp.Name, cp.NameOverride, convention)
-                            )
-                        );
-                    })
-                    .ToList();
-                items.Add(
-                    new SqlSelectItem(
-                        new JsonArrayAggSubquery(
-                            new FromItem(
-                                new TableRef(
-                                    target.Schema,
-                                    NamingConventions.Resolve(
-                                        target.Entity.Name,
-                                        target.Entity.NameOverride,
-                                        convention
-                                    )
-                                ),
-                                collectionAlias
-                            ),
-                            new JsonObjectExpr(elementMembers),
-                            [
-                                new BinaryExpr(
-                                    new ColumnExpr(
-                                        collectionAlias,
-                                        EntityColumns.ForeignKeyColumn(inverse, convention)
-                                    ),
-                                    "=",
-                                    new ColumnExpr(
-                                        ownerAlias,
-                                        NamingConventions.Resolve(
-                                            ownerPk.Name,
-                                            ownerPk.NameOverride,
-                                            convention
-                                        )
-                                    )
-                                ),
-                            ]
-                        )
-                    )
-                );
-                args.Add($"Parse{childRecordType}(reader.GetValue<string>({ord[0]}))");
-                ord[0]++;
-                EmitJsonListParser(childRecordType, node.Children, target.Entity, helpers);
-                continue;
-            }
-
-            // to-one: JOIN + target-PK probe column + recurse.
-            var childAlias = ownerAlias == rootAlias ? node.Name : ownerAlias + "_" + node.Name;
-            var targetPk = target.Entity.Properties.First(p => p.IsPrimary);
-            var targetPkCol = NamingConventions.Resolve(
-                targetPk.Name,
-                targetPk.NameOverride,
-                convention
-            );
-            joins.Add(
-                new SqlJoin(
-                    new FromItem(
-                        new TableRef(
-                            target.Schema,
-                            NamingConventions.Resolve(
-                                target.Entity.Name,
-                                target.Entity.NameOverride,
-                                convention
-                            )
-                        ),
-                        childAlias
-                    ),
-                    reference.IsRequired ? JoinKind.Inner : JoinKind.Left,
-                    new BinaryExpr(
-                        new ColumnExpr(
-                            ownerAlias,
-                            EntityColumns.ForeignKeyColumn(reference, convention)
-                        ),
-                        "=",
-                        new ColumnExpr(childAlias, targetPkCol)
-                    )
-                )
-            );
-
-            // Probe column (target PK) precedes the nested fields: an absent optional ref reads null here.
-            items.Add(new SqlSelectItem(new ColumnExpr(childAlias, targetPkCol)));
-            var probeOrd = ord[0];
-            ord[0]++;
-
-            var childArgs = BuildShapeLevel(
-                childRecordType,
-                node.Children,
-                childAlias,
-                target.Entity,
-                rootAlias,
-                convention,
-                entities,
-                items,
-                joins,
-                ord,
-                helpers
-            );
-            var construct = $"new {childRecordType}({childArgs})";
-            args.Add(
-                reference.IsRequired ? construct : $"reader.IsNull({probeOrd}) ? null : {construct}"
-            );
-        }
-
-        return string.Join(", ", args);
-    }
-
-    // Emits the JSON-array parser for a to-many element record: JsonDocument-based (reflection-free,
-    // AOT-safe). A Utf8JsonReader optimization is a later perf task.
-    private static void EmitJsonListParser(
-        string elementType,
-        EquatableArray<ShapeNode> children,
-        EntityModel elementEntity,
-        List<string> helpers
-    )
-    {
-        var args = children.Select(c =>
-        {
-            var prop = elementEntity.Properties.First(p => p.Name == c.Name);
-            return JsonElementGet(prop.ClrType, prop.IsNullable, c.Name);
-        });
-
-        var writer = new SourceWriter()
-            .Open(
-                $"private static global::System.Collections.Generic.IReadOnlyList<{elementType}> Parse{elementType}(string json)"
-            )
-            .Line("using var doc = global::System.Text.Json.JsonDocument.Parse(json);")
-            .Line(
-                $"var list = new global::System.Collections.Generic.List<{elementType}>(doc.RootElement.GetArrayLength());"
-            )
-            .Open("foreach (var e in doc.RootElement.EnumerateArray())")
-            .Line($"list.Add(new {elementType}({string.Join(", ", args)}));")
-            .Close()
-            .Line("return list;")
-            .Close();
-        helpers.Add(writer.ToString().TrimEnd('\n'));
-    }
-
-    // The JsonElement accessor for a scalar CLR type (used by the to-many element parser).
-    private static string JsonElementGet(string clrType, bool nullable, string key)
-    {
-        var access = $"e.GetProperty(\"{key}\")";
-        var getter = clrType switch
-        {
-            "string" => $"{access}.GetString()!",
-            "int" => $"{access}.GetInt32()",
-            "long" => $"{access}.GetInt64()",
-            "short" => $"{access}.GetInt16()",
-            "bool" => $"{access}.GetBoolean()",
-            "double" => $"{access}.GetDouble()",
-            "float" => $"{access}.GetSingle()",
-            "decimal" => $"{access}.GetDecimal()",
-            "global::System.Guid" => $"global::System.Guid.Parse({access}.GetString()!)",
-            "global::System.DateTime" =>
-                $"global::System.DateTime.Parse({access}.GetString()!, global::System.Globalization.CultureInfo.InvariantCulture)",
-            _ => $"{access}.GetString()!",
-        };
-
-        return nullable
-            ? $"{access}.ValueKind == global::System.Text.Json.JsonValueKind.Null ? ({clrType}?)null : {getter}"
-            : getter;
-    }
-
-    // Emits the nested immutable record(s) matching the shape (recursive: a record per to-one node).
-    private static void BuildShapeRecords(
-        string recordType,
-        EquatableArray<ShapeNode> nodes,
-        EntityModel entity,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        NamingConvention convention,
-        List<string> output
-    )
-    {
-        var members = new List<string>();
-        var children =
-            new List<(string Type, EquatableArray<ShapeNode> Nodes, EntityModel Entity)>();
-
-        foreach (var node in nodes)
-        {
-            if (!node.IsRef)
-            {
-                var prop = entity.Properties.First(p => p.Name == node.Name);
-                var clr = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
-                members.Add($"{clr} {Naming.ToPascalCase(node.Name)}");
-                continue;
-            }
-
-            var reference = entity.References.First(r => r.Name == node.Name);
-            var target = entities[reference.TargetEntity];
-            var childType = recordType + Naming.ToPascalCase(node.Name);
-            var memberType =
-                reference.Kind != ReferenceKind.Ref
-                    ? $"global::System.Collections.Generic.IReadOnlyList<{childType}>"
-                : reference.IsRequired ? childType
-                : childType + "?";
-            members.Add($"{memberType} {Naming.ToPascalCase(node.Name)}");
-            children.Add((childType, node.Children, target.Entity));
-        }
-
-        output.Add($"public sealed record {recordType}({string.Join(", ", members)});");
-
-        foreach (var child in children)
-        {
-            BuildShapeRecords(child.Type, child.Nodes, child.Entity, entities, convention, output);
-        }
-    }
-
-    // Validates a shape: scalar nodes must be properties; reference nodes must be declared to-one refs
-    // whose target resolves; recurse into the target. Reuses the column diagnostic for unknown members.
-    private static bool ValidateShape(
-        string queryName,
-        EquatableArray<ShapeNode> nodes,
-        EntityModel entity,
-        string filePath,
-        List<DiagnosticInfo> diagnostics,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
-    )
-    {
-        var ok = true;
-        foreach (var node in nodes)
-        {
-            if (!node.IsRef)
-            {
-                if (!entity.Properties.Any(p => p.Name == node.Name))
-                {
-                    diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.UnknownQueryColumn,
-                            filePath,
-                            queryName,
-                            node.Name,
-                            entity.Name
-                        )
-                    );
-                    ok = false;
-                }
-
-                continue;
-            }
-
-            var reference = entity.References.FirstOrDefault(r => r.Name == node.Name);
-            if (reference is null || !entities.TryGetValue(reference.TargetEntity, out var target))
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryColumn,
-                        filePath,
-                        queryName,
-                        node.Name,
-                        entity.Name
-                    )
-                );
-                ok = false;
-                continue;
-            }
-
-            ok &= ValidateShape(
-                queryName,
-                node.Children,
-                target.Entity,
-                filePath,
-                diagnostics,
-                entities
-            );
-        }
-
-        return ok;
     }
 
     // 009 US2: build the JOIN-flattened SELECT for a free composition — one column per named member
@@ -1281,21 +840,20 @@ internal static class QueryEmitter
         );
 
         var joins = new List<SqlJoin>();
-        var joined = new HashSet<string>(System.StringComparer.Ordinal);
 
         var items = query
             .Composition!.Members.Select(m =>
             {
-                var (ownerAlias, terminal) = WalkPath(
+                var (ownerAlias, terminal, _) = WalkPath(
                     entity,
                     rootAlias,
                     m.Path,
                     convention,
                     entities,
-                    joins,
-                    joined
+                    joins
                 );
-                return new SqlSelectItem(
+
+                return new ExpressionItem(
                     new ColumnExpr(
                         ownerAlias,
                         NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
@@ -1304,42 +862,7 @@ internal static class QueryEmitter
             })
             .ToList();
 
-        var where = new List<SqlExpr>(query.Filters.Count);
-        foreach (var filter in query.Filters)
-        {
-            string ownerAlias;
-            PropertyModel terminal;
-            if (filter.NavRefs.Count == 0)
-            {
-                ownerAlias = rootAlias;
-                terminal = entity.Properties.First(p => p.Name == filter.Column);
-            }
-            else
-            {
-                var path = new List<string>(filter.NavRefs) { filter.Column };
-                (ownerAlias, terminal) = WalkPath(
-                    entity,
-                    rootAlias,
-                    new EquatableArray<string>([.. path]),
-                    convention,
-                    entities,
-                    joins,
-                    joined
-                );
-            }
-
-            parameterOrder.Add(filter.ParameterName);
-            where.Add(
-                new BinaryExpr(
-                    new ColumnExpr(
-                        ownerAlias,
-                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
-                    ),
-                    OperatorSql(filter.Op),
-                    new ParamExpr(parameterOrder.Count)
-                )
-            );
-        }
+        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
@@ -1359,68 +882,89 @@ internal static class QueryEmitter
         );
     }
 
-    // Walks a to-one navigation path (refs then a terminal column), adding a deduplicated LEFT/INNER JOIN
-    // per reference, and returns the owning alias + the terminal property.
-    private static (string Alias, PropertyModel Terminal) WalkPath(
+    private static List<SqlExpr> BuildFilters(
+        QueryModel query,
+        EntityModel entity,
+        NamingConvention convention,
+        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        List<SqlJoin> joins,
+        List<string> parameterOrder
+    )
+    {
+        var filters = new List<SqlExpr>(query.Filters.Count);
+
+        foreach (var filter in query.Filters)
+        {
+            var (ownerAlias, terminal, _) = WalkPath(
+                entity,
+                query.Alias,
+                new EquatableArray<string>([.. filter.NavRefs, filter.Column]),
+                convention,
+                entities,
+                joins
+            );
+
+            parameterOrder.Add(filter.ParameterName);
+
+            filters.Add(
+                new BinaryExpr(
+                    new ColumnExpr(
+                        ownerAlias,
+                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
+                    ),
+                    OperatorSql(filter.Op),
+                    new ParamExpr(parameterOrder.Count)
+                )
+            );
+        }
+
+        return filters;
+    }
+
+    // Walks a navigation path (to-one references, then a column), joining each reference not joined yet. Returns the
+    // alias that owns the column, the column, and whether an absent reference on the way leaves it without a value.
+    private static (string Alias, PropertyModel Terminal, bool MayBeAbsent) WalkPath(
         EntityModel rootEntity,
         string rootAlias,
         EquatableArray<string> path,
         NamingConvention convention,
         IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        List<SqlJoin> joins,
-        HashSet<string> joined
+        List<SqlJoin> joins
     )
     {
-        var cur = rootEntity;
+        var owner = rootEntity;
         var alias = rootAlias;
-        for (var i = 0; i < path.Count - 1; i++)
+        var mayBeAbsent = false;
+
+        foreach (var name in path.Take(path.Count - 1))
         {
-            var reference = cur.References.First(r =>
-                r.Kind == ReferenceKind.Ref && r.Name == path[i]
+            var reference = owner.References.First(x =>
+                x.Kind == ReferenceKind.Ref && x.Name == name
             );
-            var target = entities[reference.TargetEntity];
-            var childAlias = path[i];
-            if (joined.Add(childAlias))
+
+            var (target, schema) = entities[reference.TargetEntity];
+            mayBeAbsent |= !reference.IsRequired;
+
+            var join = ReferenceJoin.Create(
+                reference,
+                alias,
+                SourceAlias.Of(name, alias, isRoot: alias == rootAlias),
+                target,
+                schema,
+                mayBeAbsent,
+                convention
+            );
+
+            if (!joins.Contains(join))
             {
-                var targetPk = target.Entity.Properties.First(p => p.IsPrimary);
-                joins.Add(
-                    new SqlJoin(
-                        new FromItem(
-                            new TableRef(
-                                target.Schema,
-                                NamingConventions.Resolve(
-                                    target.Entity.Name,
-                                    target.Entity.NameOverride,
-                                    convention
-                                )
-                            ),
-                            childAlias
-                        ),
-                        reference.IsRequired ? JoinKind.Inner : JoinKind.Left,
-                        new BinaryExpr(
-                            new ColumnExpr(
-                                alias,
-                                EntityColumns.ForeignKeyColumn(reference, convention)
-                            ),
-                            "=",
-                            new ColumnExpr(
-                                childAlias,
-                                NamingConventions.Resolve(
-                                    targetPk.Name,
-                                    targetPk.NameOverride,
-                                    convention
-                                )
-                            )
-                        )
-                    )
-                );
+                joins.Add(join);
             }
 
-            alias = childAlias;
-            cur = target.Entity;
+            alias = join.Target.Alias;
+            owner = target;
         }
 
-        return (alias, cur.Properties.First(p => p.Name == path[path.Count - 1]));
+        return (alias, owner.Properties.First(x => x.Name == path[path.Count - 1]), mayBeAbsent);
     }
 
     private static string BuildCompositionRecord(
@@ -1433,18 +977,21 @@ internal static class QueryEmitter
     {
         var members = query.Composition!.Members.Select(m =>
         {
-            var (_, terminal) = WalkPath(
+            var (_, terminal, mayBeAbsent) = WalkPath(
                 entity,
                 query.Alias,
                 m.Path,
                 convention,
                 entities,
-                new List<SqlJoin>(),
-                new HashSet<string>(System.StringComparer.Ordinal)
+                []
             );
-            var clr = terminal.IsNullable ? terminal.ClrType + "?" : terminal.ClrType;
+
+            var clr =
+                terminal.IsNullable || mayBeAbsent ? terminal.ClrType + "?" : terminal.ClrType;
+
             return $"{clr} {Naming.ToPascalCase(m.Name)}";
         });
+
         return $"public sealed record {resultType}({string.Join(", ", members)});";
     }
 
@@ -1459,19 +1006,23 @@ internal static class QueryEmitter
         var args = query.Composition!.Members.Select(
             (m, i) =>
             {
-                var (_, terminal) = WalkPath(
+                var (_, terminal, mayBeAbsent) = WalkPath(
                     entity,
                     query.Alias,
                     m.Path,
                     convention,
                     entities,
-                    new List<SqlJoin>(),
-                    new HashSet<string>(System.StringComparer.Ordinal)
+                    []
                 );
+
                 var read = $"reader.GetValue<{terminal.ClrType}>({i})";
-                return terminal.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
+
+                return terminal.IsNullable || mayBeAbsent
+                    ? $"reader.IsNull({i}) ? null : {read}"
+                    : read;
             }
         );
+
         return $"static reader => new {resultType}({string.Join(", ", args)})";
     }
 

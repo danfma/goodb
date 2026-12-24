@@ -8,7 +8,7 @@ using TUnit.Core;
 namespace Goodb.SourceGeneration.Tests;
 
 // 009 P-B (T014): a query that navigates a to-one reference in its WHERE (`a.writer.name`) emits a
-// relational SELECT — root columns qualified by the root alias, a LEFT JOIN to the referenced table on
+// relational SELECT — root columns qualified by the root alias, a JOIN to the referenced table on
 // the `<ref>_id` FK, and the predicate over the joined alias — rendered per dialect.
 public sealed class NavigationEmitTests
 {
@@ -59,7 +59,7 @@ public sealed class NavigationEmitTests
             .Contains(
                 "SELECT \"a\".\"id\", \"a\".\"title\", \"a\".\"writer_id\" "
                     + "FROM \"app\".\"article\" \"a\" "
-                    + "LEFT JOIN \"app\".\"author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
+                    + "INNER JOIN \"app\".\"author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
                     + "WHERE \"writer\".\"name\" = $1"
             );
 
@@ -69,7 +69,7 @@ public sealed class NavigationEmitTests
             .Contains(
                 "SELECT \"a\".\"id\", \"a\".\"title\", \"a\".\"writer_id\" "
                     + "FROM \"app_article\" \"a\" "
-                    + "LEFT JOIN \"app_author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
+                    + "INNER JOIN \"app_author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
                     + "WHERE \"writer\".\"name\" = @p1"
             );
     }
