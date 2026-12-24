@@ -39,17 +39,6 @@ public sealed class NullOrderEmitTests
         }
         """;
 
-    private static string Run()
-    {
-        var driver = GeneratorTestHarness.CreateDriver(
-            new TestAdditionalText("schema/catalog.goql", Schema)
-        );
-        driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
-        var sources = driver.GetRunResult().Results.SelectMany(r => r.GeneratedSources);
-
-        return string.Join("\n", sources.Select(s => s.SourceText.ToString()));
-    }
-
     [Test]
     public async Task Postgres_places_null_only_for_a_key_that_can_be_null()
     {
@@ -73,5 +62,17 @@ public sealed class NullOrderEmitTests
         const string order = "ORDER BY \"c\".\"rank\" DESC NULLS LAST, \"c\".\"name\" ASC";
 
         await Assert.That(generated.Split(order).Length - 1).IsEqualTo(2);
+    }
+
+    private static string Run()
+    {
+        var driver = GeneratorTestHarness.CreateDriver(
+            new TestAdditionalText("schema/catalog.goql", Schema)
+        );
+
+        var run = driver.RunGenerators(CSharpCompilation.Create("Tests"));
+        var sources = run.GetRunResult().Results.SelectMany(r => r.GeneratedSources);
+
+        return string.Join("\n", sources.Select(s => s.SourceText.ToString()));
     }
 }

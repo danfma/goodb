@@ -29,6 +29,7 @@ public sealed class NullOrderConformanceTests
     public async Task The_expected_orders_are_those_of_linq()
     {
         var ascending = Crates.OrderBy(x => x.Rank).ThenBy(x => x.Name).Select(x => x.Name);
+
         var descending = Crates
             .OrderByDescending(x => x.Rank)
             .ThenBy(x => x.Name)

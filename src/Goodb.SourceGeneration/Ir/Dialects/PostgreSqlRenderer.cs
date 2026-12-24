@@ -8,8 +8,8 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 
 /// <summary>
 /// The PostgreSQL dialect renderer: double-quoted identifiers, positional <c>$n</c> placeholders,
-/// JSON casts, real <c>CREATE SCHEMA</c>, and PostgreSQL column types. Its output is byte-identical
-/// to the pre-005 single static renderer (the regression guard for the dialect refactor).
+/// JSON casts, real <c>CREATE SCHEMA</c>, PostgreSQL column types, and the placement of NULL in an
+/// <c>ORDER BY</c>.
 /// </summary>
 internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 {

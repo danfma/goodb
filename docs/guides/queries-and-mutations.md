@@ -30,7 +30,7 @@ database: first when ascending, last when descending.
 
 PostgreSQL does the opposite by itself, so for an optional member the SQL says `NULLS FIRST` or `NULLS LAST`. An index with the default
 order cannot serve such a clause, and PostgreSQL sorts the rows instead. Where that matters, create the index in your own migration as
-`(column ASC NULLS FIRST)`, which serves both directions. Required members, and SQLite, are not affected.
+`(column ASC NULLS FIRST)`, which serves a sort on that column in either direction. Required members, and SQLite, are not affected.
 
 ## Projection Query
 

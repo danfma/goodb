@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// Shared statement-rendering for SQL dialects: walks the neutral <see cref="SqlStatement"/> IR and defers
 /// every lexical choice to the dialect primitives (<see cref="Quote"/>, <see cref="Placeholder"/>,
 /// <see cref="ParameterCast"/>, <see cref="NativeFunc"/>, <see cref="RenderOperand"/>, <see cref="TypeName"/>,
-/// <see cref="QualifyTable"/>). Concrete dialects override only what differs (005 D1).
+/// <see cref="QualifyTable"/>, <see cref="NullPlacement"/>). Concrete dialects override only what differs (005 D1).
 /// </summary>
 internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 {
