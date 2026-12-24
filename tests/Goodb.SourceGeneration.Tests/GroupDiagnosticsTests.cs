@@ -199,6 +199,22 @@ public sealed class GroupDiagnosticsTests
             .IsFalse();
     }
 
+    // What was read of a broken file is not all it declares, so only its syntax error is reported.
+    [Test]
+    public async Task A_file_with_a_syntax_error_takes_no_part_in_the_name_rules()
+    {
+        var broken = """
+            query broken(id: Int) {
+              from Product p
+              where p.id ==
+            }
+            """;
+
+        var ids = Report(Group("products", Unit("session") + "\n" + broken));
+
+        await Assert.That(ids.Distinct()).IsEquivalentTo(["ORM001"]);
+    }
+
     private static string Unit(string name) =>
         $$"""
             query {{name}}(id: Int) {
