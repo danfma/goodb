@@ -98,6 +98,21 @@ public sealed class NavigatedWriteConformanceTests
         await Assert.That(await session.RenameBelow("book", "again")).IsEqualTo(1);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_text_literal_is_written_unchanged(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await SeededAsync(harness);
+
+        await Assert.That(await session.AnnotateUrgentTickets()).IsEqualTo(1);
+
+        var urgent = await session.TicketsFiltered(false, text: "urgent").SingleAsync();
+
+        await Assert.That(urgent.Note).IsEqualTo("say \"it's\" \\ done\n\ttwice");
+    }
+
     private static async Task<ISession> SeededAsync(ProviderHarness harness)
     {
         var session = await harness.Factory.OpenSessionAsync();

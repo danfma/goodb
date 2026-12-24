@@ -22,10 +22,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract bool RendersCreateSchema { get; }
 
-    public abstract string Quote(string identifier);
-
     /// <summary>What a dialect writes before an <c>OFFSET</c> that has no <c>LIMIT</c>.</summary>
     protected virtual string UnboundedLimit => string.Empty;
+
+    public abstract string Quote(string identifier);
 
     public abstract string TypeName(string dslType);
 

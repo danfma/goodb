@@ -914,3 +914,10 @@ mutation rename_below(@parent: String, @title: String) {
   where s.parent.title == @parent
   set { s.title = @title }
 }
+
+# A literal an assignment writes reaches the database unchanged.
+mutation annotate_urgent_tickets() {
+  update Ticket t
+  where t.title == "urgent"
+  set { t.note = "say \"it's\" \\ done\n\ttwice" }
+}
