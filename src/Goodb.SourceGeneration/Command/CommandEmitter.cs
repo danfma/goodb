@@ -324,7 +324,8 @@ internal static class CommandEmitter
         return ok;
     }
 
-    // A literal assigned to a DateTime or a Decimal, a member's own or the key a reference holds, has to be one.
+    // A literal assigned to a DateTime, a Decimal or a real number, a member's own or the key a reference holds, has to
+    // be one.
     private static bool ValidateLiterals(
         CommandModel command,
         CatalogEntity root,
@@ -345,25 +346,55 @@ internal static class CommandEmitter
                 continue;
             }
 
-            var descriptor = AssignedType(assignment.Column, root, entities) switch
+            if (
+                FindLiteralProblem(
+                    assignment,
+                    AssignedType(assignment.Column, root, entities),
+                    filePath
+                ) is
+                { } problem
+            )
             {
-                "DateTime" when !IsInstant(assignment.Value) => DiagnosticDescriptors.NotAnInstant,
-                "Decimal" when !DecimalLiteral.TryParse(assignment.Value.Text, out _) =>
-                    DiagnosticDescriptors.NotADecimal,
-                _ => null,
-            };
-
-            if (descriptor is not null)
-            {
-                diagnostics.Add(
-                    Diag(descriptor, filePath, assignment.Value.Text, assignment.Column)
-                );
-
+                diagnostics.Add(problem);
                 ok = false;
             }
         }
 
         return ok;
+    }
+
+    private static DiagnosticInfo? FindLiteralProblem(
+        Assignment assignment,
+        string? type,
+        string filePath
+    )
+    {
+        var text = assignment.Value.Text;
+
+        return type switch
+        {
+            "DateTime" when !IsInstant(assignment.Value) => Diag(
+                DiagnosticDescriptors.NotAnInstant,
+                filePath,
+                text,
+                assignment.Column
+            ),
+            "Decimal" when !DecimalLiteral.TryParse(text, out _) => Diag(
+                DiagnosticDescriptors.NotADecimal,
+                filePath,
+                text,
+                assignment.Column
+            ),
+            "Float"
+            or "Double"
+                when assignment.Value.Kind == CommandValueKind.NumberLiteral
+                    && !RealLiteral.IsInRange(text, type) => Diag(
+                DiagnosticDescriptors.InvalidOperand,
+                filePath,
+                $"{text} is not a value of type {type}"
+            ),
+            _ => null,
+        };
     }
 
     // The type of what an assignment writes; null when the target is neither a member nor a single reference.

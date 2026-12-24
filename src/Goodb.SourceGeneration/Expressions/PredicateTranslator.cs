@@ -311,6 +311,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             "Int" => int.TryParse(text, integer, invariant, out _),
             "Long" => long.TryParse(text, integer, invariant, out _),
             "Decimal" => decimal.TryParse(text, NumberStyles.Float, invariant, out _),
+            "Float" or "Double" => RealLiteral.IsInRange(text, type.Name),
             _ => true,
         };
     }
