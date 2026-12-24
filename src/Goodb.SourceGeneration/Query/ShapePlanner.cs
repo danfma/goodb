@@ -12,10 +12,7 @@ namespace Goodb.SourceGeneration.Query;
 /// them cannot disagree. A to-one reference becomes a join; a collection becomes a <see cref="CollectionItem"/>
 /// whose elements are planned the same way over the collection's own columns (018).
 /// </summary>
-internal sealed class ShapePlanner(
-    NamingConvention convention,
-    IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
-)
+internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog entities)
 {
     private const string ReadOnlyList = "global::System.Collections.Generic.IReadOnlyList";
 
@@ -24,7 +21,7 @@ internal sealed class ShapePlanner(
     private readonly List<string> _records = [];
     private readonly List<string> _collectionReaders = [];
 
-    public ShapePlan Plan(string resultType, QueryModel query, EntityModel entity)
+    public ShapePlan Plan(string resultType, QueryModel query, CatalogEntity entity)
     {
         var columns = new RowColumns();
         var joins = new List<SqlJoin>();
@@ -80,7 +77,7 @@ internal sealed class ShapePlanner(
         IShapeColumns columns
     )
     {
-        var property = owner.Entity.Properties.First(x => x.Name == node.Name);
+        var property = owner.Entity.Model.Properties.First(x => x.Name == node.Name);
 
         var presence =
             property.IsNullable ? ColumnPresence.Optional
@@ -101,8 +98,8 @@ internal sealed class ShapePlanner(
         List<SqlJoin> joins
     )
     {
-        var reference = owner.Entity.References.First(x => x.Name == node.Name);
-        var (target, schema) = entities[reference.TargetEntity];
+        var reference = owner.Entity.Model.References.First(x => x.Name == node.Name);
+        var target = entities.Target(owner.Entity, reference)!;
         var type = recordType + Naming.ToPascalCase(node.Name);
 
         var alias = SourceAlias.Of(node.Name, owner.Alias, owner.IsRoot);
@@ -113,10 +110,10 @@ internal sealed class ShapePlanner(
                 node,
                 owner,
                 target,
-                new FromItem(new TableRef(schema, TableOf(target)), alias),
+                new FromItem(new TableRef(target.Schema, TableOf(target.Model)), alias),
                 columns
             )
-            : PlanToOne(type, node, owner, reference, target, schema, alias, columns, joins);
+            : PlanToOne(type, node, owner, reference, target, alias, columns, joins);
     }
 
     private (string Type, string Read) PlanToOne(
@@ -124,8 +121,7 @@ internal sealed class ShapePlanner(
         ShapeNode node,
         Owner owner,
         ReferenceModel reference,
-        EntityModel target,
-        string schema,
+        CatalogEntity target,
         string alias,
         IShapeColumns columns,
         List<SqlJoin> joins
@@ -139,8 +135,8 @@ internal sealed class ShapePlanner(
                 reference,
                 owner.Alias,
                 alias,
-                target,
-                schema,
+                target.Model,
+                target.Schema,
                 mayBeAbsent,
                 convention
             )
@@ -151,7 +147,7 @@ internal sealed class ShapePlanner(
             return (type, Construct(type, node.Children, child, columns, joins));
         }
 
-        var key = target.Properties.First(x => x.IsPrimary);
+        var key = target.Model.Properties.First(x => x.IsPrimary);
         var isAbsent = columns.IsAbsent(ColumnOf(child, key), key.ClrType);
         var construct = Construct(type, node.Children, child, columns, joins);
 
@@ -162,7 +158,7 @@ internal sealed class ShapePlanner(
         string type,
         ShapeNode node,
         Owner owner,
-        EntityModel target,
+        CatalogEntity target,
         FromItem source,
         IShapeColumns columns
     )
@@ -171,11 +167,15 @@ internal sealed class ShapePlanner(
         var elementJoins = new List<SqlJoin>();
         var element = new Owner(target, source.Alias, IsRoot: false, MayBeAbsent: false);
         var construct = Construct(type, node.Children, element, elementColumns, elementJoins);
-        var ownerKey = owner.Entity.Properties.First(x => x.IsPrimary);
-        var backlink = Backlinks.Of(target, owner.Entity).Single();
+        var ownerKey = owner.Entity.Model.Properties.First(x => x.IsPrimary);
+        var backlink = Backlinks.Of(target.Model, owner.Entity.Model).Single();
 
         var belongsToOwner = new BinaryExpr(
-            new ColumnExpr(source.Alias, EntityColumns.ForeignKeyColumn(backlink, convention)),
+            new ColumnExpr(
+                source.Alias,
+                EntityColumns.ForeignKeyColumn(backlink, convention),
+                ownerKey.DslType
+            ),
             "=",
             ColumnOf(owner, ownerKey)
         );
@@ -223,12 +223,13 @@ internal sealed class ShapePlanner(
     private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
         new(
             owner.Alias,
-            NamingConventions.Resolve(property.Name, property.NameOverride, convention)
+            NamingConventions.Resolve(property.Name, property.NameOverride, convention),
+            property.DslType
         );
 
     private string TableOf(EntityModel entity) =>
         NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
-    private sealed record Owner(EntityModel Entity, string Alias, bool IsRoot, bool MayBeAbsent);
+    private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);
 }

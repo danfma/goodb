@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
 using Npgsql;
 
@@ -11,6 +12,11 @@ namespace Goodb.Provider.PostgreSql.Io;
 internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parameters)
     : IParameterWriter
 {
+    // A UTC DateTime is sent as timestamptz; Npgsql would send any other kind as a time without a zone.
     public void Write<T>(int index, T value) =>
-        parameters.Add(new NpgsqlParameter<T> { TypedValue = value });
+        parameters.Add(
+            value is DateTime instant
+                ? new NpgsqlParameter<DateTime> { TypedValue = UtcInstant.From(instant) }
+                : new NpgsqlParameter<T> { TypedValue = value }
+        );
 }

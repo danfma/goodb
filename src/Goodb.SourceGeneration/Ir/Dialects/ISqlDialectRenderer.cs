@@ -34,6 +34,12 @@ internal interface ISqlDialectRenderer
     /// </summary>
     string ParameterCast(string dslType);
 
+    /// <summary>
+    /// What follows a column of type <paramref name="dslType"/> where it is compared or sorted, or empty when its
+    /// storage type already orders its values.
+    /// </summary>
+    string Collation(string? dslType);
+
     /// <summary>Renders a statement node to this dialect's SQL text (the single string boundary).</summary>
     string Render(SqlStatement statement);
 

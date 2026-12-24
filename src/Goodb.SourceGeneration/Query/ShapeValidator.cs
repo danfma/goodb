@@ -14,15 +14,15 @@ namespace Goodb.SourceGeneration.Query;
 internal sealed class ShapeValidator(
     string queryName,
     string filePath,
-    IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+    EntityCatalog entities,
     List<DiagnosticInfo> diagnostics
 )
 {
     /// <summary>Validates the shape of <paramref name="entity"/>; returns whether it can be planned.</summary>
-    public bool Validate(EquatableArray<ShapeNode> nodes, EntityModel entity) =>
+    public bool Validate(EquatableArray<ShapeNode> nodes, CatalogEntity entity) =>
         Validate(nodes, entity, isElement: false);
 
-    private bool Validate(EquatableArray<ShapeNode> nodes, EntityModel entity, bool isElement)
+    private bool Validate(EquatableArray<ShapeNode> nodes, CatalogEntity entity, bool isElement)
     {
         var isValid = true;
         var names = new HashSet<string>(System.StringComparer.Ordinal);
@@ -37,24 +37,25 @@ internal sealed class ShapeValidator(
 
             isValid &= node.IsRef
                 ? ValidateReference(node, entity, isElement)
-                : entity.Properties.Any(x => x.Name == node.Name) || ReportUnknown(node, entity);
+                : entity.Model.Properties.Any(x => x.Name == node.Name)
+                    || ReportUnknown(node, entity.Model);
         }
 
         return isValid;
     }
 
-    private bool ValidateReference(ShapeNode node, EntityModel entity, bool isElement)
+    private bool ValidateReference(ShapeNode node, CatalogEntity entity, bool isElement)
     {
-        var reference = entity.References.FirstOrDefault(x => x.Name == node.Name);
+        var reference = entity.Model.References.FirstOrDefault(x => x.Name == node.Name);
 
-        if (reference is null || !entities.TryGetValue(reference.TargetEntity, out var target))
+        if (reference is null || entities.Target(entity, reference) is not { } target)
         {
-            return ReportUnknown(node, entity);
+            return ReportUnknown(node, entity.Model);
         }
 
         if (reference.Kind == ReferenceKind.Ref)
         {
-            return Validate(node.Children, target.Entity, isElement);
+            return Validate(node.Children, target, isElement);
         }
 
         if (isElement)
@@ -62,22 +63,22 @@ internal sealed class ShapeValidator(
             return Report(DiagnosticDescriptors.NestedShapeCollection, node.Name);
         }
 
-        var backlinks = Backlinks.Of(target.Entity, entity);
+        var backlinks = Backlinks.Of(target.Model, entity.Model);
 
         return backlinks.Count switch
         {
             0 => Report(
                 DiagnosticDescriptors.CollectionWithoutBacklink,
                 node.Name,
-                target.Entity.Name,
-                entity.Name
+                target.Model.Name,
+                entity.Model.Name
             ),
-            1 => Validate(node.Children, target.Entity, isElement: true),
+            1 => Validate(node.Children, target, isElement: true),
             _ => Report(
                 DiagnosticDescriptors.AmbiguousCollectionBacklink,
                 node.Name,
-                target.Entity.Name,
-                entity.Name,
+                target.Model.Name,
+                entity.Model.Name,
                 string.Join(", ", backlinks.Select(x => x.Name))
             ),
         };

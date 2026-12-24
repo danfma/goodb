@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 
@@ -12,6 +13,9 @@ namespace Goodb.Migrations.MigrationDdl;
 /// </summary>
 internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 {
+    private const string InstantPattern =
+        @"TIMESTAMP WITH TIME ZONE '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
+
     public override DialectId Dialect => DialectId.Sqlite;
 
     protected override IReadOnlyDictionary<string, string> TypeMap => DdlTypeMap.Sqlite;
@@ -20,6 +24,12 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 
     protected override string QualifyTable(string? schema, string name) =>
         schema is null ? Quote(name) : Quote(schema + "_" + name);
+
+    // As the generator's SqliteRenderer: an instant is stored without an offset.
+    protected override string RenderConstraint(ConstraintSnapshot constraint) =>
+        constraint.Kind == ConstraintSnapshotKind.Check
+            ? Regex.Replace(base.RenderConstraint(constraint), InstantPattern, "'$1'")
+            : base.RenderConstraint(constraint);
 
     public override string? Render(MigrationOperation operation) =>
         operation switch

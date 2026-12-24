@@ -55,7 +55,7 @@ public sealed class RendererTests
             ("Long", "bigint", "INTEGER"),
             ("Float", "real", "REAL"),
             ("Double", "double precision", "REAL"),
-            ("Decimal", "numeric", "TEXT"),
+            ("Decimal", "numeric", "TEXT COLLATE goodb_decimal"),
             ("Bool", "boolean", "INTEGER"),
             ("Uuid", "uuid", "TEXT"),
             ("DateTime", "timestamptz", "TEXT"),

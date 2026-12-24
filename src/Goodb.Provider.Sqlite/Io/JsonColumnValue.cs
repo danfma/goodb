@@ -47,7 +47,7 @@ internal static class JsonColumnValues
         Add(readers, static (ref reader) => reader.GetInt64() != 0);
         Add(readers, static (ref reader) => reader.GetGuid());
         Add(readers, ReadDecimal);
-        Add(readers, static (ref reader) => DateTime.Parse(reader.GetString()!, Invariant));
+        Add(readers, static (ref reader) => SqliteInstantText.Read(reader.GetString()!));
         Add(readers, static (ref reader) => DateOnly.Parse(reader.GetString()!, Invariant));
         Add(readers, static (ref reader) => TimeOnly.Parse(reader.GetString()!, Invariant));
 

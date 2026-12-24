@@ -1,0 +1,253 @@
+module money;
+
+entity Product {
+  id: Int { constraint primary; }
+  price: Decimal;
+  stock: Int;
+  items: Set<Item>;
+}
+
+entity Item {
+  id: Int { constraint primary; }
+  product: Product;
+  cost: Decimal;
+}
+
+entity Tariff {
+  id: Decimal { constraint primary; }
+  label: String;
+}
+
+entity Rate {
+  id: Int { constraint primary; }
+  tariff: Tariff;
+}
+
+entity Ledger {
+  id: Int { constraint primary; }
+  amount: Decimal { constraint unique; }
+}
+
+# Bounds that a double cannot tell apart, and a comparison of two members.
+entity Limit {
+  id: Int { constraint primary; }
+  share: Decimal { constraint range(0, 100); }
+  large: Decimal { constraint max(12345678901234567890.5); }
+  used: Decimal;
+  ceiling: Decimal;
+  constraint check (used <= ceiling && used != 7.0 && large > 0.1234567890123456789);
+}
+
+# A negative bound that a double cannot hold.
+entity Debt {
+  id: Int { constraint primary; }
+  balance: Decimal;
+  constraint check (balance >= -12345678901234567.89 && balance < -5);
+}
+
+# A bound of an expression: it is no column, so SQLite would order a quoted number above every value of it.
+entity Budget {
+  id: Int { constraint primary; }
+  total: Decimal;
+  spent: Decimal;
+  constraint check (total - spent < 12345678901234567890);
+}
+
+mutation add_budget(id: Int, total: Decimal, spent: Decimal) {
+  insert Budget b {
+    b.id = id
+    b.total = total
+    b.spent = spent
+  }
+}
+
+mutation add_debt(id: Int, balance: Decimal) {
+  insert Debt d {
+    d.id = id
+    d.balance = balance
+  }
+}
+
+mutation add_product(id: Int, price: Decimal) {
+  insert Product p {
+    p.id = id
+    p.price = price
+    p.stock = 0
+  }
+}
+
+mutation add_item(id: Int, product: Int, cost: Decimal) {
+  insert Item i {
+    i.id = id
+    i.product = product
+    i.cost = cost
+  }
+}
+
+mutation purge_cheaper(limit: Decimal) {
+  delete Product p where p.price < limit
+}
+
+mutation reprice(min: Decimal) {
+  update Product p where p.price >= min set { p.stock = 999 }
+}
+
+query products_by_price() {
+  from Product p
+  order by p.price asc
+  select p
+}
+
+query products_by_price_down() {
+  from Product p
+  order by p.price desc
+  select p
+}
+
+query above(x: Decimal) {
+  from Product p
+  where p.price > x
+  order by p.price asc
+  select p
+}
+
+query at_least(x: Decimal) {
+  from Product p
+  where p.price >= x
+  order by p.price asc
+  select p
+}
+
+query below(x: Decimal) {
+  from Product p
+  where p.price < x
+  order by p.price asc
+  select p
+}
+
+query at_most(x: Decimal) {
+  from Product p
+  where p.price <= x
+  order by p.price asc
+  select p
+}
+
+query priced(x: Decimal) {
+  from Product p
+  where p.price == x
+  order by p.id asc
+  select p
+}
+
+query not_priced(x: Decimal) {
+  from Product p
+  where p.price != x
+  order by p.price asc
+  select p
+}
+
+query search_products(x: optional Decimal) {
+  from Product p
+  where p.price > x
+  order by p.price asc
+  select p
+}
+
+query items_of_products_above(x: Decimal) {
+  from Item i
+  where i.product.price > x
+  order by i.cost asc
+  select i { id, product: { price } }
+}
+
+query item_prices_above(x: Decimal) {
+  from Item i
+  where i.cost > x
+  order by i.cost asc
+  select { id = i.id, price = i.product.price }
+}
+
+query product_items(id: Int) {
+  from Product p
+  where p.id == id
+  select p { items: { cost } }
+}
+
+mutation add_tariff(id: Decimal, label: String) {
+  insert Tariff t {
+    t.id = id
+    t.label = label
+  }
+}
+
+mutation add_rate(id: Int, tariff: Decimal) {
+  insert Rate r {
+    r.id = id
+    r.tariff = tariff
+  }
+}
+
+query rate_card(id: Int) {
+  from Rate r
+  where r.id == id
+  select r { tariff: { label } }
+}
+
+mutation add_ledger(id: Int, amount: Decimal) {
+  insert Ledger l {
+    l.id = id
+    l.amount = amount
+  }
+}
+
+# A literal is the same Decimal as a parameter, however it is spelled.
+mutation add_ledger_literal(id: Int) {
+  insert Ledger l {
+    l.id = id
+    l.amount = 1
+  }
+}
+
+mutation add_ledger_quoted(id: Int) {
+  insert Ledger l {
+    l.id = id
+    l.amount = "2.500"
+  }
+}
+
+mutation add_ledger_precise(id: Int) {
+  insert Ledger l {
+    l.id = id
+    l.amount = 0.1234567890123456789012345678
+  }
+}
+
+query ledger_of(amount: Decimal) {
+  from Ledger l
+  where l.amount == amount
+  select l
+}
+
+mutation add_limit(id: Int, share: Decimal, large: Decimal, used: Decimal, ceiling: Decimal) {
+  insert Limit l {
+    l.id = id
+    l.share = share
+    l.large = large
+    l.used = used
+    l.ceiling = ceiling
+  }
+}
+
+# Reads no price, so rows whose price is not a number can be listed.
+query product_ids_by_price() {
+  from Product p
+  order by p.price asc
+  select { p.id }
+}
+
+query product_ids_above(x: Decimal) {
+  from Product p
+  where p.price > x
+  order by p.price asc
+  select { p.id }
+}

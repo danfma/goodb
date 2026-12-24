@@ -68,3 +68,42 @@ query item_names(min: optional Int) {
     i.name
   }
 }
+
+# Comparisons and conversions that run in native callbacks and generic readers under Native AOT.
+entity Order {
+  id: Int { constraint primary; }
+  payments: Set<Payment>;
+}
+
+entity Payment {
+  id: Int { constraint primary; }
+  amount: Decimal;
+  at: DateTime;
+  order: Order;
+}
+
+mutation create_order(id: Int) {
+  insert Order o { o.id = id }
+}
+
+mutation create_payment(id: Int, amount: Decimal, at: DateTime, order: Int) {
+  insert Payment p {
+    p.id = id
+    p.amount = amount
+    p.at = at
+    p.order = order
+  }
+}
+
+query payments_above(amount: Decimal) {
+  from Payment p
+  where p.amount > amount
+  order by p.amount asc
+  select p
+}
+
+query order_payments(id: Int) {
+  from Order o
+  where o.id == id
+  select o { payments: { at } }
+}

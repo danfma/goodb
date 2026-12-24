@@ -1,0 +1,167 @@
+module calendar;
+
+entity Host {
+  id: Int { constraint primary; }
+  since: DateTime;
+  meetings: Set<Meeting>;
+}
+
+entity Meeting {
+  id: Int { constraint primary; }
+  at: DateTime;
+  host: Host;
+}
+
+# Literals in constraints are instants too: each one says its offset.
+entity Booking {
+  id: Int { constraint primary; }
+  starts: DateTime { constraint min("2024-01-01T00:00:00Z"); }
+  ends: DateTime;
+  constraint check (starts < ends && ends <= "2030-01-01T00:00:00-03:00");
+}
+
+mutation add_host(id: Int, since: DateTime) {
+  insert Host h {
+    h.id = id
+    h.since = since
+  }
+}
+
+mutation add_meeting(id: Int, at: DateTime, host: Int) {
+  insert Meeting m {
+    m.id = id
+    m.at = at
+    m.host = host
+  }
+}
+
+mutation add_meeting_now(id: Int, host: Int) {
+  insert Meeting m {
+    m.id = id
+    m.at = std::now()
+    m.host = host
+  }
+}
+
+mutation add_meeting_literal(id: Int, host: Int) {
+  insert Meeting m {
+    m.id = id
+    m.at = "2024-01-01T10:00:00.1234567-03:00"
+    m.host = host
+  }
+}
+
+mutation add_host_and_meeting(hostId: Int, since: DateTime, id: Int, at: DateTime) {
+  with h = (insert Host x {
+    x.id = hostId
+    x.since = since
+  })
+  insert Meeting m {
+    m.id = id
+    m.at = at
+    m.host = h
+  }
+  returning m.at
+}
+
+mutation add_booking(id: Int, starts: DateTime, ends: DateTime) {
+  insert Booking b {
+    b.id = id
+    b.starts = starts
+    b.ends = ends
+  }
+}
+
+query meetings_in_order() {
+  from Meeting m
+  order by m.at asc
+  select m
+}
+
+query meetings_at(at: DateTime) {
+  from Meeting m
+  where m.at == at
+  order by m.id asc
+  select m
+}
+
+query meetings_before(at: DateTime) {
+  from Meeting m
+  where m.at < at
+  order by m.id asc
+  select m
+}
+
+query meetings_until(at: DateTime) {
+  from Meeting m
+  where m.at <= at
+  order by m.id asc
+  select m
+}
+
+query meetings_after(at: DateTime) {
+  from Meeting m
+  where m.at > at
+  order by m.id asc
+  select m
+}
+
+query meetings_from(at: DateTime) {
+  from Meeting m
+  where m.at >= at
+  order by m.id asc
+  select m
+}
+
+query search_meetings(at: optional DateTime) {
+  from Meeting m
+  where m.at == at
+  order by m.id asc
+  select m
+}
+
+query meetings_of_hosts_since(since: DateTime) {
+  from Meeting m
+  where m.host.since == since
+  order by m.id asc
+  select m
+}
+
+query meeting_card(id: Int) {
+  from Meeting m
+  where m.id == id
+  select m { at, host: { since } }
+}
+
+query meeting_times(id: Int) {
+  from Meeting m
+  where m.id == id
+  select { at = m.at, since = m.host.since }
+}
+
+query host_meetings(id: Int) {
+  from Host h
+  where h.id == id
+  select h { since, meetings: { id, at } }
+}
+
+# An absent instant: it is bound as null from a binding.
+entity Reminder {
+  id: Int { constraint primary; }
+  due: DateTime?;
+  copied: DateTime?;
+}
+
+mutation add_reminder_twice(id: Int, copyId: Int) {
+  with d = (insert Reminder x { x.id = id } returning x.due)
+  insert Reminder r {
+    r.id = copyId
+    r.copied = d
+  }
+}
+
+query reminders() {
+  from Reminder r
+  order by r.id asc
+  select r
+}

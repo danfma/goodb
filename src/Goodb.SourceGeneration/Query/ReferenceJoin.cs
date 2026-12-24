@@ -30,11 +30,16 @@ internal static class ReferenceJoin
             new FromItem(new TableRef(schema, table), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
             new BinaryExpr(
-                new ColumnExpr(ownerAlias, EntityColumns.ForeignKeyColumn(reference, convention)),
+                new ColumnExpr(
+                    ownerAlias,
+                    EntityColumns.ForeignKeyColumn(reference, convention),
+                    key.DslType
+                ),
                 "=",
                 new ColumnExpr(
                     alias,
-                    NamingConventions.Resolve(key.Name, key.NameOverride, convention)
+                    NamingConventions.Resolve(key.Name, key.NameOverride, convention),
+                    key.DslType
                 )
             )
         );

@@ -316,6 +316,56 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A unit names an entity that its module does not declare and several other modules do.</summary>
+    public static readonly DiagnosticDescriptor AmbiguousEntity = new(
+        id: "ORM043",
+        title: "Entity name declared by more than one module",
+        messageFormat: "'{0}' targets the entity '{1}', which is declared in more than one module ({2}); write the unit in the module whose entity it means",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>with</c> binding is assigned to a member of another type.</summary>
+    public static readonly DiagnosticDescriptor WithBindingTypeMismatch = new(
+        id: "ORM044",
+        title: "With binding of another type than the member",
+        messageFormat: "Mutation '{0}' binds '{1}', {2}, to '{3}', {4}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>with</c> binding returns a whole entity or a projection.</summary>
+    public static readonly DiagnosticDescriptor WithBindingNotAValue = new(
+        id: "ORM045",
+        title: "With binding that is not one value",
+        messageFormat: "Mutation '{0}' binds '{1}' to {2}, but a binding holds one value; write 'returning x.<member>'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A literal given to a <c>DateTime</c> does not say which instant it is.</summary>
+    public static readonly DiagnosticDescriptor NotAnInstant = new(
+        id: "ORM046",
+        title: "DateTime literal that is not an instant",
+        messageFormat: "'{0}' is not an instant, so it cannot be a value of the DateTime '{1}'; write ISO 8601 with its offset, such as \"2024-01-31T13:45:00Z\" or \"2024-01-31T10:45:00-03:00\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A literal given to a <c>Decimal</c> is not a number it can hold.</summary>
+    public static readonly DiagnosticDescriptor NotADecimal = new(
+        id: "ORM047",
+        title: "Literal that is not a Decimal",
+        messageFormat: "'{0}' is not a number that the Decimal '{1}' can hold",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

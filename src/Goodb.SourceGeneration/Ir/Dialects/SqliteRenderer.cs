@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
@@ -13,6 +14,12 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed class SqliteRenderer : SqlDialectRendererBase
 {
+    private const string DecimalCollation = "goodb_decimal";
+
+    // Matches InstantLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
+    private const string InstantPattern =
+        @"TIMESTAMP WITH TIME ZONE '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
+
     public static readonly SqliteRenderer Instance = new();
 
     public override string EnumMember => "Sqlite";
@@ -30,15 +37,26 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string ParameterCast(string dslType) => string.Empty;
 
+    // A Decimal is TEXT, to keep its 28 digits; the provider registers this collation on every connection.
+    public override string Collation(string? dslType) =>
+        dslType == "Decimal" ? " COLLATE " + DecimalCollation : string.Empty;
+
     protected override string NativeFunc(string func) =>
         func switch
         {
-            "now" => "CURRENT_TIMESTAMP",
+            // The fixed format of SqliteInstantText; SQLite's clock stops at the millisecond.
+            "now" => "strftime('%Y-%m-%d %H:%M:%f000', 'now')",
             _ => func + "()",
         };
 
     protected override string MapOperator(string op) =>
         string.Equals(op, "ILIKE", System.StringComparison.Ordinal) ? "LIKE" : op;
+
+    // An instant is stored without an offset, so its literal drops the one PostgreSQL needs.
+    protected override string RenderConstraint(ConstraintDef constraint) =>
+        constraint.Kind == ConstraintIrKind.Check
+            ? Regex.Replace(base.RenderConstraint(constraint), InstantPattern, "'$1'")
+            : base.RenderConstraint(constraint);
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.
@@ -73,7 +91,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         ["Long"] = "INTEGER",
         ["Float"] = "REAL",
         ["Double"] = "REAL",
-        ["Decimal"] = "TEXT",
+        ["Decimal"] = "TEXT COLLATE " + DecimalCollation,
         ["Bool"] = "INTEGER",
         ["Uuid"] = "TEXT",
         ["DateTime"] = "TEXT",

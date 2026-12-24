@@ -26,7 +26,7 @@ internal static class QueryEmitter
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
         QueryFile file,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         NamingConvention convention
     )
     {
@@ -37,20 +37,13 @@ internal static class QueryEmitter
 
         foreach (var query in file.Queries)
         {
-            if (!entities.TryGetValue(query.RootEntity, out var entry))
+            if (entities.Find(query.RootEntity, file.ModuleName) is not { } root)
             {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryEntity,
-                        file.FilePath,
-                        query.Name,
-                        query.RootEntity
-                    )
-                );
+                diagnostics.Add(entities.Unresolved(query.Name, file.FilePath, query.RootEntity));
                 continue;
             }
 
-            if (!Validate(query, entry.Entity, file.FilePath, diagnostics, entities))
+            if (!Validate(query, root, file.FilePath, diagnostics, entities))
             {
                 continue;
             }
@@ -58,8 +51,7 @@ internal static class QueryEmitter
             bodies.Add(
                 EmitMethod(
                     query,
-                    entry.Entity,
-                    entry.Schema,
+                    root,
                     convention,
                     entities,
                     out var projection,
@@ -127,12 +119,13 @@ internal static class QueryEmitter
 
     private static bool Validate(
         QueryModel query,
-        EntityModel entity,
+        CatalogEntity root,
         string filePath,
         List<DiagnosticInfo> diagnostics,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
+        EntityCatalog entities
     )
     {
+        var entity = root.Model;
         var ok = true;
         var columns = new HashSet<string>(
             entity.Properties.Select(p => p.Name),
@@ -206,17 +199,15 @@ internal static class QueryEmitter
             else
             {
                 // 009 P-B: navigate the to-one reference chain, then check the terminal column on the target.
-                var cur = entity;
+                var cur = root;
                 var navOk = true;
                 foreach (var refName in filter.NavRefs)
                 {
-                    var reference = cur.References.FirstOrDefault(r =>
+                    var reference = cur.Model.References.FirstOrDefault(r =>
                         r.Kind == ReferenceKind.Ref && r.Name == refName
                     );
-                    if (
-                        reference is null
-                        || !entities.TryGetValue(reference.TargetEntity, out var target)
-                    )
+
+                    if (reference is null || entities.Target(cur, reference) is not { } target)
                     {
                         diagnostics.Add(
                             Diag(
@@ -224,7 +215,7 @@ internal static class QueryEmitter
                                 filePath,
                                 query.Name,
                                 refName,
-                                cur.Name
+                                cur.Model.Name
                             )
                         );
                         navOk = false;
@@ -232,10 +223,10 @@ internal static class QueryEmitter
                         break;
                     }
 
-                    cur = target.Entity;
+                    cur = target;
                 }
 
-                var terminal = cur.Properties.FirstOrDefault(x => x.Name == filter.Column);
+                var terminal = cur.Model.Properties.FirstOrDefault(x => x.Name == filter.Column);
 
                 if (navOk && terminal is not null)
                 {
@@ -251,7 +242,7 @@ internal static class QueryEmitter
                             filePath,
                             query.Name,
                             filter.Column,
-                            cur.Name
+                            cur.Model.Name
                         )
                     );
                     ok = false;
@@ -285,7 +276,7 @@ internal static class QueryEmitter
         {
             ok &= new ShapeValidator(query.Name, filePath, entities, diagnostics).Validate(
                 query.Shape!.Nodes,
-                entity
+                root
             );
         }
 
@@ -320,17 +311,15 @@ internal static class QueryEmitter
                     ok = false;
                 }
 
-                var cur = entity;
+                var cur = root;
                 var navOk = true;
                 for (var i = 0; i < member.Path.Count - 1; i++)
                 {
-                    var reference = cur.References.FirstOrDefault(r =>
+                    var reference = cur.Model.References.FirstOrDefault(r =>
                         r.Kind == ReferenceKind.Ref && r.Name == member.Path[i]
                     );
-                    if (
-                        reference is null
-                        || !entities.TryGetValue(reference.TargetEntity, out var target)
-                    )
+
+                    if (reference is null || entities.Target(cur, reference) is not { } target)
                     {
                         diagnostics.Add(
                             Diag(
@@ -338,7 +327,7 @@ internal static class QueryEmitter
                                 filePath,
                                 query.Name,
                                 member.Path[i],
-                                cur.Name
+                                cur.Model.Name
                             )
                         );
                         ok = false;
@@ -346,10 +335,13 @@ internal static class QueryEmitter
                         break;
                     }
 
-                    cur = target.Entity;
+                    cur = target;
                 }
 
-                if (navOk && !cur.Properties.Any(p => p.Name == member.Path[member.Path.Count - 1]))
+                if (
+                    navOk
+                    && !cur.Model.Properties.Any(p => p.Name == member.Path[member.Path.Count - 1])
+                )
                 {
                     diagnostics.Add(
                         Diag(
@@ -357,7 +349,7 @@ internal static class QueryEmitter
                             filePath,
                             query.Name,
                             member.Path[member.Path.Count - 1],
-                            cur.Name
+                            cur.Model.Name
                         )
                     );
                     ok = false;
@@ -370,14 +362,15 @@ internal static class QueryEmitter
 
     private static string EmitMethod(
         QueryModel query,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         out string? projection,
         out string? helpers
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         helpers = null;
         // 003: the authored snake_case unit name becomes a PascalCase C# method; the projection record
         // mirrors it ({Method}Result).
@@ -390,7 +383,7 @@ internal static class QueryEmitter
         {
             // 009 US1: an EdgeQL-style root-object shape → a nested immutable record tree.
             resultType = methodName + "Result";
-            shape = new ShapePlanner(convention, entities).Plan(resultType, query, entity);
+            shape = new ShapePlanner(convention, entities).Plan(resultType, query, root);
             projection = string.Join("\n", shape.Records);
             materializer = shape.Materializer;
             helpers =
@@ -402,10 +395,9 @@ internal static class QueryEmitter
         {
             // 009 US2: a free composition → a flat record of named members drawn from own columns and
             // to-one navigation paths; materialized positionally from a JOIN-flattened SELECT.
-            // 009 US3: `into <Type>` materializes into a user-owned record instead of the generated one
-            // (positional, by declaration order; a name/type mismatch surfaces as a C# build error on the
-            // generated constructor call — by-name structural matching needs compilation symbols and is a
-            // follow-up).
+            // 009 US3: `into <Type>` materializes into a user-owned record instead of the generated one. The
+            // constructor arguments are named, so each member reaches the parameter of its name; a missing
+            // name or a wrong type is a C# build error on the generated call.
             if (query.IntoType is { } into)
             {
                 resultType = "global::" + into;
@@ -414,19 +406,13 @@ internal static class QueryEmitter
             else
             {
                 resultType = methodName + "Result";
-                projection = BuildCompositionRecord(
-                    resultType,
-                    query,
-                    entity,
-                    convention,
-                    entities
-                );
+                projection = BuildCompositionRecord(resultType, query, root, convention, entities);
             }
 
             materializer = BuildCompositionMaterializer(
                 resultType,
                 query,
-                entity,
+                root,
                 convention,
                 entities
             );
@@ -439,9 +425,9 @@ internal static class QueryEmitter
         }
         else
         {
-            resultType = entity.Name;
+            resultType = root.ClrName;
             projection = null;
-            materializer = $"static reader => new {entity.Name}(reader)";
+            materializer = $"static reader => new {root.ClrName}(reader)";
         }
 
         // Required parameters first, optional last (C# default-value ordering); optional value types
@@ -475,7 +461,7 @@ internal static class QueryEmitter
         }
         else
         {
-            EmitStaticStatement(writer, query, entity, schema, convention, entities, shape);
+            EmitStaticStatement(writer, query, root, convention, entities, shape);
         }
 
         writer
@@ -493,41 +479,27 @@ internal static class QueryEmitter
     private static void EmitStaticStatement(
         SourceWriter writer,
         QueryModel query,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         ShapePlan? shape
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         var parameterOrder = new List<string>();
         SqlStatement select;
         if (shape is not null)
         {
-            select = BuildShapeSelect(
-                shape,
-                query,
-                entity,
-                schema,
-                convention,
-                entities,
-                parameterOrder
-            );
+            select = BuildShapeSelect(shape, query, root, convention, entities, parameterOrder);
         }
         else if (query.IsComposed)
         {
-            select = BuildCompositionSelect(
-                query,
-                entity,
-                schema,
-                convention,
-                entities,
-                parameterOrder
-            );
+            select = BuildCompositionSelect(query, root, convention, entities, parameterOrder);
         }
         else if (query.Filters.Any(f => f.NavRefs.Count > 0))
         {
-            select = BuildJoinedSelect(query, entity, schema, convention, entities, parameterOrder);
+            select = BuildJoinedSelect(query, root, convention, entities, parameterOrder);
         }
         else
         {
@@ -602,13 +574,40 @@ internal static class QueryEmitter
             );
         }
 
+        var typesWithCollation = query
+            .Filters.Select(x => x.Column)
+            .Concat(query.OrderBy.Select(x => x.Column))
+            .Select(x => TypeOf(entity, x))
+            .Distinct()
+            .Where(NeedsCollation)
+            .ToList();
+
+        foreach (var dslType in typesWithCollation)
+        {
+            writer.Line($"var {CollationVariable(dslType)} =");
+
+            DialectSwitch.WriteSwitchArg(
+                writer,
+                "    ",
+                "session.Dialect",
+                x => x.Collation(dslType),
+                ";"
+            );
+        }
+
         // Required filters always contribute; optional filters only when their parameter is non-null.
         foreach (var filter in query.Filters)
         {
             var dslType = TypeOf(entity, filter.Column);
 
+            var column = $"\"{Lit(ColByName(entity, filter.Column, convention))}";
+
+            var collated = NeedsCollation(dslType)
+                ? $"{column}\" + {CollationVariable(dslType)} + \""
+                : column;
+
             var fragment =
-                $"\"{Lit(ColByName(entity, filter.Column, convention))} {OperatorSql(filter.Op)} \" + Ph(++p)"
+                $"{collated} {OperatorSql(filter.Op)} \" + Ph(++p)"
                 + (NeedsCast(dslType) ? " + " + CastVariable(dslType) : string.Empty);
 
             if (optionalNames.Contains(filter.ParameterName))
@@ -627,13 +626,19 @@ internal static class QueryEmitter
 
         if (query.OrderBy.Count > 0)
         {
-            var orderLit = string.Join(
-                ", ",
-                query.OrderBy.Select(t =>
-                    Lit(ColByName(entity, t.Column, convention)) + (t.Descending ? " DESC" : " ASC")
-                )
-            );
-            writer.Line($"sql.Append(\" ORDER BY {orderLit}\");");
+            var terms = query.OrderBy.Select(t =>
+            {
+                var dslType = TypeOf(entity, t.Column);
+                var column = Lit(ColByName(entity, t.Column, convention));
+
+                var collated = NeedsCollation(dslType)
+                    ? $"{column}\" + {CollationVariable(dslType)} + \""
+                    : column;
+
+                return collated + (t.Descending ? " DESC" : " ASC");
+            });
+
+            writer.Line($"sql.Append(\" ORDER BY {string.Join(", ", terms)}\");");
         }
 
         EmitDynamicLimit(writer, "LIMIT", query.Limit);
@@ -671,6 +676,11 @@ internal static class QueryEmitter
         DialectRenderers.All.Any(x => x.ParameterCast(dslType).Length > 0);
 
     private static string CastVariable(string dslType) => "castTo" + dslType;
+
+    private static bool NeedsCollation(string dslType) =>
+        DialectRenderers.All.Any(x => x.Collation(dslType).Length > 0);
+
+    private static string CollationVariable(string dslType) => "collate" + dslType;
 
     // The runtime positional-placeholder builder for the dynamic path: one arm per registered dialect
     // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `Ph(++p)`.
@@ -773,7 +783,8 @@ internal static class QueryEmitter
         var orderBy = query
             .OrderBy.Select(t => new SqlOrder(
                 ColByName(entity, t.Column, convention),
-                t.Descending
+                t.Descending,
+                TypeOf(entity, t.Column)
             ))
             .ToList();
 
@@ -795,13 +806,14 @@ internal static class QueryEmitter
     // materializer is unchanged).
     private static JoinedSelectStatement BuildJoinedSelect(
         QueryModel query,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         List<string> parameterOrder
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         var rootAlias = query.Alias;
         var rootFrom = new FromItem(
             new TableRef(
@@ -812,7 +824,7 @@ internal static class QueryEmitter
         );
 
         var joins = new List<SqlJoin>();
-        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
+        var where = BuildFilters(query, root, convention, entities, joins, parameterOrder);
 
         var itemCols = query.IsProjection
             ? query.ProjectionFields.Select(f => ColByName(entity, f, convention)).ToList()
@@ -821,7 +833,11 @@ internal static class QueryEmitter
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
+                new ColumnExpr(
+                    rootAlias,
+                    ColByName(entity, t.Column, convention),
+                    TypeOf(entity, t.Column)
+                ),
                 t.Descending
             ))
             .ToList();
@@ -843,13 +859,14 @@ internal static class QueryEmitter
     private static JoinedSelectStatement BuildShapeSelect(
         ShapePlan shape,
         QueryModel query,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         List<string> parameterOrder
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         var rootAlias = query.Alias;
         var rootFrom = new FromItem(
             new TableRef(
@@ -860,11 +877,15 @@ internal static class QueryEmitter
         );
 
         var joins = shape.Joins.ToList();
-        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
+        var where = BuildFilters(query, root, convention, entities, joins, parameterOrder);
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
+                new ColumnExpr(
+                    rootAlias,
+                    ColByName(entity, t.Column, convention),
+                    TypeOf(entity, t.Column)
+                ),
                 t.Descending
             ))
             .ToList();
@@ -884,13 +905,14 @@ internal static class QueryEmitter
     // (own column or a to-one navigation path), with a JOIN per distinct navigated reference.
     private static JoinedSelectStatement BuildCompositionSelect(
         QueryModel query,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         List<string> parameterOrder
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         var rootAlias = query.Alias;
         var rootFrom = new FromItem(
             new TableRef(
@@ -906,7 +928,7 @@ internal static class QueryEmitter
             .Composition!.Members.Select(m =>
             {
                 var (ownerAlias, terminal, _) = WalkPath(
-                    entity,
+                    root,
                     rootAlias,
                     m.Path,
                     convention,
@@ -923,11 +945,15 @@ internal static class QueryEmitter
             })
             .ToList();
 
-        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
+        var where = BuildFilters(query, root, convention, entities, joins, parameterOrder);
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
+                new ColumnExpr(
+                    rootAlias,
+                    ColByName(entity, t.Column, convention),
+                    TypeOf(entity, t.Column)
+                ),
                 t.Descending
             ))
             .ToList();
@@ -945,9 +971,9 @@ internal static class QueryEmitter
 
     private static List<SqlExpr> BuildFilters(
         QueryModel query,
-        EntityModel entity,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         List<SqlJoin> joins,
         List<string> parameterOrder
     )
@@ -957,7 +983,7 @@ internal static class QueryEmitter
         foreach (var filter in query.Filters)
         {
             var (ownerAlias, terminal, _) = WalkPath(
-                entity,
+                root,
                 query.Alias,
                 new EquatableArray<string>([.. filter.NavRefs, filter.Column]),
                 convention,
@@ -971,7 +997,8 @@ internal static class QueryEmitter
                 new BinaryExpr(
                     new ColumnExpr(
                         ownerAlias,
-                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
+                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention),
+                        terminal.DslType
                     ),
                     OperatorSql(filter.Op),
                     new ParamExpr(parameterOrder.Count, terminal.DslType)
@@ -985,11 +1012,11 @@ internal static class QueryEmitter
     // Walks a navigation path (to-one references, then a column), joining each reference not joined yet. Returns the
     // alias that owns the column, the column, and whether an absent reference on the way leaves it without a value.
     private static (string Alias, PropertyModel Terminal, bool MayBeAbsent) WalkPath(
-        EntityModel rootEntity,
+        CatalogEntity rootEntity,
         string rootAlias,
         EquatableArray<string> path,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         List<SqlJoin> joins
     )
     {
@@ -999,19 +1026,19 @@ internal static class QueryEmitter
 
         foreach (var name in path.Take(path.Count - 1))
         {
-            var reference = owner.References.First(x =>
+            var reference = owner.Model.References.First(x =>
                 x.Kind == ReferenceKind.Ref && x.Name == name
             );
 
-            var (target, schema) = entities[reference.TargetEntity];
+            var target = entities.Target(owner, reference)!;
             mayBeAbsent |= !reference.IsRequired;
 
             var join = ReferenceJoin.Create(
                 reference,
                 alias,
                 SourceAlias.Of(name, alias, isRoot: alias == rootAlias),
-                target,
-                schema,
+                target.Model,
+                target.Schema,
                 mayBeAbsent,
                 convention
             );
@@ -1025,21 +1052,25 @@ internal static class QueryEmitter
             owner = target;
         }
 
-        return (alias, owner.Properties.First(x => x.Name == path[path.Count - 1]), mayBeAbsent);
+        return (
+            alias,
+            owner.Model.Properties.First(x => x.Name == path[path.Count - 1]),
+            mayBeAbsent
+        );
     }
 
     private static string BuildCompositionRecord(
         string resultType,
         QueryModel query,
-        EntityModel entity,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
+        EntityCatalog entities
     )
     {
         var members = query.Composition!.Members.Select(m =>
         {
             var (_, terminal, mayBeAbsent) = WalkPath(
-                entity,
+                root,
                 query.Alias,
                 m.Path,
                 convention,
@@ -1059,16 +1090,16 @@ internal static class QueryEmitter
     private static string BuildCompositionMaterializer(
         string resultType,
         QueryModel query,
-        EntityModel entity,
+        CatalogEntity root,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
+        EntityCatalog entities
     )
     {
         var args = query.Composition!.Members.Select(
             (m, i) =>
             {
                 var (_, terminal, mayBeAbsent) = WalkPath(
-                    entity,
+                    root,
                     query.Alias,
                     m.Path,
                     convention,
@@ -1078,9 +1109,13 @@ internal static class QueryEmitter
 
                 var read = $"reader.GetValue<{terminal.ClrType}>({i})";
 
-                return terminal.IsNullable || mayBeAbsent
-                    ? $"reader.IsNull({i}) ? null : {read}"
-                    : read;
+                var value =
+                    terminal.IsNullable || mayBeAbsent
+                        ? $"reader.IsNull({i}) ? null : {read}"
+                        : read;
+
+                // The generated record declares the members in this order; a user's type may not.
+                return query.IntoType is null ? value : $"{Naming.ToPascalCase(m.Name)}: {value}";
             }
         );
 

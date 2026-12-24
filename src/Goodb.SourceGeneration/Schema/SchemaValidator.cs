@@ -95,6 +95,7 @@ internal static class SchemaValidator
                 }
 
                 CheckMemberRefs(c, entity, diagnostics);
+                CheckLiterals(c, p, entity, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -127,6 +128,7 @@ internal static class SchemaValidator
             }
 
             CheckMemberRefs(c, entity, diagnostics);
+            CheckLiterals(c, member: null, entity, diagnostics);
         }
 
         foreach (var a in entity.Annotations)
@@ -175,6 +177,63 @@ internal static class SchemaValidator
             )
             {
                 diagnostics.Add(TypeMismatch(c, member));
+            }
+        }
+    }
+
+    // A literal that bounds a DateTime or a Decimal, as an argument or in a check, has to be one.
+    private static void CheckLiterals(
+        ConstraintModel constraint,
+        PropertyModel? member,
+        EntityModel entity,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        if (member is not null)
+        {
+            foreach (var argument in constraint.Args)
+            {
+                CheckLiteral(argument.Value, member);
+            }
+        }
+
+        for (var i = 0; i < constraint.CheckTokens.Count; i++)
+        {
+            var token = constraint.CheckTokens[i];
+
+            if (token.Kind is not (CheckTokenKind.String or CheckTokenKind.Number))
+            {
+                continue;
+            }
+
+            var compared = CheckExpression.ComparedMember(constraint.CheckTokens, i);
+
+            if (entity.Properties.FirstOrDefault(x => x.Name == compared) is { } other)
+            {
+                CheckLiteral(token.Text, other);
+            }
+        }
+
+        void CheckLiteral(string text, PropertyModel target)
+        {
+            var descriptor = target.DslType switch
+            {
+                "DateTime" when !InstantLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.NotAnInstant,
+                "Decimal" when !DecimalLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.NotADecimal,
+                _ => null,
+            };
+
+            if (descriptor is not null)
+            {
+                diagnostics.Add(
+                    new DiagnosticInfo(
+                        descriptor,
+                        constraint.Location,
+                        new EquatableArray<string>([text, target.Name])
+                    )
+                );
             }
         }
     }

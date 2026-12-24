@@ -10,6 +10,15 @@ module app;
 
 A module maps to a database schema and contributes to the generated namespace. With a root namespace and schema folder, generated code uses a PascalCase namespace path.
 
+### Same Names In Several Modules
+
+Two modules may declare entities of the same name. A name then means the entity of the module that uses it:
+
+- A query, a mutation and each of its `with` bindings read the entity of their file's `module`.
+- A reference points to the entity of its own module. A reference reaches only entities declared in the same file (`ORM002`).
+- A unit whose module has no entity of that name gets the entity of the one module that declares it. When several do, the build
+  fails (`ORM043`) and names them: write the unit in the module whose entity it means.
+
 ## Entity
 
 ```dql
@@ -56,6 +65,66 @@ Two types hold a JSON document. Both are `string` in C#, and both take any valid
 
 Use `Json` unless the text itself matters, as in a signed payload or an audit record. On SQLite `==` compares the text of a `Json`, so the
 same document with its keys in another order is different.
+
+## DateTime
+
+A `DateTime` is an **instant, in UTC**, on both databases and on every path: parameters, literals, `std::now()`, entities,
+shapes and collections.
+
+- **Writing.** A `Utc` value is stored as it is and a `Local` value is converted to UTC. An `Unspecified` value does not say
+  which instant it is: it throws `ArgumentException` before anything is sent. Say what it is with
+  `DateTime.SpecifyKind(value, DateTimeKind.Utc)` or `DateTimeKind.Local`.
+- **Reading.** Every value comes back with `Kind = Utc`.
+- **Precision.** Microseconds: finer digits are cut off, on both databases.
+- **Literals** say their offset, such as `"2024-01-31T13:45:00Z"` or `"2024-01-31T10:45:00-03:00"`, in an assignment and in a
+  constraint. Anything else is a build error (`ORM046`).
+- **Storage.** `timestamptz` on PostgreSQL. On SQLite, `TEXT` in the fixed format `yyyy-MM-dd HH:mm:ss.ffffff` (UTC, no
+  offset), so that the order of the texts is the order of the instants. `std::now()` produces the same format, to the
+  millisecond that SQLite's clock has.
+
+A local date and time of day with no zone (a wall-clock time) has no type of its own yet.
+
+### Values Stored By Earlier Versions
+
+- **Values written from local time stay wrong.** Earlier versions stored a `Local` or `Unspecified` value as its wall-clock
+  time, without converting it. Nothing in the database tells those rows apart, so Goodb does not change them: they are read as
+  UTC. If you know which rows they are and which zone wrote them, correct them yourself.
+- **SQLite text of another width.** Old rows are read correctly, but filters, ordering and uniqueness compare the texts, and
+  `2024-01-01 10:00:00` is not the same text as `2024-01-01 10:00:00.000000`: a filter by equality misses the row, and `>=`
+  leaves out a row that is exactly on the bound. Rewrite the old rows, once for each `DateTime` column (the table of entity
+  `Meeting` of module `calendar` is `calendar_meeting`):
+
+```sql
+UPDATE "calendar_meeting"
+SET "at" = substr(CASE WHEN length("at") = 19 THEN "at" || '.' ELSE "at" END || '000000', 1, 26)
+WHERE "at" GLOB '????-??-?? ??:??:??*' AND substr("at", 20) NOT GLOB '*[^.0-9]*';
+```
+
+A text with a `T` or an offset was not written by Goodb from a `DateTime` parameter, so the statement leaves it alone.
+
+- **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression, so the next
+  `migration create` replaces that constraint. A table that already exists keeps the old one until then.
+
+## Decimal
+
+A `Decimal` compares, sorts and is unique by its numeric value on both databases, with all the digits of `decimal`.
+
+- **Storage.** `numeric` on PostgreSQL; `TEXT` on SQLite, because SQLite has no exact decimal type.
+- **The SQLite collation.** Goodb compares that text with a collation of its own, `goodb_decimal`, which it registers on every
+  connection it opens. The column is declared with it, and every filter and `order by` on a `Decimal` names it. Comparing
+  is several times slower than on an integer; an index (from `primary` or `unique`) serves equality and range filters.
+- **Literals** are read as `decimal`, never as `double`. A literal that `decimal` cannot hold is a build error (`ORM047`).
+- **Arithmetic in a `check`** is not part of this guarantee: SQLite computes `total - spent` as a `double`, and compares
+  it as one.
+- **Other tools** can open the file and read the rows, but cannot evaluate an expression, an index or a constraint that names
+  the collation: a `where` or `order by` on the column, and a write to a table that has an index or a check on it, fail with
+  `no such collation sequence: goodb_decimal`.
+- **Text that is not a number**, written by another tool, sorts after every number, by its bytes. Reading such a row fails.
+- **Tables created by earlier versions** have the column without the collation. Filters and `order by` are numeric all the same,
+  because they name it, but those tables keep their old indexes and constraints, which compare text: a filter cannot use the
+  index, a `check` with a bound may accept or reject the wrong values, and `1` and `1.0` can be told apart by `unique` if
+  another tool wrote them. `EnsureCreated` does not change a table that exists. To get the new definition, create the table
+  again and copy its rows, with the collation registered on the connection that does it.
 
 ## Primary Keys And Concurrency
 

@@ -147,7 +147,7 @@ query article_feed_item(id: Uuid) {
   select { headline = a.title, authorName = a.writer.name }
 }
 
-# into (009 US3): materialize the composition into a user-owned record (positional, by declaration order).
+# into (009 US3): materialize the composition into a user-owned record; each member fills the parameter of its name.
 query article_dto(id: Uuid) {
   from Article a
   where a.id == id
@@ -505,4 +505,29 @@ query batch_memos(id: Uuid) {
   from Batch b
   where b.id == id
   select b { memos: { raw, maybe_raw, data } }
+}
+
+# The members are written in another order than the record declares them, and both have the same type.
+query article_dto_reordered(id: Uuid) {
+  from Article a
+  where a.id == id
+  select { authorName = a.writer.name, headline = a.title } into Goodb.Providers.ConformanceTests.ArticleFeedDto
+}
+
+# A binding holds one value: the key of a new row, or the member it returns.
+mutation create_article_named_after_its_writer(aid: Uuid, aname: String, artid: Uuid) {
+  with a = (insert Author x {
+    x.id = aid
+    x.name = aname
+  })
+  with n = (update Author y
+  where y.id == aid
+  set { y.name = aname }
+  returning y.name)
+  insert Article r {
+    r.id = artid
+    r.title = n
+    r.writer = a
+  }
+  returning r.title
 }
