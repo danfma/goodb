@@ -144,6 +144,8 @@ A developer opens a session to scope a transaction, run commands and queries, an
 identity map (one instance per key within the session). The session does **not** track changes or flush a
 mutable graph.
 
+*Superseded in part on 2026-12-24 (spec 017 FR-009): the read identity map was removed; the session is stateless.*
+
 **Why this priority**: A transaction boundary and read identity map are still needed for correctness and
 consistency, but the heavy change-tracking machinery is removed for lightness and predictability.
 
@@ -155,7 +157,7 @@ atomicity and that loading the same key twice returns the same instance — with
 1. **Given** an open session, **When** multiple authored commands run before commit, **Then** they share one
    transaction and either all apply or none do.
 2. **Given** a session, **When** the same entity key is read twice, **Then** the same immutable instance is
-   returned (read identity map), with no change-tracking cost.
+   returned (read identity map), with no change-tracking cost. *(No longer holds: see the note above.)*
 
 ---
 
@@ -237,6 +239,7 @@ and reused (allocation measurement), result type unchanged.
 - **FR-010**: A session MUST provide a **transaction boundary**, **read identity map** (one immutable instance
   per key within the session), and **execution** of authored commands/queries — and nothing else (no
   tracking, no flush).
+  *Superseded in part on 2026-12-24 (spec 017 FR-009): the read identity map was removed; the session is stateless.*
 - **FR-011**: Optimistic concurrency MUST be expressible **within an `update`/`delete` command** (e.g. a
   token-matched filter); a stale match MUST affect zero rows and surface a conflict to the caller (no silent
   overwrite).
@@ -270,7 +273,8 @@ and reused (allocation measurement), result type unchanged.
 - **Immutable Entity / Projection**: A read-only materialized result; relationship members use the read-side
   reference types; never mutated or "saved".
 - **`with` Binding**: A named value/reference/sub-expression reused within a command/query.
-- **Session**: A transaction boundary + read identity map + command/query executor (no change-tracking).
+- **Session**: A transaction boundary + read identity map (removed later: spec 017 FR-009) + command/query executor (no
+  change-tracking).
 - **Compiled Definition**: The reusable, pre-built representation of a command/query (build-time SQL +
   materializer), allocated once and reused.
 - **Concurrency Token**: A field matched within an `update`/`delete` command to detect conflicting writes.

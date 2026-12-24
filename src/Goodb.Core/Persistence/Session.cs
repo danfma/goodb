@@ -8,45 +8,29 @@ using Goodb.Abstractions.Sessions;
 namespace Goodb.Core.Persistence;
 
 /// <summary>
-/// A connection scope over a single <see cref="IDbSession"/>: a read identity map + an executor for authored
-/// GoodbQL queries and commands, which run inside the explicit transaction while one is active and commit on
-/// their own otherwise. No change-tracking, no snapshots, no auto-persist — writes are explicit authored
-/// commands. Materialized results are immutable.
+/// A connection scope over a single <see cref="IDbSession"/>: an executor for authored GoodbQL queries and
+/// commands, which run inside the explicit transaction while one is active and commit on their own otherwise.
+/// It holds no entities: every read goes to the database. Materialized results are immutable.
 /// </summary>
 internal sealed class Session(IDbSession db) : ISession
 {
-    private readonly Dictionary<(Type, object), object> _identityMap = [];
-
     private SessionTransaction? _transaction;
 
     public DialectId Dialect => db.Dialect;
 
-    public async ValueTask<TEntity?> GetAsync<TEntity>(
+    public ValueTask<TEntity?> GetAsync<TEntity>(
         object key,
         CancellationToken cancellationToken = default
     )
         where TEntity : class
     {
-        if (_identityMap.TryGetValue((typeof(TEntity), key), out var existing))
-        {
-            return (TEntity)existing;
-        }
-
         var binding = EntityBindings.Get<TEntity>();
-        await foreach (
-            var entity in ReadAsync(
-                    binding.SelectByKey(db.Dialect, key),
-                    binding.Materialize,
-                    cancellationToken
-                )
-                .ConfigureAwait(false)
-        )
-        {
-            _identityMap[(typeof(TEntity), key)] = entity;
-            return entity;
-        }
 
-        return null;
+        return FirstOrDefaultAsync(
+            binding.SelectByKey(db.Dialect, key),
+            binding.Materialize,
+            cancellationToken
+        );
     }
 
     public IAsyncEnumerable<TResult> QueryAsync<TResult>(
@@ -58,21 +42,10 @@ internal sealed class Session(IDbSession db) : ISession
             db.QueryAsync(query.Statement, query.Materialize, cancellationToken)
         );
 
-    public async ValueTask<TResult?> QuerySingleOrDefaultAsync<TResult>(
+    public ValueTask<TResult?> QuerySingleOrDefaultAsync<TResult>(
         CompiledQuery<TResult> query,
         CancellationToken cancellationToken = default
-    )
-    {
-        await foreach (
-            var row in ReadAsync(query.Statement, query.Materialize, cancellationToken)
-                .ConfigureAwait(false)
-        )
-        {
-            return row;
-        }
-
-        return default;
-    }
+    ) => FirstOrDefaultAsync(query.Statement, query.Materialize, cancellationToken);
 
     // Authored write command; INSERT … RETURNING yields one row.
     public async ValueTask<TResult> ExecuteCommandAsync<TResult>(
@@ -114,7 +87,6 @@ internal sealed class Session(IDbSession db) : ISession
         }
 
         await db.BeginAsync(cancellationToken).ConfigureAwait(false);
-        _identityMap.Clear();
         _transaction = new SessionTransaction(this, db);
         return _transaction;
     }
@@ -134,19 +106,27 @@ internal sealed class Session(IDbSession db) : ISession
     }
 
     /// <summary>Returns the session to one commit per unit after its transaction ended.</summary>
-    /// <remarks>
-    /// The identity map never crosses a transaction boundary: what was read before it may have been changed or
-    /// rolled back since, and a write computed from it would silently overwrite newer data.
-    /// </remarks>
-    internal void TransactionEnded()
-    {
-        _transaction = null;
-        _identityMap.Clear();
-    }
+    internal void TransactionEnded() => _transaction = null;
 
     /// <summary>Ties the rows to the active transaction, if any, so that a failed read forbids its commit.</summary>
     internal IAsyncEnumerable<TRow> ObserveAsync<TRow>(IAsyncEnumerable<TRow> rows) =>
         _transaction is null ? rows : _transaction.ObserveAsync(rows);
+
+    private async ValueTask<TRow?> FirstOrDefaultAsync<TRow>(
+        PreparedStatement statement,
+        RowMaterializer<TRow> materialize,
+        CancellationToken cancellationToken
+    )
+    {
+        await foreach (
+            var row in ReadAsync(statement, materialize, cancellationToken).ConfigureAwait(false)
+        )
+        {
+            return row;
+        }
+
+        return default;
+    }
 
     // For reads enumerated at once; a stream handed to the caller goes through SessionRows instead.
     private IAsyncEnumerable<TRow> ReadAsync<TRow>(

@@ -4,10 +4,10 @@ using Goodb.Abstractions.Querying;
 namespace Goodb.Abstractions.Sessions;
 
 /// <summary>
-/// A connection scope with a read identity map and an executor for authored GoodbQL queries and commands. It
-/// does **not** track changes, hold snapshots, or auto-persist a mutable graph — writes are explicit authored
-/// commands (FR-002/FR-003/FR-010). Generated query/command methods are C# 14 extension members on this
-/// interface.
+/// A connection scope and an executor for authored GoodbQL queries and commands. It is stateless: it does
+/// **not** cache entities, track changes, hold snapshots, or auto-persist a mutable graph — every read goes to
+/// the database and writes are explicit authored commands (FR-002/FR-003). Generated query/command methods are
+/// C# 14 extension members on this interface.
 /// </summary>
 /// <remarks>
 /// Outside a transaction each unit commits on its own as soon as it completes. To group several units, call
@@ -20,7 +20,7 @@ public interface ISession : IAsyncDisposable
     /// <summary>The dialect this session executes against — generated unit methods select their SQL variant by this (005 FR-003).</summary>
     DialectId Dialect { get; }
 
-    /// <summary>Loads an immutable entity by primary key; one instance per key (FR-010) until a transaction begins or ends, which forgets the loaded entities.</summary>
+    /// <summary>Loads an immutable entity by primary key. Every call reads the database, so it sees what the session wrote before it.</summary>
     /// <typeparam name="TEntity">The entity type.</typeparam>
     /// <param name="key">The primary-key value.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
