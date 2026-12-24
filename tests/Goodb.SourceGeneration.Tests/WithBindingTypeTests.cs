@@ -39,7 +39,7 @@ public sealed class WithBindingTypeTests
             $$"""
             mutation m(id: Int, name: String) {
               with a = ({{InsertAuthor}} {{returning}})
-              insert Article r { r.id = id {{assignment}} }
+              update Article r where r.id == id set { {{assignment}} }
             }
             """
         );
