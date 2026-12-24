@@ -79,6 +79,7 @@ internal static class EntityBindingEmitter
         var refPkDslTypes = EntityColumns.KeyTypes(declared);
         var tableRef = new TableRef(schema, Table(entity, convention));
         var ddlColumns = entity.Properties.Select(p => ValueColumn(p, convention)).ToList();
+
         foreach (var reference in EntityColumns.ToOne(entity))
         {
             ddlColumns.Add(

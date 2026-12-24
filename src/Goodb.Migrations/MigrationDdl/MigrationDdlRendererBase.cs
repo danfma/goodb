@@ -28,6 +28,12 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
     protected abstract string QualifyTable(string? schema, string name);
 
+    /// <summary>
+    /// Makes <paramref name="addition"/> run only when <paramref name="table"/> has no constraint of that name;
+    /// <see langword="null"/> for a dialect that adds no constraint to a table that exists.
+    /// </summary>
+    protected abstract string? AddIfAbsent(string table, string constraint, string? addition);
+
     protected string TypeName(string dslType) =>
         TypeMap.TryGetValue(dslType, out var sql) ? sql : TypeMap["String"];
 
@@ -55,6 +61,10 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
         var statements = new List<MigrationStatement>();
         var foreignKeys = new List<MigrationStatement>();
 
+        var droppedTables = new HashSet<(string?, string)>(
+            operations.OfType<DropTableOperation>().Select(x => (x.Schema, x.Name))
+        );
+
         foreach (var operation in operations)
         {
             switch (operation)
@@ -65,6 +75,11 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                         ForeignKeyStatement(Render(add), add, add.Schema, add.Table, add.Constraint)
                     );
 
+                    break;
+                // Where a constraint cannot be dropped by itself, it goes with its table.
+                case DropConstraintOperation drop
+                    when DeclaresForeignKeysInTable
+                        && droppedTables.Contains((drop.Schema, drop.Table)):
                     break;
                 case CreateTableOperation create when !DeclaresForeignKeysInTable:
                     statements.Add(new MigrationStatement(Render(create), create));
@@ -93,14 +108,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             .Select(x =>
             {
                 var add = Render(new AddConstraintOperation(table.Schema, table.Name, x));
-                var guarded =
-                    "DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "
-                    + Literal(x.Name)
-                    + " AND conrelid = "
-                    + Literal(QualifyTable(table.Schema, table.Name))
-                    + "::regclass) THEN "
-                    + add
-                    + "; END IF; END $goodb$";
+                var guarded = AddIfAbsent(QualifyTable(table.Schema, table.Name), x.Name, add);
 
                 return ForeignKeyStatement(guarded, create, table.Schema, table.Name, x);
             });
@@ -115,17 +123,17 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     )
     {
         var references = constraint.References!;
+
         var addition = new ForeignKeyAddition(
             QualifyTable(schema, table),
             constraint.Columns[0],
             constraint.Name,
-            QualifyTable(references.Schema, references.Table)
+            QualifyTable(references.Schema, references.Table),
+            references.Column
         );
 
         return new MigrationStatement(sql, operation, addition);
     }
-
-    private static string Literal(string text) => "'" + text.Replace("'", "''") + "'";
 
     protected string RenderCreateTable(TableSnapshot table)
     {

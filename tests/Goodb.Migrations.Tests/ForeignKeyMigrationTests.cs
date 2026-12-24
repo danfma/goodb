@@ -13,6 +13,12 @@ public sealed class ForeignKeyMigrationTests
 {
     private const string Unsupported = "unsupported";
 
+    private static readonly string[] TeamDrops =
+    [
+        "DROP TABLE \"lib_player\"",
+        "DROP TABLE \"lib_team\"",
+    ];
+
     [Test]
     public async Task A_foreign_key_the_last_snapshot_does_not_have_is_an_addition()
     {
@@ -111,6 +117,15 @@ public sealed class ForeignKeyMigrationTests
         var diff = SchemaDiffer.Diff(Fixtures.Library(foreignKeys: false), Fixtures.Library());
 
         await Assert.That(Sql(diff, DialectId.Sqlite)).IsEquivalentTo(new[] { Unsupported });
+    }
+
+    // Dropping the table drops its constraints, so there is nothing SQLite cannot do.
+    [Test]
+    public async Task Sqlite_drops_a_table_with_a_foreign_key()
+    {
+        var diff = SchemaDiffer.Diff(Fixtures.Teams(), Fixtures.Snapshot());
+
+        await Assert.That(Sql(diff, DialectId.Sqlite)).IsEquivalentTo(TeamDrops);
     }
 
     private static List<string> Sql(SchemaDiff diff, DialectId dialect) =>

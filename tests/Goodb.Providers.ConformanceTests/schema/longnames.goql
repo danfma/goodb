@@ -1,0 +1,12 @@
+# Feature 024: two references whose names would be the same once PostgreSQL cuts them to 63 bytes.
+module longnames;
+
+entity Person {
+  id: Int { constraint primary; }
+}
+
+entity OrganizationMembershipInvitationAuditLog {
+  id: Int { constraint primary; }
+  approving_manager_primary: Person?;
+  approving_manager_secondary: Person?;
+}

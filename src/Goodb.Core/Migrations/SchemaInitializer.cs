@@ -86,26 +86,32 @@ public static class SchemaInitializer
                 continue;
             }
 
-            var exists = false;
-
-            await foreach (
-                var _ in db.QueryAsync(
-                        new PreparedStatement(binding.TableExistsSql(db.Dialect)),
-                        static reader => reader.GetValue<int>(0),
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false)
-            )
-            {
-                exists = true;
-            }
-
-            if (!exists)
+            if (!await TableExistsAsync(db, binding, cancellationToken).ConfigureAwait(false))
             {
                 missing.Add(binding);
             }
         }
 
         return missing;
+    }
+
+    private static async ValueTask<bool> TableExistsAsync(
+        IDbSession db,
+        IEntityBinding binding,
+        CancellationToken cancellationToken
+    )
+    {
+        var rows = db.QueryAsync(
+            new PreparedStatement(binding.TableExistsSql(db.Dialect)),
+            static reader => reader.GetValue<int>(0),
+            cancellationToken
+        );
+
+        await foreach (var _ in rows.ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        return false;
     }
 }

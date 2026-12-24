@@ -17,9 +17,11 @@ public sealed record MigrationStatement(
 /// <param name="Column">The referencing column.</param>
 /// <param name="Constraint">The name of the constraint.</param>
 /// <param name="ReferencedTable">The referenced table, qualified and quoted for the dialect.</param>
+/// <param name="ReferencedColumn">The referenced column.</param>
 public sealed record ForeignKeyAddition(
     string Table,
     string Column,
     string Constraint,
-    string ReferencedTable
+    string ReferencedTable,
+    string ReferencedColumn
 );

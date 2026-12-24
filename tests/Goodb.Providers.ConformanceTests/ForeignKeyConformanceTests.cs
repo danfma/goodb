@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
@@ -115,6 +116,19 @@ public sealed class ForeignKeyConformanceTests
     }
 
     [Test]
+    public async Task Postgres_keeps_apart_foreign_keys_whose_names_are_too_long()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+
+        var names = await PostgresForeignKeys(harness, "longnames");
+
+        await Assert.That(names.Distinct().Count()).IsEqualTo(2);
+        await Assert
+            .That(names.All(x => x.Length <= 63 && x.EndsWith("_fkey", StringComparison.Ordinal)))
+            .IsTrue();
+    }
+
+    [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
     public async Task Creating_the_schema_again_changes_nothing(string provider)
@@ -166,26 +180,24 @@ public sealed class ForeignKeyConformanceTests
             .WithMessageContaining("Foreign Keys");
     }
 
-    // A pooled connection keeps what it was last told.
+    // A pooled connection keeps what it was last told, and the next session is given it.
     [Test]
     public async Task Sqlite_enforces_foreign_keys_on_a_pooled_connection_that_had_them_off()
     {
         var path = Path.Combine(Path.GetTempPath(), $"goodb_fk_{Guid.NewGuid():N}.db");
-        var connectionString = $"Data Source={path};Foreign Keys=True";
+        var connectionString = $"Data Source={path}";
 
         try
         {
             await GoodbSqlite.EnsureCreatedAsync(connectionString);
-            await using var factory = GoodbSqlite.CreateSessionFactory(connectionString);
+            await using var dataSource = GoodbSqlite.CreateDataSource(connectionString);
 
-            await using (var other = new SqliteConnection(connectionString))
+            await using (var other = await dataSource.OpenAsync())
             {
-                await other.OpenAsync();
-                await using var off = other.CreateCommand();
-                off.CommandText = "PRAGMA foreign_keys = OFF";
-                await off.ExecuteNonQueryAsync();
+                await other.ExecuteAsync(new PreparedStatement("PRAGMA foreign_keys = OFF"));
             }
 
+            await using var factory = GoodbSqlite.CreateSessionFactory(connectionString);
             await using var session = await factory.OpenSessionAsync();
 
             await Assert.That(await Outcome(session, s => s.AddPlayer(1, 99))).IsEqualTo(Refused);
@@ -237,14 +249,17 @@ public sealed class ForeignKeyConformanceTests
         await command.ExecuteNonQueryAsync();
     }
 
-    private static async Task<List<string>> PostgresForeignKeys(ProviderHarness harness)
+    private static async Task<List<string>> PostgresForeignKeys(
+        ProviderHarness harness,
+        string schema = "refs"
+    )
     {
         await using var connection = new NpgsqlConnection(harness.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText =
             "SELECT conname FROM pg_constraint WHERE contype = 'f' "
-            + "AND connamespace = 'refs'::regnamespace ORDER BY conname";
+            + $"AND connamespace = '{schema}'::regnamespace ORDER BY conname";
         await using var reader = await command.ExecuteReaderAsync();
         var names = new List<string>();
 
