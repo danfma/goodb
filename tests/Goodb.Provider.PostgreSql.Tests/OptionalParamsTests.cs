@@ -16,7 +16,7 @@ public sealed class OptionalParamsTests
     [Test]
     public async Task Optional_filters_none_one_both_same_type_correct_rows()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         var connectionString = postgres.GetConnectionString();
         await GoodbPostgres.EnsureCreatedAsync(connectionString);

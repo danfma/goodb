@@ -14,7 +14,7 @@ public sealed class CommandInsertTests
     [Test]
     public async Task Authored_insert_command_writes_one_row_and_returns_it()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         var connectionString = postgres.GetConnectionString();
         await GoodbPostgres.EnsureCreatedAsync(connectionString);

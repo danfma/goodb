@@ -15,7 +15,7 @@ public sealed class WithBlockTests
     [Test]
     public async Task With_block_flows_bound_author_id_into_article_fk()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         var connectionString = postgres.GetConnectionString();
         await GoodbPostgres.EnsureCreatedAsync(connectionString);

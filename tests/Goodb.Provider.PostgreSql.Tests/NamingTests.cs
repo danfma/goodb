@@ -16,7 +16,7 @@ public sealed class NamingTests
     [Test]
     public async Task Snake_case_table_and_column_round_trip()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         var connectionString = postgres.GetConnectionString();
 
