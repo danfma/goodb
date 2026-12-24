@@ -64,6 +64,37 @@ public sealed class ReferenceKeyTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM047"]);
     }
 
+    // The schema reports ORM002; a unit that writes the reference is left out without a crash that would hide it.
+    [Test]
+    [Arguments("insert Owner o { o.id = id o.target = key }")]
+    [Arguments("insert Owner o { o.id = id o.target = \"x\" }")]
+    [Arguments("with t = (insert Owner x { x.id = id }) insert Owner o { o.id = id o.target = t }")]
+    public async Task Assignment_to_a_reference_to_a_missing_entity_keeps_ORM002(string body)
+    {
+        var result = Run(
+            $$"""
+            entity Owner { id: Int { constraint primary; } target: Trget?; }
+            mutation link(id: Int, key: Uuid) { {{body}} }
+            """
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM002"]);
+    }
+
+    [Test]
+    [Arguments("query q() { from Owner o select o { target: { id } } }")]
+    [Arguments("query q(key: Uuid) { from Owner o where o.target.id == key select o }")]
+    public async Task Query_through_a_reference_to_a_missing_entity_keeps_ORM002(string unit)
+    {
+        var result = Run(
+            $"entity Owner {{ id: Int {{ constraint primary; }} target: Trget?; }} {unit}"
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM002");
+    }
+
     private static GeneratorDriverRunResult Run(string source) =>
         GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("schema/app.goql", "module app;\n" + source))

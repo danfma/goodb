@@ -186,6 +186,16 @@ internal static class CommandEmitter
             }
         }
 
+        // A reference to an entity that does not exist is the schema's ORM002: there is no key to write.
+        if (
+            command.Assignments.Any(x =>
+                singleRefs.Contains(x.Column) && AssignedType(x.Column, root, entities) is null
+            )
+        )
+        {
+            ok = false;
+        }
+
         if (!ValidateLiterals(command, root, entities, filePath, diagnostics))
         {
             ok = false;
