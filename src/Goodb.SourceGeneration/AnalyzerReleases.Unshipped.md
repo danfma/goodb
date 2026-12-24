@@ -50,3 +50,4 @@ ORM054  | GoodbQL | Error    | Type of a group already taken
 ORM055  | GoodbQL | Error    | Group named like a member of the session
 ORM056  | GoodbQL | Error    | Reserved unit name in a group
 ORM057  | GoodbQL | Error    | Two units of one name in a group
+ORM058  | GoodbQL | Error    | Value of another type than the member

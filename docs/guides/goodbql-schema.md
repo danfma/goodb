@@ -157,6 +157,31 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
   another tool wrote them. `EnsureCreated` does not change a table that exists. To get the new definition, create the table
   again and copy its rows, with the collation registered on the connection that does it.
 
+## Assigned Values
+
+What a mutation assigns to a member is checked when the project is built, and a literal is turned into a C# value of the
+member's type, so both databases receive the same thing:
+
+| Member | Literal |
+| --- | --- |
+| `String` | `"text"` |
+| `Char` | `"x"`, one character |
+| `Byte`, `Short`, `Int`, `Long` | `42`, within the range of the type |
+| `Float`, `Double` | `1.5` |
+| `Decimal` | `1.5`, or `"-1.5"` in quotes |
+| `Uuid` | `"0f8fad5b-d9cb-469f-a165-70867728950e"` |
+| `DateTime` | `"2024-01-31T13:45:00Z"`, with its offset |
+| `LocalDateTime` | `"2024-01-31T13:45:00"`, without one |
+| `Date` | `"2024-01-31"` |
+| `Time` | `"13:45:00"`, cut to the microsecond |
+| `Json`, `JsonText` | A JSON document in quotes; a literal cannot hold `"`, so only numbers, words, arrays and `{}` |
+
+A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal,
+and neither has a negative number other than a `Decimal`: pass a parameter.
+
+A parameter has the type of the member. The one exception is a narrower number of the same family, which loses nothing:
+`Byte`, `Short` and `Int` go into the larger integers, and `Float` into `Double`. Anything else is `ORM058`.
+
 ## Primary Keys And Concurrency
 
 ```dql
