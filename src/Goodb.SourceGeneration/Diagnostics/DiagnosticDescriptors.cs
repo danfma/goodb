@@ -316,6 +316,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A unit names an entity that its module does not declare and several other modules do.</summary>
+    public static readonly DiagnosticDescriptor AmbiguousEntity = new(
+        id: "ORM043",
+        title: "Entity name declared by more than one module",
+        messageFormat: "'{0}' targets the entity '{1}', which is declared in more than one module ({2}); write the unit in the module whose entity it means",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

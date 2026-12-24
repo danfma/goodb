@@ -35,3 +35,4 @@ ORM039  | GoodbQL | Error    | Collection with more than one reference back to i
 ORM040  | GoodbQL | Error    | Optional filter in a query that reads relationships
 ORM041  | GoodbQL | Error    | Unsupported comparison
 ORM042  | GoodbQL | Error    | Update or delete filtered through a reference
+ORM043  | GoodbQL | Error    | Entity name declared by more than one module

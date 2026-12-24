@@ -1,0 +1,113 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>An entity as a unit sees it.</summary>
+/// <param name="Model">The declaration.</param>
+/// <param name="Module">The module that declares it.</param>
+/// <param name="Schema">The database schema of that module.</param>
+/// <param name="ClrName">How generated code names its type: qualified when another module uses the same name.</param>
+internal sealed record CatalogEntity(
+    EntityModel Model,
+    string Module,
+    string Schema,
+    string ClrName
+);
+
+/// <summary>
+/// The entities of every module. A name means the entity of the module that uses it; only when that module has
+/// none does it mean the one other entity of that name.
+/// </summary>
+internal sealed class EntityCatalog
+{
+    private readonly Dictionary<string, SortedDictionary<string, CatalogEntity>> _entities = new(
+        System.StringComparer.Ordinal
+    );
+
+    public EntityCatalog(IEnumerable<SchemaModel> schemas, GeneratorConfig config)
+    {
+        var declarations = schemas
+            .SelectMany(x => x.Entities, (schema, entity) => (Schema: schema, Entity: entity))
+            .ToList();
+
+        var homonyms = new HashSet<string>(
+            declarations
+                .GroupBy(x => x.Entity.Name, System.StringComparer.Ordinal)
+                .Where(x => x.Select(d => d.Schema.ModuleName).Distinct().Count() > 1)
+                .Select(x => x.Key),
+            System.StringComparer.Ordinal
+        );
+
+        foreach (var (schema, entity) in declarations)
+        {
+            Add(schema, entity, homonyms.Contains(entity.Name), config);
+        }
+    }
+
+    /// <summary>The entity <paramref name="name"/> means in <paramref name="module"/>, if it means exactly one.</summary>
+    public CatalogEntity? Find(string name, string module)
+    {
+        if (!_entities.TryGetValue(name, out var byModule))
+        {
+            return null;
+        }
+
+        return byModule.TryGetValue(module, out var own) ? own
+            : byModule.Count == 1 ? byModule.Values.First()
+            : null;
+    }
+
+    /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
+    public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>
+        Find(reference.TargetEntity, owner.Module);
+
+    /// <summary>Reports why <see cref="Find"/> found nothing for a unit (ORM010 or ORM043).</summary>
+    public DiagnosticInfo Unresolved(string unitName, string filePath, string name)
+    {
+        var location = new LocationInfo(filePath, default, default);
+
+        return _entities.TryGetValue(name, out var byModule)
+            ? new DiagnosticInfo(
+                DiagnosticDescriptors.AmbiguousEntity,
+                location,
+                new EquatableArray<string>([unitName, name, string.Join(", ", byModule.Keys)])
+            )
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.UnknownQueryEntity,
+                location,
+                new EquatableArray<string>([unitName, name])
+            );
+    }
+
+    private void Add(SchemaModel schema, EntityModel entity, bool isHomonym, GeneratorConfig config)
+    {
+        if (!_entities.TryGetValue(entity.Name, out var byModule))
+        {
+            byModule = new SortedDictionary<string, CatalogEntity>(System.StringComparer.Ordinal);
+            _entities[entity.Name] = byModule;
+        }
+
+        var clrName = isHomonym
+            ? "global::"
+                + Naming.ComputeNamespace(
+                    config.RootNamespace,
+                    config.ProjectDir,
+                    schema.FilePath,
+                    schema.ModuleName
+                )
+                + "."
+                + entity.Name
+            : entity.Name;
+
+        byModule[schema.ModuleName] = new CatalogEntity(
+            entity,
+            schema.ModuleName,
+            NamingConventions.Resolve(schema.ModuleName, null, config.Naming),
+            clrName
+        );
+    }
+}

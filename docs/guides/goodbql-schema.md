@@ -10,6 +10,15 @@ module app;
 
 A module maps to a database schema and contributes to the generated namespace. With a root namespace and schema folder, generated code uses a PascalCase namespace path.
 
+### Same Names In Several Modules
+
+Two modules may declare entities of the same name. A name then means the entity of the module that uses it:
+
+- A query, a mutation and each of its `with` bindings read the entity of their file's `module`.
+- A reference points to the entity of its own module. A reference reaches only entities declared in the same file (`ORM002`).
+- A unit whose module has no entity of that name gets the entity of the one module that declares it. When several do, the build
+  fails (`ORM043`) and names them: write the unit in the module whose entity it means.
+
 ## Entity
 
 ```dql

@@ -24,7 +24,7 @@ internal static class CommandEmitter
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
         CommandFile file,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         NamingConvention convention
     )
     {
@@ -34,20 +34,15 @@ internal static class CommandEmitter
 
         foreach (var command in file.Commands)
         {
-            if (!entities.TryGetValue(command.RootEntity, out var entry))
+            if (entities.Find(command.RootEntity, file.ModuleName) is not { } root)
             {
                 diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryEntity,
-                        file.FilePath,
-                        command.Name,
-                        command.RootEntity
-                    )
+                    entities.Unresolved(command.Name, file.FilePath, command.RootEntity)
                 );
                 continue;
             }
 
-            if (!Validate(command, entry.Entity, file.FilePath, diagnostics))
+            if (!Validate(command, root.Model, file.FilePath, diagnostics))
             {
                 continue;
             }
@@ -56,15 +51,10 @@ internal static class CommandEmitter
             var bindingsOk = true;
             foreach (var binding in command.Bindings)
             {
-                if (!entities.TryGetValue(binding.Command.RootEntity, out var bentry))
+                if (entities.Find(binding.Command.RootEntity, file.ModuleName) is not { } boundRoot)
                 {
                     diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.UnknownQueryEntity,
-                            file.FilePath,
-                            command.Name,
-                            binding.Command.RootEntity
-                        )
+                        entities.Unresolved(command.Name, file.FilePath, binding.Command.RootEntity)
                     );
                     bindingsOk = false;
                     continue;
@@ -76,7 +66,7 @@ internal static class CommandEmitter
                     Name = command.Name,
                 };
 
-                if (!Validate(bound, bentry.Entity, file.FilePath, diagnostics))
+                if (!Validate(bound, boundRoot.Model, file.FilePath, diagnostics))
                 {
                     bindingsOk = false;
                 }
@@ -88,14 +78,7 @@ internal static class CommandEmitter
             }
 
             bodies.Add(
-                EmitMethod(
-                    command,
-                    entry.Entity,
-                    entry.Schema,
-                    convention,
-                    entities,
-                    out var projection
-                )
+                EmitMethod(command, root, file.ModuleName, convention, entities, out var projection)
             );
             if (projection is not null)
             {
@@ -291,10 +274,10 @@ internal static class CommandEmitter
 
     private static string EmitMethod(
         CommandModel command,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
+        string module,
         NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        EntityCatalog entities,
         out string? projection
     )
     {
@@ -302,15 +285,15 @@ internal static class CommandEmitter
         // the terminal command, all in one transaction.
         if (command.Bindings.Count > 0)
         {
-            return EmitWithBlock(command, entities, convention, out projection);
+            return EmitWithBlock(command, module, entities, convention, out projection);
         }
 
         projection = null;
         return command.Kind switch
         {
-            CommandKind.Insert => EmitInsert(command, entity, schema, convention, out projection),
-            CommandKind.Update => EmitUpdate(command, entity, schema, convention, out projection),
-            CommandKind.Delete => EmitDelete(command, entity, schema, convention, out projection),
+            CommandKind.Insert => EmitInsert(command, root, convention, out projection),
+            CommandKind.Update => EmitUpdate(command, root, convention, out projection),
+            CommandKind.Delete => EmitDelete(command, root, convention, out projection),
             _ => throw new System.NotSupportedException($"Unknown command kind: {command.Kind}"),
         };
     }
@@ -319,10 +302,11 @@ internal static class CommandEmitter
     // with-block emitter (and mirrors EmitShapedMethod's single-command shaping).
     private static (string Clr, string Materializer, string? Projection) ShapeResult(
         ReturningShape shape,
-        EntityModel entity,
+        CatalogEntity root,
         string methodName
     )
     {
+        var entity = root.Model;
         if (shape.Kind == ReturningKind.Scalar)
         {
             var prop = entity.Properties.First(x => x.Name == shape.Members[0]);
@@ -358,7 +342,7 @@ internal static class CommandEmitter
             );
         }
 
-        return (entity.Name, $"static reader => new {entity.Name}(reader)", null);
+        return (root.ClrName, $"static reader => new {root.ClrName}(reader)", null);
     }
 
     // Builds the statement IR + bind statements for one command under a result shape (null shape on
@@ -463,7 +447,8 @@ internal static class CommandEmitter
     // the unit is all-or-nothing (provider-portable, no CTE). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
     private static string EmitWithBlock(
         CommandModel terminal,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
+        string module,
+        EntityCatalog entities,
         NamingConvention convention,
         out string? projection
     )
@@ -477,12 +462,12 @@ internal static class CommandEmitter
             : terminal.Returning
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
 
-        var terminalEntry = entities[terminal.RootEntity];
+        var terminalEntry = entities.Find(terminal.RootEntity, module)!;
         string terminalClr = "int";
         string? terminalMat = null;
         if (!terminalIsCount)
         {
-            var (clr, mat, proj) = ShapeResult(terminalShape!, terminalEntry.Entity, methodName);
+            var (clr, mat, proj) = ShapeResult(terminalShape!, terminalEntry, methodName);
             terminalClr = clr;
             terminalMat = mat;
             projection = proj;
@@ -502,7 +487,7 @@ internal static class CommandEmitter
         foreach (var binding in terminal.Bindings)
         {
             var bcmd = binding.Command;
-            var bentry = entities[bcmd.RootEntity];
+            var bentry = entities.Find(bcmd.RootEntity, module)!;
             var bIsCount = bcmd.Kind != CommandKind.Insert && bcmd.Returning is null;
 
             // A binding's default shape is the inserted PK (a scalar) so the local is usable as a FK; an
@@ -518,7 +503,7 @@ internal static class CommandEmitter
             }
             else
             {
-                var pk = bentry.Entity.Properties.First(x => x.IsPrimary);
+                var pk = bentry.Model.Properties.First(x => x.IsPrimary);
                 bshape = new ReturningShape(
                     ReturningKind.Scalar,
                     new EquatableArray<string>([pk.Name])
@@ -527,7 +512,7 @@ internal static class CommandEmitter
 
             var bstmt = BuildStatement(
                 bcmd,
-                bentry.Entity,
+                bentry.Model,
                 bentry.Schema,
                 convention,
                 bshape,
@@ -537,11 +522,7 @@ internal static class CommandEmitter
             string? bmat = null;
             if (!bIsCount)
             {
-                var (clr, mat, _) = ShapeResult(
-                    bshape!,
-                    bentry.Entity,
-                    methodName + "_" + binding.Name
-                );
+                var (clr, mat, _) = ShapeResult(bshape!, bentry, methodName + "_" + binding.Name);
                 bclr = clr;
                 bmat = mat;
             }
@@ -560,7 +541,7 @@ internal static class CommandEmitter
 
         var tstmt = BuildStatement(
             terminal,
-            terminalEntry.Entity,
+            terminalEntry.Model,
             terminalEntry.Schema,
             convention,
             terminalShape,
@@ -585,28 +566,30 @@ internal static class CommandEmitter
 
     private static string EmitInsert(
         CommandModel command,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
         NamingConvention convention,
         out string? projection
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         // insert always materializes a result; the default shape is the full entity (`returning alias`).
         var shape =
             command.Returning
             ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
         var statement = BuildStatement(command, entity, schema, convention, shape, out var binds);
-        return EmitShapedMethod(command, entity, shape, statement, binds, out projection);
+        return EmitShapedMethod(command, root, shape, statement, binds, out projection);
     }
 
     private static string EmitUpdate(
         CommandModel command,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
         NamingConvention convention,
         out string? projection
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         projection = null;
 
         // With an explicit `returning`, the UPDATE RETURNs rows shaped like a select (003 FR-017); otherwise
@@ -621,7 +604,7 @@ internal static class CommandEmitter
                 shape,
                 out var bindsR
             );
-            return EmitShapedMethod(command, entity, shape, statementR, bindsR, out projection);
+            return EmitShapedMethod(command, root, shape, statementR, bindsR, out projection);
         }
 
         var statement = BuildStatement(command, entity, schema, convention, null, out var binds);
@@ -630,12 +613,13 @@ internal static class CommandEmitter
 
     private static string EmitDelete(
         CommandModel command,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
         NamingConvention convention,
         out string? projection
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         projection = null;
 
         if (command.Returning is { } shape)
@@ -648,7 +632,7 @@ internal static class CommandEmitter
                 shape,
                 out var bindsR
             );
-            return EmitShapedMethod(command, entity, shape, statementR, bindsR, out projection);
+            return EmitShapedMethod(command, root, shape, statementR, bindsR, out projection);
         }
 
         var statement = BuildStatement(command, entity, schema, convention, null, out var binds);
@@ -679,13 +663,14 @@ internal static class CommandEmitter
     // scalar) — shared by insert and by update/delete with an explicit `returning` (003 FR-017).
     private static string EmitShapedMethod(
         CommandModel command,
-        EntityModel entity,
+        CatalogEntity root,
         ReturningShape shape,
         SqlStatement statement,
         List<string> binds,
         out string? projection
     )
     {
+        var entity = root.Model;
         projection = null;
         if (shape.Kind == ReturningKind.Scalar)
         {
@@ -740,10 +725,10 @@ internal static class CommandEmitter
         }
 
         // Entity (default) → the full immutable entity via its generated ctor.
-        var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{entity.Name}>");
+        var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{root.ClrName}>");
         EmitStatement(w, statement, binds);
         w.Line(
-                $"var command = new {Abs}.Querying.CompiledCommand<{entity.Name}>(statement, static reader => new {entity.Name}(reader));"
+                $"var command = new {Abs}.Querying.CompiledCommand<{root.ClrName}>(statement, static reader => new {root.ClrName}(reader));"
             )
             .Line(
                 "return await session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"

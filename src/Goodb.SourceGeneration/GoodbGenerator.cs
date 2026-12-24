@@ -91,18 +91,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     generatorConfig.Naming
                 );
 
-                // FR-020: a single ref → a `<ref>_id` FK column typed as the target entity's primary key. Map
-                // each entity name to its PK GoodbQL type so the binding emitter can type those columns; the
-                // per-dialect renderer maps the GoodbQL type to the engine's SQL type (005 D6).
-                var refPkDslTypes = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var e in schema.Entities)
-                {
-                    var pk = System.Linq.Enumerable.FirstOrDefault(e.Properties, p => p.IsPrimary);
-                    if (pk is not null)
-                    {
-                        refPkDslTypes[e.Name] = pk.DslType;
-                    }
-                }
+                var refPkDslTypes = PrimaryKeyTypes(schema);
 
                 foreach (var entity in schema.Entities)
                 {
@@ -151,24 +140,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             {
                 var (allSchemas, generatorConfig) = pair;
 
-                var refPkDslTypes = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var schema in allSchemas)
-                {
-                    if (!schema.IsValid)
-                    {
-                        continue;
-                    }
-
-                    foreach (var e in schema.Entities)
-                    {
-                        var pk = e.Properties.FirstOrDefault(p => p.IsPrimary);
-                        if (pk is not null)
-                        {
-                            refPkDslTypes[e.Name] = pk.DslType;
-                        }
-                    }
-                }
-
                 var tables = new List<CreateTableStatement>();
                 foreach (var schema in allSchemas)
                 {
@@ -182,6 +153,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         null,
                         generatorConfig.Naming
                     );
+                    var refPkDslTypes = PrimaryKeyTypes(schema);
+
                     foreach (var entity in schema.Entities)
                     {
                         if (entity.IsAbstract)
@@ -241,23 +214,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return;
                 }
 
-                // Map each entity to its model + the database schema (module) it belongs to, so query SQL
-                // can schema-qualify the table (FR-045).
-                var entities = new Dictionary<string, (EntityModel Entity, string Schema)>(
-                    StringComparer.Ordinal
-                );
-                foreach (var schema in allSchemas)
-                {
-                    var schemaName = NamingConventions.Resolve(
-                        schema.ModuleName,
-                        null,
-                        generatorConfig.Naming
-                    );
-                    foreach (var entity in schema.Entities)
-                    {
-                        entities[entity.Name] = (entity, schemaName);
-                    }
-                }
+                var entities = new EntityCatalog(allSchemas, generatorConfig);
 
                 var @namespace = Naming.ComputeNamespace(
                     generatorConfig.RootNamespace,
@@ -323,21 +280,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return;
                 }
 
-                var entities = new Dictionary<string, (EntityModel Entity, string Schema)>(
-                    StringComparer.Ordinal
-                );
-                foreach (var schema in allSchemas)
-                {
-                    var schemaName = NamingConventions.Resolve(
-                        schema.ModuleName,
-                        null,
-                        generatorConfig.Naming
-                    );
-                    foreach (var entity in schema.Entities)
-                    {
-                        entities[entity.Name] = (entity, schemaName);
-                    }
-                }
+                var entities = new EntityCatalog(allSchemas, generatorConfig);
 
                 var @namespace = Naming.ComputeNamespace(
                     generatorConfig.RootNamespace,
@@ -369,6 +312,23 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 }
             }
         );
+    }
+
+    // FR-020: a single ref is a `<ref>_id` column typed as the target's primary key. A reference only reaches
+    // entities of its own file (ORM002), so a namesake in another module never types it.
+    private static Dictionary<string, string> PrimaryKeyTypes(SchemaModel schema)
+    {
+        var types = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var entity in schema.Entities)
+        {
+            if (entity.Properties.FirstOrDefault(x => x.IsPrimary) is { } key)
+            {
+                types[entity.Name] = key.DslType;
+            }
+        }
+
+        return types;
     }
 
     private static SchemaModel BuildSchema(DslFile file)
