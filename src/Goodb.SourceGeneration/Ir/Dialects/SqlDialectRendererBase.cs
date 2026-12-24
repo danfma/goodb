@@ -59,8 +59,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + " "
         + RenderOperand(right, type);
 
-    private string RenderOrderTerm(string expression, bool descending, GoodbType type) =>
-        RenderOperand(expression, type) + (descending ? " DESC" : " ASC");
+    /// <summary>
+    /// What follows the direction of a key that can be NULL, so that NULL sorts as in C# <c>OrderBy</c>: first when
+    /// ascending, last when descending. Empty where the database already does that.
+    /// </summary>
+    protected virtual string NullPlacement(bool descending) => string.Empty;
 
     /// <summary>Renders what a collection puts in the select list: exactly one entry per column (018).</summary>
     protected abstract IReadOnlyList<string> RenderCollection(CollectionItem collection);
@@ -353,11 +356,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string OrderByClause(IReadOnlyList<SqlOrderExpr> terms) =>
         terms.Count == 0
             ? string.Empty
-            : " ORDER BY "
-                + string.Join(
-                    ", ",
-                    terms.Select(x => RenderOrderTerm(RenderExpr(x.Expr), x.Descending, x.Type))
-                );
+            : " ORDER BY " + string.Join(", ", terms.Select(RenderOrderTerm));
+
+    private string RenderOrderTerm(SqlOrderExpr term) =>
+        RenderOperand(RenderExpr(term.Expr), term.Type)
+        + (term.Descending ? " DESC" : " ASC")
+        + (term.CanBeNull ? NullPlacement(term.Descending) : string.Empty);
 
     /// <summary>Adds what the selected collections need in the FROM clause, if the dialect fetches them there.</summary>
     protected virtual void AppendCollections(StringBuilder sb, IReadOnlyList<SqlSelectItem> items)

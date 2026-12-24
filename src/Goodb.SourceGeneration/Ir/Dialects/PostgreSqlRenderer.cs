@@ -33,6 +33,10 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string Placeholder(int index) =>
         "$" + index.ToString(CultureInfo.InvariantCulture);
 
+    // PostgreSQL treats NULL as the largest value, the opposite of OrderBy.
+    protected override string NullPlacement(bool descending) =>
+        descending ? " NULLS LAST" : " NULLS FIRST";
+
     // The driver sends JSON as text, which PostgreSQL neither stores in nor compares with a JSON column.
     public override string ParameterCast(string dslType) =>
         dslType switch

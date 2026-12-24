@@ -55,3 +55,9 @@ in shaped, composed and `into` results (`ORM040` is gone).
 
 `||`, `!`, parentheses, `is null`, `is not null`, `in`, `not in`, `List<T>` parameters, repeated `where`, `where … when`, `skip` and
 `take`. See [Queries and mutations](../../docs/guides/queries-and-mutations.md).
+
+## NULL in `order by`
+
+On PostgreSQL, a row without a value for a sort key used to come last when ascending and first when descending. It now comes first when
+ascending and last when descending, as on SQLite and as with C# `OrderBy`. Pages taken with `skip` and `take` change with it. An index
+with the default order no longer serves a sort on an optional member; see [Order](../../docs/guides/queries-and-mutations.md#order).

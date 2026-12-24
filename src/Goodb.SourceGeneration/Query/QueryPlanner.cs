@@ -240,7 +240,8 @@ internal sealed class QueryPlanner(
                 return new SqlOrderExpr(
                     new ColumnExpr(alias, ColumnName(member)),
                     x.Descending,
-                    GoodbType.From(member.DslType)
+                    GoodbType.From(member.DslType),
+                    member.IsNullable
                 );
             })
             .ToList();

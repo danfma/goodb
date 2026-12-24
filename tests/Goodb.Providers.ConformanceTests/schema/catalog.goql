@@ -921,3 +921,107 @@ mutation annotate_urgent_tickets() {
   where t.title == "urgent"
   set { t.note = "say \"it's\" \\ done\n\ttwice" }
 }
+
+# One order of NULL on every provider (016, FR-027): 'rank' is the key that can be missing.
+entity Crate {
+  id: Uuid { constraint primary; }
+  name: String;
+  rank: Int?;
+  contents: Set<CrateItem>;
+}
+
+entity CrateItem {
+  id: Uuid { constraint primary; }
+  label: String;
+  crate: Crate;
+}
+
+mutation create_crate(@id: Uuid, @name: String) {
+  insert Crate c {
+    c.id = @id
+    c.name = @name
+  }
+}
+
+mutation rank_crate(@id: Uuid, @rank: Int) {
+  update Crate c
+  where c.id == @id
+  set { c.rank = @rank }
+}
+
+mutation create_crate_item(@id: Uuid, @label: String, @crate: Uuid) {
+  insert CrateItem i {
+    i.id = @id
+    i.label = @label
+    i.crate = @crate
+  }
+}
+
+query crates_ascending() {
+  from c in Crate
+  order by c.rank, c.name
+  select c
+}
+
+query crates_descending() {
+  from c in Crate
+  order by c.rank descending, c.name
+  select c
+}
+
+query crate_shapes_ascending() {
+  from c in Crate
+  order by c.rank, c.name
+  select c { name, rank, contents: { label } }
+}
+
+query crate_shapes_descending() {
+  from c in Crate
+  order by c.rank descending, c.name
+  select c { name, rank, contents: { label } }
+}
+
+query crate_ranks_ascending() {
+  from c in Crate
+  order by c.rank, c.name
+  select { title = c.name, position = c.rank }
+}
+
+query crate_ranks_descending() {
+  from c in Crate
+  order by c.rank descending, c.name
+  select { title = c.name, position = c.rank }
+}
+
+query crate_page_ascending(@offset: Int, @size: Int) {
+  from c in Crate
+  order by c.rank, c.name
+  skip @offset
+  take @size
+  select c
+}
+
+query crate_page_descending(@offset: Int, @size: Int) {
+  from c in Crate
+  order by c.rank descending, c.name
+  skip @offset
+  take @size
+  select c
+}
+
+query crate_shape_page_ascending(@offset: Int, @size: Int) {
+  from c in Crate
+  order by c.rank, c.name
+  skip @offset
+  take @size
+  select c { name, rank, contents: { label } }
+}
+
+query crate_shape_page_descending(@offset: Int, @size: Int) {
+  from c in Crate
+  order by c.rank descending, c.name
+  skip @offset
+  take @size
+  select c { name, rank, contents: { label } }
+}
+

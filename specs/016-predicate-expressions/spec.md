@@ -145,6 +145,7 @@ A developer filters by membership, with a fixed list or one supplied by the call
 - `update` and `delete` accept filters through a relationship (`where a.writer.name == @name`). Until this feature ships they are a build error
   (ORM042): the path used to be ignored, and the filter compared the target's own column of the same name.
 - Comparisons with a missing value follow SQL rules: `d.status != "draft"` does not return rows where `status` is missing. This differs from C# and must be documented.
+- A row without a value for a sort key keeps the same place on every database, also across `skip` and `take` (FR-027).
 - Text literals containing quotes or line breaks must reach the database unchanged.
 - Negative literals in `skip` and `take` are rejected at build time.
 - The former spellings (`from Product p`, `limit`, `offset`, `asc`, `desc`) and `orderby` are rejected with the replacement in the message.
@@ -190,6 +191,11 @@ A developer filters by membership, with a fixed list or one supplied by the call
 - **FR-024**: A query MUST introduce its source as `from alias in Source`. Targets of `insert`, `update` and `delete` keep `Target alias`.
 - **FR-025**: Sort directions MUST be `ascending` and `descending`; compound clause words MUST be written apart (`order by`).
 - **FR-026**: `where` MAY be repeated in a unit; the clauses are joined by `&&`.
+- **FR-027**: `order by` MUST place a missing value as C# `OrderBy` does, on every database: first when `ascending`, last when
+  `descending`. PostgreSQL states it (`NULLS FIRST`, `NULLS LAST`) only for a key that can be missing: an optional member, or a member
+  reached through an optional reference. SQLite already orders this way, and its SQL does not change. In a paged shape both the derived
+  table and the outer query state it. How indexes are created does not change, so a default PostgreSQL index does not serve such a sort.
+  `order by` names members of the root entity only, so no key is reached through a reference yet.
 
 **Cross-cutting**
 

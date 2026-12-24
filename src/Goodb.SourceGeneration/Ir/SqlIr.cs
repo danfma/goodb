@@ -213,8 +213,11 @@ internal abstract record SqlSelectItem;
 /// <summary>One ordinal: an expression with an optional output alias.</summary>
 internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem;
 
-/// <summary>An ORDER BY term over an expression of type <paramref name="Type"/>.</summary>
-internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending, GoodbType Type);
+/// <summary>
+/// An ORDER BY term over an expression of type <paramref name="Type"/>. <paramref name="CanBeNull"/> says whether a row
+/// may have no value for it, which a dialect needs in order to place those rows (016 FR-027).
+/// </summary>
+internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending, GoodbType Type, bool CanBeNull);
 
 /// <summary>
 /// The children of the current row, aggregated column by column (018). It takes one ordinal of the result per

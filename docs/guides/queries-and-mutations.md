@@ -23,6 +23,15 @@ from -> where* -> order by -> skip -> take -> select
 
 Members must be alias-qualified, such as `u.email`. A name introduced by `with` is not a parameter and takes no `@`.
 
+## Order
+
+`order by` takes members of the row, each `ascending` (the default) or `descending`. A missing value sorts as in C# `OrderBy` on every
+database: first when ascending, last when descending.
+
+PostgreSQL does the opposite by itself, so for an optional member the SQL says `NULLS FIRST` or `NULLS LAST`. An index with the default
+order cannot serve such a clause, and PostgreSQL sorts the rows instead. Where that matters, create the index in your own migration as
+`(column ASC NULLS FIRST)`, which serves both directions. Required members, and SQLite, are not affected.
+
 ## Projection Query
 
 ```goql
