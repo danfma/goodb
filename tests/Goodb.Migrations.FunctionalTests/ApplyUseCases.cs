@@ -301,23 +301,27 @@ public sealed class ApplyUseCases
         await db.ExecuteAsync(new PreparedStatement(sql));
     }
 
-    private static async Task<int> CountForeignKeysAsync(IDataSource ds, string schema)
+    private static async Task<long> CountForeignKeysAsync(IDataSource ds, string schema)
     {
         await using var db = await ds.OpenAsync();
 
         var sql =
             "SELECT count(*) FROM information_schema.table_constraints WHERE "
             + $"table_schema = '{schema}' AND constraint_type = 'FOREIGN KEY'";
-        long n = 0;
 
-        await foreach (
-            var c in db.QueryAsync(new PreparedStatement(sql), static r => r.GetValue<long>(0))
-        )
+        return await ScalarAsync(db, sql);
+    }
+
+    private static async Task<long> ScalarAsync(IDbSession db, string sql)
+    {
+        var rows = db.QueryAsync(new PreparedStatement(sql), static r => r.GetValue<long>(0));
+
+        await foreach (var value in rows)
         {
-            n = c;
+            return value;
         }
 
-        return (int)n;
+        throw new InvalidOperationException("The query returned no row.");
     }
 
     private static void CleanUp(string dir)

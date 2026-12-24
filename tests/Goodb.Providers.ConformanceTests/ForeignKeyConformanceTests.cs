@@ -104,6 +104,7 @@ public sealed class ForeignKeyConformanceTests
         await using var connection = new SqliteConnection(harness.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
+
         command.CommandText =
             "SELECT group_concat(sql, ' ') FROM sqlite_master WHERE type = 'table'";
 
@@ -123,6 +124,7 @@ public sealed class ForeignKeyConformanceTests
         var names = await PostgresForeignKeys(harness, "longnames");
 
         await Assert.That(names.Distinct().Count()).IsEqualTo(2);
+
         await Assert
             .That(names.All(x => x.Length <= 63 && x.EndsWith("_fkey", StringComparison.Ordinal)))
             .IsTrue();
@@ -152,6 +154,7 @@ public sealed class ForeignKeyConformanceTests
     public async Task Postgres_schema_creation_leaves_a_table_that_exists_as_it_is()
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");
+
         await Execute(
             harness,
             "ALTER TABLE \"refs\".\"city\" DROP CONSTRAINT \"city_country_id_fkey\"; "
@@ -185,6 +188,7 @@ public sealed class ForeignKeyConformanceTests
     public async Task Sqlite_enforces_foreign_keys_on_a_pooled_connection_that_had_them_off()
     {
         var path = Path.Combine(Path.GetTempPath(), $"goodb_fk_{Guid.NewGuid():N}.db");
+
         var connectionString = $"Data Source={path}";
 
         try
@@ -198,6 +202,7 @@ public sealed class ForeignKeyConformanceTests
             }
 
             await using var factory = GoodbSqlite.CreateSessionFactory(connectionString);
+
             await using var session = await factory.OpenSessionAsync();
 
             await Assert.That(await Outcome(session, s => s.AddPlayer(1, 99))).IsEqualTo(Refused);
@@ -257,10 +262,12 @@ public sealed class ForeignKeyConformanceTests
         await using var connection = new NpgsqlConnection(harness.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
+
         command.CommandText =
             "SELECT conname FROM pg_constraint WHERE contype = 'f' "
             + $"AND connamespace = '{schema}'::regnamespace ORDER BY conname";
         await using var reader = await command.ExecuteReaderAsync();
+
         var names = new List<string>();
 
         while (await reader.ReadAsync())

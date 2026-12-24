@@ -20,9 +20,10 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     protected abstract bool RendersCreateSchema { get; }
 
     /// <summary>
-    /// Whether the dialect declares foreign keys in <c>CREATE TABLE</c> and cannot add one to a table that exists.
+    /// Whether the dialect declares foreign keys in <c>CREATE TABLE</c> and cannot add one to a table that exists,
+    /// nor drop one from it: its constraints go only with the table.
     /// </summary>
-    protected virtual bool DeclaresForeignKeysInTable => false;
+    protected abstract bool DeclaresForeignKeysInTable { get; }
 
     protected static string Quote(string identifier) => "\"" + identifier + "\"";
 
@@ -32,7 +33,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     /// Makes <paramref name="addition"/> run only when <paramref name="table"/> has no constraint of that name;
     /// <see langword="null"/> for a dialect that adds no constraint to a table that exists.
     /// </summary>
-    protected abstract string? AddIfAbsent(string table, string constraint, string? addition);
+    protected abstract string? AddIfAbsent(string table, string constraint, string addition);
 
     protected string TypeName(string dslType) =>
         TypeMap.TryGetValue(dslType, out var sql) ? sql : TypeMap["String"];
@@ -107,7 +108,8 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             .Constraints.Where(x => x.References is not null)
             .Select(x =>
             {
-                var add = Render(new AddConstraintOperation(table.Schema, table.Name, x));
+                // A dialect that comes here adds constraints, so it renders this one.
+                var add = Render(new AddConstraintOperation(table.Schema, table.Name, x))!;
                 var guarded = AddIfAbsent(QualifyTable(table.Schema, table.Name), x.Name, add);
 
                 return ForeignKeyStatement(guarded, create, table.Schema, table.Name, x);
@@ -179,6 +181,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     protected virtual string RenderConstraint(ConstraintSnapshot c)
     {
         var prefix = "CONSTRAINT " + Quote(c.Name) + " ";
+
         return c.Kind switch
         {
             ConstraintSnapshotKind.PrimaryKey => prefix

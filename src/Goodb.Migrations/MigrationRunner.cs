@@ -94,6 +94,7 @@ public static class MigrationRunner
     {
         var renderer = MigrationDdlRenderers.For(dialect);
         var sb = new StringBuilder();
+
         foreach (var statement in renderer.RenderAll(migration.Operations))
         {
             sb.AppendLine(
@@ -152,6 +153,7 @@ public static class MigrationRunner
         var pending = chain.Migrations.Where(m => !appliedIds.Contains(m.Id)).ToList();
 
         var done = new List<string>();
+
         foreach (var migration in pending)
         {
             if (migration.IsDestructive && !allowDestructive)
@@ -214,6 +216,7 @@ public static class MigrationRunner
             }
 
             await MigrationHistory.RecordAsync(db, migration, ct).ConfigureAwait(false);
+
             await db.CommitAsync(ct).ConfigureAwait(false);
         }
         catch
@@ -252,6 +255,7 @@ public static class MigrationRunner
     )
     {
         var chain = MigrationChain.Load(migrationsDir);
+
         var problems = chain.Validate();
         if (problems.Count > 0)
         {

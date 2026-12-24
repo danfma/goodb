@@ -30,7 +30,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     protected override string QualifyTable(string? schema, string name) =>
         schema is null ? Quote(name) : Quote(schema + "_" + name);
 
-    protected override string? AddIfAbsent(string table, string constraint, string? addition) =>
+    protected override string? AddIfAbsent(string table, string constraint, string addition) =>
         null;
 
     // As the generator's SqliteRenderer: a date and time is stored without its type or offset.
