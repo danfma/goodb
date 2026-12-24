@@ -466,6 +466,26 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A literal assigned to a member is not a value of the member's type.</summary>
+    public static readonly DiagnosticDescriptor LiteralOfAnotherType = new(
+        id: "ORM058",
+        title: "Value of another type than the member",
+        messageFormat: "'{0}' cannot be a value of the {1} '{2}'; {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A parameter is assigned to a member of another type.</summary>
+    public static readonly DiagnosticDescriptor ParameterOfAnotherType = new(
+        id: "ORM058",
+        title: "Value of another type than the member",
+        messageFormat: "Mutation '{0}' assigns the {1} parameter '{2}' to '{3}', which is {4}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

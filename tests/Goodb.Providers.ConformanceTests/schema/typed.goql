@@ -1,0 +1,52 @@
+module typed;
+
+scalar Money extending Decimal { }
+scalar TicketCode extending Uuid { }
+
+entity Sample {
+  id: Uuid { constraint primary; }
+  text: String;
+  letter: Char;
+  tiny: Byte;
+  small: Short;
+  whole: Int;
+  big: Long;
+  single: Float;
+  wide: Double;
+  price: Money;
+  code: TicketCode;
+  at: DateTime;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  doc: Json;
+  raw: JsonText;
+}
+
+mutation insert_literal_sample() {
+  insert Sample s {
+    s.id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    s.text = "plain \ text"
+    s.letter = "x"
+    s.tiny = 255
+    s.small = 32767
+    s.whole = 2147483647
+    s.big = 9223372036854775807
+    s.single = 1.5
+    s.wide = .25
+    s.price = 1.25
+    s.code = "{11111111-2222-3333-4444-555555555555}"
+    s.at = "2024-01-01T10:00:00-03:00"
+    s.wall = "2024-01-01T10:00:00.1234567"
+    s.day = "2024-01-02"
+    s.hour = "23:59:59.9999999"
+    s.doc = "[1, {}, true, null]"
+    s.raw = "[ 1 ]"
+  }
+}
+
+query sample_by_id(id: Uuid) {
+  from Sample s
+  where s.id == id
+  select s
+}
