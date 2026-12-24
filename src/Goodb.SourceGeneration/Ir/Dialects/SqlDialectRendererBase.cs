@@ -28,6 +28,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract string ParameterCast(string dslType);
 
+    /// <summary>
+    /// What follows a column of this type where it is compared or sorted, for a dialect whose storage type does not
+    /// order its values (default: nothing).
+    /// </summary>
+    public virtual string Collation(string? dslType) => string.Empty;
+
     /// <summary>Spells out a native function call (e.g. <c>now</c> → <c>now()</c>).</summary>
     protected abstract string NativeFunc(string func);
 
@@ -164,7 +170,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             sb.Append(
                 string.Join(
                     ", ",
-                    select.OrderBy.Select(o => Quote(o.Column) + (o.Descending ? " DESC" : " ASC"))
+                    select.OrderBy.Select(o =>
+                        Quote(o.Column) + Collation(o.DslType) + (o.Descending ? " DESC" : " ASC")
+                    )
                 )
             );
         }
@@ -190,7 +198,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 string.Join(
                     ", ",
                     select.OrderBy.Select(o =>
-                        RenderExpr(o.Expr) + (o.Descending ? " DESC" : " ASC")
+                        RenderExpr(o.Expr)
+                        + Collation(TypeOf(o.Expr))
+                        + (o.Descending ? " DESC" : " ASC")
                     )
                 )
             );
@@ -260,6 +270,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ColumnExpr c => Quote(c.Alias) + "." + Quote(c.Column),
             ParamExpr p => Placeholder(p.Index) + ParameterCast(p.DslType),
             BinaryExpr b => RenderExpr(b.Left)
+                + Collation(TypeOf(b.Left) ?? TypeOf(b.Right))
                 + " "
                 + MapOperator(b.Operator)
                 + " "
@@ -267,6 +278,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expr.GetType().Name}"
             ),
+        };
+
+    private static string? TypeOf(SqlExpr expr) =>
+        expr switch
+        {
+            ColumnExpr c => c.DslType,
+            ParamExpr p => p.DslType,
+            _ => null,
         };
 
     private string RenderDelete(DeleteStatement delete)
@@ -317,7 +336,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             string.Join(
                 " AND ",
                 where.Select(c =>
-                    $"{Quote(c.Column)} {MapOperator(c.Operator)} {Placeholder(c.ParameterIndex)}{ParameterCast(c.DslType)}"
+                    $"{Quote(c.Column)}{Collation(c.DslType)} {MapOperator(c.Operator)} {Placeholder(c.ParameterIndex)}{ParameterCast(c.DslType)}"
                 )
             )
         );

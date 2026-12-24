@@ -31,6 +31,12 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string ParameterCast(string dslType) => string.Empty;
 
+    // A Decimal is TEXT, to keep its 28 digits; the provider registers this collation on every connection.
+    public override string Collation(string? dslType) =>
+        dslType == "Decimal" ? " COLLATE " + DecimalCollation : string.Empty;
+
+    private const string DecimalCollation = "goodb_decimal";
+
     protected override string NativeFunc(string func) =>
         func switch
         {
@@ -85,7 +91,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         ["Long"] = "INTEGER",
         ["Float"] = "REAL",
         ["Double"] = "REAL",
-        ["Decimal"] = "TEXT",
+        ["Decimal"] = "TEXT COLLATE " + DecimalCollation,
         ["Bool"] = "INTEGER",
         ["Uuid"] = "TEXT",
         ["DateTime"] = "TEXT",

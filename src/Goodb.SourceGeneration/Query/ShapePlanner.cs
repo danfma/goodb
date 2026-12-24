@@ -171,7 +171,11 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model).Single();
 
         var belongsToOwner = new BinaryExpr(
-            new ColumnExpr(source.Alias, EntityColumns.ForeignKeyColumn(backlink, convention)),
+            new ColumnExpr(
+                source.Alias,
+                EntityColumns.ForeignKeyColumn(backlink, convention),
+                ownerKey.DslType
+            ),
             "=",
             ColumnOf(owner, ownerKey)
         );
@@ -219,7 +223,8 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
         new(
             owner.Alias,
-            NamingConventions.Resolve(property.Name, property.NameOverride, convention)
+            NamingConventions.Resolve(property.Name, property.NameOverride, convention),
+            property.DslType
         );
 
     private string TableOf(EntityModel entity) =>

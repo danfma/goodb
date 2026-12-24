@@ -206,6 +206,30 @@ internal static class CommandEmitter
             }
         }
 
+        foreach (var assignment in command.Assignments)
+        {
+            var member = entity.Properties.FirstOrDefault(x => x.Name == assignment.Column);
+
+            if (
+                member?.DslType == "Decimal"
+                && assignment.Value.Kind
+                    is CommandValueKind.StringLiteral
+                        or CommandValueKind.NumberLiteral
+                && !DecimalLiteral.TryParse(assignment.Value.Text, out _)
+            )
+            {
+                diagnostics.Add(
+                    Diag(
+                        DiagnosticDescriptors.NotADecimal,
+                        filePath,
+                        assignment.Value.Text,
+                        member.Name
+                    )
+                );
+                ok = false;
+            }
+        }
+
         if (!ValidateFilters(command, entity, parameters, filePath, diagnostics))
         {
             ok = false;
@@ -325,9 +349,9 @@ internal static class CommandEmitter
         projection = null;
         return command.Kind switch
         {
-            CommandKind.Insert => EmitInsert(command, root, convention, out projection),
-            CommandKind.Update => EmitUpdate(command, root, convention, out projection),
-            CommandKind.Delete => EmitDelete(command, root, convention, out projection),
+            CommandKind.Insert => EmitInsert(command, root, entities, convention, out projection),
+            CommandKind.Update => EmitUpdate(command, root, entities, convention, out projection),
+            CommandKind.Delete => EmitDelete(command, root, entities, convention, out projection),
             _ => throw new System.NotSupportedException($"Unknown command kind: {command.Kind}"),
         };
     }
@@ -383,13 +407,15 @@ internal static class CommandEmitter
     // update/delete ⇒ affected-count, no RETURNING). Reuses the single-command building blocks.
     private static SqlStatement BuildStatement(
         CommandModel cmd,
-        EntityModel entity,
-        string schema,
+        CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         ReturningShape? shape,
         out List<string> binds
     )
     {
+        var entity = root.Model;
+        var schema = root.Schema;
         binds = new List<string>();
         var p = 0;
         var table = new TableRef(schema, Col(entity.Name, entity.NameOverride, convention));
@@ -400,7 +426,14 @@ internal static class CommandEmitter
             var values = new List<SqlValue>();
             foreach (var assignment in cmd.Assignments)
             {
-                var (col, value) = ResolveAssignment(assignment, entity, convention, ref p, binds);
+                var (col, value) = ResolveAssignment(
+                    assignment,
+                    root,
+                    entities,
+                    convention,
+                    ref p,
+                    binds
+                );
                 cols.Add(col);
                 values.Add(value);
             }
@@ -420,7 +453,14 @@ internal static class CommandEmitter
             var assigns = new List<SqlAssignment>();
             foreach (var assignment in cmd.Assignments)
             {
-                var (col, value) = ResolveAssignment(assignment, entity, convention, ref p, binds);
+                var (col, value) = ResolveAssignment(
+                    assignment,
+                    root,
+                    entities,
+                    convention,
+                    ref p,
+                    binds
+                );
                 assigns.Add(new SqlAssignment(col, value));
             }
 
@@ -545,14 +585,7 @@ internal static class CommandEmitter
                 );
             }
 
-            var bstmt = BuildStatement(
-                bcmd,
-                bentry.Model,
-                bentry.Schema,
-                convention,
-                bshape,
-                out var bbinds
-            );
+            var bstmt = BuildStatement(bcmd, bentry, entities, convention, bshape, out var bbinds);
             string bclr = "int";
             string? bmat = null;
             if (!bIsCount)
@@ -576,8 +609,8 @@ internal static class CommandEmitter
 
         var tstmt = BuildStatement(
             terminal,
-            terminalEntry.Model,
-            terminalEntry.Schema,
+            terminalEntry,
+            entities,
             convention,
             terminalShape,
             out var tbinds
@@ -602,29 +635,27 @@ internal static class CommandEmitter
     private static string EmitInsert(
         CommandModel command,
         CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         out string? projection
     )
     {
-        var entity = root.Model;
-        var schema = root.Schema;
         // insert always materializes a result; the default shape is the full entity (`returning alias`).
         var shape =
             command.Returning
             ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
-        var statement = BuildStatement(command, entity, schema, convention, shape, out var binds);
+        var statement = BuildStatement(command, root, entities, convention, shape, out var binds);
         return EmitShapedMethod(command, root, shape, statement, binds, out projection);
     }
 
     private static string EmitUpdate(
         CommandModel command,
         CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         out string? projection
     )
     {
-        var entity = root.Model;
-        var schema = root.Schema;
         projection = null;
 
         // With an explicit `returning`, the UPDATE RETURNs rows shaped like a select (003 FR-017); otherwise
@@ -633,8 +664,8 @@ internal static class CommandEmitter
         {
             var statementR = BuildStatement(
                 command,
-                entity,
-                schema,
+                root,
+                entities,
                 convention,
                 shape,
                 out var bindsR
@@ -642,27 +673,26 @@ internal static class CommandEmitter
             return EmitShapedMethod(command, root, shape, statementR, bindsR, out projection);
         }
 
-        var statement = BuildStatement(command, entity, schema, convention, null, out var binds);
+        var statement = BuildStatement(command, root, entities, convention, null, out var binds);
         return EmitWriteMethod(command, statement, binds);
     }
 
     private static string EmitDelete(
         CommandModel command,
         CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         out string? projection
     )
     {
-        var entity = root.Model;
-        var schema = root.Schema;
         projection = null;
 
         if (command.Returning is { } shape)
         {
             var statementR = BuildStatement(
                 command,
-                entity,
-                schema,
+                root,
+                entities,
                 convention,
                 shape,
                 out var bindsR
@@ -670,7 +700,7 @@ internal static class CommandEmitter
             return EmitShapedMethod(command, root, shape, statementR, bindsR, out projection);
         }
 
-        var statement = BuildStatement(command, entity, schema, convention, null, out var binds);
+        var statement = BuildStatement(command, root, entities, convention, null, out var binds);
         return EmitWriteMethod(command, statement, binds);
     }
 
@@ -777,34 +807,40 @@ internal static class CommandEmitter
     // the value is the target's primary key).
     private static (string Column, SqlValue Value) ResolveAssignment(
         Assignment assignment,
-        EntityModel entity,
+        CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         ref int p,
         List<string> binds
     )
     {
+        var entity = root.Model;
         var property = entity.Properties.FirstOrDefault(x => x.Name == assignment.Column);
         if (property is not null)
         {
             return (
                 Col(property.Name, property.NameOverride, convention),
-                BuildValue(assignment.Value, property.DslType, ref p, binds)
+                BuildValue(assignment.Value, property.DslType, property.DslType, ref p, binds)
             );
         }
 
         var reference = entity.References.First(r =>
             r.Kind == ReferenceKind.Ref && r.Name == assignment.Column
         );
+        var key = entities.Target(root, reference)!.Model.Properties.First(x => x.IsPrimary);
+
         return (
             NamingConventions.Resolve(reference.Name, null, convention) + "_id",
-            BuildValue(assignment.Value, dslType: null, ref p, binds)
+            BuildValue(assignment.Value, key.DslType, dslType: null, ref p, binds)
         );
     }
 
     // The neutral value for an assignment: param/literal → a bound positional parameter (the dialect renders
-    // its placeholder + any json cast); native → an inline native call (the dialect spells it out).
+    // its placeholder + any json cast); native → an inline native call (the dialect spells it out). A literal is
+    // converted to `valueType`; `dslType` is what the parameter is cast to.
     private static SqlValue BuildValue(
         CommandValue value,
+        string valueType,
         string? dslType,
         ref int p,
         List<string> binds
@@ -821,22 +857,35 @@ internal static class CommandEmitter
                 return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
                 p++;
-                binds.Add($"writer.Write({p}, {StringLiteral(value.Text, dslType)});");
+                binds.Add($"writer.Write({p}, {Literal(value, valueType)});");
                 return new ParamValue(p, dslType);
             case CommandValueKind.NumberLiteral:
                 p++;
-                binds.Add($"writer.Write({p}, {value.Text});");
+                binds.Add($"writer.Write({p}, {Literal(value, valueType)});");
                 return new ParamValue(p, dslType);
             default: // NativeCall
                 return new NativeValue(value.Text);
         }
     }
 
-    // The text of an instant is converted at build time, so that it is bound like any other DateTime.
-    private static string StringLiteral(string text, string? dslType) =>
-        dslType == "DateTime" && InstantLiteral.TryParse(text, out var ticks)
-            ? $"new global::System.DateTime({ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)}L, global::System.DateTimeKind.Utc)"
-            : Quote(text);
+    // A literal is converted to the type of its column at build time, so that it is bound like any other value of
+    // that type: a DateTime goes in UTC, and a Decimal is never a double.
+    private static string Literal(CommandValue value, string valueType)
+    {
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+        if (valueType == "DateTime" && InstantLiteral.TryParse(value.Text, out var ticks))
+        {
+            return $"new global::System.DateTime({ticks.ToString(invariant)}L, global::System.DateTimeKind.Utc)";
+        }
+
+        if (valueType == "Decimal" && DecimalLiteral.TryParse(value.Text, out var number))
+        {
+            return number.ToString(invariant) + "m";
+        }
+
+        return value.Kind == CommandValueKind.StringLiteral ? Quote(value.Text) : value.Text;
+    }
 
     // A bound DateTime is refused when its statement is bound; in a mutation with bindings the statements before
     // it would already have run, so every one is checked first.

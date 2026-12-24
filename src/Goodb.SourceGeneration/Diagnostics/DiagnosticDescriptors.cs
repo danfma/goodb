@@ -356,6 +356,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A literal given to a <c>Decimal</c> is not a number it can hold.</summary>
+    public static readonly DiagnosticDescriptor NotADecimal = new(
+        id: "ORM047",
+        title: "Literal that is not a Decimal",
+        messageFormat: "'{0}' is not a number that the Decimal '{1}' can hold",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

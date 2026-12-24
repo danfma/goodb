@@ -127,7 +127,7 @@ internal sealed record SqlCondition(
 );
 
 /// <summary>An ORDER BY term.</summary>
-internal sealed record SqlOrder(string Column, bool Descending);
+internal sealed record SqlOrder(string Column, bool Descending, string DslType);
 
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>
 internal sealed record SqlLimit(bool IsParameter, int ParameterIndex, int Literal);
@@ -156,8 +156,11 @@ internal enum JoinKind
 /// <summary>An expression over qualified columns / bound parameters (select-items, join ON, WHERE).</summary>
 internal abstract record SqlExpr;
 
-/// <summary>An alias-qualified column reference, rendered as <c>"alias"."column"</c>.</summary>
-internal sealed record ColumnExpr(string Alias, string Column) : SqlExpr;
+/// <summary>
+/// An alias-qualified column reference, rendered as <c>"alias"."column"</c>. <paramref name="DslType"/> decides how a
+/// dialect compares and sorts it; a column that is only selected may leave it out.
+/// </summary>
+internal sealed record ColumnExpr(string Alias, string Column, string? DslType = null) : SqlExpr;
 
 /// <summary>A one-based positional bound parameter, compared with a column of type <paramref name="DslType"/>.</summary>
 internal sealed record ParamExpr(int Index, string DslType) : SqlExpr;

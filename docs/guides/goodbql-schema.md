@@ -105,6 +105,25 @@ A text with a `T` or an offset was not written by Goodb from a `DateTime` parame
 - **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression, so the next
   `migration create` replaces that constraint. A table that already exists keeps the old one until then.
 
+## Decimal
+
+A `Decimal` compares, sorts and is unique by its numeric value on both databases, with all the digits of `decimal`.
+
+- **Storage.** `numeric` on PostgreSQL; `TEXT` on SQLite, because SQLite has no exact decimal type.
+- **The SQLite collation.** Goodb compares that text with a collation of its own, `goodb_decimal`, which it registers on every
+  connection it opens. The column is declared with it, and every filter and `order by` on a `Decimal` names it. Comparing
+  is several times slower than on an integer; an index (from `primary` or `unique`) serves equality and range filters.
+- **Literals** are read as `decimal`, never as `double`. A literal that `decimal` cannot hold is a build error (`ORM047`).
+- **Other tools** can open the file and read the rows, but cannot evaluate an expression, an index or a constraint that names
+  the collation: a `where` or `order by` on the column, and a write to a table that has an index or a check on it, fail with
+  `no such collation sequence: goodb_decimal`.
+- **Text that is not a number**, written by another tool, sorts after every number, by its bytes. Reading such a row fails.
+- **Tables created by earlier versions** have the column without the collation. Filters and `order by` are numeric all the same,
+  because they name it, but those tables keep their old indexes and constraints, which compare text: a filter cannot use the
+  index, a `check` with a bound may accept or reject the wrong values, and `1` and `1.0` can be told apart by `unique` if
+  another tool wrote them. `EnsureCreated` does not change a table that exists. To get the new definition, create the table
+  again and copy its rows, with the collation registered on the connection that does it.
+
 ## Primary Keys And Concurrency
 
 ```dql

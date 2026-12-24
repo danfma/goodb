@@ -339,6 +339,8 @@ internal static class EntityBindingEmitter
         for (var i = 0; i < tokens.Count; i++)
         {
             var t = tokens[i];
+            var compared = CheckExpression.ComparedMember(tokens, i);
+            var member = entity.Properties.FirstOrDefault(x => x.Name == compared);
 
             switch (t.Kind)
             {
@@ -346,9 +348,10 @@ internal static class EntityBindingEmitter
                     var col = colByMember.TryGetValue(t.Text, out var c) ? c : t.Text;
                     parts.Add("\"" + col + "\"");
                     break;
+                case CheckTokenKind.Number:
+                    parts.Add(member?.DslType == "Decimal" ? DecimalLiteral.Sql(t.Text) : t.Text);
+                    break;
                 case CheckTokenKind.String:
-                    var compared = CheckExpression.ComparedMember(tokens, i);
-                    var member = entity.Properties.FirstOrDefault(x => x.Name == compared);
                     parts.Add(
                         member?.DslType == "DateTime" ? Literal(t.Text, member) : Quoted(t.Text)
                     );
@@ -371,7 +374,7 @@ internal static class EntityBindingEmitter
             parts.Add(
                 member.DslType == "DateTime" ? Literal(a.Value, member)
                 : a.IsString ? Quoted(a.Value)
-                : a.Value
+                : Literal(a.Value, member)
             );
         }
 
@@ -380,9 +383,14 @@ internal static class EntityBindingEmitter
 
     // A bound of a constraint, as written; SchemaValidator has refused a DateTime that is not an instant.
     private static string Literal(string value, PropertyModel member) =>
-        member.DslType == "DateTime" && InstantLiteral.TryParse(value, out var ticks)
-            ? InstantLiteral.Sql(ticks)
-            : value;
+        member.DslType switch
+        {
+            "DateTime" when InstantLiteral.TryParse(value, out var ticks) => InstantLiteral.Sql(
+                ticks
+            ),
+            "Decimal" => DecimalLiteral.Sql(value),
+            _ => value,
+        };
 
     private static string Quoted(string text) => "'" + text.Replace("'", "''") + "'";
 

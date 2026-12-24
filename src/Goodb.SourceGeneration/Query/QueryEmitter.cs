@@ -572,13 +572,39 @@ internal static class QueryEmitter
             );
         }
 
+        var typesWithCollation = query
+            .Filters.Select(x => x.Column)
+            .Concat(query.OrderBy.Select(x => x.Column))
+            .Select(x => TypeOf(entity, x))
+            .Distinct()
+            .Where(NeedsCollation)
+            .ToList();
+
+        foreach (var dslType in typesWithCollation)
+        {
+            writer.Line($"var {CollationVariable(dslType)} =");
+
+            DialectSwitch.WriteSwitchArg(
+                writer,
+                "    ",
+                "session.Dialect",
+                x => x.Collation(dslType),
+                ";"
+            );
+        }
+
         // Required filters always contribute; optional filters only when their parameter is non-null.
         foreach (var filter in query.Filters)
         {
             var dslType = TypeOf(entity, filter.Column);
 
+            var column = $"\"{Lit(ColByName(entity, filter.Column, convention))}";
+            var collated = NeedsCollation(dslType)
+                ? $"{column}\" + {CollationVariable(dslType)} + \""
+                : column;
+
             var fragment =
-                $"\"{Lit(ColByName(entity, filter.Column, convention))} {OperatorSql(filter.Op)} \" + Ph(++p)"
+                $"{collated} {OperatorSql(filter.Op)} \" + Ph(++p)"
                 + (NeedsCast(dslType) ? " + " + CastVariable(dslType) : string.Empty);
 
             if (optionalNames.Contains(filter.ParameterName))
@@ -597,13 +623,19 @@ internal static class QueryEmitter
 
         if (query.OrderBy.Count > 0)
         {
-            var orderLit = string.Join(
-                ", ",
-                query.OrderBy.Select(t =>
-                    Lit(ColByName(entity, t.Column, convention)) + (t.Descending ? " DESC" : " ASC")
-                )
-            );
-            writer.Line($"sql.Append(\" ORDER BY {orderLit}\");");
+            var terms = query.OrderBy.Select(t =>
+            {
+                var dslType = TypeOf(entity, t.Column);
+                var column = Lit(ColByName(entity, t.Column, convention));
+
+                var collated = NeedsCollation(dslType)
+                    ? $"{column}\" + {CollationVariable(dslType)} + \""
+                    : column;
+
+                return collated + (t.Descending ? " DESC" : " ASC");
+            });
+
+            writer.Line($"sql.Append(\" ORDER BY {string.Join(", ", terms)}\");");
         }
 
         EmitDynamicLimit(writer, "LIMIT", query.Limit);
@@ -641,6 +673,11 @@ internal static class QueryEmitter
         DialectRenderers.All.Any(x => x.ParameterCast(dslType).Length > 0);
 
     private static string CastVariable(string dslType) => "castTo" + dslType;
+
+    private static bool NeedsCollation(string dslType) =>
+        DialectRenderers.All.Any(x => x.Collation(dslType).Length > 0);
+
+    private static string CollationVariable(string dslType) => "collate" + dslType;
 
     // The runtime positional-placeholder builder for the dynamic path: one arm per registered dialect
     // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `Ph(++p)`.
@@ -743,7 +780,8 @@ internal static class QueryEmitter
         var orderBy = query
             .OrderBy.Select(t => new SqlOrder(
                 ColByName(entity, t.Column, convention),
-                t.Descending
+                t.Descending,
+                TypeOf(entity, t.Column)
             ))
             .ToList();
 
@@ -792,7 +830,11 @@ internal static class QueryEmitter
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
+                new ColumnExpr(
+                    rootAlias,
+                    ColByName(entity, t.Column, convention),
+                    TypeOf(entity, t.Column)
+                ),
                 t.Descending
             ))
             .ToList();
@@ -836,7 +878,11 @@ internal static class QueryEmitter
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
+                new ColumnExpr(
+                    rootAlias,
+                    ColByName(entity, t.Column, convention),
+                    TypeOf(entity, t.Column)
+                ),
                 t.Descending
             ))
             .ToList();
@@ -900,7 +946,11 @@ internal static class QueryEmitter
 
         var orderBy = query
             .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
+                new ColumnExpr(
+                    rootAlias,
+                    ColByName(entity, t.Column, convention),
+                    TypeOf(entity, t.Column)
+                ),
                 t.Descending
             ))
             .ToList();
@@ -944,7 +994,8 @@ internal static class QueryEmitter
                 new BinaryExpr(
                     new ColumnExpr(
                         ownerAlias,
-                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
+                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention),
+                        terminal.DslType
                     ),
                     OperatorSql(filter.Op),
                     new ParamExpr(parameterOrder.Count, terminal.DslType)
