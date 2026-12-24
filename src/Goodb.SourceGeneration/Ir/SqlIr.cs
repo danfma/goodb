@@ -160,31 +160,26 @@ internal sealed record BinaryExpr(SqlExpr Left, string Operator, SqlExpr Right) 
 /// <summary>A JOIN onto an aliased table with an ON predicate.</summary>
 internal sealed record SqlJoin(FromItem Target, JoinKind Kind, SqlExpr On);
 
-/// <summary>A select-list item: an expression with an optional output alias.</summary>
-internal sealed record SqlSelectItem(SqlExpr Expr, string? Alias = null);
+/// <summary>What a relational SELECT returns, in ordinal order.</summary>
+internal abstract record SqlSelectItem;
+
+/// <summary>One ordinal: an expression with an optional output alias.</summary>
+internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem;
 
 /// <summary>An ORDER BY term over an expression.</summary>
 internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending);
 
-/// <summary>One key/value member of a <see cref="JsonObjectExpr"/>.</summary>
-internal sealed record JsonMember(string Key, SqlExpr Value);
-
 /// <summary>
-/// A JSON object built from key/value pairs (009 US1 to-many element). Rendered per dialect
-/// (PostgreSQL <c>jsonb_build_object</c>, SQLite <c>json_object</c>).
+/// The children of the current row, aggregated column by column (018). It takes one ordinal of the result per
+/// column; what each ordinal holds is agreed between a dialect's renderer and its provider's
+/// <c>ICollectionReader</c> (<c>specs/018-typed-collections/spec.md</c>, "Transport contract").
 /// </summary>
-internal sealed record JsonObjectExpr(IReadOnlyList<JsonMember> Members) : SqlExpr;
-
-/// <summary>
-/// A correlated subquery aggregating a child relation into a JSON array of objects (a to-many shape
-/// node). Renders to <c>(SELECT coalesce(&lt;agg&gt;(&lt;element&gt;), '[]') FROM &lt;from&gt; WHERE &lt;where&gt;)</c>
-/// — one round-trip, no N+1 (009 US1, research R1).
-/// </summary>
-internal sealed record JsonArrayAggSubquery(
+internal sealed record CollectionItem(
     FromItem From,
-    JsonObjectExpr Element,
+    IReadOnlyList<SqlJoin> Joins,
+    IReadOnlyList<SqlExpr> Columns,
     IReadOnlyList<SqlExpr> Where
-) : SqlExpr;
+) : SqlSelectItem;
 
 /// <summary>
 /// A relational SELECT: an aliased FROM, zero or more JOINs, expression select-items, a conjunctive

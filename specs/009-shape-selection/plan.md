@@ -1,5 +1,8 @@
 # Implementation Plan: Shape Selection (EdgeQL-style) + Flat Immutable Entities
 
+> **Superseded in part by feature 018 (2026-12-24).** Collections no longer travel as JSON objects and need no emitted `Utf8JsonReader` parser.
+> See `specs/018-typed-collections/spec.md`.
+
 **Branch**: `009-shape-selection` | **Date**: 2026-05-27 | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/009-shape-selection/spec.md`

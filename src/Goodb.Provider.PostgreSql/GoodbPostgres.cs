@@ -27,6 +27,8 @@ public static class GoodbPostgres
     public static IDataSource CreateDataSource(string connectionString)
     {
         var builder = new NpgsqlSlimDataSourceBuilder(connectionString);
+        builder.EnableArrays(); // collections travel as one array per column
+
         return new PostgreSqlDataSource(builder.Build());
     }
 

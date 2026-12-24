@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -54,6 +56,13 @@ internal sealed record QueryModel(
 
     /// <summary>Whether the result is a free composition of named members (009 US2).</summary>
     public bool IsComposed => Composition is not null;
+
+    /// <summary>Whether the query needs the relational SELECT, with qualified columns and joins (009 P-B).</summary>
+    public bool IsRelational => IsShaped || IsComposed || Filters.Any(x => x.NavRefs.Count > 0);
+
+    /// <summary>The filters that apply only when their parameter is supplied (FR-031).</summary>
+    public IEnumerable<FilterCondition> OptionalFilters =>
+        Filters.Where(x => Parameters.Any(p => p.IsOptional && p.Name == x.ParameterName));
 }
 
 /// <summary>

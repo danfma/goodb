@@ -70,7 +70,7 @@ query todo_titles(list: Uuid) {
   }
 }
 
-# To-many shape (009): a list with its todos in one round-trip (JSON aggregation).
+# To-many shape (009): a list with its todos in one round-trip.
 query list_with_items(id: Uuid) {
   from TodoList l
   where l.id == id

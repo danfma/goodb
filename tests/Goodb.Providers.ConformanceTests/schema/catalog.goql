@@ -129,7 +129,7 @@ mutation create_tag(id: Uuid, label: String, article: Uuid) {
 }
 
 # To-many shape (009 US1): fetch an Article with its tags in one query. The nested `tags: { … }`
-# (a Set<Tag> collection, backlinked via Tag.article) compiles to a JSON-array correlated subquery;
+# (a Set<Tag> collection, backlinked via Tag.article) is fetched with its parent (018);
 # the result's Tags is a fully materialized IReadOnlyList.
 query article_with_tags(id: Uuid) {
   from Article a
@@ -152,4 +152,305 @@ query article_dto(id: Uuid) {
   from Article a
   where a.id == id
   select { headline = a.title, authorName = a.writer.name } into Goodb.Providers.ConformanceTests.ArticleFeedDto
+}
+
+# Feature 018: every value type, required and optional, read through a collection.
+entity Batch {
+  id: Uuid { constraint primary; }
+  name: String;
+  samples: Set<Sample>;
+  labels: Set<Label>;
+}
+
+entity Label {
+  id: Uuid { constraint primary; }
+  batch: Batch;
+  text: String { annotation column("label_text"); }
+}
+
+entity Section {
+  id: Uuid { constraint primary; }
+  title: String;
+  parent: Section?;
+  sections: Set<Section>;
+}
+
+entity Company {
+  id: Uuid { constraint primary; }
+  name: String;
+}
+
+entity Inspector {
+  id: Uuid { constraint primary; }
+  name: String;
+  level: Int;
+  company: Company;
+  samples: Set<Sample>;
+}
+
+entity Sample {
+  id: Uuid { constraint primary; }
+  batch: Batch;
+  inspector: Inspector?;
+  inspector_company: Company?;
+  text: String;
+  letter: Char;
+  tiny: Byte;
+  small: Short;
+  whole: Int;
+  large: Long;
+  single: Float;
+  ratio: Double;
+  amount: Decimal;
+  flag: Bool;
+  code: Uuid;
+  moment: DateTime;
+  day: Date;
+  hour: Time;
+  document: Json;
+  maybe_text: String?;
+  maybe_whole: Int?;
+  maybe_amount: Decimal?;
+  maybe_flag: Bool?;
+  maybe_moment: DateTime?;
+  maybe_letter: Char?;
+  maybe_tiny: Byte?;
+  maybe_small: Short?;
+  maybe_large: Long?;
+  maybe_single: Float?;
+  maybe_ratio: Double?;
+  maybe_code: Uuid?;
+  maybe_day: Date?;
+  maybe_hour: Time?;
+  maybe_document: Json?;
+}
+
+mutation create_batch(id: Uuid, name: String) {
+  insert Batch b {
+    b.id = id
+    b.name = name
+  }
+}
+
+mutation create_company(id: Uuid, name: String) {
+  insert Company c {
+    c.id = id
+    c.name = name
+  }
+}
+
+mutation create_inspector(id: Uuid, name: String, level: Int, company: Uuid) {
+  insert Inspector i {
+    i.id = id
+    i.name = name
+    i.level = level
+    i.company = company
+  }
+}
+
+mutation create_full_sample(id: Uuid, batch: Uuid, inspector: Uuid, text: String, letter: Char, tiny: Byte, small: Short, whole: Int, large: Long, single: Float, ratio: Double, amount: Decimal, flag: Bool, code: Uuid, moment: DateTime, day: Date, hour: Time, document: Json, maybeText: String, maybeWhole: Int, maybeAmount: Decimal, maybeFlag: Bool, maybeMoment: DateTime, maybeLetter: Char, maybeTiny: Byte, maybeSmall: Short, maybeLarge: Long, maybeSingle: Float, maybeRatio: Double, maybeCode: Uuid, maybeDay: Date, maybeHour: Time, maybeDocument: Json) {
+  insert Sample s {
+    s.id = id
+    s.batch = batch
+    s.inspector = inspector
+    s.text = text
+    s.letter = letter
+    s.tiny = tiny
+    s.small = small
+    s.whole = whole
+    s.large = large
+    s.single = single
+    s.ratio = ratio
+    s.amount = amount
+    s.flag = flag
+    s.code = code
+    s.moment = moment
+    s.day = day
+    s.hour = hour
+    s.document = document
+    s.maybe_text = maybeText
+    s.maybe_whole = maybeWhole
+    s.maybe_amount = maybeAmount
+    s.maybe_flag = maybeFlag
+    s.maybe_moment = maybeMoment
+    s.maybe_letter = maybeLetter
+    s.maybe_tiny = maybeTiny
+    s.maybe_small = maybeSmall
+    s.maybe_large = maybeLarge
+    s.maybe_single = maybeSingle
+    s.maybe_ratio = maybeRatio
+    s.maybe_code = maybeCode
+    s.maybe_day = maybeDay
+    s.maybe_hour = maybeHour
+    s.maybe_document = maybeDocument
+  }
+}
+
+# Leaves every optional member null.
+mutation create_bare_sample(id: Uuid, batch: Uuid, text: String, letter: Char, tiny: Byte, small: Short, whole: Int, large: Long, single: Float, ratio: Double, amount: Decimal, flag: Bool, code: Uuid, moment: DateTime, day: Date, hour: Time, document: Json) {
+  insert Sample s {
+    s.id = id
+    s.batch = batch
+    s.text = text
+    s.letter = letter
+    s.tiny = tiny
+    s.small = small
+    s.whole = whole
+    s.large = large
+    s.single = single
+    s.ratio = ratio
+    s.amount = amount
+    s.flag = flag
+    s.code = code
+    s.moment = moment
+    s.day = day
+    s.hour = hour
+    s.document = document
+  }
+}
+
+query samples_by_whole(whole: Int) {
+  from Sample s
+  where s.whole == whole
+  select s
+}
+
+query batch_samples(id: Uuid) {
+  from Batch b
+  where b.id == id
+  select b {
+    name,
+    samples: { text, letter, tiny, small, whole, large, single, ratio, amount, flag, code, moment, day, hour, document, maybe_text, maybe_whole, maybe_amount, maybe_flag, maybe_moment, maybe_letter, maybe_tiny, maybe_small, maybe_large, maybe_single, maybe_ratio, maybe_code, maybe_day, maybe_hour, maybe_document }
+  }
+}
+
+query batch_inspections(id: Uuid) {
+  from Batch b
+  where b.id == id
+  select b {
+    name,
+    samples: { whole, inspector: { name, level, company: { name } } }
+  }
+}
+
+query batches_by_name(name: String) {
+  from Batch b
+  where b.name == name
+  order by b.id asc
+  select b {
+    id,
+    samples: { whole }
+  }
+}
+
+# A required reference below an optional one must not drop the row.
+query sample_company(whole: Int) {
+  from Sample s
+  where s.whole == whole
+  select s {
+    whole,
+    inspector: { name, company: { name } }
+  }
+}
+
+mutation create_label(id: Uuid, batch: Uuid, text: String) {
+  insert Label l {
+    l.id = id
+    l.batch = batch
+    l.text = text
+  }
+}
+
+# Two collections with a scalar after them: every member keeps its own ordinal.
+query batch_overview(id: Uuid) {
+  from Batch b
+  where b.id == id
+  select b {
+    samples: { whole, amount },
+    labels: { text, id },
+    name
+  }
+}
+
+# A collection below a reference that may be absent.
+query sample_colleagues(whole: Int) {
+  from Sample s
+  where s.whole == whole
+  select s {
+    inspector: { name, samples: { whole } },
+    whole
+  }
+}
+
+mutation create_root_section(id: Uuid, title: String) {
+  insert Section s {
+    s.id = id
+    s.title = title
+  }
+}
+
+mutation create_section(id: Uuid, title: String, parent: Uuid) {
+  insert Section s {
+    s.id = id
+    s.title = title
+    s.parent = parent
+  }
+}
+
+# The root has the collection's name, and both are the same entity.
+query section_tree(id: Uuid) {
+  from Section sections
+  where sections.id == id
+  select sections {
+    title,
+    parent: { title },
+    sections: { title, parent: { title } }
+  }
+}
+
+# The filter navigates a reference whose terminal member has the same name as one of the root's.
+query sections_below(title: String) {
+  from Section s
+  where s.parent.title == title
+  select s { title, parent: { title } }
+}
+
+# The filter navigates references that the shape does not select.
+query samples_of_company(company: String) {
+  from Sample s
+  where s.inspector.company.name == company
+  select s { whole }
+}
+
+# A composition through an optional reference: its members are null when the reference is absent.
+query sample_origin(whole: Int) {
+  from Sample s
+  where s.whole == whole
+  select { whole = s.whole, inspector = s.inspector.name, level = s.inspector.level, company = s.inspector.company.name }
+}
+
+mutation assign_company(whole: Int, company: Uuid) {
+  update Sample s
+  where s.whole == whole
+  set { s.inspector_company = company }
+}
+
+# A reference called like a path with underscores is not that path.
+query sample_companies(whole: Int) {
+  from Sample s
+  where s.whole == whole
+  select { own = s.inspector_company.name, inspectors = s.inspector.company.name }
+}
+
+query sample_company_shapes(company: String) {
+  from Sample s
+  where s.inspector_company.name == company
+  select s { inspector: { company: { name } } }
+}
+
+# into (009 US3) through an optional reference: the record declares the members as nullable.
+query sample_origin_dto(whole: Int) {
+  from Sample s
+  where s.whole == whole
+  select { whole = s.whole, level = s.inspector.level, company = s.inspector.company.name } into Goodb.Providers.ConformanceTests.SampleOriginDto
 }

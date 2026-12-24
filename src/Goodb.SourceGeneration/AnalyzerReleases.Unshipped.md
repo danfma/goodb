@@ -20,7 +20,7 @@ ORM024  | GoodbQL | Error    | Member reference is not alias-qualified
 ORM025  | GoodbQL | Error    | Clauses are out of canonical order
 ORM026  | GoodbQL | Error    | Insert is missing a required member
 ORM027  | GoodbQL | Error    | Result member is not in the projected shape
-ORM028  | GoodbQL | Error    | Duplicate composition member
+ORM028  | GoodbQL | Error    | Duplicate member
 ORM029  | GoodbQL | Error    | Unknown constraint
 ORM030  | GoodbQL | Error    | Constraint not applicable to member type
 ORM031  | GoodbQL | Error    | Constraint references an unknown member
@@ -29,3 +29,7 @@ ORM033  | GoodbQL | Error    | Unknown scalar base type
 ORM034  | GoodbQL | Error    | Inheritance conflict
 ORM035  | GoodbQL | Error    | Removed member modifier syntax
 ORM036  | GoodbQL | Error    | Invalid annotation or constraint target
+ORM037  | GoodbQL | Error    | Collection inside a collection
+ORM038  | GoodbQL | Error    | Collection without a reference back to its owner
+ORM039  | GoodbQL | Error    | Collection with more than one reference back to its owner
+ORM040  | GoodbQL | Error    | Optional filter in a query that reads relationships

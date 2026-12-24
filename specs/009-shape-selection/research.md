@@ -4,6 +4,9 @@ Decisions resolving the Technical Context unknowns. Format: decision / rationale
 
 ## R1. Single-round-trip nested reads = SQL JSON aggregation
 
+> **Superseded in part by feature 018 (2026-12-24).** Collections no longer travel as JSON objects: PostgreSQL sends one typed array
+> per column and SQLite one JSON array per column. See `specs/018-typed-collections/spec.md`.
+
 **Decision**: A shaped read compiles to **one** SELECT whose select-list builds the result as JSON.
 Nested to-one → a scalar subquery returning a JSON object; nested to-many → a scalar subquery
 returning a JSON array. Per dialect:
@@ -25,6 +28,9 @@ complex dedup materialization, and nested-collection-within-collection becomes u
 per-level queries — rejected: violates the single-round-trip guarantee and Dormant's perf stance.
 
 ## R2. AOT nested materialization = generator-emitted `Utf8JsonReader` parsers
+
+> **Superseded in part by feature 018 (2026-12-24).** Collections no longer travel as JSON objects: PostgreSQL sends one typed array
+> per column and SQLite one JSON array per column. See `specs/018-typed-collections/spec.md`.
 
 **Decision**: Dormant generates, per shaped result type, a `Utf8JsonReader`-based parse method that
 reads the JSON column into the immutable projection record (and its nested records/lists). The shaped
@@ -115,6 +121,9 @@ reviewed step. Keeps governance honest.
 
 ## R8. Implementation refinement (post-P-B): to-one shapes via JOIN, JSON only for to-many
 
+> **Superseded in part by feature 018 (2026-12-24).** Collections no longer travel as JSON objects and need no emitted `Utf8JsonReader` parser.
+> See `specs/018-typed-collections/spec.md`.
+
 **Decision**: When implementing shape selection (US1), do **to-one** nested shapes with a `JOIN` +
 **flat positional materialization** into nested records — reusing the P-B relational IR
 (`JoinedSelectStatement`, qualified `ColumnExpr`) and the existing `IFieldReader` path. Reserve the
@@ -144,8 +153,8 @@ in flatten order; (6) conformance (`Article.writer`) + per-dialect snapshot. Def
 
 | Unknown | Resolution |
 |---------|-----------|
-| Nested single round-trip | R1 — JSON aggregation, per-dialect functions, whole row as one JSON column |
-| AOT nested materialization | R2 — generator-emitted `Utf8JsonReader` parsers (not STJ source-gen) |
+| Nested single round-trip | R1 — JSON aggregation, per-dialect functions, whole row as one JSON column (superseded by 018) |
+| AOT nested materialization | R2 — generator-emitted `Utf8JsonReader` parsers, not STJ source-gen (superseded by 018) |
 | Navigation/join model | R3 — net-new relational SqlIr (joins, qualified cols, expression select-items) |
 | To-many + backlink | R4 — explicit collection metadata + inverse-FK backlink, disambiguation diagnostic |
 | Read `with` execution | R5 — CTEs in the single query, cascading |

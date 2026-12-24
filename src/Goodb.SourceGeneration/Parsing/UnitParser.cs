@@ -1014,6 +1014,12 @@ internal sealed class UnitParser
             }
         }
 
+        if (nodes.Count == 0)
+        {
+            Error("a shape needs at least one member between '{' and '}'");
+            return null;
+        }
+
         return Expect(TokenKind.RightBrace, "'}' to close the shape") ? nodes : null;
     }
 

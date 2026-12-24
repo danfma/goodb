@@ -51,6 +51,7 @@ public sealed class ShapeEmitTests
         entity Tag {
           id: Uuid { constraint primary; }
           label: String;
+          votes: Int;
           article: Article;
         }
         """;
@@ -63,7 +64,7 @@ public sealed class ShapeEmitTests
           where a.id == id
           select a {
             title,
-            tags: { label }
+            tags: { label, votes }
           }
         }
         """;
@@ -96,11 +97,11 @@ public sealed class ShapeEmitTests
             .That(generated)
             .Contains("public sealed record ArticleCardResultWriter(string Name);");
 
-        // JOIN-flattened SELECT (PostgreSQL): root scalar, target-PK probe, nested scalar; INNER JOIN.
+        // JOIN-flattened SELECT (PostgreSQL): root scalar, nested scalar; INNER JOIN.
         await Assert
             .That(generated)
             .Contains(
-                "SELECT \"a\".\"title\", \"writer\".\"id\", \"writer\".\"name\" "
+                "SELECT \"a\".\"title\", \"writer\".\"name\" "
                     + "FROM \"app\".\"article\" \"a\" "
                     + "INNER JOIN \"app\".\"author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
                     + "WHERE \"a\".\"id\" = $1"
@@ -110,28 +111,26 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "SELECT \"a\".\"title\", \"writer\".\"id\", \"writer\".\"name\" "
+                "SELECT \"a\".\"title\", \"writer\".\"name\" "
                     + "FROM \"app_article\" \"a\" "
                     + "INNER JOIN \"app_author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
                     + "WHERE \"a\".\"id\" = @p1"
             );
 
-        // Recursive positional materializer (the probe column at ordinal 1 is selected but unread for a
-        // required ref; the nested record reads the scalar at ordinal 2).
+        // Recursive positional materializer; a required reference needs no key to tell whether it is absent.
         await Assert
             .That(generated)
             .Contains(
                 "static reader => new ArticleCardResult(reader.GetValue<string>(0), "
-                    + "new ArticleCardResultWriter(reader.GetValue<string>(2)))"
+                    + "new ArticleCardResultWriter(reader.GetValue<string>(1)))"
             );
     }
 
     [Test]
-    public async Task To_many_shape_emits_json_aggregation_and_parser()
+    public async Task Collection_emits_one_column_per_member_and_one_reader_for_every_dialect()
     {
         var generated = Run(ToManySchema, ToManyQueries);
 
-        // Nested records: to-many ⇒ IReadOnlyList member.
         await Assert
             .That(generated)
             .Contains(
@@ -139,36 +138,216 @@ public sealed class ShapeEmitTests
             );
         await Assert
             .That(generated)
-            .Contains("public sealed record ArticleTagsResultTags(string Label);");
+            .Contains("public sealed record ArticleTagsResultTags(string Label, int Votes);");
 
-        // PostgreSQL: jsonb_agg(jsonb_build_object(...)) correlated subquery on the backlink FK.
+        // PostgreSQL: one typed array per column.
         await Assert
             .That(generated)
             .Contains(
-                "SELECT \"a\".\"title\", (SELECT coalesce(jsonb_agg(jsonb_build_object('label', \"tags\".\"label\")), '[]'::jsonb) "
-                    + "FROM \"app\".\"tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\") "
-                    + "FROM \"app\".\"article\" \"a\" WHERE \"a\".\"id\" = $1"
+                "SELECT \"a\".\"title\", \"tags\".c0, \"tags\".c1 FROM \"app\".\"article\" \"a\" "
+                    + "CROSS JOIN LATERAL (SELECT array_agg(\"tags\".\"label\") AS c0, array_agg(\"tags\".\"votes\") AS c1 "
+                    + "FROM \"app\".\"tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\") \"tags\" "
+                    + "WHERE \"a\".\"id\" = $1"
             );
 
-        // SQLite: json_group_array(json_object(...)).
+        // SQLite: every column in one JSON value; the second ordinal is only reserved.
         await Assert
             .That(generated)
             .Contains(
-                "SELECT \"a\".\"title\", (SELECT coalesce(json_group_array(json_object('label', \"tags\".\"label\")), json('[]')) "
-                    + "FROM \"app_tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\") "
+                "SELECT \"a\".\"title\", (SELECT json_array(json_group_array(\"tags\".\"label\"), json_group_array(\"tags\".\"votes\")) "
+                    + "FROM \"app_tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\"), NULL "
                     + "FROM \"app_article\" \"a\" WHERE \"a\".\"id\" = @p1"
             );
 
-        // Emitted JsonDocument-based parser + the materializer call.
         await Assert
             .That(generated)
             .Contains(
-                "global::System.Collections.Generic.IReadOnlyList<ArticleTagsResultTags> ParseArticleTagsResultTags(string json)"
+                "static reader => new ArticleTagsResult(reader.GetValue<string>(0), ReadArticleTagsResultTags(reader.GetCollection(1)))"
             );
+        await Assert.That(generated).Contains("var column1 = rows.ReadColumn<int>();");
+        await Assert
+            .That(generated)
+            .Contains("elements[i] = new ArticleTagsResultTags(column0[i], column1[i]);");
+    }
+
+    [Test]
+    public async Task Members_after_a_collection_skip_the_ordinals_it_takes()
+    {
+        var generated = Run(
+            ToManySchema,
+            """
+            module app;
+
+            query article_tags(id: Uuid) {
+              from Article a
+              where a.id == id
+              select a { tags: { label, votes }, title }
+            }
+            """
+        );
+
         await Assert
             .That(generated)
             .Contains(
-                "static reader => new ArticleTagsResult(reader.GetValue<string>(0), ParseArticleTagsResultTags(reader.GetValue<string>(1)))"
+                "new ArticleTagsResult(ReadArticleTagsResultTags(reader.GetCollection(0)), reader.GetValue<string>(2))"
             );
+    }
+
+    [Test]
+    public async Task Collection_inside_a_collection_reports_ORM037()
+    {
+        var ids = DiagnosticIds(
+            """
+            module app;
+
+            entity Blog { id: Uuid { constraint primary; } articles: Set<Article>; }
+            entity Article { id: Uuid { constraint primary; } blog: Blog; tags: Set<Tag>; }
+            entity Tag { id: Uuid { constraint primary; } label: String; article: Article; }
+
+            query blogs() { from Blog b select b { articles: { tags: { label } } } }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM037"]);
+    }
+
+    [Test]
+    public async Task Collection_without_a_reference_back_reports_ORM038()
+    {
+        var ids = DiagnosticIds(
+            """
+            module app;
+
+            entity Article { id: Uuid { constraint primary; } tags: Set<Tag>; }
+            entity Tag { id: Uuid { constraint primary; } label: String; }
+
+            query articles() { from Article a select a { tags: { label } } }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM038"]);
+    }
+
+    [Test]
+    public async Task Collection_with_two_references_back_reports_ORM039()
+    {
+        var ids = DiagnosticIds(
+            """
+            module app;
+
+            entity User { id: Uuid { constraint primary; } messages: Set<Message>; }
+            entity Message { id: Uuid { constraint primary; } text: String; sender: User; recipient: User; }
+
+            query users() { from User u select u { messages: { text } } }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM039"]);
+    }
+
+    [Test]
+    [Arguments("select a { title, writer: { name } }", "a.title")]
+    [Arguments("select { headline = a.title, author = a.writer.name }", "a.title")]
+    [Arguments("select a", "a.writer.name")]
+    public async Task Optional_filter_with_relationships_reports_ORM040(
+        string select,
+        string member
+    )
+    {
+        var ids = DiagnosticIds(
+            $$"""
+            module app;
+
+            entity Author { id: Uuid { constraint primary; } name: String; }
+            entity Article { id: Uuid { constraint primary; } title: String; writer: Author; }
+
+            query articles(value: optional String) { from Article a where {{member}} == value {{select}} }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM040"]);
+    }
+
+    [Test]
+    [Arguments("select a { }")]
+    [Arguments("select a { writer: { } }")]
+    [Arguments("select a { tags: { } }")]
+    public async Task Empty_shape_reports_a_syntax_error(string select)
+    {
+        var ids = DiagnosticIds(
+            $$"""
+            module app;
+
+            entity Author { id: Uuid { constraint primary; } name: String; }
+            entity Article { id: Uuid { constraint primary; } writer: Author; tags: Set<Tag>; }
+            entity Tag { id: Uuid { constraint primary; } label: String; article: Article; }
+
+            query articles() { from Article a {{select}} }
+            """
+        );
+
+        await Assert.That(ids).Contains("ORM001");
+    }
+
+    [Test]
+    public async Task References_with_the_same_name_on_different_paths_are_joined_apart()
+    {
+        var generated = Run(
+            """
+            module app;
+
+            entity Company { id: Uuid { constraint primary; } name: String; }
+            entity Person { id: Uuid { constraint primary; } company: Company; }
+            entity Article { id: Uuid { constraint primary; } writer: Person; editor: Person?; }
+            """,
+            """
+            module app;
+
+            query companies() {
+              from Article a
+              select { writer = a.writer.company.name, editor = a.editor.company.name }
+            }
+            """
+        );
+
+        await Assert
+            .That(generated)
+            .Contains("SELECT \"writer.company\".\"name\", \"editor.company\".\"name\" FROM");
+        await Assert
+            .That(generated)
+            .Contains(
+                "LEFT JOIN \"app\".\"company\" \"editor.company\" ON \"editor\".\"company_id\""
+            );
+        await Assert
+            .That(generated)
+            .Contains("public sealed record CompaniesResult(string Writer, string? Editor);");
+    }
+
+    [Test]
+    [Arguments("select a { title, title }")]
+    [Arguments("select a { writer: { name, name } }")]
+    public async Task Repeated_member_reports_ORM028(string select)
+    {
+        var ids = DiagnosticIds(
+            $$"""
+            module app;
+
+            entity Author { id: Uuid { constraint primary; } name: String; }
+            entity Article { id: Uuid { constraint primary; } title: String; writer: Author; }
+
+            query articles() { from Article a {{select}} }
+            """
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM028"]);
+    }
+
+    private static string[] DiagnosticIds(string source)
+    {
+        var driver = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", source))
+            .RunGenerators(CSharpCompilation.Create("Tests"));
+
+        return [.. driver.GetRunResult().Results.SelectMany(x => x.Diagnostics).Select(x => x.Id)];
     }
 }
