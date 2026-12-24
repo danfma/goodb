@@ -1023,6 +1023,10 @@
     "named": false
   },
   {
+    "type": "LocalDateTime",
+    "named": false
+  },
+  {
     "type": "Long",
     "named": false
   },
