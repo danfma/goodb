@@ -176,6 +176,10 @@ member's type, so both databases receive the same thing:
 | `Time` | `"13:45:00"`, cut to the microsecond |
 | `Json`, `JsonText` | A JSON document in quotes; a literal cannot hold `"`, so only numbers, words, arrays and `{}` |
 
+A `Uuid` literal in a constraint is checked too, and written in the form SQLite stores a key in (upper case), which is what
+a `Guid` parameter is bound as. A constraint that already had one is replaced by the next `migration create`. On SQLite, a key
+that another tool stored in lower case is still another text.
+
 A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal,
 and neither has a negative number other than a `Decimal`: pass a parameter.
 

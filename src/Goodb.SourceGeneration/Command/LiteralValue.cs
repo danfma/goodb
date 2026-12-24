@@ -78,7 +78,7 @@ internal static class LiteralValue
         DecimalLiteral.TryParse(text, out var number) ? number.ToString(Invariant) + "m" : null;
 
     private static string? OfUuid(string text) =>
-        Guid.TryParse(text, out var id) ? $"new global::System.Guid(\"{id:D}\")" : null;
+        UuidLiteral.TryParse(text, out var id) ? $"new global::System.Guid(\"{id:D}\")" : null;
 
     private static string? OfInstant(string text) =>
         InstantLiteral.TryParse(text, out var ticks)

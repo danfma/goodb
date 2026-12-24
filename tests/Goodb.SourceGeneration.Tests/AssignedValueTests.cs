@@ -123,6 +123,16 @@ public sealed class AssignedValueTests
             .IsEmpty();
     }
 
+    [Test]
+    [Arguments("u: Uuid { constraint one_of(\"abc\"); }")]
+    [Arguments("u: Uuid { constraint check (u != \"abc\"); }")]
+    public async Task Constraint_literal_that_is_not_a_uuid_is_refused(string member)
+    {
+        var diagnostics = Diagnostics($"entity K {{ id: Int {{ constraint primary; }} {member} }}");
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);
+    }
+
     private static IReadOnlyList<Diagnostic> Diagnostics(string unit) =>
         [
             .. GeneratorTestHarness
