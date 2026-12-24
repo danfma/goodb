@@ -96,6 +96,7 @@ public sealed class DecimalConformanceTests
                         .Where(x => x.Stock == 999)
                         .Select(x => x.Id)
                 );
+
                 var purged = await session.PurgeCheaper(20m);
 
                 return

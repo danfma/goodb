@@ -31,6 +31,7 @@ public sealed class SqliteDecimalTests
         await Assert
             .That(string.Join(' ', ordered.Select(x => x.Id)))
             .IsEqualTo("10 6 2 4 3 8 5 7 1 11 9");
+
         await Assert.That(string.Join(' ', above.Select(x => x.Id))).IsEqualTo("4 3 8 5 7 1 11 9");
 
         // Reading such a row fails in the driver with an exception, as before; the process survives the filter.
@@ -107,6 +108,7 @@ public sealed class SqliteDecimalTests
             await Assert.That(await command.ExecuteScalarAsync()).IsEqualTo("9.0");
 
             command.CommandText = """SELECT "price" FROM "money_product" WHERE "price" > '1'""";
+
             await Assert
                 .That(async () => await command.ExecuteScalarAsync())
                 .Throws<SqliteException>()
@@ -123,6 +125,7 @@ public sealed class SqliteDecimalTests
         await using var connection = new SqliteConnection(
             harness.ConnectionString + ";Pooling=False"
         );
+
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;

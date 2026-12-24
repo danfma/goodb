@@ -53,6 +53,7 @@ public sealed class DecimalEmitTests
 
         await Assert.That(generated).Contains("var collateDecimal =");
         await Assert.That(generated).Contains(" COLLATE goodb_decimal");
+
         await Assert
             .That(generated)
             .Contains("sql.Append(\" ORDER BY \\\"price\\\"\" + collateDecimal + \" ASC\");");

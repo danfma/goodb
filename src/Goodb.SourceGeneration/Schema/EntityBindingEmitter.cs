@@ -150,6 +150,7 @@ internal static class EntityBindingEmitter
                             col,
                             "max"
                         );
+
                         break;
                     case ConstraintKind.Min:
                         AddCheck(
@@ -160,6 +161,7 @@ internal static class EntityBindingEmitter
                             col,
                             "min"
                         );
+
                         break;
                     case ConstraintKind.MaxExclusive:
                         AddCheck(
@@ -170,6 +172,7 @@ internal static class EntityBindingEmitter
                             col,
                             "maxx"
                         );
+
                         break;
                     case ConstraintKind.MinExclusive:
                         AddCheck(
@@ -180,6 +183,7 @@ internal static class EntityBindingEmitter
                             col,
                             "minx"
                         );
+
                         break;
                     case ConstraintKind.MaxLength:
                         AddCheck(
@@ -230,6 +234,7 @@ internal static class EntityBindingEmitter
                             col,
                             "oneof"
                         );
+
                         break;
                     case ConstraintKind.Regex:
                         result.Add(
@@ -365,6 +370,7 @@ internal static class EntityBindingEmitter
                     parts.Add(
                         member?.DslType == "DateTime" ? Literal(t.Text, member) : Quoted(t.Text)
                     );
+
                     break;
                 default:
                     parts.Add(t.Text);

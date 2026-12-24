@@ -56,6 +56,7 @@ public sealed class InstantLiteralTests
         await Assert
             .That(generated)
             .Contains("TIMESTAMP WITH TIME ZONE '2024-01-01 03:00:00.000000+00'");
+
         await Assert.That(generated).Contains("\"at\" > '2024-01-01 03:00:00.000000' AND");
         await Assert.That(generated).Contains("\"name\" <> '2024'");
     }

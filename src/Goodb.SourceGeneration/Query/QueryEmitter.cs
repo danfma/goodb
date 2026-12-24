@@ -206,6 +206,7 @@ internal static class QueryEmitter
                     var reference = cur.Model.References.FirstOrDefault(r =>
                         r.Kind == ReferenceKind.Ref && r.Name == refName
                     );
+
                     if (reference is null || entities.Target(cur, reference) is not { } target)
                     {
                         diagnostics.Add(
@@ -317,6 +318,7 @@ internal static class QueryEmitter
                     var reference = cur.Model.References.FirstOrDefault(r =>
                         r.Kind == ReferenceKind.Ref && r.Name == member.Path[i]
                     );
+
                     if (reference is null || entities.Target(cur, reference) is not { } target)
                     {
                         diagnostics.Add(

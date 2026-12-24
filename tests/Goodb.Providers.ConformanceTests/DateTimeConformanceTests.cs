@@ -201,6 +201,7 @@ public sealed class DateTimeConformanceTests
                             await session.AddHostAndMeeting(3, Ten, 3, unspecified)
                         )
                     );
+
                     await session.AddHost(4, Ten);
                     await transaction.CommitAsync();
                 }
@@ -314,10 +315,12 @@ public sealed class DateTimeConformanceTests
         {
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
+
             command.CommandText = """
                 INSERT INTO "calendar"."host" ("id", "since") VALUES (1, '-infinity');
                 INSERT INTO "calendar"."meeting" ("id", "at", "host_id") VALUES (1, 'infinity', 1);
                 """;
+
             await command.ExecuteNonQueryAsync();
         }
 

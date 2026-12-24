@@ -263,6 +263,7 @@ internal static class CommandEmitter
                 diagnostics.Add(
                     Diag(descriptor, filePath, assignment.Value.Text, assignment.Column)
                 );
+
                 ok = false;
             }
         }
@@ -462,6 +463,7 @@ internal static class CommandEmitter
                     ref p,
                     binds
                 );
+
                 cols.Add(col);
                 values.Add(value);
             }
@@ -489,6 +491,7 @@ internal static class CommandEmitter
                     ref p,
                     binds
                 );
+
                 assigns.Add(new SqlAssignment(col, value));
             }
 
@@ -607,6 +610,7 @@ internal static class CommandEmitter
             else
             {
                 var pk = bentry.Model.Properties.First(x => x.IsPrimary);
+
                 bshape = new ReturningShape(
                     ReturningKind.Scalar,
                     new EquatableArray<string>([pk.Name])
@@ -672,6 +676,7 @@ internal static class CommandEmitter
         var shape =
             command.Returning
             ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+
         var statement = BuildStatement(command, root, entities, convention, shape, out var binds);
         return EmitShapedMethod(command, root, shape, statement, binds, out projection);
     }
@@ -698,6 +703,7 @@ internal static class CommandEmitter
                 shape,
                 out var bindsR
             );
+
             return EmitShapedMethod(command, root, shape, statementR, bindsR, out projection);
         }
 
@@ -725,6 +731,7 @@ internal static class CommandEmitter
                 shape,
                 out var bindsR
             );
+
             return EmitShapedMethod(command, root, shape, statementR, bindsR, out projection);
         }
 
@@ -855,6 +862,7 @@ internal static class CommandEmitter
         var reference = entity.References.First(r =>
             r.Kind == ReferenceKind.Ref && r.Name == assignment.Column
         );
+
         var keyType = entities.Target(root, reference)!.KeyType;
 
         return (

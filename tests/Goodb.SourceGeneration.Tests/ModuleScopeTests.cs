@@ -112,6 +112,7 @@ public sealed class ModuleScopeTests
 
             query q(name: String) { from Ticket t where t.buyer.name == name select t }
             """;
+
         const string support = """
             module support;
 

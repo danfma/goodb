@@ -153,6 +153,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         null,
                         generatorConfig.Naming
                     );
+
                     var refPkDslTypes = PrimaryKeyTypes(schema);
 
                     foreach (var entity in schema.Entities)
