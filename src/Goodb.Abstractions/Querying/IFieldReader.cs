@@ -4,6 +4,11 @@ namespace Goodb.Abstractions.Querying;
 /// No-boxing column reader passed to generated materializers. Implementations route the generic
 /// <see cref="GetValue{T}"/> to the provider's typed read path (spec FR-019).
 /// </summary>
+/// <remarks>
+/// A provider reads a <see cref="System.DateTime"/> column, with or without a zone, keeping the ticks of a value
+/// without one: the generated code removes the kind of a wall-clock time
+/// (<see cref="Mapping.WallClockDateTime.FromStored(System.DateTime)"/>).
+/// </remarks>
 public interface IFieldReader
 {
     /// <summary>Returns whether the column at <paramref name="ordinal"/> is database NULL.</summary>

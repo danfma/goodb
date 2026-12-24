@@ -498,6 +498,7 @@ internal static class CommandEmitter
                 (m, i) =>
                 {
                     var prop = entity.Properties.First(x => x.Name == m);
+
                     var read = ValueConversion.Read(
                         prop.DslType,
                         $"reader.GetValue<{prop.ClrType}>({i})"
@@ -860,6 +861,7 @@ internal static class CommandEmitter
         {
             var property = entity.Properties.First(x => x.Name == shape.Members[0]);
             var clr = property.IsNullable ? property.ClrType + "?" : property.ClrType;
+
             var value = ValueConversion.Read(
                 property.DslType,
                 $"reader.GetValue<{property.ClrType}>(0)"
@@ -894,6 +896,7 @@ internal static class CommandEmitter
                 (m, i) =>
                 {
                     var prop = entity.Properties.First(x => x.Name == m);
+
                     var read = ValueConversion.Read(
                         prop.DslType,
                         $"reader.GetValue<{prop.ClrType}>({i})"
@@ -1041,13 +1044,9 @@ internal static class CommandEmitter
 
         foreach (var parameter in terminal.Parameters.Where(x => bound.Contains(x.Name)))
         {
-            if (parameter.DslType == "DateTime")
+            if (ValueConversion.Guard(parameter.DslType, parameter.Name) is { } guard)
             {
-                w.Line($"_ = {Abs}.Mapping.UtcInstant.From({parameter.Name});");
-            }
-            else if (parameter.DslType == "LocalDateTime")
-            {
-                w.Line($"_ = {ValueConversion.Bind(parameter.DslType, parameter.Name)};");
+                w.Line($"_ = {guard};");
             }
         }
     }
@@ -1074,6 +1073,7 @@ internal static class CommandEmitter
                     property.DslType
                 )
             );
+
             var value = ValueConversion.Bind(property.DslType, filter.ParameterName);
             binds.Add($"writer.Write({p}, {value});");
         }

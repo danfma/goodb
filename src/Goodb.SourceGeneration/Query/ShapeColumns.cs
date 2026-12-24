@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -24,7 +25,7 @@ internal enum ColumnPresence
 internal interface IShapeColumns
 {
     /// <summary>Selects a column and returns the expression that reads it.</summary>
-    string Read(ColumnExpr column, string clrType, ColumnPresence presence);
+    string Read(ColumnExpr column, PropertyModel member, ColumnPresence presence);
 
     /// <summary>Selects a reference's key and returns the expression that tells whether the reference is absent.</summary>
     string IsAbsent(SqlExpr key, string clrType);
@@ -41,10 +42,14 @@ internal sealed class RowColumns : IShapeColumns
 
     public IReadOnlyList<SqlSelectItem> Items => _items;
 
-    public string Read(ColumnExpr column, string clrType, ColumnPresence presence)
+    public string Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
     {
         var ordinal = Select(new ExpressionItem(column), width: 1);
-        var read = ValueConversion.Read(column.DslType!, $"reader.GetValue<{clrType}>({ordinal})");
+
+        var read = ValueConversion.Read(
+            member.DslType,
+            $"reader.GetValue<{member.ClrType}>({ordinal})"
+        );
 
         return presence == ColumnPresence.Optional
             ? $"reader.IsNull({ordinal}) ? null : {read}"
@@ -78,19 +83,21 @@ internal sealed class ElementColumns : IShapeColumns
     /// <summary>The statements that read every column, in the order they were selected.</summary>
     public IReadOnlyList<string> Declarations => _declarations;
 
-    public string Read(ColumnExpr column, string clrType, ColumnPresence presence)
+    public string Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
     {
+        var clrType = member.ClrType;
+
         if (presence == ColumnPresence.Always)
         {
-            return ValueConversion.Read(column.DslType!, Select(column, clrType));
+            return ValueConversion.Read(member.DslType, Select(column, clrType));
         }
 
         var value = Select(column, clrType + "?");
 
         return presence == ColumnPresence.Optional
-                ? ValueConversion.Read(column.DslType!, value, isNullable: true)
+                ? ValueConversion.Read(member.DslType, value, isNullable: true)
             : clrType == "string" ? value + "!"
-            : ValueConversion.Read(column.DslType!, value + "!.Value");
+            : ValueConversion.Read(member.DslType, value + "!.Value");
     }
 
     public string IsAbsent(SqlExpr key, string clrType) => Select(key, clrType + "?") + " is null";

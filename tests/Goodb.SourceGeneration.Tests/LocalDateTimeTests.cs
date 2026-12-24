@@ -68,6 +68,17 @@ public sealed class LocalDateTimeTests
     }
 
     [Test]
+    public async Task Check_that_compares_two_comparisons_of_different_types_is_accepted()
+    {
+        var result = Run(
+            "entity E { id: Int { constraint primary; } a: LocalDateTime; b: DateTime; "
+                + "constraint check ((a > \"2024-01-01T00:00:00\") == (b > \"2024-01-01T00:00:00Z\")); }"
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
     public async Task With_binding_of_the_other_type_reports_ORM044() =>
         await AssertReports(
             Run(

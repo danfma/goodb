@@ -190,18 +190,23 @@ internal static class SchemaValidator
         List<DiagnosticInfo> diagnostics
     )
     {
-        foreach (var comparison in CheckExpression.Comparisons(constraint.CheckTokens))
+        var tokens = constraint.CheckTokens;
+
+        for (var i = 0; i < tokens.Count; i++)
         {
-            var members = comparison
-                .Where(x => x.Kind == CheckTokenKind.Identifier)
-                .Select(x => entity.Properties.FirstOrDefault(p => p.Name == x.Text))
-                .OfType<PropertyModel>()
-                .ToList();
+            if (tokens[i].Kind != CheckTokenKind.Identifier)
+            {
+                continue;
+            }
 
-            var instant = members.FirstOrDefault(x => x.DslType == "DateTime");
-            var wallClock = members.FirstOrDefault(x => x.DslType == "LocalDateTime");
+            var instant = Member(tokens[i].Text);
+            var wallClock = Member(CheckExpression.ComparedMember(tokens, i));
 
-            if (instant is null || wallClock is null)
+            // Each comparison is seen from both sides, so looking from the instant reports it once.
+            if (
+                instant is not { DslType: "DateTime" }
+                || wallClock is not { DslType: "LocalDateTime" }
+            )
             {
                 continue;
             }
@@ -220,6 +225,9 @@ internal static class SchemaValidator
                 )
             );
         }
+
+        PropertyModel? Member(string? name) =>
+            entity.Properties.FirstOrDefault(x => x.Name == name);
     }
 
     // A literal that bounds a date and time or a Decimal, as an argument or in a check, has to be one.

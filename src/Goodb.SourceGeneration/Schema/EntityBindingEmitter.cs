@@ -530,6 +530,7 @@ internal static class EntityBindingEmitter
             );
             writer.Line($"return new {Stmt}(");
             DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
+
             var value = ValueConversion.Bind(key.DslType, $"({key.ClrType})key");
             writer.Line($"    writer => writer.Write(1, {value}));");
         }

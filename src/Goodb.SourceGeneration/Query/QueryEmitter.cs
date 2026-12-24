@@ -753,6 +753,7 @@ internal static class QueryEmitter
     private static string BindExpression(string parameterName, QueryModel query)
     {
         var parameter = query.Parameters.FirstOrDefault(p => p.Name == parameterName);
+
         var value =
             parameter is { IsOptional: true } && IsValueType(parameter.ClrType)
                 ? parameterName + ".Value"
@@ -1184,6 +1185,7 @@ internal static class QueryEmitter
             (field, i) =>
             {
                 var property = entity.Properties.First(p => p.Name == field);
+
                 var read = ValueConversion.Read(
                     property.DslType,
                     $"reader.GetValue<{property.ClrType}>({i})"

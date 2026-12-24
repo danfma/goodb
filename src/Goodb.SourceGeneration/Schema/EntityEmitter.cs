@@ -102,6 +102,7 @@ internal static class EntityEmitter
         foreach (var property in entity.Properties)
         {
             var name = Naming.ToPascalCase(property.Name);
+
             var read = ValueConversion.Read(
                 property.DslType,
                 $"reader.GetValue<{property.ClrType}>({ordinal})"
@@ -119,6 +120,7 @@ internal static class EntityEmitter
         {
             var fkName = EntityColumns.ForeignKeyProperty(reference);
             var fkClr = EntityColumns.ForeignKeyClrType(reference, refPkDslTypes);
+
             var read = ValueConversion.Read(
                 EntityColumns.ForeignKeyDslType(reference, refPkDslTypes),
                 $"reader.GetValue<{fkClr}>({ordinal})"

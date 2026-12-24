@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -7,36 +6,11 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class CheckExpression
 {
     /// <summary>
-    /// The member that the literal at <paramref name="index"/> is compared with, or null. Neither side may be part
+    /// The member that the literal or member at <paramref name="index"/> is compared with, or null. Neither side may be part
     /// of an arithmetic expression, which has the value of no member.
     /// </summary>
     public static string? ComparedMember(EquatableArray<CheckToken> tokens, int index) =>
         Beyond(tokens, index, step: -1) ?? Beyond(tokens, index, step: 1);
-
-    /// <summary>
-    /// The tokens between the logical operators of the expression: each part compares values with one another.
-    /// </summary>
-    public static IEnumerable<IReadOnlyList<CheckToken>> Comparisons(
-        EquatableArray<CheckToken> tokens
-    )
-    {
-        var comparison = new List<CheckToken>();
-
-        foreach (var token in tokens)
-        {
-            if (token.Kind == CheckTokenKind.Operator && token.Text is "AND" or "OR")
-            {
-                yield return comparison;
-                comparison = [];
-            }
-            else
-            {
-                comparison.Add(token);
-            }
-        }
-
-        yield return comparison;
-    }
 
     /// <summary>
     /// Whether the token at <paramref name="index"/> is the minus of a negative number: the lexer keeps it apart.
