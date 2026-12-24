@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Command;
 internal static class JsonDocumentText
 {
     private static readonly Regex Scalar = new(
-        @"\G(-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?|true|false|null|\{[ \t\r\n]*\})",
+        @"\G(-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?|true|false|null|\{[ \t\r\n]*\})",
         RegexOptions.CultureInvariant
     );
 

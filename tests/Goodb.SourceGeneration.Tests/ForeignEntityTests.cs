@@ -18,16 +18,13 @@ public sealed class ForeignEntityTests
     [Arguments("mutation q(id: Int) { insert Order o { o.id = id o.total = id } }")]
     [Arguments("mutation q(id: Int) { delete Order o where o.id == id returning o }")]
     [Arguments(
-        "mutation q(id: Int) { with n = (insert Order o { o.id = id o.total = id }) update Order o where o.id == n set { o.total = id } returning o }"
+        "mutation q(id: Int) { with n = (insert Order o { o.id = id o.total = id }) update Order o where o.id == id set { o.total = id } returning o }"
     )]
     [Arguments(
         "group by_total { mutation q(id: Int) { update Order o where o.id == id set { o.total = id } returning o } }"
     )]
     public async Task Unit_over_the_only_entity_of_that_name_compiles(string unit)
     {
-        // The filter of the fourth case reads a parameter: a where cannot read a binding.
-        unit = unit.Replace("o.id == n", "o.id == id");
-
         var errors = GeneratedCodeCompilation.Errors([$"module app;\n{unit}", Sales], string.Empty);
 
         await Assert.That(errors.Where(IsOfUnits)).IsEmpty();

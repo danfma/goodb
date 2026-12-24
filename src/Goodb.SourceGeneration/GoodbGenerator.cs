@@ -81,7 +81,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         var schemas = declaredSchemas
             .Collect()
-            .SelectMany(static (all, _) => EntityDeclarations.FirstOfEach(all));
+            .SelectMany(static (all, _) => EntityDeclarations.FirstOfEach(all))
+            .WithTrackingName(TrackingNames.FirstDeclarations);
 
         context.RegisterSourceOutput(
             schemas.Combine(config),
@@ -469,6 +470,9 @@ internal static class TrackingNames
 
     /// <summary>The step that parses + validates a schema file.</summary>
     public const string ParseSchema = "ParseSchema";
+
+    /// <summary>The step that keeps the first declaration of each entity.</summary>
+    public const string FirstDeclarations = "FirstDeclarations";
 
     /// <summary>The step that loads GoodbQL query files from additional texts.</summary>
     public const string LoadQueryFiles = "LoadQueryFiles";

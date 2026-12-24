@@ -65,14 +65,23 @@ internal sealed class EntityCatalog
             System.StringComparer.Ordinal
         );
 
+        var namespaces = declarations
+            .Select(x => x.Schema)
+            .Distinct()
+            .ToDictionary(
+                x => x,
+                x =>
+                    Naming.ComputeNamespace(
+                        config.RootNamespace,
+                        config.ProjectDir,
+                        x.FilePath,
+                        x.ModuleName
+                    )
+            );
+
         foreach (var (schema, entity) in declarations)
         {
-            var @namespace = Naming.ComputeNamespace(
-                config.RootNamespace,
-                config.ProjectDir,
-                schema.FilePath,
-                schema.ModuleName
-            );
+            var @namespace = namespaces[schema];
 
             var isInScope = @namespace == unitNamespace && !homonyms.Contains(entity.Name);
 
