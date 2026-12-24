@@ -28,7 +28,7 @@ internal sealed record CatalogEntity(
     /// The type of the column that refers to this entity: the key's, or <c>Uuid</c> when no single member is the
     /// key, as the DDL declares it.
     /// </summary>
-    public string KeyType => Key?.DslType ?? "Uuid";
+    public string KeyType => (EntityColumns.SingleKey(Model) ?? Key)?.DslType ?? "Uuid";
 }
 
 /// <summary>

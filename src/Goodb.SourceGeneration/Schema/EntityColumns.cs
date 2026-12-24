@@ -19,6 +19,43 @@ internal static class EntityColumns
     internal static IEnumerable<ReferenceModel> ToOne(EntityModel entity) =>
         entity.References.Where(r => r.Kind == ReferenceKind.Ref);
 
+    /// <summary>
+    /// The one member whose column is the whole primary key: marked <c>primary</c> itself, or the only target of the
+    /// entity's <c>primary on (…)</c>. <see langword="null"/> without a key, or when the key spans several columns.
+    /// </summary>
+    internal static PropertyModel? SingleKey(EntityModel entity)
+    {
+        var members = entity.Properties.Where(x => x.IsPrimary).ToList();
+        var declared = entity.Constraints.Where(x => x.Kind == ConstraintKind.Primary).ToList();
+
+        if (declared.Count == 0)
+        {
+            return members.Count == 1 ? members[0] : null;
+        }
+
+        return members.Count == 0 && declared.Count == 1 && declared[0].Targets.Count == 1
+            ? entity.Properties.FirstOrDefault(x => x.Name == declared[0].Targets[0])
+            : null;
+    }
+
+    /// <summary>The type of the key of each entity that has one, which types the columns that refer to it.</summary>
+    internal static Dictionary<string, string> KeyTypes(IEnumerable<EntityModel> entities)
+    {
+        var types = new Dictionary<string, string>(System.StringComparer.Ordinal);
+
+        foreach (var entity in entities)
+        {
+            if (
+                (SingleKey(entity) ?? entity.Properties.FirstOrDefault(x => x.IsPrimary)) is { } key
+            )
+            {
+                types[entity.Name] = key.DslType;
+            }
+        }
+
+        return types;
+    }
+
     /// <summary>The resolved database column name for a to-one reference's foreign key (<c>&lt;ref&gt;_id</c>).</summary>
     internal static string ForeignKeyColumn(
         ReferenceModel reference,

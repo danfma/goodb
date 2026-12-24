@@ -17,10 +17,10 @@ internal sealed class SqliteDataSource : IDataSource
 
     public SqliteDataSource(string connectionString)
     {
-        _connectionString = connectionString;
+        _connectionString = WithForeignKeys(connectionString);
         if (IsInMemory(connectionString))
         {
-            _keepAlive = new SqliteConnection(connectionString);
+            _keepAlive = new SqliteConnection(_connectionString);
             _keepAlive.Open();
         }
     }
@@ -40,6 +40,25 @@ internal sealed class SqliteDataSource : IDataSource
         {
             await _keepAlive.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    // The driver then turns them on each time it opens a connection, a pooled one included, rather than leaving
+    // the default of the SQLite build in place.
+    private static string WithForeignKeys(string connectionString)
+    {
+        var builder = new SqliteConnectionStringBuilder(connectionString);
+
+        if (builder.ForeignKeys == false)
+        {
+            throw new ArgumentException(
+                "Goodb enforces foreign keys: remove 'Foreign Keys=False' from the connection string.",
+                nameof(connectionString)
+            );
+        }
+
+        builder.ForeignKeys = true;
+
+        return builder.ToString();
     }
 
     private static bool IsInMemory(string connectionString) =>

@@ -31,6 +31,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
+    // SQLite cannot add a constraint to a table that exists.
+    protected override bool DeclaresForeignKeysInTable => true;
+
     // SQLite has no schemas: fold the module schema into a single prefixed, quoted table identifier.
     public override string QualifyTable(string? schema, string name) =>
         Quote(schema is null ? name : TableName(schema, name));

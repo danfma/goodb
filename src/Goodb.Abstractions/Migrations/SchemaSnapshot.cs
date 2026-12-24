@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace Goodb.Abstractions.Migrations;
 
@@ -55,16 +56,33 @@ public enum ConstraintSnapshotKind
 
     /// <summary>A CHECK constraint carrying a dialect-neutral boolean expression.</summary>
     Check,
+
+    /// <summary>A foreign key over one column (024).</summary>
+    ForeignKey,
 }
 
 /// <summary>One table-level constraint in a <see cref="TableSnapshot"/>.</summary>
 /// <param name="Kind">The constraint kind.</param>
 /// <param name="Name">The deterministic / pinned constraint name (used to render DROP CONSTRAINT).</param>
-/// <param name="Columns">The columns the constraint spans (for primary key / unique).</param>
+/// <param name="Columns">The columns the constraint spans (for primary key / unique / foreign key).</param>
 /// <param name="CheckSql">The neutral CHECK expression (only for <see cref="ConstraintSnapshotKind.Check"/>).</param>
 public sealed record ConstraintSnapshot(
     ConstraintSnapshotKind Kind,
     string Name,
     IReadOnlyList<string> Columns,
     string? CheckSql
-);
+)
+{
+    /// <summary>
+    /// What a <see cref="ConstraintSnapshotKind.ForeignKey"/> refers to; <see langword="null"/> for the other kinds,
+    /// and then left out of migration artifacts, so those written before 024 keep their content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ForeignKeyTarget? References { get; init; }
+}
+
+/// <summary>The column a foreign key refers to.</summary>
+/// <param name="Schema">The schema of the referenced table, or <see langword="null"/> when there is none.</param>
+/// <param name="Table">The referenced table.</param>
+/// <param name="Column">The referenced column.</param>
+public sealed record ForeignKeyTarget(string? Schema, string Table, string Column);

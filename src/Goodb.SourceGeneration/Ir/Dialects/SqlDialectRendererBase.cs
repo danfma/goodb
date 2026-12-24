@@ -58,6 +58,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 ? "CREATE SCHEMA IF NOT EXISTS " + Quote(createSchema.Schema)
                 : string.Empty,
             CreateTableStatement createTable => RenderCreateTable(createTable),
+            AddForeignKeysStatement add => RenderAddForeignKeys(add),
+            TableExistsStatement exists => RenderTableExists(exists),
             _ => throw new System.NotSupportedException(
                 $"Unknown statement: {statement.GetType().Name}"
             ),
@@ -125,9 +127,49 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             }
         }
 
+        if (DeclaresForeignKeysInTable && createTable.ForeignKeys is { } foreignKeys)
+        {
+            parts.AddRange(foreignKeys.Select(RenderForeignKey));
+        }
+
         var body = string.Join(", ", parts);
         return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table.Schema, createTable.Table.Name)} ({body})";
     }
+
+    /// <summary>
+    /// Whether the foreign keys are declared in <c>CREATE TABLE</c>, for a dialect that accepts a reference to a
+    /// table that does not exist yet and cannot add one later. Otherwise they are added after every table exists.
+    /// </summary>
+    protected virtual bool DeclaresForeignKeysInTable => false;
+
+    /// <summary>The query that returns a row when a table exists.</summary>
+    protected virtual string RenderTableExists(TableExistsStatement exists) => string.Empty;
+
+    private string RenderAddForeignKeys(AddForeignKeysStatement add)
+    {
+        if (DeclaresForeignKeysInTable || add.ForeignKeys.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var additions = add.ForeignKeys.Select(x => "ADD " + RenderForeignKey(x));
+
+        return "ALTER TABLE "
+            + QualifyTable(add.Table.Schema, add.Table.Name)
+            + " "
+            + string.Join(", ", additions);
+    }
+
+    private string RenderForeignKey(ForeignKeyDef foreignKey) =>
+        "CONSTRAINT "
+        + Quote(foreignKey.Name)
+        + " FOREIGN KEY ("
+        + Quote(foreignKey.Column)
+        + ") REFERENCES "
+        + QualifyTable(foreignKey.References.Schema, foreignKey.References.Name)
+        + " ("
+        + Quote(foreignKey.ReferencedColumn)
+        + ")";
 
     /// <summary>Renders one table-level constraint. Shared across dialects (named inline constraints).</summary>
     protected virtual string RenderConstraint(ConstraintDef constraint)

@@ -17,6 +17,18 @@ internal static class Fixtures
     public static ConstraintSnapshot Unique(string name, params string[] cols) =>
         new(ConstraintSnapshotKind.Unique, name, cols, null);
 
+    public static ConstraintSnapshot ForeignKey(
+        string name,
+        string column,
+        string schema,
+        string table,
+        string referenced = "id"
+    ) =>
+        new(ConstraintSnapshotKind.ForeignKey, name, [column], null)
+        {
+            References = new(schema, table, referenced),
+        };
+
     public static TableSnapshot Table(
         string schema,
         string name,
@@ -37,6 +49,37 @@ internal static class Fixtures
 
         return new SchemaSnapshot(1, schemas, tables);
     }
+
+    /// <summary>Books that name their author, as the schema was recorded before foreign keys.</summary>
+    public static SchemaSnapshot Library(bool foreignKeys = true) =>
+        Snapshot(
+            Table("lib", "author", [Col("id", "Int", pk: true)]),
+            Table(
+                "lib",
+                "book",
+                [Col("id", "Int", pk: true), Col("author_id", "Int")],
+                foreignKeys
+                    ? [ForeignKey("book_author_id_fkey", "author_id", "lib", "author")]
+                    : null
+            )
+        );
+
+    /// <summary>Two tables that refer to each other.</summary>
+    public static SchemaSnapshot Teams() =>
+        Snapshot(
+            Table(
+                "lib",
+                "player",
+                [Col("id", "Int", pk: true), Col("team_id", "Int")],
+                [ForeignKey("player_team_id_fkey", "team_id", "lib", "team")]
+            ),
+            Table(
+                "lib",
+                "team",
+                [Col("id", "Int", pk: true), Col("captain_id", "Int", notNull: false)],
+                [ForeignKey("team_captain_id_fkey", "captain_id", "lib", "player")]
+            )
+        );
 
     /// <summary>v1: a single todo table (id pk, title).</summary>
     public static SchemaSnapshot TodoV1() =>

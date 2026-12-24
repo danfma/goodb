@@ -20,6 +20,13 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
+    protected override string RenderTableExists(TableExistsStatement exists)
+    {
+        var table = QualifyTable(exists.Table.Schema, exists.Table.Name).Replace("'", "''");
+
+        return "SELECT 1 WHERE to_regclass('" + table + "') IS NOT NULL";
+    }
+
     // Feature 012: PostgreSQL has a native regex match operator (~), so a `regex` constraint becomes
     // a CHECK. SQLite has no native REGEXP and inherits the base (no enforcement).
     protected override string RenderRegexConstraint(ConstraintDef constraint)

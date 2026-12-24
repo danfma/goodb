@@ -18,6 +18,8 @@ goodb migration dry-run  --provider <postgres|sqlite> [--migration <id>] [--migr
 - **apply** — renders pending migrations to per-dialect SQL and runs them in order, each in a
   transaction, recording `goodb_migration_history`. Idempotent; refuses on a divergent history;
   destructive migrations require `--allow-destructive`. Connection via `--connection` or `GOODB_DB`.
+  Foreign keys are added after every table and column of the migration; rows that refer to nothing make it fail without
+  changing anything (see the schema guide).
 - **status** — reports `UpToDate` / `Pending` / `Drift` / `Diverged`.
 - **dry-run** — prints the SQL a migration would run for a chosen provider, **without touching a
   database** (SQLite reports operations it cannot express).
