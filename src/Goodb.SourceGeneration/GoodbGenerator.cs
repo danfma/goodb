@@ -166,6 +166,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 var (allSchemas, generatorConfig) = pair;
 
                 var tables = new List<CreateTableStatement>();
+
                 foreach (var schema in allSchemas)
                 {
                     if (!schema.IsValid)

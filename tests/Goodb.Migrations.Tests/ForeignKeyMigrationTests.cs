@@ -26,6 +26,7 @@ public sealed class ForeignKeyMigrationTests
 
         await Assert.That(diff.IsDestructive).IsFalse();
         await Assert.That(diff.Unsupported).IsEmpty();
+
         await Assert
             .That(Sql(diff, DialectId.PostgreSql))
             .IsEquivalentTo(

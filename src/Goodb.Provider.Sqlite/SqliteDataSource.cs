@@ -18,6 +18,7 @@ internal sealed class SqliteDataSource : IDataSource
     public SqliteDataSource(string connectionString)
     {
         _connectionString = WithForeignKeys(connectionString);
+
         if (IsInMemory(connectionString))
         {
             _keepAlive = new SqliteConnection(_connectionString);

@@ -74,6 +74,7 @@ public sealed class ForeignKeyEmitTests
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("app.goql", "module app;\n" + source)
         );
+
         var result = driver
             .RunGenerators(Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("foreign_keys"))
             .GetRunResult();
