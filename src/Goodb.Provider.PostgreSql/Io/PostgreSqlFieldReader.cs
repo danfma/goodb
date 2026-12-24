@@ -14,7 +14,7 @@ internal sealed class PostgreSqlFieldReader(NpgsqlDataReader reader) : IFieldRea
     {
         if (typeof(T) == typeof(DateTime))
         {
-            DateTime instant = UtcInstant.FromStored(reader.GetFieldValue<DateTime>(ordinal));
+            var instant = UtcInstant.FromStored(reader.GetFieldValue<DateTime>(ordinal)).Value;
 
             return Unsafe.As<DateTime, T>(ref instant);
         }

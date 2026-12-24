@@ -45,6 +45,22 @@ entity Debt {
   constraint check (balance >= -12345678901234567.89 && balance < -5);
 }
 
+# A bound of an expression: it is no column, so SQLite would order a quoted number above every value of it.
+entity Budget {
+  id: Int { constraint primary; }
+  total: Decimal;
+  spent: Decimal;
+  constraint check (total - spent < 12345678901234567890);
+}
+
+mutation add_budget(id: Int, total: Decimal, spent: Decimal) {
+  insert Budget b {
+    b.id = id
+    b.total = total
+    b.spent = spent
+  }
+}
+
 mutation add_debt(id: Int, balance: Decimal) {
   insert Debt d {
     d.id = id

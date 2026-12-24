@@ -88,6 +88,7 @@ internal static class CommandEmitter
             bodies.Add(
                 EmitMethod(command, root, file.ModuleName, convention, entities, out var projection)
             );
+
             if (projection is not null)
             {
                 projections.Add(projection);

@@ -5,7 +5,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>Reads the tokens of a <c>check (…)</c> expression.</summary>
 internal static class CheckExpression
 {
-    /// <summary>The member that the literal at <paramref name="index"/> is compared with, or null.</summary>
+    /// <summary>
+    /// The member that the literal at <paramref name="index"/> is compared with, or null. Neither side may be part
+    /// of an arithmetic expression, which has the value of no member.
+    /// </summary>
     public static string? ComparedMember(EquatableArray<CheckToken> tokens, int index) =>
         Beyond(tokens, index, step: -1) ?? Beyond(tokens, index, step: 1);
 
@@ -25,12 +28,15 @@ internal static class CheckExpression
     // The identifier on the other side of the comparison operator next to the operand, past any parentheses.
     private static string? Beyond(EquatableArray<CheckToken> tokens, int operand, int step)
     {
-        var start = step < 0 && IsSign(tokens, operand - 1) ? operand - 1 : operand;
-        var comparison = SkipParentheses(tokens, start + step, step);
+        var sign = IsSign(tokens, operand - 1) ? operand - 1 : operand;
+        var near = step < 0 ? sign : operand;
+        var far = step < 0 ? operand : sign;
+        var comparison = SkipParentheses(tokens, near + step, step);
 
         if (
             comparison < 0
             || tokens[comparison].Text is not ("=" or "<>" or "<" or "<=" or ">" or ">=")
+            || IsArithmetic(tokens, SkipParentheses(tokens, far - step, -step))
         )
         {
             return null;
@@ -38,10 +44,16 @@ internal static class CheckExpression
 
         var other = SkipParentheses(tokens, comparison + step, step);
 
-        return other >= 0 && tokens[other].Kind == CheckTokenKind.Identifier
+        return
+            other >= 0
+            && tokens[other].Kind == CheckTokenKind.Identifier
+            && !IsArithmetic(tokens, SkipParentheses(tokens, other + step, step))
             ? tokens[other].Text
             : null;
     }
+
+    private static bool IsArithmetic(EquatableArray<CheckToken> tokens, int index) =>
+        index >= 0 && tokens[index].Text is "+" or "-" or "*" or "/" or "%";
 
     private static int SkipParentheses(EquatableArray<CheckToken> tokens, int index, int step)
     {

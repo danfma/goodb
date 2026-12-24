@@ -235,6 +235,22 @@ public sealed class DecimalConformanceTests
         );
     }
 
+    [Test]
+    public async Task Bound_of_an_expression_is_still_enforced()
+    {
+        await AssertSameOnBoth(
+            async session =>
+                [
+                    await Outcome(async () => await session.AddBudget(1, 5m, 1m)),
+                    await Outcome(async () =>
+                        await session.AddBudget(2, 99999999999999999999999m, 0m)
+                    ),
+                ],
+            "stored",
+            "rejected"
+        );
+    }
+
     private static async Task AddProducts(ISession session, params decimal[] prices)
     {
         for (var i = 0; i < prices.Length; i++)
