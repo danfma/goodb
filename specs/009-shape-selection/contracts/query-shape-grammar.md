@@ -57,6 +57,10 @@ predicate    := uses == != < <= > >= && || ! and alias-qualified navigation (a.w
 
 ## Execution contract
 
+> **Superseded in part by feature 018 (2026-12-24).** Collections travel as one array per column, not as JSON objects parsed
+> by emitted code. `order by` on a collection is not implemented. Diagnostics ORM037 to ORM040 were added.
+> See `specs/018-typed-collections/spec.md`.
+
 - A shaped read (any depth, including to-many) issues **exactly one** database command (FR-008).
 - The SQL is generated at build time, one variant per dialect (`session.Dialect`); nested data is
   produced by JSON aggregation in that single statement.

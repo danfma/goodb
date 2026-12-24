@@ -6,6 +6,8 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- Published with PublishAot=true + TrimMode=full in CI; must report zero library-originated warnings. -->
     <PublishAot>true</PublishAot>
+    <!-- Generated code must not need any using of the consumer; every other project here has them on. -->
+    <ImplicitUsings>disable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- The AOT gate (T088): any trimming/AOT warning (IL2xxx/IL3xxx) fails the publish (SC-001). -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

@@ -8,7 +8,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// <summary>
 /// Shared statement-rendering for SQL dialects: walks the neutral <see cref="SqlStatement"/> IR and defers
 /// every lexical choice to the dialect primitives (<see cref="Quote"/>, <see cref="Placeholder"/>,
-/// <see cref="JsonCast"/>, <see cref="NativeFunc"/>, <see cref="MapOperator"/>, <see cref="TypeName"/>,
+/// <see cref="ParameterCast"/>, <see cref="NativeFunc"/>, <see cref="MapOperator"/>, <see cref="TypeName"/>,
 /// <see cref="QualifyTable"/>). Concrete dialects override only what differs (005 D1).
 /// </summary>
 internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
@@ -26,8 +26,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>The positional placeholder for a one-based parameter index (e.g. <c>$1</c> or <c>?</c>).</summary>
     protected abstract string Placeholder(int index);
 
-    /// <summary>The cast appended to a JSON parameter (e.g. <c>::jsonb</c>), or empty when none.</summary>
-    protected abstract string JsonCast { get; }
+    public abstract string ParameterCast(string dslType);
 
     /// <summary>Spells out a native function call (e.g. <c>now</c> → <c>now()</c>).</summary>
     protected abstract string NativeFunc(string func);
@@ -35,14 +34,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Remaps a canonical SQL operator where this dialect differs (default: identity).</summary>
     protected virtual string MapOperator(string op) => op;
 
-    /// <summary>The JSON-object builder function (e.g. <c>jsonb_build_object</c> / <c>json_object</c>).</summary>
-    protected abstract string JsonObjectFunc { get; }
-
-    /// <summary>The JSON-array aggregate function (e.g. <c>jsonb_agg</c> / <c>json_group_array</c>).</summary>
-    protected abstract string JsonArrayAggFunc { get; }
-
-    /// <summary>The empty-JSON-array literal used to coalesce an aggregate over no rows.</summary>
-    protected abstract string EmptyJsonArray { get; }
+    /// <summary>Renders what a collection puts in the select list: exactly one entry per column (018).</summary>
+    protected abstract IReadOnlyList<string> RenderCollection(CollectionItem collection);
 
     public virtual string QualifyTable(string? schema, string name) =>
         schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
@@ -67,7 +60,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected string RenderValue(SqlValue value) =>
         value switch
         {
-            ParamValue p => Placeholder(p.Index) + (p.Json ? JsonCast : string.Empty),
+            ParamValue p => Placeholder(p.Index)
+                + (p.DslType is null ? string.Empty : ParameterCast(p.DslType)),
             NativeValue n => NativeFunc(n.Func),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
@@ -184,21 +178,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderJoinedSelect(JoinedSelectStatement select)
     {
         var sb = new StringBuilder();
-        sb.Append("SELECT ").Append(string.Join(", ", select.Items.Select(RenderSelectItem)));
-        sb.Append(" FROM ").Append(RenderFromItem(select.From));
-
-        foreach (var join in select.Joins)
-        {
-            sb.Append(join.Kind == JoinKind.Left ? " LEFT JOIN " : " INNER JOIN ")
-                .Append(RenderFromItem(join.Target))
-                .Append(" ON ")
-                .Append(RenderExpr(join.On));
-        }
-
-        if (select.Where.Count > 0)
-        {
-            sb.Append(" WHERE ").Append(string.Join(" AND ", select.Where.Select(RenderExpr)));
-        }
+        sb.Append("SELECT ").Append(string.Join(", ", select.Items.SelectMany(RenderSelectItem)));
+        AppendSource(sb, select.From, select.Joins);
+        AppendCollections(sb, select.Items);
+        AppendWhere(sb, select.Where);
 
         if (select.OrderBy.Count > 0)
         {
@@ -218,45 +201,69 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return sb.ToString();
     }
 
+    /// <summary>Adds what the selected collections need in the FROM clause, if the dialect fetches them there.</summary>
+    protected virtual void AppendCollections(StringBuilder sb, IReadOnlyList<SqlSelectItem> items)
+    {
+        // A dialect that fetches collections in the select list needs nothing here.
+    }
+
+    protected void AppendSource(StringBuilder sb, FromItem from, IReadOnlyList<SqlJoin> joins)
+    {
+        sb.Append(" FROM ").Append(RenderFromItem(from));
+
+        foreach (var join in joins)
+        {
+            sb.Append(join.Kind == JoinKind.Left ? " LEFT JOIN " : " INNER JOIN ")
+                .Append(RenderFromItem(join.Target))
+                .Append(" ON ")
+                .Append(RenderExpr(join.On));
+        }
+    }
+
+    protected void AppendWhere(StringBuilder sb, IReadOnlyList<SqlExpr> where)
+    {
+        if (where.Count > 0)
+        {
+            sb.Append(" WHERE ").Append(string.Join(" AND ", where.Select(RenderExpr)));
+        }
+    }
+
     private string RenderFromItem(FromItem from) =>
         QualifyTable(from.Table.Schema, from.Table.Name) + " " + Quote(from.Alias);
 
-    private string RenderSelectItem(SqlSelectItem item) =>
-        item.Alias is null
-            ? RenderExpr(item.Expr)
-            : RenderExpr(item.Expr) + " AS " + Quote(item.Alias);
+    private IReadOnlyList<string> RenderSelectItem(SqlSelectItem item) =>
+        item switch
+        {
+            ExpressionItem { Alias: null } x => [RenderExpr(x.Expr)],
+            ExpressionItem x => [RenderExpr(x.Expr) + " AS " + Quote(x.Alias!)],
+            CollectionItem x => RenderCollectionInItsOrdinals(x),
+            _ => throw new System.NotSupportedException(
+                $"Unknown select item: {item.GetType().Name}"
+            ),
+        };
 
-    private string RenderExpr(SqlExpr expr) =>
+    // One entry more or less would shift the ordinal of every member after the collection.
+    private IReadOnlyList<string> RenderCollectionInItsOrdinals(CollectionItem collection)
+    {
+        var entries = RenderCollection(collection);
+
+        return entries.Count == collection.Columns.Count
+            ? entries
+            : throw new System.InvalidOperationException(
+                $"{EnumMember} rendered {entries.Count} select entries for a collection of {collection.Columns.Count} columns."
+            );
+    }
+
+    protected string RenderExpr(SqlExpr expr) =>
         expr switch
         {
             ColumnExpr c => Quote(c.Alias) + "." + Quote(c.Column),
-            ParamExpr p => Placeholder(p.Index),
+            ParamExpr p => Placeholder(p.Index) + ParameterCast(p.DslType),
             BinaryExpr b => RenderExpr(b.Left)
                 + " "
                 + MapOperator(b.Operator)
                 + " "
                 + RenderExpr(b.Right),
-            JsonObjectExpr o => JsonObjectFunc
-                + "("
-                + string.Join(
-                    ", ",
-                    o.Members.Select(m => "'" + m.Key + "', " + RenderExpr(m.Value))
-                )
-                + ")",
-            JsonArrayAggSubquery s => "(SELECT coalesce("
-                + JsonArrayAggFunc
-                + "("
-                + RenderExpr(s.Element)
-                + "), "
-                + EmptyJsonArray
-                + ") FROM "
-                + RenderFromItem(s.From)
-                + (
-                    s.Where.Count > 0
-                        ? " WHERE " + string.Join(" AND ", s.Where.Select(RenderExpr))
-                        : string.Empty
-                )
-                + ")",
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expr.GetType().Name}"
             ),
@@ -310,7 +317,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             string.Join(
                 " AND ",
                 where.Select(c =>
-                    $"{Quote(c.Column)} {MapOperator(c.Operator)} {Placeholder(c.ParameterIndex)}"
+                    $"{Quote(c.Column)} {MapOperator(c.Operator)} {Placeholder(c.ParameterIndex)}{ParameterCast(c.DslType)}"
                 )
             )
         );

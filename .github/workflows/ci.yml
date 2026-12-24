@@ -80,6 +80,9 @@ jobs:
         # The Dry job runs each benchmark once; this is a "does it run" smoke, not a performance gate.
         run: dotnet run -c Release --project tests/Goodb.Benchmarks -- --filter '*' --job dry
 
+      - name: PostgreSQL benchmark smoke (BenchmarkDotNet Dry job)
+        run: dotnet run -c Release --project tests/Goodb.Benchmarks.PostgreSql -- --filter '*' --job dry
+
       - name: Upload Test Results
         if: always()
         uses: actions/upload-artifact@v4

@@ -59,13 +59,20 @@ constraint IR + DDL is the high-risk core. The background plans below remain com
 - Explicit design for future expansion to JetBrains Rider and other editors.
 
 Key decisions from clarify: web/repository highlighting stays in scope; grammar must be designed for extensibility from day one; implementation order is VS Code extension first, then Zed; the grammar is owned and maintained in our repository rather than depending on external projects. All of this is in service of Principle IV (First-Class Tooling) and Principle I (Developer Experience First). Background completed features remain below.
+**Feature 018 – Typed Collections** (`specs/018-typed-collections/spec.md`) replaced the JSON transport of 009's to-many nodes:
+PostgreSQL sends one typed array per column (`array_agg` in a lateral subquery), SQLite one JSON array per column; the generated
+reader is the same for both, over `IFieldReader.GetCollection`.
+
+**Feature 020 – JsonText** (`specs/020-json-text/spec.md`): `Json` is `jsonb` (compares with `==`/`!=`), `JsonText` is `json` (exact text,
+no comparison: ORM041/ORM030).
+
+**Feature 017 – Explicit Transactions**: a session is **stateless**, without an identity map (FR-009).
+
 Feature 009 turns the query `select` into an **EdgeQL-style shape** blended with the
 LINQ grammar and **flattens entities** by removing the runtime relationship wrappers
 (`Ref`/`RefSet`/…). Shaped reads return nested immutable projections (shape = type);
-nested to-one/to-many is fetched in **one round-trip** via **SQL JSON aggregation**
-(PG `jsonb_build_object`/`jsonb_agg`, SQLite `json_object`/`json_group_array`) rendered
-per dialect; nested rows materialize through **generator-emitted `Utf8JsonReader`
-parsers** (no reflection — STJ source-gen can't see generated types). Relationships
+nested to-one is a join and to-many an aggregated collection (018), in **one round-trip**.
+Relationships
 become **schema-only metadata** driving joins, navigation (`a.writer.name`), shapes, and
 EdgeQL **backlinks**; entities expose the **FK id scalar** (`WriterId`). Also: free
 composition `select { x = a.f, y = b.g }`, read-side `with` as **CTEs** (single query),
@@ -108,7 +115,7 @@ aliases and C#/TypeScript operators. Units are `query name(...) { from E u where
 u.x == p select u }` (reads) and `mutation name(...) { insert|update|delete E u …
 [returning …] }` (writes); unit names are snake_case → PascalCase C# methods;
 entities PascalCase; value types **PascalCase** (Feature 012): `String Char Byte Short Int Long
-Float Double Decimal Bool Uuid DateTime Date Time Json` (+ `optional T`); old lowercase aliases
+Float Double Decimal Bool Uuid DateTime Date Time Json JsonText` (+ `optional T`); old lowercase aliases
 removed (ORM003). Operators: `== != < <= > >= && || !`,
 assignment `=`; members alias-qualified (`u.email`). Mutation result is inferred
 (insert→id, update/delete→affected count) and optionally shaped by `returning`

@@ -7,5 +7,7 @@
 files=$(git diff --cached --name-only --diff-filter=ACM -- '*.cs')
 [ -z "$files" ] && exit 0
 
-echo "$files" | xargs dotnet csharpier format
+# --ignore-path: inside a worktree nested under .claude/worktrees/, CSharpier would otherwise apply the
+# main checkout's .gitignore and silently format nothing. Staged files are never ignored files anyway.
+echo "$files" | xargs dotnet csharpier format --ignore-path /dev/null
 echo "$files" | xargs git add

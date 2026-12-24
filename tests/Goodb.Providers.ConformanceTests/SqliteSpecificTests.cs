@@ -21,7 +21,6 @@ public sealed class SqliteSpecificTests
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
             await session.CreateDocument(id, json);
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -42,7 +41,6 @@ public sealed class SqliteSpecificTests
         await using (var session = await first.Factory.OpenSessionAsync())
         {
             await session.CreateWidget(id, "only-in-first", 1);
-            await session.CommitAsync();
         }
 
         await using (var session = await second.Factory.OpenSessionAsync())

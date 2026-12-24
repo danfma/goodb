@@ -1,5 +1,8 @@
 # Quickstart: Shape Selection
 
+> **Superseded in part by feature 018 (2026-12-24).** Collections no longer travel as JSON objects and need no emitted `Utf8JsonReader` parser.
+> See `specs/018-typed-collections/spec.md`.
+
 ## Schema (relationships are metadata; entities are flat)
 
 ```text

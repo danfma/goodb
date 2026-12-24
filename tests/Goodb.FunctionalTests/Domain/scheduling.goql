@@ -128,8 +128,7 @@ query booking_card(id: Uuid) {
   }
 }
 
-# To-many shape (009), one round-trip: a resource with its bookings (backlink reverse navigation),
-# resolved via JSON aggregation.
+# To-many shape (009), one round-trip: a resource with its bookings (backlink reverse navigation).
 query resource_schedule(id: Uuid) {
   from Resource r
   where r.id == id

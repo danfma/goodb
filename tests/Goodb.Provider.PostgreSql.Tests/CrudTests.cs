@@ -15,7 +15,7 @@ public sealed class CrudTests
     [Test]
     public async Task Insert_command_then_get_by_key_round_trips()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         var connectionString = postgres.GetConnectionString();
 
@@ -27,7 +27,6 @@ public sealed class CrudTests
         await using (var session = await factory.OpenSessionAsync())
         {
             await session.CreateWidget(id, "gizmo", 7);
-            await session.CommitAsync();
         }
 
         await using (var session = await factory.OpenSessionAsync())

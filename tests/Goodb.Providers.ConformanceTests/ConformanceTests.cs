@@ -25,7 +25,6 @@ public sealed class ConformanceTests
             var inserted = await session.CreateWidget(id, "gizmo", 7);
             await Assert.That(inserted.Name).IsEqualTo("gizmo");
             await Assert.That(inserted.Quantity).IsEqualTo(7);
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -48,7 +47,6 @@ public sealed class ConformanceTests
         {
             await session.CreateWidget(Guid.NewGuid(), "alpha", 1);
             await session.CreateWidget(Guid.NewGuid(), "beta", 2);
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -71,7 +69,6 @@ public sealed class ConformanceTests
             await session.CreateWidget(Guid.NewGuid(), "alpha", 1);
             await session.CreateWidget(Guid.NewGuid(), "beta", 5);
             await session.CreateWidget(Guid.NewGuid(), "gamma", 5);
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -107,7 +104,6 @@ public sealed class ConformanceTests
                 "notes"
             );
             await Assert.That(returnedId).IsEqualTo(articleId);
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -132,7 +128,6 @@ public sealed class ConformanceTests
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
             await session.CreateAuthorWithArticle(authorId, "grace", articleId, "compilers");
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -160,7 +155,6 @@ public sealed class ConformanceTests
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
             await session.CreateAuthorWithArticle(authorId, "hopper", articleId, "nanosecond");
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -191,7 +185,6 @@ public sealed class ConformanceTests
             );
             await session.CreateTag(Guid.NewGuid(), "math", articleId);
             await session.CreateTag(Guid.NewGuid(), "logic", articleId);
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -211,7 +204,6 @@ public sealed class ConformanceTests
         await using (var session = await harness.Factory.OpenSessionAsync())
         {
             await session.CreateAuthorWithArticle(emptyAuthor, "lovelace", emptyId, "notes");
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -238,7 +230,6 @@ public sealed class ConformanceTests
                 articleId,
                 "goto considered harmful"
             );
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())
@@ -267,7 +258,6 @@ public sealed class ConformanceTests
                 articleId,
                 "the art of computer programming"
             );
-            await session.CommitAsync();
         }
 
         await using (var session = await harness.Factory.OpenSessionAsync())

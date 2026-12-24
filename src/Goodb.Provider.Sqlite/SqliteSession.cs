@@ -7,7 +7,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Goodb.Provider.Sqlite;
 
-/// <summary>An <see cref="IDbSession"/> over a <see cref="SqliteConnection"/> + transaction.</summary>
+/// <summary>An <see cref="IDbSession"/> over a <see cref="SqliteConnection"/> and its active transaction, if any.</summary>
 internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 {
     private SqliteTransaction? _transaction;
@@ -20,17 +20,35 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is not null)
+        if (_transaction is null)
+        {
+            return;
+        }
+
+        try
         {
             await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await EndTransactionAsync().ConfigureAwait(false);
         }
     }
 
     public async ValueTask RollbackAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is not null)
+        if (_transaction is null)
+        {
+            return;
+        }
+
+        try
         {
             await _transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await EndTransactionAsync().ConfigureAwait(false);
         }
     }
 
@@ -62,12 +80,27 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
     public async ValueTask DisposeAsync()
     {
-        if (_transaction is not null)
+        try
         {
-            await _transaction.DisposeAsync().ConfigureAwait(false);
+            await EndTransactionAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    // The driver refuses a command that still points to a completed transaction, so the reference is dropped
+    // before the disposal; disposing an active transaction rolls it back.
+    private async ValueTask EndTransactionAsync()
+    {
+        if (_transaction is not { } transaction)
+        {
+            return;
         }
 
-        await connection.DisposeAsync().ConfigureAwait(false);
+        _transaction = null;
+        await transaction.DisposeAsync().ConfigureAwait(false);
     }
 
     private SqliteCommand CreateCommand(PreparedStatement statement)

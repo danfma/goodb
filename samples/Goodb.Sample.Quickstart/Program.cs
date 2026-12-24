@@ -36,7 +36,6 @@ static async Task RoundTripAsync(ISessionFactory factory)
     await using (var session = await factory.OpenSessionAsync())
     {
         await session.CreateUser(id, "ada@example.com", DateTime.UtcNow, 1);
-        await session.CommitAsync();
     }
 
     await using (var session = await factory.OpenSessionAsync())

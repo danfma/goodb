@@ -270,5 +270,8 @@ public sealed class CommandEmitTests
                 "INSERT INTO \"app\".\"post\" (\"id\", \"title\", \"author_id\") VALUES ($1, $2, $3) RETURNING \"id\""
             );
         await Assert.That(generated).Contains("writer.Write(3, u);");
+        // The statements succeed or fail together, inside the caller's transaction or one of the unit's own (017).
+        await Assert.That(generated).Contains("await session.JoinOrBeginTransactionAsync(");
+        await Assert.That(generated).Contains("await __transaction.CommitAsync(");
     }
 }

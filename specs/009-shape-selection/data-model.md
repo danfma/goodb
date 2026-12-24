@@ -1,5 +1,8 @@
 # Phase 1 Data Model: Shape Selection + Flat Immutable Entities
 
+> **Superseded in part by feature 018 (2026-12-24).** Collections no longer travel as JSON objects and need no emitted `Utf8JsonReader` parser.
+> See `specs/018-typed-collections/spec.md`.
+
 Three layers change: the **parse model (AST)**, the **SqlIr**, and the **generated runtime types**.
 
 ## 1. Parse model (AST) — `Parsing/QueryModel.cs`

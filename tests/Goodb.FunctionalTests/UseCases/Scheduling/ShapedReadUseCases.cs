@@ -36,7 +36,6 @@ public sealed class ShapedReadUseCases
                 T0,
                 T0
             );
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
@@ -80,7 +79,6 @@ public sealed class ShapedReadUseCases
                 T0,
                 T0
             );
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
@@ -121,7 +119,6 @@ public sealed class ShapedReadUseCases
             );
             await write.AddParticipant(Guid.NewGuid(), bookingId, "Ada");
             await write.AddParticipant(Guid.NewGuid(), bookingId, "Linus");
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();

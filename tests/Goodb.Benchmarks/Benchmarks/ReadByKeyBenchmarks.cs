@@ -23,15 +23,11 @@ public class ReadByKeyBenchmarks : BenchmarkBase
     public async Task<PocoProduct?> Dapper()
     {
         await using var connection = await Harness.OpenConnectionAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
 
         var result = await connection.QueryFirstOrDefaultAsync<PocoProduct>(
             Sql,
-            new { id = Harness.ReadKey },
-            transaction
+            new { id = Harness.ReadKey }
         );
-
-        await transaction.CommitAsync();
         return result;
     }
 

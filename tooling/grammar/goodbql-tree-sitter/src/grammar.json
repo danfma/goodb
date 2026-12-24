@@ -562,6 +562,10 @@
         {
           "type": "STRING",
           "value": "Json"
+        },
+        {
+          "type": "STRING",
+          "value": "JsonText"
         }
       ]
     },

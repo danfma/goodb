@@ -32,7 +32,6 @@ public sealed class RelationshipUseCases
                 T0,
                 T0
             );
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
@@ -64,7 +63,6 @@ public sealed class RelationshipUseCases
                 T0,
                 T0
             );
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();

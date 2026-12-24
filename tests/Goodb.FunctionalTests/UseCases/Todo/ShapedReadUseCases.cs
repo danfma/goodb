@@ -8,7 +8,7 @@ namespace Goodb.FunctionalTests.UseCases.Todo;
 
 /// <summary>
 /// Feature 009 shaped read: a to-many shape (<c>list_with_items</c>) returns a list with its todos
-/// as a nested immutable projection, materialized in a single round-trip via JSON aggregation.
+/// as a nested immutable projection, materialized in a single round-trip.
 /// </summary>
 public sealed class ShapedReadUseCases
 {
@@ -22,7 +22,6 @@ public sealed class ShapedReadUseCases
             await write.CreateList(listId, listName);
             await write.CreateTodo(Guid.NewGuid(), "alpha", 0, true, listId);
             await write.CreateTodo(Guid.NewGuid(), "beta", 1, false, listId);
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();

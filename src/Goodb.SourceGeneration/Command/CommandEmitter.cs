@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
 
@@ -187,7 +188,9 @@ internal static class CommandEmitter
 
         foreach (var filter in command.Filters)
         {
-            if (!columns.Contains(filter.Column))
+            var member = entity.Properties.FirstOrDefault(x => x.Name == filter.Column);
+
+            if (member is null)
             {
                 diagnostics.Add(
                     Diag(
@@ -198,6 +201,13 @@ internal static class CommandEmitter
                         entity.Name
                     )
                 );
+                ok = false;
+            }
+            else if (
+                ValueComparison.Check(command.Name, filePath, member, filter.Op) is { } unsupported
+            )
+            {
+                diagnostics.Add(unsupported);
                 ok = false;
             }
 
@@ -248,7 +258,7 @@ internal static class CommandEmitter
     )
     {
         // 003 (FR-021/FR-022): a `with`-block mutation runs each binding as its own statement (locals) then
-        // the terminal command, all within the session transaction.
+        // the terminal command, all in one transaction.
         if (command.Bindings.Count > 0)
         {
             return EmitWithBlock(command, entities, convention, out projection);
@@ -373,7 +383,7 @@ internal static class CommandEmitter
     }
 
     // Emits, inside an already-open method, one command as a uniquely-named PreparedStatement + its execution,
-    // either to a local (`with` binding) or as the method's `return` (terminal). FR-022 sequence step.
+    // to a local (`with` binding or the terminal result). FR-022 sequence step.
     private static void EmitCommandStep(
         SourceWriter w,
         string suffix,
@@ -382,7 +392,7 @@ internal static class CommandEmitter
         string clr,
         string? materializer,
         bool isCount,
-        string? local
+        string local
     )
     {
         var stmtVar = "statement" + suffix;
@@ -404,12 +414,12 @@ internal static class CommandEmitter
                 $"await session.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
         }
 
-        w.Line(local is null ? $"return {call};" : $"var {local} = {call};");
+        w.Line($"var {local} = {call};");
     }
 
     // 003 FR-021/FR-022: a `with`-block mutation — each binding runs as its own statement (result → C# local),
-    // then the terminal command produces the unit result; all in the session transaction (provider-portable,
-    // no CTE). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
+    // then the terminal command produces the unit result; all in the active transaction or one of its own, so
+    // the unit is all-or-nothing (provider-portable, no CTE). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
     private static string EmitWithBlock(
         CommandModel terminal,
         IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
@@ -438,6 +448,15 @@ internal static class CommandEmitter
         }
 
         var w = OpenMethod(terminal, $"global::System.Threading.Tasks.ValueTask<{terminalClr}>");
+
+        w.Line(
+            "var __transaction = await session.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
+        );
+
+        // Called as a static method: the extension form needs a using that the consumer may not have.
+        w.Line(
+            "await using var __disposal = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait(__transaction, false);"
+        );
 
         foreach (var binding in terminal.Bindings)
         {
@@ -514,8 +533,10 @@ internal static class CommandEmitter
             terminalClr,
             terminalMat,
             terminalIsCount,
-            local: null
+            "__result"
         );
+        w.Line("await __transaction.CommitAsync(cancellationToken).ConfigureAwait(false);");
+        w.Line("return __result;");
 
         w.Close();
         return w.ToString().TrimEnd('\n');
@@ -706,7 +727,7 @@ internal static class CommandEmitter
         {
             return (
                 Col(property.Name, property.NameOverride, convention),
-                BuildValue(assignment.Value, property.DslType == "Json", ref p, binds)
+                BuildValue(assignment.Value, property.DslType, ref p, binds)
             );
         }
 
@@ -715,13 +736,18 @@ internal static class CommandEmitter
         );
         return (
             NamingConventions.Resolve(reference.Name, null, convention) + "_id",
-            BuildValue(assignment.Value, json: false, ref p, binds)
+            BuildValue(assignment.Value, dslType: null, ref p, binds)
         );
     }
 
     // The neutral value for an assignment: param/literal → a bound positional parameter (the dialect renders
     // its placeholder + any json cast); native → an inline native call (the dialect spells it out).
-    private static SqlValue BuildValue(CommandValue value, bool json, ref int p, List<string> binds)
+    private static SqlValue BuildValue(
+        CommandValue value,
+        string? dslType,
+        ref int p,
+        List<string> binds
+    )
     {
         switch (value.Kind)
         {
@@ -731,15 +757,15 @@ internal static class CommandEmitter
             case CommandValueKind.WithRef:
                 p++;
                 binds.Add($"writer.Write({p}, {value.Text});");
-                return new ParamValue(p, json);
+                return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
                 p++;
                 binds.Add($"writer.Write({p}, {Quote(value.Text)});");
-                return new ParamValue(p, json);
+                return new ParamValue(p, dslType);
             case CommandValueKind.NumberLiteral:
                 p++;
                 binds.Add($"writer.Write({p}, {value.Text});");
-                return new ParamValue(p, json);
+                return new ParamValue(p, dslType);
             default: // NativeCall
                 return new NativeValue(value.Text);
         }
@@ -762,7 +788,8 @@ internal static class CommandEmitter
                 new SqlCondition(
                     Col(property.Name, property.NameOverride, convention),
                     OperatorSql(filter.Op),
-                    p
+                    p,
+                    property.DslType
                 )
             );
             binds.Add($"writer.Write({p}, {filter.ParameterName});");

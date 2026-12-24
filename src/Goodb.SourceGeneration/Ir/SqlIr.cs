@@ -32,8 +32,11 @@ internal sealed record ColumnDef(
 /// </summary>
 internal abstract record SqlValue;
 
-/// <summary>A bound positional parameter at one-based <paramref name="Index"/>; <paramref name="Json"/> marks a JSON value.</summary>
-internal sealed record ParamValue(int Index, bool Json) : SqlValue;
+/// <summary>
+/// A bound positional parameter at one-based <paramref name="Index"/>, for a column of GoodbQL type
+/// <paramref name="DslType"/> (<see langword="null"/> for a reference, whose key never needs a cast).
+/// </summary>
+internal sealed record ParamValue(int Index, string? DslType) : SqlValue;
 
 /// <summary>An inline native function call (e.g. <c>now</c>) the dialect spells out.</summary>
 internal sealed record NativeValue(string Func) : SqlValue;
@@ -116,7 +119,12 @@ internal sealed record CreateTableStatement(
 
 /// <summary>A <c>"column" op $index</c> comparison (database column name already resolved; operator is the
 /// canonical SQL keyword — the renderer remaps where a dialect differs, e.g. <c>ILIKE</c> → <c>LIKE</c>).</summary>
-internal sealed record SqlCondition(string Column, string Operator, int ParameterIndex);
+internal sealed record SqlCondition(
+    string Column,
+    string Operator,
+    int ParameterIndex,
+    string DslType
+);
 
 /// <summary>An ORDER BY term.</summary>
 internal sealed record SqlOrder(string Column, bool Descending);
@@ -151,8 +159,8 @@ internal abstract record SqlExpr;
 /// <summary>An alias-qualified column reference, rendered as <c>"alias"."column"</c>.</summary>
 internal sealed record ColumnExpr(string Alias, string Column) : SqlExpr;
 
-/// <summary>A one-based positional bound parameter.</summary>
-internal sealed record ParamExpr(int Index) : SqlExpr;
+/// <summary>A one-based positional bound parameter, compared with a column of type <paramref name="DslType"/>.</summary>
+internal sealed record ParamExpr(int Index, string DslType) : SqlExpr;
 
 /// <summary>A binary expression; <paramref name="Operator"/> is the canonical SQL keyword (renderer remaps).</summary>
 internal sealed record BinaryExpr(SqlExpr Left, string Operator, SqlExpr Right) : SqlExpr;
@@ -160,31 +168,26 @@ internal sealed record BinaryExpr(SqlExpr Left, string Operator, SqlExpr Right) 
 /// <summary>A JOIN onto an aliased table with an ON predicate.</summary>
 internal sealed record SqlJoin(FromItem Target, JoinKind Kind, SqlExpr On);
 
-/// <summary>A select-list item: an expression with an optional output alias.</summary>
-internal sealed record SqlSelectItem(SqlExpr Expr, string? Alias = null);
+/// <summary>What a relational SELECT returns, in ordinal order.</summary>
+internal abstract record SqlSelectItem;
+
+/// <summary>One ordinal: an expression with an optional output alias.</summary>
+internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem;
 
 /// <summary>An ORDER BY term over an expression.</summary>
 internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending);
 
-/// <summary>One key/value member of a <see cref="JsonObjectExpr"/>.</summary>
-internal sealed record JsonMember(string Key, SqlExpr Value);
-
 /// <summary>
-/// A JSON object built from key/value pairs (009 US1 to-many element). Rendered per dialect
-/// (PostgreSQL <c>jsonb_build_object</c>, SQLite <c>json_object</c>).
+/// The children of the current row, aggregated column by column (018). It takes one ordinal of the result per
+/// column; what each ordinal holds is agreed between a dialect's renderer and its provider's
+/// <c>ICollectionReader</c> (<c>specs/018-typed-collections/spec.md</c>, "Transport contract").
 /// </summary>
-internal sealed record JsonObjectExpr(IReadOnlyList<JsonMember> Members) : SqlExpr;
-
-/// <summary>
-/// A correlated subquery aggregating a child relation into a JSON array of objects (a to-many shape
-/// node). Renders to <c>(SELECT coalesce(&lt;agg&gt;(&lt;element&gt;), '[]') FROM &lt;from&gt; WHERE &lt;where&gt;)</c>
-/// — one round-trip, no N+1 (009 US1, research R1).
-/// </summary>
-internal sealed record JsonArrayAggSubquery(
+internal sealed record CollectionItem(
     FromItem From,
-    JsonObjectExpr Element,
+    IReadOnlyList<SqlJoin> Joins,
+    IReadOnlyList<SqlExpr> Columns,
     IReadOnlyList<SqlExpr> Where
-) : SqlExpr;
+) : SqlSelectItem;
 
 /// <summary>
 /// A relational SELECT: an aliased FROM, zero or more JOINs, expression select-items, a conjunctive

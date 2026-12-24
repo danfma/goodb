@@ -24,7 +24,6 @@ public sealed class InheritanceUseCases
         await using (var write = await PostgresFixture.OpenSessionAsync())
         {
             await write.CreateResource(resourceId, "inh-" + Guid.NewGuid(), created, updated);
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
@@ -49,7 +48,6 @@ public sealed class InheritanceUseCases
                 T0.AddHours(2),
                 T0
             );
-            await session.CommitAsync();
         });
 
         await Assert.That(ex).IsNotNull();

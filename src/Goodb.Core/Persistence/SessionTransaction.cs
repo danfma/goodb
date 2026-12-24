@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Sessions;
+
+namespace Goodb.Core.Persistence;
+
+/// <summary>The transaction a <see cref="Session"/> began, for as long as it is active.</summary>
+internal sealed class SessionTransaction(Session session, IDbSession db) : ISessionTransaction
+{
+    private bool _completed;
+    private bool _rollbackOnly;
+
+    public ISession Session => session;
+
+    public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfNotCommittable();
+
+        try
+        {
+            await db.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            End();
+        }
+    }
+
+    public async ValueTask RollbackAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfCompleted();
+
+        try
+        {
+            await db.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            End();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_completed)
+        {
+            return;
+        }
+
+        try
+        {
+            await RollbackAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Nothing was committed either way (the server discards the transaction of a lost connection),
+            // and throwing here would replace the exception that is already leaving the caller's block.
+        }
+    }
+
+    /// <summary>Refuses to go on when the transaction ended or part of its work is missing.</summary>
+    public void ThrowIfNotCommittable()
+    {
+        ThrowIfCompleted();
+
+        if (_rollbackOnly)
+        {
+            throw new InvalidOperationException(
+                "The transaction cannot be committed because a call inside it failed or a joined "
+                    + "transaction was not committed. Dispose it and run the whole unit of work again."
+            );
+        }
+    }
+
+    /// <summary>Forbids the commit: part of the work done inside the transaction is missing.</summary>
+    public void ForbidCommit() => _rollbackOnly = true;
+
+    /// <summary>Ends the transaction without driver I/O, when the session that owns it is disposed.</summary>
+    public void Abandon() => _completed = true;
+
+    /// <summary>Awaits a call made inside the transaction, forbidding the commit when it fails.</summary>
+    public async ValueTask<TResult> ObserveAsync<TResult>(ValueTask<TResult> call)
+    {
+        try
+        {
+            return await call.ConfigureAwait(false);
+        }
+        catch
+        {
+            ForbidCommit();
+            throw;
+        }
+    }
+
+    /// <summary>Streams rows read inside the transaction, forbidding the commit when the read fails.</summary>
+    public async IAsyncEnumerable<TRow> ObserveAsync<TRow>(
+        IAsyncEnumerable<TRow> rows,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
+    {
+        var enumerator = rows.GetAsyncEnumerator(cancellationToken);
+
+        try
+        {
+            while (await ObserveAsync(enumerator.MoveNextAsync()).ConfigureAwait(false))
+            {
+                yield return enumerator.Current;
+            }
+        }
+        finally
+        {
+            // A caller that stops early leaves rows unread: an error among them only surfaces here.
+            await ObserveDisposalAsync(enumerator).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask ObserveDisposalAsync(IAsyncDisposable disposable)
+    {
+        try
+        {
+            await disposable.DisposeAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            ForbidCommit();
+            throw;
+        }
+    }
+
+    private void End()
+    {
+        _completed = true;
+        session.TransactionEnded();
+    }
+
+    private void ThrowIfCompleted()
+    {
+        if (_completed)
+        {
+            throw new InvalidOperationException("The transaction has already completed.");
+        }
+    }
+}

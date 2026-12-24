@@ -35,7 +35,6 @@ public sealed class ProjectionUseCases
                 T0,
                 T0
             );
-            await write.CommitAsync();
         }
 
         await using var read = await PostgresFixture.OpenSessionAsync();
@@ -59,7 +58,6 @@ public sealed class ProjectionUseCases
         await using (var setup = await PostgresFixture.OpenSessionAsync())
         {
             await setup.CreateResource(resourceId, "flow-" + Guid.NewGuid(), T0, T0);
-            await setup.CommitAsync();
         }
 
         Guid participantId;
@@ -78,7 +76,6 @@ public sealed class ProjectionUseCases
                 expectedParticipantId,
                 "Grace"
             );
-            await session.CommitAsync();
         }
 
         // The mutation returns the dependent insert's id (returning p.id).

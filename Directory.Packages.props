@@ -24,10 +24,10 @@
   </ItemGroup>
 
   <!-- SQLite provider (AOT-friendly: Microsoft.Data.Sqlite.Core + the static e_sqlite3 bundle, explicit
-       Batteries_V2.Init). Core 10.0.8 pins SQLitePCLRaw.core 2.1.11, so the bundle matches that line. -->
+       Batteries_V2.Init). Core 10.0.16 pins SQLitePCLRaw.core 2.1.14, so the bundle matches that line. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.8" />
-    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.11" />
+    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
   </ItemGroup>
 
   <!-- Test / benchmark tooling. TUnit (source-generated, AOT-native) on Microsoft.Testing.Platform. -->
@@ -38,14 +38,16 @@
          Add <PackageVersion Include="Shouldly" Version="4.3.0" /> only if they prove insufficient. -->
 
     <PackageVersion Include="Verify.SourceGenerators" Version="2.5.0" />
-    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.1.0" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.14.0" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.14.0" />
   </ItemGroup>
 
-  <!-- Benchmark comparison peers (feature 008): Goodb vs Dapper and EF Core over SQLite.
+  <!-- Benchmark comparison peers (features 008 and 017): Goodb vs Dapper and EF Core. The PostgreSQL suite
+       stays on EF Core 9 because EF Core 10 needs Npgsql 10: every library must run on the driver we ship.
        Reflection-based; live only in the non-AOT benchmark harness. -->
   <ItemGroup>
     <PackageVersion Include="Dapper" Version="2.1.66" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
   </ItemGroup>
 </Project>

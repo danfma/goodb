@@ -14,7 +14,7 @@ public sealed class MigrationApplyTests
     [Test]
     public async Task EnsureCreated_is_idempotent_and_creates_usable_schema()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         var connectionString = postgres.GetConnectionString();
 
@@ -29,7 +29,6 @@ public sealed class MigrationApplyTests
         await using (var session = await factory.OpenSessionAsync())
         {
             await session.CreateWidget(id, "applied", 3);
-            await session.CommitAsync();
         }
 
         await using (var session = await factory.OpenSessionAsync())

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
@@ -26,7 +28,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string Placeholder(int index) =>
         "@p" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    protected override string JsonCast => string.Empty;
+    public override string ParameterCast(string dslType) => string.Empty;
 
     protected override string NativeFunc(string func) =>
         func switch
@@ -38,11 +40,22 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string MapOperator(string op) =>
         string.Equals(op, "ILIKE", System.StringComparison.Ordinal) ? "LIKE" : op;
 
-    protected override string JsonObjectFunc => "json_object";
+    // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
+    // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.
+    protected override IReadOnlyList<string> RenderCollection(CollectionItem collection)
+    {
+        var columns = collection.Columns.Select(x => "json_group_array(" + RenderExpr(x) + ")");
 
-    protected override string JsonArrayAggFunc => "json_group_array";
+        var sb = new StringBuilder("(SELECT json_array(")
+            .Append(string.Join(", ", columns))
+            .Append(')');
 
-    protected override string EmptyJsonArray => "json('[]')";
+        AppendSource(sb, collection.From, collection.Joins);
+        AppendWhere(sb, collection.Where);
+        sb.Append(')');
+
+        return [sb.ToString(), .. Enumerable.Repeat("NULL", collection.Columns.Count - 1)];
+    }
 
     public override string DynamicPlaceholderExpr(string indexExpr) =>
         "\"@p\" + "
@@ -67,6 +80,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         ["Date"] = "TEXT",
         ["Time"] = "TEXT",
         ["Json"] = "TEXT",
+        ["JsonText"] = "TEXT",
     };
 
     public override string TypeName(string dslType) =>

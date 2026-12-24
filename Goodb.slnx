@@ -15,6 +15,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Goodb.Aot.SmokeTests/Goodb.Aot.SmokeTests.csproj" />
     <Project Path="tests/Goodb.Benchmarks/Goodb.Benchmarks.csproj" />
+    <Project Path="tests/Goodb.Benchmarks.PostgreSql/Goodb.Benchmarks.PostgreSql.csproj" />
     <Project Path="tests/Goodb.Core.Tests/Goodb.Core.Tests.csproj" />
     <Project Path="tests/Goodb.FunctionalTests/Goodb.FunctionalTests.csproj" />
     <Project Path="tests/Goodb.Migrations.Tests/Goodb.Migrations.Tests.csproj" />
