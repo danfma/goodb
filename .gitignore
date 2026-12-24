@@ -47,3 +47,6 @@ tooling/zed-goodbql/grammars/
 # Note: goodbql-*.vsix and the generated tree-sitter parser (parser.c, grammar.json,
 # node-types.json, tree_sitter/) ARE committed — they are distributable artifacts so
 # consumers (Zed, sideload) do not need the tree-sitter CLI to build the grammar.
+
+# Agent worktrees (Orca / Claude Code): local checkouts nested in the repo
+.claude/worktrees/
