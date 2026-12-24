@@ -76,6 +76,25 @@ public sealed class DeclarationClashTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    [Test]
+    [Arguments("module a_b; entity C", "module a; entity B_C")]
+    [Arguments("module a_b; entity C", "module a; entity Other db(\"b_c\")")]
+    [Arguments("module app; entity User", "module App; entity user")]
+    public async Task Entities_of_one_table_name_on_SQLite_are_reported(string one, string two)
+    {
+        const string body = " { id: Int { constraint primary; } }";
+
+        var result = Run(new("schema/one.goql", one + body), new("other/two.goql", two + body));
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM013"]);
+
+        var message = result.Diagnostics[0].GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(message).Contains("schema/one.goql");
+        await Assert.That(message).Contains("other/two.goql");
+        await Assert.That(message).Contains("on SQLite");
+    }
+
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>
         GeneratorTestHarness
             .CreateDriver(files)
