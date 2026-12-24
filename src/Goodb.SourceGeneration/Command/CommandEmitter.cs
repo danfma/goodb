@@ -659,6 +659,7 @@ internal static class CommandEmitter
                 terminalEntry,
                 ResultTypeName(terminal)
             );
+
             terminalClr = clr;
             terminalMat = mat;
             projection = proj;
@@ -713,6 +714,7 @@ internal static class CommandEmitter
                     bentry,
                     methodName + "_" + binding.Name + "Result"
                 );
+
                 bclr = clr;
                 bmat = mat;
             }

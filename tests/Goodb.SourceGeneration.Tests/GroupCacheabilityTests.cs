@@ -41,11 +41,11 @@ public sealed class GroupCacheabilityTests
 
         var driver = GeneratorTestHarness.CreateDriver(file).RunGenerators(compilation);
 
-        driver = driver
+        var rerun = driver
             .ReplaceAdditionalText(file, new TestAdditionalText("schema/shop.goql", after))
             .RunGenerators(compilation);
 
-        var reasons = driver
+        var reasons = rerun
             .GetRunResult()
             .Results[0]
             .TrackedSteps["GroupInputs"]
