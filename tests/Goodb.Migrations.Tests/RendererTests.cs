@@ -142,4 +142,22 @@ public sealed class RendererTests
 
         await Assert.That(sql).Contains("\"at\" > '2024-01-01 09:30:00.000000')");
     }
+
+    [Test]
+    public async Task Sqlite_check_literal_of_infinity_is_the_last_microsecond()
+    {
+        var constraint = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Check,
+            "t_at_check",
+            ["at"],
+            "\"at\" <= TIMESTAMP WITH TIME ZONE 'infinity' AND \"note\" <> 'infinity'"
+        );
+
+        var sql = Sqlite.Render(
+            new CreateTableOperation(Fixtures.Table("s", "t", [], [constraint]))
+        );
+
+        await Assert.That(sql).Contains("\"at\" <= '9999-12-31 23:59:59.999999'");
+        await Assert.That(sql).Contains("\"note\" <> 'infinity'");
+    }
 }

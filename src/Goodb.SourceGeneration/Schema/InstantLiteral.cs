@@ -28,11 +28,11 @@ internal static class InstantLiteral
     }
 
     /// <summary>The literal in a constraint. It is standard SQL, which PostgreSQL reads as written; the SQLite renderers drop the type and the offset.</summary>
-    public static string Sql(long utcTicks) =>
-        "TIMESTAMP WITH TIME ZONE '"
-        + new DateTime(utcTicks).ToString(
-            "yyyy-MM-dd HH:mm:ss.ffffff",
-            CultureInfo.InvariantCulture
-        )
-        + "+00'";
+    public static string Sql(long utcTicks)
+    {
+        var text = StoredMoment.Text(utcTicks);
+        var offset = text == "infinity" ? string.Empty : "+00";
+
+        return $"TIMESTAMP WITH TIME ZONE '{text}{offset}'";
+    }
 }

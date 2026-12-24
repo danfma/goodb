@@ -80,6 +80,8 @@ shapes and collections.
   `DateTime.SpecifyKind(value, DateTimeKind.Utc)` or `DateTimeKind.Local`.
 - **Reading.** Every value comes back with `Kind = Utc`.
 - **Precision.** Microseconds: finer digits are cut off, on both databases.
+  The last microsecond of year 9999 stands for `DateTime.MaxValue`, which PostgreSQL holds as `infinity`; a bound of a
+  constraint that is cut to it means the same, for `DateTime` and `LocalDateTime`.
 - **Literals** say their offset, such as `"2024-01-31T13:45:00Z"` or `"2024-01-31T10:45:00-03:00"`, in an assignment and in a
   constraint. Anything else is a build error (`ORM046`).
 - **Storage.** `timestamptz` on PostgreSQL. On SQLite, `TEXT` in the fixed format `yyyy-MM-dd HH:mm:ss.ffffff` (UTC, no
