@@ -101,12 +101,12 @@ Write units live in `.goql` files and use `mutation`:
 ```dql
 module app;
 
-mutation create_user(id: uuid, email: string, created_at: datetime, version: int) {
+mutation create_user(@id: Uuid, @email: String, @created_at: DateTime, @version: Int) {
   insert User u {
-    u.id = id
-    u.email = email
-    u.created_at = created_at
-    u.version = version
+    u.id = @id
+    u.email = @email
+    u.created_at = @created_at
+    u.version = @version
   }
 }
 ```
@@ -118,9 +118,9 @@ This unit generates a C# method named `CreateUser`. Insert result inference and 
 Read units use `query`:
 
 ```dql
-query users_by_email(email: string) {
-  from User u
-  where u.email == email
+query users_by_email(@email: String) {
+  from u in User
+  where u.email == @email
   select u
 }
 ```
@@ -130,10 +130,10 @@ This unit generates a C# method named `UsersByEmail`. The selected shape is a fu
 Projection queries select exactly the requested fields:
 
 ```dql
-query user_contacts(since: datetime) {
-  from User u
-  where u.created_at >= since
-  order by u.email asc
+query user_contacts(@since: DateTime) {
+  from u in User
+  where u.created_at >= @since
+  order by u.email ascending
   select {
     u.id
     u.email

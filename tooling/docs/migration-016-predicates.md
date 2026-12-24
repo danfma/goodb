@@ -1,0 +1,57 @@
+# Migration Guide — Feature 016 (Predicate Expressions)
+
+Feature 016 is a **breaking (MAJOR)** change to GoodbQL query and mutation units. Generated method names, parameter names and parameter
+types do not change, so C# callers keep compiling. The schema of the database does not change either.
+
+## 1. Rewrite your units
+
+| Before | After |
+|--------|-------|
+| `query q(email: String)` | `query q(@email: String)` |
+| `where u.email == email` | `where u.email == @email` |
+| `from User u` | `from u in User` |
+| `order by u.name asc` / `desc` | `order by u.name ascending` / `descending` |
+
+`insert`, `update` and `delete` keep `Target alias`. Names introduced by `with` keep no `@`.
+
+## 2. Optional filters need `when`
+
+```goql
+# Before: omitting @name removed the condition.
+where u.name == @name
+
+# After
+where u.name == @name when @name
+```
+
+Conditions joined by `&&` that had their own optional parameter become their own `where`:
+
+```goql
+where w.quantity >= @min when @min
+where w.name == @name when @name
+```
+
+The build reports each clause that lacks it (`ORM044`) and shows the line to write. Optional filters now also work through references and
+in shaped, composed and `into` results (`ORM040` is gone).
+
+## 3. Other changes that can stop a build
+
+- A required parameter cannot follow an optional one (`ORM046`). The generated method used to move optional parameters to the end; now it
+  keeps the order of the unit, so move them yourself and the signature stays the same.
+- A mutation takes no `optional` parameter (`ORM045`).
+- A parameter cannot be called `cancellationToken`, start with `__` or repeat (`ORM047`).
+- Predicates are type-checked (`ORM048`): a `String` member cannot be compared with an `Int` parameter.
+- In `check` constraints, a single `=` and arithmetic are now errors; write `==`. The SQL of every other `check` is unchanged, so no new
+  migration is produced.
+- Text literals in units now read the escapes `\"`, `\\`, `\n`, `\r` and `\t`.
+- A custom `IParameterWriter` has to implement `WriteList<T>`.
+
+## 4. Behaviour to know
+
+- Comparisons follow SQL with missing values: `x != "a"` does not return rows where `x` is missing.
+- `update` and `delete` can now filter through references (`ORM042` is gone).
+
+## New syntax
+
+`||`, `!`, parentheses, `is null`, `is not null`, `in`, `not in`, `List<T>` parameters, repeated `where`, `where … when`, `skip` and
+`take`. See [Queries and mutations](../../docs/guides/queries-and-mutations.md).

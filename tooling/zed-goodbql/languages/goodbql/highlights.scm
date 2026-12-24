@@ -20,8 +20,15 @@
   "set"
   "order"
   "by"
-  "asc"
-  "desc"
+  "ascending"
+  "descending"
+  "skip"
+  "take"
+  "when"
+  "in"
+  "is"
+  "not"
+  "null"
   "into"
   "optional"
   ; 012: schema vocabulary
@@ -40,6 +47,7 @@
 
 ; Operators
 (binary_operator) @operator
+"!" @operator
 "=" @operator
 
 ; Literals
@@ -61,7 +69,7 @@
 (shape_field name: (identifier) @property)
 
 ; Parameters
-(parameter name: (identifier) @variable.parameter)
+(parameter_reference) @variable.parameter
 
 ; Generic identifier fallback (aliases, values, references) — MUST be last
 (identifier) @variable
@@ -82,4 +90,6 @@
   ")"
   "<"
   ">"
+  "["
+  "]"
 ] @punctuation.bracket

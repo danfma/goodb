@@ -57,6 +57,12 @@ Two types hold a JSON document. Both are `string` in C#, and both take any valid
 Use `Json` unless the text itself matters, as in a signed payload or an audit record. On SQLite `==` compares the text of a `Json`, so the
 same document with its keys in another order is different.
 
+## Check Constraints
+
+`constraint check (…)` takes the same [predicates](queries-and-mutations.md#predicates) as `where`, over the members of the entity,
+with no parameters. Unlike `where`, it accepts a text literal for a date, time or UUID, which the database reads. A single `=` and
+arithmetic are not accepted.
+
 ## Primary Keys And Concurrency
 
 ```dql

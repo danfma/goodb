@@ -22,8 +22,8 @@ Goodb is early project code. This page separates what is implemented in the curr
 | Generated raw string SQL literals | **Implemented** | The generator emits static SQL through raw string literal helpers. |
 | `returning` on mutations | **Implemented** | Covered in generator tests and the current grammar baseline. |
 | `with` value flow and ref/FK assignment | **Implemented** | Present in current parser/emitter code and sample units. Older `003` contract notes may still describe this as planned next; current source is the tie-breaker. |
-| Logical `&&` in `where` | **Implemented** | Current supported conjunction. |
-| Logical `||` and `!` in `where` | **Deferred** | The current parser reports these as not supported yet. |
+| Predicates with `&&`, `\|\|`, `!`, `is null`, `in` in `where` and `check` | **Implemented** | Type-checked at build time. |
+| `@` parameters, `where … when`, `skip` and `take` | **Implemented** | Feature `016`. |
 | SQLite provider and generalized SQL dialect framework | **Planned** | Specified by feature `005`; not documented here as shipped. |
 | NMemory provider | **Deferred** | Future opt-in non-AOT provider direction. SQLite in-memory is the planned AOT-friendly in-memory path. |
 | NuGet packaging | **Planned** | Do not assume public package availability from these docs. |

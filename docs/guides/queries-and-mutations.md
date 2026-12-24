@@ -2,14 +2,15 @@
 
 GoodbQL unit files use the `.goql` extension. They contain read `query` units and write `mutation` units.
 
-The current grammar is a LINQ/SQL-style syntax with explicit aliases, alias-qualified members, brace-delimited blocks, and C#/TypeScript-style operators.
+The grammar is a LINQ-style syntax with explicit aliases, alias-qualified members, brace-delimited blocks, and C#/TypeScript-style operators.
+Every parameter is written with `@`, where it is declared and where it is used.
 
 ## Query
 
-```dql
-query users_by_email(email: string) {
-  from User u
-  where u.email == email
+```goql
+query users_by_email(@email: String) {
+  from u in User
+  where u.email == @email
   select u
 }
 ```
@@ -17,18 +18,18 @@ query users_by_email(email: string) {
 Query clause order is:
 
 ```text
-from -> where? -> order by* -> select
+from -> where* -> order by -> skip -> take -> select
 ```
 
-Members must be alias-qualified, such as `u.email`. Leading-dot members like `.email` are not valid.
+Members must be alias-qualified, such as `u.email`. A name introduced by `with` is not a parameter and takes no `@`.
 
 ## Projection Query
 
-```dql
-query user_contacts(since: datetime) {
-  from User u
-  where u.created_at >= since
-  order by u.email asc
+```goql
+query user_contacts(@since: DateTime) {
+  from u in User
+  where u.created_at >= @since
+  order by u.email ascending
   select {
     u.id
     u.email
@@ -38,14 +39,92 @@ query user_contacts(since: datetime) {
 
 `select u` returns full entities. `select { ... }` returns a distinct generated projection type with exactly the selected members.
 
+## Parameters
+
+The generated method declares the parameters in the order of the unit, so every required parameter comes before the optional ones
+(`ORM046`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be called `cancellationToken`, start with
+`__`, or be declared twice (`ORM047`).
+
+## Predicates
+
+From the tightest to the loosest: `!`, comparison, `&&`, `||`. Parentheses group.
+
+| Form | Meaning |
+| --- | --- |
+| `==` `!=` `<` `<=` `>` `>=` | Comparison of members, parameters and literals of compatible types. |
+| `a && b`, `a \|\| b`, `!(a)` | Logic. `!` applies to a boolean member or to parentheses. |
+| `x is null`, `x is not null` | Whether a value is missing. `== null` is an error. |
+| `x in [1, 2]`, `x not in @ids` | Membership in a literal list or in a list parameter. |
+| `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
+
+`where` may be repeated, and every clause applies:
+
+```goql
+query posts_to_review(@author: String) {
+  from p in Post
+  where p.status == "draft" || p.status == "review"
+  where p.author.email == @author && p.deleted_at is null
+  select p
+}
+```
+
+Comparisons with a missing value follow SQL: `p.status != "draft"` does not return a row without a status. This differs from C#.
+
+A condition may navigate references, such as `p.author.email`. A reference that is absent on a row does not drop the row when
+another side of `||` matches.
+
+`in` sends a list parameter as one value, so the statement is the same for any number of items. An empty list matches nothing, and
+`not in` with an empty list matches everything.
+
+A date, time or UUID has no literal in a `where`: pass it as a parameter.
+
+## Optional Filters
+
+A clause that depends on an `optional` parameter says so with `when`:
+
+```goql
+query search_posts(@status: String, @author: optional String, @title: optional String) {
+  from p in Post
+  where p.status == @status
+  where p.author.email == @author when @author
+  where p.title == @title || p.status == @title when @title
+  select p
+}
+```
+
+The clause is part of the command only when the caller supplied the value, and then as a whole. `when` takes one optional parameter, or
+several joined by `&&`. It asks whether the value was supplied: `when @flag` on an `optional Bool` also applies for `false`.
+
+An optional parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM044`). The SQL is
+assembled from pieces fixed at build time.
+
+## Paging
+
+```goql
+query user_page(@offset: Int, @size: Int) {
+  from u in User
+  order by u.email
+  skip @offset
+  take @size
+  select u
+}
+```
+
+`skip` and `take` accept an integer literal or parameter, and may take a `when` like `where` does. A negative literal is a build error
+(`ORM051`); a negative argument throws `ArgumentOutOfRangeException`. Without `order by` the page is not deterministic (`ORM050`,
+a warning).
+
+In a shape with a collection, the page counts root rows and is chosen before the children are read, so only the children of the page's
+rows are read.
+
 ## Shape Query
 
 A shape selects an object with its relationships, in one round trip. Braces after a reference or a collection choose its members:
 
-```dql
-query article_with_tags(id: Uuid) {
-  from Article a
-  where a.id == id
+```goql
+query article_with_tags(@id: Uuid) {
+  from a in Article
+  where a.id == @id
   select a {
     title,
     writer: { name },
@@ -61,49 +140,52 @@ The result is a tree of immutable records: `Writer` is a nested record, nullable
 - An element can select references at any depth, but not another collection (`ORM037`).
 - The collection's entity needs one reference back to the owner, such as `Tag.article`: without any (`ORM038`) or with several
   (`ORM039`), its elements cannot be told.
-- A filter may navigate references, as in `where a.writer.name == name`, whether or not the shape selects them. An `optional`
-  parameter cannot be used yet in the filter of a query with a shape, a composition or a navigated filter (`ORM040`).
 
 A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
 member is null for a row without one, so a record named in `into` has to declare it as nullable.
 
 ## Mutation
 
-```dql
-mutation create_user(id: uuid, email: string, created_at: datetime, version: int) {
+```goql
+mutation create_user(@id: Uuid, @email: String, @created_at: DateTime, @version: Int) {
   insert User u {
-    u.id = id
-    u.email = email
-    u.created_at = created_at
-    u.version = version
+    u.id = @id
+    u.email = @email
+    u.created_at = @created_at
+    u.version = @version
   }
 }
 ```
 
-Mutations support `insert`, `update`, and `delete` command forms. Assignment uses single `=` inside insert/set bodies. Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`.
+Mutations support `insert`, `update`, and `delete`. Assignment uses a single `=` inside insert and set bodies.
 
-The `where` of an `update` or `delete` compares members of the entity itself. A filter through a reference, such as
-`where p.author.email == email`, is a build error (`ORM042`): query the keys of the rows
-to change first, then run a mutation that filters by key for each one. A transaction makes those writes atomic, but by
-default it does not stop another session from changing the rows between the query and the writes.
+The `where` of an `update` or `delete` takes the same predicates as a query, including references:
+
+```goql
+mutation archive_posts_of(@email: String) {
+  update Post p
+  where p.author.email == @email && p.status != "archived"
+  set { p.status = "archived" }
+}
+```
+
+A mutation takes no `optional` parameter (`ORM045`): leaving a filter out would widen the rows it changes.
 
 ## Returning
 
-`returning` controls mutation result shape:
+`returning` controls the result of a mutation:
 
-```dql
-mutation create_user_id(id: uuid, email: string, created_at: datetime, version: int) {
+```goql
+mutation create_user_id(@id: Uuid, @email: String, @created_at: DateTime, @version: Int) {
   insert User u {
-    u.id = id
-    u.email = email
-    u.created_at = created_at
-    u.version = version
+    u.id = @id
+    u.email = @email
+    u.created_at = @created_at
+    u.version = @version
   }
   returning u.id
 }
 ```
-
-Result shapes mirror query shapes:
 
 - `returning u` returns the entity.
 - `returning u.id` returns a scalar.
@@ -111,56 +193,37 @@ Result shapes mirror query shapes:
 
 ## With Value Flow
 
-The current source and sample include `with` value flow for binding a command result and reusing it in a later command:
+`with` binds the result of a command so that a later one can use it:
 
-```dql
+```goql
 mutation create_user_with_post(
-  uid: uuid, email: string, created_at: datetime, version: int, pid: uuid, title: string) {
+  @uid: Uuid, @email: String, @created_at: DateTime, @version: Int, @pid: Uuid, @title: String) {
   with u = (insert User x {
-    x.id = uid
-    x.email = email
-    x.created_at = created_at
-    x.version = version
+    x.id = @uid
+    x.email = @email
+    x.created_at = @created_at
+    x.version = @version
   })
   insert Post p {
-    p.id = pid
-    p.title = title
+    p.id = @pid
+    p.title = @title
+    p.status = "draft"
     p.author = u
   }
   returning p.id
 }
 ```
 
-This is the current form used in the sample. Older SpecKit notes may refer to "multi-command" wording; the current decided shape is `with` binding plus a terminal command/result.
-
-## Operators
-
-Implemented:
-
-- `==`
-- `!=`
-- `<`, `<=`, `>`, `>=`
-- `&&`
-- `=` for assignment inside write bodies
-
-Deferred:
-
-- `||`
-- `!`
-
-The parser currently reports `||` and `!` as unsupported.
-
 ## Removed Forms
 
-Do not use the old `002` forms:
+| Removed | Write instead |
+| --- | --- |
+| `from User u` | `from u in User` |
+| `email` (a parameter without prefix) | `@email` |
+| `asc`, `desc` | `ascending`, `descending` |
+| `orderby` | `order by` |
+| `limit`, `offset` | `take`, `skip` |
+| `and`, `or`, `not x` | `&&`, `\|\|`, `!` |
+| `= …;`, `.email`, `:=` | brace-delimited blocks, `u.email`, `=` |
 
-```text
-command Name(...) = ...;
-query Name(...) = ...;
-.email
-:=
-and / or / not
-:: / ->
-```
-
-Use `query`, `mutation`, explicit aliases, alias-qualified members, symbolic operators, and brace-delimited blocks instead.
+See the [migration note](../../tooling/docs/migration-016-predicates.md).

@@ -257,7 +257,23 @@
           "named": true
         },
         {
+          "type": "membership_expression",
+          "named": true
+        },
+        {
+          "type": "not_expression",
+          "named": true
+        },
+        {
+          "type": "null_test",
+          "named": true
+        },
+        {
           "type": "number_literal",
+          "named": true
+        },
+        {
+          "type": "parameter_reference",
           "named": true
         },
         {
@@ -351,6 +367,21 @@
     }
   },
   {
+    "type": "list_literal",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "member_block",
     "named": true,
     "fields": {},
@@ -413,6 +444,29 @@
         },
         {
           "type": "identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "membership_expression",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        },
+        {
+          "type": "list_literal",
+          "named": true
+        },
+        {
+          "type": "parameter_reference",
           "named": true
         }
       ]
@@ -488,6 +542,36 @@
     }
   },
   {
+    "type": "not_expression",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "null_test",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "on_clause",
     "named": true,
     "fields": {},
@@ -533,6 +617,25 @@
     }
   },
   {
+    "type": "page_bound",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "number_literal",
+          "named": true
+        },
+        {
+          "type": "parameter_reference",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "parameter",
     "named": true,
     "fields": {
@@ -541,7 +644,7 @@
         "required": true,
         "types": [
           {
-            "type": "identifier",
+            "type": "parameter_reference",
             "named": true
           }
         ]
@@ -649,6 +752,14 @@
         },
         {
           "type": "select_clause",
+          "named": true
+        },
+        {
+          "type": "skip_clause",
+          "named": true
+        },
+        {
+          "type": "take_clause",
           "named": true
         },
         {
@@ -780,6 +891,25 @@
     }
   },
   {
+    "type": "skip_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "page_bound",
+          "named": true
+        },
+        {
+          "type": "when_clause",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "source_file",
     "named": true,
     "root": true,
@@ -806,6 +936,25 @@
         },
         {
           "type": "scalar_definition",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "take_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "page_bound",
+          "named": true
+        },
+        {
+          "type": "when_clause",
           "named": true
         }
       ]
@@ -873,15 +1022,34 @@
     }
   },
   {
+    "type": "when_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "parameter_reference",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "where_clause",
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
           "type": "expression",
+          "named": true
+        },
+        {
+          "type": "when_clause",
           "named": true
         }
       ]
@@ -917,6 +1085,10 @@
         }
       ]
     }
+  },
+  {
+    "type": "!",
+    "named": false
   },
   {
     "type": "!=",
@@ -1043,6 +1215,14 @@
     "named": false
   },
   {
+    "type": "[",
+    "named": false
+  },
+  {
+    "type": "]",
+    "named": false
+  },
+  {
     "type": "abstract",
     "named": false
   },
@@ -1055,7 +1235,7 @@
     "named": false
   },
   {
-    "type": "asc",
+    "type": "ascending",
     "named": false
   },
   {
@@ -1076,7 +1256,7 @@
     "named": false
   },
   {
-    "type": "desc",
+    "type": "descending",
     "named": false
   },
   {
@@ -1100,6 +1280,10 @@
     "named": true
   },
   {
+    "type": "in",
+    "named": false
+  },
+  {
     "type": "insert",
     "named": false
   },
@@ -1108,11 +1292,23 @@
     "named": false
   },
   {
+    "type": "is",
+    "named": false
+  },
+  {
     "type": "module",
     "named": false
   },
   {
     "type": "mutation",
+    "named": false
+  },
+  {
+    "type": "not",
+    "named": false
+  },
+  {
+    "type": "null",
     "named": false
   },
   {
@@ -1130,6 +1326,10 @@
   {
     "type": "order",
     "named": false
+  },
+  {
+    "type": "parameter_reference",
+    "named": true
   },
   {
     "type": "query",
@@ -1152,8 +1352,16 @@
     "named": false
   },
   {
+    "type": "skip",
+    "named": false
+  },
+  {
     "type": "string_literal",
     "named": true
+  },
+  {
+    "type": "take",
+    "named": false
   },
   {
     "type": "true",
@@ -1161,6 +1369,10 @@
   },
   {
     "type": "update",
+    "named": false
+  },
+  {
+    "type": "when",
     "named": false
   },
   {

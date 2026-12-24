@@ -37,15 +37,33 @@ entity Tag {
 # special characters inside string literals, and operators packed without spaces.
 
 # String literal containing escaped quotes, backslashes and a newline escape.
-query notes_by_title(@needle: string) {
+query notes_by_title(@needle: String) {
   from n in Note
-  where n.title == "a \"quoted\" word, a backslash \\ and a tab \t end"
+  where n.title == "a \"quoted\" word, a backslash \\ and a tab \t end" || n.title == @needle
   select n
 }
 
-# Operators with no surrounding whitespace + comparison chain.
-query dense(@min: int, @max: int) {
+# Operators with no surrounding whitespace.
+query dense(@min: Int, @max: Int) {
   from n in Note
   where n.version>=@min&&n.version<=@max
   select { n.id n.title }
+}
+
+# Every clause and predicate form of 016.
+query search_notes(@ids: List<Uuid>, @text: optional String, @offset: optional Int, @size: Int) {
+  from n in Note
+  where !(n.title is null) && n.title is not null
+  where n.id in @ids && n.version not in [1, -2, 3]
+  where n.body == @text || n.title == @text when @text
+  order by n.title ascending, n.id descending
+  skip @offset when @offset
+  take @size
+  select n
+}
+
+mutation purge(@name: String) {
+  delete Note n
+  where !n.done
+  where n.author == @name
 }

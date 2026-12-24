@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Grammar — predicate expressions (016)
+
+- Tree-sitter, TextMate and the Zed queries read `@` parameters, `from x in Source`, `when`, `skip`, `take`, `ascending`,
+  `descending`, `!`, `is null`, `in`, `not in` and list literals.
+
 ### Grammar — verified end to end with the tree-sitter CLI
 
 - The Tree-sitter grammar (`grammar.js`) now **generates cleanly** with `tree-sitter generate`

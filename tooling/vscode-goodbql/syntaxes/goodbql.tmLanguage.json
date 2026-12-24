@@ -8,6 +8,7 @@
     { "include": "#mutation" },
     { "include": "#string" },
     { "include": "#number" },
+    { "include": "#parameter" },
     { "include": "#identifier" }
   ],
   "repository": {
@@ -18,7 +19,7 @@
       ]
     },
     "keyword": {
-      "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|optional|scalar|extending|abstract|constraint|annotation|on|as)\\b",
+      "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|optional|scalar|extending|abstract|constraint|annotation|on|as)\\b",
       "name": "keyword.control.goodbql"
     },
     "entity": {
@@ -35,8 +36,12 @@
       "end": "(?=\\bentity\\b|\\bquery\\b|\\bmutation\\b|$)",
       "patterns": [
         { "match": "\\bquery\\b", "name": "keyword.control.goodbql" },
-        { "include": "#identifier" },
-        { "include": "#keyword" }
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "include": "#number" },
+        { "include": "#parameter" },
+        { "include": "#keyword" },
+        { "include": "#identifier" }
       ]
     },
     "mutation": {
@@ -44,8 +49,12 @@
       "end": "(?=\\bentity\\b|\\bquery\\b|\\bmutation\\b|$)",
       "patterns": [
         { "match": "\\bmutation\\b", "name": "keyword.control.goodbql" },
-        { "include": "#identifier" },
-        { "include": "#keyword" }
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "include": "#number" },
+        { "include": "#parameter" },
+        { "include": "#keyword" },
+        { "include": "#identifier" }
       ]
     },
     "type": {
@@ -59,6 +68,10 @@
     "number": {
       "match": "\\b\\d+(\\.\\d+)?\\b",
       "name": "constant.numeric.goodbql"
+    },
+    "parameter": {
+      "match": "@[a-zA-Z_][a-zA-Z0-9_]*",
+      "name": "variable.parameter.goodbql"
     },
     "identifier": {
       "match": "[a-zA-Z_][a-zA-Z0-9_]*",

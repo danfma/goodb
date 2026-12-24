@@ -147,7 +147,7 @@ module.exports = grammar({
     ),
 
     parameter: $ => seq(
-      field('name', $.identifier),
+      field('name', $.parameter_reference),
       ':',
       optional('optional'),
       $.type_expression,
@@ -158,6 +158,8 @@ module.exports = grammar({
       $.where_clause,
       $.select_clause,
       $.order_by_clause,
+      $.skip_clause,
+      $.take_clause,
       $.with_clause,
     ),
 
@@ -169,8 +171,20 @@ module.exports = grammar({
       $.returning_clause,
     ),
 
-    from_clause: $ => seq('from', $.identifier, optional($.identifier)),
-    where_clause: $ => seq('where', $.expression),
+    // `from alias in Source` (016).
+    from_clause: $ => seq('from', $.identifier, 'in', $.identifier),
+
+    // `where <condition> [when @a && @b]` (016).
+    where_clause: $ => seq('where', $.expression, optional($.when_clause)),
+    when_clause: $ => seq(
+      'when',
+      $.parameter_reference,
+      repeat(seq('&&', $.parameter_reference)),
+    ),
+
+    skip_clause: $ => seq('skip', $.page_bound, optional($.when_clause)),
+    take_clause: $ => seq('take', $.page_bound, optional($.when_clause)),
+    page_bound: $ => choice($.number_literal, $.parameter_reference),
 
     // `select w` (full entity), `select a { … }` (root-object shape, 009 US1),
     // `select { … }` (free composition, 009 US2), with an optional `into` target (009 US3).
@@ -191,7 +205,7 @@ module.exports = grammar({
       $.order_term,
       repeat(seq(',', $.order_term)),
     ),
-    order_term: $ => seq($.expression, optional(choice('asc', 'desc'))),
+    order_term: $ => seq($.expression, optional(choice('ascending', 'descending'))),
 
     insert_statement: $ => seq(
       'insert',
@@ -206,7 +220,7 @@ module.exports = grammar({
       'update',
       $.identifier,
       optional($.identifier),
-      optional($.where_clause),
+      repeat($.where_clause),
       'set',
       '{',
       repeat($.assignment),
@@ -217,7 +231,7 @@ module.exports = grammar({
       'delete',
       $.identifier,
       optional($.identifier),
-      optional($.where_clause),
+      repeat($.where_clause),
     ),
 
     with_clause: $ => seq(
@@ -254,24 +268,39 @@ module.exports = grammar({
       $.string_literal,
       $.number_literal,
       $.boolean_literal,
+      $.parameter_reference,
       $.parenthesized_expression,
       $.binary_expression,
+      $.not_expression,
+      $.null_test,
+      $.membership_expression,
     ),
 
     parenthesized_expression: $ => seq('(', $.expression, ')'),
 
     binary_expression: $ => prec.left(1, seq($.expression, $.binary_operator, $.expression)),
 
-    member_expression: $ => prec.left(2, seq($.expression, '.', $.identifier)),
+    not_expression: $ => prec(2, seq('!', $.expression)),
+    null_test: $ => prec.left(1, seq($.expression, 'is', optional('not'), 'null')),
+    membership_expression: $ => prec.left(1, seq(
+      $.expression,
+      optional('not'),
+      'in',
+      choice($.list_literal, $.parameter_reference),
+    )),
+    list_literal: $ => seq('[', optional(seq($.expression, repeat(seq(',', $.expression)))), ']'),
+
+    member_expression: $ => prec.left(3, seq($.expression, '.', $.identifier)),
 
     binary_operator: $ => choice('==', '!=', '<=', '>=', '<', '>', '&&', '||'),
 
     // --- Tokens -----------------------------------------------------------
 
     identifier: $ => /[a-zA-Z_][a-zA-Z0-9_]*/,
+    parameter_reference: $ => /@[a-zA-Z_][a-zA-Z0-9_]*/,
 
     string_literal: $ => token(seq('"', repeat(choice(/[^"\\]/, /\\./)), '"')),
-    number_literal: $ => /\d+(\.\d+)?/,
+    number_literal: $ => /-?\d+(\.\d+)?/,
     boolean_literal: $ => choice('true', 'false'),
 
     comment: $ => token(choice(
