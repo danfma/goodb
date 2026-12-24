@@ -42,10 +42,12 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.14.0" />
   </ItemGroup>
 
-  <!-- Benchmark comparison peers (feature 008): Goodb vs Dapper and EF Core over SQLite.
+  <!-- Benchmark comparison peers (features 008 and 017): Goodb vs Dapper and EF Core. The PostgreSQL suite
+       stays on EF Core 9 because EF Core 10 needs Npgsql 10: every library must run on the driver we ship.
        Reflection-based; live only in the non-AOT benchmark harness. -->
   <ItemGroup>
     <PackageVersion Include="Dapper" Version="2.1.66" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
   </ItemGroup>
 </Project>
