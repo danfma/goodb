@@ -264,7 +264,7 @@ addition, and that all `002` semantics still pass on the new front-end. Depends 
 - **FR-010**: All **`002` semantics MUST be preserved** on the new grammar: command-driven writes with no
   auto-DML/change-tracking; immutable materialized results; app-assigned primary keys (no DB-side default);
   `<ref>_id` foreign-key columns for single references; optimistic concurrency via a `where` match on a
-  version field (stale → 0 rows); the read identity map and thin session.
+  version field (stale → 0 rows); the read identity map (removed later: spec 017 FR-009) and thin session.
 - **FR-011**: The grammar MUST preserve `002`'s carried-over capabilities: configurable naming + overrides,
   module → DB schema mapping with schema-qualified DDL/SQL, provider-native value types (`jsonb`), and the
   schema DSL.

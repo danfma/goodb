@@ -57,8 +57,7 @@ run it from a checkout without copies.
 - **One commit per operation.** Every operation is a single statement, so no library opens an explicit
   transaction: each statement commits on its own (feature 017).
 - **Per-operation handle.** Each measured call acquires its library's per-operation handle (Goodb
-  session / fresh `DbContext` / opened `SqliteConnection`), reflecting realistic per-request cost and
-  avoiding Goodb identity-map cache bias on repeated reads.
+  session / fresh `DbContext` / opened `SqliteConnection`), reflecting realistic per-request cost.
 - **EF tracking.** EF reads use `AsNoTracking()` (Dapper never tracks); EF update and delete use the
   set-based `ExecuteUpdate`/`ExecuteDelete` (each followed by `SaveChangesAsync`) so every library
   issues a single statement; EF insert uses the tracked `Add` + `SaveChanges` path.

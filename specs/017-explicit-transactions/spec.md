@@ -31,8 +31,10 @@ and Dapper was given a transaction too.
   runs in one of its own (`JoinOrBeginTransactionAsync`).
 - **FR-008**: Leaving a joined transaction without committing it MUST make the outer transaction impossible to commit, and
   committing a joined transaction whose outer one can no longer be committed MUST throw.
-- **FR-009**: Beginning or ending a transaction MUST clear the session's identity map, so no transaction computes a write from
-  entities loaded before it, nor keeps rows that were rolled back.
+- **FR-009**: A session MUST NOT cache entities: every read goes to the database, so a session never serves a row older than
+  its own writes or one that was rolled back. Guarding against other sessions' writes stays with concurrency tokens (spec 002
+  FR-011). (Amended 2026-12-24. It first required clearing the identity map of spec 002 FR-010 at each
+  transaction boundary; outside a transaction the map still served values older than the session's own writes, so it was removed.)
 - **FR-010**: `ISession.CommitAsync` and `ISession.RollbackAsync` MUST be removed, not kept as no-ops: a call site written for the
   old semantics has to fail to compile.
 - **FR-011**: A benchmark suite MUST compare Goodb with Dapper and EF Core on a real PostgreSQL, with plain Npgsql as the floor for flat
@@ -60,6 +62,9 @@ could not keep their meaning beside the new default, so they were removed direct
 
 Breaking (MAJOR): public API (`ISession`), semantics of a session, and generated code for `with` blocks. The provider ports
 (`IDataSource`, `IDbSession`) keep their signatures.
+
+One change compiles silently: a repeated `GetAsync` for the same key used to return the first instance without a round trip, and
+now reads the row again.
 
 ## Out of scope
 

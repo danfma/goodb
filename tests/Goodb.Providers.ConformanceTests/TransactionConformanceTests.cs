@@ -42,7 +42,6 @@ public sealed class TransactionConformanceTests
             await Assert.That(await session.GetAsync<Widget>(first)).IsNotNull();
         }
 
-        // The identity map must not keep serving the row that was rolled back.
         await Assert.That(await session.GetAsync<Widget>(first)).IsNull();
         await Assert.That(await WidgetExists(harness, second)).IsFalse();
 
@@ -223,23 +222,27 @@ public sealed class TransactionConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task Each_transaction_reads_entities_anew(string provider)
+    public async Task Every_read_by_key_sees_the_latest_write(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         var id = Guid.NewGuid();
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.CreateWidget(id, "counted", 1);
-        await session.GetAsync<Widget>(id);
+        await Assert.That(await QuantityOf(session, id)).IsEqualTo(1);
+
         await session.SetWidgetQuantity(id, 2);
+        await Assert.That(await QuantityOf(session, id)).IsEqualTo(2);
 
         await using (var transaction = await session.BeginTransactionAsync())
         {
-            await Assert.That((await session.GetAsync<Widget>(id))!.Quantity).IsEqualTo(2);
             await session.SetWidgetQuantity(id, 3);
+            await Assert.That(await QuantityOf(session, id)).IsEqualTo(3);
+            await session.SetWidgetQuantity(id, 4);
+            await Assert.That(await QuantityOf(session, id)).IsEqualTo(4);
             await transaction.CommitAsync();
         }
 
-        await Assert.That((await session.GetAsync<Widget>(id))!.Quantity).IsEqualTo(3);
+        await Assert.That(await QuantityOf(session, id)).IsEqualTo(4);
     }
 
     // PostgreSQL only: SQLite allows a single writer at a time.
@@ -262,6 +265,9 @@ public sealed class TransactionConformanceTests
         await Assert.That(await WidgetExists(harness, kept)).IsTrue();
         await Assert.That(await WidgetExists(harness, dropped)).IsFalse();
     }
+
+    private static async Task<int> QuantityOf(ISession session, Guid id) =>
+        (await session.GetAsync<Widget>(id))!.Quantity;
 
     private static async Task<bool> WidgetExists(ProviderHarness harness, Guid id) =>
         await Exists<Widget>(harness.Factory, id);

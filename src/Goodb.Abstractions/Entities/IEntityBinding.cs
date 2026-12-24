@@ -42,7 +42,7 @@ public interface IEntityBinding<TEntity> : IEntityBinding
     /// <returns>The materialized (immutable) entity.</returns>
     TEntity Materialize(IFieldReader reader);
 
-    /// <summary>Builds the prebuilt SELECT-by-primary-key statement for the given dialect (read identity map).</summary>
+    /// <summary>Builds the prebuilt SELECT-by-primary-key statement for the given dialect.</summary>
     /// <param name="dialect">The target dialect (selects the SQL variant).</param>
     /// <param name="key">The primary-key value.</param>
     /// <returns>The parameterized statement.</returns>

@@ -1,7 +1,8 @@
 # Sessions And Transactions
 
-A session is a connection plus a read identity map: `GetAsync` returns the same instance for a key it already loaded. Beginning or
-ending a transaction empties the map. Opening a session does not begin a transaction.
+A session is a connection that runs your queries and mutations. It is stateless: it caches no entities and tracks no changes, so
+every read, `GetAsync` included, goes to the database. Two reads of the same key are two statements and two instances; keep the
+first one if you need it again. Opening a session does not begin a transaction.
 
 ## One Unit, One Commit
 
@@ -13,10 +14,6 @@ await session.CreateUser(id, "ada@example.com", DateTime.UtcNow, 1); // already 
 ```
 
 A mutation with a `with` block runs several statements, and is still all-or-nothing: if one of them fails, none is kept.
-
-Outside a transaction, `GetAsync` can return an entity as it was loaded before a later mutation of the same session. Only a `with`
-block empties the map there, because it runs in a transaction of its own. To read what was just written, use the values the
-mutation returns, a query, or a transaction.
 
 ## Several Units, One Transaction
 
@@ -82,4 +79,5 @@ every old call site fails to compile. Choose for each one:
 | Several units, then `session.CommitAsync()` | `await using var transaction = await session.BeginTransactionAsync();` before them and `transaction.CommitAsync()` after. |
 | `session.RollbackAsync()` | Begin a transaction and dispose it without committing, or call `transaction.RollbackAsync()`. |
 | Writes with no commit, to discard them | **No compile error, and they are now kept.** Begin a transaction and do not commit it. |
+| `GetAsync` repeated for the same key, relying on the cached instance | **No compile error, and each call now reads the database.** Keep the first instance. |
 | Several reads that need one snapshot | Under PostgreSQL's default isolation each statement already had its own snapshot, so nothing changes. On SQLite the transaction did give one view: begin one explicitly. |
