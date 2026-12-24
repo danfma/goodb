@@ -111,6 +111,9 @@ The `where` of an `update` or `delete` compares members of the entity itself. A 
 to change first, then run a mutation that filters by key for each one. A transaction makes those writes atomic, but by
 default it does not stop another session from changing the rows between the query and the writes.
 
+A parameter of a mutation is required. `optional` is a build error (`ORM059`): leaving an assignment or a condition out
+of the statement when a value is absent is not supported yet.
+
 ## Returning
 
 `returning` controls mutation result shape:
