@@ -35,7 +35,7 @@ public static class PostgresFixture
         {
             if (_connectionString is null)
             {
-                var container = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+                var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
                 await container.StartAsync();
                 _container = container;
                 _connectionString = container.GetConnectionString();

@@ -17,7 +17,7 @@ public sealed class EntityQueryTests
     [Test]
     public async Task Full_entity_query_populates_all_columns_filtered_and_ordered()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         await using var factory = await SeedAsync(postgres.GetConnectionString());
 
@@ -41,7 +41,7 @@ public sealed class EntityQueryTests
     [Test]
     public async Task Flat_projection_query_returns_distinct_record()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         await using var factory = await SeedAsync(postgres.GetConnectionString());
 

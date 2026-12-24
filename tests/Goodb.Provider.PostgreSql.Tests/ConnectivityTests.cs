@@ -15,7 +15,7 @@ public sealed class ConnectivityTests
     [Test]
     public async Task No_boxing_io_round_trips_against_real_postgres()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
 
         await using var dataSource = GoodbPostgres.CreateDataSource(postgres.GetConnectionString());

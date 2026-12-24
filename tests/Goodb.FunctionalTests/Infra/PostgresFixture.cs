@@ -34,7 +34,7 @@ public static class PostgresFixture
         {
             if (_factory is null)
             {
-                var container = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+                var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
                 await container.StartAsync();
                 var connectionString = container.GetConnectionString();
                 await GoodbPostgres.EnsureCreatedAsync(connectionString);

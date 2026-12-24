@@ -15,7 +15,7 @@ public sealed class CommandConcurrencyTests
     [Test]
     public async Task Update_command_with_version_filter_detects_stale_write()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         var connectionString = postgres.GetConnectionString();
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
@@ -57,7 +57,7 @@ public sealed class CommandConcurrencyTests
     [Test]
     public async Task Delete_command_removes_the_row()
     {
-        await using var postgres = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
         await postgres.StartAsync();
         var connectionString = postgres.GetConnectionString();
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
