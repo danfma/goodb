@@ -45,6 +45,7 @@ public sealed class NullOrderEmitTests
         var generated = Run();
 
         await Assert.That(generated).Contains("ORDER BY \"rank\" ASC NULLS FIRST, \"name\" DESC");
+        await Assert.That(generated).DoesNotContain("\"name\" DESC NULLS");
     }
 
     [Test]
