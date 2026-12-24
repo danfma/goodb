@@ -78,11 +78,13 @@ internal static class EntityBindingEmitter
     {
         var tableRef = new TableRef(schema, Table(entity, convention));
         var ddlColumns = entity.Properties.Select(p => ValueColumn(p, convention)).ToList();
+
         foreach (var reference in entity.References.Where(r => r.Kind == ReferenceKind.Ref))
         {
             var fkDslType = refPkDslTypes.TryGetValue(reference.TargetEntity, out var t)
                 ? t
                 : "Uuid";
+
             ddlColumns.Add(
                 new ColumnDef(
                     NamingConventions.Resolve(reference.Name, null, convention) + "_id",
@@ -216,6 +218,7 @@ internal static class EntityBindingEmitter
                             col,
                             "check"
                         );
+
                         break;
                 }
             }
@@ -237,6 +240,7 @@ internal static class EntityBindingEmitter
                             ec.SqlName ?? $"{table}_check"
                         )
                     );
+
                     continue;
                 }
 
@@ -357,6 +361,7 @@ internal static class EntityBindingEmitter
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)
     {
         var defaultValue = p.IsConcurrency ? "0" : null;
+
         return new ColumnDef(
             Col(p, convention),
             GoodbType.From(p.DslType),
@@ -403,6 +408,7 @@ internal static class EntityBindingEmitter
     )
     {
         writer.Open($"public {Stmt} SelectByKey({DialectId} dialect, object key)");
+
         if (key is null)
         {
             writer.Line(
@@ -426,6 +432,7 @@ internal static class EntityBindingEmitter
                 Limit: null,
                 Offset: null
             );
+
             writer.Line($"return new {Stmt}(");
             DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
             writer.Line($"    writer => writer.Write(1, ({key.ClrType})key));");

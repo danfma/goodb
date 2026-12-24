@@ -24,11 +24,13 @@ public sealed class WriteFilterTests
         var generated = string.Concat(result.GeneratedTrees.Select(x => x.ToString()));
 
         await Assert.That(result.Diagnostics).IsEmpty();
+
         await Assert
             .That(generated)
             .Contains(
                 "WHERE EXISTS (SELECT 1 FROM (SELECT 1) AS \"__one\" INNER JOIN \"app\".\"author\" \"writer\""
             );
+
         await Assert.That(generated).Contains($"WHERE {condition})");
         await Assert.That(generated).Contains("\"app\".\"article\" AS \"a\"");
     }

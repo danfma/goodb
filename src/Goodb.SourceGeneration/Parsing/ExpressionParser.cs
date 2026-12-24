@@ -15,7 +15,8 @@ internal sealed class ExpressionParser(
     IReadOnlyList<Token> tokens,
     int position,
     List<DiagnosticInfo> diagnostics,
-    System.Func<string, string> decodeText
+    System.Func<string, string> decodeText,
+    ICollection<string> parameterNames
 )
 {
     /// <summary>The index of the first token after what was parsed.</summary>
@@ -186,7 +187,7 @@ internal sealed class ExpressionParser(
     private EquatableArray<LiteralExpression>? ParseList()
     {
         // 'in ids' is a list parameter written without its prefix.
-        if (Current.Kind == TokenKind.Identifier && Next.Kind != TokenKind.Dot)
+        if (Current.Kind == TokenKind.Identifier && parameterNames.Contains(Current.Text))
         {
             Report(DiagnosticDescriptors.UnprefixedParameter, Current, Current.Text);
             return null;

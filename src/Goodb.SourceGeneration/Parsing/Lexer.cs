@@ -242,6 +242,7 @@ internal static class Lexer
             {
                 Advance(); // opening quote
                 var contentStart = i;
+
                 while (i < text.Length && text[i] != '"')
                 {
                     // An escape is two characters, so an escaped quote does not end the literal.

@@ -208,6 +208,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var isEquality =
             comparison.Operator is ComparisonOperator.Equal or ComparisonOperator.NotEqual;
+
         var isSupported = isEquality ? left.Type.IsComparable : left.Type.IsSortable;
 
         if (!isSupported)

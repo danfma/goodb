@@ -63,6 +63,7 @@ public sealed class OptionalParamTypeTests
         await Assert.That(generated).Contains("if (minQuantity != null)");
         await Assert.That(generated).Contains("if (name != null)");
         await Assert.That(generated).Contains("__sql.Append(__keyword);");
+
         // Value-type optional unwrapped via .Value when binding.
         await Assert
             .That(generated)

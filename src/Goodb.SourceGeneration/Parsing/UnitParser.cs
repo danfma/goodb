@@ -411,6 +411,7 @@ internal sealed class UnitParser
         // 003 (FR-021/FR-022): zero or more `with name = ( command )` bindings, then the terminal command.
         // Each binding runs as its own statement; its result is referable downstream by name (WithRef value).
         var bindings = new List<WithBinding>();
+
         while (IsKeyword("with"))
         {
             _pos++; // 'with'
@@ -776,7 +777,15 @@ internal sealed class UnitParser
     // Returns false after reporting why there is no clause.
     private bool ParseWherePredicate(List<WhereClause> filters)
     {
-        var parser = new ExpressionParser(_filePath, _tokens, _pos, _diagnostics, DecodeText);
+        var parser = new ExpressionParser(
+            _filePath,
+            _tokens,
+            _pos,
+            _diagnostics,
+            DecodeText,
+            _parameterNames
+        );
+
         var first = Current;
         var condition = parser.Parse();
         _pos = parser.Position;
@@ -808,6 +817,7 @@ internal sealed class UnitParser
         var keyword = Current.Text;
         var location = LocationOf(Current);
         _pos++;
+
         if (ParsePageValue(keyword) is not var (parameter, literal))
         {
             return null;
@@ -1419,6 +1429,7 @@ internal sealed class UnitParser
             case TokenKind.Parameter:
                 var parameter = Current;
                 _pos++;
+
                 return new CommandValue(
                     CommandValueKind.Parameter,
                     parameter.Text,

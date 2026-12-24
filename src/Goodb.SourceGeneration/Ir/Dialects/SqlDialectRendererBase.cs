@@ -42,7 +42,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>
     /// Writes an operand that is compared or sorted as <paramref name="type"/>: both sides of a comparison, the values
     /// of an <c>IN</c> and a term of <c>ORDER BY</c> pass through here. It is the one place a dialect that stores a
-    /// type in another form has to change.
+    /// type in another form has to change. <paramref name="type"/> is that of the comparison, which may not be the
+    /// one the operand is stored as: an <c>Int</c> column compared with a <c>Decimal</c> arrives as <c>Decimal</c>.
     /// </summary>
     protected virtual string RenderOperand(string sql, GoodbType type) => sql;
 

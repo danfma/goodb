@@ -46,12 +46,15 @@ public sealed class ConditionalClauseConformanceTests
         await using var session = await SeededAsync(harness);
 
         await Assert.That(await TicketBoard.TitlesAsync(session.TicketsAny())).IsEqualTo(All);
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny(status: "draft")))
             .IsEqualTo("b-draft-done,c-draft-owned");
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny(priority: 7)))
             .IsEqualTo("b-draft-done,urgent");
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny("draft", 7)))
             .IsEqualTo("b-draft-done");
@@ -66,24 +69,30 @@ public sealed class ConditionalClauseConformanceTests
         await using var session = await SeededAsync(harness);
 
         var cards = await session.TicketCards(owner: "ada", status: "review").ToListAsync();
+
         await Assert
             .That(string.Join(",", cards.Select(x => $"{x.Title}:{x.Owner?.Name}")))
             .IsEqualTo("d-annotated:ada,e-quoted:ada");
+
         await Assert.That((await session.TicketCards().ToListAsync()).Count).IsEqualTo(6);
 
         var owners = await session.TicketOwners("ada").ToListAsync();
+
         await Assert
             .That(string.Join(",", owners.Select(x => $"{x.Title}:{x.Owner}")))
             .IsEqualTo("d-annotated:ada,e-quoted:ada");
+
         await Assert.That((await session.TicketOwners().ToListAsync()).Count).IsEqualTo(6);
 
         var dtos = await session.TicketOwnerDtos("ada").ToListAsync();
+
         await Assert
             .That(dtos)
             .IsEquivalentTo([
                 new TicketOwnerDto("d-annotated", "ada"),
                 new TicketOwnerDto("e-quoted", "ada"),
             ]);
+
         await Assert.That((await session.TicketOwnerDtos().ToListAsync()).Count).IsEqualTo(6);
     }
 

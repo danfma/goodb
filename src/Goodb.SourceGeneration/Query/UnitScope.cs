@@ -125,6 +125,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             declared.IsOptional
             && !declared.IsList
             && declared.ClrType is not ("string" or "byte[]");
+
         var name = Naming.Identifier(declared.Name);
 
         return Bind(

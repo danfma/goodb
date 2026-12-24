@@ -21,16 +21,20 @@ public sealed class PredicateConformanceTests
         await Expect(session.TicketsByPrecedence("draft", 2), "b-draft-done,c-draft-owned");
         await Expect(session.TicketsByPrecedence("draft", 100), "b-draft-done");
         await Expect(session.TicketsGrouped("draft", 5), "b-draft-done");
+
         await Expect(
             session.TicketsOpen(),
             "a-published,c-draft-owned,d-annotated,e-quoted,urgent"
         );
+
         await Expect(session.TicketsOrderedInterval(), "a-published,d-annotated");
         await Expect(session.TicketsOwnedByName("ada"), "d-annotated,e-quoted,urgent");
+
         await Expect(
             session.TicketsWithoutOwner(),
             "a-published,b-draft-done,c-draft-owned,urgent"
         );
+
         await Expect(session.TicketsAnnotated(), "d-annotated");
         await Expect(session.TicketsTouching(9), "d-annotated,e-quoted");
     }

@@ -49,6 +49,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery widgets(@min: Int) = select Widget filter .quantity >= min;"
         );
+
         await Assert.That(ids).Contains("ORM020");
     }
 
@@ -58,6 +59,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery widgets(min: Int) { from w in Widget where .quantity >= @min select w }"
         );
+
         await Assert.That(ids).Contains("ORM020");
     }
 
@@ -67,6 +69,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery widgets(@min: Int, @n: String) { from w in Widget where w.quantity >= @min and w.name == @n select w }"
         );
+
         await Assert.That(ids).Contains("ORM020");
     }
 
@@ -76,6 +79,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery widgets(@min: Int) { from Widget where Widget.quantity >= @min select Widget }"
         );
+
         await Assert.That(ids).Contains("ORM021");
     }
 
@@ -85,6 +89,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery widgets(@min: Int) { from w in Widget where quantity >= @min select w }"
         );
+
         await Assert.That(ids).Contains("ORM024");
     }
 
@@ -94,6 +99,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery widgets(@min: Int) { from w in Widget where x.quantity >= @min select w }"
         );
+
         await Assert.That(ids).Contains("ORM022");
     }
 
@@ -103,6 +109,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery dup(@p: Int) { from w in Widget where w.quantity == @p select { label = w.name, label = w.quantity } }"
         );
+
         await Assert.That(ids).Contains("ORM028");
     }
 }

@@ -77,6 +77,7 @@ internal static class PreparedStatementWriter
         var dialects = DialectRenderers
             .All.Select(x => (Renderer: x, Fragments: x.Compose(statement, placeholders: false)))
             .ToList();
+
         var shape = dialects[0].Fragments;
         var order = new List<SqlBind>();
 
@@ -156,6 +157,7 @@ internal static class PreparedStatementWriter
         var split = dialects
             .Select(x => (x.Renderer, Pieces: x.Text.Split(SqlDialectRendererBase.Marker)))
             .ToList();
+
         var placeholders = new List<int>();
 
         // Text and bind numbers alternate between the markers.

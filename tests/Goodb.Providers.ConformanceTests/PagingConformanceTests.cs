@@ -49,6 +49,7 @@ public sealed class PagingConformanceTests
         await Expect(session.TicketWindow(size: 2), "a-published,b-draft-done");
         await Expect(session.TicketWindow(offset: 1, size: 2), "b-draft-done,c-draft-owned");
         await Expect(session.TicketWindow("draft", offset: 1), "c-draft-owned");
+
         await Assert
             .That(() => session.TicketWindow(size: -1))
             .Throws<ArgumentOutOfRangeException>();
@@ -95,6 +96,7 @@ public sealed class PagingConformanceTests
         for (var attempt = 0; attempt < 50; attempt++)
         {
             var log = await harness.ServerLogAsync();
+
             var loops = Regex
                 .Matches(log, @"Scan[^\n]* on tag [^\n]*\(actual [^\n)]*loops=(\d+)\)")
                 .Select(x => x.Groups[1].Value)

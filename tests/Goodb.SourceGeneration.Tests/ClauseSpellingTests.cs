@@ -72,6 +72,7 @@ public sealed class ClauseSpellingTests
             .Contains(
                 "Q(string @class, int session, int statement, int query, int writer, global::"
             );
+
         await Assert.That(generated).Contains("__writer.Write(5, writer);");
         await Assert.That(generated).Contains("__session.Dialect");
     }

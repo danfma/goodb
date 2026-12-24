@@ -42,13 +42,13 @@ internal static class UnitRun
         [.. Of(units).Diagnostics.Select(x => x.Id)];
 
     /// <summary>Each diagnostic as <c>ID 'source text it points at': message</c>.</summary>
-    public static string[] Diagnostics(string units)
+    public static string[] Diagnostics(string declarations)
     {
-        var source = $"{Schema}\n\n{units}";
+        var source = $"{Schema}\n\n{declarations}";
 
         return
         [
-            .. Of(units)
+            .. Of(declarations)
                 .Diagnostics.Select(x =>
                 {
                     var span = x.Location.SourceSpan;

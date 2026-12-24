@@ -21,11 +21,13 @@ public sealed class NavigatedWriteConformanceTests
 
         await Assert.That(await session.RestateTicketsOf("nobody", "x")).IsEqualTo(0);
         await Assert.That(await session.RestateTicketsOf("ada", "moved")).IsEqualTo(2);
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny(status: "moved")))
             .IsEqualTo("d-annotated,e-quoted");
 
         await Assert.That(await session.DeleteTicketsOfOrTitled("ada", "urgent")).IsEqualTo(3);
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny()))
             .IsEqualTo("a-published,b-draft-done,c-draft-owned");
@@ -40,11 +42,13 @@ public sealed class NavigatedWriteConformanceTests
         await using var session = await SeededAsync(harness);
 
         await Assert.That(await session.PurgeTickets()).IsEqualTo(2);
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny()))
             .IsEqualTo("a-published,b-draft-done,d-annotated,e-quoted");
 
         await Assert.That(await session.DeleteUnownedTickets()).IsEqualTo(2);
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny()))
             .IsEqualTo("d-annotated,e-quoted");
@@ -59,15 +63,19 @@ public sealed class NavigatedWriteConformanceTests
         await using var session = await SeededAsync(harness);
 
         await Assert.That(await session.EscalateReviews(["ada"], 5)).IsEqualTo(2);
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny(priority: 5)))
             .IsEqualTo("b-draft-done,d-annotated,e-quoted,urgent");
+
         await Assert.That(await session.EscalateReviews([], 50)).IsEqualTo(0);
 
         await Assert.That(await session.RestateAndDelete("ada", "done", "e-quoted")).IsEqualTo(1);
+
         await Assert
             .That(await TicketBoard.TitlesAsync(session.TicketsAny(status: "done")))
             .IsEqualTo("d-annotated");
+
         await Assert
             .That((await TicketBoard.TitlesAsync(session.TicketsAny())).Length)
             .IsEqualTo(All.Length - ",e-quoted".Length);

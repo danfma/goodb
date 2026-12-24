@@ -229,6 +229,7 @@ internal sealed class QueryPlanner(
             schema,
             NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
         );
+
         var alias = query.IsRelational ? query.Alias : null;
 
         var orderBy = query

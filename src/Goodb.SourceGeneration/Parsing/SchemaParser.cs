@@ -720,6 +720,7 @@ internal sealed class SchemaParser
         _pos++;
 
         var args = new List<ConstraintArg>();
+
         if (!TryParseArguments(cname, args, out var check))
         {
             return;
@@ -809,6 +810,7 @@ internal sealed class SchemaParser
     private void ParseArgList(List<ConstraintArg> args)
     {
         Expect(TokenKind.LeftParen, "'(' to open the argument list");
+
         while (Current.Kind != TokenKind.RightParen && Current.Kind != TokenKind.EndOfFile)
         {
             string? argName = null;
@@ -827,6 +829,7 @@ internal sealed class SchemaParser
                         Current.Kind == TokenKind.String
                     )
                 );
+
                 _pos++;
             }
             else
@@ -878,44 +881,58 @@ internal sealed class SchemaParser
         Expect(TokenKind.RightParen, "')' to close 'on (…)'");
     }
 
-    // check '(' expression ')' — the expression rules of 'where' (016 FR-008).
     // Reads what follows the constraint name in parentheses, if anything. False after reporting a 'check' that
     // cannot be read, which has already been skipped up to its end.
     private bool TryParseArguments(string name, List<ConstraintArg> args, out Expression? check)
     {
-        var isCheck = name == "check" && Current.Kind == TokenKind.LeftParen;
-        check = isCheck ? ParseCheck() : null;
+        check = null;
 
-        if (!isCheck && Current.Kind == TokenKind.LeftParen)
+        if (name == "check")
+        {
+            check = ParseCheck();
+
+            return check is not null;
+        }
+
+        if (Current.Kind == TokenKind.LeftParen)
         {
             ParseArgList(args);
         }
 
-        return !isCheck || check is not null;
+        return true;
     }
 
+    // check '(' expression ')' — the expression rules of 'where' (016 FR-008).
     private Expression? ParseCheck()
     {
-        Expect(TokenKind.LeftParen, "'(' after 'check'");
+        if (!Expect(TokenKind.LeftParen, "'(' after 'check'"))
+        {
+            RecoverToStatementEnd();
+
+            return null;
+        }
 
         var parser = new ExpressionParser(
             _filePath,
             _tokens,
             _pos,
             _diagnostics,
-            TextLiteral.DecodeSchema
+            TextLiteral.DecodeSchema,
+            []
         );
 
         var expression = parser.Parse();
         _pos = parser.Position;
 
-        if (expression is null)
+        if (
+            expression is null
+            || !Expect(TokenKind.RightParen, "')' to close the check expression")
+        )
         {
             RecoverToStatementEnd();
+
             return null;
         }
-
-        Expect(TokenKind.RightParen, "')' to close the check expression");
 
         return expression;
     }

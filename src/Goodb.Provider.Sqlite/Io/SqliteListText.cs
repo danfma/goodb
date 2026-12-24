@@ -88,6 +88,7 @@ internal static class SqliteListText
             case TimeOnly time:
                 var format =
                     time.Ticks % TimeSpan.TicksPerSecond == 0 ? "HH:mm:ss" : "HH:mm:ss.fffffff";
+
                 json.WriteStringValue(time.ToString(format, invariant));
                 break;
             default:
