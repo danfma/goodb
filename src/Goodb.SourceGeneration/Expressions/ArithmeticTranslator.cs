@@ -1,0 +1,212 @@
+using System.Globalization;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Expressions;
+
+/// <summary>Types arithmetic as C# does and turns it into SQL (025 FR-003 to FR-006, FR-017).</summary>
+internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTranslator expressions)
+{
+    /// <summary>
+    /// <paramref name="member"/> <c>+=</c> or <c>-=</c> <paramref name="value"/>. As in C#, the value has to convert
+    /// to the member; the result is brought back to it by the assignment.
+    /// </summary>
+    public Operand? Compound(
+        NameExpression member,
+        ArithmeticOperator operation,
+        Expression value,
+        LocationInfo location
+    )
+    {
+        var target = scope.Name(member);
+
+        if (target is null)
+        {
+            return null;
+        }
+
+        var right = expressions.Hinted(value, target.Type);
+
+        if (right is null)
+        {
+            return null;
+        }
+
+        if (target.Type.MixesInstantWith(right.Type))
+        {
+            scope.Mixed(target, right, location);
+            return null;
+        }
+
+        var appends =
+            operation == ArithmeticOperator.Add
+            && target.Type == GoodbType.String
+            && right.Type.IsText;
+
+        if (!appends && !right.Type.ConvertsTo(target.Type))
+        {
+            scope.Invalid(
+                location,
+                $"a value of type {right.Type} cannot be added to or subtracted from a {target.Type}"
+            );
+
+            return null;
+        }
+
+        // The right side is one value, also where a dialect writes nothing around its widening.
+        var amount =
+            right.Sql is ArithmeticExpr ? right with { Sql = new GroupExpr(right.Sql) } : right;
+
+        return Combine(target, operation, amount, value, location);
+    }
+
+    public Operand? Arithmetic(ArithmeticExpression arithmetic, GoodbType? expected)
+    {
+        // A number literal takes its type from the other side, so that side is translated first.
+        var literalOnTheLeft =
+            PredicateTranslator.IsLiteral(arithmetic.Left)
+            && !PredicateTranslator.IsLiteral(arithmetic.Right);
+
+        var first = literalOnTheLeft ? arithmetic.Right : arithmetic.Left;
+        var second = literalOnTheLeft ? arithmetic.Left : arithmetic.Right;
+
+        var firstOperand = expressions.Hinted(first, expected);
+
+        var hint =
+            firstOperand is { Type.IsNumeric: true } typed && !PredicateTranslator.IsLiteral(first)
+                ? typed.Type
+                : expected;
+
+        var secondOperand = expressions.Hinted(second, hint);
+
+        if (firstOperand is null || secondOperand is null)
+        {
+            return null;
+        }
+
+        var left = literalOnTheLeft ? secondOperand : firstOperand;
+        var right = literalOnTheLeft ? firstOperand : secondOperand;
+
+        return Combine(left, arithmetic.Operator, right, arithmetic.Right, arithmetic.Location);
+    }
+
+    private Operand? Combine(
+        Operand left,
+        ArithmeticOperator operation,
+        Operand right,
+        Expression divisor,
+        LocationInfo location
+    )
+    {
+        var symbol = Symbol(operation);
+
+        if (operation == ArithmeticOperator.Add && IsConcatenation(left.Type, right.Type))
+        {
+            return new Operand(new ConcatExpr(left.Sql, right.Sql), GoodbType.String)
+            {
+                CanBeNull = left.CanBeNull || right.CanBeNull,
+            };
+        }
+
+        if (!left.Type.IsNumeric || !right.Type.IsNumeric)
+        {
+            scope.Invalid(
+                location,
+                $"'{symbol}' takes two numbers, not a {left.Type} and a {right.Type}"
+            );
+
+            return null;
+        }
+
+        if (left.Type.Promoted(right.Type) is not { } type)
+        {
+            scope.Invalid(
+                location,
+                $"'{symbol}' does not take a {left.Type} and a {right.Type}, which C# does not combine without a cast"
+            );
+
+            return null;
+        }
+
+        if (operation == ArithmeticOperator.Modulo && type.IsReal)
+        {
+            scope.Invalid(
+                location,
+                $"'%' does not take a {type}: PostgreSQL has none and SQLite would drop the fractions"
+            );
+
+            return null;
+        }
+
+        var isExact = type.IsInteger || type == GoodbType.Decimal;
+        var isDivision = operation is ArithmeticOperator.Divide or ArithmeticOperator.Modulo;
+
+        if (isExact && isDivision && IsZero(divisor))
+        {
+            scope.Invalid(divisor.Location, "a division by zero has no value");
+            return null;
+        }
+
+        var sql = new ArithmeticExpr(Widened(left, type), operation, Widened(right, type), type);
+
+        return new Operand(sql, type) { CanBeNull = left.CanBeNull || right.CanBeNull };
+    }
+
+    public Operand? Negation(NegationExpression negation, GoodbType? expected)
+    {
+        var operand = expressions.Hinted(negation.Operand, expected);
+
+        if (operand is null)
+        {
+            return null;
+        }
+
+        if (!operand.Type.IsNumeric)
+        {
+            scope.Invalid(negation.Location, $"'-' takes a number, not a {operand.Type}");
+            return null;
+        }
+
+        var type = operand.Type.Promoted(GoodbType.Int)!.Value;
+
+        return new Operand(new NegateExpr(Widened(operand, type), type), type)
+        {
+            CanBeNull = operand.CanBeNull,
+        };
+    }
+
+    // As in C#, '+' joins two texts of which at least one is a String.
+    private static bool IsConcatenation(GoodbType left, GoodbType right) =>
+        left.IsText && right.IsText && (left == GoodbType.String || right == GoodbType.String);
+
+    internal static SqlExpr Widened(Operand operand, GoodbType type) =>
+        operand.Type == type || !type.IsNumeric
+            ? operand.Sql
+            : new CastExpr(operand.Sql, operand.Type, type);
+
+    private static bool IsZero(Expression expression) =>
+        expression switch
+        {
+            GroupedExpression group => IsZero(group.Inner),
+            LiteralExpression { Kind: LiteralKind.Number } literal => decimal.TryParse(
+                literal.Text,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var value
+            )
+                && value == 0m,
+            _ => false,
+        };
+
+    private static string Symbol(ArithmeticOperator operation) =>
+        operation switch
+        {
+            ArithmeticOperator.Add => "+",
+            ArithmeticOperator.Subtract => "-",
+            ArithmeticOperator.Multiply => "*",
+            ArithmeticOperator.Divide => "/",
+            _ => "%",
+        };
+}

@@ -1,25 +1,33 @@
+using System.Collections.Generic;
 using System.Linq;
-using System.Text;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Expressions;
 
+/// <summary>What a part of a pattern of <c>like</c> matches.</summary>
+internal enum LikePieceKind
+{
+    /// <summary>One character, itself.</summary>
+    Character,
+
+    /// <summary>Any one character.</summary>
+    AnyCharacter,
+
+    /// <summary>Any run of characters.</summary>
+    AnyRun,
+}
+
+internal readonly record struct LikePiece(LikePieceKind Kind, char Character = default);
+
 /// <summary>
 /// A pattern of <c>like</c> (025 FR-010): <c>%</c> is any run, <c>_</c> one character, and a backslash makes one of
-/// these, or a backslash, stand for itself. Each database has the pattern in its own notation.
+/// these, or a backslash, stand for itself. Each dialect writes the pieces in its own notation.
 /// </summary>
 internal readonly record struct LikePattern
 {
-    private LikePattern(string like, string glob)
-    {
-        Like = like;
-        Glob = glob;
-    }
+    private LikePattern(EquatableArray<LikePiece> pieces) => Pieces = pieces;
 
-    /// <summary>For <c>LIKE</c> with the escape <c>\</c>.</summary>
-    public string Like { get; }
-
-    /// <summary>For SQLite's <c>GLOB</c>, which has no escape and brackets what it would otherwise read.</summary>
-    public string Glob { get; }
+    public EquatableArray<LikePiece> Pieces { get; }
 
     /// <summary>Reads a pattern, or says why it is none.</summary>
     public static bool TryParse(string text, out LikePattern pattern, out string problem)
@@ -33,7 +41,7 @@ internal readonly record struct LikePattern
             return false;
         }
 
-        var glob = new StringBuilder();
+        var pieces = new List<LikePiece>();
 
         for (var i = 0; i < text.Length; i++)
         {
@@ -41,7 +49,8 @@ internal readonly record struct LikePattern
 
             if (written is '%' or '_')
             {
-                glob.Append(written == '%' ? '*' : '?');
+                var wildcard = written == '%' ? LikePieceKind.AnyRun : LikePieceKind.AnyCharacter;
+                pieces.Add(new LikePiece(wildcard));
                 continue;
             }
 
@@ -56,10 +65,10 @@ internal readonly record struct LikePattern
                 written = text[++i];
             }
 
-            glob.Append(written is '*' or '?' or '[' ? "[" + written + "]" : written.ToString());
+            pieces.Add(new LikePiece(LikePieceKind.Character, written));
         }
 
-        pattern = new LikePattern(text, glob.ToString());
+        pattern = new LikePattern(new EquatableArray<LikePiece>([.. pieces]));
 
         return true;
     }

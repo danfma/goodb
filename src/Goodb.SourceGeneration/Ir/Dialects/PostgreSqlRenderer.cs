@@ -19,6 +19,10 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     private static readonly string ExactZero = "0." + new string('0', 60);
 
+    // What C# trims (char.IsWhiteSpace); PostgreSQL trims spaces alone by itself.
+    private const string WhiteSpace =
+        @"E'\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'";
+
     public static readonly PostgreSqlRenderer Instance = new();
 
     public override string EnumMember => "PostgreSql";
@@ -78,10 +82,6 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         + sql
         + " AS \"v\") AS \"__value\") AS \"__fit\")";
 
-    // What C# trims (char.IsWhiteSpace); PostgreSQL trims spaces alone by itself.
-    private const string WhiteSpace =
-        @"E'\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'";
-
     protected override string RenderTextFunction(
         TextFunction function,
         string text,
@@ -106,7 +106,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     // LIKE is case-sensitive and takes '\' as its escape.
     protected override string RenderLike(string text, LikePattern pattern) =>
-        text + " LIKE " + TextLiteral(pattern.Like);
+        text + " LIKE " + TextLiteral(string.Concat(pattern.Pieces.Select(Like)));
 
     // The list travels as one array; an empty one is in nothing.
     protected override string RenderInList(
@@ -183,4 +183,14 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     public override string TypeName(string dslType) =>
         SqlMap.TryGetValue(dslType, out var sql) ? sql : "text";
+
+    private static string Like(LikePiece piece) =>
+        piece.Kind switch
+        {
+            LikePieceKind.AnyRun => "%",
+            LikePieceKind.AnyCharacter => "_",
+            _ => piece.Character is '%' or '_' or '\\'
+                ? "\\" + piece.Character
+                : piece.Character.ToString(),
+        };
 }

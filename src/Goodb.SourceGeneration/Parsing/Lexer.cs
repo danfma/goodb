@@ -172,6 +172,7 @@ internal static class Lexer
                             startColumn
                         )
                     );
+
                     continue;
                 case '?':
                     Advance();
@@ -265,6 +266,7 @@ internal static class Lexer
                             startColumn
                         )
                     );
+
                     continue;
                 case '+' or '-' or '*' or '/' or '%':
                     Advance();

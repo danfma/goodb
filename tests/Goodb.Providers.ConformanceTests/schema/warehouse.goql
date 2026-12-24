@@ -206,3 +206,42 @@ query bins_by_real(@n: Double) {
   order by b.id
   select b
 }
+
+# The right side of '-=' is one value, also when it is widened to the type of the member.
+mutation take_sum(@id: Int, @a: Int, @b: Int) {
+  update Bin b
+  where b.id == @id
+  set {
+    b.big -= @a + @b
+    b.ratio -= @a - @b
+    b.price -= @a - @b
+  }
+}
+
+# A condition over an operand that can be NULL can be NULL itself.
+query reserved_conditions() {
+  from b in Bin
+  order by b.reserved > 5, b.id
+  select {
+    id = b.id
+    high = b.reserved > 5
+    low = !(b.reserved > 5)
+    either = b.reserved > 5 || b.stock > 100
+    among = b.reserved in [7]
+    settled = (b.reserved > 5) ?? false
+  }
+}
+
+mutation add_bare_bin(@id: Int) {
+  insert Bin b {
+    b.id = @id
+    b.name = "bare"
+    b.stock = 1
+    b.small = 1
+    b.tiny = 1
+    b.big = 1
+    b.ratio = 1
+    b.weight = 1
+    b.price = 1
+  }
+}

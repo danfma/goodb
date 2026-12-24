@@ -22,6 +22,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private const string TimestampPattern =
         @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})(?:\+00)?'";
 
+    // The same characters as PostgreSQL trims.
+    private const string WhiteSpace =
+        "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
+
     public static readonly SqliteRenderer Instance = new();
 
     public override string EnumMember => "Sqlite";
@@ -69,10 +73,6 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? "goodb_decimal_neg(" + operand + ")"
             : base.RenderNegation(negation, operand);
 
-    // The same characters as PostgreSQL trims.
-    private const string WhiteSpace =
-        "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
-
     // LIKE ignores the case of ASCII letters, so texts are searched with instr and substr, which compare bytes.
     protected override string RenderTextFunction(
         TextFunction function,
@@ -101,7 +101,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // GLOB is the case-sensitive match SQLite has.
     protected override string RenderLike(string text, LikePattern pattern) =>
-        text + " GLOB " + TextLiteral(pattern.Glob);
+        text + " GLOB " + TextLiteral(string.Concat(pattern.Pieces.Select(Glob)));
 
     protected override string RenderFit(string sql) => "goodb_decimal_fit(" + sql + ")";
 
@@ -109,6 +109,17 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         to == GoodbType.Decimal ? "CAST(" + sql + " AS TEXT)"
         : to.IsReal && from.IsInteger ? "CAST(" + sql + " AS REAL)"
         : sql;
+
+    // GLOB has no escape and brackets what it would otherwise read.
+    private static string Glob(LikePiece piece) =>
+        piece.Kind switch
+        {
+            LikePieceKind.AnyRun => "*",
+            LikePieceKind.AnyCharacter => "?",
+            _ => piece.Character is '*' or '?' or '['
+                ? "[" + piece.Character + "]"
+                : piece.Character.ToString(),
+        };
 
     private static string Function(ArithmeticOperator operation) =>
         operation switch

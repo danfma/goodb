@@ -96,6 +96,7 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
+        var joinsBefore = scope.Joins.Count;
         var operand = Value(assignment, target);
 
         if (operand is null)
@@ -103,7 +104,7 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        if (scope.Joins.Count > 0)
+        if (scope.Joins.Count > joinsBefore)
         {
             scope.Invalid(
                 assignment.Location,
@@ -134,7 +135,7 @@ internal sealed class AssignmentTranslator(
         var readsTheRow = assignment
             .Value.Tree?.DescendantsAndSelf()
             .OfType<NameExpression>()
-            .Any(x => x.Segments.Count > 1);
+            .Any(x => x.Segments.Count > 1 && x.Segments[0].Text == alias);
 
         if (assignment.Operator == AssignmentOperator.Replace && readsTheRow != true)
         {

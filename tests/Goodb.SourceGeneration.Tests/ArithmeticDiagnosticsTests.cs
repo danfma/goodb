@@ -81,6 +81,37 @@ public sealed class ArithmeticDiagnosticsTests
     }
 
     [Test]
+    [Arguments("a.done = a.rating > 1", 1)]
+    [Arguments("a.done = !(a.rating > 1)", 1)]
+    [Arguments("a.done = a.words > 1 && a.rating > 1", 1)]
+    [Arguments("a.done = a.rating in [1]", 1)]
+    [Arguments("a.done = (a.rating > 1) ?? false", 0)]
+    [Arguments("a.done = a.words > 1", 0)]
+    public async Task A_condition_can_be_null_when_an_operand_can(string assignment, int errors)
+    {
+        var diagnostics = Update(assignment);
+
+        await Assert.That(diagnostics.Length).IsEqualTo(errors);
+    }
+
+    [Test]
+    public async Task An_insert_takes_the_length_of_a_binding()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            """
+            mutation m(@words: Int) {
+              with t = (insert Article x { x.words = @words x.title = "t" } returning x.title)
+              insert Article a { a.words = t.Length a.title = "u" }
+            }
+            """
+        );
+
+        await Assert
+            .That(diagnostics)
+            .DoesNotContain(x => x.Contains("no row to read", StringComparison.Ordinal));
+    }
+
+    [Test]
     [Arguments("a.words += 1")]
     [Arguments("a.words = @words + 1")]
     public async Task An_insert_has_no_row_to_read(string assignment)

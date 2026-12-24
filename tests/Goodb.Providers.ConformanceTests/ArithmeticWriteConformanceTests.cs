@@ -71,6 +71,45 @@ public sealed class ArithmeticWriteConformanceTests
         await Assert.That(bin.Discount).IsEqualTo(-1.25m);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_compound_assignment_takes_its_right_side_as_one_value(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddAsync(session, id: 1);
+
+        await session.TakeSum(id: 1, a: 5, b: 3);
+        var bin = await BinAsync(session, 1);
+
+        await Assert.That(bin.Big).IsEqualTo(92L);
+        await Assert.That(bin.Ratio).IsEqualTo(0.5);
+        await Assert.That(bin.Price).IsEqualTo(7.99m);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_condition_over_a_missing_value_is_missing(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddAsync(session, id: 1);
+        await session.AddBareBin(id: 2);
+
+        var rows = await session.ReservedConditions().ToListAsync();
+
+        await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("2,1");
+        await Assert
+            .That($"{rows[0].High} {rows[0].Low} {rows[0].Either} {rows[0].Among}")
+            .IsEqualTo("   ");
+        await Assert.That(rows[0].Settled).IsFalse();
+        await Assert
+            .That($"{rows[1].High} {rows[1].Low} {rows[1].Either} {rows[1].Among}")
+            .IsEqualTo("False True False False");
+    }
+
     private static async Task AddAsync(ISession session, int id) =>
         await session.AddBin(
             id,

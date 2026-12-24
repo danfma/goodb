@@ -33,7 +33,7 @@ internal sealed record PlannedQuery(
 internal sealed record ComposedMember(
     string Name,
     string ClrType,
-    string DslType,
+    GoodbType DslType,
     bool CanBeNull,
     SqlExpr Sql
 );
