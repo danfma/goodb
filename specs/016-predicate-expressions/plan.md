@@ -27,7 +27,7 @@ The tree says what was written, not what it means. A record replaces a node with
   Precedence: `!`, comparison, `&&`, `||`. Comparisons do not chain; `!` takes a member or a parenthesized expression.
 - **Validator**: resolves names (alias path, binding, parameter), assigns each operand a `GoodbType` and reports type errors at the node.
 - **Navigation**: one `NavigationPath` type resolves `ref.ref.member`; the validators and both emitters use it.
-- **SQL IR**: the tree is lowered to `SqlExpr`. Each comparison and `order by` term carries the operands' `GoodbType`,
+- **SQL IR**: the tree is lowered to `SqlExpr`. Each comparison and `order by` term carries the type the comparison is made in,
   and each is written in one renderer method.
 - **check**: written from the tree to the dialect-neutral text of today.
 - **Conditional clauses** (FR-012, FR-017): the renderer splits a statement into fragments fixed at build time,
@@ -35,12 +35,13 @@ The tree says what was written, not what it means. A record replaces a node with
 - **Paging** (FR-021): with a collection, the root is a derived table holding filters, order, skip and take.
 - **Lists** (FR-009): `IParameterWriter.WriteList`; `= ANY($n)` on PostgreSQL, `json_each` on SQLite.
 - **Writes through relationships**: conditions on the target's own columns stay in `WHERE`; the others go in one
-  `EXISTS` correlated with the target row, where the joins are `LEFT`.
+  `EXISTS` correlated with the target row, with the joins of the rule below.
 
 ## Decisions
 
 - Generated locals are prefixed `__`; parameters may not start with `__`; C# keywords are escaped.
-- Joins added only by a filter are `LEFT`, so `||`, `is null` and an omitted clause never drop a row.
+- A join is `LEFT` when its reference or one above it is optional, so `||` and `is null` never drop a row; a required
+  chain is `INNER`, which the foreign key makes equivalent.
 - List parameters are written `@ids: List<Uuid>` and generate `IReadOnlyList<T>`.
 - A mutation takes no `optional` parameter at all: none of its clauses would honour it.
 - Text literals in units decode `\" \\ \n \r \t`; schema literals stay verbatim apart from `\"` (SC-004).

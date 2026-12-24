@@ -3,6 +3,20 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>A GoodbQL value type, and what can be done with its values.</summary>
 internal readonly record struct GoodbType
 {
+    // From the narrowest to the widest, among the types that compare with each other.
+    private static readonly string[] Widening =
+    [
+        "Byte",
+        "Short",
+        "Int",
+        "Long",
+        "Float",
+        "Double",
+        "Decimal",
+        "Char",
+        "String",
+    ];
+
     private GoodbType(string name) => Name = name;
 
     public string Name { get; }
@@ -49,6 +63,15 @@ internal readonly record struct GoodbType
 
         return new GoodbType(name);
     }
+
+    /// <summary>
+    /// The type a comparison between this type and a compatible <paramref name="other"/> is made in: the wider one,
+    /// whichever side it is written on.
+    /// </summary>
+    public GoodbType ComparedWith(GoodbType other) =>
+        System.Array.IndexOf(Widening, other.Name) > System.Array.IndexOf(Widening, Name)
+            ? other
+            : this;
 
     /// <summary>Whether a value of this type can be compared with one of <paramref name="other"/>.</summary>
     public bool IsCompatibleWith(GoodbType other) =>

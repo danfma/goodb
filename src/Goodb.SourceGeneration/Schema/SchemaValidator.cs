@@ -140,7 +140,7 @@ internal static class SchemaValidator
         ConstraintModel constraint,
         EntityModel entity,
         List<DiagnosticInfo> diagnostics
-    ) => CheckDefinition.Write(constraint, entity, NamingConvention.SnakeCase, diagnostics);
+    ) => CheckDefinition.Condition(constraint, entity, NamingConvention.SnakeCase, diagnostics);
 
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
         new(

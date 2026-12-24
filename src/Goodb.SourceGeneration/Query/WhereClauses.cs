@@ -65,6 +65,7 @@ internal static class WhereClauses
         }
 
         var guards = when.Select(x => x.Name).Distinct().ToList();
+
         var unguarded = used.Where(x => parameters.Any(p => p.Name == x.Name && p.IsOptional))
             .Where(x => !guards.Contains(x.Name))
             .ToList();

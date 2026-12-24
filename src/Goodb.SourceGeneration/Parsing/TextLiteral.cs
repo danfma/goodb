@@ -23,6 +23,7 @@ internal static class TextLiteral
             }
 
             var escaped = i + 1 < raw.Length ? raw[i + 1] : '\0';
+
             var decoded = escaped switch
             {
                 '"' => '"',

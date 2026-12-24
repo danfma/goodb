@@ -36,6 +36,7 @@ internal sealed class ExpressionParser(
         {
             var location = Take();
             var right = ParseAnd();
+
             left = right is null
                 ? null
                 : new LogicalExpression(LogicalOperator.Or, left, right, location);
@@ -52,6 +53,7 @@ internal sealed class ExpressionParser(
         {
             var location = Take();
             var right = ParseComparison();
+
             left = right is null
                 ? null
                 : new LogicalExpression(LogicalOperator.And, left, right, location);
@@ -183,6 +185,13 @@ internal sealed class ExpressionParser(
 
     private EquatableArray<LiteralExpression>? ParseList()
     {
+        // 'in ids' is a list parameter written without its prefix.
+        if (Current.Kind == TokenKind.Identifier && Next.Kind != TokenKind.Dot)
+        {
+            Report(DiagnosticDescriptors.UnprefixedParameter, Current, Current.Text);
+            return null;
+        }
+
         if (Current.Kind != TokenKind.LeftBracket)
         {
             Fail(Current, "'in' takes a list in brackets, such as '[1, 2]', or a list parameter");
@@ -208,6 +217,7 @@ internal sealed class ExpressionParser(
                         start,
                         "a list in brackets holds literals; pass other values as a list parameter"
                     );
+
                     return null;
             }
 

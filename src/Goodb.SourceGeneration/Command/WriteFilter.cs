@@ -35,10 +35,7 @@ internal static class WriteFilter
 
             foreach (var condition in Conjuncts(clause.Condition))
             {
-                var navigates = condition
-                    .DescendantsAndSelf()
-                    .OfType<NameExpression>()
-                    .Any(x => x.Segments.Count > 2);
+                var navigates = condition.Navigates;
 
                 // Next to a joined source, a bare column name could mean either row.
                 scope.QualifiesRoot = navigates;

@@ -10,16 +10,22 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// <summary>
 /// Shared statement-rendering for SQL dialects: walks the neutral <see cref="SqlStatement"/> IR and defers
 /// every lexical choice to the dialect primitives (<see cref="Quote"/>, <see cref="Placeholder"/>,
-/// <see cref="ParameterCast"/>, <see cref="NativeFunc"/>, <see cref="RenderComparison"/>, <see cref="TypeName"/>,
+/// <see cref="ParameterCast"/>, <see cref="NativeFunc"/>, <see cref="RenderOperand"/>, <see cref="TypeName"/>,
 /// <see cref="QualifyTable"/>). Concrete dialects override only what differs (005 D1).
 /// </summary>
 internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 {
+    /// <summary>Delimits a bind number where the placeholder is numbered at run time.</summary>
+    public const char Marker = '\u0001';
+
     public abstract string EnumMember { get; }
 
     public abstract bool RendersCreateSchema { get; }
 
     public abstract string Quote(string identifier);
+
+    /// <summary>What a dialect writes before an <c>OFFSET</c> that has no <c>LIMIT</c>.</summary>
+    protected virtual string UnboundedLimit => string.Empty;
 
     public abstract string TypeName(string dslType);
 
@@ -34,28 +40,32 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected abstract string NativeFunc(string func);
 
     /// <summary>
-    /// Writes a comparison of two operands of <paramref name="type"/>. It is the one place a dialect that stores a
+    /// Writes an operand that is compared or sorted as <paramref name="type"/>: both sides of a comparison, the values
+    /// of an <c>IN</c> and a term of <c>ORDER BY</c> pass through here. It is the one place a dialect that stores a
     /// type in another form has to change.
     /// </summary>
-    protected virtual string RenderComparison(
+    protected virtual string RenderOperand(string sql, GoodbType type) => sql;
+
+    private string RenderComparison(
         string left,
         ComparisonOperator comparison,
         string right,
         GoodbType type
-    ) => left + " " + SqlOperator.Of(comparison) + " " + right;
+    ) =>
+        RenderOperand(left, type)
+        + " "
+        + SqlOperator.Of(comparison)
+        + " "
+        + RenderOperand(right, type);
 
-    /// <summary>Writes a term of <c>ORDER BY</c> over an operand of <paramref name="type"/>.</summary>
-    protected virtual string RenderOrderTerm(string expression, bool descending, GoodbType type) =>
-        expression + (descending ? " DESC" : " ASC");
+    private string RenderOrderTerm(string expression, bool descending, GoodbType type) =>
+        RenderOperand(expression, type) + (descending ? " DESC" : " ASC");
 
     /// <summary>Renders what a collection puts in the select list: exactly one entry per column (018).</summary>
     protected abstract IReadOnlyList<string> RenderCollection(CollectionItem collection);
 
     public virtual string QualifyTable(string? schema, string name) =>
         schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
-
-    /// <summary>Delimits a bind number where the placeholder is numbered at run time.</summary>
-    public const char Marker = '\u0001';
 
     public IReadOnlyList<SqlFragment> Compose(SqlStatement statement, bool placeholders)
     {
@@ -316,9 +326,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return numbered ? Placeholder(limit.ParameterIndex) : Marked(limit.ParameterIndex);
     }
 
-    /// <summary>What a dialect writes before an <c>OFFSET</c> that has no <c>LIMIT</c>.</summary>
-    protected virtual string UnboundedLimit => string.Empty;
-
     // Unconditional conditions come first, so that what follows them knows its keyword.
     private void ComposeWhere(SqlComposer composer, IReadOnlyList<SqlExpr> where, bool numbered)
     {
@@ -438,9 +445,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
             InListExpr x => RenderInList(
-                RenderExpr(x.Operand, numbered),
+                RenderOperand(RenderExpr(x.Operand, numbered), x.Type),
                 numbered ? Placeholder(x.List.Index) : Marked(x.List.Index),
                 x.Negated,
+                x.List.Type,
                 x.Type
             ),
             IsNullExpr n => RenderExpr(n.Operand, numbered)
@@ -457,22 +465,23 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             return expr.Negated ? "TRUE" : "FALSE";
         }
 
-        var items = expr.Items.Select(x => RenderExpr(x, numbered));
+        var items = expr.Items.Select(x => RenderOperand(RenderExpr(x, numbered), expr.Type));
 
-        return RenderExpr(expr.Operand, numbered)
+        return RenderOperand(RenderExpr(expr.Operand, numbered), expr.Type)
             + (expr.Negated ? " NOT IN (" : " IN (")
             + string.Join(", ", items)
             + ")";
     }
 
     /// <summary>
-    /// Membership of <paramref name="operand"/>, of type <paramref name="type"/>, in the list bound at
-    /// <paramref name="placeholder"/>.
+    /// Membership of <paramref name="operand"/>, already written for a comparison as <paramref name="type"/>, in the
+    /// list of <paramref name="elementType"/> bound at <paramref name="placeholder"/>.
     /// </summary>
     protected abstract string RenderInList(
         string operand,
         string placeholder,
         bool negated,
+        GoodbType elementType,
         GoodbType type
     );
 
@@ -518,6 +527,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         var sb = new StringBuilder("EXISTS (SELECT 1 FROM (SELECT 1) AS \"__one\"");
         AppendJoins(sb, exists.Joins);
+
         var conditions = exists.Conditions.Select(x =>
             RenderConjunct(x, exists.Conditions.Count, numbered)
         );

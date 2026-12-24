@@ -172,112 +172,12 @@ internal sealed class UnitParser
             return null;
         }
 
-        var filters = new List<WhereClause>();
-        var orderBy = new List<OrderTerm>();
-        var projection = new List<string>();
-        SelectShape? shape = null;
-        FreeComposition? composition = null;
-        string? intoType = null;
-        var seenOrder = false;
-        var seenSelect = false;
-        PageBound? skip = null;
-        PageBound? take = null;
-        const string clauses = "from → where → order by → skip → take → select";
+        var body = new QueryBody();
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
-            if (IsKeyword("where"))
+            if (!ParseQueryClause(alias, body))
             {
-                if (seenOrder || seenSelect || skip is not null || take is not null)
-                {
-                    ClauseOrder("where", clauses);
-                }
-
-                _pos++;
-
-                if (!ParseWherePredicate(filters))
-                {
-                    RecoverToUnitEnd();
-                    return null;
-                }
-            }
-            else if (IsOrderBy())
-            {
-                if (seenSelect || skip is not null || take is not null)
-                {
-                    ClauseOrder("order by", clauses);
-                }
-
-                seenOrder = true;
-                _pos++;
-                ParseOrderBy(alias, orderBy);
-            }
-            else if (IsKeyword("skip"))
-            {
-                if (seenSelect || skip is not null || take is not null)
-                {
-                    ClauseOrder("skip", clauses);
-                }
-
-                skip = ParsePageBound();
-
-                if (skip is null)
-                {
-                    RecoverToUnitEnd();
-                    return null;
-                }
-            }
-            else if (IsKeyword("take"))
-            {
-                if (seenSelect || take is not null)
-                {
-                    ClauseOrder("take", clauses);
-                }
-
-                take = ParsePageBound();
-
-                if (take is null)
-                {
-                    RecoverToUnitEnd();
-                    return null;
-                }
-            }
-            else if (IsKeyword("select"))
-            {
-                seenSelect = true;
-                _pos++;
-                if (!ParseSelect(alias, projection, out shape, out composition))
-                {
-                    RecoverToUnitEnd();
-                    return null;
-                }
-
-                // 009 US3: optional `into <Type>` binds the result to a user-owned record type.
-                if (IsKeyword("into"))
-                {
-                    _pos++;
-                    intoType = ParseTypeName();
-                    if (intoType is null)
-                    {
-                        RecoverToUnitEnd();
-                        return null;
-                    }
-                }
-            }
-            else if (Current.Kind == TokenKind.Semicolon)
-            {
-                _pos++; // tolerated statement separator
-            }
-            else if (DetectRemovedClause())
-            {
-                RecoverToUnitEnd();
-                return null;
-            }
-            else
-            {
-                Error(
-                    $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'order by', 'skip', 'take', or 'select'"
-                );
                 RecoverToUnitEnd();
                 return null;
             }
@@ -285,7 +185,7 @@ internal sealed class UnitParser
 
         Expect(TokenKind.RightBrace, "'}' to close the query");
 
-        if (!seenSelect)
+        if (!body.HasSelect)
         {
             Error($"query '{name}' is missing a 'select' clause");
         }
@@ -295,15 +195,100 @@ internal sealed class UnitParser
             entity,
             alias,
             new EquatableArray<QueryParameter>([.. parameters]),
-            new EquatableArray<string>([.. projection]),
-            new EquatableArray<WhereClause>([.. filters]),
-            new EquatableArray<OrderTerm>([.. orderBy]),
-            Skip: skip,
-            Take: take,
-            Shape: shape,
-            Composition: composition,
-            IntoType: intoType
+            new EquatableArray<string>([.. body.Projection]),
+            new EquatableArray<WhereClause>([.. body.Filters]),
+            new EquatableArray<OrderTerm>([.. body.OrderBy]),
+            Skip: body.Skip,
+            Take: body.Take,
+            Shape: body.Shape,
+            Composition: body.Composition,
+            IntoType: body.IntoType
         );
+    }
+
+    // Reads the next clause into 'body'. Returns false after reporting why the query cannot be read further.
+    private bool ParseQueryClause(string alias, QueryBody body)
+    {
+        if (IsKeyword("where"))
+        {
+            CheckClauseOrder("where", body.HasOrder || body.HasSelect || body.HasPage);
+            _pos++;
+            return ParseWherePredicate(body.Filters);
+        }
+
+        if (IsOrderBy())
+        {
+            CheckClauseOrder("order by", body.HasSelect || body.HasPage);
+            body.HasOrder = true;
+            _pos++;
+            ParseOrderBy(alias, body.OrderBy);
+            return true;
+        }
+
+        if (IsKeyword("skip"))
+        {
+            CheckClauseOrder("skip", body.HasSelect || body.HasPage);
+            body.Skip = ParsePageBound();
+            return body.Skip is not null;
+        }
+
+        if (IsKeyword("take"))
+        {
+            CheckClauseOrder("take", body.HasSelect || body.Take is not null);
+            body.Take = ParsePageBound();
+            return body.Take is not null;
+        }
+
+        if (IsKeyword("select"))
+        {
+            return ParseSelectClause(alias, body);
+        }
+
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++; // tolerated statement separator
+            return true;
+        }
+
+        if (!DetectRemovedClause())
+        {
+            Error(
+                $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'order by', 'skip', 'take', or 'select'"
+            );
+        }
+
+        return false;
+    }
+
+    private void CheckClauseOrder(string clause, bool isLate)
+    {
+        if (isLate)
+        {
+            ClauseOrder(clause, "from → where → order by → skip → take → select");
+        }
+    }
+
+    private bool ParseSelectClause(string alias, QueryBody body)
+    {
+        body.HasSelect = true;
+        _pos++;
+
+        if (!ParseSelect(alias, body.Projection, out var shape, out var composition))
+        {
+            return false;
+        }
+
+        body.Shape = shape;
+        body.Composition = composition;
+
+        // 009 US3: optional `into <Type>` binds the result to a user-owned record type.
+        if (!ConsumeKeyword("into"))
+        {
+            return true;
+        }
+
+        body.IntoType = ParseTypeName();
+        return body.IntoType is not null;
     }
 
     // source := alias 'in' Entity (FR-024)
@@ -346,6 +331,7 @@ internal sealed class UnitParser
             Removed(
                 $"'from {entity} {next.Text}' was replaced; write 'from {next.Text} in {entity}'"
             );
+
             return;
         }
 
@@ -604,6 +590,7 @@ internal sealed class UnitParser
             _diagnostics.Add(
                 Located(DiagnosticDescriptors.MissingAlias, Current, entity, entity + " x")
             );
+
             return null;
         }
 
@@ -821,45 +808,11 @@ internal sealed class UnitParser
         var keyword = Current.Text;
         var location = LocationOf(Current);
         _pos++;
-        ParameterExpression? parameter = null;
-        var literal = 0;
-
-        if (Current.Kind == TokenKind.Parameter)
+        if (ParsePageValue(keyword) is not var (parameter, literal))
         {
-            parameter = new ParameterExpression(Current.Text, LocationOf(Current));
-        }
-        else if (Current.Text == "-" && Peek().Kind == TokenKind.Number)
-        {
-            var sign = LocationOf(Current);
-            var span = TextSpan.FromBounds(sign.TextSpan.Start, LocationOf(Peek()).TextSpan.End);
-
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.NegativePageBound,
-                    sign with
-                    {
-                        TextSpan = span,
-                    },
-                    new EquatableArray<string>([keyword])
-                )
-            );
-            return null;
-        }
-        else if (
-            Current.Kind != TokenKind.Number
-            || !int.TryParse(
-                Current.Text,
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out literal
-            )
-        )
-        {
-            Error($"'{keyword}' takes an integer or a parameter, but found '{Describe(Current)}'");
             return null;
         }
 
-        _pos++;
         var guards = new List<ParameterExpression>();
 
         if (ConsumeKeyword("when") && !ParseGuards(guards))
@@ -875,15 +828,82 @@ internal sealed class UnitParser
         );
     }
 
+    // The integer or the parameter of a 'skip' or 'take', or null after reporting why there is none.
+    private (ParameterExpression? Parameter, int Literal)? ParsePageValue(string keyword)
+    {
+        if (Current.Kind == TokenKind.Parameter)
+        {
+            var parameter = new ParameterExpression(Current.Text, LocationOf(Current));
+            _pos++;
+            return (parameter, 0);
+        }
+
+        if (Current.Text == "-" && Peek().Kind == TokenKind.Number)
+        {
+            ReportNegativePageBound(keyword);
+            return null;
+        }
+
+        if (IsUnprefixedParameter())
+        {
+            ReportUnprefixed(Current);
+            return null;
+        }
+
+        if (
+            Current.Kind == TokenKind.Number
+            && int.TryParse(
+                Current.Text,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var literal
+            )
+        )
+        {
+            _pos++;
+            return (null, literal);
+        }
+
+        Error($"'{keyword}' takes an integer or a parameter, but found '{Describe(Current)}'");
+        return null;
+    }
+
+    private void ReportNegativePageBound(string keyword)
+    {
+        var sign = LocationOf(Current);
+        var span = TextSpan.FromBounds(sign.TextSpan.Start, LocationOf(Peek()).TextSpan.End);
+
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.NegativePageBound,
+                sign with
+                {
+                    TextSpan = span,
+                },
+                new EquatableArray<string>([keyword])
+            )
+        );
+    }
+
+    private bool IsUnprefixedParameter() =>
+        Current.Kind == TokenKind.Identifier && _parameterNames.Contains(Current.Text);
+
     private bool ParseGuards(List<ParameterExpression> guards)
     {
         do
         {
+            if (IsUnprefixedParameter())
+            {
+                ReportUnprefixed(Current);
+                return false;
+            }
+
             if (Current.Kind != TokenKind.Parameter)
             {
                 Error(
                     $"'when' takes one parameter, or several joined by '&&', but found '{Describe(Current)}'"
                 );
+
                 return false;
             }
 
@@ -1597,4 +1617,30 @@ internal sealed class UnitParser
 
     private static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
+
+    /// <summary>The clauses of a query as they are read.</summary>
+    private sealed class QueryBody
+    {
+        public List<WhereClause> Filters { get; } = [];
+
+        public List<OrderTerm> OrderBy { get; } = [];
+
+        public List<string> Projection { get; } = [];
+
+        public SelectShape? Shape { get; set; }
+
+        public FreeComposition? Composition { get; set; }
+
+        public string? IntoType { get; set; }
+
+        public PageBound? Skip { get; set; }
+
+        public PageBound? Take { get; set; }
+
+        public bool HasOrder { get; set; }
+
+        public bool HasSelect { get; set; }
+
+        public bool HasPage => Skip is not null || Take is not null;
+    }
 }

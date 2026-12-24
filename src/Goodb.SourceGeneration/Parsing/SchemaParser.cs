@@ -720,17 +720,9 @@ internal sealed class SchemaParser
         _pos++;
 
         var args = new List<ConstraintArg>();
-        Expression? check = null;
-        if (Current.Kind == TokenKind.LeftParen)
+        if (!TryParseArguments(cname, args, out var check))
         {
-            if (cname == "check")
-            {
-                check = ParseCheck();
-            }
-            else
-            {
-                ParseArgList(args);
-            }
+            return;
         }
 
         var targets = new List<string>();
@@ -887,6 +879,21 @@ internal sealed class SchemaParser
     }
 
     // check '(' expression ')' — the expression rules of 'where' (016 FR-008).
+    // Reads what follows the constraint name in parentheses, if anything. False after reporting a 'check' that
+    // cannot be read, which has already been skipped up to its end.
+    private bool TryParseArguments(string name, List<ConstraintArg> args, out Expression? check)
+    {
+        var isCheck = name == "check" && Current.Kind == TokenKind.LeftParen;
+        check = isCheck ? ParseCheck() : null;
+
+        if (!isCheck && Current.Kind == TokenKind.LeftParen)
+        {
+            ParseArgList(args);
+        }
+
+        return !isCheck || check is not null;
+    }
+
     private Expression? ParseCheck()
     {
         Expect(TokenKind.LeftParen, "'(' after 'check'");
@@ -898,6 +905,7 @@ internal sealed class SchemaParser
             _diagnostics,
             TextLiteral.DecodeSchema
         );
+
         var expression = parser.Parse();
         _pos = parser.Position;
 

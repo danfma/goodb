@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -65,6 +66,7 @@ internal static class QueryEmitter
             }
 
             var receiver = Naming.SessionReceiver(query.Parameters.Select(x => x.Name));
+
             var body = EmitMethod(
                 query,
                 plan,
@@ -75,6 +77,7 @@ internal static class QueryEmitter
                 out var projection,
                 out var queryHelpers
             );
+
             bodies.Add((receiver, body));
 
             if (projection is not null)
@@ -222,7 +225,7 @@ internal static class QueryEmitter
             var value = bounded.IsOptional ? name + ".GetValueOrDefault()" : name;
 
             writer.Line(
-                $"global::System.ArgumentOutOfRangeException.ThrowIfNegative({value}, nameof({name}));"
+                $"global::System.ArgumentOutOfRangeException.ThrowIfNegative({value}, {SymbolDisplay.FormatLiteral(bounded.Name, quote: true)});"
             );
         }
 

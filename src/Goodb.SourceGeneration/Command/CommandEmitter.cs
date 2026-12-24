@@ -155,6 +155,7 @@ internal static class CommandEmitter
         foreach (var (name, command) in Steps(terminal))
         {
             var entity = entities[command.RootEntity].Entity;
+
             var scope = new UnitScope(
                 new UnitContext(
                     terminal.Name,
@@ -166,6 +167,7 @@ internal static class CommandEmitter
                 )
                 {
                     Bindings = bindings,
+
                     // An UPDATE numbers its assignments first.
                     ParameterOffset = command.Assignments.Count(x =>
                         x.Value.Kind != CommandValueKind.NativeCall
@@ -173,6 +175,7 @@ internal static class CommandEmitter
                 },
                 diagnostics
             );
+
             var where = WriteFilter.Translate(command.Filters, scope, terminal.Parameters);
             filters.Add(command, new Filter(where, scope.Binds));
 
@@ -277,6 +280,7 @@ internal static class CommandEmitter
                         Location = assignment.Value.Location!,
                     }
                 );
+
                 ok = false;
             }
         }
@@ -403,6 +407,12 @@ internal static class CommandEmitter
         out List<SqlBind> binds
     )
     {
+        // Without a condition an update or delete would reach every row.
+        if (cmd.Kind != CommandKind.Insert && filter.Where.Count == 0)
+        {
+            throw new System.InvalidOperationException($"'{cmd.Name}' has no filter.");
+        }
+
         binds = [];
         var p = 0;
         var table = new TableRef(schema, Col(entity.Name, entity.NameOverride, convention));
@@ -637,6 +647,7 @@ internal static class CommandEmitter
         var shape =
             command.Returning
             ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+
         var statement = BuildStatement(
             command,
             entity,
@@ -646,6 +657,7 @@ internal static class CommandEmitter
             new Filter([], []),
             out var binds
         );
+
         return EmitShapedMethod(command, entity, shape, statement, binds, out projection);
     }
 
@@ -660,13 +672,8 @@ internal static class CommandEmitter
         out string? projection
     )
     {
-        // Without a condition the statement would reach every row.
-        if (filter.Where.Count == 0)
-        {
-            throw new System.InvalidOperationException($"'{command.Name}' has no filter.");
-        }
-
         projection = null;
+
         var statement = BuildStatement(
             command,
             entity,
@@ -848,10 +855,12 @@ internal static class CommandEmitter
     {
         // 003: the authored snake_case unit name becomes a PascalCase C# method.
         var methodName = Naming.ToPascalCase(command.Name);
+
         var declared = string.Join(
             ", ",
             command.Parameters.Select(x => $"{x.ClrType} {Naming.Identifier(x.Name)}")
         );
+
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
         return new SourceWriter().Open(
             $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"

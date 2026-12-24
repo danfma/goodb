@@ -14,6 +14,10 @@ internal abstract record Expression(LocationInfo Location)
     /// <summary>The expressions this one is made of.</summary>
     public virtual IEnumerable<Expression> Children => [];
 
+    /// <summary>Whether it reads a member of another entity, as <c>alias.reference.member</c> does.</summary>
+    public bool Navigates =>
+        DescendantsAndSelf().OfType<NameExpression>().Any(x => x.Segments.Count > 2);
+
     public IEnumerable<Expression> DescendantsAndSelf() =>
         new[] { this }.Concat(Children.SelectMany(x => x.DescendantsAndSelf()));
 }

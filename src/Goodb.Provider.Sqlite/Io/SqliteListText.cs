@@ -80,6 +80,7 @@ internal static class SqliteListText
                 json.WriteStringValue(
                     moment.ToString(@"yyyy\-MM\-dd HH\:mm\:ss.FFFFFFF", invariant)
                 );
+
                 break;
             case DateOnly day:
                 json.WriteStringValue(day.ToString(@"yyyy\-MM\-dd", invariant));

@@ -59,6 +59,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         }
 
         var alias = JoinPath.Add(path, unit.Alias, Joins, unit.Convention);
+
         var column = NamingConventions.Resolve(
             path.Member.Name,
             path.Member.NameOverride,

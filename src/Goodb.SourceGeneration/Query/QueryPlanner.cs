@@ -47,6 +47,7 @@ internal sealed class QueryPlanner(
             },
             diagnostics
         );
+
         var where = WhereClauses.Translate(query.Filters, scope, query.Parameters);
         var skip = Limit(query.Skip, "skip", scope);
         var take = Limit(query.Take, "take", scope);
@@ -91,6 +92,7 @@ internal sealed class QueryPlanner(
         var written = bound.Parameter is { } named
             ? "@" + named.Name
             : bound.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
         var guards = WhereClauses.CheckGuards(
             bound.When,
             bound.Parameter is null ? [] : [bound.Parameter],
@@ -228,6 +230,7 @@ internal sealed class QueryPlanner(
             NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
         );
         var alias = query.IsRelational ? query.Alias : null;
+
         var orderBy = query
             .OrderBy.Select(x =>
             {

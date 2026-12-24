@@ -166,6 +166,7 @@ internal static class PreparedStatementWriter
                 placeholders.Add(
                     int.Parse(split[0].Pieces[i], System.Globalization.CultureInfo.InvariantCulture)
                 );
+
                 writer.Line("__sql.Append(__Ph(++__p));");
                 continue;
             }

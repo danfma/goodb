@@ -62,13 +62,7 @@ internal sealed record QueryModel(
     /// Whether the query needs the relational SELECT, with qualified columns and joins: a shape, a composition, or a
     /// filter through a relationship (<c>alias.reference.member</c>).
     /// </summary>
-    public bool IsRelational =>
-        IsShaped
-        || IsComposed
-        || Filters
-            .SelectMany(x => x.Condition.DescendantsAndSelf())
-            .OfType<NameExpression>()
-            .Any(x => x.Segments.Count > 2);
+    public bool IsRelational => IsShaped || IsComposed || Filters.Any(x => x.Condition.Navigates);
 }
 
 /// <summary>

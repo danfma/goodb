@@ -12,10 +12,29 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class CheckDefinition
 {
     /// <summary>
-    /// The dialect-neutral definition that goes into the database and the schema snapshot, or
-    /// <see langword="null"/> after adding to <paramref name="diagnostics"/> why there is none.
+    /// The dialect-neutral definition that goes into the database and the schema snapshot. The schema must have been
+    /// validated: a constraint without a valid expression throws.
     /// </summary>
-    public static string? Write(
+    public static string Write(
+        ConstraintModel constraint,
+        EntityModel entity,
+        NamingConvention convention
+    )
+    {
+        var condition =
+            Condition(constraint, entity, convention, [])
+            ?? throw new System.InvalidOperationException(
+                $"A check of entity '{entity.Name}' reached the emitters without a valid expression."
+            );
+
+        return CheckSqlWriter.Write(condition);
+    }
+
+    /// <summary>
+    /// Returns the typed condition, or <see langword="null"/> after adding to <paramref name="diagnostics"/> why there
+    /// is none.
+    /// </summary>
+    public static SqlExpr? Condition(
         ConstraintModel constraint,
         EntityModel entity,
         NamingConvention convention,
@@ -27,15 +46,13 @@ internal static class CheckDefinition
             return null;
         }
 
-        var scope = new Scope(constraint, entity, convention, diagnostics);
-        var condition = new PredicateTranslator(scope).Condition(expression);
+        var scope = new Scope(entity, convention, diagnostics);
 
-        return condition is null ? null : CheckSqlWriter.Write(condition);
+        return new PredicateTranslator(scope).Condition(expression);
     }
 
     // Inside a check a name is a member of the entity, and a literal is part of the definition.
     private sealed class Scope(
-        ConstraintModel constraint,
         EntityModel entity,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics
@@ -51,6 +68,7 @@ internal static class CheckDefinition
                     name.Location,
                     "relationship navigation is not allowed in a check expression"
                 );
+
                 return null;
             }
 
@@ -65,6 +83,7 @@ internal static class CheckDefinition
                     segment.Text,
                     entity.Name
                 );
+
                 return null;
             }
 
@@ -97,7 +116,7 @@ internal static class CheckDefinition
         ) =>
             Report(
                 DiagnosticDescriptors.ConstraintTypeMismatch,
-                constraint.Location,
+                location,
                 "check",
                 member?.Name ?? "a literal",
                 type

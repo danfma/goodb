@@ -64,18 +64,21 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
                     segment.Text,
                     failure.Owner.Name
                 );
+
                 break;
             case ReferenceKind.Ref:
                 Invalid(
                     segment.Location,
                     $"'{segment.Text}' is a relationship of entity '{failure.Owner.Name}'; compare a member of it, such as '{segment.Text}.id'"
                 );
+
                 break;
             default:
                 Invalid(
                     segment.Location,
                     $"'{segment.Text}' is a collection; conditions over collections are not supported"
                 );
+
                 break;
         }
     }

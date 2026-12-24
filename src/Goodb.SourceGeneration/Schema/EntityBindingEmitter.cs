@@ -211,7 +211,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            CheckDefinition.Write(c, entity, convention, [])!,
+                            CheckDefinition.Write(c, entity, convention),
                             table,
                             col,
                             "check"
@@ -233,7 +233,7 @@ internal static class EntityBindingEmitter
                         new ConstraintDef(
                             ConstraintIrKind.Check,
                             [],
-                            CheckDefinition.Write(ec, entity, convention, []),
+                            CheckDefinition.Write(ec, entity, convention),
                             ec.SqlName ?? $"{table}_check"
                         )
                     );

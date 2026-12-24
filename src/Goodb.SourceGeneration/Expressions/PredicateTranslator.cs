@@ -28,6 +28,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 expression.Location,
                 $"this is a value of type {operand.Type}, not a condition; compare it with something"
             );
+
             return null;
         }
 
@@ -107,6 +108,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 ComparisonOperator.Equal,
                 membership.Location
             );
+
             return null;
         }
 
@@ -130,11 +132,12 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 parameter.Location,
                 $"a value of type {operand.Type} cannot be in a list of {list.Type}"
             );
+
             return null;
         }
 
         return new Operand(
-            new InListExpr(operand.Sql, bind, negated, operand.Type),
+            new InListExpr(operand.Sql, bind, negated, operand.Type.ComparedWith(list.Type)),
             GoodbType.Bool
         );
     }
@@ -160,6 +163,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                     literal.Location,
                     $"a value of type {operand.Type} cannot be in a list of {item.Type}"
                 );
+
                 failed = true;
             }
 
@@ -198,6 +202,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 comparison.Location,
                 $"a value of type {left.Type} cannot be compared with a value of type {right.Type}"
             );
+
             return null;
         }
 
@@ -213,10 +218,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 comparison.Operator,
                 comparison.Location
             );
+
             return null;
         }
 
-        var sql = new ComparisonExpr(left.Sql, comparison.Operator, right.Sql, left.Type);
+        var sql = new ComparisonExpr(
+            left.Sql,
+            comparison.Operator,
+            right.Sql,
+            left.Type.ComparedWith(right.Type)
+        );
 
         return new Operand(sql, GoodbType.Bool);
     }
@@ -228,6 +239,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         if (type is null)
         {
             var written = literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
+
             var advice =
                 literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
 

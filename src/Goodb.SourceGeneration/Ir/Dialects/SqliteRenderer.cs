@@ -46,11 +46,14 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         string operand,
         string placeholder,
         bool negated,
+        GoodbType elementType,
         GoodbType type
     ) =>
         operand
         + (negated ? " NOT IN (" : " IN (")
-        + "SELECT value FROM json_each("
+        + "SELECT "
+        + RenderOperand("value", type)
+        + " FROM json_each("
         + placeholder
         + "))";
 

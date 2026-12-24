@@ -59,4 +59,7 @@ internal static class UnitRun
                 }),
         ];
     }
+
+    /// <summary>The diagnostics of one more entity in the schema, written like <see cref="Diagnostics"/>.</summary>
+    public static string[] SchemaDiagnostics(string entity) => Diagnostics(entity);
 }

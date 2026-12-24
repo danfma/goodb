@@ -42,26 +42,27 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             _ => string.Empty,
         };
 
-    // One typed array per column, taken from a lateral subquery that carries the collection's alias.
     // The list travels as one array; an empty one is in nothing.
     protected override string RenderInList(
         string operand,
         string placeholder,
         bool negated,
+        GoodbType elementType,
         GoodbType type
     )
     {
-        var cast = ParameterCast(type);
+        var cast = ParameterCast(elementType);
         var list = cast.Length == 0 ? placeholder : placeholder + cast + "[]";
 
         return operand + (negated ? " <> ALL(" : " = ANY(") + list + ")";
     }
 
+    // One typed array per column, taken from a lateral subquery that carries the collection's alias.
     protected override IReadOnlyList<string> RenderCollection(CollectionItem collection) =>
         [.. collection.Columns.Select((_, i) => Quote(collection.From.Alias) + "." + ArrayName(i))];
 
-    // PostgreSQL evaluates a lateral subquery before LIMIT. Once the language can page, the page has to be chosen in
-    // a derived table first, or every parent's children are aggregated and then discarded (018, "Out of scope").
+    // PostgreSQL evaluates a lateral subquery before LIMIT, so a paged statement chooses its page in a derived
+    // table first (016 FR-021).
     protected override void AppendCollections(StringBuilder sb, IReadOnlyList<SqlSelectItem> items)
     {
         foreach (var collection in items.OfType<CollectionItem>())
