@@ -399,13 +399,17 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
     }
 
+    // A condition that does not parse is missing from its command, so a file with a syntax error emits no
+    // command: a `delete` would lose its filter.
     private static CommandFile BuildCommands(DslFile file)
     {
         var parse = UnitParser.Parse(file.Path, file.Text);
+        var commands = parse.Diagnostics.Count == 0 ? parse.Commands : [];
+
         return new CommandFile(
             parse.ModuleName,
             file.Path,
-            new EquatableArray<CommandModel>([.. parse.Commands]),
+            new EquatableArray<CommandModel>([.. commands]),
             new EquatableArray<DiagnosticInfo>(System.Array.Empty<DiagnosticInfo>())
         );
     }

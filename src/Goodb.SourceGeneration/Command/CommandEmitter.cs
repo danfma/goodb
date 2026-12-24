@@ -70,7 +70,13 @@ internal static class CommandEmitter
                     continue;
                 }
 
-                if (!Validate(binding.Command, bentry.Entity, file.FilePath, diagnostics))
+                // The binding's name means nothing outside the mutation, so the diagnostics name the mutation.
+                var bound = binding.Command with
+                {
+                    Name = command.Name,
+                };
+
+                if (!Validate(bound, bentry.Entity, file.FilePath, diagnostics))
                 {
                     bindingsOk = false;
                 }
@@ -186,43 +192,9 @@ internal static class CommandEmitter
             }
         }
 
-        foreach (var filter in command.Filters)
+        if (!ValidateFilters(command, entity, parameters, filePath, diagnostics))
         {
-            var member = entity.Properties.FirstOrDefault(x => x.Name == filter.Column);
-
-            if (member is null)
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryColumn,
-                        filePath,
-                        command.Name,
-                        filter.Column,
-                        entity.Name
-                    )
-                );
-                ok = false;
-            }
-            else if (
-                ValueComparison.Check(command.Name, filePath, member, filter.Op) is { } unsupported
-            )
-            {
-                diagnostics.Add(unsupported);
-                ok = false;
-            }
-
-            if (!parameters.Contains(filter.ParameterName))
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryParameter,
-                        filePath,
-                        command.Name,
-                        filter.ParameterName
-                    )
-                );
-                ok = false;
-            }
+            ok = false;
         }
 
         if (command.Returning is { } returning)
@@ -246,6 +218,75 @@ internal static class CommandEmitter
         }
 
         return ok;
+    }
+
+    private static bool ValidateFilters(
+        CommandModel command,
+        EntityModel entity,
+        HashSet<string> parameters,
+        string filePath,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var problems = new List<DiagnosticInfo>();
+
+        foreach (var filter in command.Filters)
+        {
+            if (FindMemberProblem(command, entity, filter, filePath) is { } memberProblem)
+            {
+                problems.Add(memberProblem);
+            }
+
+            if (!parameters.Contains(filter.ParameterName))
+            {
+                problems.Add(
+                    Diag(
+                        DiagnosticDescriptors.UnknownQueryParameter,
+                        filePath,
+                        command.Name,
+                        filter.ParameterName
+                    )
+                );
+            }
+        }
+
+        diagnostics.AddRange(problems);
+
+        return problems.Count == 0;
+    }
+
+    private static DiagnosticInfo? FindMemberProblem(
+        CommandModel command,
+        EntityModel entity,
+        FilterCondition filter,
+        string filePath
+    )
+    {
+        if (filter.NavRefs.Count > 0)
+        {
+            return Diag(
+                DiagnosticDescriptors.NavigatedWriteFilter,
+                filePath,
+                command.Name,
+                string.Join(".", [.. filter.NavRefs, filter.Column]),
+                entity.Name
+            );
+        }
+
+        var member = entity.Properties.FirstOrDefault(x => x.Name == filter.Column);
+
+        if (member is null)
+        {
+            return Diag(
+                DiagnosticDescriptors.UnknownQueryColumn,
+                filePath,
+                command.Name,
+                filter.Column,
+                entity.Name
+            );
+        }
+
+        return ValueComparison.Check(command.Name, filePath, member, filter.Op);
     }
 
     private static string EmitMethod(
@@ -771,6 +812,7 @@ internal static class CommandEmitter
         }
     }
 
+    // Reads only the filter's own column: ValidateFilters has refused the ones that navigate a reference.
     private static List<SqlCondition> BuildWhere(
         CommandModel command,
         EntityModel entity,
