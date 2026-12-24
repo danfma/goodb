@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
 using Npgsql;
 
@@ -12,6 +14,35 @@ internal sealed class PostgreSqlCollectionReader(NpgsqlDataReader reader, int fi
     public T[] ReadColumn<T>()
     {
         var ordinal = _ordinal++;
-        return reader.IsDBNull(ordinal) ? [] : reader.GetFieldValue<T[]>(ordinal);
+        var values = reader.IsDBNull(ordinal) ? [] : reader.GetFieldValue<T[]>(ordinal);
+        InUtc(values);
+
+        return values;
+    }
+
+    // Npgsql hands the elements of a timestamptz array over as local times.
+    private static void InUtc<T>(T[] values)
+    {
+        if (typeof(T) == typeof(DateTime))
+        {
+            var instants = Unsafe.As<T[], DateTime[]>(ref values);
+
+            for (var i = 0; i < instants.Length; i++)
+            {
+                instants[i] = UtcInstant.FromStored(instants[i]);
+            }
+        }
+        else if (typeof(T) == typeof(DateTime?))
+        {
+            var instants = Unsafe.As<T[], DateTime?[]>(ref values);
+
+            for (var i = 0; i < instants.Length; i++)
+            {
+                if (instants[i] is { } instant)
+                {
+                    instants[i] = UtcInstant.FromStored(instant);
+                }
+            }
+        }
     }
 }

@@ -66,6 +66,45 @@ Two types hold a JSON document. Both are `string` in C#, and both take any valid
 Use `Json` unless the text itself matters, as in a signed payload or an audit record. On SQLite `==` compares the text of a `Json`, so the
 same document with its keys in another order is different.
 
+## DateTime
+
+A `DateTime` is an **instant, in UTC**, on both databases and on every path: parameters, literals, `std::now()`, entities,
+shapes and collections.
+
+- **Writing.** A `Utc` value is stored as it is and a `Local` value is converted to UTC. An `Unspecified` value does not say
+  which instant it is: it throws `ArgumentException` before anything is sent. Say what it is with
+  `DateTime.SpecifyKind(value, DateTimeKind.Utc)` or `DateTimeKind.Local`.
+- **Reading.** Every value comes back with `Kind = Utc`.
+- **Precision.** Microseconds: finer digits are cut off, on both databases.
+- **Literals** say their offset, such as `"2024-01-31T13:45:00Z"` or `"2024-01-31T10:45:00-03:00"`, in an assignment and in a
+  constraint. Anything else is a build error (`ORM046`).
+- **Storage.** `timestamptz` on PostgreSQL. On SQLite, `TEXT` in the fixed format `yyyy-MM-dd HH:mm:ss.ffffff` (UTC, no
+  offset), so that the order of the texts is the order of the instants. `std::now()` produces the same format, to the
+  millisecond that SQLite's clock has.
+
+A local date and time of day with no zone (a wall-clock time) has no type of its own yet.
+
+### Values Stored By Earlier Versions
+
+- **Values written from local time stay wrong.** Earlier versions stored a `Local` or `Unspecified` value as its wall-clock
+  time, without converting it. Nothing in the database tells those rows apart, so Goodb does not change them: they are read as
+  UTC. If you know which rows they are and which zone wrote them, correct them yourself.
+- **SQLite text of another width.** Old rows are read correctly, but filters, ordering and uniqueness compare the texts, and
+  `2024-01-01 10:00:00` is not the same text as `2024-01-01 10:00:00.000000`: a filter by equality misses the row, and `>=`
+  leaves out a row that is exactly on the bound. Rewrite the old rows, once for each `DateTime` column (the table of entity
+  `Meeting` of module `calendar` is `calendar_meeting`):
+
+```sql
+UPDATE "calendar_meeting"
+SET "at" = substr(CASE WHEN length("at") = 19 THEN "at" || '.' ELSE "at" END || '000000', 1, 26)
+WHERE "at" GLOB '????-??-?? ??:??:??*' AND substr("at", 20) NOT GLOB '*[^.0-9]*';
+```
+
+A text with a `T` or an offset was not written by Goodb from a `DateTime` parameter, so the statement leaves it alone.
+
+- **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression, so the next
+  `migration create` replaces that constraint. A table that already exists keeps the old one until then.
+
 ## Primary Keys And Concurrency
 
 ```dql

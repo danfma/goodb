@@ -346,6 +346,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A literal given to a <c>DateTime</c> does not say which instant it is.</summary>
+    public static readonly DiagnosticDescriptor NotAnInstant = new(
+        id: "ORM046",
+        title: "DateTime literal that is not an instant",
+        messageFormat: "'{0}' is not an instant, so it cannot be a value of the DateTime '{1}'; write ISO 8601 with its offset, such as \"2024-01-31T13:45:00Z\" or \"2024-01-31T10:45:00-03:00\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

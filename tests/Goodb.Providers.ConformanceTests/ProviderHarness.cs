@@ -15,13 +15,21 @@ internal sealed class ProviderHarness : IAsyncDisposable
 {
     private readonly PostgreSqlContainer? _container;
 
-    private ProviderHarness(ISessionFactory factory, PostgreSqlContainer? container)
+    private ProviderHarness(
+        ISessionFactory factory,
+        string connectionString,
+        PostgreSqlContainer? container
+    )
     {
         Factory = factory;
+        ConnectionString = connectionString;
         _container = container;
     }
 
     public ISessionFactory Factory { get; }
+
+    /// <summary>For what another tool would do with the same database.</summary>
+    public string ConnectionString { get; }
 
     public static async Task<ProviderHarness> CreateAsync(string provider)
     {
@@ -35,6 +43,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
                 await GoodbPostgres.EnsureCreatedAsync(connectionString);
                 return new ProviderHarness(
                     GoodbPostgres.CreateSessionFactory(connectionString),
+                    connectionString,
                     container
                 );
             }
@@ -47,7 +56,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
                     $"Data Source=conf_{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
                 var factory = GoodbSqlite.CreateSessionFactory(connectionString);
                 await GoodbSqlite.EnsureCreatedAsync(connectionString);
-                return new ProviderHarness(factory, container: null);
+                return new ProviderHarness(factory, connectionString, container: null);
             }
 
             default:

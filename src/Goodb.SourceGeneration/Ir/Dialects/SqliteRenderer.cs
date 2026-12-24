@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
@@ -33,12 +34,23 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string NativeFunc(string func) =>
         func switch
         {
-            "now" => "CURRENT_TIMESTAMP",
+            // The fixed format of SqliteInstantText; SQLite's clock stops at the millisecond.
+            "now" => "strftime('%Y-%m-%d %H:%M:%f000', 'now')",
             _ => func + "()",
         };
 
     protected override string MapOperator(string op) =>
         string.Equals(op, "ILIKE", System.StringComparison.Ordinal) ? "LIKE" : op;
+
+    // An instant is stored without an offset, so its literal drops the one PostgreSQL needs.
+    protected override string RenderConstraint(ConstraintDef constraint) =>
+        constraint.Kind == ConstraintIrKind.Check
+            ? Regex.Replace(base.RenderConstraint(constraint), InstantPattern, "'$1'")
+            : base.RenderConstraint(constraint);
+
+    // Matches InstantLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
+    private const string InstantPattern =
+        @"timestamptz '(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})\+00'";
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.

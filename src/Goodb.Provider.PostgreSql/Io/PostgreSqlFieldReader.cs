@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
 using Npgsql;
 
@@ -8,7 +10,26 @@ internal sealed class PostgreSqlFieldReader(NpgsqlDataReader reader) : IFieldRea
 {
     public bool IsNull(int ordinal) => reader.IsDBNull(ordinal);
 
-    public T GetValue<T>(int ordinal) => reader.GetFieldValue<T>(ordinal);
+    public T GetValue<T>(int ordinal)
+    {
+        if (typeof(T) == typeof(DateTime))
+        {
+            DateTime instant = UtcInstant.FromStored(reader.GetFieldValue<DateTime>(ordinal));
+
+            return Unsafe.As<DateTime, T>(ref instant);
+        }
+
+        if (typeof(T) == typeof(DateTime?))
+        {
+            var instant = reader.IsDBNull(ordinal)
+                ? default(DateTime?)
+                : UtcInstant.FromStored(reader.GetFieldValue<DateTime>(ordinal));
+
+            return Unsafe.As<DateTime?, T>(ref instant);
+        }
+
+        return reader.GetFieldValue<T>(ordinal);
+    }
 
     public ICollectionReader GetCollection(int ordinal) =>
         new PostgreSqlCollectionReader(reader, ordinal);

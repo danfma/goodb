@@ -38,3 +38,4 @@ ORM042  | GoodbQL | Error    | Update or delete filtered through a reference
 ORM043  | GoodbQL | Error    | Entity name declared by more than one module
 ORM044  | GoodbQL | Error    | With binding of another type than the member
 ORM045  | GoodbQL | Error    | With binding that is not one value
+ORM046  | GoodbQL | Error    | DateTime literal that is not an instant

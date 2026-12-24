@@ -95,6 +95,7 @@ internal static class SchemaValidator
                 }
 
                 CheckMemberRefs(c, entity, diagnostics);
+                CheckInstants(c, p, entity, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -127,6 +128,7 @@ internal static class SchemaValidator
             }
 
             CheckMemberRefs(c, entity, diagnostics);
+            CheckInstants(c, member: null, entity, diagnostics);
         }
 
         foreach (var a in entity.Annotations)
@@ -175,6 +177,57 @@ internal static class SchemaValidator
             )
             {
                 diagnostics.Add(TypeMismatch(c, member));
+            }
+        }
+    }
+
+    // A literal that bounds a DateTime, as an argument or in a check, has to say which instant it is.
+    private static void CheckInstants(
+        ConstraintModel constraint,
+        PropertyModel? member,
+        EntityModel entity,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        if (member?.DslType == "DateTime")
+        {
+            foreach (var argument in constraint.Args)
+            {
+                CheckInstant(argument.Value, member);
+            }
+        }
+
+        for (var i = 0; i < constraint.CheckTokens.Count; i++)
+        {
+            var token = constraint.CheckTokens[i];
+
+            if (token.Kind is not (CheckTokenKind.String or CheckTokenKind.Number))
+            {
+                continue;
+            }
+
+            var compared = CheckExpression.ComparedMember(constraint.CheckTokens, i);
+
+            if (
+                entity.Properties.FirstOrDefault(x => x.Name == compared) is
+                { DslType: "DateTime" } other
+            )
+            {
+                CheckInstant(token.Text, other);
+            }
+        }
+
+        void CheckInstant(string text, PropertyModel target)
+        {
+            if (!InstantLiteral.TryParse(text, out _))
+            {
+                diagnostics.Add(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.NotAnInstant,
+                        constraint.Location,
+                        new EquatableArray<string>([text, target.Name])
+                    )
+                );
             }
         }
     }

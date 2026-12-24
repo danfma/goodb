@@ -182,6 +182,30 @@ internal static class CommandEmitter
             }
         }
 
+        foreach (var assignment in command.Assignments)
+        {
+            var member = entity.Properties.FirstOrDefault(x => x.Name == assignment.Column);
+
+            if (
+                member?.DslType == "DateTime"
+                && assignment.Value.Kind
+                    is CommandValueKind.StringLiteral
+                        or CommandValueKind.NumberLiteral
+                && !IsInstant(assignment.Value)
+            )
+            {
+                diagnostics.Add(
+                    Diag(
+                        DiagnosticDescriptors.NotAnInstant,
+                        filePath,
+                        assignment.Value.Text,
+                        member.Name
+                    )
+                );
+                ok = false;
+            }
+        }
+
         if (!ValidateFilters(command, entity, parameters, filePath, diagnostics))
         {
             ok = false;
@@ -209,6 +233,9 @@ internal static class CommandEmitter
 
         return ok;
     }
+
+    private static bool IsInstant(CommandValue value) =>
+        value.Kind == CommandValueKind.StringLiteral && InstantLiteral.TryParse(value.Text, out _);
 
     private static bool ValidateFilters(
         CommandModel command,
@@ -481,6 +508,7 @@ internal static class CommandEmitter
         }
 
         var w = OpenMethod(terminal, $"global::System.Threading.Tasks.ValueTask<{terminalClr}>");
+        EmitInstantGuards(w, terminal);
 
         w.Line(
             "var __transaction = await session.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
@@ -793,7 +821,7 @@ internal static class CommandEmitter
                 return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
                 p++;
-                binds.Add($"writer.Write({p}, {Quote(value.Text)});");
+                binds.Add($"writer.Write({p}, {StringLiteral(value.Text, dslType)});");
                 return new ParamValue(p, dslType);
             case CommandValueKind.NumberLiteral:
                 p++;
@@ -801,6 +829,37 @@ internal static class CommandEmitter
                 return new ParamValue(p, dslType);
             default: // NativeCall
                 return new NativeValue(value.Text);
+        }
+    }
+
+    // The text of an instant is converted at build time, so that it is bound like any other DateTime.
+    private static string StringLiteral(string text, string? dslType) =>
+        dslType == "DateTime" && InstantLiteral.TryParse(text, out var ticks)
+            ? $"new global::System.DateTime({ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)}L, global::System.DateTimeKind.Utc)"
+            : Quote(text);
+
+    // A bound DateTime is refused when its statement is bound; in a mutation with bindings the statements before
+    // it would already have run, so every one is checked first.
+    private static void EmitInstantGuards(SourceWriter w, CommandModel terminal)
+    {
+        var commands = terminal.Bindings.Select(x => x.Command).Append(terminal);
+
+        var bound = new HashSet<string>(
+            commands.SelectMany(x =>
+                x.Assignments.Where(a => a.Value.Kind == CommandValueKind.Parameter)
+                    .Select(a => a.Value.Text)
+                    .Concat(x.Filters.Select(f => f.ParameterName))
+            ),
+            System.StringComparer.Ordinal
+        );
+
+        foreach (
+            var parameter in terminal.Parameters.Where(x =>
+                x.DslType == "DateTime" && bound.Contains(x.Name)
+            )
+        )
+        {
+            w.Line($"_ = {Abs}.Mapping.UtcInstant.From({parameter.Name});");
         }
     }
 

@@ -142,16 +142,44 @@ internal static class EntityBindingEmitter
                         );
                         break;
                     case ConstraintKind.Max:
-                        AddCheck(result, c, $"{qcol} <= {Arg(c, "max", 0)}", table, col, "max");
+                        AddCheck(
+                            result,
+                            c,
+                            $"{qcol} <= {Literal(Arg(c, "max", 0), property)}",
+                            table,
+                            col,
+                            "max"
+                        );
                         break;
                     case ConstraintKind.Min:
-                        AddCheck(result, c, $"{qcol} >= {Arg(c, "min", 0)}", table, col, "min");
+                        AddCheck(
+                            result,
+                            c,
+                            $"{qcol} >= {Literal(Arg(c, "min", 0), property)}",
+                            table,
+                            col,
+                            "min"
+                        );
                         break;
                     case ConstraintKind.MaxExclusive:
-                        AddCheck(result, c, $"{qcol} < {Arg(c, "max", 0)}", table, col, "maxx");
+                        AddCheck(
+                            result,
+                            c,
+                            $"{qcol} < {Literal(Arg(c, "max", 0), property)}",
+                            table,
+                            col,
+                            "maxx"
+                        );
                         break;
                     case ConstraintKind.MinExclusive:
-                        AddCheck(result, c, $"{qcol} > {Arg(c, "min", 0)}", table, col, "minx");
+                        AddCheck(
+                            result,
+                            c,
+                            $"{qcol} > {Literal(Arg(c, "min", 0), property)}",
+                            table,
+                            col,
+                            "minx"
+                        );
                         break;
                     case ConstraintKind.MaxLength:
                         AddCheck(
@@ -187,14 +215,21 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} >= {Arg(c, "min", 0)} AND {qcol} <= {Arg(c, "max", 1)}",
+                            $"{qcol} >= {Literal(Arg(c, "min", 0), property)} AND {qcol} <= {Literal(Arg(c, "max", 1), property)}",
                             table,
                             col,
                             "range"
                         );
                         break;
                     case ConstraintKind.OneOf:
-                        AddCheck(result, c, $"{qcol} IN ({OneOfValues(c)})", table, col, "oneof");
+                        AddCheck(
+                            result,
+                            c,
+                            $"{qcol} IN ({OneOfValues(c, property)})",
+                            table,
+                            col,
+                            "oneof"
+                        );
                         break;
                     case ConstraintKind.Regex:
                         result.Add(
@@ -210,7 +245,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            RenderCheckSql(c.CheckTokens, colByMember),
+                            RenderCheckSql(c.CheckTokens, entity, colByMember),
                             table,
                             col,
                             "check"
@@ -232,7 +267,7 @@ internal static class EntityBindingEmitter
                         new ConstraintDef(
                             ConstraintIrKind.Check,
                             [],
-                            RenderCheckSql(ec.CheckTokens, colByMember),
+                            RenderCheckSql(ec.CheckTokens, entity, colByMember),
                             ec.SqlName ?? $"{table}_check"
                         )
                     );
@@ -296,12 +331,15 @@ internal static class EntityBindingEmitter
     // via the entity's member→column map), string literals → quoted+escaped, operators already SQL.
     private static string RenderCheckSql(
         EquatableArray<CheckToken> tokens,
+        EntityModel entity,
         Dictionary<string, string> colByMember
     )
     {
         var parts = new List<string>();
-        foreach (var t in tokens)
+        for (var i = 0; i < tokens.Count; i++)
         {
+            var t = tokens[i];
+
             switch (t.Kind)
             {
                 case CheckTokenKind.Identifier:
@@ -309,7 +347,11 @@ internal static class EntityBindingEmitter
                     parts.Add("\"" + col + "\"");
                     break;
                 case CheckTokenKind.String:
-                    parts.Add("'" + t.Text.Replace("'", "''") + "'");
+                    var compared = CheckExpression.ComparedMember(tokens, i);
+                    var member = entity.Properties.FirstOrDefault(x => x.Name == compared);
+                    parts.Add(
+                        member?.DslType == "DateTime" ? Literal(t.Text, member) : Quoted(t.Text)
+                    );
                     break;
                 default:
                     parts.Add(t.Text);
@@ -321,16 +363,28 @@ internal static class EntityBindingEmitter
     }
 
     // Renders the value list for a `one_of(...)` CHECK, quoting string literals and escaping quotes.
-    private static string OneOfValues(ConstraintModel c)
+    private static string OneOfValues(ConstraintModel c, PropertyModel member)
     {
         var parts = new List<string>();
         foreach (var a in c.Args)
         {
-            parts.Add(a.IsString ? "'" + a.Value.Replace("'", "''") + "'" : a.Value);
+            parts.Add(
+                member.DslType == "DateTime" ? Literal(a.Value, member)
+                : a.IsString ? Quoted(a.Value)
+                : a.Value
+            );
         }
 
         return string.Join(", ", parts);
     }
+
+    // A bound of a constraint, as written; SchemaValidator has refused a DateTime that is not an instant.
+    private static string Literal(string value, PropertyModel member) =>
+        member.DslType == "DateTime" && InstantLiteral.TryParse(value, out var ticks)
+            ? InstantLiteral.Sql(ticks)
+            : value;
+
+    private static string Quoted(string text) => "'" + text.Replace("'", "''") + "'";
 
     private static void AddCheck(
         List<ConstraintDef> result,
