@@ -2,8 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -50,7 +49,17 @@ internal static class QueryEmitter
                 continue;
             }
 
-            if (!Validate(query, entry.Entity, file.FilePath, diagnostics, entities))
+            var plan = new QueryPlanner(
+                query,
+                entry.Entity,
+                entry.Schema,
+                file.FilePath,
+                entities,
+                convention,
+                diagnostics
+            ).Plan();
+
+            if (plan is null)
             {
                 continue;
             }
@@ -58,8 +67,8 @@ internal static class QueryEmitter
             var receiver = Naming.SessionReceiver(query.Parameters.Select(x => x.Name));
             var body = EmitMethod(
                 query,
+                plan,
                 entry.Entity,
-                entry.Schema,
                 convention,
                 entities,
                 receiver,
@@ -115,242 +124,10 @@ internal static class QueryEmitter
         return (writer.ToString(), diagnostics);
     }
 
-    private static bool Validate(
-        QueryModel query,
-        EntityModel entity,
-        string filePath,
-        List<DiagnosticInfo> diagnostics,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities
-    )
-    {
-        var ok = true;
-        var columns = new HashSet<string>(
-            entity.Properties.Select(p => p.Name),
-            System.StringComparer.Ordinal
-        );
-        var parameters = new HashSet<string>(
-            query.Parameters.Select(p => p.Name),
-            System.StringComparer.Ordinal
-        );
-
-        void Column(string column)
-        {
-            if (!columns.Contains(column))
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryColumn,
-                        filePath,
-                        query.Name,
-                        column,
-                        entity.Name
-                    )
-                );
-                ok = false;
-            }
-        }
-
-        void Parameter(string parameter, LocationInfo location)
-        {
-            if (!parameters.Contains(parameter))
-            {
-                diagnostics.Add(
-                    new DiagnosticInfo(
-                        DiagnosticDescriptors.UnknownQueryParameter,
-                        location,
-                        new EquatableArray<string>([query.Name, parameter])
-                    )
-                );
-                ok = false;
-            }
-        }
-
-        foreach (var field in query.ProjectionFields)
-        {
-            Column(field);
-        }
-
-        void ReportUnsupported(DiagnosticInfo? unsupported)
-        {
-            if (unsupported is not null)
-            {
-                diagnostics.Add(unsupported);
-                ok = false;
-            }
-        }
-
-        foreach (var filter in query.Filters)
-        {
-            if (filter.NavRefs.Count == 0)
-            {
-                Column(filter.Column);
-
-                if (entity.Properties.FirstOrDefault(x => x.Name == filter.Column) is { } member)
-                {
-                    ReportUnsupported(
-                        ValueComparison.Check(query.Name, filePath, member, filter.Op)
-                    );
-                }
-            }
-            else
-            {
-                // 009 P-B: navigate the to-one reference chain, then check the terminal column on the target.
-                var cur = entity;
-                var navOk = true;
-                foreach (var refName in filter.NavRefs)
-                {
-                    var reference = cur.References.FirstOrDefault(r =>
-                        r.Kind == ReferenceKind.Ref && r.Name == refName
-                    );
-                    if (
-                        reference is null
-                        || !entities.TryGetValue(reference.TargetEntity, out var target)
-                    )
-                    {
-                        diagnostics.Add(
-                            Diag(
-                                DiagnosticDescriptors.UnknownQueryColumn,
-                                filePath,
-                                query.Name,
-                                refName,
-                                cur.Name
-                            )
-                        );
-                        navOk = false;
-                        ok = false;
-                        break;
-                    }
-
-                    cur = target.Entity;
-                }
-
-                var terminal = cur.Properties.FirstOrDefault(x => x.Name == filter.Column);
-
-                if (navOk && terminal is not null)
-                {
-                    ReportUnsupported(
-                        ValueComparison.Check(query.Name, filePath, terminal, filter.Op)
-                    );
-                }
-                else if (navOk)
-                {
-                    diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.UnknownQueryColumn,
-                            filePath,
-                            query.Name,
-                            filter.Column,
-                            cur.Name
-                        )
-                    );
-                    ok = false;
-                }
-            }
-
-            Parameter(filter.ParameterName, filter.ParameterLocation);
-        }
-
-        foreach (var term in query.OrderBy)
-        {
-            Column(term.Column);
-
-            if (entity.Properties.FirstOrDefault(x => x.Name == term.Column) is { } member)
-            {
-                ReportUnsupported(ValueComparison.CheckSort(query.Name, filePath, member));
-            }
-        }
-
-        if (query.IsShaped)
-        {
-            ok &= new ShapeValidator(query.Name, filePath, entities, diagnostics).Validate(
-                query.Shape!.Nodes,
-                entity
-            );
-        }
-
-        if (query.IsRelational && query.OptionalFilters.FirstOrDefault() is { } optional)
-        {
-            diagnostics.Add(
-                Diag(
-                    DiagnosticDescriptors.OptionalFilterWithRelationships,
-                    filePath,
-                    query.Name,
-                    optional.ParameterName
-                )
-            );
-            ok = false;
-        }
-
-        if (query.IsComposed)
-        {
-            var seenMembers = new HashSet<string>(System.StringComparer.Ordinal);
-            foreach (var member in query.Composition!.Members)
-            {
-                if (!seenMembers.Add(member.Name))
-                {
-                    diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.DuplicateCompositionMember,
-                            filePath,
-                            query.Name,
-                            member.Name
-                        )
-                    );
-                    ok = false;
-                }
-
-                var cur = entity;
-                var navOk = true;
-                for (var i = 0; i < member.Path.Count - 1; i++)
-                {
-                    var reference = cur.References.FirstOrDefault(r =>
-                        r.Kind == ReferenceKind.Ref && r.Name == member.Path[i]
-                    );
-                    if (
-                        reference is null
-                        || !entities.TryGetValue(reference.TargetEntity, out var target)
-                    )
-                    {
-                        diagnostics.Add(
-                            Diag(
-                                DiagnosticDescriptors.UnknownQueryColumn,
-                                filePath,
-                                query.Name,
-                                member.Path[i],
-                                cur.Name
-                            )
-                        );
-                        ok = false;
-                        navOk = false;
-                        break;
-                    }
-
-                    cur = target.Entity;
-                }
-
-                if (navOk && !cur.Properties.Any(p => p.Name == member.Path[member.Path.Count - 1]))
-                {
-                    diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.UnknownQueryColumn,
-                            filePath,
-                            query.Name,
-                            member.Path[member.Path.Count - 1],
-                            cur.Name
-                        )
-                    );
-                    ok = false;
-                }
-            }
-        }
-
-        return ok;
-    }
-
     private static string EmitMethod(
         QueryModel query,
+        PlannedQuery plan,
         EntityModel entity,
-        string schema,
         NamingConvention convention,
         IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
         string receiver,
@@ -364,14 +141,13 @@ internal static class QueryEmitter
         var methodName = Naming.ToPascalCase(query.Name);
         string resultType;
         string materializer;
-        ShapePlan? shape = null;
+        var shape = plan.Shape;
 
         if (query.IsShaped)
         {
             // 009 US1: an EdgeQL-style root-object shape → a nested immutable record tree.
             resultType = methodName + "Result";
-            shape = new ShapePlanner(convention, entities).Plan(resultType, query, entity);
-            projection = string.Join("\n", shape.Records);
+            projection = string.Join("\n", shape!.Records);
             materializer = shape.Materializer;
             helpers =
                 shape.CollectionReaders.Count > 0
@@ -435,44 +211,12 @@ internal static class QueryEmitter
         );
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
 
-        var optionalNames = new HashSet<string>(
-            query.Parameters.Where(p => p.IsOptional).Select(p => p.Name),
-            System.StringComparer.Ordinal
-        );
-
-        // Fragment selection reads one table; validation rejects it with a relational query (ORM040).
-        var dynamic = query.OptionalFilters.Any();
-
         // Inside the extension block the receiver `session` is implicit — no `this` parameter.
         var writer = new SourceWriter().Open(
             $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
         );
 
-        if (dynamic)
-        {
-            EmitDynamicStatement(
-                writer,
-                query,
-                entity,
-                schema,
-                convention,
-                optionalNames,
-                receiver
-            );
-        }
-        else
-        {
-            EmitStaticStatement(
-                writer,
-                query,
-                entity,
-                schema,
-                convention,
-                entities,
-                shape,
-                receiver
-            );
-        }
+        PreparedStatementWriter.Write(writer, "__statement", plan.Statement, plan.Binds, receiver);
 
         writer
             .Line(
@@ -482,558 +226,6 @@ internal static class QueryEmitter
             .Close();
 
         return writer.ToString().TrimEnd('\n');
-    }
-
-    // No optional filters: the SQL is fully known at build time (one IR-rendered variant per dialect,
-    // selected by session.Dialect) with a fixed bind order.
-    private static void EmitStaticStatement(
-        SourceWriter writer,
-        QueryModel query,
-        EntityModel entity,
-        string schema,
-        NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        ShapePlan? shape,
-        string receiver
-    )
-    {
-        var parameterOrder = new List<string>();
-        SqlStatement select;
-        if (shape is not null)
-        {
-            select = BuildShapeSelect(
-                shape,
-                query,
-                entity,
-                schema,
-                convention,
-                entities,
-                parameterOrder
-            );
-        }
-        else if (query.IsComposed)
-        {
-            select = BuildCompositionSelect(
-                query,
-                entity,
-                schema,
-                convention,
-                entities,
-                parameterOrder
-            );
-        }
-        else if (query.Filters.Any(f => f.NavRefs.Count > 0))
-        {
-            select = BuildJoinedSelect(query, entity, schema, convention, entities, parameterOrder);
-        }
-        else
-        {
-            select = BuildSelect(query, entity, schema, convention, parameterOrder);
-        }
-
-        writer.Line($"var __statement = new {Abs}.Querying.PreparedStatement(");
-        DialectSwitch.WriteStatementArg(writer, "    ", receiver + ".Dialect", select, ",");
-        writer.Line("    __writer =>").Line("    {");
-
-        for (var i = 0; i < parameterOrder.Count; i++)
-        {
-            writer.Line(
-                $"        __writer.Write({i + 1}, {Naming.Identifier(parameterOrder[i])});"
-            );
-        }
-
-        writer.Line("    });");
-    }
-
-    // Optional filters present: SQL is assembled at runtime by including a filter's fragment only when
-    // its parameter is supplied (FR-031 fragment selection — NOT query compilation, FR-013). The result
-    // type is fixed regardless of which fragments are chosen (FR-005). Mirrors the change-tracking UPDATE.
-    private static void EmitDynamicStatement(
-        SourceWriter writer,
-        QueryModel query,
-        EntityModel entity,
-        string schema,
-        NamingConvention convention,
-        HashSet<string> optionalNames,
-        string receiver
-    )
-    {
-        var colNames = query.IsProjection
-            ? query.ProjectionFields.Select(f => ColByName(entity, f, convention)).ToList()
-            : EntityColumns.SelectColumnNames(entity, convention);
-        var tableName = NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
-
-        // The static seed (SELECT cols FROM table) varies by dialect (table qualification); the dynamic WHERE
-        // fragments below append per-dialect placeholders via the Ph local (fragment selection, FR-031 — NOT
-        // SQL compilation). Column quoting is identical across v1 dialects, so fragments use build-time literals.
-        writer.Line("var __sql = new global::System.Text.StringBuilder(");
-        DialectSwitch.WriteSwitchArg(
-            writer,
-            "    ",
-            receiver + ".Dialect",
-            r =>
-                "SELECT "
-                + string.Join(", ", colNames.Select(r.Quote))
-                + " FROM "
-                + r.QualifyTable(schema, tableName),
-            ");"
-        );
-        writer
-            .Line("int __p = 0;")
-            .Line("var __conds = new global::System.Collections.Generic.List<string>();");
-        EmitPlaceholderLocal(writer, receiver);
-
-        var typesWithCast = query
-            .Filters.Select(x => TypeOf(entity, x.Column))
-            .Distinct()
-            .Where(NeedsCast)
-            .ToList();
-
-        foreach (var dslType in typesWithCast)
-        {
-            writer.Line($"var {CastVariable(dslType)} =");
-
-            DialectSwitch.WriteSwitchArg(
-                writer,
-                "    ",
-                receiver + ".Dialect",
-                x => x.ParameterCast(dslType),
-                ";"
-            );
-        }
-
-        // Required filters always contribute; optional filters only when their parameter is non-null.
-        foreach (var filter in query.Filters)
-        {
-            var dslType = TypeOf(entity, filter.Column);
-
-            var fragment =
-                $"\"{Lit(ColByName(entity, filter.Column, convention))} {OperatorSql(filter.Op)} \" + __Ph(++__p)"
-                + (NeedsCast(dslType) ? " + " + CastVariable(dslType) : string.Empty);
-
-            if (optionalNames.Contains(filter.ParameterName))
-            {
-                writer.Line(
-                    $"if ({Naming.Identifier(filter.ParameterName)} != null) {{ __conds.Add({fragment}); }}"
-                );
-            }
-            else
-            {
-                writer.Line($"__conds.Add({fragment});");
-            }
-        }
-
-        writer.Line(
-            "if (__conds.Count > 0) { __sql.Append(\" WHERE \").Append(string.Join(\" AND \", __conds)); }"
-        );
-
-        if (query.OrderBy.Count > 0)
-        {
-            var orderLit = string.Join(
-                ", ",
-                query.OrderBy.Select(t =>
-                    Lit(ColByName(entity, t.Column, convention)) + (t.Descending ? " DESC" : " ASC")
-                )
-            );
-            writer.Line($"__sql.Append(\" ORDER BY {orderLit}\");");
-        }
-
-        EmitDynamicLimit(writer, "LIMIT", query.Limit);
-        EmitDynamicLimit(writer, "OFFSET", query.Offset);
-
-        writer
-            .Line(
-                $"var __statement = new {Abs}.Querying.PreparedStatement(__sql.ToString(), __writer =>"
-            )
-            .Line("{")
-            .Line("    int __i = 0;");
-
-        foreach (var filter in query.Filters)
-        {
-            var value = BindExpression(filter.ParameterName, query);
-            if (optionalNames.Contains(filter.ParameterName))
-            {
-                writer.Line(
-                    $"    if ({Naming.Identifier(filter.ParameterName)} != null) {{ __writer.Write(++__i, {value}); }}"
-                );
-            }
-            else
-            {
-                writer.Line($"    __writer.Write(++__i, {value});");
-            }
-        }
-
-        EmitDynamicLimitBind(writer, query.Limit, query);
-        EmitDynamicLimitBind(writer, query.Offset, query);
-        writer.Line("});");
-    }
-
-    private static string TypeOf(EntityModel entity, string member) =>
-        entity.Properties.First(x => x.Name == member).DslType;
-
-    private static bool NeedsCast(string dslType) =>
-        DialectRenderers.All.Any(x => x.ParameterCast(dslType).Length > 0);
-
-    private static string CastVariable(string dslType) => "castTo" + dslType;
-
-    // The runtime positional-placeholder builder for the dynamic path: one arm per registered dialect
-    // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `__Ph(++__p)`.
-    private static void EmitPlaceholderLocal(SourceWriter writer, string receiver)
-    {
-        writer.Line($"string __Ph(int n) => {receiver}.Dialect switch");
-        writer.Line("{");
-        foreach (var renderer in Ir.Dialects.DialectRenderers.All)
-        {
-            writer.Line(
-                $"    global::Goodb.Abstractions.Providers.DialectId.{renderer.EnumMember} => {renderer.DynamicPlaceholderExpr("n")},"
-            );
-        }
-
-        writer.Line(
-            "    _ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + "
-                + receiver
-                + ".Dialect + \".\"),"
-        );
-        writer.Line("};");
-    }
-
-    private static void EmitDynamicLimit(SourceWriter writer, string keyword, LimitValue? limit)
-    {
-        if (limit is null)
-        {
-            return;
-        }
-
-        // Optional LIMIT/OFFSET parameters are a later slice; here they are literals or required params.
-        if (limit.IsParameter)
-        {
-            writer.Line($"__sql.Append(\" {keyword} \").Append(__Ph(++__p));");
-        }
-        else
-        {
-            writer.Line(
-                $"__sql.Append(\" {keyword} {limit.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture)}\");"
-            );
-        }
-    }
-
-    private static void EmitDynamicLimitBind(
-        SourceWriter writer,
-        LimitValue? limit,
-        QueryModel query
-    )
-    {
-        if (limit is { IsParameter: true })
-        {
-            writer.Line(
-                $"    __writer.Write(++__i, {BindExpression(limit.ParameterName, query)});"
-            );
-        }
-    }
-
-    // The bind expression for a parameter: value-type optionals are unwrapped via `.Value` (the guard
-    // guarantees non-null); reference types pass through.
-    private static string BindExpression(string parameterName, QueryModel query)
-    {
-        var parameter = query.Parameters.FirstOrDefault(p => p.Name == parameterName);
-        if (parameter is { IsOptional: true } && IsValueType(parameter.ClrType))
-        {
-            return Naming.Identifier(parameterName) + ".Value";
-        }
-
-        return Naming.Identifier(parameterName);
-    }
-
-    private static bool IsValueType(string clrType) => clrType is not ("string" or "byte[]");
-
-    // C#-source representation of a quoted SQL identifier (the chars \"name\") for runtime StringBuilder seeds.
-    private static string Lit(string identifier) => "\\\"" + identifier + "\\\"";
-
-    // Builds the SELECT as a structured IR node (FR-059) and renders it; populates parameterOrder (the
-    // bind-callback order) as positional parameters are assigned. Database names resolved via the active
-    // convention / per-unit overrides (FR-052/FR-054/FR-055).
-    private static SelectStatement BuildSelect(
-        QueryModel query,
-        EntityModel entity,
-        string schema,
-        NamingConvention convention,
-        List<string> parameterOrder
-    )
-    {
-        var columns = query.IsProjection
-            ? query.ProjectionFields.Select(f => ColByName(entity, f, convention)).ToList()
-            : EntityColumns.SelectColumnNames(entity, convention);
-
-        var where = new List<SqlCondition>(query.Filters.Count);
-        foreach (var filter in query.Filters)
-        {
-            parameterOrder.Add(filter.ParameterName);
-            where.Add(
-                new SqlCondition(
-                    ColByName(entity, filter.Column, convention),
-                    OperatorSql(filter.Op),
-                    parameterOrder.Count,
-                    TypeOf(entity, filter.Column)
-                )
-            );
-        }
-
-        var orderBy = query
-            .OrderBy.Select(t => new SqlOrder(
-                ColByName(entity, t.Column, convention),
-                t.Descending
-            ))
-            .ToList();
-
-        return new SelectStatement(
-            new TableRef(
-                schema,
-                NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-            ),
-            columns,
-            where,
-            orderBy,
-            ToLimit(query.Limit, parameterOrder),
-            ToLimit(query.Offset, parameterOrder)
-        );
-    }
-
-    // 009 P-B: builds the relational (joined) SELECT for a query that navigates to-one references in its
-    // WHERE. Root columns are selected (qualified by the root alias, same order as the flat path so the
-    // materializer is unchanged).
-    private static JoinedSelectStatement BuildJoinedSelect(
-        QueryModel query,
-        EntityModel entity,
-        string schema,
-        NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        List<string> parameterOrder
-    )
-    {
-        var rootAlias = query.Alias;
-        var rootFrom = new FromItem(
-            new TableRef(
-                schema,
-                NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-            ),
-            rootAlias
-        );
-
-        var joins = new List<SqlJoin>();
-        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
-
-        var itemCols = query.IsProjection
-            ? query.ProjectionFields.Select(f => ColByName(entity, f, convention)).ToList()
-            : EntityColumns.SelectColumnNames(entity, convention);
-        var items = itemCols.Select(c => new ExpressionItem(new ColumnExpr(rootAlias, c))).ToList();
-
-        var orderBy = query
-            .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
-                t.Descending
-            ))
-            .ToList();
-
-        return new JoinedSelectStatement(
-            rootFrom,
-            joins,
-            items,
-            where,
-            orderBy,
-            ToLimit(query.Limit, parameterOrder),
-            ToLimit(query.Offset, parameterOrder)
-        );
-    }
-
-    // 009 US1: build the JOIN-flattened relational SELECT for a root-object shape — root + a JOIN per
-    // to-one reference node, columns in depth-first shape order (matching the materializer). A filter that
-    // navigates a reference the shape already joins uses that join.
-    private static JoinedSelectStatement BuildShapeSelect(
-        ShapePlan shape,
-        QueryModel query,
-        EntityModel entity,
-        string schema,
-        NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        List<string> parameterOrder
-    )
-    {
-        var rootAlias = query.Alias;
-        var rootFrom = new FromItem(
-            new TableRef(
-                schema,
-                NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-            ),
-            rootAlias
-        );
-
-        var joins = shape.Joins.ToList();
-        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
-
-        var orderBy = query
-            .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
-                t.Descending
-            ))
-            .ToList();
-
-        return new JoinedSelectStatement(
-            rootFrom,
-            joins,
-            shape.Items,
-            where,
-            orderBy,
-            ToLimit(query.Limit, parameterOrder),
-            ToLimit(query.Offset, parameterOrder)
-        );
-    }
-
-    // 009 US2: build the JOIN-flattened SELECT for a free composition — one column per named member
-    // (own column or a to-one navigation path), with a JOIN per distinct navigated reference.
-    private static JoinedSelectStatement BuildCompositionSelect(
-        QueryModel query,
-        EntityModel entity,
-        string schema,
-        NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        List<string> parameterOrder
-    )
-    {
-        var rootAlias = query.Alias;
-        var rootFrom = new FromItem(
-            new TableRef(
-                schema,
-                NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-            ),
-            rootAlias
-        );
-
-        var joins = new List<SqlJoin>();
-
-        var items = query
-            .Composition!.Members.Select(m =>
-            {
-                var (ownerAlias, terminal, _) = WalkPath(
-                    entity,
-                    rootAlias,
-                    m.Path,
-                    convention,
-                    entities,
-                    joins
-                );
-
-                return new ExpressionItem(
-                    new ColumnExpr(
-                        ownerAlias,
-                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
-                    )
-                );
-            })
-            .ToList();
-
-        var where = BuildFilters(query, entity, convention, entities, joins, parameterOrder);
-
-        var orderBy = query
-            .OrderBy.Select(t => new SqlOrderExpr(
-                new ColumnExpr(rootAlias, ColByName(entity, t.Column, convention)),
-                t.Descending
-            ))
-            .ToList();
-
-        return new JoinedSelectStatement(
-            rootFrom,
-            joins,
-            items,
-            where,
-            orderBy,
-            ToLimit(query.Limit, parameterOrder),
-            ToLimit(query.Offset, parameterOrder)
-        );
-    }
-
-    private static List<SqlExpr> BuildFilters(
-        QueryModel query,
-        EntityModel entity,
-        NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        List<SqlJoin> joins,
-        List<string> parameterOrder
-    )
-    {
-        var filters = new List<SqlExpr>(query.Filters.Count);
-
-        foreach (var filter in query.Filters)
-        {
-            var (ownerAlias, terminal, _) = WalkPath(
-                entity,
-                query.Alias,
-                new EquatableArray<string>([.. filter.NavRefs, filter.Column]),
-                convention,
-                entities,
-                joins
-            );
-
-            parameterOrder.Add(filter.ParameterName);
-
-            filters.Add(
-                new BinaryExpr(
-                    new ColumnExpr(
-                        ownerAlias,
-                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
-                    ),
-                    OperatorSql(filter.Op),
-                    new ParamExpr(parameterOrder.Count, terminal.DslType)
-                )
-            );
-        }
-
-        return filters;
-    }
-
-    // Walks a navigation path (to-one references, then a column), joining each reference not joined yet. Returns the
-    // alias that owns the column, the column, and whether an absent reference on the way leaves it without a value.
-    private static (string Alias, PropertyModel Terminal, bool MayBeAbsent) WalkPath(
-        EntityModel rootEntity,
-        string rootAlias,
-        EquatableArray<string> path,
-        NamingConvention convention,
-        IReadOnlyDictionary<string, (EntityModel Entity, string Schema)> entities,
-        List<SqlJoin> joins
-    )
-    {
-        var owner = rootEntity;
-        var alias = rootAlias;
-        var mayBeAbsent = false;
-
-        foreach (var name in path.Take(path.Count - 1))
-        {
-            var reference = owner.References.First(x =>
-                x.Kind == ReferenceKind.Ref && x.Name == name
-            );
-
-            var (target, schema) = entities[reference.TargetEntity];
-            mayBeAbsent |= !reference.IsRequired;
-
-            var join = ReferenceJoin.Create(
-                reference,
-                alias,
-                SourceAlias.Of(name, alias, isRoot: alias == rootAlias),
-                target,
-                schema,
-                mayBeAbsent,
-                convention
-            );
-
-            if (!joins.Contains(join))
-            {
-                joins.Add(join);
-            }
-
-            alias = join.Target.Alias;
-            owner = target;
-        }
-
-        return (alias, owner.Properties.First(x => x.Name == path[path.Count - 1]), mayBeAbsent);
     }
 
     private static string BuildCompositionRecord(
@@ -1046,14 +238,8 @@ internal static class QueryEmitter
     {
         var members = query.Composition!.Members.Select(m =>
         {
-            var (_, terminal, mayBeAbsent) = WalkPath(
-                entity,
-                query.Alias,
-                m.Path,
-                convention,
-                entities,
-                []
-            );
+            var path = NavigationPath.Resolve(entity, [.. m.Path], entities, out _)!;
+            var (terminal, mayBeAbsent) = (path.Member, path.MayBeAbsent);
 
             var clr =
                 terminal.IsNullable || mayBeAbsent ? terminal.ClrType + "?" : terminal.ClrType;
@@ -1075,14 +261,8 @@ internal static class QueryEmitter
         var args = query.Composition!.Members.Select(
             (m, i) =>
             {
-                var (_, terminal, mayBeAbsent) = WalkPath(
-                    entity,
-                    query.Alias,
-                    m.Path,
-                    convention,
-                    entities,
-                    []
-                );
+                var path = NavigationPath.Resolve(entity, [.. m.Path], entities, out _)!;
+                var (terminal, mayBeAbsent) = (path.Member, path.MayBeAbsent);
 
                 var read = $"reader.GetValue<{terminal.ClrType}>({i})";
 
@@ -1093,22 +273,6 @@ internal static class QueryEmitter
         );
 
         return $"static reader => new {resultType}({string.Join(", ", args)})";
-    }
-
-    private static SqlLimit? ToLimit(LimitValue? value, List<string> parameterOrder)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        if (!value.IsParameter)
-        {
-            return new SqlLimit(IsParameter: false, ParameterIndex: 0, value.Literal);
-        }
-
-        parameterOrder.Add(value.ParameterName);
-        return new SqlLimit(IsParameter: true, parameterOrder.Count, Literal: 0);
     }
 
     private static string BuildProjectionRecord(
@@ -1141,29 +305,6 @@ internal static class QueryEmitter
             }
         );
         return $"static reader => new {resultType}({string.Join(", ", args)})";
-    }
-
-    private static string OperatorSql(CompareOp op) =>
-        op switch
-        {
-            CompareOp.Eq => "=",
-            CompareOp.Neq => "<>",
-            CompareOp.Lt => "<",
-            CompareOp.Gt => ">",
-            CompareOp.Le => "<=",
-            CompareOp.Ge => ">=",
-            CompareOp.Like => "LIKE",
-            CompareOp.ILike => "ILIKE",
-            _ => "=",
-        };
-
-    // Resolves a column's database name from its DSL name, honoring the property's explicit override.
-    private static string ColByName(EntityModel entity, string dslName, NamingConvention convention)
-    {
-        var property = entity.Properties.FirstOrDefault(p => p.Name == dslName);
-        return property is null
-            ? NamingConventions.Resolve(dslName, null, convention)
-            : NamingConventions.Resolve(property.Name, property.NameOverride, convention);
     }
 
     private static DiagnosticInfo Diag(

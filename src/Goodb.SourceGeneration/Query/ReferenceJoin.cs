@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -29,13 +30,14 @@ internal static class ReferenceJoin
         return new SqlJoin(
             new FromItem(new TableRef(schema, table), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
-            new BinaryExpr(
+            new ComparisonExpr(
                 new ColumnExpr(ownerAlias, EntityColumns.ForeignKeyColumn(reference, convention)),
-                "=",
+                ComparisonOperator.Equal,
                 new ColumnExpr(
                     alias,
                     NamingConventions.Resolve(key.Name, key.NameOverride, convention)
-                )
+                ),
+                GoodbType.From(key.DslType)
             )
         );
     }

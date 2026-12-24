@@ -1,0 +1,79 @@
+using System.Collections.Generic;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+using Microsoft.CodeAnalysis;
+
+namespace Goodb.SourceGeneration.Expressions;
+
+/// <summary>A typed operand, ready for SQL, and the member it reads, if it reads one.</summary>
+internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Member = null);
+
+/// <summary>What the names, parameters and literals of an expression mean where it is written.</summary>
+internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
+{
+    protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
+
+    /// <summary>Whether a text literal may stand for a date, a time or a UUID, which the database then parses.</summary>
+    public virtual bool DatabaseParsesText => false;
+
+    /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
+    public abstract Operand? Name(NameExpression name);
+
+    public abstract Operand? Parameter(ParameterExpression parameter);
+
+    public abstract Operand Literal(LiteralExpression literal, GoodbType type);
+
+    /// <summary>Reports a comparison that <paramref name="type"/> does not support.</summary>
+    public abstract void Unsupported(
+        PropertyModel? member,
+        GoodbType type,
+        ComparisonOperator comparison,
+        LocationInfo location
+    );
+
+    public void Invalid(LocationInfo location, string message) =>
+        Report(DiagnosticDescriptors.InvalidOperand, location, message);
+
+    public void Report(
+        DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] arguments
+    ) =>
+        Diagnostics.Add(
+            new DiagnosticInfo(descriptor, location, new EquatableArray<string>(arguments))
+        );
+
+    /// <summary>Reports the segment at which a path of <paramref name="name"/> stops resolving.</summary>
+    protected void ReportPath(NameExpression name, NavigationFailure failure, string unitName)
+    {
+        // The path starts after the alias.
+        var segment = name.Segments[failure.Segment + 1];
+
+        switch (failure.Reference)
+        {
+            case null:
+                Report(
+                    DiagnosticDescriptors.UnknownQueryColumn,
+                    segment.Location,
+                    unitName,
+                    segment.Text,
+                    failure.Owner.Name
+                );
+                break;
+            case ReferenceKind.Ref:
+                Invalid(
+                    segment.Location,
+                    $"'{segment.Text}' is a relationship of entity '{failure.Owner.Name}'; compare a member of it, such as '{segment.Text}.id'"
+                );
+                break;
+            default:
+                Invalid(
+                    segment.Location,
+                    $"'{segment.Text}' is a collection; conditions over collections are not supported"
+                );
+                break;
+        }
+    }
+}

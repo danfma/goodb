@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -174,10 +175,11 @@ internal sealed class ShapePlanner(
         var ownerKey = owner.Entity.Properties.First(x => x.IsPrimary);
         var backlink = Backlinks.Of(target, owner.Entity).Single();
 
-        var belongsToOwner = new BinaryExpr(
+        var belongsToOwner = new ComparisonExpr(
             new ColumnExpr(source.Alias, EntityColumns.ForeignKeyColumn(backlink, convention)),
-            "=",
-            ColumnOf(owner, ownerKey)
+            ComparisonOperator.Equal,
+            ColumnOf(owner, ownerKey),
+            GoodbType.From(ownerKey.DslType)
         );
 
         var collection = new CollectionItem(

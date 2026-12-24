@@ -53,8 +53,8 @@ internal static class DiagnosticDescriptors
     /// <summary>A query references a column that does not exist on the selected entity.</summary>
     public static readonly DiagnosticDescriptor UnknownQueryColumn = new(
         id: "ORM011",
-        title: "Query references an unknown column",
-        messageFormat: "Query '{0}' references column '{1}', which is not a value property of entity '{2}'",
+        title: "Unknown member",
+        messageFormat: "'{0}' references unknown member '{1}' of entity '{2}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -287,16 +287,6 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A query that reads other entities filters by an optional parameter (018).</summary>
-    public static readonly DiagnosticDescriptor OptionalFilterWithRelationships = new(
-        id: "ORM040",
-        title: "Optional filter in a query that reads relationships",
-        messageFormat: "Query '{0}' filters by the optional parameter '{1}', which is not supported yet together with a shape, a composition or a filter that navigates a reference; make the parameter required or select the entity",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
     /// <summary>A unit compares or sorts by a member whose type does not support it (020).</summary>
     public static readonly DiagnosticDescriptor UnsupportedComparison = new(
         id: "ORM041",
@@ -352,6 +342,36 @@ internal static class DiagnosticDescriptors
         id: "ORM047",
         title: "Unusable name",
         messageFormat: "'{0}' cannot be used as a name: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An optional parameter is used where omitting it would not remove the clause (016 FR-013).</summary>
+    public static readonly DiagnosticDescriptor OptionalWithoutGuard = new(
+        id: "ORM044",
+        title: "Optional parameter in a clause that does not depend on it",
+        messageFormat: "Parameter '@{0}' is optional, so the clause has to depend on it; write '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An operand does not fit where it is written (016 FR-007).</summary>
+    public static readonly DiagnosticDescriptor InvalidOperand = new(
+        id: "ORM048",
+        title: "Invalid expression",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>when</c> names something that cannot be left out (016 FR-012).</summary>
+    public static readonly DiagnosticDescriptor InvalidGuard = new(
+        id: "ORM052",
+        title: "Invalid when",
+        messageFormat: "'when @{0}' names something that is not an optional parameter of the unit",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -85,7 +86,7 @@ internal static class EntityBindingEmitter
             ddlColumns.Add(
                 new ColumnDef(
                     NamingConventions.Resolve(reference.Name, null, convention) + "_id",
-                    fkDslType,
+                    GoodbType.From(fkDslType),
                     reference.IsRequired,
                     false
                 )
@@ -210,7 +211,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            RenderCheckSql(c.CheckTokens, colByMember),
+                            CheckDefinition.Write(c, entity, convention, [])!,
                             table,
                             col,
                             "check"
@@ -232,7 +233,7 @@ internal static class EntityBindingEmitter
                         new ConstraintDef(
                             ConstraintIrKind.Check,
                             [],
-                            RenderCheckSql(ec.CheckTokens, colByMember),
+                            CheckDefinition.Write(ec, entity, convention, []),
                             ec.SqlName ?? $"{table}_check"
                         )
                     );
@@ -290,34 +291,6 @@ internal static class EntityBindingEmitter
         }
 
         return result.Count > 0 ? result : null;
-    }
-
-    // Translates a captured `check (…)` token stream to SQL: identifiers → quoted columns (resolved
-    // via the entity's member→column map), string literals → quoted+escaped, operators already SQL.
-    private static string RenderCheckSql(
-        EquatableArray<CheckToken> tokens,
-        Dictionary<string, string> colByMember
-    )
-    {
-        var parts = new List<string>();
-        foreach (var t in tokens)
-        {
-            switch (t.Kind)
-            {
-                case CheckTokenKind.Identifier:
-                    var col = colByMember.TryGetValue(t.Text, out var c) ? c : t.Text;
-                    parts.Add("\"" + col + "\"");
-                    break;
-                case CheckTokenKind.String:
-                    parts.Add("'" + t.Text.Replace("'", "''") + "'");
-                    break;
-                default:
-                    parts.Add(t.Text);
-                    break;
-            }
-        }
-
-        return string.Join(" ", parts);
     }
 
     // Renders the value list for a `one_of(...)` CHECK, quoting string literals and escaping quotes.
@@ -386,7 +359,7 @@ internal static class EntityBindingEmitter
         var defaultValue = p.IsConcurrency ? "0" : null;
         return new ColumnDef(
             Col(p, convention),
-            p.DslType,
+            GoodbType.From(p.DslType),
             !p.IsNullable,
             p.IsPrimary,
             defaultValue
@@ -441,7 +414,14 @@ internal static class EntityBindingEmitter
             var select = new SelectStatement(
                 table,
                 colNames,
-                [new SqlCondition(Col(key, convention), "=", 1, key.DslType)],
+                [
+                    new ComparisonExpr(
+                        new ColumnExpr(null, Col(key, convention)),
+                        ComparisonOperator.Equal,
+                        new ParamExpr(1, GoodbType.From(key.DslType)),
+                        GoodbType.From(key.DslType)
+                    ),
+                ],
                 [],
                 Limit: null,
                 Offset: null

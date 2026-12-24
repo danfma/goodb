@@ -1,0 +1,52 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
+
+namespace Goodb.SourceGeneration.Query;
+
+/// <summary>Joins the references of a path, once each.</summary>
+internal static class JoinPath
+{
+    /// <summary>
+    /// Adds to <paramref name="joins"/> what <paramref name="path"/> needs and returns the alias that owns its member.
+    /// A join is inner when the reference and those above it are required, which the foreign key guarantees.
+    /// </summary>
+    public static string Add(
+        NavigationPath path,
+        string rootAlias,
+        List<SqlJoin> joins,
+        NamingConvention convention
+    )
+    {
+        var alias = rootAlias;
+        var mayBeAbsent = false;
+
+        foreach (var hop in path.Hops)
+        {
+            mayBeAbsent |= !hop.Reference.IsRequired;
+
+            var target = SourceAlias.Of(hop.Reference.Name, alias, isRoot: alias == rootAlias);
+
+            if (joins.All(x => x.Target.Alias != target))
+            {
+                joins.Add(
+                    ReferenceJoin.Create(
+                        hop.Reference,
+                        alias,
+                        target,
+                        hop.Target,
+                        hop.Schema,
+                        mayBeAbsent,
+                        convention
+                    )
+                );
+            }
+
+            alias = target;
+        }
+
+        return alias;
+    }
+}

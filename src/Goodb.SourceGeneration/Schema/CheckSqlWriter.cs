@@ -1,0 +1,44 @@
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>
+/// Writes a check as the text that has been in databases and migrations since 012: one space between every token,
+/// authored parentheses kept, and the sign of a number apart. Changing it would change the definition of an
+/// unchanged schema (016 SC-004).
+/// </summary>
+internal static class CheckSqlWriter
+{
+    public static string Write(SqlExpr expression) =>
+        expression switch
+        {
+            ColumnExpr x => "\"" + x.Column + "\"",
+            LiteralExpr x => Literal(x),
+            GroupExpr x => "( " + Write(x.Inner) + " )",
+            NotExpr x => "NOT " + Write(x.Operand),
+            LogicalExpr x => Write(x.Left)
+                + (x.Operator == LogicalOperator.And ? " AND " : " OR ")
+                + Write(x.Right),
+            ComparisonExpr x => Write(x.Left)
+                + " "
+                + SqlOperator.Of(x.Operator)
+                + " "
+                + Write(x.Right),
+            IsNullExpr x => Write(x.Operand) + (x.Negated ? " IS NOT NULL" : " IS NULL"),
+            _ => throw new System.NotSupportedException(
+                $"A check cannot hold {expression.GetType().Name}."
+            ),
+        };
+
+    private static string Literal(LiteralExpr literal) =>
+        literal.Kind switch
+        {
+            LiteralKind.Text => "'" + literal.Text.Replace("'", "''") + "'",
+            LiteralKind.Boolean => literal.Text.ToUpperInvariant(),
+            _ => literal.Text.StartsWith("-", System.StringComparison.Ordinal)
+                ? "- " + literal.Text.Substring(1)
+                : literal.Text,
+        };
+}

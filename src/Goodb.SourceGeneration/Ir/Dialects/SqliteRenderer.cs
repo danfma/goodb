@@ -7,7 +7,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// <summary>
 /// The SQLite dialect renderer (005 D5–D10): double-quoted identifiers, named <c>@pN</c> placeholders
 /// (Microsoft.Data.Sqlite binds by name — reliable regardless of order), no <c>::</c> casts, type affinities
-/// (TEXT/INTEGER/REAL/BLOB), <c>ILIKE</c> → <c>LIKE</c>, and no schema concept — a module schema is folded
+/// (TEXT/INTEGER/REAL/BLOB), and no schema concept — a module schema is folded
 /// into the table name (<c>"app"."user"</c> → <c>"app_user"</c>) and <c>CREATE SCHEMA</c> renders to nothing.
 /// <c>RETURNING</c> is kept (SQLite ≥ 3.35).
 /// </summary>
@@ -36,9 +36,6 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             "now" => "CURRENT_TIMESTAMP",
             _ => func + "()",
         };
-
-    protected override string MapOperator(string op) =>
-        string.Equals(op, "ILIKE", System.StringComparison.Ordinal) ? "LIKE" : op;
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.

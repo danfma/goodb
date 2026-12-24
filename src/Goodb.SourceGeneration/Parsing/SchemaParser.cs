@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -719,12 +720,12 @@ internal sealed class SchemaParser
         _pos++;
 
         var args = new List<ConstraintArg>();
-        var checkTokens = new List<CheckToken>();
+        Expression? check = null;
         if (Current.Kind == TokenKind.LeftParen)
         {
             if (cname == "check")
             {
-                ParseCheckTokens(checkTokens);
+                check = ParseCheck();
             }
             else
             {
@@ -773,7 +774,7 @@ internal sealed class SchemaParser
                 kind,
                 new EquatableArray<ConstraintArg>([.. args]),
                 new EquatableArray<string>([.. targets]),
-                new EquatableArray<CheckToken>([.. checkTokens]),
+                check,
                 sqlName,
                 LocationOf(nameToken)
             )
@@ -828,7 +829,11 @@ internal sealed class SchemaParser
             if (Current.Kind is TokenKind.String or TokenKind.Number or TokenKind.Identifier)
             {
                 args.Add(
-                    new ConstraintArg(argName, Current.Text, Current.Kind == TokenKind.String)
+                    new ConstraintArg(
+                        argName,
+                        TextLiteral.DecodeSchema(Current.Text),
+                        Current.Kind == TokenKind.String
+                    )
                 );
                 _pos++;
             }
@@ -881,72 +886,31 @@ internal sealed class SchemaParser
         Expect(TokenKind.RightParen, "')' to close 'on (…)'");
     }
 
-    // Captures a parenthesized boolean expression for `constraint check (…)` as classified tokens.
-    // Operators are mapped to their SQL spelling here (no convention needed); identifiers are resolved
-    // to columns at emit time. No relationship navigation: a '.' is rejected.
-    private void ParseCheckTokens(List<CheckToken> tokens)
+    // check '(' expression ')' — the expression rules of 'where' (016 FR-008).
+    private Expression? ParseCheck()
     {
         Expect(TokenKind.LeftParen, "'(' after 'check'");
-        var depth = 1;
-        while (depth > 0 && Current.Kind != TokenKind.EndOfFile)
+
+        var parser = new ExpressionParser(
+            _filePath,
+            _tokens,
+            _pos,
+            _diagnostics,
+            TextLiteral.DecodeSchema
+        );
+        var expression = parser.Parse();
+        _pos = parser.Position;
+
+        if (expression is null)
         {
-            if (Current.Kind == TokenKind.LeftParen)
-            {
-                depth++;
-                tokens.Add(new CheckToken(CheckTokenKind.LParen, "("));
-                _pos++;
-                continue;
-            }
-
-            if (Current.Kind == TokenKind.RightParen)
-            {
-                depth--;
-                if (depth == 0)
-                {
-                    break;
-                }
-
-                tokens.Add(new CheckToken(CheckTokenKind.RParen, ")"));
-                _pos++;
-                continue;
-            }
-
-            switch (Current.Kind)
-            {
-                case TokenKind.Identifier:
-                    tokens.Add(new CheckToken(CheckTokenKind.Identifier, Current.Text));
-                    break;
-                case TokenKind.Number:
-                    tokens.Add(new CheckToken(CheckTokenKind.Number, Current.Text));
-                    break;
-                case TokenKind.String:
-                    tokens.Add(new CheckToken(CheckTokenKind.String, Current.Text));
-                    break;
-                case TokenKind.Dot:
-                    Error("relationship navigation is not allowed in a check expression");
-                    break;
-                default:
-                    tokens.Add(new CheckToken(CheckTokenKind.Operator, MapCheckOperator(Current)));
-                    break;
-            }
-
-            _pos++;
+            RecoverToStatementEnd();
+            return null;
         }
 
         Expect(TokenKind.RightParen, "')' to close the check expression");
-    }
 
-    private static string MapCheckOperator(Token token) =>
-        token.Kind switch
-        {
-            TokenKind.EqualEqual => "=",
-            TokenKind.Equals => "=",
-            TokenKind.BangEqual => "<>",
-            TokenKind.AmpAmp => "AND",
-            TokenKind.PipePipe => "OR",
-            TokenKind.Bang => "NOT",
-            _ => token.Text, // <=, >=, <, > carry through unchanged
-        };
+        return expression;
+    }
 
     private static bool TryMapConstraintKind(string name, out ConstraintKind kind)
     {

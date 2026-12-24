@@ -118,7 +118,8 @@ query widget_names(@min: Int) {
 # the result type is the same for every combination.
 query search_widgets(@minQuantity: optional Int, @name: optional String) {
   from w in Widget
-  where w.quantity >= @minQuantity && w.name == @name
+  where w.quantity >= @minQuantity when @minQuantity
+  where w.name == @name when @name
   order by w.name ascending
   select w
 }

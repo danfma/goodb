@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Goodb.SourceGeneration.Ir;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -117,9 +118,7 @@ internal static class SchemaSnapshotEmitter
 
     private static string Bool(bool b) => b ? "true" : "false";
 
-    private static string Str(string value) => "\"" + Escape(value) + "\"";
+    private static string Str(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
     private static string NullableStr(string? value) => value is null ? "null" : Str(value);
-
-    private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 }

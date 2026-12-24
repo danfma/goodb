@@ -62,7 +62,7 @@ query item_notes(@name: String) {
 
 query item_names(@min: optional Int) {
   from i in Item
-  where i.quantity >= @min
+  where i.quantity >= @min when @min
   select {
     i.id
     i.name

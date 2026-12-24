@@ -96,7 +96,8 @@ query widgets_by_name(@name: String) {
 # result type is identical for every combination.
 query search_widgets(@minQuantity: optional Int, @name: optional String) {
   from w in Widget
-  where w.quantity >= @minQuantity && w.name == @name
+  where w.quantity >= @minQuantity when @minQuantity
+  where w.name == @name when @name
   order by w.name ascending
   select w
 }
@@ -497,7 +498,7 @@ query memos_without(@data: Json) {
 
 query search_memos(@data: optional Json) {
   from m in Memo
-  where m.data == @data
+  where m.data == @data when @data
   select m
 }
 
@@ -521,4 +522,101 @@ query widgets_named_like_locals(@writer: Int, @statement: String) {
   where w.quantity == @writer
   where w.name == @statement
   select w
+}
+
+# Feature 016: composed predicates, conditional clauses, paging and lists.
+entity Ticket {
+  id: Uuid { constraint primary; }
+  title: String;
+  status: String;
+  priority: Int;
+  done: Bool;
+  opened: Int;
+  closed: Int;
+  note: String?;
+  owner: Author?;
+}
+
+mutation create_ticket(@id: Uuid, @title: String, @status: String, @priority: Int, @done: Bool, @opened: Int, @closed: Int) {
+  insert Ticket t {
+    t.id = @id
+    t.title = @title
+    t.status = @status
+    t.priority = @priority
+    t.done = @done
+    t.opened = @opened
+    t.closed = @closed
+  }
+}
+
+mutation assign_ticket(@id: Uuid, @owner: Uuid, @note: String) {
+  update Ticket t
+  where t.id == @id
+  set { t.owner = @owner t.note = @note }
+}
+
+# Grouping, a relationship that may be absent on one side of '||', and a missing value.
+query tickets_published_or_owned(@owner: Uuid) {
+  from t in Ticket
+  where (t.status == "published" || t.owner.id == @owner) && t.note is null
+  order by t.title
+  select t
+}
+
+query tickets_by_precedence(@status: String, @priority: Int) {
+  from t in Ticket
+  where t.done || t.status == @status && t.priority > @priority
+  order by t.title
+  select t
+}
+
+query tickets_grouped(@status: String, @priority: Int) {
+  from t in Ticket
+  where (t.done || t.status == @status) && t.priority > @priority
+  order by t.title
+  select t
+}
+
+query tickets_open() {
+  from t in Ticket
+  where !t.done
+  order by t.title
+  select t
+}
+
+query tickets_ordered_interval() {
+  from t in Ticket
+  where t.opened < t.closed && !(t.priority >= 5)
+  order by t.title
+  select t
+}
+
+query tickets_owned_by_name(@name: String) {
+  from t in Ticket
+  where t.owner.name == @name || "urgent" == t.title
+  order by t.title
+  select t
+}
+
+query tickets_without_owner() {
+  from t in Ticket
+  where t.owner.name is null && t.priority > -1
+  order by t.title
+  select t
+}
+
+query tickets_annotated() {
+  from t in Ticket
+  where t.note is not null && t.note != "say \"no\"
+twice" && t.done == false
+  order by t.title
+  select t
+}
+
+# The same parameter twice.
+query tickets_touching(@value: Int) {
+  from t in Ticket
+  where t.opened == @value || t.closed == @value
+  order by t.title
+  select t
 }

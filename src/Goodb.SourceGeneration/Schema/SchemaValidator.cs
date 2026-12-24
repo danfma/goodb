@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -89,12 +90,12 @@ internal static class SchemaValidator
         {
             foreach (var c in p.Constraints)
             {
-                if (!AppliesTo(c.Kind, p.DslType))
+                if (!AppliesTo(c.Kind, GoodbType.From(p.DslType)))
                 {
                     diagnostics.Add(TypeMismatch(c, p));
                 }
 
-                CheckMemberRefs(c, entity, diagnostics);
+                CheckExpression(c, entity, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -120,13 +121,13 @@ internal static class SchemaValidator
                         )
                     );
                 }
-                else if (!AppliesTo(c.Kind, member.DslType))
+                else if (!AppliesTo(c.Kind, GoodbType.From(member.DslType)))
                 {
                     diagnostics.Add(TypeMismatch(c, member));
                 }
             }
 
-            CheckMemberRefs(c, entity, diagnostics);
+            CheckExpression(c, entity, diagnostics);
         }
 
         foreach (var a in entity.Annotations)
@@ -135,66 +136,11 @@ internal static class SchemaValidator
         }
     }
 
-    // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
-    private static void CheckMemberRefs(
-        ConstraintModel c,
+    private static void CheckExpression(
+        ConstraintModel constraint,
         EntityModel entity,
         List<DiagnosticInfo> diagnostics
-    )
-    {
-        for (var i = 0; i < c.CheckTokens.Count; i++)
-        {
-            var token = c.CheckTokens[i];
-
-            if (token.Kind != CheckTokenKind.Identifier)
-            {
-                continue;
-            }
-
-            var member = entity.Properties.FirstOrDefault(x => x.Name == token.Text);
-
-            if (member is null)
-            {
-                diagnostics.Add(
-                    new DiagnosticInfo(
-                        DiagnosticDescriptors.ConstraintUnknownMember,
-                        c.Location,
-                        new EquatableArray<string>([token.Text, entity.Name])
-                    )
-                );
-            }
-            else if (
-                !ValueComparison.IsComparable(member.DslType)
-                || (
-                    !ValueComparison.IsSortable(member.DslType)
-                    && (
-                        IsOrdering(c.CheckTokens, i, step: -1)
-                        || IsOrdering(c.CheckTokens, i, step: 1)
-                    )
-                )
-            )
-            {
-                diagnostics.Add(TypeMismatch(c, member));
-            }
-        }
-    }
-
-    // Whether the operator next to an operand, past any parentheses, compares by order.
-    private static bool IsOrdering(EquatableArray<CheckToken> tokens, int operand, int step)
-    {
-        var i = operand + step;
-
-        while (
-            i >= 0
-            && i < tokens.Count
-            && tokens[i].Kind is (CheckTokenKind.LParen or CheckTokenKind.RParen)
-        )
-        {
-            i += step;
-        }
-
-        return i >= 0 && i < tokens.Count && tokens[i].Text is ("<" or "<=" or ">" or ">=");
-    }
+    ) => CheckDefinition.Write(constraint, entity, NamingConvention.SnakeCase, diagnostics);
 
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
         new(
@@ -233,41 +179,24 @@ internal static class SchemaValidator
     }
 
     // Type applicability of a constraint kind to a member's GoodbQL value type.
-    private static bool AppliesTo(ConstraintKind kind, string dslType) =>
+    private static bool AppliesTo(ConstraintKind kind, GoodbType type) =>
         kind switch
         {
             ConstraintKind.MaxLength
             or ConstraintKind.MinLength
             or ConstraintKind.Length
-            or ConstraintKind.Regex => IsStringType(dslType),
+            or ConstraintKind.Regex => type.IsText,
             ConstraintKind.Max
             or ConstraintKind.Min
             or ConstraintKind.MaxExclusive
             or ConstraintKind.MinExclusive
-            or ConstraintKind.Range => IsOrderedType(dslType),
-            ConstraintKind.Primary or ConstraintKind.Concurrency => ValueComparison.CanIdentify(
-                dslType
-            ),
-            // CheckMemberRefs looks at the operators of the expression.
+            or ConstraintKind.Range => type.IsNumeric || type.IsTemporal,
+            ConstraintKind.Primary or ConstraintKind.Concurrency => type.CanIdentify,
+            // CheckExpression types the operands.
             ConstraintKind.Check => true,
             // unique/one_of compare the member's value.
-            _ => ValueComparison.IsComparable(dslType),
+            _ => type.IsComparable,
         };
-
-    private static bool IsStringType(string dsl) => dsl is "String" or "Char";
-
-    private static bool IsOrderedType(string dsl) =>
-        dsl
-            is "Byte"
-                or "Short"
-                or "Int"
-                or "Long"
-                or "Float"
-                or "Double"
-                or "Decimal"
-                or "DateTime"
-                or "Date"
-                or "Time";
 
     private static string KindName(ConstraintKind kind) =>
         kind switch

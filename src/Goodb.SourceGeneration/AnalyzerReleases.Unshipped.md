@@ -9,7 +9,7 @@ ORM001  | GoodbQL | Error    | GoodbQL syntax error
 ORM002  | GoodbQL | Error    | Link targets an undefined entity
 ORM003  | GoodbQL | Error    | Unknown property type
 ORM010  | GoodbQL | Error    | Query targets an undefined entity
-ORM011  | GoodbQL | Error    | Query references an unknown column
+ORM011  | GoodbQL | Error    | Unknown member
 ORM012  | GoodbQL | Error    | Query references an undeclared parameter
 ORM013  | GoodbQL | Error    | Database name collision
 ORM020  | GoodbQL | Error    | Removed GoodbQL syntax
@@ -32,10 +32,12 @@ ORM036  | GoodbQL | Error    | Invalid annotation or constraint target
 ORM037  | GoodbQL | Error    | Collection inside a collection
 ORM038  | GoodbQL | Error    | Collection without a reference back to its owner
 ORM039  | GoodbQL | Error    | Collection with more than one reference back to its owner
-ORM040  | GoodbQL | Error    | Optional filter in a query that reads relationships
 ORM041  | GoodbQL | Error    | Unsupported comparison
 ORM042  | GoodbQL | Error    | Update or delete filtered through a reference
 ORM043  | GoodbQL | Error    | Parameter without prefix
+ORM044  | GoodbQL | Error    | Optional parameter in a clause that does not depend on it
 ORM045  | GoodbQL | Error    | Optional parameter in a mutation
 ORM046  | GoodbQL | Error    | Required parameter after an optional one
 ORM047  | GoodbQL | Error    | Unusable name
+ORM048  | GoodbQL | Error    | Invalid expression
+ORM052  | GoodbQL | Error    | Invalid when

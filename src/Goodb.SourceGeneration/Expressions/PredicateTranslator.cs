@@ -1,0 +1,216 @@
+using System.Globalization;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Expressions;
+
+/// <summary>
+/// Types an expression and turns it into SQL (016 FR-007). What the names mean comes from the
+/// <see cref="PredicateScope"/>, so <c>where</c> and <c>check</c> follow one set of rules (FR-008).
+/// </summary>
+internal sealed class PredicateTranslator(PredicateScope scope)
+{
+    /// <summary>Returns the SQL condition, or <see langword="null"/> after reporting why there is none.</summary>
+    public SqlExpr? Condition(Expression expression)
+    {
+        var operand = Translate(expression, GoodbType.Bool);
+
+        if (operand is null)
+        {
+            return null;
+        }
+
+        if (operand.Type != GoodbType.Bool)
+        {
+            scope.Invalid(
+                expression.Location,
+                $"this is a value of type {operand.Type}, not a condition; compare it with something"
+            );
+            return null;
+        }
+
+        return operand.Sql;
+    }
+
+    private Operand? Translate(Expression expression, GoodbType? expected) =>
+        expression switch
+        {
+            LogicalExpression x => Logical(x),
+            NotExpression x => Not(x),
+            GroupedExpression x => Grouped(x, expected),
+            ComparisonExpression x => Comparison(x),
+            NullTestExpression x => NullTest(x),
+            NameExpression x => scope.Name(x),
+            ParameterExpression x => scope.Parameter(x),
+            LiteralExpression x => Literal(x, expected),
+            _ => throw new System.NotSupportedException(
+                $"Unknown expression: {expression.GetType().Name}"
+            ),
+        };
+
+    private Operand? Logical(LogicalExpression logical)
+    {
+        var left = Condition(logical.Left);
+        var right = Condition(logical.Right);
+
+        return left is null || right is null
+            ? null
+            : new Operand(new LogicalExpr(logical.Operator, left, right), GoodbType.Bool);
+    }
+
+    private Operand? Not(NotExpression not)
+    {
+        var operand = Condition(not.Operand);
+
+        return operand is null ? null : new Operand(new NotExpr(operand), GoodbType.Bool);
+    }
+
+    private Operand? Grouped(GroupedExpression group, GoodbType? expected)
+    {
+        var inner = Translate(group.Inner, expected);
+
+        return inner is null ? null : inner with { Sql = new GroupExpr(inner.Sql) };
+    }
+
+    private Operand? NullTest(NullTestExpression test)
+    {
+        if (test.Operand is not NameExpression name)
+        {
+            scope.Invalid(test.Operand.Location, "only a member can be tested for 'null'");
+            return null;
+        }
+
+        var operand = scope.Name(name);
+
+        return operand is null
+            ? null
+            : new Operand(new IsNullExpr(operand.Sql, test.Negated), GoodbType.Bool);
+    }
+
+    private Operand? Comparison(ComparisonExpression comparison)
+    {
+        // A literal takes its type from the other side, so that side is translated first.
+        var literalOnTheLeft = IsLiteral(comparison.Left) && !IsLiteral(comparison.Right);
+        var first = literalOnTheLeft ? comparison.Right : comparison.Left;
+        var second = literalOnTheLeft ? comparison.Left : comparison.Right;
+
+        var firstOperand = Translate(first, expected: null);
+        var secondOperand = Translate(second, firstOperand?.Type);
+
+        if (firstOperand is null || secondOperand is null)
+        {
+            return null;
+        }
+
+        var left = literalOnTheLeft ? secondOperand : firstOperand;
+        var right = literalOnTheLeft ? firstOperand : secondOperand;
+
+        if (!left.Type.IsCompatibleWith(right.Type))
+        {
+            scope.Invalid(
+                comparison.Location,
+                $"a value of type {left.Type} cannot be compared with a value of type {right.Type}"
+            );
+            return null;
+        }
+
+        var isEquality =
+            comparison.Operator is ComparisonOperator.Equal or ComparisonOperator.NotEqual;
+        var isSupported = isEquality ? left.Type.IsComparable : left.Type.IsSortable;
+
+        if (!isSupported)
+        {
+            scope.Unsupported(
+                left.Member ?? right.Member,
+                left.Type,
+                comparison.Operator,
+                comparison.Location
+            );
+            return null;
+        }
+
+        var sql = new ComparisonExpr(left.Sql, comparison.Operator, right.Sql, left.Type);
+
+        return new Operand(sql, GoodbType.Bool);
+    }
+
+    private Operand? Literal(LiteralExpression literal, GoodbType? expected)
+    {
+        var type = LiteralType(literal, expected);
+
+        if (type is null)
+        {
+            var written = literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
+            var advice =
+                literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
+
+            scope.Invalid(literal.Location, $"{written} is not a value of type {expected}{advice}");
+            return null;
+        }
+
+        return scope.Literal(literal, type.Value);
+    }
+
+    // The type the literal has where 'expected' is wanted, or null when it cannot be one.
+    private GoodbType? LiteralType(LiteralExpression literal, GoodbType? expected)
+    {
+        switch (literal.Kind)
+        {
+            case LiteralKind.Boolean:
+                return expected is null || expected == GoodbType.Bool ? GoodbType.Bool : null;
+            case LiteralKind.Text:
+                return TextType(literal.Text, expected);
+            default:
+                return NumberType(literal.Text, expected);
+        }
+    }
+
+    private GoodbType? TextType(string text, GoodbType? expected)
+    {
+        if (expected is not { } type)
+        {
+            return GoodbType.String;
+        }
+
+        var fits =
+            type.IsJson
+            || type.Name == "String"
+            || (type.Name == "Char" && text.Length == 1)
+            || (scope.DatabaseParsesText && (type.IsTemporal || type.Name == "Uuid"));
+
+        return fits ? type : null;
+    }
+
+    private static GoodbType? NumberType(string text, GoodbType? expected)
+    {
+        var type = expected ?? NaturalType(text);
+
+        return type.IsNumeric && Fits(text, type) ? type : null;
+    }
+
+    private static GoodbType NaturalType(string text) =>
+        Fits(text, GoodbType.Int) ? GoodbType.Int
+        : Fits(text, GoodbType.Long) ? GoodbType.Long
+        : GoodbType.Decimal;
+
+    private static bool Fits(string text, GoodbType type)
+    {
+        const NumberStyles integer = NumberStyles.AllowLeadingSign;
+        var invariant = CultureInfo.InvariantCulture;
+
+        return type.Name switch
+        {
+            "Byte" => byte.TryParse(text, integer, invariant, out _),
+            "Short" => short.TryParse(text, integer, invariant, out _),
+            "Int" => int.TryParse(text, integer, invariant, out _),
+            "Long" => long.TryParse(text, integer, invariant, out _),
+            "Decimal" => decimal.TryParse(text, NumberStyles.Float, invariant, out _),
+            _ => true,
+        };
+    }
+
+    private static bool IsLiteral(Expression expression) =>
+        expression is LiteralExpression
+        || (expression is GroupedExpression group && IsLiteral(group.Inner));
+}

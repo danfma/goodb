@@ -249,7 +249,7 @@ public sealed class ShapeEmitTests
     [Arguments("select a { title, writer: { name } }", "a.title")]
     [Arguments("select { headline = a.title, author = a.writer.name }", "a.title")]
     [Arguments("select a", "a.writer.name")]
-    public async Task Optional_filter_with_relationships_reports_ORM040(
+    public async Task An_optional_filter_without_when_is_reported_in_a_relational_query(
         string select,
         string member
     )
@@ -265,7 +265,7 @@ public sealed class ShapeEmitTests
             """
         );
 
-        await Assert.That(ids).IsEquivalentTo(["ORM040"]);
+        await Assert.That(ids).IsEquivalentTo(["ORM044"]);
     }
 
     [Test]

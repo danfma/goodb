@@ -1,0 +1,98 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Expressions;
+
+/// <summary>
+/// A boolean expression or one of its operands, as written (016 FR-020): each node keeps its location, and any
+/// node can be replaced with <c>with</c>.
+/// </summary>
+internal abstract record Expression(LocationInfo Location)
+{
+    /// <summary>The expressions this one is made of.</summary>
+    public virtual IEnumerable<Expression> Children => [];
+
+    public IEnumerable<Expression> DescendantsAndSelf() =>
+        new[] { this }.Concat(Children.SelectMany(x => x.DescendantsAndSelf()));
+}
+
+internal enum LogicalOperator
+{
+    And,
+    Or,
+}
+
+internal enum ComparisonOperator
+{
+    Equal,
+    NotEqual,
+    Less,
+    LessOrEqual,
+    Greater,
+    GreaterOrEqual,
+}
+
+internal enum LiteralKind
+{
+    Text,
+    Number,
+    Boolean,
+}
+
+internal sealed record LogicalExpression(
+    LogicalOperator Operator,
+    Expression Left,
+    Expression Right,
+    LocationInfo Location
+) : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+internal sealed record NotExpression(Expression Operand, LocationInfo Location)
+    : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Operand];
+}
+
+/// <summary>Authored parentheses. They are part of the tree so that a <c>check</c> is written back as it was.</summary>
+internal sealed record GroupedExpression(Expression Inner, LocationInfo Location)
+    : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Inner];
+}
+
+/// <summary>A comparison; its location is the operator's.</summary>
+internal sealed record ComparisonExpression(
+    Expression Left,
+    ComparisonOperator Operator,
+    Expression Right,
+    LocationInfo Location
+) : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+/// <summary><c>is null</c>, or <c>is not null</c> when negated.</summary>
+internal sealed record NullTestExpression(Expression Operand, bool Negated, LocationInfo Location)
+    : Expression(Location)
+{
+    public override IEnumerable<Expression> Children => [Operand];
+}
+
+/// <summary>One part of a dotted name.</summary>
+internal sealed record NameSegment(string Text, LocationInfo Location);
+
+/// <summary>A dotted name: a member path from an alias, a member in a <c>check</c>, or a <c>with</c> binding.</summary>
+internal sealed record NameExpression(EquatableArray<NameSegment> Segments, LocationInfo Location)
+    : Expression(Location);
+
+/// <summary><c>@name</c>.</summary>
+internal sealed record ParameterExpression(string Name, LocationInfo Location)
+    : Expression(Location);
+
+/// <summary>A literal; <paramref name="Text"/> is its value, without quotes and with escapes decoded.</summary>
+internal sealed record LiteralExpression(LiteralKind Kind, string Text, LocationInfo Location)
+    : Expression(Location);

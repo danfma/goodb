@@ -43,4 +43,13 @@ internal interface ISqlDialectRenderer
     /// (fragment selection, not SQL compilation). PostgreSQL ⇒ <c>"$" + n</c>; SQLite ⇒ <c>"?"</c>.
     /// </summary>
     string DynamicPlaceholderExpr(string indexExpr);
+
+    /// <summary>
+    /// Renders a statement as fragments. With <paramref name="placeholders"/> false, a parameter is written as its
+    /// bind number between markers, to be numbered at run time.
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<SqlFragment> Compose(
+        SqlStatement statement,
+        bool placeholders
+    );
 }

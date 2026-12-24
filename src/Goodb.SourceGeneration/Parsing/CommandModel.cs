@@ -49,7 +49,7 @@ internal sealed record CommandModel(
     string Alias,
     EquatableArray<QueryParameter> Parameters,
     EquatableArray<Assignment> Assignments,
-    EquatableArray<FilterCondition> Filters = default,
+    EquatableArray<WhereClause> Filters = default,
     ReturningShape? Returning = null,
     EquatableArray<WithBinding> Bindings = default
 );

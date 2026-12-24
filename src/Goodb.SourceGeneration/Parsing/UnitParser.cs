@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -31,21 +32,23 @@ internal readonly record struct UnitParseResult(
 internal sealed class UnitParser
 {
     private readonly string _filePath;
+    private readonly string _source;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly HashSet<string> _bindingNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _parameterNames = new(System.StringComparer.Ordinal);
     private int _pos;
 
-    private UnitParser(string filePath, List<Token> tokens)
+    private UnitParser(string filePath, string source, List<Token> tokens)
     {
         _filePath = filePath;
+        _source = source;
         _tokens = tokens;
     }
 
     public static UnitParseResult Parse(string filePath, string text)
     {
-        var parser = new UnitParser(filePath, Lexer.Tokenize(text));
+        var parser = new UnitParser(filePath, text, Lexer.Tokenize(text));
         return parser.ParseFile();
     }
 
@@ -168,7 +171,7 @@ internal sealed class UnitParser
             return null;
         }
 
-        var filters = new List<FilterCondition>();
+        var filters = new List<WhereClause>();
         var orderBy = new List<OrderTerm>();
         var projection = new List<string>();
         SelectShape? shape = null;
@@ -187,7 +190,12 @@ internal sealed class UnitParser
                 }
 
                 _pos++;
-                ParseWherePredicate(alias, filters);
+
+                if (!ParseWherePredicate(filters))
+                {
+                    RecoverToUnitEnd();
+                    return null;
+                }
             }
             else if (IsOrderBy())
             {
@@ -254,7 +262,7 @@ internal sealed class UnitParser
             alias,
             new EquatableArray<QueryParameter>([.. parameters]),
             new EquatableArray<string>([.. projection]),
-            new EquatableArray<FilterCondition>([.. filters]),
+            new EquatableArray<WhereClause>([.. filters]),
             new EquatableArray<OrderTerm>([.. orderBy]),
             Limit: null,
             Offset: null,
@@ -494,7 +502,7 @@ internal sealed class UnitParser
         }
 
         var assignments = new List<Assignment>();
-        var filters = new List<FilterCondition>();
+        var filters = new List<WhereClause>();
 
         if (kind == CommandKind.Insert)
         {
@@ -508,14 +516,14 @@ internal sealed class UnitParser
                 return null;
             }
 
-            ParseWherePredicate(alias, filters);
-
             // Repeated clauses are joined by '&&' (FR-026).
-            while (IsKeyword("where"))
+            do
             {
-                _pos++;
-                ParseWherePredicate(alias, filters);
-            }
+                if (!ParseWherePredicate(filters))
+                {
+                    return null;
+                }
+            } while (ConsumeKeyword("where"));
 
             if (kind == CommandKind.Update)
             {
@@ -547,7 +555,7 @@ internal sealed class UnitParser
             alias,
             new EquatableArray<QueryParameter>([.. parameters]),
             new EquatableArray<Assignment>([.. assignments]),
-            new EquatableArray<FilterCondition>([.. filters]),
+            new EquatableArray<WhereClause>([.. filters]),
             returning
         );
     }
@@ -724,85 +732,89 @@ internal sealed class UnitParser
     private void ReportUnprefixed(Token token) =>
         _diagnostics.Add(Located(DiagnosticDescriptors.UnprefixedParameter, token, token.Text));
 
-    // where := predicate ('&&' predicate)* ; predicate := member cmp-op value
-    // 003 IN scope: conjunction (`&&`) only → flattened into the ANDed filter list.
-    private void ParseWherePredicate(string alias, List<FilterCondition> filters)
+    // where := expression ('when' '@' name ('&&' '@' name)*)? (016 FR-001, FR-012)
+    // Returns false after reporting why there is no clause.
+    private bool ParseWherePredicate(List<WhereClause> filters)
     {
-        while (true)
+        var parser = new ExpressionParser(_filePath, _tokens, _pos, _diagnostics, DecodeText);
+        var first = Current;
+        var condition = parser.Parse();
+        _pos = parser.Position;
+
+        if (condition is null)
         {
-            var condition = ParseComparison(alias);
-            if (condition is not null)
-            {
-                filters.Add(condition);
-            }
-
-            if (Current.Kind == TokenKind.AmpAmp)
-            {
-                _pos++;
-                continue;
-            }
-
-            // Removed 002 form: keyword connectives `and`/`or`.
-            if (IsKeyword("and") || IsKeyword("or"))
-            {
-                Removed(
-                    $"keyword connective '{Current.Text}' was removed; use '&&' (and) or '||' (or)"
-                );
-                break;
-            }
-
-            // TODO(003): `||` and `!` logical operators are deferred.
-            if (Current.Kind == TokenKind.PipePipe || Current.Kind == TokenKind.Bang)
-            {
-                Error(
-                    $"the '{Current.Text}' logical operator is not supported yet (only '&&' conjunction)"
-                );
-                break;
-            }
-
-            break;
+            return false;
         }
+
+        var text = TextBetween(first, _tokens[_pos - 1]);
+        var guards = new List<ParameterExpression>();
+
+        if (ConsumeKeyword("when") && !ParseGuards(guards))
+        {
+            return false;
+        }
+
+        filters.Add(
+            new WhereClause(condition, new EquatableArray<ParameterExpression>([.. guards]), text)
+        );
+
+        return true;
     }
 
-    private FilterCondition? ParseComparison(string alias)
+    private bool ParseGuards(List<ParameterExpression> guards)
     {
-        // 009 P-B: a comparison's left side may navigate to-one references (alias.ref.[ref.]*column).
-        var path = ParseMemberPath(alias);
-        if (path is null || path.Count == 0)
+        do
         {
-            return null;
+            if (Current.Kind != TokenKind.Parameter)
+            {
+                Error(
+                    $"'when' takes one parameter, or several joined by '&&', but found '{Describe(Current)}'"
+                );
+                return false;
+            }
+
+            guards.Add(new ParameterExpression(Current.Text, LocationOf(Current)));
+            _pos++;
+        } while (ConsumeToken(TokenKind.AmpAmp));
+
+        if (Current.Kind == TokenKind.PipePipe)
+        {
+            Error("'when' takes one parameter, or several joined by '&&'");
+            return false;
         }
 
-        var column = path[path.Count - 1];
-        var navRefs = path.GetRange(0, path.Count - 1);
+        return true;
+    }
 
-        var op = ParseOperator();
-        if (op is null)
+    private bool ConsumeToken(TokenKind kind)
+    {
+        if (Current.Kind != kind)
         {
-            return null;
-        }
-
-        var value = Current;
-
-        if (value.Kind == TokenKind.Identifier && _parameterNames.Contains(value.Text))
-        {
-            ReportUnprefixed(value);
-        }
-        else if (value.Kind != TokenKind.Parameter)
-        {
-            Error("expected a parameter on the right side of the comparison");
-            return null;
+            return false;
         }
 
         _pos++;
+        return true;
+    }
 
-        return new FilterCondition(
-            column,
-            op.Value,
-            value.Text,
-            LocationOf(value),
-            new EquatableArray<string>([.. navRefs])
+    private string TextBetween(Token first, Token last) =>
+        string.Join(
+            " ",
+            _source
+                .Substring(first.Start, last.Start + last.Length - first.Start)
+                .Split((char[]?)null, System.StringSplitOptions.RemoveEmptyEntries)
         );
+
+    private string DecodeText(string raw)
+    {
+        var value = TextLiteral.Decode(raw, out var unknownEscape);
+
+        if (value is null)
+        {
+            Error($"'{unknownEscape}' is not an escape; write '\\\\' for a backslash");
+        }
+
+        return value ?? raw;
     }
 
     // member-path := alias '.' IDENT ('.' IDENT)* — returns the segments after the alias (the last is the
@@ -905,38 +917,6 @@ internal sealed class UnitParser
         }
 
         return member;
-    }
-
-    private CompareOp? ParseOperator()
-    {
-        switch (Current.Kind)
-        {
-            case TokenKind.EqualEqual:
-                _pos++;
-                return CompareOp.Eq;
-            case TokenKind.BangEqual:
-                _pos++;
-                return CompareOp.Neq;
-            case TokenKind.LeftAngle:
-                _pos++;
-                return CompareOp.Lt;
-            case TokenKind.RightAngle:
-                _pos++;
-                return CompareOp.Gt;
-            case TokenKind.LessEqual:
-                _pos++;
-                return CompareOp.Le;
-            case TokenKind.GreaterEqual:
-                _pos++;
-                return CompareOp.Ge;
-            case TokenKind.Equals:
-                // Removed 002 form: single '=' as comparison.
-                Removed("single '=' is assignment; use '==' for equality comparison");
-                return null;
-            default:
-                Error($"expected a comparison operator but found '{Describe(Current)}'");
-                return null;
-        }
     }
 
     // order by := 'order' 'by' term (',' term)* ; term := member ('asc'|'desc')?
@@ -1281,7 +1261,7 @@ internal sealed class UnitParser
         switch (Current.Kind)
         {
             case TokenKind.String:
-                var s = Current.Text;
+                var s = DecodeText(Current.Text);
                 _pos++;
                 return new CommandValue(CommandValueKind.StringLiteral, s);
             case TokenKind.Number:
@@ -1388,6 +1368,17 @@ internal sealed class UnitParser
         : name.StartsWith("__", System.StringComparison.Ordinal)
             ? "names starting with '__' belong to the generated code"
         : null;
+
+    private bool ConsumeKeyword(string keyword)
+    {
+        if (!IsKeyword(keyword))
+        {
+            return false;
+        }
+
+        _pos++;
+        return true;
+    }
 
     private bool ExpectKeyword(string keyword)
     {

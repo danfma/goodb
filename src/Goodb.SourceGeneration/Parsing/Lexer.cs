@@ -226,7 +226,8 @@ internal static class Lexer
                 var contentStart = i;
                 while (i < text.Length && text[i] != '"')
                 {
-                    Advance();
+                    // An escape is two characters, so an escaped quote does not end the literal.
+                    Advance(text[i] == '\\' && i + 1 < text.Length ? 2 : 1);
                 }
 
                 var contentLen = i - contentStart;

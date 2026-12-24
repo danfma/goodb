@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -26,7 +27,7 @@ internal sealed record QueryFile(
 /// <param name="Alias">The subject alias declared in <c>from Entity alias</c> (003 — member refs are alias-qualified).</param>
 /// <param name="Parameters">Declared parameters, in source order.</param>
 /// <param name="ProjectionFields">Projected field names; empty ⇒ full-entity result.</param>
-/// <param name="Filters">Conjunctive filter conditions (ANDed; the <c>where … &amp;&amp; …</c> chain).</param>
+/// <param name="Filters">The condition of each <c>where</c>, in source order; all of them apply.</param>
 /// <param name="OrderBy">Order-by terms, in source order.</param>
 /// <param name="Limit">Optional LIMIT (literal or parameter). // TODO(003): no surface grammar yet; always null.</param>
 /// <param name="Offset">Optional OFFSET (literal or parameter). // TODO(003): no surface grammar yet; always null.</param>
@@ -39,7 +40,7 @@ internal sealed record QueryModel(
     string Alias,
     EquatableArray<QueryParameter> Parameters,
     EquatableArray<string> ProjectionFields,
-    EquatableArray<FilterCondition> Filters,
+    EquatableArray<WhereClause> Filters,
     EquatableArray<OrderTerm> OrderBy,
     LimitValue? Limit,
     LimitValue? Offset,
@@ -57,12 +58,17 @@ internal sealed record QueryModel(
     /// <summary>Whether the result is a free composition of named members (009 US2).</summary>
     public bool IsComposed => Composition is not null;
 
-    /// <summary>Whether the query needs the relational SELECT, with qualified columns and joins (009 P-B).</summary>
-    public bool IsRelational => IsShaped || IsComposed || Filters.Any(x => x.NavRefs.Count > 0);
-
-    /// <summary>The filters that apply only when their parameter is supplied (FR-031).</summary>
-    public IEnumerable<FilterCondition> OptionalFilters =>
-        Filters.Where(x => Parameters.Any(p => p.IsOptional && p.Name == x.ParameterName));
+    /// <summary>
+    /// Whether the query needs the relational SELECT, with qualified columns and joins: a shape, a composition, or a
+    /// filter through a relationship (<c>alias.reference.member</c>).
+    /// </summary>
+    public bool IsRelational =>
+        IsShaped
+        || IsComposed
+        || Filters
+            .SelectMany(x => x.Condition.DescendantsAndSelf())
+            .OfType<NameExpression>()
+            .Any(x => x.Segments.Count > 2);
 }
 
 /// <summary>
@@ -108,52 +114,6 @@ internal sealed record QueryParameter(
     string DslType,
     string ClrType,
     bool IsOptional = false
-);
-
-/// <summary>A comparison operator usable in a filter condition (FR-032, MVP subset).</summary>
-internal enum CompareOp
-{
-    /// <summary><c>==</c> (renders SQL <c>=</c>)</summary>
-    Eq,
-
-    /// <summary><c>!=</c> (renders SQL <c>&lt;&gt;</c>)</summary>
-    Neq,
-
-    /// <summary><c>&lt;</c></summary>
-    Lt,
-
-    /// <summary><c>&gt;</c></summary>
-    Gt,
-
-    /// <summary><c>&lt;=</c></summary>
-    Le,
-
-    /// <summary><c>&gt;=</c></summary>
-    Ge,
-
-    /// <summary><c>like</c></summary>
-    Like,
-
-    /// <summary><c>ilike</c></summary>
-    ILike,
-}
-
-/// <summary>
-/// A single filter condition: <c>alias.[ref.]*column op @param</c>. <paramref name="Column"/> is the
-/// terminal column; <paramref name="NavRefs"/> is the chain of to-one references navigated to reach it
-/// (empty ⇒ own column on the root; non-empty ⇒ the query joins those references — 009 P-B).
-/// </summary>
-/// <param name="Column">The terminal column on the left.</param>
-/// <param name="Op">The comparison operator.</param>
-/// <param name="ParameterName">The bound parameter on the right.</param>
-/// <param name="ParameterLocation">Where the parameter is referenced.</param>
-/// <param name="NavRefs">To-one reference names navigated before the terminal column (empty for own-column).</param>
-internal sealed record FilterCondition(
-    string Column,
-    CompareOp Op,
-    string ParameterName,
-    LocationInfo ParameterLocation,
-    EquatableArray<string> NavRefs = default
 );
 
 /// <summary>An order-by term.</summary>

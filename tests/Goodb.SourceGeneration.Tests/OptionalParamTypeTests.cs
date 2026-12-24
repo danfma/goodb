@@ -25,7 +25,8 @@ public sealed class OptionalParamTypeTests
 
         query search_widgets(@minQuantity: optional Int, @name: optional String) {
           from w in Widget
-          where w.quantity >= @minQuantity && w.name == @name
+          where w.quantity >= @minQuantity when @minQuantity
+          where w.name == @name when @name
           order by w.name ascending
           select w
         }
@@ -59,13 +60,9 @@ public sealed class OptionalParamTypeTests
                 "public global::System.Collections.Generic.IAsyncEnumerable<Widget> SearchWidgets(int? minQuantity = default, string? name = default,"
             );
         // Runtime fragment selection — each optional filter included only when its parameter is supplied.
-        await Assert.That(generated).Contains("if (minQuantity != null) { __conds.Add(");
-        await Assert.That(generated).Contains("if (name != null) { __conds.Add(");
-        await Assert
-            .That(generated)
-            .Contains(
-                "if (__conds.Count > 0) { __sql.Append(\" WHERE \").Append(string.Join(\" AND \", __conds)); }"
-            );
+        await Assert.That(generated).Contains("if (minQuantity != null)");
+        await Assert.That(generated).Contains("if (name != null)");
+        await Assert.That(generated).Contains("__sql.Append(__keyword);");
         // Value-type optional unwrapped via .Value when binding.
         await Assert
             .That(generated)

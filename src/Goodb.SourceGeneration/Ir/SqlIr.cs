@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir;
 
@@ -19,7 +21,7 @@ internal sealed record TableRef(string? Schema, string Name);
 /// dialect SQL type), nullability, key, and an optional literal DEFAULT (e.g. the concurrency token, 012).</summary>
 internal sealed record ColumnDef(
     string Name,
-    string DslType,
+    GoodbType DslType,
     bool NotNull,
     bool PrimaryKey,
     string? Default = null
@@ -36,7 +38,7 @@ internal abstract record SqlValue;
 /// A bound positional parameter at one-based <paramref name="Index"/>, for a column of GoodbQL type
 /// <paramref name="DslType"/> (<see langword="null"/> for a reference, whose key never needs a cast).
 /// </summary>
-internal sealed record ParamValue(int Index, string? DslType) : SqlValue;
+internal sealed record ParamValue(int Index, GoodbType? DslType) : SqlValue;
 
 /// <summary>An inline native function call (e.g. <c>now</c>) the dialect spells out.</summary>
 internal sealed record NativeValue(string Func) : SqlValue;
@@ -53,8 +55,8 @@ internal sealed record InsertStatement(
 internal sealed record SelectStatement(
     TableRef Table,
     IReadOnlyList<string> Columns,
-    IReadOnlyList<SqlCondition> Where,
-    IReadOnlyList<SqlOrder> OrderBy,
+    IReadOnlyList<SqlExpr> Where,
+    IReadOnlyList<SqlOrderExpr> OrderBy,
     SqlLimit? Limit,
     SqlLimit? Offset
 ) : SqlStatement;
@@ -62,7 +64,7 @@ internal sealed record SelectStatement(
 /// <summary>A DELETE with a WHERE clause and an optional <c>RETURNING</c> column list (003 FR-017).</summary>
 internal sealed record DeleteStatement(
     TableRef Table,
-    IReadOnlyList<SqlCondition> Where,
+    IReadOnlyList<SqlExpr> Where,
     IReadOnlyList<string>? Returning = null
 ) : SqlStatement;
 
@@ -73,7 +75,7 @@ internal sealed record SqlAssignment(string Column, SqlValue Value);
 internal sealed record UpdateStatement(
     TableRef Table,
     IReadOnlyList<SqlAssignment> Assignments,
-    IReadOnlyList<SqlCondition> Where,
+    IReadOnlyList<SqlExpr> Where,
     IReadOnlyList<string>? Returning = null
 ) : SqlStatement;
 
@@ -117,18 +119,6 @@ internal sealed record CreateTableStatement(
     IReadOnlyList<ConstraintDef>? TableConstraints = null
 ) : SqlStatement;
 
-/// <summary>A <c>"column" op $index</c> comparison (database column name already resolved; operator is the
-/// canonical SQL keyword — the renderer remaps where a dialect differs, e.g. <c>ILIKE</c> → <c>LIKE</c>).</summary>
-internal sealed record SqlCondition(
-    string Column,
-    string Operator,
-    int ParameterIndex,
-    string DslType
-);
-
-/// <summary>An ORDER BY term.</summary>
-internal sealed record SqlOrder(string Column, bool Descending);
-
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>
 internal sealed record SqlLimit(bool IsParameter, int ParameterIndex, int Literal);
 
@@ -156,14 +146,34 @@ internal enum JoinKind
 /// <summary>An expression over qualified columns / bound parameters (select-items, join ON, WHERE).</summary>
 internal abstract record SqlExpr;
 
-/// <summary>An alias-qualified column reference, rendered as <c>"alias"."column"</c>.</summary>
-internal sealed record ColumnExpr(string Alias, string Column) : SqlExpr;
+/// <summary>A column, qualified by the alias of its source when there is one.</summary>
+internal sealed record ColumnExpr(string? Alias, string Column) : SqlExpr;
 
-/// <summary>A one-based positional bound parameter, compared with a column of type <paramref name="DslType"/>.</summary>
-internal sealed record ParamExpr(int Index, string DslType) : SqlExpr;
+/// <summary>A one-based positional bound parameter of type <paramref name="Type"/>.</summary>
+internal sealed record ParamExpr(int Index, GoodbType Type) : SqlExpr;
 
-/// <summary>A binary expression; <paramref name="Operator"/> is the canonical SQL keyword (renderer remaps).</summary>
-internal sealed record BinaryExpr(SqlExpr Left, string Operator, SqlExpr Right) : SqlExpr;
+/// <summary>A literal that is part of the text, which only a <c>check</c> definition has.</summary>
+internal sealed record LiteralExpr(LiteralKind Kind, string Text) : SqlExpr;
+
+/// <summary>A comparison of two operands of type <paramref name="Type"/>.</summary>
+internal sealed record ComparisonExpr(
+    SqlExpr Left,
+    ComparisonOperator Operator,
+    SqlExpr Right,
+    GoodbType Type
+) : SqlExpr;
+
+internal sealed record LogicalExpr(LogicalOperator Operator, SqlExpr Left, SqlExpr Right) : SqlExpr;
+
+internal sealed record NotExpr(SqlExpr Operand) : SqlExpr;
+
+/// <summary>A condition of <c>WHERE</c> that applies only when every parameter in <paramref name="Guards"/> was supplied.</summary>
+internal sealed record ConditionalExpr(SqlExpr Condition, IReadOnlyList<string> Guards) : SqlExpr;
+
+/// <summary>Parentheses the author wrote.</summary>
+internal sealed record GroupExpr(SqlExpr Inner) : SqlExpr;
+
+internal sealed record IsNullExpr(SqlExpr Operand, bool Negated) : SqlExpr;
 
 /// <summary>A JOIN onto an aliased table with an ON predicate.</summary>
 internal sealed record SqlJoin(FromItem Target, JoinKind Kind, SqlExpr On);
@@ -174,8 +184,8 @@ internal abstract record SqlSelectItem;
 /// <summary>One ordinal: an expression with an optional output alias.</summary>
 internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem;
 
-/// <summary>An ORDER BY term over an expression.</summary>
-internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending);
+/// <summary>An ORDER BY term over an expression of type <paramref name="Type"/>.</summary>
+internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending, GoodbType Type);
 
 /// <summary>
 /// The children of the current row, aggregated column by column (018). It takes one ordinal of the result per

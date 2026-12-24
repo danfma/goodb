@@ -2,13 +2,15 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
 /// <summary>
 /// Shared statement-rendering for SQL dialects: walks the neutral <see cref="SqlStatement"/> IR and defers
 /// every lexical choice to the dialect primitives (<see cref="Quote"/>, <see cref="Placeholder"/>,
-/// <see cref="ParameterCast"/>, <see cref="NativeFunc"/>, <see cref="MapOperator"/>, <see cref="TypeName"/>,
+/// <see cref="ParameterCast"/>, <see cref="NativeFunc"/>, <see cref="RenderComparison"/>, <see cref="TypeName"/>,
 /// <see cref="QualifyTable"/>). Concrete dialects override only what differs (005 D1).
 /// </summary>
 internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
@@ -31,8 +33,20 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Spells out a native function call (e.g. <c>now</c> → <c>now()</c>).</summary>
     protected abstract string NativeFunc(string func);
 
-    /// <summary>Remaps a canonical SQL operator where this dialect differs (default: identity).</summary>
-    protected virtual string MapOperator(string op) => op;
+    /// <summary>
+    /// Writes a comparison of two operands of <paramref name="type"/>. It is the one place a dialect that stores a
+    /// type in another form has to change.
+    /// </summary>
+    protected virtual string RenderComparison(
+        string left,
+        ComparisonOperator comparison,
+        string right,
+        GoodbType type
+    ) => left + " " + SqlOperator.Of(comparison) + " " + right;
+
+    /// <summary>Writes a term of <c>ORDER BY</c> over an operand of <paramref name="type"/>.</summary>
+    protected virtual string RenderOrderTerm(string expression, bool descending, GoodbType type) =>
+        expression + (descending ? " DESC" : " ASC");
 
     /// <summary>Renders what a collection puts in the select list: exactly one entry per column (018).</summary>
     protected abstract IReadOnlyList<string> RenderCollection(CollectionItem collection);
@@ -40,12 +54,34 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     public virtual string QualifyTable(string? schema, string name) =>
         schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
 
+    /// <summary>Delimits a bind number where the placeholder is numbered at run time.</summary>
+    public const char Marker = '\u0001';
+
+    public IReadOnlyList<SqlFragment> Compose(SqlStatement statement, bool placeholders)
+    {
+        var composer = new SqlComposer();
+
+        switch (statement)
+        {
+            case SelectStatement select:
+                ComposeSelect(composer, select, placeholders);
+                break;
+            case JoinedSelectStatement joined:
+                ComposeJoinedSelect(composer, joined, placeholders);
+                break;
+            default:
+                composer.Append(Render(statement));
+                break;
+        }
+
+        return composer.Fragments();
+    }
+
     public string Render(SqlStatement statement) =>
         statement switch
         {
             InsertStatement insert => RenderInsert(insert),
-            SelectStatement select => RenderSelect(select),
-            JoinedSelectStatement joined => RenderJoinedSelect(joined),
+            SelectStatement or JoinedSelectStatement => RenderFixedSelect(statement),
             DeleteStatement delete => RenderDelete(delete),
             UpdateStatement update => RenderUpdate(update),
             CreateSchemaStatement createSchema => RendersCreateSchema
@@ -61,7 +97,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         value switch
         {
             ParamValue p => Placeholder(p.Index)
-                + (p.DslType is null ? string.Empty : ParameterCast(p.DslType)),
+                + (p.DslType is { } type ? ParameterCast(type) : string.Empty),
             NativeValue n => NativeFunc(n.Func),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
@@ -151,55 +187,84 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderColumnList(IReadOnlyList<string> columns) =>
         string.Join(", ", columns.Select(Quote));
 
-    private string RenderSelect(SelectStatement select)
+    private string RenderFixedSelect(SqlStatement statement)
     {
-        var sb = new StringBuilder();
-        sb.Append("SELECT ").Append(string.Join(", ", select.Columns.Select(Quote)));
-        sb.Append(" FROM ").Append(QualifyTable(select.Table.Schema, select.Table.Name));
-        AppendWhere(sb, select.Where);
+        var composer = new SqlComposer();
 
-        if (select.OrderBy.Count > 0)
+        if (statement is SelectStatement select)
         {
-            sb.Append(" ORDER BY ");
-            sb.Append(
-                string.Join(
-                    ", ",
-                    select.OrderBy.Select(o => Quote(o.Column) + (o.Descending ? " DESC" : " ASC"))
-                )
-            );
+            ComposeSelect(composer, select, numbered: true);
+        }
+        else
+        {
+            ComposeJoinedSelect(composer, (JoinedSelectStatement)statement, numbered: true);
         }
 
-        AppendLimit(sb, "LIMIT", select.Limit);
-        AppendLimit(sb, "OFFSET", select.Offset);
-        return sb.ToString();
+        return composer.FixedText();
+    }
+
+    private void ComposeSelect(SqlComposer composer, SelectStatement select, bool numbered)
+    {
+        composer
+            .Append("SELECT " + string.Join(", ", select.Columns.Select(Quote)))
+            .Append(" FROM " + QualifyTable(select.Table.Schema, select.Table.Name));
+
+        ComposeWhere(composer, select.Where, numbered);
+        composer.Append(OrderByClause(select.OrderBy));
+        composer.Append(LimitClause("LIMIT", select.Limit));
+        composer.Append(LimitClause("OFFSET", select.Offset));
     }
 
     // 009 P-B: a relational SELECT with aliased FROM, JOINs, and qualified-column expressions.
-    private string RenderJoinedSelect(JoinedSelectStatement select)
+    private void ComposeJoinedSelect(
+        SqlComposer composer,
+        JoinedSelectStatement select,
+        bool numbered
+    )
     {
         var sb = new StringBuilder();
         sb.Append("SELECT ").Append(string.Join(", ", select.Items.SelectMany(RenderSelectItem)));
         AppendSource(sb, select.From, select.Joins);
         AppendCollections(sb, select.Items);
-        AppendWhere(sb, select.Where);
+        composer.Append(sb.ToString());
 
-        if (select.OrderBy.Count > 0)
+        ComposeWhere(composer, select.Where, numbered);
+        composer.Append(OrderByClause(select.OrderBy));
+        composer.Append(LimitClause("LIMIT", select.Limit));
+        composer.Append(LimitClause("OFFSET", select.Offset));
+    }
+
+    // Unconditional conditions come first, so that what follows them knows its keyword.
+    private void ComposeWhere(SqlComposer composer, IReadOnlyList<SqlExpr> where, bool numbered)
+    {
+        var always = where.Where(x => x is not ConditionalExpr).ToList();
+
+        if (always.Count > 0)
         {
-            sb.Append(" ORDER BY ");
-            sb.Append(
-                string.Join(
-                    ", ",
-                    select.OrderBy.Select(o =>
-                        RenderExpr(o.Expr) + (o.Descending ? " DESC" : " ASC")
-                    )
-                )
-            );
+            var conditions = always.Select(x => RenderConjunct(x, where.Count, numbered));
+            composer.Append(" WHERE " + string.Join(" AND ", conditions));
         }
 
-        AppendLimit(sb, "LIMIT", select.Limit);
-        AppendLimit(sb, "OFFSET", select.Offset);
-        return sb.ToString();
+        foreach (var conditional in where.OfType<ConditionalExpr>())
+        {
+            var condition = RenderConjunct(conditional.Condition, where.Count, numbered);
+
+            composer.Append(
+                always.Count > 0
+                    ? new SqlFragment(" AND " + condition, conditional.Guards)
+                    : new SqlFragment(condition, conditional.Guards, ConditionKeyword: true)
+            );
+        }
     }
+
+    private string OrderByClause(IReadOnlyList<SqlOrderExpr> terms) =>
+        terms.Count == 0
+            ? string.Empty
+            : " ORDER BY "
+                + string.Join(
+                    ", ",
+                    terms.Select(x => RenderOrderTerm(RenderExpr(x.Expr), x.Descending, x.Type))
+                );
 
     /// <summary>Adds what the selected collections need in the FROM clause, if the dialect fetches them there.</summary>
     protected virtual void AppendCollections(StringBuilder sb, IReadOnlyList<SqlSelectItem> items)
@@ -224,9 +289,16 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         if (where.Count > 0)
         {
-            sb.Append(" WHERE ").Append(string.Join(" AND ", where.Select(RenderExpr)));
+            sb.Append(" WHERE ")
+                .Append(string.Join(" AND ", where.Select(x => RenderConjunct(x, where.Count))));
         }
     }
+
+    // An '||' next to another condition needs its own parentheses, which the author did not have to write.
+    private string RenderConjunct(SqlExpr expr, int conjuncts, bool numbered = true) =>
+        expr is LogicalExpr { Operator: LogicalOperator.Or } && conjuncts > 1
+            ? "(" + RenderExpr(expr, numbered) + ")"
+            : RenderExpr(expr, numbered);
 
     private string RenderFromItem(FromItem from) =>
         QualifyTable(from.Table.Schema, from.Table.Name) + " " + Quote(from.Alias);
@@ -254,20 +326,35 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             );
     }
 
-    protected string RenderExpr(SqlExpr expr) =>
+    // With 'numbered' false, a parameter is written as its bind number between markers.
+    protected string RenderExpr(SqlExpr expr, bool numbered = true) =>
         expr switch
         {
-            ColumnExpr c => Quote(c.Alias) + "." + Quote(c.Column),
-            ParamExpr p => Placeholder(p.Index) + ParameterCast(p.DslType),
-            BinaryExpr b => RenderExpr(b.Left)
-                + " "
-                + MapOperator(b.Operator)
-                + " "
-                + RenderExpr(b.Right),
+            ColumnExpr { Alias: null } c => Quote(c.Column),
+            ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
+            ParamExpr p => (numbered ? Placeholder(p.Index) : Marked(p.Index))
+                + ParameterCast(p.Type),
+            ComparisonExpr c => RenderComparison(
+                RenderExpr(c.Left, numbered),
+                c.Operator,
+                RenderExpr(c.Right, numbered),
+                c.Type
+            ),
+            LogicalExpr { Operator: LogicalOperator.And } l => RenderConjunct(l.Left, 2, numbered)
+                + " AND "
+                + RenderConjunct(l.Right, 2, numbered),
+            LogicalExpr l => RenderExpr(l.Left, numbered) + " OR " + RenderExpr(l.Right, numbered),
+            NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
+            GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
+            IsNullExpr n => RenderExpr(n.Operand, numbered)
+                + (n.Negated ? " IS NOT NULL" : " IS NULL"),
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expr.GetType().Name}"
             ),
         };
+
+    private static string Marked(int index) =>
+        Marker + index.ToString(CultureInfo.InvariantCulture) + Marker;
 
     private string RenderDelete(DeleteStatement delete)
     {
@@ -305,36 +392,17 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         sb.Append(" RETURNING ").Append(string.Join(", ", columns.Select(Quote)));
     }
 
-    private void AppendWhere(StringBuilder sb, IReadOnlyList<SqlCondition> where)
-    {
-        if (where.Count == 0)
-        {
-            return;
-        }
-
-        sb.Append(" WHERE ");
-        sb.Append(
-            string.Join(
-                " AND ",
-                where.Select(c =>
-                    $"{Quote(c.Column)} {MapOperator(c.Operator)} {Placeholder(c.ParameterIndex)}{ParameterCast(c.DslType)}"
-                )
-            )
-        );
-    }
-
-    private void AppendLimit(StringBuilder sb, string keyword, SqlLimit? limit)
+    private string LimitClause(string keyword, SqlLimit? limit)
     {
         if (limit is null)
         {
-            return;
+            return string.Empty;
         }
 
-        sb.Append(' ').Append(keyword).Append(' ');
-        sb.Append(
-            limit.IsParameter
-                ? Placeholder(limit.ParameterIndex)
-                : limit.Literal.ToString(CultureInfo.InvariantCulture)
-        );
+        var value = limit.IsParameter
+            ? Placeholder(limit.ParameterIndex)
+            : limit.Literal.ToString(CultureInfo.InvariantCulture);
+
+        return " " + keyword + " " + value;
     }
 }
