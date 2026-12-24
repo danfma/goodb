@@ -2,7 +2,8 @@
 // entities + bindings, schema apply, session CRUD, and generated DSL queries (entity + projection, required
 // + optional params) — across BOTH providers, so PublishAot=true + full trimming analyze the whole stack
 // (core + dialect framework + PostgreSQL + SQLite) and must report zero library-originated warnings. The
-// PostgreSQL path is rooted but skips at runtime when no database is present; the SQLite path runs for real
+// PostgreSQL path runs for real when DATABASE_URL names a database, as in CI, and fails if it cannot; without
+// it, it tries a local one and skips when there is none. The SQLite path always runs for real
 // against an in-memory database (no Docker), proving the SQLite provider executes under Native AOT.
 
 using System;
@@ -16,8 +17,11 @@ using Goodb.Provider.Sqlite;
 
 const string ExpectedPayments = "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc";
 
-const string connectionString =
+const string LocalDatabase =
     "Host=localhost;Port=5432;Database=smoke;Username=postgres;Password=postgres;Timeout=2;Command Timeout=2";
+
+var requiredDatabase = Environment.GetEnvironmentVariable("DATABASE_URL");
+var connectionString = requiredDatabase ?? LocalDatabase;
 
 try
 {
@@ -49,12 +53,18 @@ try
         Console.WriteLine(row.Name);
     }
 
-    Console.WriteLine($"Goodb AOT smoke (PostgreSQL): payments {await Payments(session)}");
+    var payments = await Payments(session);
+    Console.WriteLine($"Goodb AOT smoke (PostgreSQL): payments {payments}");
+
+    if (payments != ExpectedPayments)
+    {
+        Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedPayments}");
+        return 1;
+    }
 }
-catch (Exception ex)
+catch (Exception ex) when (requiredDatabase is null)
 {
-    // No database in the AOT publish/run environment — the point is that the rooted code paths are
-    // AOT-clean, not that they connect.
+    // No database was asked for: the publish already proved that the rooted code paths are AOT-clean.
     Console.WriteLine(
         $"Goodb AOT smoke (PostgreSQL): surface rooted; runtime skipped ({ex.GetType().Name})."
     );
