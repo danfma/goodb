@@ -18,6 +18,8 @@ const string ExpectedPayments = "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:0
 
 const string ExpectedAppointments = "09:00Unspecified/- 09:00Unspecified/-";
 
+const string ExpectedGroup = "1 grouped grouped";
+
 const string connectionString =
     "Host=localhost;Port=5432;Database=smoke;Username=postgres;Password=postgres;Timeout=2;Command Timeout=2";
 
@@ -50,6 +52,8 @@ try
     {
         Console.WriteLine(row.Name);
     }
+
+    Console.WriteLine($"Goodb AOT smoke (PostgreSQL): group {await Group(session, id)}");
 
     Console.WriteLine($"Goodb AOT smoke (PostgreSQL): payments {await Payments(session)}");
 
@@ -84,6 +88,15 @@ await using (var sqliteFactory = GoodbSqlite.CreateSessionFactory(sqliteConnecti
     {
         var loaded = await session.GetAsync<Item>(sqliteId);
         Console.WriteLine($"Goodb AOT smoke (SQLite): loaded '{loaded?.Name}'.");
+
+        var grouped = await Group(session, sqliteId);
+        Console.WriteLine($"Goodb AOT smoke (SQLite): group {grouped}");
+
+        if (grouped != ExpectedGroup)
+        {
+            Console.Error.WriteLine($"Goodb AOT smoke: expected {ExpectedGroup}");
+            return 1;
+        }
 
         var payments = await Payments(session);
         Console.WriteLine($"Goodb AOT smoke (SQLite): payments {payments}");
@@ -131,6 +144,25 @@ Console.WriteLine(
 );
 
 return 0;
+
+// The units of a group, one of them with its SQL assembled when it runs.
+static async Task<string> Group(ISession session, Guid id)
+{
+    var renamed = await session.Items.Rename(id, "grouped");
+    var read = new StringBuilder().Append(renamed);
+
+    await foreach (var item in session.Items.ById(id))
+    {
+        read.Append(' ').Append(item.Name);
+    }
+
+    await foreach (var item in session.Items.Named("grouped"))
+    {
+        read.Append(' ').Append(item.Name);
+    }
+
+    return read.ToString();
+}
 
 // Decimals that text order would get wrong, and a local time, read directly and through a collection.
 static async Task<string> Payments(ISession session)
