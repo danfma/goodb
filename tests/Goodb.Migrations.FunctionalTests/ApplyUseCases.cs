@@ -184,6 +184,7 @@ public sealed class ApplyUseCases
     {
         var schema = NewSchema();
         var dir = PostgresFixture.NewMigrationsDir();
+
         try
         {
             MigrationRunner.Create(PostgresFixture.Library(schema, linked: false), dir, "init");
@@ -201,12 +202,15 @@ public sealed class ApplyUseCases
             await Assert.That(refused.Refusal).Contains("\"book_author_id_fkey\"");
             await Assert.That(await CountForeignKeysAsync(ds, schema)).IsEqualTo(0);
             await Assert.That(await CountColumnAsync(ds, schema, "author", "name")).IsEqualTo(0);
+
             var status = await MigrationRunner.StatusAsync(
                 ds,
                 dir,
                 PostgresFixture.Library(schema, linked: true)
             );
+
             await Assert.That(status.State).IsEqualTo(MigrationState.Pending);
+            await Assert.That(await CountRowsAsync(ds, QueryIn(refused.Refusal!))).IsEqualTo(1);
 
             await ExecuteAsync(ds, $"DELETE FROM \"{schema}\".\"book\"");
             var applied = await MigrationRunner.ApplyAsync(ds, dir);
@@ -226,6 +230,7 @@ public sealed class ApplyUseCases
     {
         var schema = NewSchema();
         var dir = PostgresFixture.NewMigrationsDir();
+
         try
         {
             MigrationRunner.Create(PostgresFixture.Teams(schema), dir, "teams");
@@ -254,6 +259,7 @@ public sealed class ApplyUseCases
     {
         var schema = NewSchema();
         var dir = PostgresFixture.NewMigrationsDir();
+
         try
         {
             MigrationRunner.Create(PostgresFixture.Library(schema, linked: true), dir, "init");
@@ -273,6 +279,22 @@ public sealed class ApplyUseCases
         }
     }
 
+    private static string QueryIn(string refusal) =>
+        refusal.Split('\n').Single(x => x.StartsWith("SELECT ", StringComparison.Ordinal));
+
+    private static async Task<int> CountRowsAsync(IDataSource ds, string query)
+    {
+        await using var db = await ds.OpenAsync();
+        var rows = 0;
+
+        await foreach (var _ in db.QueryAsync(new PreparedStatement(query), static r => 1))
+        {
+            rows++;
+        }
+
+        return rows;
+    }
+
     private static async Task ExecuteAsync(IDataSource ds, string sql)
     {
         await using var db = await ds.OpenAsync();
@@ -282,10 +304,12 @@ public sealed class ApplyUseCases
     private static async Task<int> CountForeignKeysAsync(IDataSource ds, string schema)
     {
         await using var db = await ds.OpenAsync();
+
         var sql =
             "SELECT count(*) FROM information_schema.table_constraints WHERE "
             + $"table_schema = '{schema}' AND constraint_type = 'FOREIGN KEY'";
         long n = 0;
+
         await foreach (
             var c in db.QueryAsync(new PreparedStatement(sql), static r => r.GetValue<long>(0))
         )

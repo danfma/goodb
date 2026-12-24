@@ -18,6 +18,8 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     public override bool RendersCreateSchema => true;
 
+    protected override bool DeclaresForeignKeysInTable => false;
+
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
     protected override string RenderTableExists(TableExistsStatement exists)

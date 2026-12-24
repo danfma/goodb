@@ -14,4 +14,15 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
 
     protected override string QualifyTable(string? schema, string name) =>
         schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
+
+    protected override string? AddIfAbsent(string table, string constraint, string? addition) =>
+        "DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "
+        + Literal(constraint)
+        + " AND conrelid = "
+        + Literal(table)
+        + "::regclass) THEN "
+        + addition
+        + "; END IF; END $goodb$";
+
+    private static string Literal(string text) => "'" + text.Replace("'", "''") + "'";
 }

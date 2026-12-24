@@ -17,6 +17,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract bool RendersCreateSchema { get; }
 
+    /// <summary>
+    /// Whether the foreign keys are declared in <c>CREATE TABLE</c>, for a dialect that accepts a reference to a
+    /// table that does not exist yet and cannot add one later. Otherwise they are added after every table exists.
+    /// </summary>
+    protected abstract bool DeclaresForeignKeysInTable { get; }
+
     public abstract string Quote(string identifier);
 
     public abstract string TypeName(string dslType);
@@ -33,6 +39,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// order its values (default: nothing).
     /// </summary>
     public virtual string Collation(string? dslType) => string.Empty;
+
+    /// <summary>
+    /// The query that returns a row when a table exists; empty for a dialect that declares foreign keys in
+    /// <c>CREATE TABLE</c>, which never asks.
+    /// </summary>
+    protected abstract string RenderTableExists(TableExistsStatement exists);
 
     /// <summary>Spells out a native function call (e.g. <c>now</c> → <c>now()</c>).</summary>
     protected abstract string NativeFunc(string func);
@@ -135,15 +147,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var body = string.Join(", ", parts);
         return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table.Schema, createTable.Table.Name)} ({body})";
     }
-
-    /// <summary>
-    /// Whether the foreign keys are declared in <c>CREATE TABLE</c>, for a dialect that accepts a reference to a
-    /// table that does not exist yet and cannot add one later. Otherwise they are added after every table exists.
-    /// </summary>
-    protected virtual bool DeclaresForeignKeysInTable => false;
-
-    /// <summary>The query that returns a row when a table exists.</summary>
-    protected virtual string RenderTableExists(TableExistsStatement exists) => string.Empty;
 
     private string RenderAddForeignKeys(AddForeignKeysStatement add)
     {

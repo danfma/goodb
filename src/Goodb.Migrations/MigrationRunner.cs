@@ -56,7 +56,7 @@ public sealed record StatusResult(
 /// </summary>
 public static class MigrationRunner
 {
-    // The SQL standard's foreign_key_violation.
+    // PostgreSQL's SQLSTATE for foreign_key_violation; apply targets PostgreSQL only.
     private const string ForeignKeyViolation = "23503";
 
     /// <summary>Captures the change between the recorded head snapshot and <paramref name="current"/>.</summary>
@@ -229,12 +229,19 @@ public static class MigrationRunner
         Migration migration,
         ForeignKeyAddition foreignKey,
         string databaseMessage
-    ) =>
-        $"Migration {migration.Id} '{migration.Name}' was not applied: table {foreignKey.Table} has rows whose "
-        + $"\"{foreignKey.Column}\" matches no row of {foreignKey.ReferencedTable}, so foreign key "
-        + $"\"{foreignKey.Constraint}\" cannot be added. Nothing of this migration was changed. Fix those rows and "
-        + "apply again; docs/guides/goodbql-schema.md has the query that finds them.\n"
-        + databaseMessage;
+    )
+    {
+        var column = $"child.\"{foreignKey.Column}\"";
+        var key = $"parent.\"{foreignKey.ReferencedColumn}\"";
+
+        return $"Migration {migration.Id} '{migration.Name}' was not applied: table {foreignKey.Table} has rows whose "
+            + $"\"{foreignKey.Column}\" matches no row of {foreignKey.ReferencedTable}, so foreign key "
+            + $"\"{foreignKey.Constraint}\" cannot be added. Nothing of this migration was changed. Fix those rows and "
+            + "apply again. This query finds them:\n"
+            + $"SELECT child.* FROM {foreignKey.Table} AS child LEFT JOIN {foreignKey.ReferencedTable} AS parent "
+            + $"ON {key} = {column} WHERE {column} IS NOT NULL AND {key} IS NULL;\n"
+            + databaseMessage;
+    }
 
     /// <summary>Reports applied / pending / drift / diverged.</summary>
     public static async ValueTask<StatusResult> StatusAsync(

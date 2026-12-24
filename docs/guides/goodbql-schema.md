@@ -217,7 +217,8 @@ Generated entities use explicit relationship load-state types, such as `Ref<T>`,
 ### Foreign Keys
 
 A single reference to an entity with a single-column key is a foreign key on both databases, named
-`{table}_{column}_fkey`, such as `article_writer_id_fkey`. The column has the type of the key. So a write that refers to a row
+`{table}_{column}_fkey`, such as `article_writer_id_fkey` (a name over 63 bytes, the limit of PostgreSQL, keeps its beginning
+and ends in a hash). The column has the type of the key. So a write that refers to a row
 that does not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`). `on delete`
 cannot be chosen.
 
@@ -239,7 +240,7 @@ A reference to an entity with a composite key, to one without a key, or to an ab
 
 On **PostgreSQL**, `migration create` finds the foreign keys that the last migration does not have, even when the schema is
 unchanged, and `migration apply` adds them. If a row refers to nothing, `apply` fails, names the table, the column and the
-constraint, and changes nothing of that migration. This query lists those rows; here for `writer: Author` of entity `Article`
+constraint, and changes nothing of that migration. The message has the query that lists those rows; here for `writer: Author` of entity `Article`
 of module `app`:
 
 ```sql
