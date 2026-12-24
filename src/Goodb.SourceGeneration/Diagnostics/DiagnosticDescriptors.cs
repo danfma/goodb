@@ -506,6 +506,36 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>An insert or update assigns nothing.</summary>
+    public static readonly DiagnosticDescriptor NothingAssigned = new(
+        id: "ORM059",
+        title: "Clause the unit cannot use",
+        messageFormat: "Mutation '{0}' has an empty '{1}' block; assign at least one member",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A mutation calls a function that does not exist.</summary>
+    public static readonly DiagnosticDescriptor UnknownFunction = new(
+        id: "ORM059",
+        title: "Clause the unit cannot use",
+        messageFormat: "Mutation '{0}' calls 'std::{1}', which does not exist; the only function is std::now()",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An insert or update assigns a member twice.</summary>
+    public static readonly DiagnosticDescriptor DuplicateAssignment = new(
+        id: "ORM028",
+        title: "Duplicate member",
+        messageFormat: "Mutation '{0}' assigns the member '{1}' more than once",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

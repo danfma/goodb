@@ -137,11 +137,22 @@ internal sealed class AssignedValueValidator(
                 or
                 ("Double", "Float");
 
-    // std::now() is an instant.
-    private DiagnosticInfo? NativeCallProblem(Assignment assignment, string assigned) =>
-        assignment.Value.Text == "now" && assigned == "LocalDateTime"
+    // std::now() is the only function, and it is an instant.
+    private DiagnosticInfo? NativeCallProblem(Assignment assignment, string assigned)
+    {
+        if (assignment.Value.Text != "now")
+        {
+            return Report(
+                DiagnosticDescriptors.UnknownFunction,
+                command.Name,
+                assignment.Value.Text
+            );
+        }
+
+        return assigned == "LocalDateTime"
             ? Report(DiagnosticDescriptors.NowIsNotLocal, command.Name, assignment.Column)
             : null;
+    }
 
     // How a literal of the type is written, for the diagnostic.
     private static string Written(string dslType) =>

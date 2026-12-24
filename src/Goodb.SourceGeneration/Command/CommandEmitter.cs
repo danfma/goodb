@@ -219,6 +219,14 @@ internal static class CommandEmitter
             ok = false;
         }
 
+        var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
+        diagnostics.AddRange(incomplete);
+
+        if (incomplete.Count > 0)
+        {
+            ok = false;
+        }
+
         if (!ValidateFilters(command, entity, parameters, filePath, diagnostics))
         {
             ok = false;

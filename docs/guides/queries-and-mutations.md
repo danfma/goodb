@@ -114,6 +114,10 @@ default it does not stop another session from changing the rows between the quer
 A parameter of a mutation is required. `optional` is a build error (`ORM059`): leaving an assignment or a condition out
 of the statement when a value is absent is not supported yet.
 
+A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
+twice (`ORM028`), a function other than `std::now()` (`ORM059`), and an `insert` that leaves out a required member or
+reference (`ORM026`). Required means not marked `?`; only a `concurrency` member has a default.
+
 ## Returning
 
 `returning` controls mutation result shape:
