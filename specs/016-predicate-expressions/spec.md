@@ -1,0 +1,181 @@
+# Feature Specification: Predicate Expressions
+
+**Feature Branch**: `016-predicate-expressions`
+
+**Created**: 2026-12-24
+
+**Status**: Draft
+
+**Input**: Phase "F0" of the advanced access layer (`specs/015-advanced-access-layer/proposal.md`): a real expression tree for predicates, `@`-prefixed parameters, and `limit`/`offset`. Decisions by the maintainer on 2026-12-24: keep the symbolic operators `&&`, `||`, `!` (closeness to C#); adopt `@params` now; an `optional` parameter inside `||` or `!` is a build error, to be relaxed later if needed.
+
+## Context
+
+Today a `where` clause is a flat list of `member operator parameter` conditions joined by `&&`. It accepts no literals, `null`, grouping, `||` or `!`. Later phases (partial indexes, traits, JSON shapes, query builders) all need richer predicates, so this feature comes first.
+
+Generating code from small samples on 2026-12-24 also showed three cases where an `optional` parameter is accepted without a diagnostic and then misbehaves:
+
+| Case | What happens today |
+|---|---|
+| Filter through a relationship (`w.owner.name == name`) | The filter is always applied; when omitted it compares with `NULL` and the query returns nothing |
+| Query whose `select` is a shape | The SQL selects the entity's columns instead of the shape's, so the result is read from the wrong columns |
+| `update` / `delete` | `optional` is ignored and the parameter becomes required |
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Express real conditions (Priority: P1)
+
+A developer writes the condition the business rule needs, combining alternatives, negation, grouping, constants and missing values, without splitting it into several queries or filtering in application code.
+
+**Why this priority**: It is the largest gap in the language and every later phase depends on it.
+
+**Independent Test**: Run queries, updates and deletes with composed predicates on every supported database and compare the affected rows with the expected set.
+
+**Acceptance Scenarios**:
+
+1. **Given** documents in several states, **When** a query uses `where (d.status == "published" || d.owner.id == @user) && d.deleted_at is null`, **Then** it returns exactly the rows matching that grouping.
+2. **Given** a predicate mixing `&&` and `||` without parentheses, **When** it runs, **Then** `&&` binds tighter than `||`.
+3. **Given** a boolean member, **When** the developer writes `where !t.done`, **Then** only rows where it is false are returned.
+4. **Given** two members of the same entity, **When** the developer writes `where b.start_at < b.end_at`, **Then** the comparison is between the two columns.
+5. **Given** `update` and `delete` mutations, **When** they use the same composed predicates, **Then** only matching rows are affected.
+6. **Given** a predicate comparing incompatible types, **When** the project builds, **Then** the build fails with an error at the offending expression.
+
+---
+
+### User Story 2 - Tell inputs from data at a glance (Priority: P1)
+
+A developer reading a unit knows immediately which names are inputs and which are members or bindings, because every parameter carries `@` where it is declared and where it is used.
+
+**Why this priority**: It is a breaking change, and its cost only grows with adoption.
+
+**Independent Test**: Convert every schema file in the repository and confirm the generated C# method signatures are unchanged.
+
+**Acceptance Scenarios**:
+
+1. **Given** `query by_email(@email: String) { from User u where u.email == @email select u }`, **When** it builds, **Then** the generated method still takes a parameter named `email`.
+2. **Given** a unit using a parameter without `@`, **When** it builds, **Then** the error states the corrected spelling and points at the name.
+3. **Given** a reference to an undeclared `@name`, **When** it builds, **Then** the error names it and its location.
+4. **Given** a name introduced by `with`, **When** it is referenced, **Then** it is written without `@`, because it is not an input.
+
+---
+
+### User Story 3 - Optional filters that never surprise (Priority: P1)
+
+A developer marks a filter as optional and can trust that omitting it removes that condition and nothing else, whatever the query selects.
+
+**Why this priority**: The three cases listed in Context fail silently today, including one that reads the wrong columns.
+
+**Independent Test**: For each kind of query result, run the query with the optional value supplied and omitted, and check the rows and the result contents.
+
+**Acceptance Scenarios**:
+
+1. **Given** an optional filter through a relationship, **When** the value is omitted, **Then** the condition is not applied.
+2. **Given** an optional filter in a query with a shaped, composed or `into` result, **When** the value is supplied or omitted, **Then** the result contains exactly the declared fields.
+3. **Given** an optional parameter inside `||` or `!`, **When** the project builds, **Then** the build fails and the message explains the restriction and suggests separate queries.
+4. **Given** an optional parameter in the `where` of an `update` or `delete`, **When** the project builds, **Then** the build fails, because omitting it would widen the affected rows.
+
+---
+
+### User Story 4 - Limit and page results (Priority: P2)
+
+A developer returns only a slice of the results, with fixed or caller-supplied sizes.
+
+**Why this priority**: Very common, and independent of the richer predicates.
+
+**Independent Test**: Page through an ordered data set on every supported database and check that the pages are complete and do not overlap.
+
+**Acceptance Scenarios**:
+
+1. **Given** an ordered query with `limit @size offset @skip`, **When** it is called for consecutive pages, **Then** each row appears exactly once.
+2. **Given** a shaped query with a to-many collection, **When** a limit is applied, **Then** it limits root rows, not collection items.
+3. **Given** `limit` or `offset` without `order by`, **When** the project builds, **Then** a warning says that the page contents are not deterministic.
+4. **Given** `offset` without `limit`, **When** the query runs, **Then** it works on every supported database.
+
+---
+
+### User Story 5 - Match against a list (Priority: P3)
+
+A developer filters by membership, with a fixed list or one supplied by the caller.
+
+**Why this priority**: Useful, but it is the only part that needs a new kind of parameter, so it can ship last.
+
+**Independent Test**: Query with fixed, empty, single and many-item lists on every supported database.
+
+**Acceptance Scenarios**:
+
+1. **Given** `where d.status in ("draft", "published")`, **When** it runs, **Then** rows with either value are returned.
+2. **Given** `where d.id in @ids` with a caller-supplied list, **When** it runs, **Then** rows whose id is in the list are returned.
+3. **Given** an empty caller-supplied list, **When** it runs, **Then** no rows are returned and no error occurs.
+
+### Edge Cases
+
+- `!a == b` is ambiguous to readers: it is rejected, and the message asks for parentheses.
+- `x == null` and `x != null` are rejected, and the message suggests `is null` or `is not null`.
+- A relationship that is absent on a row must not drop that row when another side of `||` matches.
+- Comparisons with a missing value follow SQL rules: `d.status != "draft"` does not return rows where `status` is missing. This differs from C# and must be documented.
+- Text literals containing quotes or line breaks must reach the database unchanged.
+- Negative literal limits or offsets are rejected at build time.
+- The same parameter may be used more than once in a predicate.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Expressions**
+
+- **FR-001**: `where` in queries, updates and deletes MUST accept boolean expressions of any nesting depth built from comparisons, `&&`, `||`, `!` and parentheses.
+- **FR-002**: Precedence MUST be, from tightest: `!`, comparison, `&&`, `||`. The generated SQL MUST preserve the authored grouping.
+- **FR-003**: `!` MUST apply only to a boolean member or a parenthesized expression.
+- **FR-004**: Operands MUST include members (including through to-one relationships), parameters, and string, number and boolean literals, on either side.
+- **FR-005**: `is null` and `is not null` MUST be the only spellings for testing missing values.
+- **FR-006**: The words `and`, `or` and `not` MUST remain rejected as logical operators, with a message naming the symbol to use. `not` is accepted only inside `is not null`.
+- **FR-007**: Operand types MUST be checked at build time, and errors MUST point at the offending expression.
+- **FR-008**: `check` constraints MUST use the same expression rules. The database definition produced for every existing `check` MUST NOT change.
+- **FR-009**: `in` MUST accept a literal list or a list parameter, and the SQL text MUST NOT depend on the number of items in a list parameter.
+
+**Parameters**
+
+- **FR-010**: Parameters MUST be written `@name` in declarations and uses. The unprefixed form MUST be rejected with a message showing the corrected text.
+- **FR-011**: Generated method names, parameter names and parameter types MUST be unchanged by the new spelling.
+- **FR-012**: An omitted optional parameter MUST remove exactly the top-level `&&` term that uses it, for every kind of query result and for filters through relationships.
+- **FR-013**: An optional parameter MUST be rejected at build time inside `||` or `!`, and in the `where` of an update or delete.
+
+**Paging**
+
+- **FR-014**: Queries MUST accept `limit` and `offset`, in that order, after `order by` and before `select`, each with an integer literal or parameter.
+- **FR-015**: An optional `limit` or `offset` parameter that is omitted MUST remove that clause.
+
+**Cross-cutting**
+
+- **FR-016**: All values from callers MUST be sent as bound parameters, never as SQL text.
+- **FR-017**: Queries without optional parameters MUST keep SQL that is fully fixed at build time. Queries with them MUST only select among fragments fixed at build time.
+- **FR-018**: Existing units, once converted to `@`, MUST return the same results as before.
+- **FR-019**: Editor grammars, documentation, samples and every schema file in the repository MUST use the new syntax, and a migration note MUST describe the breaking change.
+- **FR-020**: The internal representation of expressions MUST keep the source location of every node and allow a node to be replaced by another expression, so traits, builders and generic units can reuse it.
+
+### Key Entities
+
+- **Expression**: A typed tree of comparisons, logical operators, members, parameters and literals, with source locations. Shared by `where` and `check` now, and by later phases.
+- **Parameter**: A caller input with name, type and whether it is optional or a list.
+- **Page window**: The optional limit and offset of a query.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Every acceptance scenario that runs a query gives the same rows on all supported databases.
+- **SC-002**: 100% of the three silent failures listed in Context either work or fail the build with a located message.
+- **SC-003**: Converting the repository's schema files changes zero generated method signatures.
+- **SC-004**: Zero existing `check` definitions change, so upgrading produces no new migration for an unchanged schema.
+- **SC-005**: Every rejected form in this document produces a message that states the replacement and points at the exact location.
+- **SC-006**: Existing performance budgets and ahead-of-time compilation checks pass with no new warnings.
+
+## Assumptions
+
+- The project has no published packages yet, so the breaking `@` change needs a migration note and clear errors, not an automatic converter.
+- SQL missing-value rules are kept, instead of emulating C# equality, because emulation would change query plans and surprise people reading the SQL.
+- Provider operators and functions, arithmetic, aggregates, keyset paging, indexes, JSON navigation, traits, builders and generic units are out of scope.
+- Predicates over to-many relationships (`any`, `all`) are out of scope and remain a build error.
+
+## Dependencies
+
+- The dependency update on `danfma/fix-vulnerable-packages` must be merged first, because the solution does not build without it.
