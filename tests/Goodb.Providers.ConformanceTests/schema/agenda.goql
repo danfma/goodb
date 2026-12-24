@@ -78,6 +78,21 @@ mutation copy_opening(shopId: Int, opens: LocalDateTime, id: Int) {
   returning v
 }
 
+mutation copy_absent_end(id: Int, copyId: Int, at: LocalDateTime, shop: Int) {
+  with e = (insert Visit x {
+    x.id = id
+    x.at = at
+    x.shop = shop
+  } returning x.ends)
+  insert Visit v {
+    v.id = copyId
+    v.at = at
+    v.ends = e
+    v.shop = shop
+  }
+  returning v.ends
+}
+
 mutation move_visit(at: LocalDateTime, to: LocalDateTime) {
   update Visit v
   where v.at == at

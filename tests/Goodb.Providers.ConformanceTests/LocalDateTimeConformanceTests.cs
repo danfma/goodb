@@ -220,6 +220,7 @@ public sealed class LocalDateTimeConformanceTests
             {
                 await session.AddShop(1, Nine);
                 await session.AddVisit(1, Ten, 1);
+                var copied = await session.CopyAbsentEnd(2, 3, Noon, 1);
 
                 var entity = await session.GetAsync<Visit>(1);
                 var card = (await session.VisitCard(1).ToListAsync()).Single();
@@ -227,10 +228,10 @@ public sealed class LocalDateTimeConformanceTests
 
                 return
                 [
-                    $"{Text(entity!.Ends)} {Text(card.Ends)} {Text(shop.Visits.Single().Ends)}",
+                    $"{Text(copied)} {Text(entity!.Ends)} {Text(card.Ends)} {Text(shop.Visits[0].Ends)}",
                 ];
             },
-            "- - -"
+            "- - - -"
         );
     }
 
