@@ -13,7 +13,7 @@ namespace Goodb.SourceGeneration.Command;
 /// Emits, per GoodbQL command file, a <c>partial static</c> <c>{Module}Commands</c> class of extension
 /// methods on <c>ISession</c> (one per authored command), each carrying build-time SQL on a
 /// <c>CompiledCommand&lt;T&gt;</c> (FR-002/FR-005). The SQL is emitted as a per-dialect variant switch keyed
-/// by <c>session.Dialect</c> (005 D3); the parameter binder is dialect-neutral (positional add order).
+/// by <c>__session.Dialect</c> (005 D3); the parameter binder is dialect-neutral (positional add order).
 /// Database names are schema-qualified + convention-resolved. Semantic errors are ORM010/011/012; the
 /// offending command is skipped while valid siblings still emit.
 /// </summary>
@@ -517,7 +517,7 @@ internal static class CommandEmitter
         if (isCount)
         {
             call =
-                $"await session.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
+                $"await __session.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
         }
         else
         {
@@ -526,7 +526,7 @@ internal static class CommandEmitter
                 $"var {cmdVar} = new {Abs}.Querying.CompiledCommand<{clr}>({stmtVar}, {materializer});"
             );
             call =
-                $"await session.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
+                $"await __session.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
         }
 
         w.Line($"var {local} = {call};");
@@ -572,7 +572,7 @@ internal static class CommandEmitter
         EmitDateTimeGuards(w, terminal);
 
         w.Line(
-            "var __transaction = await session.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
+            "var __transaction = await __session.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
         );
 
         // Called as a static method: the extension form needs a using that the consumer may not have.
@@ -784,7 +784,7 @@ internal static class CommandEmitter
                     $"var command = new {Abs}.Querying.CompiledCommand<{clr}>(statement, static reader => {read});"
                 )
                 .Line(
-                    "return await session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                    "return await __session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
                 )
                 .Close();
             return ws.ToString().TrimEnd('\n');
@@ -822,7 +822,7 @@ internal static class CommandEmitter
                     $"var command = new {Abs}.Querying.CompiledCommand<{resultType}>(statement, static reader => new {resultType}({string.Join(", ", args)}));"
                 )
                 .Line(
-                    "return await session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                    "return await __session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
                 )
                 .Close();
             return wp.ToString().TrimEnd('\n');
@@ -835,7 +835,7 @@ internal static class CommandEmitter
                 $"var command = new {Abs}.Querying.CompiledCommand<{root.ClrName}>(statement, static reader => new {root.ClrName}(reader));"
             )
             .Line(
-                "return await session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                "return await __session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
             )
             .Close();
         return w.ToString().TrimEnd('\n');
@@ -985,7 +985,7 @@ internal static class CommandEmitter
     )
     {
         w.Line($"var {stmtVar} = new {Abs}.Querying.PreparedStatement(");
-        DialectSwitch.WriteStatementArg(w, "    ", "session.Dialect", statement, ",");
+        DialectSwitch.WriteStatementArg(w, "    ", "__session.Dialect", statement, ",");
         w.Line("    writer =>").Line("    {");
         foreach (var bind in binds)
         {
@@ -1005,7 +1005,7 @@ internal static class CommandEmitter
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
         EmitStatement(w, statement, binds);
         w.Line(
-                "return await session.ExecuteWriteAsync(statement, cancellationToken).ConfigureAwait(false);"
+                "return await __session.ExecuteWriteAsync(statement, cancellationToken).ConfigureAwait(false);"
             )
             .Close();
         return w.ToString().TrimEnd('\n');

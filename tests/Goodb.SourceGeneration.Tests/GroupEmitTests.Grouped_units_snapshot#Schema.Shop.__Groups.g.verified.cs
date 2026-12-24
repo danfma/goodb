@@ -6,13 +6,13 @@ namespace Schema.Shop;
 
 public static partial class ShopGroups
 {
-    extension(global::Goodb.Abstractions.Sessions.ISession session)
+    extension(global::Goodb.Abstractions.Sessions.ISession __session)
     {
-        public ProductsGroup Products => new(session);
+        public ProductsGroup Products => new(__session);
     }
 }
 
-public readonly partial struct ProductsGroup(global::Goodb.Abstractions.Sessions.ISession session)
+public readonly partial struct ProductsGroup(global::Goodb.Abstractions.Sessions.ISession __session)
 {
-    public global::Goodb.Abstractions.Sessions.ISession Session => session;
+    public global::Goodb.Abstractions.Sessions.ISession Session => __session;
 }

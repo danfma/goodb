@@ -68,7 +68,7 @@ public sealed class ProjectionEmitTests
         // Emitted inside a C# 14 extension block (FR-058) — receiver `session`, no `this` parameter.
         await Assert
             .That(generated)
-            .Contains("extension(global::Goodb.Abstractions.Sessions.ISession session)");
+            .Contains("extension(global::Goodb.Abstractions.Sessions.ISession __session)");
         await Assert
             .That(generated)
             .Contains(
