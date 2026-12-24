@@ -620,3 +620,55 @@ query tickets_touching(@value: Int) {
   order by t.title
   select t
 }
+
+# Each clause applies only when the values its 'when' names were supplied (016, FR-012).
+query tickets_filtered(@done: Bool, @text: optional String, @owner: optional String, @low: optional Int, @high: optional Int, @flag: optional Bool) {
+  from t in Ticket
+  where t.done == @done
+  where t.title == @text || t.status == @text when @text
+  where t.owner.name == @owner when @owner
+  where t.priority >= @low && t.priority <= @high when @low && @high
+  where !(t.status == "published") when @flag
+  order by t.title
+  select t
+}
+
+# Nothing is fixed: the statement decides where the first condition starts.
+query tickets_any(@status: optional String, @priority: optional Int) {
+  from t in Ticket
+  where t.status == @status when @status
+  where t.priority > @priority || !(t.priority != @priority) when @priority
+  order by t.title
+  select t
+}
+
+query ticket_cards(@owner: optional String, @status: optional String) {
+  from t in Ticket
+  where t.owner.name == @owner when @owner
+  where t.status == @status when @status
+  order by t.title
+  select t { title, owner: { name } }
+}
+
+query ticket_owners(@owner: optional String) {
+  from t in Ticket
+  where t.owner.name == @owner when @owner
+  order by t.title
+  select { title = t.title, owner = t.owner.name }
+}
+
+query ticket_owner_dtos(@owner: optional String) {
+  from t in Ticket
+  where t.owner.name == @owner when @owner
+  order by t.title
+  select { title = t.title, owner = t.owner.name } into Goodb.Providers.ConformanceTests.TicketOwnerDto
+}
+
+# A collection next to a conditional filter through a relationship.
+query tagged_articles(@writer: optional String, @title: optional String) {
+  from a in Article
+  where a.writer.name == @writer when @writer
+  where a.title == @title when @title
+  order by a.title
+  select a { title, tags: { label } }
+}
