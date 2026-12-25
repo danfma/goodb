@@ -1,3 +1,4 @@
+using System.Linq;
 using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -59,7 +60,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
             )
             .WithTrackingName(TrackingNames.LoadDslFiles)
-            .Select(static (file, _) => BuildSchema(file))
+            .Combine(config.Select(static (x, _) => x.Naming))
+            .Select(static (pair, _) => BuildSchema(pair.Left, pair.Right))
             .WithTrackingName(TrackingNames.ParseSchema);
 
         context.RegisterSourceOutput(
@@ -70,6 +72,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 var clashes = EntityDeclarations
                     .Repeated(allSchemas)
+                    .Concat(EntityDeclarations.DisagreeingOnSchema(allSchemas))
                     .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming));
 
                 foreach (var diagnostic in clashes)
@@ -128,13 +131,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     }
 
                     foreach (
-                        var collision in NameResolution.FindColumnCollisions(
-                            entity,
-                            generatorConfig.Naming
-                        )
+                        var problem in NameResolution
+                            .FindColumnCollisions(entity, generatorConfig.Naming)
+                            .Concat(
+                                NameResolution.FindSystemColumns(entity, generatorConfig.Naming)
+                            )
                     )
                     {
-                        productionContext.ReportDiagnostic(collision.ToDiagnostic());
+                        productionContext.ReportDiagnostic(problem.ToDiagnostic());
                     }
 
                     productionContext.AddSource(
@@ -304,7 +308,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 foreach (var scope in NamespaceUnits.Of(files, entities, generatorConfig))
                 {
-                    foreach (var diagnostic in GroupNameRules.Check(scope))
+                    foreach (var diagnostic in UnitNameRules.Check(scope))
                     {
                         productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                     }
@@ -384,17 +388,18 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
     }
 
-    private static SchemaModel BuildSchema(DslFile file)
+    private static SchemaModel BuildSchema(DslFile file, NamingConvention convention)
     {
         var parse = SchemaParser.Parse(file.Path, file.Text);
         var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
-        diagnostics.AddRange(SchemaValidator.Validate(parse.Entities));
+        diagnostics.AddRange(SchemaValidator.Validate(parse.Entities, convention));
 
         return new SchemaModel(
             parse.ModuleName,
             file.Path,
             new EquatableArray<EntityModel>([.. parse.Entities]),
-            new EquatableArray<DiagnosticInfo>([.. diagnostics])
+            new EquatableArray<DiagnosticInfo>([.. diagnostics]),
+            parse.ModuleSchema
         );
     }
 

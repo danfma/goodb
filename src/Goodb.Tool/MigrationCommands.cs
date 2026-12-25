@@ -1,4 +1,5 @@
 using System;
+using System.Data.Common;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
@@ -87,6 +88,53 @@ internal static class MigrationCommands
         return 0;
     }
 
+    /// <summary>Record the first migration as applied, without running it, for a database that has its tables.</summary>
+    /// <param name="connection">-c, PostgreSQL connection string (else GOODB_DB).</param>
+    /// <param name="migrationsDir">Directory holding migration artifacts.</param>
+    public static async Task<int> BaselineAsync(
+        string? connection = null,
+        string migrationsDir = "migrations"
+    )
+    {
+        var cs = Connection(connection);
+
+        if (cs is null)
+        {
+            return NoConnection();
+        }
+
+        if (IsSqlite(cs))
+        {
+            await Console.Error.WriteLineAsync(
+                "Baseline targets PostgreSQL, as apply does; this is a SQLite connection string."
+            );
+
+            return 1;
+        }
+
+        await using var ds = GoodbPostgres.CreateDataSource(cs);
+        var result = await MigrationRunner.BaselineAsync(ds, migrationsDir);
+
+        if (result.Refusal is not null)
+        {
+            await Console.Error.WriteLineAsync(result.Refusal);
+
+            return 1;
+        }
+
+        await Console.Out.WriteLineAsync(
+            $"Recorded {result.Recorded} as applied, without running it. "
+                + "Tables and columns are there; the types of the columns were not compared."
+        );
+
+        foreach (var constraint in result.ConstraintsNotFound)
+        {
+            await Console.Out.WriteLineAsync($"  ! not found by name: {constraint}");
+        }
+
+        return 0;
+    }
+
     /// <summary>Report migration status (up-to-date / pending / drift / diverged).</summary>
     /// <param name="connection">-c, PostgreSQL connection string (else GOODB_DB).</param>
     /// <param name="migrationsDir">Directory holding migration artifacts.</param>
@@ -170,6 +218,25 @@ internal static class MigrationCommands
 
     private static string? Connection(string? connection) =>
         connection ?? Environment.GetEnvironmentVariable("GOODB_DB");
+
+    // SQLite names its database by one of these keys, anywhere in the string, and PostgreSQL has none of them.
+    private static bool IsSqlite(string connection)
+    {
+        // A PostgreSQL URI has no keys to read.
+        if (
+            connection.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+            || connection.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        var keys = new DbConnectionStringBuilder { ConnectionString = connection };
+
+        return keys.ContainsKey("Data Source")
+            || keys.ContainsKey("DataSource")
+            || keys.ContainsKey("Filename");
+    }
 
     private static int NoSnapshot()
     {

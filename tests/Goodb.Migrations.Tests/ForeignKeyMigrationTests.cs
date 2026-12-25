@@ -15,8 +15,8 @@ public sealed class ForeignKeyMigrationTests
 
     private static readonly string[] TeamDrops =
     [
-        "DROP TABLE \"lib_player\"",
-        "DROP TABLE \"lib_team\"",
+        "DROP TABLE \"lib.player\"",
+        "DROP TABLE \"lib.team\"",
     ];
 
     [Test]
@@ -106,9 +106,9 @@ public sealed class ForeignKeyMigrationTests
         await Assert
             .That(sql[2])
             .IsEqualTo(
-                "CREATE TABLE IF NOT EXISTS \"lib_book\" (\"id\" INTEGER NOT NULL PRIMARY KEY, "
+                "CREATE TABLE IF NOT EXISTS \"lib.book\" (\"id\" INTEGER NOT NULL PRIMARY KEY, "
                     + "\"author_id\" INTEGER NOT NULL, CONSTRAINT \"book_author_id_fkey\" "
-                    + "FOREIGN KEY (\"author_id\") REFERENCES \"lib_author\" (\"id\"))"
+                    + "FOREIGN KEY (\"author_id\") REFERENCES \"lib.author\" (\"id\"))"
             );
     }
 

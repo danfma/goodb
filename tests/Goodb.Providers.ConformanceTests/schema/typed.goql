@@ -67,6 +67,21 @@ mutation insert_negative_sample() {
   }
 }
 
+# A literal of a Uuid, a Date or a Time written by an update, the Uuid in capitals and between braces.
+mutation update_literal_sample(id: Uuid) {
+  update Sample s where s.id == id set {
+    s.code = "{ABCDEF01-2222-3333-4444-555555555555}"
+    s.day = "2024-02-29"
+    s.hour = "12:00"
+  }
+}
+
+query samples_by_code(code: Uuid) {
+  from s in Sample
+  where s.code == code
+  select s
+}
+
 query sample_by_id(id: Uuid) {
   from s in Sample
   where s.id == id
@@ -165,3 +180,89 @@ mutation add_dawn_above(id: Int, at: DateTime) { insert Dawn d { d.id = id d.abo
 mutation add_dawn_wall_above(id: Int, wall: LocalDateTime) { insert Dawn d { d.id = id d.wall_above = wall } }
 mutation add_dawn_day_above(id: Int, day: Date) { insert Dawn d { d.id = id d.day_above = day } }
 mutation add_dawn_day_below(id: Int, day: Date) { insert Dawn d { d.id = id d.day_below = day } }
+
+mutation insert_named_like_locals(writer: Uuid, statement: String, command: Int, query: Long) {
+  insert Sample s {
+    s.id = writer
+    s.text = statement
+    s.letter = "l"
+    s.tiny = 1
+    s.small = 1
+    s.whole = command
+    s.big = query
+    s.single = 1
+    s.wide = 1
+    s.price = 1
+    s.code = writer
+    s.at = "2024-01-01T10:00:00Z"
+    s.wall = "2024-01-01T10:00:00"
+    s.day = "2024-01-02"
+    s.hour = "10:00:00"
+    s.doc = "1"
+    s.raw = "1"
+  }
+}
+
+query named_like_locals(sql: optional String, i: optional Int, p: optional Long, cancellationToken: optional Uuid) {
+  from s in Sample
+  where s.text == sql when sql
+  where s.whole == i when i
+  where s.big == p when p
+  where s.code == cancellationToken when cancellationToken
+  select s
+}
+
+mutation update_named_like_keywords(default: Uuid, class: String) {
+  update Sample s where s.id == default set {
+    s.text = class
+  }
+}
+
+entity Gauge {
+  id: Int { constraint primary; }
+  level: Int { constraint range(min = -5, max = -1); }
+  ratio: Double { constraint min_exclusive(-0.5); }
+  balance: Decimal { constraint max(-1.25); }
+  pick: Int { constraint one_of(-1, -2); }
+}
+
+mutation insert_gauge(id: Int, level: Int, ratio: Double, balance: Decimal, pick: Int) {
+  insert Gauge g {
+    g.id = id
+    g.level = level
+    g.ratio = ratio
+    g.balance = balance
+    g.pick = pick
+  }
+}
+
+# Bounds of a Time at the microsecond, against the seven decimals a TimeOnly has.
+entity Shift {
+  id: Int { constraint primary; }
+  at_most: Time? { constraint max("23:59:59.9999999"); }
+  below: Time? { constraint max_exclusive("23:59:59.9999999"); }
+  above: Time? { constraint min_exclusive("10:00:00.5"); }
+  chosen: Time? { constraint one_of("11:30:00.25", "12:00"); }
+}
+
+mutation insert_shift_at_most(id: Int, time: Time) {
+  insert Shift s { s.id = id s.at_most = time }
+}
+
+mutation insert_shift_below(id: Int, time: Time) {
+  insert Shift s { s.id = id s.below = time }
+}
+
+mutation insert_shift_above(id: Int, time: Time) {
+  insert Shift s { s.id = id s.above = time }
+}
+
+mutation insert_shift_chosen(id: Int, time: Time) {
+  insert Shift s { s.id = id s.chosen = time }
+}
+
+query shifts_choosing(time: Time) {
+  from s in Shift
+  where s.chosen == time
+  select s
+}

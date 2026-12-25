@@ -22,7 +22,7 @@ internal static class UnitWriter
     /// The session in generated code. A unit names its parameters and <c>with</c> bindings freely, and they share the
     /// scope of the method, so this is not <c>session</c>.
     /// </summary>
-    public const string SessionName = "__session";
+    public const string SessionName = MethodScope.Session;
 
     public static void Write(
         SourceWriter writer,

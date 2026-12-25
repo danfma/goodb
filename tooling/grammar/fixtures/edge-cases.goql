@@ -1,4 +1,4 @@
-module edge;
+module edge db("public");
 
 # Edge-case schema fixture for grammar validation (Feature 012 / spec Edge Cases).
 # Exercises: comments, optional members, collections, constraint + annotation blocks,
@@ -137,4 +137,15 @@ mutation move_order(id: Int, customer: Int, order: Int, by: Decimal) {
   where o.id == id
   set { o.customer = c  o.position = order  o.total += by }
   returning o.total
+}
+
+# Database names (027): a table, a schema with a table, and the column of a reference.
+entity Buyer db("legacy", "tb_buyers") {
+  id: Int { constraint primary; }
+}
+
+entity Purchase extending Timestamped db("tb_purchases") {
+  id: Int { constraint primary; }
+  buyer: Buyer { annotation column("buyer_ref"); }
+  db: String;
 }

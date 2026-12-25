@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -29,36 +31,99 @@ internal static class EntityDeclarations
             ));
 
     /// <summary>
-    /// ORM013 for entities that become one table on SQLite, which has no schemas: its table is named
-    /// <c>{module}_{entity}</c>, and it ignores case.
+    /// ORM100 for each module whose files do not give it one database schema. A file says something when it declares
+    /// a table or writes <c>db("…")</c>.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> DisagreeingOnSchema(
+        IEnumerable<SchemaModel> schemas
+    ) =>
+        schemas
+            .Where(x => x.ModuleSchema is not null || x.Entities.Any(e => !e.IsAbstract))
+            .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
+            .GroupBy(x => x.ModuleName)
+            .Where(x => x.Select(d => d.ModuleSchema).Distinct().Count() > 1)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.ModuleSchemaDisagreement,
+                FileOf(x.Last()),
+                new EquatableArray<string>([
+                    x.Key,
+                    string.Join(
+                        " and ",
+                        x.Select(d =>
+                            d.ModuleSchema is { } named
+                                ? $"db(\"{named}\") in '{d.FilePath}'"
+                                : $"none in '{d.FilePath}'"
+                        )
+                    ),
+                ])
+            ));
+
+    /// <summary>
+    /// ORM013 for entities that become one table on either database. On SQLite, which has no schemas, a table is named
+    /// <c>{schema}.{entity}</c> unless <c>db("…")</c> names it, and the case of ASCII letters is ignored; on
+    /// PostgreSQL it is its schema and its name.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> SharingATable(
         IEnumerable<SchemaModel> schemas,
         NamingConvention convention
-    ) =>
-        Concrete(FirstOfEach(schemas))
-            .GroupBy(
-                x =>
-                    SqliteRenderer.TableName(
+    )
+    {
+        var tables = Concrete(FirstOfEach(schemas))
+            .Select(x =>
+                (
+                    x.Schema,
+                    x.Entity,
+                    Table: EntityTables.Of(
+                        x.Entity,
                         NamingConventions.Resolve(x.Schema.ModuleName, null, convention),
-                        NamingConventions.Resolve(x.Entity.Name, x.Entity.NameOverride, convention)
-                    ),
-                System.StringComparer.OrdinalIgnoreCase
+                        convention
+                    )
+                )
             )
+            .ToList();
+
+        var onSqlite = tables
+            .GroupBy(x => SqliteRenderer.TableName(x.Table), SqliteNameComparer.Instance)
             .Where(x => x.Count() > 1)
-            .Select(x => new DiagnosticInfo(
-                DiagnosticDescriptors.SharedTableName,
-                FileOf(x.Last().Schema),
-                new EquatableArray<string>([
-                    string.Join(
-                        " and ",
-                        x.Select(d =>
-                            $"'{d.Entity.Name}' of module '{d.Schema.ModuleName}' ('{d.Schema.FilePath}')"
-                        )
-                    ),
-                    x.Key,
-                ])
-            ));
+            .ToList();
+
+        // Those that clash on SQLite too are told once.
+        var onPostgreSqlAlone = tables
+            .GroupBy(x => (x.Table.Schema, x.Table.Name))
+            .Where(x => x.Count() > 1)
+            .Where(x => !onSqlite.Any(clash => !x.Except(clash).Any()));
+
+        return onSqlite
+            .Select(x => Shared(DiagnosticDescriptors.SharedTableName, x, x.Key))
+            .Concat(
+                onPostgreSqlAlone.Select(x =>
+                    Shared(
+                        DiagnosticDescriptors.SharedSchemaTableName,
+                        x,
+                        $"{x.Key.Schema}.{x.Key.Name}"
+                    )
+                )
+            );
+    }
+
+    private static DiagnosticInfo Shared(
+        DiagnosticDescriptor descriptor,
+        IEnumerable<(SchemaModel Schema, EntityModel Entity, TableRef Table)> entities,
+        string table
+    ) =>
+        new(
+            descriptor,
+            FileOf(entities.Last().Schema),
+            new EquatableArray<string>([
+                string.Join(
+                    " and ",
+                    entities.Select(d =>
+                        $"'{d.Entity.Name}' of module '{d.Schema.ModuleName}' ('{d.Schema.FilePath}')"
+                    )
+                ),
+                table,
+            ])
+        );
 
     /// <summary>
     /// The schemas, in the order given, with only the first declaration of each entity by file path: what code is

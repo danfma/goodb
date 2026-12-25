@@ -13,7 +13,7 @@ namespace Goodb.Benchmarks.Benchmarks;
 public class InsertBenchmarks : BenchmarkBase
 {
     private const string Sql =
-        "INSERT INTO bench_product (id, name, category, price, quantity) VALUES (@id, @name, @category, @price, @quantity)";
+        "INSERT INTO \"bench.product\" (id, name, category, price, quantity) VALUES (@id, @name, @category, @price, @quantity)";
 
     [Benchmark(Baseline = true)]
     public async Task Goodb()

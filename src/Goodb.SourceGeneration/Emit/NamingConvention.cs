@@ -1,7 +1,4 @@
-using System.Collections.Generic;
 using System.Text;
-using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -30,11 +27,15 @@ internal static class NamingConventions
             _ => NamingConvention.SnakeCase,
         };
 
-    /// <summary>Resolves a database name: the explicit <paramref name="nameOverride"/> if present, else the convention.</summary>
+    /// <summary>
+    /// Resolves a database name: the explicit <paramref name="nameOverride"/> if present, else the convention followed
+    /// by <paramref name="suffix"/>.
+    /// </summary>
     public static string Resolve(
         string identifier,
         string? nameOverride,
-        NamingConvention convention
+        NamingConvention convention,
+        string suffix = ""
     )
     {
         if (!string.IsNullOrEmpty(nameOverride))
@@ -44,8 +45,8 @@ internal static class NamingConventions
 
         return convention switch
         {
-            NamingConvention.Verbatim => identifier,
-            _ => ToSnakeCase(identifier),
+            NamingConvention.Verbatim => identifier + suffix,
+            _ => ToSnakeCase(identifier) + suffix,
         };
     }
 
@@ -109,41 +110,5 @@ internal static class NamingConventions
         }
 
         return sb.ToString();
-    }
-}
-
-/// <summary>Build-time checks over resolved database names (FR-057).</summary>
-internal static class NameResolution
-{
-    /// <summary>
-    /// Finds value-column name collisions within an entity under the active convention: two distinct
-    /// members resolving to the same database column name (FR-057). Reported as ORM013.
-    /// </summary>
-    public static IEnumerable<DiagnosticInfo> FindColumnCollisions(
-        EntityModel entity,
-        NamingConvention convention
-    )
-    {
-        var seen = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        foreach (var property in entity.Properties)
-        {
-            var dbName = NamingConventions.Resolve(
-                property.Name,
-                property.NameOverride,
-                convention
-            );
-            if (seen.TryGetValue(dbName, out var firstMember))
-            {
-                yield return new DiagnosticInfo(
-                    DiagnosticDescriptors.NameCollision,
-                    null,
-                    new EquatableArray<string>([entity.Name, firstMember, property.Name, dbName])
-                );
-            }
-            else
-            {
-                seen[dbName] = property.Name;
-            }
-        }
     }
 }

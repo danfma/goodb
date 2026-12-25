@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Goodb.Abstractions.Sessions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -111,18 +112,20 @@ public sealed class GroupDiagnosticsTests
     }
 
     [Test]
+    public async Task Every_member_of_the_session_is_a_refused_name_for_a_unit_outside_a_group()
+    {
+        foreach (var member in SessionMembers())
+        {
+            var ids = Report("module shop;\n\n" + Unit(SnakeCase(member)));
+
+            await Assert.That(ids).IsEquivalentTo(["ORM055"]).Because(member);
+        }
+    }
+
+    [Test]
     public async Task Every_member_of_the_session_is_a_refused_group_name()
     {
-        var members = typeof(ISession)
-            .GetMethods()
-            .Concat(typeof(IAsyncDisposable).GetMethods())
-            .Where(x => !x.IsSpecialName)
-            .Select(x => x.Name)
-            .Concat(typeof(ISession).GetProperties().Select(x => x.Name))
-            .Concat(typeof(object).GetMethods().Where(x => !x.IsStatic).Select(x => x.Name))
-            .Distinct();
-
-        foreach (var member in members)
+        foreach (var member in SessionMembers())
         {
             var ids = Report(Group(SnakeCase(member), Unit("by_id")));
 
@@ -226,6 +229,16 @@ public sealed class GroupDiagnosticsTests
 
     private static string Group(string name, string units) =>
         $"module shop;\n\ngroup {name} {{\n{units}\n}}\n";
+
+    private static IEnumerable<string> SessionMembers() =>
+        typeof(ISession)
+            .GetMethods()
+            .Concat(typeof(IAsyncDisposable).GetMethods())
+            .Where(x => !x.IsSpecialName)
+            .Select(x => x.Name)
+            .Concat(typeof(ISession).GetProperties().Select(x => x.Name))
+            .Concat(typeof(object).GetMethods().Where(x => !x.IsStatic).Select(x => x.Name))
+            .Distinct();
 
     private static string SnakeCase(string name) =>
         string.Concat(

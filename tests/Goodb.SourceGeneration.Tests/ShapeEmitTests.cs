@@ -112,8 +112,8 @@ public sealed class ShapeEmitTests
             .That(generated)
             .Contains(
                 "SELECT \"a\".\"title\", \"writer\".\"name\" "
-                    + "FROM \"app_article\" \"a\" "
-                    + "INNER JOIN \"app_author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
+                    + "FROM \"app.article\" \"a\" "
+                    + "INNER JOIN \"app.author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
                     + "WHERE \"a\".\"id\" = @p1"
             );
 
@@ -155,14 +155,14 @@ public sealed class ShapeEmitTests
             .That(generated)
             .Contains(
                 "SELECT \"a\".\"title\", (SELECT json_array(json_group_array(\"tags\".\"label\"), json_group_array(\"tags\".\"votes\")) "
-                    + "FROM \"app_tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\"), NULL "
-                    + "FROM \"app_article\" \"a\" WHERE \"a\".\"id\" = @p1"
+                    + "FROM \"app.tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\"), NULL "
+                    + "FROM \"app.article\" \"a\" WHERE \"a\".\"id\" = @p1"
             );
 
         await Assert
             .That(generated)
             .Contains(
-                "static reader => new ArticleTagsResult(reader.GetValue<string>(0), ReadArticleTagsResultTags(reader.GetCollection(1)))"
+                "static reader => new ArticleTagsResult(reader.GetValue<string>(0), __ReadArticleTagsResultTags(reader.GetCollection(1)))"
             );
         await Assert.That(generated).Contains("var column1 = rows.ReadColumn<int>();");
         await Assert
@@ -189,7 +189,7 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "new ArticleTagsResult(ReadArticleTagsResultTags(reader.GetCollection(0)), reader.GetValue<string>(2))"
+                "new ArticleTagsResult(__ReadArticleTagsResultTags(reader.GetCollection(0)), reader.GetValue<string>(2))"
             );
     }
 

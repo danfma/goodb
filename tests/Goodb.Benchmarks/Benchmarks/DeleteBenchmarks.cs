@@ -16,8 +16,8 @@ namespace Goodb.Benchmarks.Benchmarks;
 public class DeleteBenchmarks : BenchmarkBase
 {
     private const string InsertPoolSql =
-        "INSERT OR IGNORE INTO bench_product (id, name, category, price, quantity) VALUES (@id, 'del', 'del', 1, 1)";
-    private const string DeleteSql = "DELETE FROM bench_product WHERE id = @id";
+        "INSERT OR IGNORE INTO \"bench.product\" (id, name, category, price, quantity) VALUES (@id, 'del', 'del', 1, 1)";
+    private const string DeleteSql = "DELETE FROM \"bench.product\" WHERE id = @id";
     private const int PoolSize = 16384;
 
     private Guid[] _pool = [];

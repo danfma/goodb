@@ -13,7 +13,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class SchemaValidator
 {
-    public static IReadOnlyList<DiagnosticInfo> Validate(IReadOnlyList<EntityModel> entities)
+    public static IReadOnlyList<DiagnosticInfo> Validate(
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
+    )
     {
         var defined = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var entity in entities)
@@ -22,6 +25,8 @@ internal static class SchemaValidator
         }
 
         var diagnostics = new List<DiagnosticInfo>();
+        var keyTypes = EntityColumns.KeyTypes(entities);
+
         foreach (var entity in entities)
         {
             foreach (var reference in entity.References)
@@ -38,10 +43,24 @@ internal static class SchemaValidator
                 }
             }
 
-            ValidateConstraints(entity, diagnostics);
+            // Only the types of the members count here, so the convention of the column names does not.
+            var members = EntityColumns.ConstraintMembers(
+                entity,
+                keyTypes,
+                NamingConvention.Verbatim
+            );
+
+            ValidateConstraints(entity, members, diagnostics);
         }
 
         ValidateConstraintNames(entities, diagnostics);
+
+        // An abstract entity emits no type; what it declares is a member of each entity that extends it.
+        diagnostics.AddRange(
+            entities
+                .Where(x => !x.IsAbstract)
+                .SelectMany(x => EntityMemberNames.Problems(x, convention))
+        );
         diagnostics.AddRange(ReferencesToAbstract(entities));
 
         return diagnostics;
@@ -108,7 +127,11 @@ internal static class SchemaValidator
     }
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
-    private static void ValidateConstraints(EntityModel entity, List<DiagnosticInfo> diagnostics)
+    private static void ValidateConstraints(
+        EntityModel entity,
+        IReadOnlyList<PropertyModel> members,
+        List<DiagnosticInfo> diagnostics
+    )
     {
         // Member-level: type compatibility (ORM030) + member-check member refs (ORM031) + annotations.
         foreach (var p in entity.Properties)
@@ -119,9 +142,17 @@ internal static class SchemaValidator
                 {
                     diagnostics.Add(TypeMismatch(c, p));
                 }
+                else if (ConstraintArguments.ShapeProblem(c) is { } shape)
+                {
+                    diagnostics.Add(shape);
+                }
+                else
+                {
+                    diagnostics.AddRange(ConstraintArguments.ValueProblems(c, p));
+                    CheckArgumentLiterals(c, p, diagnostics);
+                }
 
-                CheckExpression(c, entity, diagnostics);
-                CheckArgumentLiterals(c, p, diagnostics);
+                CheckCondition(c, entity.Name, members, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -133,19 +164,26 @@ internal static class SchemaValidator
         // Entity-level: `on (…)` targets + check refs (ORM031) + annotations.
         foreach (var c in entity.Constraints)
         {
+            if (IgnoredByTheEntity(c) is { } ignored)
+            {
+                diagnostics.Add(ignored);
+                continue;
+            }
+
+            if (ConstraintArguments.ShapeProblem(c) is { } shape)
+            {
+                diagnostics.Add(shape);
+            }
+
             foreach (var target in c.Targets)
             {
-                var member = entity.Properties.FirstOrDefault(x => x.Name == target);
+                // A reference may be part of a unique constraint, and not of a key, which has to be a value.
+                var candidates =
+                    c.Kind == ConstraintKind.Primary
+                        ? (IReadOnlyList<PropertyModel>)entity.Properties
+                        : members;
 
-                // A unique constraint may name a single reference: it is on the foreign key (023).
-                if (
-                    member is null
-                    && c.Kind == ConstraintKind.Unique
-                    && EntityColumns.ToOne(entity).Any(x => x.Name == target)
-                )
-                {
-                    continue;
-                }
+                var member = candidates.FirstOrDefault(x => x.Name == target);
 
                 if (member is null)
                 {
@@ -163,7 +201,12 @@ internal static class SchemaValidator
                 }
             }
 
-            CheckExpression(c, entity, diagnostics);
+            CheckCondition(c, entity.Name, members, diagnostics);
+        }
+
+        foreach (var a in entity.References.SelectMany(x => x.Annotations))
+        {
+            ValidateAnnotation(a, diagnostics);
         }
 
         foreach (var a in entity.Annotations)
@@ -172,11 +215,40 @@ internal static class SchemaValidator
         }
     }
 
-    private static void CheckExpression(
+    // Only these have a lowering at the level of the entity; any other one would have no effect.
+    private static DiagnosticInfo? IgnoredByTheEntity(ConstraintModel constraint)
+    {
+        var problem = constraint.Kind switch
+        {
+            ConstraintKind.Check => null,
+            ConstraintKind.Unique or ConstraintKind.Primary => constraint.Targets.Count > 0
+                ? null
+                : $"constraint '{KindName(constraint.Kind)}' of an entity names its members with 'on (…)'",
+            _ => $"constraint '{KindName(constraint.Kind)}' belongs in the block of a member",
+        };
+
+        return problem is null
+            ? null
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                constraint.Location,
+                new EquatableArray<string>([problem])
+            );
+    }
+
+    private static void CheckCondition(
         ConstraintModel constraint,
-        EntityModel entity,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
         List<DiagnosticInfo> diagnostics
-    ) => CheckDefinition.Condition(constraint, entity, NamingConvention.SnakeCase, diagnostics);
+    ) =>
+        CheckDefinition.Condition(
+            constraint,
+            entity,
+            members,
+            NamingConvention.SnakeCase,
+            diagnostics
+        );
 
     // A literal that bounds a member as an argument has to be of its type; a check types its own.
     private static void CheckArgumentLiterals(
@@ -202,10 +274,6 @@ internal static class SchemaValidator
                 "Time" when !TimeLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.LiteralOfAnotherType,
                 "Uuid" when !UuidLiteral.TryParse(text, out _) =>
-                    DiagnosticDescriptors.LiteralOfAnotherType,
-                "Float"
-                or "Double"
-                    when IsBound(constraint.Kind) && !RealLiteral.IsInRange(text, member.DslType) =>
                     DiagnosticDescriptors.LiteralOfAnotherType,
                 _ => null,
             };
@@ -241,14 +309,6 @@ internal static class SchemaValidator
         };
 
     // Whether the arguments of the constraint limit the value of the member by order.
-    private static bool IsBound(ConstraintKind kind) =>
-        kind
-            is ConstraintKind.Max
-                or ConstraintKind.Min
-                or ConstraintKind.MaxExclusive
-                or ConstraintKind.MinExclusive
-                or ConstraintKind.Range;
-
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
         new(
             DiagnosticDescriptors.ConstraintTypeMismatch,
@@ -305,7 +365,7 @@ internal static class SchemaValidator
             _ => type.IsComparable,
         };
 
-    private static string KindName(ConstraintKind kind) =>
+    public static string KindName(ConstraintKind kind) =>
         kind switch
         {
             ConstraintKind.Unique => "unique",

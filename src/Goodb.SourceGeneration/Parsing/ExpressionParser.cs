@@ -372,7 +372,7 @@ internal sealed class ExpressionParser(
     private Expression? ParseUnary()
     {
         // '- 1' is a literal, which ParsePrimary reads.
-        if (computes && Current.Kind == TokenKind.Minus && Next.Kind != TokenKind.Number)
+        if (computes && Current.Kind == TokenKind.Minus && !Next.IsNumber)
         {
             var location = Take();
             var negated = ParseUnary();
@@ -495,9 +495,9 @@ internal sealed class ExpressionParser(
                 return new ParameterExpression(token.Text, Take());
             case TokenKind.String:
                 return new LiteralExpression(LiteralKind.Text, decodeText(token.Text), Take());
-            case TokenKind.Number:
+            case TokenKind.Number or TokenKind.MalformedNumber:
                 return new LiteralExpression(LiteralKind.Number, token.Text, Take());
-            case TokenKind.Minus when Next.Kind == TokenKind.Number:
+            case TokenKind.Minus when Next.IsNumber:
                 var number = Next;
                 Position += 2;
 

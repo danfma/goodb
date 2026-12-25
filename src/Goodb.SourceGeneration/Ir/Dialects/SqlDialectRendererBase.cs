@@ -103,8 +103,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Renders what a collection puts in the select list: exactly one entry per column (018).</summary>
     protected abstract IReadOnlyList<string> RenderCollection(CollectionItem collection);
 
-    public virtual string QualifyTable(string? schema, string name) =>
-        schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
+    protected virtual string CreateSchema(string schema) =>
+        "CREATE SCHEMA IF NOT EXISTS " + Quote(schema);
+
+    public virtual string QualifyTable(TableRef table) =>
+        table.Schema is null ? Quote(table.Name) : Quote(table.Schema) + "." + Quote(table.Name);
 
     public IReadOnlyList<SqlFragment> Compose(SqlStatement statement, bool placeholders)
     {
@@ -134,7 +137,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             DeleteStatement delete => RenderDelete(delete),
             UpdateStatement update => RenderUpdate(update),
             CreateSchemaStatement createSchema => RendersCreateSchema
-                ? "CREATE SCHEMA IF NOT EXISTS " + Quote(createSchema.Schema)
+                ? CreateSchema(createSchema.Schema)
                 : string.Empty,
             CreateTableStatement createTable => RenderCreateTable(createTable),
             AddForeignKeysStatement add => RenderAddForeignKeys(add),
@@ -160,7 +163,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var values = string.Join(", ", insert.Values.Select(RenderValue));
         var sql = new StringBuilder();
 
-        sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table.Schema, insert.Table.Name));
+        sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table));
         AppendAlias(sql, insert.OnConflict?.Update?.RowAlias);
         sql.Append(" (").Append(columns).Append(") VALUES (").Append(values).Append(')');
 
@@ -237,7 +240,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         }
 
         var body = string.Join(", ", parts);
-        return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table.Schema, createTable.Table.Name)} ({body})";
+        return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table)} ({body})";
     }
 
     private string RenderAddForeignKeys(AddForeignKeysStatement add)
@@ -249,10 +252,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         var additions = add.ForeignKeys.Select(x => "ADD " + RenderForeignKey(x));
 
-        return "ALTER TABLE "
-            + QualifyTable(add.Table.Schema, add.Table.Name)
-            + " "
-            + string.Join(", ", additions);
+        return "ALTER TABLE " + QualifyTable(add.Table) + " " + string.Join(", ", additions);
     }
 
     private string RenderForeignKey(ForeignKeyDef foreignKey) =>
@@ -261,7 +261,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + " FOREIGN KEY ("
         + Quote(foreignKey.Column)
         + ") REFERENCES "
-        + QualifyTable(foreignKey.References.Schema, foreignKey.References.Name)
+        + QualifyTable(foreignKey.References)
         + " ("
         + Quote(foreignKey.ReferencedColumn)
         + ")";
@@ -314,7 +314,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         composer
             .Append("SELECT " + string.Join(", ", select.Columns.Select(Quote)))
-            .Append(" FROM " + QualifyTable(select.Table.Schema, select.Table.Name));
+            .Append(" FROM " + QualifyTable(select.Table));
 
         ComposeWhere(composer, select.Where, numbered);
         composer.Append(OrderByClause(select.OrderBy, numbered));
@@ -527,7 +527,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             : render(logical.Left) + " OR " + render(logical.Right);
 
     private string RenderFromItem(FromItem from) =>
-        QualifyTable(from.Table.Schema, from.Table.Name) + " " + Quote(from.Alias);
+        QualifyTable(from.Table) + " " + Quote(from.Alias);
 
     private IReadOnlyList<string> RenderSelectItem(SqlSelectItem item, bool numbered) =>
         item switch
@@ -709,7 +709,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderDelete(DeleteStatement delete)
     {
         var sb = new StringBuilder();
-        sb.Append("DELETE FROM ").Append(QualifyTable(delete.Table.Schema, delete.Table.Name));
+        sb.Append("DELETE FROM ").Append(QualifyTable(delete.Table));
         AppendAlias(sb, delete.Alias);
         AppendWhere(sb, delete.Where);
         AppendReturning(sb, delete.Returning);
@@ -719,7 +719,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderUpdate(UpdateStatement update)
     {
         var sb = new StringBuilder();
-        sb.Append("UPDATE ").Append(QualifyTable(update.Table.Schema, update.Table.Name));
+        sb.Append("UPDATE ").Append(QualifyTable(update.Table));
         AppendAlias(sb, update.Alias);
         sb.Append(" SET ");
         sb.Append(RenderAssignments(update.Assignments));

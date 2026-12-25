@@ -68,7 +68,7 @@ internal sealed record NavigationPath(
                 return null;
             }
 
-            hops.Add(new NavigationHop(reference, target.Model, target.Schema));
+            hops.Add(new NavigationHop(reference, target.Model, target.DefaultSchema));
             owner = target;
         }
 

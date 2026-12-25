@@ -46,13 +46,6 @@ internal static class TypeMap
 /// <summary>Deterministic naming helpers (ordinal, culture-invariant) for generated code (research §5).</summary>
 internal static class Naming
 {
-    /// <summary>Writes a GoodbQL name as a C# identifier: a keyword needs <c>@</c> and keeps its name.</summary>
-    public static string Identifier(string name) =>
-        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None
-        || SyntaxFacts.GetContextualKeywordKind(name) != SyntaxKind.None
-            ? "@" + name
-            : name;
-
     /// <summary>Converts a GoodbQL identifier (e.g. <c>created_at</c>) to PascalCase (<c>CreatedAt</c>).</summary>
     public static string ToPascalCase(string name)
     {

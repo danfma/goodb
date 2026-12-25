@@ -314,11 +314,6 @@ public sealed class ParameterSyntaxTests
     }
 
     [Test]
-    [Arguments("query q(__x: Int) { from a in Article select a }", "__x")]
-    [Arguments(
-        "query q(cancellationToken: Int) { from a in Article select a }",
-        "cancellationToken"
-    )]
     [Arguments("query q(x: Int, x: Int) { from a in Article select a }", "x")]
     public async Task A_name_the_generated_method_cannot_declare_is_refused(string unit, string at)
     {

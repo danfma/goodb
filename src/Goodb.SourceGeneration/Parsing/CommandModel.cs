@@ -47,6 +47,7 @@ internal enum CommandKind
 /// the terminal command. Empty for a plain single-command mutation.</param>
 /// <param name="Group">The 022 group that holds the mutation, or null.</param>
 /// <param name="Conflict">The <c>on conflict</c> of an insert, or null.</param>
+/// <param name="NameLocation">Where the mutation is named.</param>
 internal sealed record CommandModel(
     string Name,
     CommandKind Kind,
@@ -58,7 +59,8 @@ internal sealed record CommandModel(
     ReturningShape? Returning = null,
     EquatableArray<WithBinding> Bindings = default,
     GroupName? Group = null,
-    ConflictClause? Conflict = null
+    ConflictClause? Conflict = null,
+    LocationInfo? NameLocation = null
 )
 {
     /// <summary>Every assignment the statement makes: the command's own and those of <c>on conflict</c>.</summary>
@@ -88,7 +90,7 @@ internal enum ReturningKind
 /// <summary>An explicit mutation <c>returning</c> shape. <see cref="Members"/> is empty for
 /// <see cref="ReturningKind.Entity"/>, a single member for <see cref="ReturningKind.Scalar"/>, and the
 /// projected members for <see cref="ReturningKind.Projection"/> (FR-008/FR-017).</summary>
-internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<string> Members);
+internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members);
 
 /// <summary>How an assignment changes its member.</summary>
 internal enum AssignmentOperator

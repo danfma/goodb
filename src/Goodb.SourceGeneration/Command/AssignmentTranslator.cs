@@ -122,7 +122,7 @@ internal sealed class AssignmentTranslator(
         );
 
         return new Target(
-            NamingConventions.Resolve(reference.Name, null, convention) + "_id",
+            EntityColumns.ForeignKeyColumn(reference, convention),
             GoodbType.From(entities.Target(root, reference)!.KeyType),
             CastType: null,
             !reference.IsRequired,
@@ -139,7 +139,9 @@ internal sealed class AssignmentTranslator(
             case CommandValueKind.Parameter:
             case CommandValueKind.WithRef:
                 return new ParamValue(
-                    scope.Add(ValueConversion.Bind(target.Type, Naming.Identifier(value.Text))),
+                    scope.Add(
+                        ValueConversion.Bind(target.Type, MethodScope.Identifier(value.Text))
+                    ),
                     target.CastType
                 );
             case CommandValueKind.StringLiteral:

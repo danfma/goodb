@@ -17,14 +17,15 @@ internal static class CheckDefinition
     /// </summary>
     public static string Write(
         ConstraintModel constraint,
-        EntityModel entity,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
         NamingConvention convention
     )
     {
         var condition =
-            Condition(constraint, entity, convention, [])
+            Condition(constraint, entity, members, convention, [])
             ?? throw new System.InvalidOperationException(
-                $"A check of entity '{entity.Name}' reached the emitters without a valid expression."
+                $"A check of entity '{entity}' reached the emitters without a valid expression."
             );
 
         return CheckSqlWriter.Write(condition);
@@ -36,7 +37,8 @@ internal static class CheckDefinition
     /// </summary>
     public static SqlExpr? Condition(
         ConstraintModel constraint,
-        EntityModel entity,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     )
@@ -46,21 +48,23 @@ internal static class CheckDefinition
             return null;
         }
 
-        var scope = new Scope(entity, convention, diagnostics);
+        var scope = new Scope(entity, members, convention, diagnostics);
 
         return new PredicateTranslator(scope).Condition(expression);
     }
 
-    // Inside a check a name is a member of the entity, and a literal is part of the definition.
+    // Inside a check a name is a member of the entity, or a to-one reference standing for its column, and a literal is
+    // part of the definition.
     private sealed class Scope(
-        EntityModel entity,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     ) : PredicateScope(diagnostics)
     {
         public override bool DatabaseParsesText => true;
 
-        protected override string Subject => entity.Name;
+        protected override string Subject => entity;
 
         public override Operand? Name(NameExpression name)
         {
@@ -75,7 +79,7 @@ internal static class CheckDefinition
             }
 
             var segment = name.Segments[0];
-            var member = entity.Properties.FirstOrDefault(x => x.Name == segment.Text);
+            var member = members.FirstOrDefault(x => x.Name == segment.Text);
 
             if (member is null)
             {
@@ -83,7 +87,7 @@ internal static class CheckDefinition
                     DiagnosticDescriptors.ConstraintUnknownMember,
                     segment.Location,
                     segment.Text,
-                    entity.Name
+                    entity
                 );
 
                 return null;

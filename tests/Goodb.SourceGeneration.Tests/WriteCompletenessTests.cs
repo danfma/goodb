@@ -27,6 +27,11 @@ public sealed class WriteCompletenessTests
         """;
 
     [Test]
+    [Arguments(
+        "update T t where t.id == id set { t.name = \"x\" t.name = \"y\" }",
+        "ORM028",
+        "'name'"
+    )]
     [Arguments("update T t where t.id == id set { }", "ORM059", "'set'")]
     [Arguments("insert T t { }", "ORM059", "'insert'")]
     [Arguments("insert T t { t.id = id t.owner = id }", "ORM026", "'name'")]

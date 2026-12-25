@@ -261,7 +261,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             && !declared.IsList
             && declared.ClrType is not ("string" or "byte[]");
 
-        var name = Naming.Identifier(declared.Name);
+        var name = MethodScope.Identifier(declared.Name);
 
         return Bind(
             isNullableValue ? name + ".Value" : name,
@@ -292,7 +292,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             if (binding is { } held)
             {
-                return Bind(Naming.Identifier(segment.Text), held.Type) with
+                return Bind(MethodScope.Identifier(segment.Text), held.Type) with
                 {
                     Input = segment.Text,
                     CanBeNull = held.IsNullable,

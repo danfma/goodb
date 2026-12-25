@@ -1,0 +1,20 @@
+# Feature 027: see names_a_b.goql.
+module a;
+
+entity B_C {
+  id: Int { constraint primary; }
+  label: String;
+}
+
+entity Keeper {
+  id: Int { constraint primary; }
+  item: B_C;
+}
+
+mutation add_b_c(id: Int, label: String) { insert B_C x { x.id = id x.label = label } }
+
+mutation add_keeper(id: Int, item: Int) { insert Keeper k { k.id = id k.item = item } }
+
+query b_c_labels() { from x in B_C order by x.id ascending select x }
+
+query keeper_items() { from k in Keeper order by k.id ascending select k { id, item: { label } } }

@@ -17,7 +17,7 @@ public readonly partial struct ProductsGroup
                     """,
                 global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
                     """
-                    UPDATE "shop_product" SET "name" = @p1 WHERE "id" = @p2
+                    UPDATE "shop.product" SET "name" = @p1 WHERE "id" = @p2
                     """,
                 _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
             },

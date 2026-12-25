@@ -81,11 +81,7 @@ internal sealed class QueryPlanner(
         }
 
         var shape = query.IsShaped
-            ? new ShapePlanner(convention, entities).Plan(
-                GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name)),
-                query,
-                root
-            )
+            ? new ShapePlanner(convention, entities).Plan(ResultType(), query, root)
             : null;
 
         var nonNegative = new[] { query.Skip, query.Take }
@@ -117,16 +113,10 @@ internal sealed class QueryPlanner(
         var conditionJoins = scope.Joins;
         scope.Joins = [];
         var translator = new PredicateTranslator(scope);
-        var names = new HashSet<string>(System.StringComparer.Ordinal);
         var members = new List<ComposedMember>();
 
         foreach (var member in query.Composition!.Members)
         {
-            if (!names.Add(member.Name))
-            {
-                Report(DiagnosticDescriptors.DuplicateCompositionMember, member.Name);
-            }
-
             RefuseOptional(member.Value, scope, "select");
 
             if (translator.Read(member.Value) is not { } value)
@@ -284,9 +274,9 @@ internal sealed class QueryPlanner(
     {
         foreach (var field in query.ProjectionFields)
         {
-            if (entity.Properties.All(x => x.Name != field))
+            if (entity.Properties.All(x => x.Name != field.Name))
             {
-                Report(DiagnosticDescriptors.UnknownQueryColumn, field, entity.Name);
+                Report(DiagnosticDescriptors.UnknownQueryColumn, field.Name, entity.Name);
             }
         }
 
@@ -299,9 +289,40 @@ internal sealed class QueryPlanner(
         {
             new ShapeValidator(query.Name, filePath, entities, diagnostics).Validate(
                 query.Shape!.Nodes,
-                root
+                root,
+                ResultType()
             );
         }
+
+        diagnostics.AddRange(ResultMemberProblems());
+    }
+
+    private string ResultType() =>
+        GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
+
+    // The members of the record a composition or a projection returns; ShapeValidator has those of a shape.
+    private IEnumerable<DiagnosticInfo> ResultMemberProblems()
+    {
+        var type = new GeneratedType(ResultType(), $"a result member of query '{query.Name}'");
+
+        if (!query.IsComposed)
+        {
+            return GeneratedName.Check(
+                type,
+                query.ProjectionFields.Select(x => SelectedMembers.Declared(x, "the query")),
+                areEntityMembers: true
+            );
+        }
+
+        return GeneratedName.Check(
+            type,
+            query.Composition!.Members.Select(x => new DeclaredMember(
+                x.Name,
+                Naming.ToPascalCase(x.Name),
+                x.Location,
+                "write another name before '='"
+            ))
+        );
     }
 
     private void Report(DiagnosticDescriptor descriptor, params string[] details) =>
@@ -319,10 +340,7 @@ internal sealed class QueryPlanner(
         Clauses clauses
     )
     {
-        var table = new TableRef(
-            root.Schema,
-            NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-        );
+        var table = EntityTables.Of(entity, root.DefaultSchema, convention);
 
         if (!query.IsRelational)
         {
@@ -384,7 +402,9 @@ internal sealed class QueryPlanner(
     private List<string> RootColumns() =>
         query.IsProjection
             ? query
-                .ProjectionFields.Select(x => ColumnName(entity.Properties.First(p => p.Name == x)))
+                .ProjectionFields.Select(x =>
+                    ColumnName(entity.Properties.First(p => p.Name == x.Name))
+                )
                 .ToList()
             : EntityColumns.SelectColumnNames(entity, convention);
 

@@ -82,6 +82,52 @@ public sealed class AssignedValueTests
             .Contains($"'{member}'");
     }
 
+    // What each database would store differently, or not at all, if it were bound as written.
+    [Test]
+    [Arguments("n", "1.5")]
+    [Arguments("l", "9223372036854775808")]
+    [Arguments("c", "\"ab\"")]
+    [Arguments("c", "\"\U0001F600\"")]
+    [Arguments("c", "\"\"")]
+    [Arguments("flag", "\"true\"")]
+    [Arguments("b", "300")]
+    [Arguments("h", "40000")]
+    [Arguments("n", "2147483648")]
+    [Arguments("s", "1")]
+    [Arguments("u", "\"nope\"")]
+    [Arguments("d", "\"2024-13-45\"")]
+    [Arguments("hour", "\"99:99\"")]
+    [Arguments("doc", "\"not json\"")]
+    public async Task Literal_of_another_type_is_refused_in_an_update(string member, string literal)
+    {
+        var diagnostics = Diagnostics(
+            $$"""mutation m(k: Int) { update T t where t.id == k set { t.{{member}} = {{literal}} } }"""
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);
+    }
+
+    [Test]
+    [Arguments("n", "Double")]
+    [Arguments("n", "String")]
+    [Arguments("flag", "String")]
+    [Arguments("u", "String")]
+    [Arguments("d", "String")]
+    [Arguments("hour", "String")]
+    [Arguments("doc", "String")]
+    [Arguments("c", "String")]
+    [Arguments("b", "Int")]
+    [Arguments("h", "Int")]
+    [Arguments("n", "Long")]
+    public async Task Parameter_of_another_type_is_refused_in_an_insert(string member, string type)
+    {
+        var diagnostics = Diagnostics(
+            $$"""mutation m(p: {{type}}) { insert T t { t.id = 1 t.{{member}} = p } }"""
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);
+    }
+
     [Test]
     [Arguments("n", "String")]
     [Arguments("n", "Long")]

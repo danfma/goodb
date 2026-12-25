@@ -35,12 +35,13 @@ internal sealed record QueryFile(
 /// <param name="Composition">The 009 free-composition select, or null.</param>
 /// <param name="IntoType">The 009 US3 <c>into</c> target — a user-owned record type name to materialize into, or null.</param>
 /// <param name="Group">The 022 group that holds the query, or null.</param>
+/// <param name="NameLocation">Where the query is named.</param>
 internal sealed record QueryModel(
     string Name,
     string RootEntity,
     string Alias,
     EquatableArray<QueryParameter> Parameters,
-    EquatableArray<string> ProjectionFields,
+    EquatableArray<SelectedMember> ProjectionFields,
     EquatableArray<WhereClause> Filters,
     EquatableArray<OrderTerm> OrderBy,
     PageBound? Skip,
@@ -48,7 +49,8 @@ internal sealed record QueryModel(
     SelectShape? Shape = null,
     FreeComposition? Composition = null,
     string? IntoType = null,
-    GroupName? Group = null
+    GroupName? Group = null,
+    LocationInfo? NameLocation = null
 )
 {
     /// <summary>Whether the result is a flat projection (vs a full entity).</summary>
@@ -82,7 +84,13 @@ internal sealed record FreeComposition(EquatableArray<CompositionMember> Members
 /// <summary>One named member of a <see cref="FreeComposition"/>: <c>name = expression</c>.</summary>
 /// <param name="Name">The result member name.</param>
 /// <param name="Value">What it holds.</param>
-internal sealed record CompositionMember(string Name, Expression Value);
+/// <param name="Location">Where the composition names it.</param>
+internal sealed record CompositionMember(string Name, Expression Value, LocationInfo Location);
+
+/// <summary>A member of the entity that a projection or a <c>returning</c> lists.</summary>
+/// <param name="Name">The member name.</param>
+/// <param name="Location">Where the list names it.</param>
+internal sealed record SelectedMember(string Name, LocationInfo? Location);
 
 /// <summary>
 /// A root-object select shape: <c>select alias { node, ref: { … } }</c> (009 US1). The result type is a
@@ -99,7 +107,13 @@ internal sealed record SelectShape(string RootAlias, EquatableArray<ShapeNode> N
 /// <param name="Name">The field or reference name (bare, resolved against the node's entity).</param>
 /// <param name="IsRef">Whether this is a nested reference shape.</param>
 /// <param name="Children">The nested shape members (for a reference node).</param>
-internal sealed record ShapeNode(string Name, bool IsRef, EquatableArray<ShapeNode> Children);
+/// <param name="Location">Where the shape names it.</param>
+internal sealed record ShapeNode(
+    string Name,
+    bool IsRef,
+    EquatableArray<ShapeNode> Children,
+    LocationInfo Location
+);
 
 /// <summary>A declared query parameter.</summary>
 /// <param name="Name">The parameter name.</param>

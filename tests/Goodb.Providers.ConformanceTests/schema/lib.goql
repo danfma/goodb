@@ -1,0 +1,37 @@
+# Feature 027: tables that another tool created, under the names Goodb derives.
+module lib;
+
+entity Author {
+  id: Int { constraint primary; }
+  name: String;
+  books: Set<Book>;
+}
+
+entity Book {
+  id: Int { constraint primary; }
+  title: String;
+  author: Author;
+}
+
+mutation add_lib_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } }
+
+mutation add_lib_book(id: Int, title: String, author: Int) {
+  insert Book b { b.id = id b.title = title b.author = author }
+}
+
+mutation retitle_lib_book(id: Int, title: String) {
+  update Book b
+  where b.id == id
+  set { b.title = title }
+}
+
+mutation remove_lib_book(id: Int) { delete Book b where b.id == id }
+
+query lib_authors() { from a in Author order by a.id ascending select a { name, books: { title } } }
+
+query lib_books_of(name: String) {
+  from b in Book
+  where b.author.name == name
+  order by b.id ascending
+  select { title = b.title, author = b.author.name }
+}

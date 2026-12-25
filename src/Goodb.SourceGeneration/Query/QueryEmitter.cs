@@ -36,6 +36,12 @@ internal static class QueryEmitter
 
         foreach (var query in file.Queries)
         {
+            // Its name is reported with the names of the other units; there is no method to write for it.
+            if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(query.Name)))
+            {
+                continue;
+            }
+
             if (entities.Find(query.RootEntity, file.ModuleName) is not { } root)
             {
                 diagnostics.Add(entities.Unresolved(query.Name, file.FilePath, query.RootEntity));
@@ -166,16 +172,18 @@ internal static class QueryEmitter
             ", ",
             query.Parameters.Select(p =>
                 p.IsOptional
-                    ? $"{p.ClrType}? {Naming.Identifier(p.Name)} = default"
-                    : $"{p.ClrType} {Naming.Identifier(p.Name)}"
+                    ? $"{p.ClrType}? {MethodScope.Identifier(p.Name)} = default"
+                    : $"{p.ClrType} {MethodScope.Identifier(p.Name)}"
             )
         );
 
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
 
+        var cancellationToken = MethodScope.CancellationToken(query.Parameters.Select(x => x.Name));
+
         // Inside the extension block the receiver is implicit — no `this` parameter.
         var writer = new SourceWriter().Open(
-            $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
+            $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken {cancellationToken} = default)"
         );
 
         UnitWriter.WriteGroupSession(
@@ -186,7 +194,7 @@ internal static class QueryEmitter
 
         foreach (var bounded in plan.NonNegative)
         {
-            var name = Naming.Identifier(bounded.Name);
+            var name = MethodScope.Identifier(bounded.Name);
             var value = bounded.IsOptional ? name + ".GetValueOrDefault()" : name;
 
             writer.Line(
@@ -196,7 +204,7 @@ internal static class QueryEmitter
 
         PreparedStatementWriter.Write(
             writer,
-            "__statement",
+            MethodScope.Statement,
             plan.Statement,
             plan.Binds,
             UnitWriter.SessionName
@@ -204,9 +212,11 @@ internal static class QueryEmitter
 
         writer
             .Line(
-                $"var __query = new {Abs}.Querying.CompiledQuery<{resultType}>(__statement, {materializer});"
+                $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{resultType}>({MethodScope.Statement}, {materializer});"
             )
-            .Line($"return {UnitWriter.SessionName}.QueryAsync(__query, cancellationToken);")
+            .Line(
+                $"return {UnitWriter.SessionName}.QueryAsync({MethodScope.Query}, {cancellationToken});"
+            )
             .Close();
 
         return writer.ToString().TrimEnd('\n');
@@ -253,8 +263,9 @@ internal static class QueryEmitter
         EntityModel entity
     )
     {
-        var fields = query.ProjectionFields.Select(field =>
+        var fields = query.ProjectionFields.Select(selected =>
         {
+            var field = selected.Name;
             var property = entity.Properties.First(p => p.Name == field);
             var clr = property.IsNullable ? property.ClrType + "?" : property.ClrType;
             return $"{clr} {Naming.ToPascalCase(field)}";
@@ -271,7 +282,7 @@ internal static class QueryEmitter
         var args = query.ProjectionFields.Select(
             (field, i) =>
             {
-                var property = entity.Properties.First(p => p.Name == field);
+                var property = entity.Properties.First(p => p.Name == field.Name);
 
                 var read = ValueConversion.Read(
                     property.DslType,

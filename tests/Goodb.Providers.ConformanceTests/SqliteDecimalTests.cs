@@ -12,7 +12,7 @@ public sealed class SqliteDecimalTests
 {
     // Text written by another tool into the column: what is not a number, and numbers beyond a decimal.
     private const string ForeignRows = """
-        INSERT INTO "money_product" ("id", "price", "stock") VALUES
+        INSERT INTO "money.product" ("id", "price", "stock") VALUES
             (1, 'abc', 0), (2, '10', 0), (3, '', 0), (4, '1e2', 0), (5, '1e40', 0), (6, ' 9 ', 0),
             (7, 'ABD', 0), (8, '-1e40', 0), (9, x'00', 0), (10, '2', 0), (11, char(0xD800), 0)
         """;
@@ -46,8 +46,8 @@ public sealed class SqliteDecimalTests
         await Execute(
             harness,
             """
-            DROP TABLE "money_product";
-            CREATE TABLE "money_product" ("id" INTEGER PRIMARY KEY, "price" TEXT NOT NULL, "stock" INTEGER NOT NULL);
+            DROP TABLE "money.product";
+            CREATE TABLE "money.product" ("id" INTEGER PRIMARY KEY, "price" TEXT NOT NULL, "stock" INTEGER NOT NULL);
             """
         );
 
@@ -64,9 +64,9 @@ public sealed class SqliteDecimalTests
     }
 
     [Test]
-    [Arguments("""SELECT "id" FROM "money_ledger" WHERE "amount" COLLATE goodb_decimal > '1'""")]
-    [Arguments("""SELECT "id" FROM "money_ledger" WHERE "amount" COLLATE goodb_decimal = '1'""")]
-    [Arguments("""SELECT "label" FROM "money_tariff" WHERE "id" COLLATE goodb_decimal = '1'""")]
+    [Arguments("""SELECT "id" FROM "money.ledger" WHERE "amount" COLLATE goodb_decimal > '1'""")]
+    [Arguments("""SELECT "id" FROM "money.ledger" WHERE "amount" COLLATE goodb_decimal = '1'""")]
+    [Arguments("""SELECT "label" FROM "money.tariff" WHERE "id" COLLATE goodb_decimal = '1'""")]
     public async Task Index_that_Goodb_creates_serves_the_filter(string sql)
     {
         await using var harness = await ProviderHarness.CreateAsync("sqlite");
@@ -104,10 +104,10 @@ public sealed class SqliteDecimalTests
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
 
-            command.CommandText = """SELECT "price" FROM "money_product" """;
+            command.CommandText = """SELECT "price" FROM "money.product" """;
             await Assert.That(await command.ExecuteScalarAsync()).IsEqualTo("9.0");
 
-            command.CommandText = """SELECT "price" FROM "money_product" WHERE "price" > '1'""";
+            command.CommandText = """SELECT "price" FROM "money.product" WHERE "price" > '1'""";
 
             await Assert
                 .That(async () => await command.ExecuteScalarAsync())

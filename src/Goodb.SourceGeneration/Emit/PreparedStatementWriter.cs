@@ -277,7 +277,7 @@ internal static class PreparedStatementWriter
     }
 
     private static string Condition(IReadOnlyList<string> guards) =>
-        string.Join(" && ", guards.Select(x => Naming.Identifier(x) + " != null"));
+        string.Join(" && ", guards.Select(x => MethodScope.Identifier(x) + " != null"));
 
     private static string Unsupported(string session) =>
         $"    _ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + {session}.Dialect + \".\"),";
