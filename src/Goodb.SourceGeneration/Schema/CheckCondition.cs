@@ -108,7 +108,7 @@ internal sealed class CheckCondition
             _position++;
             RequireInteger(value, symbol);
             RequireInteger(Sum(), symbol);
-            value = Operand.Number(isFloating: false);
+            value = Operand.WholeNumber;
         }
 
         return value;
@@ -131,13 +131,14 @@ internal sealed class CheckCondition
             RequireNumber(value, symbol);
             RequireNumber(other, symbol);
 
-            // PostgreSQL has no remainder of a double.
-            if (symbol == "%" && (value.IsFloating || other.IsFloating))
+            // PostgreSQL has no remainder of a double, and SQLite cuts both sides to whole numbers first.
+            if (symbol == "%")
             {
-                Fail("'%' takes no Float or Double");
+                RequireInteger(value, symbol);
+                RequireInteger(other, symbol);
             }
 
-            value = Operand.Number(value.IsFloating || other.IsFloating);
+            value = Operand.Computed(value, other);
         }
 
         return value;
@@ -164,7 +165,7 @@ internal sealed class CheckCondition
             RequireNumber(value, symbol);
         }
 
-        return Operand.Number(value.IsFloating);
+        return Operand.Computed(value, value);
     }
 
     private Operand Primary()
@@ -277,6 +278,8 @@ internal sealed class CheckCondition
     {
         public static Operand Condition => new(Kind.Condition, "Bool", "a condition");
 
+        public static Operand WholeNumber => new(Kind.Number, "Long", "a number");
+
         public bool IsCondition => Kind == Kind.Condition || DslType == "Bool";
 
         public bool IsNumber =>
@@ -287,15 +290,24 @@ internal sealed class CheckCondition
             Kind switch
             {
                 Kind.NumberLiteral => !Text.Contains("."),
-                Kind.Number => !IsFloating,
-                Kind.Member => DslType is "Byte" or "Short" or "Int" or "Long",
+                Kind.Number or Kind.Member => DslType is "Byte" or "Short" or "Int" or "Long",
                 _ => false,
             };
 
-        public bool IsFloating => DslType is "Float" or "Double";
+        private bool IsFloating => DslType is "Float" or "Double";
 
-        public static Operand Number(bool isFloating) =>
-            new(Kind.Number, isFloating ? "Double" : "Long", "a number");
+        // Whole only when both sides are. '&', '|', '~' and '%' need to know, for the databases differ on a fraction.
+        public static Operand Computed(Operand left, Operand right)
+        {
+            if (left.IsInteger && right.IsInteger)
+            {
+                return WholeNumber;
+            }
+
+            return left.IsFloating || right.IsFloating
+                ? new(Kind.Number, "Double", "a number with a fraction")
+                : new(Kind.Number, "Decimal", "a number with a fraction");
+        }
 
         public override string ToString() =>
             Kind == Kind.Member ? $"the {DslType} '{Text}'"

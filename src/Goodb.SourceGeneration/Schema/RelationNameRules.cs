@@ -26,6 +26,7 @@ internal static class RelationNameRules
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
             .SelectMany(schema => Named(schema, convention))
             .ToList();
+
         var seen = new Dictionary<string, Relation>(SqliteNameComparer.Instance);
 
         foreach (var relation in names)

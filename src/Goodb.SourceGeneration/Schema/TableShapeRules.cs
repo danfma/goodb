@@ -40,6 +40,7 @@ internal static class TableShapeRules
     private static IEnumerable<DiagnosticInfo> Keys(EntityModel entity)
     {
         var members = entity.Properties.Where(x => x.IsPrimary).ToList();
+
         // One without 'on (…)' names no key, which is reported as such; neither does a member that cannot be one.
         var declared = entity
             .Constraints.Where(x => x.Kind == ConstraintKind.Primary && x.Targets.Count > 0)
