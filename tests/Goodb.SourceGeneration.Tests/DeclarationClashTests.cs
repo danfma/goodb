@@ -257,6 +257,42 @@ public sealed class DeclarationClashTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // PostgreSQL cuts the name of a schema as it cuts any other, so two that differ past 63 bytes are one.
+    [Test]
+    [Arguments("constraint unique on (n) as one_name;", "constraint unique on (n) as one_name;", "ORM032")]
+    public async Task Schemas_that_are_one_once_cut_are_one_schema(
+        string first,
+        string second,
+        string id
+    )
+    {
+        var stem = new string('s', 63);
+
+        var result = Run(
+            new TestAdditionalText(
+                "schema/one.goql",
+                $"module app; entity A db(\"{stem}x\", \"a\") {{ n: Int; {first} }} entity B db(\"{stem}y\", \"b\") {{ n: Int; {second} }}"
+            )
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+    }
+
+    [Test]
+    public async Task Tables_that_are_one_once_their_schemas_and_names_are_cut_are_reported()
+    {
+        var stem = new string('s', 63);
+
+        var result = Run(
+            new TestAdditionalText(
+                "schema/one.goql",
+                $"module app; entity A db(\"{stem}x\", \"{stem}a\") {{ n: Int; }} entity B db(\"{stem}y\", \"{stem}b\") {{ n: Int; }}"
+            )
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM013"]);
+    }
+
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>
         GeneratorTestHarness
             .CreateDriver(files)

@@ -187,16 +187,17 @@ internal static class RelationNameRules
         // What the name has to be alone in.
         public IEnumerable<NameKey> Keys()
         {
+            var schema = ConstraintNames.AsStored(Table.Schema!);
             var stored = ConstraintNames.AsStored(Name);
 
             if (Scope.HasFlag(RelationScope.Schema))
             {
-                yield return new NameKey(Table.Schema!, Table: null, stored);
+                yield return new NameKey(schema, Table: null, stored);
             }
 
             if (Scope.HasFlag(RelationScope.Table))
             {
-                yield return new NameKey(Table.Schema!, ConstraintNames.AsStored(Table.Name), stored);
+                yield return new NameKey(schema, ConstraintNames.AsStored(Table.Name), stored);
             }
         }
 
