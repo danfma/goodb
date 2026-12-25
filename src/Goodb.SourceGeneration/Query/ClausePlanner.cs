@@ -162,7 +162,7 @@ internal sealed class ClausePlanner(
             return value with { Sql = new GroupExpr(value.Sql) };
         }
 
-        var alias = "$" + clause.Name;
+        var alias = context.ComputedAlias(clause.Name);
 
         stages.Current.Steps.Add(
             new ComputeJoin(alias, clause.Name, PredicateTranslator.Output(value))

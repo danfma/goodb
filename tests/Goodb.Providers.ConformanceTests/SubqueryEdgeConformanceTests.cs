@@ -290,6 +290,37 @@ public sealed class SubqueryAliasConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_value_read_inside_itself_is_computed_for_each_row(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.ValuesThatDiffer().ToListAsync();
+
+        // Only Ada has two quantities.
+        await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("1");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Values_whose_names_differ_in_case_are_two(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.ValuesThatDifferInCase().ToListAsync();
+
+        await Assert
+            .That(string.Join("|", rows.Select(x => $"{x.A} {x.B}")))
+            .IsEqualTo("2 3|4 6|6 9");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_member_is_named_like_a_row(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
