@@ -19,6 +19,20 @@ internal static class AnnotationPlacement
                 : "'@schema' goes before 'module'; an entity takes '@table(schema: \"…\")'";
         }
 
+        if (definition.Name == AnnotationCatalog.OrderBy)
+        {
+            return target.Collection == ReferenceKind.List
+                ? null
+                : $"'@order_by' goes before a 'List'; '{target.Name}' is not one";
+        }
+
+        if (definition.Name == AnnotationCatalog.Key)
+        {
+            return target.Collection == ReferenceKind.Map
+                ? null
+                : $"'@key' goes before a 'Map'; '{target.Name}' is not one";
+        }
+
         return target.Kind switch
         {
             DeclarationKind.Module => $"'@{definition.Name}' does not go before 'module'",

@@ -186,4 +186,26 @@ internal sealed record ReferenceModel(
     LocationInfo TargetLocation,
     string? NameOverride = null,
     LocationInfo? NameLocation = null
-);
+)
+{
+    /// <summary>The <c>@order_by</c> of a <c>List</c>; null without one, and without members when it is refused.</summary>
+    public CollectionOrder? Order { get; init; }
+
+    /// <summary>The <c>@key</c> of a <c>Map</c>; null without one, and without a member when it is refused.</summary>
+    public MapKey? Key { get; init; }
+}
+
+/// <summary>The order of a <c>List</c>.</summary>
+/// <param name="Members">The members of the element, the first deciding first.</param>
+/// <param name="Location">Where the annotation stands.</param>
+internal sealed record CollectionOrder(EquatableArray<OrderMember> Members, LocationInfo? Location);
+
+/// <summary>One member of <c>@order_by</c>.</summary>
+/// <param name="Name">The member of the element.</param>
+/// <param name="Descending">Whether <c>desc</c> follows it.</param>
+internal sealed record OrderMember(string Name, bool Descending);
+
+/// <summary>The key of a <c>Map</c>.</summary>
+/// <param name="Member">The member of the element.</param>
+/// <param name="Location">Where the annotation stands.</param>
+internal sealed record MapKey(string Member, LocationInfo? Location);

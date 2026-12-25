@@ -57,7 +57,7 @@ internal sealed class QueryPlanner(
     {
         var errorsBefore = ErrorCount();
 
-        CheckResult();
+        var isReadable = CheckResult();
 
         var scope = new UnitScope(
             new UnitContext(query.Name, query.Alias, root, query.Parameters, entities, convention)
@@ -75,7 +75,8 @@ internal sealed class QueryPlanner(
         var take = Limit(query.Take, "take", scope);
         CheckOrderOfPage();
 
-        if (ErrorCount() > errorsBefore)
+        // A shape over a refused declaration is not readable, and that is reported with the schema.
+        if (ErrorCount() > errorsBefore || !isReadable)
         {
             return null;
         }
@@ -270,7 +271,7 @@ internal sealed class QueryPlanner(
         diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
 
     // The names of the select list; expressions are checked while they are translated.
-    private void CheckResult()
+    private bool CheckResult()
     {
         foreach (var field in query.ProjectionFields)
         {
@@ -285,16 +286,17 @@ internal sealed class QueryPlanner(
             Report(DiagnosticDescriptors.IntoWithoutComposition);
         }
 
-        if (query.IsShaped)
-        {
-            new ShapeValidator(query.Name, filePath, entities, diagnostics).Validate(
+        var isReadable =
+            !query.IsShaped
+            || new ShapeValidator(query.Name, filePath, entities, diagnostics).Validate(
                 query.Shape!.Nodes,
                 root,
                 ResultType()
             );
-        }
 
         diagnostics.AddRange(ResultMemberProblems());
+
+        return isReadable;
     }
 
     private string ResultType() =>

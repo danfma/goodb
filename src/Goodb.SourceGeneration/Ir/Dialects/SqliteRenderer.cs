@@ -332,7 +332,12 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.
     protected override IReadOnlyList<string> RenderCollection(CollectionItem collection)
     {
-        var columns = collection.Columns.Select(x => "json_group_array(" + RenderExpr(x) + ")");
+        // The same terms in every aggregate keep the arrays aligned.
+        var order = OrderByClause(collection.OrderBy, numbered: true);
+
+        var columns = collection.Columns.Select(x =>
+            "json_group_array(" + RenderExpr(x) + order + ")"
+        );
 
         var sb = new StringBuilder("(SELECT json_array(")
             .Append(string.Join(", ", columns))

@@ -38,6 +38,19 @@ internal static class EntityColumns
             : null;
     }
 
+    /// <summary>The members of the primary key, references included; none without a key.</summary>
+    internal static IReadOnlyList<string> KeyMemberNames(EntityModel entity)
+    {
+        var declared = entity
+            .Constraints.Where(x => x.Kind == ConstraintKind.Primary)
+            .SelectMany(x => x.Targets)
+            .ToList();
+
+        return declared.Count > 0
+            ? declared
+            : [.. entity.Properties.Where(x => x.IsPrimary).Select(x => x.Name)];
+    }
+
     /// <summary>The type of the key of each entity that has one, which types the columns that refer to it.</summary>
     internal static Dictionary<string, string> KeyTypes(IEnumerable<EntityModel> entities)
     {

@@ -100,6 +100,17 @@ internal sealed class ElementColumns : IShapeColumns
             : ValueConversion.Read(member.DslType, value + "!.Value");
     }
 
+    /// <summary>The key of a map, which is selected once though the element may show the member too.</summary>
+    public string ReadKey(ColumnExpr column, PropertyModel member)
+    {
+        var selected = _expressions.IndexOf(column);
+
+        return ValueConversion.Read(
+            member.DslType,
+            selected < 0 ? Select(column, member.ClrType) : $"column{selected}[i]"
+        );
+    }
+
     public string IsAbsent(SqlExpr key, string clrType) => Select(key, clrType + "?") + " is null";
 
     public string ReadCollection(CollectionItem collection, string readerMethod) =>

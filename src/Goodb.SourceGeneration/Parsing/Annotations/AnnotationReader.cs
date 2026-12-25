@@ -89,7 +89,7 @@ internal static class AnnotationReader
         {
             var isRead =
                 (name.Text != "check" || TryReadCheck(tokens, out check))
-                && ReadArguments(tokens, arguments);
+                && ReadArguments(tokens, arguments, name.Text == AnnotationCatalog.OrderBy);
 
             endsInComma =
                 tokens.Previous.Kind == TokenKind.Comma
@@ -154,7 +154,11 @@ internal static class AnnotationReader
     }
 
     // False when an argument could not be read, which is then reported.
-    private static bool ReadArguments(TokenStream tokens, List<AnnotationArgument> arguments)
+    private static bool ReadArguments(
+        TokenStream tokens,
+        List<AnnotationArgument> arguments,
+        bool takesDirection
+    )
     {
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
@@ -165,6 +169,19 @@ internal static class AnnotationReader
             if (read is not { } argument)
             {
                 return false;
+            }
+
+            if (takesDirection && tokens.Current.Kind == TokenKind.Identifier)
+            {
+                if (tokens.Current.Text != "desc")
+                {
+                    tokens.Error("only 'desc' may follow a member of '@order_by'");
+
+                    return false;
+                }
+
+                tokens.Advance();
+                argument = argument with { IsDescending = true };
             }
 
             arguments.Add(argument);

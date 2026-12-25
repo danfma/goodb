@@ -37,6 +37,17 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with { Default = DefaultOf(positional[0], annotation) };
             }
+            else if (definition.Name == AnnotationCatalog.OrderBy)
+            {
+                declared = declared with { Order = OrderOf(positional, annotation) };
+            }
+            else if (definition.Name == AnnotationCatalog.Key)
+            {
+                declared = declared with
+                {
+                    Key = new MapKey(positional[0].Value, annotation.Location),
+                };
+            }
             else if (definition.Name == AnnotationCatalog.Column)
             {
                 declared = declared with { Column = TextLiteral.DecodeSchema(positional[0].Value) };
@@ -155,6 +166,17 @@ internal static class DeclarationAnnotations
             annotation.Location
         );
     }
+
+    private static CollectionOrder OrderOf(
+        IReadOnlyList<AnnotationArgument> members,
+        Annotation annotation
+    ) =>
+        new(
+            new EquatableArray<OrderMember>([
+                .. members.Select(x => new OrderMember(x.Value, x.IsDescending)),
+            ]),
+            annotation.Location
+        );
 
     private static MemberDefault DefaultOf(AnnotationArgument argument, Annotation annotation) =>
         new(

@@ -27,7 +27,7 @@ public sealed class ReferenceColumnDiagnosticsTests
 
     [Test]
     [Arguments("@column(\"x\") as: Set<B>;")]
-    [Arguments("@unique as: List<B>;")]
+    [Arguments("@unique as: Bag<B>;")]
     public async Task A_collection_takes_no_annotation(string collection)
     {
         var result = Run(

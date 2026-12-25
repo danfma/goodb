@@ -1,0 +1,273 @@
+module quoting;
+
+scalar Sku extending String;
+
+# Inherited by Quote, with the order of its collection (030).
+abstract entity Itemized {
+  @order_by(position)
+  lines: List<QuoteLine>;
+}
+
+entity Quote extending Itemized {
+  @primary id: Long;
+  customer: String;
+  @order_by(rank desc, position)
+  by_rank: List<QuoteLine>;
+  @order_by(weight)
+  by_weight: List<QuoteLine>;
+  @order_by(remark desc)
+  by_remark: List<QuoteLine>;
+  @order_by(title desc, id desc)
+  by_title: List<QuoteLine>;
+  @order_by(label)
+  steps: List<QuoteStep>;
+  @key(code)
+  discounts: Map<String, Discount>;
+  @key(id)
+  by_id: Map<Long, Discount>;
+  @key(tier)
+  by_tier: Map<Int, Discount>;
+  @key(day)
+  by_day: Map<Date, Discount>;
+  @key(stamp)
+  by_stamp: Map<DateTime, Discount>;
+  @key(token)
+  by_token: Map<Uuid, Discount>;
+  @key(rate)
+  by_rate: Map<Decimal, Discount>;
+  @key(letter)
+  by_letter: Map<Char, Discount>;
+  @key(on)
+  switches: Map<Bool, Switch>;
+  notes: Set<QuoteNote>;
+  tags: Bag<QuoteNote>;
+}
+
+entity Product {
+  @primary id: Long;
+  name: String;
+}
+
+entity QuoteLine {
+  @primary id: Long;
+  quote: Quote;
+  position: Int;
+  rank: Int;
+  weight: Decimal;
+  title: String;
+  remark: String?;
+  product: Product?;
+}
+
+# An element whose key has two members, one of them the reference to the owner.
+@primary(quote, number)
+entity QuoteStep {
+  quote: Quote;
+  number: Int;
+  label: String;
+}
+
+@unique(quote, code)
+@unique(tier, quote)
+@unique(quote, day)
+@unique(quote, stamp)
+@unique(quote, token)
+@unique(quote, rate)
+@unique(quote, letter)
+entity Discount {
+  @primary id: Long;
+  quote: Quote;
+  code: Sku;
+  tier: Int;
+  day: Date;
+  stamp: DateTime;
+  token: Uuid;
+  rate: Decimal;
+  letter: Char;
+  amount: Decimal;
+}
+
+@unique(quote, on)
+entity Switch {
+  @primary id: Long;
+  quote: Quote;
+  on: Bool;
+  label: String;
+}
+
+entity QuoteNote {
+  @primary id: Long;
+  quote: Quote;
+  text: String;
+}
+
+entity Topic {
+  @primary id: Long;
+  parent: Topic?;
+  position: Int;
+  title: String;
+  @order_by(position)
+  children: List<Topic>;
+}
+
+mutation create_quote(id: Long, customer: String) {
+  insert Quote q { q.id = id q.customer = customer }
+}
+
+mutation create_product(id: Long, name: String) {
+  insert Product p { p.id = id p.name = name }
+}
+
+mutation create_line(
+  id: Long,
+  quote: Long,
+  position: Int,
+  rank: Int,
+  weight: Decimal,
+  title: String
+) {
+  insert QuoteLine l {
+    l.id = id
+    l.quote = quote
+    l.position = position
+    l.rank = rank
+    l.weight = weight
+    l.title = title
+  }
+}
+
+mutation set_product(id: Long, product: Long) {
+  update QuoteLine l
+  where l.id == id
+  set { l.product = product }
+}
+
+mutation set_remark(id: Long, remark: String) {
+  update QuoteLine l
+  where l.id == id
+  set { l.remark = remark }
+}
+
+mutation create_step(quote: Long, number: Int, label: String) {
+  insert QuoteStep s { s.quote = quote s.number = number s.label = label }
+}
+
+mutation create_discount(
+  id: Long,
+  quote: Long,
+  code: String,
+  tier: Int,
+  day: Date,
+  stamp: DateTime,
+  token: Uuid,
+  rate: Decimal,
+  letter: Char,
+  amount: Decimal
+) {
+  insert Discount d {
+    d.id = id
+    d.quote = quote
+    d.code = code
+    d.tier = tier
+    d.day = day
+    d.stamp = stamp
+    d.token = token
+    d.rate = rate
+    d.letter = letter
+    d.amount = amount
+  }
+}
+
+mutation create_switch(id: Long, quote: Long, on: Bool, label: String) {
+  insert Switch s { s.id = id s.quote = quote s.on = on s.label = label }
+}
+
+mutation create_note(id: Long, quote: Long, text: String) {
+  insert QuoteNote n { n.id = id n.quote = quote n.text = text }
+}
+
+mutation create_root_topic(id: Long, title: String) {
+  insert Topic t { t.id = id t.position = 0 t.title = title }
+}
+
+mutation create_topic(id: Long, parent: Long, position: Int, title: String) {
+  insert Topic t { t.id = id t.parent = parent t.position = position t.title = title }
+}
+
+query quote_lines(id: Long) {
+  from q in Quote
+  where q.id == id
+  select q { lines: { id, position, rank, weight, title, remark }, customer }
+}
+
+# Each leaves out what orders its collection.
+query quote_orders(id: Long) {
+  from q in Quote
+  where q.id == id
+  select q {
+    lines: { id },
+    by_rank: { id },
+    by_weight: { id },
+    by_remark: { id },
+    by_title: { rank },
+    steps: { number },
+    customer
+  }
+}
+
+query quote_page(offset: Int, size: Int) {
+  from q in Quote
+  order by q.id descending
+  skip offset
+  take size
+  select q { id, lines: { id }, discounts: { amount }, notes: { text } }
+}
+
+query line_siblings(id: Long) {
+  from l in QuoteLine
+  where l.id == id
+  select l { id, quote: { lines: { id }, discounts: { amount } } }
+}
+
+query quote_products(id: Long) {
+  from q in Quote
+  where q.id == id
+  select q { lines: { id, product: { name } } }
+}
+
+query quote_discounts(id: Long) {
+  from q in Quote
+  where q.id == id
+  select q {
+    discounts: { amount },
+    by_id: { code },
+    by_tier: { amount },
+    by_day: { amount },
+    by_stamp: { amount },
+    by_token: { amount },
+    by_rate: { amount },
+    by_letter: { amount },
+    switches: { label },
+    notes: { text },
+    tags: { text },
+    customer
+  }
+}
+
+query quote_discounts_with_keys(id: Long) {
+  from q in Quote
+  where q.id == id
+  select q { discounts: { amount, code }, by_tier: { tier } }
+}
+
+query quote_whole(id: Long) {
+  from q in Quote
+  where q.id == id
+  select q
+}
+
+query topic_children(id: Long) {
+  from t in Topic
+  where t.id == id
+  select t { title, children: { title } }
+}

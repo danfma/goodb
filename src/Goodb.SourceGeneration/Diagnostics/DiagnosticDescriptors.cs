@@ -986,6 +986,76 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A <c>List</c> without <c>@order_by</c> (030 FR-001).</summary>
+    public static readonly DiagnosticDescriptor ListWithoutOrder = new(
+        id: "ORM175",
+        title: "List without an order",
+        messageFormat: "'{0}' is a List, which has an order: write '@order_by({2})' before it, naming members of '{1}'; a Set has no order",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member of <c>@order_by</c> that cannot order (030 FR-002).</summary>
+    public static readonly DiagnosticDescriptor UnorderableMember = new(
+        id: "ORM176",
+        title: "Member that cannot order a list",
+        messageFormat: "'{0}' cannot be ordered by '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>Map</c> without <c>@key</c> (030 FR-005).</summary>
+    public static readonly DiagnosticDescriptor MapWithoutKey = new(
+        id: "ORM177",
+        title: "Map without a key",
+        messageFormat: "'{0}' is a Map, which has a key: write '@key(member)' before it, naming a required {2} member of '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>@key</c> over a member that cannot be one (030 FR-006).</summary>
+    public static readonly DiagnosticDescriptor UnusableKeyMember = new(
+        id: "ORM178",
+        title: "Member that cannot be the key of a map",
+        messageFormat: "'{0}' cannot be keyed by '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>Map</c> whose key is not unique in its owner (030 FR-008).</summary>
+    public static readonly DiagnosticDescriptor SharedMapKey = new(
+        id: "ORM179",
+        title: "Map key that two elements can share",
+        messageFormat: "Two elements of '{0}' could have the same '{1}': write '@unique({2}, {1})' before 'entity {3}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>Map</c> of a key type that cannot identify (030 FR-007).</summary>
+    public static readonly DiagnosticDescriptor UnusableKeyType = new(
+        id: "ORM180",
+        title: "Type that cannot be the key of a map",
+        messageFormat: "'{0}' cannot have keys of type '{1}': a key is of a value type that a primary key takes",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>List</c> whose order could not be total (030 FR-003).</summary>
+    public static readonly DiagnosticDescriptor ListOfElementWithoutKey = new(
+        id: "ORM181",
+        title: "List of an element without a primary key",
+        messageFormat: "'{0}' cannot be a List: '{1}' has no primary key, which ends the order; declare one, or use a Set",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

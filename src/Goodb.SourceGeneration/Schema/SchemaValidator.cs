@@ -69,6 +69,7 @@ internal static class SchemaValidator
                 .SelectMany(x => EntityMemberNames.Problems(x, convention))
         );
         diagnostics.AddRange(ReferencesToAbstract(entities));
+        diagnostics.AddRange(CollectionRules.Problems(entities));
 
         return diagnostics;
     }

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
 
-namespace Goodb.SourceGeneration.Query;
+namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>Finds what connects the elements of a collection to its owner.</summary>
 internal static class Backlinks
