@@ -76,6 +76,12 @@ leaves the project with `..`, it is in `<RootNamespace>.Billing`: the folders of
 namespace. The Goodb packages make `Link` visible to the generator; a project that refers to the generator by itself
 declares `<CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Link" />`.
 
+A project opened through a symbolic link may list a file by its real path, which the compiler then has beside the one the
+package adds. The generator reads no disk, so it takes a file from outside of the project folder for one of the project
+when both have the same text, the outside path ends with the path of the other in the project, and no `Link` puts it
+elsewhere. It is read once, with the namespace of its place in the project. With `EnableDefaultGoodbItems=false` there is
+only the real path, which is one from outside.
+
 The quickstart sample uses:
 
 ```csharp

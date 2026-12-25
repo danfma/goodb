@@ -74,7 +74,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .WithTrackingName(TrackingNames.Config);
 
         // A path is read once, however often it is listed: its sources would have the same names. Only a broken build
-        // gives one path two contents, and the first of them is read.
+        // gives one path two contents, and the first of them is read. So is a file that is given by two paths.
         var files = goqlTexts
             .Select(
                 static (text, cancellationToken) =>
@@ -84,9 +84,19 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
             )
             .Collect()
+            .Combine(config)
             .SelectMany(
-                static (all, _) =>
-                    all.GroupBy(x => x.Path, StringComparer.Ordinal).Select(x => x.First())
+                static (pair, _) =>
+                    SecondPaths.Without(
+                        [
+                            .. pair
+                                .Left.GroupBy(x => x.Path, StringComparer.Ordinal)
+                                .Select(x => x.First()),
+                        ],
+                        pair.Right,
+                        x => x.Path,
+                        x => x.Text
+                    )
             );
 
         // 035: an alias serves every file of its module, so the names are read from all files before any file is.
@@ -254,7 +264,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
-        MigrationChecks.Register(context, config.Select(static (x, _) => x.Naming));
+        MigrationChecks.Register(context, config);
 
         // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
