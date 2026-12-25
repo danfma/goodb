@@ -58,6 +58,7 @@ public sealed class ConstraintBoundTests
     [Arguments("Date", "max_exclusive(\"2024-01-01T00:00:00\")")]
     [Arguments("Date", "one_of(\"2024-01-01\", \"tomorrow\")")]
     [Arguments("Date", "check (x > 5)")]
+    [Arguments("Date", "check (x != \"tomorrow\")")]
     [Arguments("Time", "min(\"25:00\")")]
     [Arguments("Time", "max(12)")]
     [Arguments("Time", "range(\"08:00\", \"2024-01-01\")")]
@@ -76,6 +77,7 @@ public sealed class ConstraintBoundTests
     [Arguments("Time", "min(\"08:00\")", "TIME '08:00:00'")]
     [Arguments("Time", "max(\"18:00:00.1234567\")", "TIME '18:00:00.123456'")]
     [Arguments("Time", "one_of(\"08:30\")", "TIME '08:30:00'")]
+    [Arguments("Time", "check (x > \"08:00\")", "TIME '08:00:00'")]
     public async Task Bound_is_written_as_a_literal_of_the_type(
         string type,
         string constraint,
