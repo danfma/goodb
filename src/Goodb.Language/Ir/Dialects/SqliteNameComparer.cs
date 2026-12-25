@@ -16,7 +16,8 @@ internal sealed class SqliteNameComparer : IEqualityComparer<string>
 
     public int GetHashCode(string obj) => Fold(obj).GetHashCode();
 
-    private static string Fold(string name)
+    /// <summary>The name with its ASCII letters in lower case: two names are one when these are equal.</summary>
+    internal static string Fold(string name)
     {
         var letters = name.ToCharArray();
 

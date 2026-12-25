@@ -18,6 +18,8 @@ internal sealed class ReplayedMigration
     {
         Database = database;
         Path = path;
+        ReferenceFills = [];
+
         Label =
             MigrationFileName.From(path)?.Label ?? System.IO.Path.GetFileNameWithoutExtension(path);
     }
@@ -44,10 +46,7 @@ internal sealed class ReplayedMigration
     public Dictionary<(ReplayedEntity Owner, string Member), ReplayedEntity> Bindings { get; } = [];
 
     /// <summary>The values for existing rows of the references, whose type is that of the key at the end.</summary>
-    public Dictionary<
-        (ReplayedEntity Owner, string Member),
-        MemberDefault
-    > ReferenceFills { get; } = [];
+    public Dictionary<(ReplayedEntity Owner, string Member), MemberDefault> ReferenceFills { get; }
 
     public void Refuse(LocationInfo location, string problem) =>
         Report(
@@ -122,7 +121,10 @@ internal sealed class ReplayedMigration
 
         Refuse(
             name.Location,
-            Database.Gone.TryGetValue($"{moduleName}.{name.Name}", out var trace)
+            Database.Gone.TryGetValue(
+                QualifiedEntityName.From(moduleName, name.Name),
+                out var trace
+            )
                 ? $"There is no entity '{name.Name}' in module '{moduleName}'; {trace}."
                 : $"There is no entity '{name.Name}' in module '{moduleName}'."
         );

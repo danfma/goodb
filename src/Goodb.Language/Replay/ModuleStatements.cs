@@ -42,7 +42,7 @@ internal static class ModuleStatements
             var database = migration.Database;
             database.SetModuleSchema(module, statement.Schema, database.Touch(statement.Location));
 
-            return RefuseKeptTables(migration, module, statement);
+            return !RefuseKeptTableOf(migration, module, statement);
         }
 
         return true;
@@ -67,7 +67,7 @@ internal static class ModuleStatements
 
         database.RenameModule(module, statement.To.Name, database.Touch(statement.Location));
 
-        return RefuseKeptTables(migration, module, statement);
+        return !RefuseKeptTableOf(migration, module, statement);
     }
 
     public static bool Keep(ReplayedMigration migration, KeepDeclaration statement)
@@ -158,7 +158,7 @@ internal static class ModuleStatements
     }
 
     // Moving the tables of a module may put one where a kept table is.
-    private static bool RefuseKeptTables(
+    private static bool RefuseKeptTableOf(
         ReplayedMigration migration,
         ReplayedModule module,
         ChangeStatement statement
@@ -168,7 +168,7 @@ internal static class ModuleStatements
 
         if (!database.HasKept)
         {
-            return true;
+            return false;
         }
 
         var clash = module
@@ -179,7 +179,7 @@ internal static class ModuleStatements
 
         if (clash.Kept is null)
         {
-            return true;
+            return false;
         }
 
         migration.Refuse(
@@ -187,6 +187,6 @@ internal static class ModuleStatements
             $"'{clash.Entity.Name}' would have the table of the kept entity '{clash.Kept.Name}'."
         );
 
-        return false;
+        return true;
     }
 }

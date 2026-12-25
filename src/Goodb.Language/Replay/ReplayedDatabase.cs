@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -18,37 +17,14 @@ namespace Goodb.SourceGeneration.Replay;
 internal sealed class ReplayedDatabase
 {
     private readonly List<ReplayedModule> _modules = [];
+
     private readonly Dictionary<string, ReplayedModule> _modulesByName = new(
         StringComparer.Ordinal
     );
 
-    // Who has a reference to a name of a module, so that a change there is followed without reading every entity.
-    private readonly Dictionary<
-        (ReplayedModule Module, string Target),
-        HashSet<ReplayedEntity>
-    > _referrers = [];
-
-    // The entities with a kept column, the only ones that can refer to another through one.
-    private readonly HashSet<ReplayedEntity> _keepers = [];
-
-    private readonly Dictionary<string, HashSet<ReplayedEntity>> _keptTables = new(
-        StringComparer.Ordinal
-    );
-
-    private ImmutableSortedDictionary<int, KeptColumn> _columns = ImmutableSortedDictionary<
-        int,
-        KeptColumn
-    >.Empty;
-
-    private ImmutableSortedDictionary<int, KeptEntity> _keptEntities = ImmutableSortedDictionary<
-        int,
-        KeptEntity
-    >.Empty;
-
-    private ImmutableSortedDictionary<int, KeptModule> _keptModules = ImmutableSortedDictionary<
-        int,
-        KeptModule
-    >.Empty;
+    private readonly ReferrerIndex _referrers = new();
+    private readonly KeptRecords _kept = new();
+    private readonly HashSet<ReplayedEntity> _changed = [];
 
     private int _order;
     private int _sequence;
@@ -57,11 +33,8 @@ internal sealed class ReplayedDatabase
 
     public NamingConvention Convention { get; }
 
-    /// <summary>The entities that changed and that the rules have not seen since.</summary>
-    public HashSet<ReplayedEntity> Changed { get; } = [];
-
     /// <summary>Whether anything was ever kept, so that there is something to meet.</summary>
-    public bool HasKept => _keepers.Count > 0;
+    public bool HasKept => _kept.Any;
 
     public IReadOnlyList<ReplayedModule> Modules => _modules;
 
@@ -82,22 +55,19 @@ internal sealed class ReplayedDatabase
     {
         _modules.Remove(module);
         _modulesByName.Remove(module.Name);
-        _keptModules = _keptModules.Remove(module.Order);
+        _kept.RemoveModule(module.Order);
     }
 
     public void KeepModule(ReplayedModule module, string since)
     {
         module.Become(module.Name, module.Schema, since);
-        _keptModules = _keptModules.SetItem(
-            module.Order,
-            new KeptModule(module.Name, module.Schema, since)
-        );
+        _kept.SetModule(module.Order, new KeptModule(module.Name, module.Schema, since));
     }
 
     public void RestoreModule(ReplayedModule module)
     {
         module.Become(module.Name, module.Schema, keptSince: null);
-        _keptModules = _keptModules.Remove(module.Order);
+        _kept.RemoveModule(module.Order);
     }
 
     /// <summary>Gives the module the database schema of <c>@schema</c>, or takes it away, and moves its tables.</summary>
@@ -129,11 +99,15 @@ internal sealed class ReplayedDatabase
 
         foreach (var entity in module.Entities.Values)
         {
-            RenameColumnsOf(entity);
-            moved.Add($"{old}.{entity.Name}", new KeptTarget(entity.QualifiedName));
+            _kept.Relocate(entity);
+
+            moved.Add(
+                QualifiedEntityName.From(old, entity.Name),
+                new KeptTarget(entity.QualifiedName, entity.Name)
+            );
         }
 
-        Retarget(moved);
+        _kept.Retarget(moved);
     }
 
     public ReplayedEntity Add(ReplayedModule module, EntityModel model, Touch touch)
@@ -141,21 +115,20 @@ internal sealed class ReplayedDatabase
         var entity = new ReplayedEntity(++_order, module, model) { Touched = touch };
         module.Entities.Add(model.Name, entity);
         module.Put(entity.Id, model);
-        Refer(entity, model);
-        Changed.Add(entity);
+        _referrers.Add(entity);
+        _changed.Add(entity);
 
         return entity;
     }
 
     public void Replace(ReplayedEntity entity, EntityModel model, Touch touch)
     {
-        Unfile(entity);
-        Unrefer(entity);
+        _referrers.Remove(entity);
         entity.Model = model;
         entity.Touched = touch;
-        Refer(entity, model);
-        File(entity);
-        Changed.Add(entity);
+        _referrers.Add(entity);
+        Place(entity);
+        _changed.Add(entity);
     }
 
     /// <summary>Gives an entity another name, another module or both, and follows it wherever it is named.</summary>
@@ -166,8 +139,7 @@ internal sealed class ReplayedDatabase
         var oldName = entity.Name;
         var referrers = Referrers(oldModule, oldName);
 
-        Unfile(entity);
-        Unrefer(entity);
+        _referrers.Remove(entity);
         oldModule.Entities.Remove(oldName);
 
         if (oldModule != module)
@@ -179,9 +151,9 @@ internal sealed class ReplayedDatabase
         entity.Model = entity.Model with { Name = name };
         entity.Touched = touch;
         module.Entities.Add(name, entity);
-        Refer(entity, entity.Model);
-        File(entity);
-        Changed.Add(entity);
+        _referrers.Add(entity);
+        Place(entity);
+        _changed.Add(entity);
 
         if (name != oldName)
         {
@@ -192,123 +164,92 @@ internal sealed class ReplayedDatabase
         }
         else
         {
-            Changed.UnionWith(referrers);
+            _changed.UnionWith(referrers);
         }
 
-        RenameColumnsOf(entity);
-        Retarget(
-            new Dictionary<string, KeptTarget>(StringComparer.Ordinal)
-            {
-                [old] = new KeptTarget(entity.QualifiedName),
-            }
-        );
+        _kept.Relocate(entity);
+        Retarget(old, new KeptTarget(entity.QualifiedName, name));
     }
 
     /// <summary>The entities that have a reference to that name in that module.</summary>
     public IReadOnlyList<ReplayedEntity> Referrers(ReplayedModule module, string name) =>
-        _referrers.TryGetValue((module, name), out var found) ? [.. found.OrderBy(x => x.Id)] : [];
+        _referrers.Of(module, name);
 
     public void Keep(ReplayedEntity entity, List<KeptColumn> references, string since, Touch touch)
     {
         entity.Module.Take(entity.Id);
-        _keepers.Add(entity);
-        entity.KeptSince = since;
-        entity.Kept = (++_order, references);
+        entity.Kept = new KeptState(++_order, since, references);
         entity.Touched = touch;
-        File(entity);
-        Changed.Add(entity);
-        Changed.UnionWith(Referrers(entity.Module, entity.Name));
+        Place(entity);
+        _changed.Add(entity);
+        _changed.UnionWith(Referrers(entity.Module, entity.Name));
     }
 
     public void Restore(ReplayedEntity entity, Touch touch)
     {
-        Unfile(entity);
-        _keptEntities = _keptEntities.Remove(entity.Kept!.Value.Order);
+        _kept.Withdraw(entity);
         entity.Kept = null;
-        entity.KeptSince = null;
-        entity.DroppedTargets.Clear();
         entity.Touched = touch;
-        File(entity);
-        Changed.Add(entity);
+        Place(entity);
+        _changed.Add(entity);
     }
 
     public void Drop(ReplayedEntity entity)
     {
         var referrers = Referrers(entity.Module, entity.Name);
 
-        Unfile(entity);
-        Unrefer(entity);
-
-        if (entity.Kept is { } kept)
-        {
-            _keptEntities = _keptEntities.Remove(kept.Order);
-        }
-
-        foreach (var column in entity.KeptMembers.Values)
-        {
-            _columns = _columns.Remove(column);
-        }
-
+        _referrers.Remove(entity);
+        _kept.Drop(entity);
         entity.Module.Entities.Remove(entity.Name);
         entity.Module.Take(entity.Id);
-        _keepers.Remove(entity);
         entity.IsDropped = true;
-        Changed.Add(entity);
-        Changed.UnionWith(referrers.Where(x => x != entity));
-        Retarget(
-            new Dictionary<string, KeptTarget>(StringComparer.Ordinal)
-            {
-                [entity.QualifiedName] = new KeptTarget(null),
-            }
-        );
+        _changed.Add(entity);
+        _changed.UnionWith(referrers.Where(x => x != entity));
+        Retarget(entity.QualifiedName, new KeptTarget(null, entity.Name));
     }
 
-    public KeptColumn? Column(ReplayedEntity entity, string member) =>
-        entity.KeptMembers.TryGetValue(member, out var order) ? _columns[order] : null;
+    /// <summary>The entities that changed and that the rules have not seen since, which they see now.</summary>
+    public IReadOnlyList<ReplayedEntity> TakeChanged()
+    {
+        var changed = _changed.ToList();
+        _changed.Clear();
+
+        return changed;
+    }
+
+    public KeptColumn? Column(ReplayedEntity entity, string member) => _kept.Column(entity, member);
 
     /// <summary>Every kept column of the table of the entity, those of its references included when it is kept.</summary>
-    public IEnumerable<KeptColumn> ColumnsOf(ReplayedEntity entity) =>
-        entity
-            .KeptMembers.Values.OrderBy(x => x)
-            .Select(x => _columns[x])
-            .Concat(entity.Kept?.References ?? []);
+    public IEnumerable<KeptColumn> ColumnsOf(ReplayedEntity entity) => _kept.ColumnsOf(entity);
 
     public void AddColumn(ReplayedEntity entity, KeptColumn column, Touch touch)
     {
-        var order = ++_order;
-        _columns = _columns.Add(order, column);
-        entity.KeptMembers.Add(column.Member, order);
-        _keepers.Add(entity);
+        _kept.Add(entity, ++_order, column);
         entity.Touched = touch;
-        Changed.Add(entity);
+        _changed.Add(entity);
     }
 
     public void ChangeColumn(ReplayedEntity entity, KeptColumn column, Touch touch)
     {
-        _columns = _columns.SetItem(entity.KeptMembers[column.Member], column);
+        _kept.Change(entity, column);
         entity.Touched = touch;
-        Changed.Add(entity);
+        _changed.Add(entity);
     }
 
     public void RemoveColumn(ReplayedEntity entity, string member, Touch touch)
     {
-        _columns = _columns.Remove(entity.KeptMembers[member]);
-        entity.KeptMembers.Remove(member);
-        entity.DroppedTargets.Remove(member);
+        _kept.Remove(entity, member);
         entity.Touched = touch;
-        Changed.Add(entity);
+        _changed.Add(entity);
     }
+
+    /// <summary>Takes the column of a reference that a kept entity drops.</summary>
+    public void DropKeptReference(ReplayedEntity entity, string member) =>
+        _kept.RemoveReference(entity, member);
 
     /// <summary>The kept entity whose table is <paramref name="table"/> on either database, other than that one.</summary>
     public ReplayedEntity? KeptHolding(TableRef table, ReplayedEntity? other = null) =>
-        TableKeys
-            .Of(table)
-            .SelectMany(x =>
-                _keptTables.TryGetValue(x, out var found)
-                    ? found
-                    : Enumerable.Empty<ReplayedEntity>()
-            )
-            .FirstOrDefault(x => x != other);
+        _kept.Holding(table, other);
 
     public TableRef TableOf(ReplayedEntity entity) => TableOf(entity.Module, entity.Model);
 
@@ -316,16 +257,16 @@ internal sealed class ReplayedDatabase
         EntityTables.Of(model, SchemaOf(module), Convention);
 
     public string SchemaOf(ReplayedModule module) =>
-        module.Schema ?? NamingConventions.Resolve(module.Name, null, Convention);
+        EntityTables.SchemaOf(module.Name, module.Schema, Convention);
 
     public Touch Touch(LocationInfo location) => new(location, ++_sequence);
 
     public SchemaState Snapshot()
     {
         var modules = _modules.Where(x => x.KeptSince is null).Select(x => x.Version()).ToArray();
-        var columns = _columns;
-        var entities = _keptEntities;
-        var keptModules = _keptModules;
+        var columns = _kept.Columns;
+        var entities = _kept.Entities;
+        var keptModules = _kept.Modules;
 
         return new SchemaState(
             new OnDemandList<SchemaModel>(() => modules.Select(x => x.Model)),
@@ -336,193 +277,37 @@ internal sealed class ReplayedDatabase
     }
 
     // Puts the entity where its state says: among the live ones of its module, or among the kept.
-    private void File(ReplayedEntity entity)
+    private void Place(ReplayedEntity entity)
     {
-        if (entity.Kept is not { } kept)
+        if (entity.IsKept)
+        {
+            _kept.Place(entity, TableOf(entity));
+        }
+        else
         {
             entity.Module.Put(entity.Id, entity.Model);
-
-            return;
-        }
-
-        _keptEntities = _keptEntities.SetItem(
-            kept.Order,
-            new KeptEntity(
-                entity.Module.Name,
-                entity.Model,
-                kept.References.ToArray(),
-                entity.KeptSince!
-            )
-        );
-
-        foreach (var key in TableKeys.Of(TableOf(entity)))
-        {
-            if (!_keptTables.TryGetValue(key, out var holders))
-            {
-                holders = [];
-                _keptTables.Add(key, holders);
-            }
-
-            holders.Add(entity);
         }
     }
 
-    // Before what says where a kept table is changes.
-    private void Unfile(ReplayedEntity entity)
-    {
-        if (entity.Kept is null)
-        {
-            return;
-        }
-
-        foreach (var key in TableKeys.Of(TableOf(entity)))
-        {
-            if (_keptTables.TryGetValue(key, out var holders))
-            {
-                holders.Remove(entity);
-            }
-        }
-    }
-
-    // The declarations of the live entities stay as they are, so only the kept ones are filed again.
+    // The declarations of the live entities stay as they are, so only the kept ones are placed again.
     private void MovingTables(ReplayedModule module, Touch touch, Action change)
     {
-        var kept = module.Entities.Values.Where(x => x.IsKept).OrderBy(x => x.Id).ToList();
-
-        foreach (var entity in kept)
-        {
-            Unfile(entity);
-        }
-
         change();
 
-        foreach (var entity in kept)
+        foreach (var entity in module.Entities.Values.Where(x => x.IsKept).OrderBy(x => x.Id))
         {
-            File(entity);
+            Place(entity);
         }
 
         foreach (var entity in module.Entities.Values)
         {
             entity.Touched = touch;
-            Changed.Add(entity);
+            _changed.Add(entity);
         }
     }
 
-    private void Refer(ReplayedEntity entity, EntityModel model)
-    {
-        foreach (var reference in model.References)
-        {
-            var key = (entity.Module, reference.TargetEntity);
-
-            if (!_referrers.TryGetValue(key, out var found))
-            {
-                found = [];
-                _referrers.Add(key, found);
-            }
-
-            found.Add(entity);
-        }
-    }
-
-    private void Unrefer(ReplayedEntity entity)
-    {
-        foreach (var reference in entity.Model.References)
-        {
-            if (_referrers.TryGetValue((entity.Module, reference.TargetEntity), out var found))
-            {
-                found.Remove(entity);
-            }
-        }
-    }
-
-    // After a rename or a move, the kept columns of the entity say where they are.
-    private void RenameColumnsOf(ReplayedEntity entity)
-    {
-        var (module, name) = (entity.Module.Name, entity.Name);
-
-        foreach (var order in entity.KeptMembers.Values)
-        {
-            _columns = _columns.SetItem(
-                order,
-                _columns[order] with
-                {
-                    Module = module,
-                    Entity = name,
-                }
-            );
-        }
-
-        if (entity.Kept is { } kept)
-        {
-            for (var i = 0; i < kept.References.Count; i++)
-            {
-                kept.References[i] = kept.References[i] with { Module = module, Entity = name };
-            }
-
-            File(entity);
-        }
-    }
-
-    // What kept columns referred to follows its target; once it is dropped they remember only that it is gone. All
-    // that move at once are given together, for one walk over what is kept.
-    private void Retarget(IReadOnlyDictionary<string, KeptTarget> moved)
-    {
-        foreach (var entity in _keepers.OrderBy(x => x.Id))
-        {
-            RetargetColumnsOf(entity, moved);
-        }
-    }
-
-    private void RetargetColumnsOf(
-        ReplayedEntity entity,
-        IReadOnlyDictionary<string, KeptTarget> moved
-    )
-    {
-        foreach (var held in entity.KeptMembers.ToList())
-        {
-            var (member, order) = (held.Key, held.Value);
-            var column = _columns[order];
-
-            if (column.Target?.Entity is { } from && moved.TryGetValue(from, out var target))
-            {
-                _columns = _columns.SetItem(order, column with { Target = target });
-                Note(entity, member, from, target);
-            }
-        }
-
-        if (entity.Kept is not { } kept)
-        {
-            return;
-        }
-
-        var isChanged = false;
-
-        for (var i = 0; i < kept.References.Count; i++)
-        {
-            var reference = kept.References[i];
-
-            if (reference.Target?.Entity is { } from && moved.TryGetValue(from, out var target))
-            {
-                kept.References[i] = reference with { Target = target };
-                Note(entity, reference.Member, from, target);
-                isChanged = true;
-            }
-        }
-
-        if (isChanged)
-        {
-            File(entity);
-        }
-    }
-
-    // A target that is dropped is told by its name, without its module.
-    private static void Note(ReplayedEntity entity, string member, string from, KeptTarget target)
-    {
-        if (target.Entity is null)
-        {
-            entity.DroppedTargets[member] = from.Substring(from.LastIndexOf('.') + 1);
-        }
-    }
+    private void Retarget(QualifiedEntityName from, KeptTarget to) =>
+        _kept.Retarget(new Dictionary<string, KeptTarget>(StringComparer.Ordinal) { [from] = to });
 
     private static EntityModel Retargeted(EntityModel model, string from, string to) =>
         model with

@@ -9,7 +9,7 @@ internal static class EntityTables
 {
     /// <summary>
     /// The table of <paramref name="entity"/>: in the schema that its <c>@table</c> gives, or else in
-    /// <paramref name="schema"/>, the one of its module (<see cref="SchemaOf"/>).
+    /// <paramref name="schema"/>, the one of its module (<see cref="SchemaOf(SchemaModel, NamingConvention)"/>).
     /// </summary>
     public static TableRef Of(EntityModel entity, string schema, NamingConvention convention) =>
         new(
@@ -23,7 +23,11 @@ internal static class EntityTables
     /// convention (FR-045).
     /// </summary>
     public static string SchemaOf(SchemaModel module, NamingConvention convention) =>
-        module.ModuleSchema ?? NamingConventions.Resolve(module.ModuleName, null, convention);
+        SchemaOf(module.ModuleName, module.ModuleSchema, convention);
+
+    /// <summary>The same, of a module given by its name and its <c>@schema</c>.</summary>
+    public static string SchemaOf(string module, string? schema, NamingConvention convention) =>
+        schema ?? NamingConventions.Resolve(module, null, convention);
 
     /// <summary>The name of the table alone, from which the names of its constraints are derived.</summary>
     public static string NameOf(EntityModel entity, NamingConvention convention) =>

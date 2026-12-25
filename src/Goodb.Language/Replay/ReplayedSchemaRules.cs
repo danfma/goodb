@@ -17,21 +17,17 @@ internal sealed class ReplayedSchemaRules
     private readonly ReplayedDatabase _database;
     private readonly RelationNames _names = new();
 
-    private readonly Dictionary<string, HashSet<ReplayedEntity>> _tables = new(
-        System.StringComparer.Ordinal
-    );
-
-    private readonly Dictionary<ReplayedEntity, List<string>> _tablesOf = [];
+    private readonly TableIndex _tables = new();
 
     // What an entity was to those that refer to it, when the rules last saw it.
-    private readonly Dictionary<ReplayedEntity, string> _asTargets = [];
+    private readonly Dictionary<ReplayedEntity, TargetSignature?> _asTargets = [];
 
     public ReplayedSchemaRules(ReplayedDatabase database) => _database = database;
 
     /// <summary>Applies the rules, once every statement of <paramref name="migration"/> has been applied.</summary>
     public void Check(ReplayedMigration migration)
     {
-        var changed = Changed(migration);
+        var changed = TakeAffected(migration);
 
         var live = changed
             .Where(x => !x.IsKept && !x.IsDropped)
@@ -61,11 +57,10 @@ internal sealed class ReplayedSchemaRules
     }
 
     // What changed, and those that refer to what became something else to them.
-    private List<ReplayedEntity> Changed(ReplayedMigration migration)
+    private List<ReplayedEntity> TakeAffected(ReplayedMigration migration)
     {
-        var changed = new HashSet<ReplayedEntity>(_database.Changed);
+        var changed = new HashSet<ReplayedEntity>(_database.TakeChanged());
         changed.UnionWith(migration.Bindings.Keys.Select(x => x.Owner));
-        _database.Changed.Clear();
 
         foreach (var entity in changed.ToList())
         {
@@ -81,20 +76,24 @@ internal sealed class ReplayedSchemaRules
         return changed.OrderBy(x => x.Id).ToList();
     }
 
-    private string AsTarget(ReplayedEntity entity)
+    // None for one that is dropped.
+    private TargetSignature? AsTarget(ReplayedEntity entity)
     {
         if (entity.IsDropped)
         {
-            return "dropped";
+            return null;
         }
 
-        var table = _database.TableOf(entity);
-
         var key = EntityColumns.SingleKey(entity.Model) is { } member
-            ? $"{member.DslType} {EntityColumns.ValueColumn(member, _database.Convention)}"
-            : "none";
+            ? (member.DslType, EntityColumns.ValueColumn(member, _database.Convention))
+            : ((string, string)?)null;
 
-        return $"{entity.QualifiedName}\0{entity.IsKept}\0{table.Schema}\0{table.Name}\0{key}";
+        return new TargetSignature(
+            entity.QualifiedName,
+            entity.IsKept,
+            _database.TableOf(entity),
+            key
+        );
     }
 
     private static void CheckReferences(ReplayedMigration migration, List<ReplayedEntity> live)
@@ -160,7 +159,7 @@ internal sealed class ReplayedSchemaRules
                 reference is not null
                 && owner.Module.Entities.TryGetValue(reference.TargetEntity, out var target)
                 && EntityColumns.SingleKey(target.Model) is { } key
-                && EntityAlteration.FillProblem(owner.Name, key with { Name = member }, fill.Value)
+                && ExistingRowFills.ProblemOf(owner.Name, key with { Name = member }, fill.Value)
                     is { } problem
             )
             {
@@ -179,7 +178,8 @@ internal sealed class ReplayedSchemaRules
     {
         foreach (var entity in changed)
         {
-            Unregister(entity);
+            _names.Remove(entity.Id);
+            _tables.Remove(entity);
         }
 
         foreach (var entity in changed.Where(x => !x.IsDropped))
@@ -203,7 +203,7 @@ internal sealed class ReplayedSchemaRules
                 }
             }
 
-            File(entity, table.Table);
+            _tables.Set(entity, table.Table);
         }
     }
 
@@ -279,52 +279,13 @@ internal sealed class ReplayedSchemaRules
     // ORM013 for two live entities that are one table on either database.
     private DiagnosticInfo? Sharing(ReplayedEntity entity, Ir.TableRef table)
     {
-        var other = TableKeys
-            .Of(table)
-            .SelectMany(x =>
-                _tables.TryGetValue(x, out var found) ? found : Enumerable.Empty<ReplayedEntity>()
-            )
-            .FirstOrDefault(x => x != entity);
+        var other = _tables.Holding(table, entity);
 
         return other is null
             ? null
             : EntityDeclarations
                 .SharingATable([Alone(other), Alone(entity)], _database.Convention)
                 .FirstOrDefault();
-    }
-
-    private void File(ReplayedEntity entity, Ir.TableRef table)
-    {
-        var keys = TableKeys.Of(table).ToList();
-        _tablesOf[entity] = keys;
-
-        foreach (var key in keys)
-        {
-            if (!_tables.TryGetValue(key, out var holders))
-            {
-                holders = [];
-                _tables.Add(key, holders);
-            }
-
-            holders.Add(entity);
-        }
-    }
-
-    private void Unregister(ReplayedEntity entity)
-    {
-        _names.Remove(entity.Id);
-
-        if (!_tablesOf.TryGetValue(entity, out var keys))
-        {
-            return;
-        }
-
-        foreach (var key in keys)
-        {
-            _tables[key].Remove(entity);
-        }
-
-        _tablesOf.Remove(entity);
     }
 
     private static List<ReplayedEntity> Targets(ReplayedEntity entity) =>
@@ -370,3 +331,11 @@ internal sealed class ReplayedSchemaRules
             .First()
             .Touched.Location!;
 }
+
+/// <summary>What the rules of a referring entity depend on in its target.</summary>
+internal readonly record struct TargetSignature(
+    QualifiedEntityName Name,
+    bool IsKept,
+    Ir.TableRef Table,
+    (string Type, string Column)? Key
+);

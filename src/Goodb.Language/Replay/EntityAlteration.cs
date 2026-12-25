@@ -23,6 +23,8 @@ internal sealed class EntityAlteration
 
     private EntityModel Model => _entity.Model;
 
+    private ConstraintRemoval Removal => new(_migration, _entity);
+
     public static bool Apply(ReplayedMigration migration, AlterEntity statement)
     {
         if (migration.Entity(statement.Entity) is not { } entity)
@@ -39,108 +41,6 @@ internal sealed class EntityAlteration
         }
 
         return applied;
-    }
-
-    /// <summary>The <c>= value</c> of a member that was added, altered or restored.</summary>
-    public static void Fill(
-        ReplayedMigration migration,
-        ReplayedEntity entity,
-        MigrationMember member
-    )
-    {
-        if (member.Fill is not GivenFill { Value: var value })
-        {
-            return;
-        }
-
-        if (member.Parsed is not ValueMember { Property: var property })
-        {
-            migration.ReferenceFills[(entity, member.Name)] = value;
-
-            return;
-        }
-
-        if (FillProblem(entity.Name, property, value) is { } problem)
-        {
-            migration.Report(problem);
-        }
-    }
-
-    /// <summary>What is wrong with a value for the rows of a member, by the rules of a <c>@default</c>.</summary>
-    public static DiagnosticInfo? FillProblem(
-        string entity,
-        PropertyModel property,
-        MemberDefault value
-    )
-    {
-        if (!value.IsNow)
-        {
-            return ConstraintArguments.DefaultProblem(property, value);
-        }
-
-        return property.DslType == "DateTime"
-            ? null
-            : new DiagnosticInfo(
-                DiagnosticDescriptors.InvalidDefault,
-                value.Location,
-                new EquatableArray<string>([
-                    entity,
-                    property.Name,
-                    $"std::now() is a 'DateTime', and this is a '{property.DslType}'",
-                ])
-            );
-    }
-
-    /// <summary>
-    /// The column that a reference leaves when it is kept, of the type that the key of its target has now; null once it
-    /// is refused.
-    /// </summary>
-    public static KeptColumn? Kept(
-        ReplayedMigration migration,
-        ReplayedEntity entity,
-        ReferenceModel reference,
-        LocationInfo location
-    )
-    {
-        if (migration.Reached(entity, reference, out var problem) is not { } target)
-        {
-            migration.Refuse(location, problem);
-
-            return null;
-        }
-
-        if (EntityColumns.SingleKey(target.Model) is not { } key)
-        {
-            migration.Refuse(
-                location,
-                $"{entity.Name}.{reference.Name} refers to {target.Name}, which has no key of one member."
-            );
-
-            return null;
-        }
-
-        var unique = entity
-            .Model.Constrained()
-            .FirstOrDefault(x =>
-                MemberDeclarations.IsUniqueOverAlone(x.Constraint, x.Owner, reference.Name)
-            );
-
-        var convention = migration.Database.Convention;
-
-        return new KeptColumn(
-            entity.Module.Name,
-            entity.Name,
-            reference.Name,
-            EntityColumns.ForeignKeyColumn(reference, convention),
-            key.DslType,
-            Default: null,
-            IsConcurrency: false,
-            new KeptTarget(target.QualifiedName),
-            unique.Constraint is null
-                ? null
-                : entity.Model.NameOf(unique.Constraint, unique.Owner, convention),
-            migration.Label
-        );
     }
 
     // The '@table' in front of 'alter entity', which restates the one there was.
@@ -172,7 +72,7 @@ internal sealed class EntityAlteration
         change switch
         {
             DropMember drop => Drop(drop),
-            RemoveConstraintByName removal => RemoveByName(removal),
+            RemoveConstraintByName removal => Removal.Apply(removal),
             _ when RefuseKept(change.Location) => false,
             AddMember add => Add(add),
             AlterMember alter => Alter(alter),
@@ -180,11 +80,7 @@ internal sealed class EntityAlteration
             RenameMember rename => Rename(rename),
             KeepMember keep => Keep(keep),
             AddEntityAnnotation added => Annotate(added),
-            RemovePrimary removal => Remove(removal),
-            RemoveUnique removal => Remove(removal),
-            RemoveCheck removal => Remove(removal),
-            RemoveTable removal => Remove(removal),
-            _ => throw new System.NotSupportedException(change.GetType().Name),
+            _ => Removal.Apply(change),
         };
 
     private bool RefuseKept(LocationInfo location)
@@ -239,7 +135,7 @@ internal sealed class EntityAlteration
 
         Replace(model, location);
         _entity.Traces[name] = _migration.Trace(location, "added");
-        Fill(_migration, _entity, change.Member);
+        ExistingRowFills.Apply(_migration, _entity, change.Member);
 
         return true;
     }
@@ -272,7 +168,7 @@ internal sealed class EntityAlteration
         _migration.Bindings.Remove((_entity, name));
         _migration.ReferenceFills.Remove((_entity, name));
         Replace(model, location);
-        Fill(_migration, _entity, change.Member);
+        ExistingRowFills.Apply(_migration, _entity, change.Member);
 
         return true;
     }
@@ -281,7 +177,7 @@ internal sealed class EntityAlteration
     {
         var (name, location) = (change.Member.Name, change.Location);
 
-        if (Database.Column(_entity, name) is null)
+        if (Database.Column(_entity, name) is not { } kept)
         {
             return Model.Has(name)
                 ? Refuse(
@@ -293,7 +189,7 @@ internal sealed class EntityAlteration
 
         if (
             change.Member.Parsed is ReferenceMember { Reference: var reference }
-            && _entity.DroppedTargets.TryGetValue(name, out var dropped)
+            && kept.Target is { Entity: null, Name: var dropped }
             && dropped == reference.TargetEntity
         )
         {
@@ -323,7 +219,7 @@ internal sealed class EntityAlteration
         Database.RemoveColumn(_entity, name, Database.Touch(location));
         Replace(model, location);
         _entity.Traces[name] = _migration.Trace(location, "restored");
-        Fill(_migration, _entity, change.Member);
+        ExistingRowFills.Apply(_migration, _entity, change.Member);
 
         return true;
     }
@@ -384,7 +280,7 @@ internal sealed class EntityAlteration
             );
         }
 
-        if (KeptColumnOf(name, location) is not { } column)
+        if (KeptColumns.Of(_migration, _entity, name, location) is not { } column)
         {
             return false;
         }
@@ -421,7 +317,7 @@ internal sealed class EntityAlteration
         {
             _migration.Bindings.Remove((_entity, name));
             _migration.ReferenceFills.Remove((_entity, name));
-            _entity.Kept?.References.RemoveAll(x => x.Member == name);
+            Database.DropKeptReference(_entity, name);
             Replace(Without(name), location);
         }
 
@@ -437,182 +333,6 @@ internal sealed class EntityAlteration
         return true;
     }
 
-    private bool Remove(RemoveUnique change)
-    {
-        var members = change.Members.Select(x => x.Name).ToList();
-
-        bool Matches(ConstraintModel constraint, PropertyModel? owner) =>
-            constraint.Kind == ConstraintKind.Unique
-            && (owner is null ? constraint.Targets.SequenceEqual(members) : IsAlone(owner.Name))
-            && (change.Name is null || IsNamed(constraint, owner, change.Name));
-
-        bool IsAlone(string member) => members.Count == 1 && members[0] == member;
-
-        var names = Model
-            .Constrained()
-            .Where(x => Matches(x.Constraint, x.Owner))
-            .Select(x => Model.NameOf(x.Constraint, x.Owner, Database.Convention))
-            .Distinct(System.StringComparer.Ordinal)
-            .ToList();
-
-        if (names.Count > 1)
-        {
-            return Refuse(
-                change.Location,
-                $"{_entity.Name} has two '@unique({string.Join(", ", members)})', \"{string.Join("\" and \"", names)}\"; "
-                    + "say which with 'name:'."
-            );
-        }
-
-        if (names.Count == 1)
-        {
-            Replace(Model.WithoutConstraints(Matches), change.Location);
-
-            return true;
-        }
-
-        // The one that a kept column keeps.
-        if (
-            members.Count == 1
-            && Database.Column(_entity, members[0]) is { Unique: { } unique } column
-            && (change.Name is null || change.Name == unique)
-        )
-        {
-            Database.ChangeColumn(
-                _entity,
-                column with
-                {
-                    Unique = null,
-                },
-                Database.Touch(change.Location)
-            );
-
-            return true;
-        }
-
-        return Refuse(
-            change.Location,
-            $"{_entity.Name} has no '@unique({string.Join(", ", members)})'"
-                + (change.Name is null ? "." : $" named \"{change.Name}\".")
-        );
-    }
-
-    private bool Remove(RemovePrimary change)
-    {
-        var members = change.Members.Select(x => x.Name).ToList();
-
-        var marked = Model.Properties.Where(x => x.IsPrimary).Select(x => x.Name).ToList();
-        var isMarked = marked.Count > 0 && new HashSet<string>(marked).SetEquals(members);
-
-        bool Matches(ConstraintModel constraint, PropertyModel? owner) =>
-            constraint.Kind == ConstraintKind.Primary
-            && (owner is null ? constraint.Targets.SequenceEqual(members) : isMarked);
-
-        return RemoveMatching(
-            Matches,
-            change.Location,
-            $"{_entity.Name} has no '@primary({string.Join(", ", members)})'."
-        );
-    }
-
-    private bool Remove(RemoveCheck change) =>
-        RemoveMatching(
-            (constraint, owner) =>
-                constraint.Kind == ConstraintKind.Check && IsNamed(constraint, owner, change.Name),
-            change.Location,
-            $"{_entity.Name} has no '@check' named \"{change.Name}\"."
-        );
-
-    private bool Remove(RemoveTable change)
-    {
-        if (Model.NameOverride is null && Model.SchemaOverride is null)
-        {
-            return Refuse(change.Location, $"{_entity.Name} has no '@table' to remove.");
-        }
-
-        Replace(Model with { NameOverride = null, SchemaOverride = null }, change.Location);
-
-        return !EntityStatements.RefuseKeptTable(_migration, _entity, change.Location);
-    }
-
-    // "If it is there": a name that the model does not hold changes nothing here.
-    private bool RemoveByName(RemoveConstraintByName change)
-    {
-        var name = change.Name;
-
-        bool Matches(ConstraintModel constraint, PropertyModel? owner) =>
-            constraint.Kind != ConstraintKind.Concurrency && IsNamed(constraint, owner, name);
-
-        var matched = Model.Constrained().Where(x => Matches(x.Constraint, x.Owner)).ToList();
-
-        if (!_migration.IsDeclared && matched.Any(x => x.Constraint.Kind == ConstraintKind.Primary))
-        {
-            return Refuse(
-                change.Location,
-                $"\"{name}\" is the primary key of {_entity.Name}; a change of key is written with 'declare'."
-            );
-        }
-
-        if (!_entity.IsKept && ForeignKeyNamed(name) is { } member)
-        {
-            return Refuse(
-                change.Location,
-                $"\"{name}\" is the foreign key of {_entity.Name}.{member}, which goes with the member: keep or drop it."
-            );
-        }
-
-        foreach (var column in Database.ColumnsOf(_entity).ToList())
-        {
-            if (
-                column.Unique is { } unique
-                && MemberDeclarations.IsSameName(unique, name)
-                && _entity.KeptMembers.ContainsKey(column.Member)
-            )
-            {
-                Database.ChangeColumn(
-                    _entity,
-                    column with
-                    {
-                        Unique = null,
-                    },
-                    Database.Touch(change.Location)
-                );
-            }
-        }
-
-        if (matched.Count > 0)
-        {
-            Replace(Model.WithoutConstraints(Matches), change.Location);
-        }
-
-        return true;
-    }
-
-    private bool RemoveMatching(
-        System.Func<ConstraintModel, PropertyModel?, bool> matches,
-        LocationInfo location,
-        string problem
-    )
-    {
-        if (!Model.Constrained().Any(x => matches(x.Constraint, x.Owner)))
-        {
-            return Refuse(location, problem);
-        }
-
-        Replace(Model.WithoutConstraints(matches), location);
-
-        return true;
-    }
-
-    private bool IsNamed(ConstraintModel constraint, PropertyModel? owner, string name) =>
-        MemberDeclarations.IsSameName(Model.NameOf(constraint, owner, Database.Convention), name);
-
-    private string? ForeignKeyNamed(string name) =>
-        ForeignKeys
-            .Named(Model, Database.Convention)
-            .FirstOrDefault(x => MemberDeclarations.IsSameName(x.Name, name))
-            .Member;
-
     private bool IsOfTheKey(string member) => EntityColumns.KeyMemberNames(Model).Contains(member);
 
     // Without the member, and without every rule that names it.
@@ -620,35 +340,6 @@ internal sealed class EntityAlteration
         Model
             .WithoutMember(member)
             .WithoutConstraints((constraint, _) => MemberDeclarations.Names(constraint, member));
-
-    private KeptColumn? KeptColumnOf(string name, LocationInfo location)
-    {
-        if (Model.References.FirstOrDefault(x => x.Name == name) is { } reference)
-        {
-            return Kept(_migration, _entity, reference, location);
-        }
-
-        var property = Model.Properties.First(x => x.Name == name);
-
-        var unique = Model
-            .Constrained()
-            .FirstOrDefault(x => MemberDeclarations.IsUniqueOverAlone(x.Constraint, x.Owner, name));
-
-        return new KeptColumn(
-            _entity.Module.Name,
-            _entity.Name,
-            name,
-            EntityColumns.ValueColumn(property, Database.Convention),
-            property.DslType,
-            property.Default,
-            property.IsConcurrency,
-            Target: null,
-            unique.Constraint is null
-                ? null
-                : Model.NameOf(unique.Constraint, unique.Owner, Database.Convention),
-            _migration.Label
-        );
-    }
 
     private bool RefuseKeptColumn(string column, string member, LocationInfo location)
     {

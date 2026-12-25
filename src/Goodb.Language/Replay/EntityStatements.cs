@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Schema;
@@ -35,7 +36,7 @@ internal static class EntityStatements
         foreach (var member in statement.Members.Where(x => model.Has(x.Name)))
         {
             entity.Traces[member.Name] = entity.Named;
-            EntityAlteration.Fill(migration, entity, member);
+            ExistingRowFills.Apply(migration, entity, member);
         }
 
         return true;
@@ -84,7 +85,7 @@ internal static class EntityStatements
         foreach (var reference in EntityColumns.ToOne(entity.Model))
         {
             if (
-                EntityAlteration.Kept(migration, entity, reference, statement.Name.Location)
+                KeptColumns.OfReference(migration, entity, reference, statement.Name.Location)
                 is not { } column
             )
             {
@@ -129,7 +130,10 @@ internal static class EntityStatements
 
         foreach (var column in kept.References)
         {
-            if (Find(migration.Database, column.Target!.Entity!) is { } target)
+            if (
+                Find(migration.Database, QualifiedEntityName.Parse(column.Target!.Entity!)) is
+                { } target
+            )
             {
                 migration.Bindings[(entity, column.Member)] = target;
             }
@@ -170,7 +174,7 @@ internal static class EntityStatements
     public static bool RefuseKeptTable(
         ReplayedMigration migration,
         ReplayedEntity entity,
-        Diagnostics.LocationInfo location
+        LocationInfo location
     )
     {
         var database = migration.Database;
@@ -255,7 +259,7 @@ internal static class EntityStatements
         };
     }
 
-    private static Diagnostics.LocationInfo LocationOf(ParsedMember member) =>
+    private static LocationInfo LocationOf(ParsedMember member) =>
         member switch
         {
             ValueMember value => value.Property.NameLocation!,
@@ -379,14 +383,9 @@ internal static class EntityStatements
         return true;
     }
 
-    private static ReplayedEntity? Find(ReplayedDatabase database, string qualifiedName)
-    {
-        var dot = qualifiedName.IndexOf('.');
-
-        return
-            database.Module(qualifiedName.Substring(0, dot)) is { } module
-            && module.Entities.TryGetValue(qualifiedName.Substring(dot + 1), out var entity)
+    private static ReplayedEntity? Find(ReplayedDatabase database, QualifiedEntityName name) =>
+        database.Module(name.Module) is { } module
+        && module.Entities.TryGetValue(name.Entity, out var entity)
             ? entity
             : null;
-    }
 }
