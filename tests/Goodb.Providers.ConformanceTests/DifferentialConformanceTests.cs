@@ -193,6 +193,27 @@ public sealed class DifferentialConformanceTests
         await Refused(() => session.AddBound(2, 3, 4f, 3, 3d));
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_literal_with_a_fraction_alone_is_a_double(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddGauge(1, 1, 1, 1f, 1d);
+
+        var row = (await session.GaugeLiterals().ToListAsync())[0];
+
+        // These lines compile only when the members have the types C# gives the literals.
+        double alone = row.Alone;
+        double computed = row.Computed;
+        double chosen = row.Chosen;
+        int whole = row.Whole;
+
+        await Assert.That(row.Alone.GetType()).IsEqualTo(typeof(double));
+        await Assert.That((alone, computed, chosen, whole)).IsEqualTo((0.1, 0.1, 0.5, 1));
+    }
+
     private static async Task<string> Ids(IAsyncEnumerable<Gauge> gauges) =>
         string.Join(" ", (await gauges.ToListAsync()).Select(x => x.Id));
 

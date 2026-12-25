@@ -32,14 +32,21 @@ public sealed class LiteralComparisonTests
         await Assert.That(diagnostics[0]).StartsWith("ORM065");
     }
 
-    // Only a number beyond the range of decimal is refused where no type is expected of it.
+    // Only a number beyond the range of its own type is refused where no type is expected of it.
     [Test]
     public async Task A_number_no_type_can_hold_is_refused_by_the_name_of_the_widest_one()
     {
-        var diagnostics = Diagnose("1 < 100000000000000000000000000000.0");
+        var diagnostics = Diagnose("1 < 100000000000000000000000000000");
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).Contains("is not a value of type Decimal");
+    }
+
+    // A number with a fraction that takes its type from nothing else is a Double (025 FR-004).
+    [Test]
+    public async Task A_fraction_beyond_a_decimal_is_a_double()
+    {
+        await Assert.That(Diagnose("1 < 100000000000000000000000000000.0")).IsEmpty();
     }
 
     private static string[] Diagnose(string predicate) =>

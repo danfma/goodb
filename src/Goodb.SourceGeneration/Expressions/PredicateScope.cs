@@ -51,8 +51,8 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         var written = literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
         var advice = literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
 
-        // Where no type is expected, only a number beyond the widest one is refused.
-        var type = expected ?? GoodbType.Decimal;
+        // Where no type is expected, only a number beyond the range of its own type is refused.
+        var type = expected ?? LiteralTypes.NaturalType(literal.Text);
 
         Invalid(literal.Location, $"{written} is not a value of type {type}{advice}");
     }
