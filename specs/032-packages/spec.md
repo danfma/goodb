@@ -37,8 +37,9 @@ The packages are **not published**. This feature makes them; publishing them is 
   which keeps analyzers and build files from whoever refers to the package
   ([Controlling dependency assets](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#controlling-dependency-assets)),
   and `dotnet pack` writes that as `exclude="Build,Analyzers"` on a dependency. So each edge on the way from a
-  provider to the generator sets `PrivateAssets="none"`. The documentation does not state what happens to a
-  consumer in each case, so the proof of FR-008 is what holds it.
+  provider to the generator sets `PrivateAssets="none"`, and the proof of FR-008 reads it in the packages.
+  **Observed** with SDK 10.0.405: without it, the application still imports `buildTransitive/` and still runs the
+  generator. That is more lenient than what the documentation says, and nothing here relies on it.
 - **FR-003** Every `.goql` file of the project folder, outside of `bin`, `obj` and folders that start with a dot,
   reaches the generator. A file that the project lists itself in `AdditionalFiles` is not added again.
   `EnableDefaultGoodbItems=false`, or `EnableDefaultItems=false`, turns this off.

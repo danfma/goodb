@@ -45,6 +45,18 @@ diff <(printf "%s.$version.nupkg\n" "${expected[@]}" | sort) <(cd "$feed" && ls 
 diff <(printf "%s.$version.snupkg\n" "${expected[@]}" | grep -v SourceGeneration | sort) <(cd "$feed" && ls ./*.snupkg | sed 's|^\./||' | sort) ||
   fail "a symbols package is missing"
 
+# Every reference on the way from a provider to the generator hands over analyzers and build files, as NuGet documents
+# it. The SDK is more lenient than that today, so the projects below would not notice if one of them stopped doing so.
+for edge in Core:SourceGeneration Provider.PostgreSql:Core Provider.Sqlite:Core Spatial.PostgreSql:Provider.PostgreSql; do
+  from=Goodb.${edge%:*}
+  to=Goodb.${edge#*:}
+  dependency=$(unzip -p "$feed/$from.$version.nupkg" "$from.nuspec" | grep "<dependency id=\"$to\"") ||
+    fail "$from does not depend on $to"
+  if grep -qE 'exclude="[^"]*(Build|Analyzers|All)' <<<"$dependency"; then
+    fail "$from keeps analyzers or build files of $to from who refers to it: $dependency"
+  fi
+done
+
 # From here on: a cache of their own, so that no package of an earlier run stands in for one of this run.
 export NUGET_PACKAGES=$work/cache
 

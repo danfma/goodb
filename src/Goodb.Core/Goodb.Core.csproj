@@ -8,8 +8,8 @@
     <ProjectReference Include="..\Goodb.Abstractions\Goodb.Abstractions.csproj" />
     <!-- Makes the generator a dependency of the package; the engine does not use it. Private="false" keeps the
          assembly out of the output here, and IncludeAssets out of whoever refers to this project.
-         PrivateAssets="none", here and on every reference to the engine, or NuGet keeps analyzers and build files
-         from the application. A reference with ReferenceOutputAssembly="false" would be left out of the package.
+         PrivateAssets="none", here and on every reference to the engine, or the package tells NuGet to keep analyzers and
+         build files from the application. A reference with ReferenceOutputAssembly="false" would be left out of the package.
          The alias keeps the engine from using by accident a type that the application would not have. -->
     <ProjectReference
       Include="..\Goodb.SourceGeneration\Goodb.SourceGeneration.csproj"
