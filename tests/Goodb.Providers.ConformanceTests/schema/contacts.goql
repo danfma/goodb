@@ -1,0 +1,20 @@
+# A constraint of each kind that only a whole migration renders, `regex` among them.
+module contacts;
+
+entity Contact {
+  id: Int { constraint primary; }
+  mail: String {
+    constraint regex("^a'+$");
+    constraint unique;
+  }
+  phone: String? { constraint regex("^[0-9]+$") as phone_digits; }
+  age: Int { constraint range(0, 120); }
+}
+
+mutation add_contact(id: Int, mail: String, age: Int) {
+  insert Contact c {
+    c.id = id
+    c.mail = mail
+    c.age = age
+  }
+}

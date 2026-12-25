@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 
 namespace Goodb.Migrations.MigrationDdl;
@@ -25,6 +26,15 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
         + "::regclass) THEN "
         + addition
         + "; END IF; END $goodb$";
+
+    protected override string RenderRegexConstraint(ConstraintSnapshot constraint) =>
+        "CONSTRAINT "
+        + Quote(constraint.Name)
+        + " CHECK ("
+        + Quote(constraint.Columns[0])
+        + " ~ "
+        + Literal(constraint.CheckSql ?? string.Empty)
+        + ")";
 
     private static string Literal(string text) => "'" + text.Replace("'", "''") + "'";
 }

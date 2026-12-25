@@ -146,10 +146,15 @@ public static class SchemaDiffer
     // Structural equality: ConstraintSnapshot carries a list (Columns), so the record's reference-based
     // default equality is insufficient — compare kind, check expression, and the column sequence.
     private static bool ConstraintEquals(ConstraintSnapshot a, ConstraintSnapshot b) =>
-        a.Kind == b.Kind
+        SameKind(a.Kind, b.Kind)
         && string.Equals(a.CheckSql, b.CheckSql, StringComparison.Ordinal)
         && a.References == b.References
         && a.Columns.SequenceEqual(b.Columns, StringComparer.Ordinal);
+
+    // A regex recorded before it had its own kind is a Check that holds the pattern, and is the same constraint.
+    private static bool SameKind(ConstraintSnapshotKind before, ConstraintSnapshotKind after) =>
+        before == after
+        || (before == ConstraintSnapshotKind.Check && after == ConstraintSnapshotKind.Regex);
 
     private static IEnumerable<(TableSnapshot Table, ConstraintSnapshot Constraint)> ForeignKeys(
         SchemaSnapshot snapshot
