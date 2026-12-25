@@ -179,6 +179,7 @@ public sealed class TypedLiteralConformanceTests
                         session.KeyAfter(Keys[row])
                     )
                 );
+
                 found.Add(
                     await Found(
                         $"at {row + 1}",
@@ -187,6 +188,7 @@ public sealed class TypedLiteralConformanceTests
                         session.AtAfter(instant)
                     )
                 );
+
                 found.Add(
                     await Found(
                         $"wall {row + 1}",
@@ -195,6 +197,7 @@ public sealed class TypedLiteralConformanceTests
                         session.WallAfter(wall)
                     )
                 );
+
                 found.Add(
                     await Found(
                         $"day {row + 1}",
@@ -203,6 +206,7 @@ public sealed class TypedLiteralConformanceTests
                         session.DayAfter(Days[row])
                     )
                 );
+
                 found.Add(
                     await Found(
                         $"hour {row + 1}",
@@ -216,7 +220,7 @@ public sealed class TypedLiteralConformanceTests
             return found;
         });
 
-        string[] answers = ["1 |  | 2,3,4", "2 | 1 | 3,4", "3 | 1,2 | 4", "4 | 1,2,3 | "];
+        var answers = new[] { "1 |  | 2,3,4", "2 | 1 | 3,4", "3 | 1,2 | 4", "4 | 1,2,3 | " };
 
         var expected = string.Join(
             '\n',
@@ -326,6 +330,45 @@ public sealed class TypedLiteralConformanceTests
         });
 
         var expected = new[] { "updated 1: at 3, day 3, hour 3", "deleted 1: left 2,3,4" };
+
+        await Assert.That(string.Join('\n', postgres)).IsEqualTo(string.Join('\n', expected));
+        await Assert.That(string.Join('\n', sqlite)).IsEqualTo(string.Join('\n', expected));
+    }
+
+    [Test]
+    public async Task A_literal_of_the_first_and_the_last_value_is_that_of_the_parameter()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            await session.AddEra(
+                1,
+                DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc),
+                DateTime.MinValue,
+                DateOnly.MinValue
+            );
+
+            await session.AddEra(
+                2,
+                DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc),
+                DateTime.MaxValue,
+                DateOnly.MaxValue
+            );
+
+            await session.WriteLastEra();
+
+            var first = await session.ErasAtFirst().ToListAsync();
+            var last = await session.ErasAtLast().ToListAsync();
+
+            return
+            [
+                "first: " + string.Join(',', first.Select(x => x.Id)),
+                "last: " + string.Join(',', last.Select(x => x.Id)),
+            ];
+        });
+
+        var expected = new[] { "first: 1", "last: 2,3" };
 
         await Assert.That(string.Join('\n', postgres)).IsEqualTo(string.Join('\n', expected));
         await Assert.That(string.Join('\n', sqlite)).IsEqualTo(string.Join('\n', expected));
