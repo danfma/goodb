@@ -126,6 +126,20 @@ public sealed class SqliteConcurrentCallTests
         await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(7);
     }
 
+    // The dispose ends the transaction too: what the session remembers of it must not answer for a later call.
+    [Test]
+    public async Task Session_disposed_in_a_transaction_gives_the_disposed_error()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var session = await database.DataSource.OpenAsync();
+        await session.BeginAsync();
+        await session.DisposeAsync();
+
+        await Assert.That(async () => await session.BeginAsync()).Throws<ObjectDisposedException>();
+
+        await Assert.That(async () => await session.CommitAsync()).ThrowsNothing();
+    }
+
     // The connection is not safe for two threads. A dispose lands somewhere else in the wait each time: none of
     // those places may give another error than the one for a disposed session.
     [Test]

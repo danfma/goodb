@@ -1,3 +1,4 @@
+using Goodb.Testing.PostgreSql;
 using Npgsql;
 
 namespace Goodb.Providers.ConformanceTests;

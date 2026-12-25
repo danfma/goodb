@@ -90,7 +90,7 @@ public sealed class DefaultValueConformanceTests
     [Test]
     public async Task A_required_member_is_added_to_a_table_that_has_rows()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         var id = new ColumnSnapshot("id", "Int", true, true, null);
         database.Capture(Items(id));
         await database.ApplyAsync();

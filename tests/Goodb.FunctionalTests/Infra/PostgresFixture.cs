@@ -1,28 +1,25 @@
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Goodb.FunctionalTests.Infra;
 
 /// <summary>
-/// One ephemeral PostgreSQL database, shared across the whole assembly, for the functional-test
-/// suite. The first caller starts a <c>postgres:16-alpine</c> container via Testcontainers, applies
-/// <em>both</em> GoodbQL modules' schemas (<c>todo</c> + <c>scheduling</c> — each its own DB schema)
-/// via <see cref="GoodbPostgres.EnsureCreatedAsync"/>, and exposes the generated
-/// <see cref="ISessionFactory"/>. Subsequent callers reuse it. PostgreSQL-only (Docker required),
-/// mirroring <c>tests/Goodb.Providers.ConformanceTests/ProviderHarness.cs</c>.
+/// One PostgreSQL database, shared across the whole assembly, for the functional-test suite. The first caller
+/// creates it in the <see cref="PostgresServer"/>, applies <em>both</em> GoodbQL modules' schemas (<c>todo</c> +
+/// <c>scheduling</c> — each its own DB schema) via <see cref="GoodbPostgres.EnsureCreatedAsync"/>, and exposes the
+/// generated <see cref="ISessionFactory"/>. Subsequent callers reuse it. PostgreSQL-only (Docker required).
 ///
-/// The container is disposed once the assembly has run, so none is left where the Testcontainers
-/// resource reaper does not run.
+/// The server is disposed once the assembly has run, so no container is left where the Testcontainers resource
+/// reaper does not run.
 /// </summary>
 public static class PostgresFixture
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static ISessionFactory? _factory;
-    private static PostgreSqlContainer? _container;
 
-    /// <summary>Lazily starts the shared container (once) and returns the generated session factory.</summary>
+    /// <summary>Lazily creates the shared database (once) and returns the generated session factory.</summary>
     public static async Task<ISessionFactory> FactoryAsync()
     {
         if (_factory is not null)
@@ -35,12 +32,10 @@ public static class PostgresFixture
         {
             if (_factory is null)
             {
-                // Kept before it starts, so that a schema that cannot be created leaves nothing running either.
-                _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-                await _container.StartAsync();
-                var connectionString = _container.GetConnectionString();
-                await GoodbPostgres.EnsureCreatedAsync(connectionString);
-                _factory = GoodbPostgres.CreateSessionFactory(connectionString);
+                // Not dropped on its own: it goes away with the server.
+                var database = await PostgresDatabase.CreateAsync();
+                await GoodbPostgres.EnsureCreatedAsync(database.ConnectionString);
+                _factory = GoodbPostgres.CreateSessionFactory(database.ConnectionString);
             }
         }
         finally
@@ -51,7 +46,7 @@ public static class PostgresFixture
         return _factory;
     }
 
-    /// <summary>Disposes the factory and its container, once every test has run.</summary>
+    /// <summary>Disposes the factory and the server, once every test has run.</summary>
     [After(Assembly)]
     public static async Task StopAsync()
     {
@@ -60,10 +55,7 @@ public static class PostgresFixture
             await _factory.DisposeAsync();
         }
 
-        if (_container is not null)
-        {
-            await _container.DisposeAsync();
-        }
+        await PostgresServer.StopAsync();
     }
 
     /// <summary>Opens a session against the shared database.</summary>

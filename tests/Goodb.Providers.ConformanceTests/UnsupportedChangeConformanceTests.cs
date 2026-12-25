@@ -16,7 +16,7 @@ public sealed class UnsupportedChangeConformanceTests
     [Test]
     public async Task Status_reports_it_as_drift()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Members("Int"));
         await database.ApplyAsync();
         await using var dataSource = GoodbPostgres.CreateDataSource(database.ConnectionString);

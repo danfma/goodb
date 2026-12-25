@@ -1,3 +1,5 @@
+using Goodb.Testing.PostgreSql;
+
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>`goodb migration` run as a user runs it: a process, a real project and a real database.</summary>
@@ -20,9 +22,16 @@ public sealed class SchemaOfTheProjectUseCases
     {
         using var solution = new UserSolution();
         solution.AddProject("App", UserSolution.Tasks);
-        var database = await ToolDatabase.CreateAsync();
+        await using var database = await PostgresDatabase.CreateAsync();
 
-        var none = await solution.GoodbAsync("App", "migration", "status", "-c", database);
+        var none = await solution.GoodbAsync(
+            "App",
+            "migration",
+            "status",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(none.ExitCode).IsEqualTo(0).Because(none.Transcript);
         await Assert.That(none.Output).Contains("State: Drift");
         await Assert.That(none.Error).Contains("There is no folder of migrations");
@@ -34,30 +43,66 @@ public sealed class SchemaOfTheProjectUseCases
             .That(File.Exists(solution.PathOf("App", "migrations", "0001_init.json")))
             .IsTrue();
 
-        var applied = await solution.GoodbAsync("App", "migration", "apply", "-c", database);
+        var applied = await solution.GoodbAsync(
+            "App",
+            "migration",
+            "apply",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
 
         solution.Write("App/schema/app.goql", UserSolution.TasksWithDone);
-        var drift = await solution.GoodbAsync("App", "migration", "status", "-c", database);
+
+        var drift = await solution.GoodbAsync(
+            "App",
+            "migration",
+            "status",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(drift.ExitCode).IsEqualTo(0).Because(drift.Transcript);
         await Assert.That(drift.Output).Contains("State: Drift");
 
         var second = await solution.GoodbAsync("App", "migration", "create", "--name", "done");
         await Assert.That(second.ExitCode).IsEqualTo(0).Because(second.Transcript);
 
-        var pending = await solution.GoodbAsync("App", "migration", "status", "-c", database);
+        var pending = await solution.GoodbAsync(
+            "App",
+            "migration",
+            "status",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(pending.Output).Contains("State: Pending").Because(pending.Transcript);
         await Assert.That(pending.Output).Contains("0002");
 
-        var appliedAgain = await solution.GoodbAsync("App", "migration", "apply", "-c", database);
+        var appliedAgain = await solution.GoodbAsync(
+            "App",
+            "migration",
+            "apply",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(appliedAgain.ExitCode).IsEqualTo(0).Because(appliedAgain.Transcript);
 
-        var current = await solution.GoodbAsync("App", "migration", "status", "-c", database);
+        var current = await solution.GoodbAsync(
+            "App",
+            "migration",
+            "status",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(current.Output).Contains("State: UpToDate").Because(current.Transcript);
         await Assert.That(current.Output).DoesNotContain("not checked");
 
         await Assert
-            .That(await ToolDatabase.ColumnsAsync(database, "planner"))
+            .That(await ToolDatabase.ColumnsAsync(database.ConnectionString, "planner"))
             .Contains("task.done");
 
         var file = solution.PathOf("App", "migrations", "0001_init.json");
@@ -68,7 +113,14 @@ public sealed class SchemaOfTheProjectUseCases
             migration.Replace("\"init\"", "\"edited\"", StringComparison.Ordinal)
         );
 
-        var diverged = await solution.GoodbAsync("App", "migration", "status", "-c", database);
+        var diverged = await solution.GoodbAsync(
+            "App",
+            "migration",
+            "status",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(diverged.ExitCode).IsNotEqualTo(0).Because(diverged.Transcript);
         await Assert.That(diverged.Error).Contains("edited after creation");
 
@@ -124,12 +176,20 @@ public sealed class SchemaOfTheProjectUseCases
             .That(migration.IndexOf("\"agenda\"", StringComparison.Ordinal))
             .IsLessThan(migration.IndexOf("\"planner\"", StringComparison.Ordinal));
 
-        var database = await ToolDatabase.CreateAsync();
-        var applied = await solution.GoodbAsync(".", "migration", "apply", "-c", database);
+        await using var database = await PostgresDatabase.CreateAsync();
+
+        var applied = await solution.GoodbAsync(
+            ".",
+            "migration",
+            "apply",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
 
         await Assert
-            .That(await ToolDatabase.ColumnsAsync(database, "agenda"))
+            .That(await ToolDatabase.ColumnsAsync(database.ConnectionString, "agenda"))
             .IsEquivalentTo(BothModules);
 
         var unchanged = await solution.GoodbAsync(".", "migration", "create", "--project", "App");
@@ -140,7 +200,14 @@ public sealed class SchemaOfTheProjectUseCases
             .Because(unchanged.Transcript);
 
         // Without a project here, status says what it could not check.
-        var partial = await solution.GoodbAsync(".", "migration", "status", "-c", database);
+        var partial = await solution.GoodbAsync(
+            ".",
+            "migration",
+            "status",
+            "-c",
+            database.ConnectionString
+        );
+
         await Assert.That(partial.ExitCode).IsEqualTo(0).Because(partial.Transcript);
         await Assert.That(partial.Output).Contains("State: UpToDate");
         await Assert.That(partial.Output).Contains("Drift: not checked");

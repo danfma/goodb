@@ -15,7 +15,7 @@ public sealed class ToolApplyConformanceTests
     [Test]
     public async Task A_refusal_comes_with_the_migrations_applied_before_it()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Members(Id, Code));
         database.Capture(Members(Id));
 
@@ -29,7 +29,7 @@ public sealed class ToolApplyConformanceTests
     [Test]
     public async Task A_failure_comes_with_the_migrations_applied_before_it()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Members(Id));
 
         var broken = new ConstraintSnapshot(
