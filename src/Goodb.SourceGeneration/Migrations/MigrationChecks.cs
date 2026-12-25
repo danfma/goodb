@@ -1,6 +1,5 @@
-using System.Linq;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Reporting;
 using Microsoft.CodeAnalysis;
 
@@ -29,7 +28,7 @@ internal static class MigrationChecks
         );
 
         var files = context
-            .AdditionalTextsProvider.Where(static x => IsMigration(x.Path) || IsLock(x.Path))
+            .AdditionalTextsProvider.Where(static x => MigrationDirectoryFile.IsOne(x.Path))
             .Combine(enabled)
             .Where(static x => x.Right)
             .Select(
@@ -43,46 +42,27 @@ internal static class MigrationChecks
             .Collect();
 
         var set = files
-            .Combine(naming)
-            .Select(
-                static (pair, _) =>
-                {
-                    // A file that is listed twice is one file.
-                    var given = pair
-                        .Left.GroupBy(x => x.Path, StringComparer.Ordinal)
-                        .Select(x => x.First())
-                        .ToList();
-
-                    return MigrationSet.Read(
-                        [.. given.Where(x => IsMigration(x.Path))],
-                        [.. given.Where(x => IsLock(x.Path))],
-                        pair.Right
-                    );
-                }
-            )
+            .Select(static (given, _) => MigrationSet.Read(given))
             .WithTrackingName(TrackingNames.CheckMigrations);
 
         context.RegisterSourceOutput(
-            set,
-            static (productionContext, migrations) =>
+            set.Combine(naming),
+            static (productionContext, pair) =>
             {
+                var (migrations, convention) = pair;
+
+                if (migrations.ConventionProblem(convention) is { } problem)
+                {
+                    productionContext.ReportDiagnostic(problem.ToDiagnostic());
+                }
+
                 foreach (var diagnostic in migrations.Diagnostics)
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
 
-                // specs/031, piece E: the replay of migrations.Files is called here.
+                // specs/031, piece E: the replay of migrations.Replayable is called here.
             }
         );
     }
-
-    private static bool IsMigration(string path) =>
-        path.EndsWith(MigrationFileName.Extension, StringComparison.Ordinal);
-
-    private static bool IsLock(string path) =>
-        string.Equals(
-            path.Split('/', '\\').Last(),
-            MigrationLock.FileName,
-            StringComparison.Ordinal
-        );
 }

@@ -30,6 +30,7 @@ public sealed class MigrationFilesUseCases
 
         await Assert.That(second.ExitCode).IsNotEqualTo(0).Because(second.Transcript);
         await Assert.That(second.Error).Contains("has no Goodb schema").Because(second.Transcript);
+
         await Assert
             .That(Directory.GetFiles(solution.PathOf("App", "migrations"), "*.json").Length)
             .IsEqualTo(1);
@@ -41,6 +42,7 @@ public sealed class MigrationFilesUseCases
     {
         using var solution = new UserSolution();
         solution.AddProject("App", UserSolution.Tasks);
+
         var targets = Path.Combine(
             Repository.Root,
             "src",
@@ -48,10 +50,12 @@ public sealed class MigrationFilesUseCases
             "build",
             "Goodb.SourceGeneration.targets"
         );
+
         solution.Write(
             "Directory.Build.targets",
             $"""<Project><Import Project="{targets}" /></Project>"""
         );
+
         solution.Write("App/migrations/not_numbered.goqm", "module planner;\n");
 
         var build = await ProcessRun.StartAsync(
@@ -59,6 +63,7 @@ public sealed class MigrationFilesUseCases
             solution.PathOf("App"),
             ["build", "-nodeReuse:false"]
         );
+
         await Assert.That(build.ExitCode).IsNotEqualTo(0).Because(build.Transcript);
         await Assert.That(build.Output).Contains("ORM234").Because(build.Transcript);
 

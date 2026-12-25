@@ -1,6 +1,6 @@
 using System.Linq;
 
-namespace Goodb.SourceGeneration.Replay;
+namespace Goodb.SourceGeneration.Migrations.Files;
 
 /// <summary>The name of a migration, without its number: <c>a-z</c>, <c>0-9</c> and <c>_</c> (specs/031).</summary>
 internal readonly record struct MigrationName

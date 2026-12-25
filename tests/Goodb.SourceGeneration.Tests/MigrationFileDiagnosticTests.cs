@@ -148,6 +148,7 @@ public sealed class MigrationFileDiagnosticTests
         await Assert
             .That(Reasons(steps["CheckMigrations"]))
             .Contains(IncrementalStepRunReason.Modified);
+
         await Assert.That(Reasons(steps["ParseSchema"]).All(IsKept)).IsTrue();
         // One output is made again: the one that reports on the migrations.
         await Assert.That(outputs.Count(x => !IsKept(x))).IsEqualTo(1);
@@ -157,11 +158,13 @@ public sealed class MigrationFileDiagnosticTests
     public async Task An_edit_of_a_schema_does_not_read_the_lock_again()
     {
         var schema = new TestAdditionalText("schema/app.goql", Schema);
+
         var driver = Driver(
             schema,
             File("0001_create.goqm", ""),
             File("migrations.lock", "goodb-migrations 1 naming=snake_case\n")
         );
+
         var compilation = CSharpCompilation.Create("Tests");
         driver = driver.RunGenerators(compilation);
 

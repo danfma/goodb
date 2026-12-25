@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Linq;
 
-namespace Goodb.SourceGeneration.Replay;
+namespace Goodb.SourceGeneration.Migrations.Files;
 
 /// <summary>What the name of a migration file says: <c>0002_add_email.goqm</c> (specs/031).</summary>
 internal readonly record struct MigrationFileName

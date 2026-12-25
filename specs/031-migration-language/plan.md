@@ -16,6 +16,7 @@ src/Goodb.Language/          net10.0, no Roslyn; its sources also compile as net
   Schema/                    entity model rules, constraint names, lowering to tables and constraints
   Expressions/               translation of expressions to the SQL IR
   Diagnostics/               the rules and locations, without Roslyn
+  Migrations/Files/          names, numbers and the lock of a directory of migrations
   Replay/                    applying statements to a model
   Ir/                        SQL IR and dialect renderers
   Emit/                      the naming convention, and what naming takes from C#

@@ -1,12 +1,12 @@
 using System.Linq;
 using System.Threading.Tasks;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Migrations.Files;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
-namespace Goodb.Language.Tests;
+namespace Goodb.Language.Tests.Migrations;
 
 public sealed class MigrationLockTests
 {
@@ -29,9 +29,10 @@ public sealed class MigrationLockTests
         var read = Read(text);
 
         await Assert.That(read.Diagnostics).IsEmpty();
-        await Assert.That(read.Convention).IsEqualTo(NamingConvention.SnakeCase);
+        await Assert.That(read.Lock!.Convention).IsEqualTo(NamingConvention.SnakeCase);
+
         await Assert
-            .That(string.Join(";", read.Entries.Select(x => $"{x.Name} {x.Hash} {x.Line}")))
+            .That(string.Join(";", read.Lock!.Entries.Select(x => $"{x.Name} {x.Hash} {x.Line}")))
             .IsEqualTo($"create_shop {Hash} 2;add_email {Hash} 3");
     }
 
@@ -41,7 +42,7 @@ public sealed class MigrationLockTests
         var read = Read("goodb-migrations 1 naming=verbatim\n");
 
         await Assert.That(read.Diagnostics).IsEmpty();
-        await Assert.That(read.Convention).IsEqualTo(NamingConvention.Verbatim);
+        await Assert.That(read.Lock!.Convention).IsEqualTo(NamingConvention.Verbatim);
     }
 
     [Test]
@@ -67,6 +68,7 @@ public sealed class MigrationLockTests
     [Arguments($"{Header}\n0001_create_shop.goqm {Hash} 1\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop {Hash}\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop {Hash} 0\n", 2, "a line is 'name sha256:… 1'")]
+    [Arguments($"{Header}\ncreate_shop {Hash} 01\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments(
         $"{Header}\n{Shop}\n<<<<<<< HEAD\n{Email}\n=======\n{Email}\n>>>>>>> main\n",
         3,
@@ -75,11 +77,13 @@ public sealed class MigrationLockTests
     [Arguments($"<<<<<<< HEAD\n{Header}\n", 1, "a Git conflict is left in it")]
     public async Task Refuses_what_it_cannot_read_at_its_line(string text, int line, string why)
     {
-        var diagnostics = Read(text).Diagnostics;
+        var (read, diagnostics) = Read(text);
 
+        await Assert.That(read).IsNull();
         await Assert.That(diagnostics.Count).IsEqualTo(1);
         await Assert.That(diagnostics[0].Descriptor.Id).IsEqualTo("ORM234");
         await Assert.That(diagnostics[0].Location!.LineSpan.Start.Line + 1).IsEqualTo(line);
+
         await Assert
             .That(diagnostics[0].Message)
             .StartsWith($"migrations.lock cannot be read: {why}");
@@ -91,16 +95,18 @@ public sealed class MigrationLockTests
     [Arguments($"{Header}\n{Shop}\nadd_email {Hash} 2\n", 3)]
     public async Task Refuses_a_newer_language(string text, int line)
     {
-        var diagnostics = Read(text).Diagnostics;
+        var (read, diagnostics) = Read(text);
 
+        await Assert.That(read).IsNull();
         await Assert.That(diagnostics.Count).IsEqualTo(1);
         await Assert.That(diagnostics[0].Descriptor.Id).IsEqualTo("ORM248");
         await Assert.That(diagnostics[0].Location!.LineSpan.Start.Line + 1).IsEqualTo(line);
+
         await Assert
             .That(diagnostics[0].Message)
             .IsEqualTo("These migrations need goodb-migrations 2; this is 1. Update Goodb.");
     }
 
-    private static MigrationLock Read(string text) =>
+    private static MigrationLockReading Read(string text) =>
         MigrationLock.Read("migrations/migrations.lock", text);
 }

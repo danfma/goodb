@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Migrations.Files;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
-namespace Goodb.Language.Tests;
+namespace Goodb.Language.Tests.Migrations;
 
 // What the names and the numbers of the files, and the lock, show without reading a statement.
 public sealed class MigrationSetTests
@@ -38,7 +38,7 @@ public sealed class MigrationSetTests
         var set = Read(Locked("create_shop", "add_email"), "0001_create_shop", "00002_add_email");
 
         await Assert.That(Said(set)).IsEqualTo(string.Empty);
-        await Assert.That(set.IsInOrder).IsTrue();
+        await Assert.That(set.Replayable!.Files.Count).IsEqualTo(2);
     }
 
     [Test]
@@ -109,7 +109,7 @@ public sealed class MigrationSetTests
     {
         var set = Read(Header, name);
 
-        await Assert.That(set.IsInOrder).IsFalse();
+        await Assert.That(set.Replayable).IsNull();
 
         await Assert
             .That(Said(set))
@@ -117,6 +117,15 @@ public sealed class MigrationSetTests
                 $"ORM234 {name}.goqm(1,1): '{name}.goqm' is not the name of a migration, which is its number in at least "
                     + "four digits, '_' and a name of a-z, 0-9 and '_', such as 0001_create_shop.goqm."
             );
+    }
+
+    [Test]
+    public async Task Says_nothing_of_a_gap_that_a_file_with_another_form_of_name_may_fill()
+    {
+        var set = Read(Header, "0001_CreateShop", "0002_tidy");
+
+        await Assert.That(set.Diagnostics.Count).IsEqualTo(1);
+        await Assert.That(Said(set)).StartsWith("ORM234 0001_CreateShop.goqm");
     }
 
     [Test]
@@ -135,14 +144,11 @@ public sealed class MigrationSetTests
     [Test]
     public async Task Refuses_a_second_lock()
     {
-        var set = MigrationSet.Read(
-            [Source("0001_create_shop")],
-            [
-                new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop")),
-                new MigrationDirectoryFile("/other/migrations.lock", Header),
-            ],
-            NamingConvention.SnakeCase
-        );
+        var set = MigrationSet.Read([
+            Source("0001_create_shop"),
+            new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop")),
+            new MigrationDirectoryFile("/other/migrations.lock", Header),
+        ]);
 
         await Assert
             .That(Said(set))
@@ -199,37 +205,81 @@ public sealed class MigrationSetTests
     [Test]
     public async Task Refuses_another_naming_convention_than_that_of_the_project()
     {
-        var set = MigrationSet.Read(
-            [Source("0001_create_shop")],
-            [new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop"))],
-            NamingConvention.Verbatim
-        );
+        var set = Read(Locked("create_shop"), "0001_create_shop");
+
+        await Assert.That(set.ConventionProblem(NamingConvention.SnakeCase)).IsNull();
 
         await Assert
-            .That(Said(set))
+            .That(set.ConventionProblem(NamingConvention.Verbatim)!.Message)
             .IsEqualTo(
-                "ORM234 migrations.lock(1,1): The migrations were written under the naming convention snake_case and the "
-                    + "project has verbatim. A project with migrations cannot change its GoodbNamingConvention."
+                "The migrations were written under the naming convention snake_case and the project has verbatim. "
+                    + "A project with migrations cannot change its GoodbNamingConvention."
             );
+    }
+
+    // `goodb migration create` may be the first to write under a convention.
+    [Test]
+    public async Task Leaves_a_lock_without_a_migration_to_any_naming_convention()
+    {
+        await Assert.That(Read(Header).ConventionProblem(NamingConvention.Verbatim)).IsNull();
+
+        await Assert
+            .That(Read(lockText: null).ConventionProblem(NamingConvention.Verbatim))
+            .IsNull();
+    }
+
+    // What the files mean is not known then, and a replay would add errors that are none.
+    [Test]
+    [Arguments(null)]
+    [Arguments("unreadable")]
+    [Arguments("goodb-migrations 2 naming=snake_case")]
+    public async Task Gives_nothing_to_replay_without_a_lock_that_reads(string? lockText)
+    {
+        var set = Read(lockText, "0001_create_shop");
+
+        await Assert.That(set.Replayable).IsNull();
+        await Assert.That(set.Diagnostics.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Gives_a_migration_that_the_lock_does_not_list_to_a_replay()
+    {
+        var set = Read(Locked("create_shop"), "0001_create_shop", "0002_tidy");
+
+        await Assert.That(set.Replayable!.Files.Count).IsEqualTo(2);
+        await Assert.That(set.Replayable.Convention).IsEqualTo(NamingConvention.SnakeCase);
+    }
+
+    [Test]
+    public async Task Takes_a_path_that_is_given_twice_for_one_file()
+    {
+        var set = MigrationSet.Read([
+            Source("0001_tidy"),
+            Source("0001_tidy"),
+            new MigrationDirectoryFile(Folder + "migrations.lock", Locked("tidy")),
+            new MigrationDirectoryFile(Folder + "migrations.lock", Locked("tidy")),
+            new MigrationDirectoryFile(Folder + "README.md", "not looked at"),
+        ]);
+
+        await Assert.That(Said(set)).IsEqualTo(string.Empty);
+        await Assert.That(set.Files.Count).IsEqualTo(1);
     }
 
     [Test]
     public async Task Warns_of_a_hash_that_is_stale()
     {
-        var set = MigrationSet.Read(
-            [
-                Source("0001_create_shop"),
-                new MigrationDirectoryFile(Folder + "0002_tidy.goqm", "edited"),
-            ],
-            [new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop", "tidy"))],
-            NamingConvention.SnakeCase
-        );
+        var set = MigrationSet.Read([
+            Source("0001_create_shop"),
+            new MigrationDirectoryFile(Folder + "0002_tidy.goqm", "edited"),
+            new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop", "tidy")),
+        ]);
 
         await Assert
             .That(Said(set))
             .IsEqualTo(
                 "ORM235 migrations.lock(3,1): 0002_tidy changed since its line was written. Run 'goodb migration lock'."
             );
+
         await Assert
             .That(set.Diagnostics[0].Descriptor.DefaultSeverity.ToString())
             .IsEqualTo("Warning");
@@ -238,11 +288,10 @@ public sealed class MigrationSetTests
     [Test]
     public async Task Takes_a_checkout_with_other_line_ends_for_the_same_file()
     {
-        var set = MigrationSet.Read(
-            [new MigrationDirectoryFile(Folder + "0001_tidy.goqm", "\uFEFFtext of tidy\r\n")],
-            [new MigrationDirectoryFile(Folder + "migrations.lock", Locked("tidy"))],
-            NamingConvention.SnakeCase
-        );
+        var set = MigrationSet.Read([
+            new MigrationDirectoryFile(Folder + "0001_tidy.goqm", "\uFEFFtext of tidy\r\n"),
+            new MigrationDirectoryFile(Folder + "migrations.lock", Locked("tidy")),
+        ]);
 
         await Assert.That(Said(set)).IsEqualTo(string.Empty);
     }
@@ -253,7 +302,7 @@ public sealed class MigrationSetTests
     {
         var set = Read(Locked("tidy"), "0002_tidy");
 
-        await Assert.That(set.IsInOrder).IsFalse();
+        await Assert.That(set.Replayable).IsNull();
         await Assert.That(Said(set)).StartsWith("ORM232 ");
         await Assert.That(set.Diagnostics.Count).IsEqualTo(1);
     }
@@ -265,13 +314,12 @@ public sealed class MigrationSetTests
         Header + string.Concat(names.Select(x => $"{x} {MigrationHash.Of($"text of {x}\n")} 1\n"));
 
     private static MigrationSet Read(string? lockText, params string[] files) =>
-        MigrationSet.Read(
-            [.. files.Select(Source)],
-            lockText is null
-                ? []
+        MigrationSet.Read([
+            .. files.Select(Source),
+            .. lockText is null
+                ? Array.Empty<MigrationDirectoryFile>()
                 : [new MigrationDirectoryFile(Folder + "migrations.lock", lockText)],
-            NamingConvention.SnakeCase
-        );
+        ]);
 
     private static string Said(MigrationSet set) =>
         string.Join(

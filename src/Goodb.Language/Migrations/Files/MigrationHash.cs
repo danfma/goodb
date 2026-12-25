@@ -3,7 +3,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Goodb.SourceGeneration.Replay;
+namespace Goodb.SourceGeneration.Migrations.Files;
 
 /// <summary>
 /// The hash of a migration (specs/031): SHA-256 of the UTF-8 of its text, without a byte order mark and with LF for
@@ -23,6 +23,7 @@ internal readonly record struct MigrationHash
     {
         var withoutMark =
             content.Length > 0 && content[0] == '\uFEFF' ? content.Substring(1) : content;
+
         var bytes = Encoding.UTF8.GetBytes(withoutMark.Replace("\r\n", "\n"));
 
 #pragma warning disable CA1850 // netstandard2.0, where the generator compiles this too, has no HashData.

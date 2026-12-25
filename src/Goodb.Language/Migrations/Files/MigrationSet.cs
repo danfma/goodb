@@ -6,10 +6,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
-namespace Goodb.SourceGeneration.Replay;
-
-/// <summary>A file of a directory of migrations, a migration or the lock, as it is given.</summary>
-internal readonly record struct MigrationDirectoryFile(string Path, string Text);
+namespace Goodb.SourceGeneration.Migrations.Files;
 
 /// <summary>A migration whose file name says its place.</summary>
 /// <param name="Path">The path of the file.</param>
@@ -17,71 +14,111 @@ internal readonly record struct MigrationDirectoryFile(string Path, string Text)
 /// <param name="FileName">What its file name says.</param>
 internal sealed record NumberedMigration(string Path, string Text, MigrationFileName FileName);
 
+/// <summary>Migrations that can be replayed: all of a directory, in order, in versions of the language that this reads.</summary>
+/// <param name="Files">The migrations, numbered 1, 2, 3 with no name twice.</param>
+/// <param name="Convention">The naming convention that they were written under.</param>
+internal sealed record ReplayableMigrations(
+    EquatableArray<NumberedMigration> Files,
+    NamingConvention Convention
+);
+
 /// <summary>
-/// The migrations of a project in order, with what their names, their numbers and the lock show without reading a
+/// The migrations of a directory in order, with what their names, their numbers and the lock show without reading a
 /// statement (specs/031). The paths and texts are given: an analyzer does not read the disk.
 /// </summary>
 /// <param name="Files">The migrations by number; a file whose name gives none is left out.</param>
-/// <param name="IsInOrder">
-/// Whether <paramref name="Files"/> are all of the migrations, numbered 1, 2, 3 with no name twice. A replay needs that;
-/// the rest of what <paramref name="Diagnostics"/> may say does not change what the files mean.
-/// </param>
 /// <param name="Lock">The lock, when there is one that reads.</param>
+/// <param name="Replayable">
+/// What a replay starts from; null while the order of the files, the version of their language or their naming
+/// convention is not known. The rest of what <paramref name="Diagnostics"/> may say does not change what the files mean.
+/// </param>
 /// <param name="Diagnostics"><c>ORM231</c> to <c>ORM235</c> and <c>ORM248</c>.</param>
 internal sealed record MigrationSet(
     EquatableArray<NumberedMigration> Files,
-    bool IsInOrder,
     MigrationLock? Lock,
+    ReplayableMigrations? Replayable,
     EquatableArray<DiagnosticInfo> Diagnostics
 )
 {
     private const string RebaseOrLock = "Run 'goodb migration rebase' or 'lock'.";
 
-    public static MigrationSet Read(
-        IReadOnlyList<MigrationDirectoryFile> migrations,
-        IReadOnlyList<MigrationDirectoryFile> locks,
-        NamingConvention convention
-    )
+    /// <summary>
+    /// Reads <paramref name="given"/>, in any order. A path that is given twice is one file, and what is neither a migration
+    /// nor a lock is not looked at.
+    /// </summary>
+    public static MigrationSet Read(IEnumerable<MigrationDirectoryFile> given)
     {
+        var distinct = given
+            .GroupBy(x => x.Path, StringComparer.Ordinal)
+            .Select(x => x.First())
+            .OrderBy(x => x.Path, StringComparer.Ordinal)
+            .ToList();
+
+        var migrations = distinct.Where(x => MigrationDirectoryFile.IsMigration(x.Path)).ToList();
+
+        var locks = distinct.Where(x => MigrationDirectoryFile.IsLock(x.Path)).ToList();
         var diagnostics = new List<DiagnosticInfo>();
-        var files = Numbered(migrations, diagnostics);
-        CheckNumbers(files, diagnostics);
-        CheckRepeatedNames(files, diagnostics);
+        var numbered = Numbered(migrations, diagnostics);
+
+        // A file without a number may be the one that a gap misses.
+        if (diagnostics.Count == 0)
+        {
+            CheckNumbers(numbered, diagnostics);
+        }
+
+        CheckRepeatedNames(numbered, diagnostics);
         var isInOrder = diagnostics.Count == 0;
+        var files = new EquatableArray<NumberedMigration>([.. numbered]);
         var read = TheLock(migrations, locks, diagnostics);
 
-        if (read is not null && (migrations.Count > 0 || read.Entries.Count > 0))
+        if (read is not null && isInOrder)
         {
-            CheckConvention(read, convention, diagnostics);
-
-            if (isInOrder)
-            {
-                CheckNames(read, files, diagnostics);
-                CheckHashes(read, files, diagnostics);
-            }
+            CheckNames(read, numbered, diagnostics);
+            CheckHashes(read, numbered, diagnostics);
         }
 
         return new MigrationSet(
-            new EquatableArray<NumberedMigration>([.. files]),
-            isInOrder,
+            files,
             read,
+            read is not null && isInOrder ? new ReplayableMigrations(files, read.Convention) : null,
             new EquatableArray<DiagnosticInfo>([.. diagnostics])
+        );
+    }
+
+    /// <summary>
+    /// What is wrong with migrations that were written under another naming convention than <paramref name="convention"/>,
+    /// that of the project; null when nothing is. A directory alone does not know the one of its project.
+    /// </summary>
+    public DiagnosticInfo? ConventionProblem(NamingConvention convention)
+    {
+        if (
+            Lock is null
+            || Lock.Convention == convention
+            || (Files.Count == 0 && Lock.Entries.Count == 0)
+        )
+        {
+            return null;
+        }
+
+        return Mismatch(
+            StartOf(Lock.Path),
+            $"The migrations were written under the naming convention {NamingConventions.Written(Lock.Convention)} "
+                + $"and the project has {NamingConventions.Written(convention)}. A project with migrations cannot "
+                + "change its GoodbNamingConvention."
         );
     }
 
     // The one lock of the directory, read; null, with what says why, when there is none that reads.
     private static MigrationLock? TheLock(
-        IReadOnlyList<MigrationDirectoryFile> migrations,
-        IReadOnlyList<MigrationDirectoryFile> locks,
+        List<MigrationDirectoryFile> migrations,
+        List<MigrationDirectoryFile> locks,
         List<DiagnosticInfo> diagnostics
     )
     {
-        var given = locks.OrderBy(x => x.Path, StringComparer.Ordinal).ToList();
-
-        if (given.Count > 1)
+        if (locks.Count > 1)
         {
             diagnostics.AddRange(
-                given
+                locks
                     .Skip(1)
                     .Select(x =>
                         Mismatch(
@@ -94,21 +131,21 @@ internal sealed record MigrationSet(
             return null;
         }
 
-        if (given.Count == 0)
+        if (locks.Count == 0)
         {
             ReportMissingLock(migrations, diagnostics);
 
             return null;
         }
 
-        var read = MigrationLock.Read(given[0].Path, given[0].Text);
-        diagnostics.AddRange(read.Diagnostics);
+        var reading = MigrationLock.Read(locks[0].Path, locks[0].Text);
+        diagnostics.AddRange(reading.Diagnostics);
 
-        return read.Diagnostics.Count == 0 ? read : null;
+        return reading.Lock;
     }
 
     private static void ReportMissingLock(
-        IReadOnlyList<MigrationDirectoryFile> migrations,
+        List<MigrationDirectoryFile> migrations,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -117,24 +154,22 @@ internal sealed record MigrationSet(
             return;
         }
 
-        var first = migrations.OrderBy(x => x.Path, StringComparer.Ordinal).First();
-
         diagnostics.Add(
             Mismatch(
-                StartOf(first.Path),
+                StartOf(migrations[0].Path),
                 $"There is no {MigrationLock.FileName} beside the migrations. Run 'goodb migration lock'."
             )
         );
     }
 
     private static List<NumberedMigration> Numbered(
-        IReadOnlyList<MigrationDirectoryFile> migrations,
+        List<MigrationDirectoryFile> migrations,
         List<DiagnosticInfo> diagnostics
     )
     {
         var files = new List<NumberedMigration>();
 
-        foreach (var file in migrations.OrderBy(x => x.Path, StringComparer.Ordinal))
+        foreach (var file in migrations)
         {
             if (MigrationFileName.From(file.Path) is { } fileName)
             {
@@ -234,27 +269,6 @@ internal sealed record MigrationSet(
                 names.Add(file.FileName.Name, file);
             }
         }
-    }
-
-    private static void CheckConvention(
-        MigrationLock read,
-        NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        if (read.Convention == convention)
-        {
-            return;
-        }
-
-        diagnostics.Add(
-            Mismatch(
-                StartOf(read.Path),
-                $"The migrations were written under the naming convention {NamingConventions.Written(read.Convention)} "
-                    + $"and the project has {NamingConventions.Written(convention)}. A project with migrations cannot "
-                    + "change its GoodbNamingConvention."
-            )
-        );
     }
 
     // The lines name the files, in the same order.

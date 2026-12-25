@@ -1,10 +1,10 @@
 using System.Threading.Tasks;
-using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Migrations.Files;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
 
-namespace Goodb.Language.Tests;
+namespace Goodb.Language.Tests.Migrations;
 
 // The identity of a migration: the same on every checkout of it.
 public sealed class MigrationHashTests

@@ -28,6 +28,7 @@ public sealed class SchemaSourceEmitTests
         var odd =
             "module app;\r\n# \"\"\" \\\" \\n {0} \uD800 \uDFFF 😀 \u2028 \u0085 \0 é\n"
             + "entity User { @primary id: Uuid; }\n\"\"\"";
+
         var units = "module app;\nquery all_users() { from u in User select u }\n";
 
         var sources = SourcesOf(
@@ -39,6 +40,7 @@ public sealed class SchemaSourceEmitTests
         await Assert.That(sources.Select(x => x.Path)).IsEquivalentTo(Both);
         await Assert.That(sources[0].Text == units).IsTrue();
         await Assert.That(sources[1].Text == odd).IsTrue();
+
         await Assert
             .That(sources.Select(x => x.NamingConvention).Distinct().Single())
             .IsEqualTo("snake_case");

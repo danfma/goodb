@@ -6,7 +6,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
-namespace Goodb.SourceGeneration.Replay;
+namespace Goodb.SourceGeneration.Migrations.Files;
 
 /// <summary>One line of the lock.</summary>
 /// <param name="Name">The name of the migration, without its number.</param>
@@ -17,31 +17,33 @@ namespace Goodb.SourceGeneration.Replay;
 internal sealed record LockEntry(
     MigrationName Name,
     MigrationHash Hash,
-    int LanguageVersion,
+    MigrationLanguageVersion LanguageVersion,
     int Line,
     LocationInfo Location
 );
 
-/// <summary>
-/// <c>migrations.lock</c> as it reads (specs/031): a header and one line per migration, in order. One that has
-/// <see cref="Diagnostics"/> cannot be read, and what it holds is not to be relied on.
-/// </summary>
+/// <summary>What <c>migrations.lock</c> gave: the lock, or why it cannot be read.</summary>
+/// <param name="Lock">The lock; null when there is a diagnostic.</param>
+/// <param name="Diagnostics"><c>ORM234</c> or <c>ORM248</c>.</param>
+internal sealed record MigrationLockReading(
+    MigrationLock? Lock,
+    EquatableArray<DiagnosticInfo> Diagnostics
+);
+
+/// <summary><c>migrations.lock</c> (specs/031): a header and one line per migration, in order.</summary>
 /// <param name="Path">The path of the file.</param>
 /// <param name="Convention">The naming convention that the migrations were written under.</param>
 /// <param name="Entries">The lines that name a migration.</param>
-/// <param name="Diagnostics">Why it cannot be read: <c>ORM234</c> or <c>ORM248</c>.</param>
 internal sealed record MigrationLock(
     string Path,
     NamingConvention Convention,
-    EquatableArray<LockEntry> Entries,
-    EquatableArray<DiagnosticInfo> Diagnostics
+    EquatableArray<LockEntry> Entries
 )
 {
     public const string FileName = "migrations.lock";
 
-    // The versions that this reads: of the lock itself, and of the language of a migration.
+    // The version of the lock itself, not of the language of its migrations.
     private const int LockVersion = 1;
-    private const int LanguageVersion = 1;
 
     private const string Magic = "goodb-migrations";
     private const string Naming = "naming=";
@@ -52,7 +54,7 @@ internal sealed record MigrationLock(
     public LocationInfo End =>
         At(Path, Entries.Count == 0 ? 1 : Entries[Entries.Count - 1].Line, 0, 0);
 
-    public static MigrationLock Read(string path, string text)
+    public static MigrationLockReading Read(string path, string text)
     {
         var lines = LinesOf(path, text);
 
@@ -60,7 +62,6 @@ internal sealed record MigrationLock(
         if (lines.FirstOrDefault(IsConflictMarker) is { } marker)
         {
             return Unreadable(
-                path,
                 marker.Location,
                 "a Git conflict is left in it; resolve it and run 'goodb migration rebase'"
             );
@@ -72,31 +73,46 @@ internal sealed record MigrationLock(
         if (
             fields.Length > 1
             && fields[0] == Magic
-            && NewerThan(LockVersion, fields[1]) is { } newer
+            && int.TryParse(
+                fields[1],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var version
+            )
+            && version > LockVersion
         )
         {
-            return new MigrationLock(
-                path,
-                default,
-                default,
-                new EquatableArray<DiagnosticInfo>([Newer(header.Location, newer, LockVersion)])
-            );
+            return Refused([Newer(header.Location, version, LockVersion)]);
         }
 
         if (ConventionOf(fields) is not { } convention)
         {
             return Unreadable(
-                path,
                 header.Location,
                 $"the first line has to be '{Magic} {LockVersion} {Naming}…', with snake_case or verbatim"
             );
         }
 
-        var entries = new List<LockEntry>();
         var diagnostics = new List<DiagnosticInfo>();
+        var entries = EntriesOf(lines.Skip(1), diagnostics);
+
+        return diagnostics.Count > 0
+            ? Refused(diagnostics)
+            : new MigrationLockReading(
+                new MigrationLock(path, convention, new EquatableArray<LockEntry>([.. entries])),
+                new EquatableArray<DiagnosticInfo>([])
+            );
+    }
+
+    private static List<LockEntry> EntriesOf(
+        IEnumerable<Line> lines,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var entries = new List<LockEntry>();
         var names = new HashSet<MigrationName>();
 
-        foreach (var line in lines.Skip(1))
+        foreach (var line in lines)
         {
             var parts = line.Text.Split(' ');
 
@@ -106,15 +122,19 @@ internal sealed record MigrationLock(
             }
             else if (
                 parts.Length > 1
-                && NewerThan(LanguageVersion, parts[parts.Length - 1]) is { } version
+                && MigrationLanguageVersion.From(parts[parts.Length - 1])
+                    is { IsKnown: false } newer
             )
             {
-                diagnostics.Add(Newer(line.Location, version, LanguageVersion));
+                diagnostics.Add(Newer(line.Location, newer, MigrationLanguageVersion.Current));
             }
             else if (EntryOf(parts, line) is not { } entry)
             {
                 diagnostics.Add(
-                    CannotRead(line.Location, $"a line is 'name sha256:… {LanguageVersion}'")
+                    CannotRead(
+                        line.Location,
+                        $"a line is 'name sha256:… {MigrationLanguageVersion.Current}'"
+                    )
                 );
             }
             else if (!names.Add(entry.Name))
@@ -127,12 +147,7 @@ internal sealed record MigrationLock(
             }
         }
 
-        return new MigrationLock(
-            path,
-            convention,
-            new EquatableArray<LockEntry>([.. entries]),
-            new EquatableArray<DiagnosticInfo>([.. diagnostics])
-        );
+        return entries;
     }
 
     // The entry that the fields of a line write, or null.
@@ -140,14 +155,8 @@ internal sealed record MigrationLock(
         fields.Length == 3
         && MigrationName.From(fields[0]) is { } name
         && MigrationHash.From(fields[1]) is { } hash
-        && fields[2] == LanguageVersion.ToString(CultureInfo.InvariantCulture)
-            ? new LockEntry(name, hash, LanguageVersion, line.Number, line.Location)
-            : null;
-
-    private static int? NewerThan(int known, string field) =>
-        int.TryParse(field, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
-        && version > known
-            ? version
+        && MigrationLanguageVersion.From(fields[2]) is { IsKnown: true } version
+            ? new LockEntry(name, hash, version, line.Number, line.Location)
             : null;
 
     private static NamingConvention? ConventionOf(string[] fields)
@@ -206,13 +215,11 @@ internal sealed record MigrationLock(
             new LinePositionSpan(new LinePosition(line, 0), new LinePosition(line, length))
         );
 
-    private static MigrationLock Unreadable(string path, LocationInfo location, string why) =>
-        new(
-            path,
-            default,
-            default,
-            new EquatableArray<DiagnosticInfo>([CannotRead(location, why)])
-        );
+    private static MigrationLockReading Unreadable(LocationInfo location, string why) =>
+        Refused([CannotRead(location, why)]);
+
+    private static MigrationLockReading Refused(IEnumerable<DiagnosticInfo> diagnostics) =>
+        new(null, new EquatableArray<DiagnosticInfo>([.. diagnostics]));
 
     private static DiagnosticInfo CannotRead(LocationInfo location, string why) =>
         new(

@@ -232,6 +232,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 }
 
                 var source = SchemaSnapshotEmitter.Emit(tables, schemaSources);
+
                 if (source is not null)
                 {
                     productionContext.AddSource("__GoodbSchemaSnapshot.g.cs", source);
