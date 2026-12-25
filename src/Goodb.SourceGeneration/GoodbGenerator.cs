@@ -275,7 +275,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     queryFile.ModuleName
                 );
 
-                var judged = QueryJudge.Judge(queryFile, allSchemas, generatorConfig).WholeFile();
+                var judged = OfWholeFile(QueryJudge.Judge(queryFile, allSchemas, generatorConfig));
 
                 foreach (var diagnostic in judged.Diagnostics)
                 {
@@ -381,9 +381,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     commandFile.ModuleName
                 );
 
-                var judged = MutationJudge
-                    .Judge(commandFile, allSchemas, generatorConfig)
-                    .WholeFile();
+                var judged = OfWholeFile(
+                    MutationJudge.Judge(commandFile, allSchemas, generatorConfig)
+                );
 
                 foreach (var diagnostic in judged.Diagnostics)
                 {
@@ -409,6 +409,15 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
     }
+
+    // The queries of a file are written as one class, so nothing is taken of them where one reaches an entity that
+    // lacks members (035).
+    private static JudgedQueries OfWholeFile(JudgedQueries judged) =>
+        judged.ReachesLackingEntity ? JudgedQueries.Nothing : judged;
+
+    // The same of its mutations.
+    private static JudgedMutations OfWholeFile(JudgedMutations judged) =>
+        judged.ReachesLackingEntity ? JudgedMutations.Nothing : judged;
 
     private static SchemaSourceFile SourceOf(DslFile file, GeneratorConfig config) =>
         new(config.PathInProject(file.Path), file.Text, NamingConventions.Written(config.Naming));

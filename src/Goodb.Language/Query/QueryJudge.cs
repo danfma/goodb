@@ -25,12 +25,6 @@ internal sealed record JudgedQueries(
 )
 {
     public static JudgedQueries Nothing { get; } = new([], [], ReachesLackingEntity: false);
-
-    /// <summary>
-    /// What a build takes of a file, whose queries are written as one class: nothing where one of them reaches an entity
-    /// that lacks members.
-    /// </summary>
-    public JudgedQueries WholeFile() => ReachesLackingEntity ? Nothing : this;
 }
 
 /// <summary>Holds each query of a file to its rules, against the entities of the whole project.</summary>

@@ -152,9 +152,11 @@ public sealed class ParityTests
         var library = Reports.OfTheLibrary(files, settings);
 
         await Assert.That(generator.Count).IsEqualTo(1);
+
         await Assert
             .That(library.Except(generator).Select(Id))
             .IsEquivalentTo(["ORM011", "ORM011"]);
+
         await Assert.That(generator.Except(library)).IsEmpty();
     }
 
@@ -170,6 +172,7 @@ public sealed class ParityTests
         await Assert.That(generator.Except(library)).IsEmpty();
 
         // What only the library says is about a file that the generator writes no code for.
+
         await Assert
             .That(library.Except(generator).Where(x => !Reports.IsAbout(x, broken)))
             .IsEmpty();

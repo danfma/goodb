@@ -60,9 +60,11 @@ public sealed class InsertOmissionsTests
         );
 
         await Assert.That(omitted.ByDatabase.Select(x => x.Name)).IsEquivalentTo(["id"]);
+
         await Assert
             .That(omitted.BySchema.Select(x => x.Name))
             .IsEquivalentTo(["plays", "version"]);
+
         await Assert.That(omitted.ByPosition.Select(x => x.Member.Name)).IsEquivalentTo(["rank"]);
         await Assert.That(omitted.ByNobody).IsEquivalentTo(["title", "album"]);
     }
