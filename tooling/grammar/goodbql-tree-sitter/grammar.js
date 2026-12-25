@@ -147,7 +147,7 @@ module.exports = grammar({
     ),
 
     parameter: $ => seq(
-      field('name', $.parameter_reference),
+      field('name', $.identifier),
       ':',
       optional('optional'),
       $.type_expression,
@@ -174,17 +174,17 @@ module.exports = grammar({
     // `from alias in Source` (016).
     from_clause: $ => seq('from', $.identifier, 'in', $.identifier),
 
-    // `where <condition> [when @a && @b]` (016).
+    // `where <condition> [when a && b]` (016).
     where_clause: $ => seq('where', $.expression, optional($.when_clause)),
     when_clause: $ => seq(
       'when',
-      $.parameter_reference,
-      repeat(seq('&&', $.parameter_reference)),
+      $.identifier,
+      repeat(seq('&&', $.identifier)),
     ),
 
     skip_clause: $ => seq('skip', $.page_bound, optional($.when_clause)),
     take_clause: $ => seq('take', $.page_bound, optional($.when_clause)),
-    page_bound: $ => choice($.number_literal, $.parameter_reference),
+    page_bound: $ => choice($.number_literal, $.identifier),
 
     // `select w` (full entity), `select a { … }` (root-object shape, 009 US1),
     // `select { … }` (free composition, 009 US2), with an optional `into` target (009 US3).
@@ -270,7 +270,6 @@ module.exports = grammar({
       $.string_literal,
       $.number_literal,
       $.boolean_literal,
-      $.parameter_reference,
       $.parenthesized_expression,
       $.conditional_expression,
       $.binary_expression,
@@ -311,7 +310,7 @@ module.exports = grammar({
       $.expression,
       optional('not'),
       'in',
-      choice($.list_literal, $.parameter_reference),
+      choice($.list_literal, $.identifier),
     )),
     list_literal: $ => seq('[', optional(seq($.expression, repeat(seq(',', $.expression)))), ']'),
 
@@ -326,7 +325,6 @@ module.exports = grammar({
     // --- Tokens -----------------------------------------------------------
 
     identifier: $ => /[a-zA-Z_][a-zA-Z0-9_]*/,
-    parameter_reference: $ => /@[a-zA-Z_][a-zA-Z0-9_]*/,
 
     string_literal: $ => token(seq('"', repeat(choice(/[^"\\]/, /\\./)), '"')),
     number_literal: $ => /\d+(\.\d+)?/,

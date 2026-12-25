@@ -75,8 +75,12 @@
 (member_declaration name: (identifier) @property)
 (shape_field name: (identifier) @property)
 
-; Parameters
-(parameter_reference) @variable.parameter
+; Parameters: where a name can only be one. Elsewhere a name alone is a parameter or a `with` binding, which the
+; syntax does not tell apart.
+(parameter name: (identifier) @variable.parameter)
+(when_clause (identifier) @variable.parameter)
+(page_bound (identifier) @variable.parameter)
+(membership_expression (identifier) @variable.parameter)
 
 ; Generic identifier fallback (aliases, values, references) — MUST be last
 (identifier) @variable

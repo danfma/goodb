@@ -86,3 +86,22 @@ mutation change_in_place(id: Int, n: Int) {
     b.price = -b.price / n
   }
 }
+
+# A parameter is written by its name alone, also when it is a word of the language.
+query words_as_names(from: Int, order: optional Int, by: Int, skip: Int, take: Int, ids: List<Int>) {
+  from b in Book
+  where b.pages >= from
+  where b.id != order when order
+  where b.id in ids || b.pages > by
+  order by b.pages + by, b.id
+  skip skip take take
+  select b
+}
+
+mutation move_order(id: Int, customer: Int, order: Int, by: Decimal) {
+  with c = (insert Customer x { x.id = customer })
+  update Order o
+  where o.id == id
+  set { o.customer = c  o.position = order  o.total += by }
+  returning o.total
+}

@@ -321,10 +321,6 @@
           "named": true
         },
         {
-          "type": "parameter_reference",
-          "named": true
-        },
-        {
           "type": "parenthesized_expression",
           "named": true
         },
@@ -510,11 +506,11 @@
           "named": true
         },
         {
-          "type": "list_literal",
+          "type": "identifier",
           "named": true
         },
         {
-          "type": "parameter_reference",
+          "type": "list_literal",
           "named": true
         }
       ]
@@ -688,11 +684,11 @@
       "required": true,
       "types": [
         {
-          "type": "number_literal",
+          "type": "identifier",
           "named": true
         },
         {
-          "type": "parameter_reference",
+          "type": "number_literal",
           "named": true
         }
       ]
@@ -707,7 +703,7 @@
         "required": true,
         "types": [
           {
-            "type": "parameter_reference",
+            "type": "identifier",
             "named": true
           }
         ]
@@ -1093,7 +1089,7 @@
       "required": true,
       "types": [
         {
-          "type": "parameter_reference",
+          "type": "identifier",
           "named": true
         }
       ]
@@ -1397,10 +1393,6 @@
   {
     "type": "order",
     "named": false
-  },
-  {
-    "type": "parameter_reference",
-    "named": true
   },
   {
     "type": "query",
