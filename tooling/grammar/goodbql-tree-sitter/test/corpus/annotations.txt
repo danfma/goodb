@@ -177,3 +177,14 @@ mutation import_order(overwrite: Bool) {
             (identifier))
           (expression
             (identifier)))))))
+
+==================
+The name of an annotation is glued to its at sign
+:error
+==================
+
+entity E {
+  @ primary id: Int;
+}
+
+---
