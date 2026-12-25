@@ -39,7 +39,7 @@
 
 ## History table (target database, tool-managed)
 
-- **Name**: `dormant_migration_history` (created `IF NOT EXISTS` on first use — FR-017).
+- **Name**: `goodb_migration_history` (created `IF NOT EXISTS` on first use — FR-017).
 - **Columns**: `id` (text, PK), `name` (text), `content_hash` (text), `applied_at` (timestamptz default
   now).
 - **Semantics**: one row per applied migration. The applied set = rows; pending = chain − applied (by id).
