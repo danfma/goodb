@@ -8,19 +8,13 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.Migrations.Authoring.Rebasing;
 
-/// <summary>A line of a lock that may be in a conflict.</summary>
-internal readonly record struct LockedMigration(
-    MigrationHash Hash,
-    MigrationLanguageVersion LanguageVersion
-);
-
 /// <summary>
 /// The lock of the directory that is rebased, as far as it can be trusted: a merge may have left the markers of a
 /// conflict in it, so it gives no order, only its headers and the lines by the name they are of.
 /// </summary>
 internal sealed class OwnLock
 {
-    private const string HeaderStart = "goodb-migrations ";
+    private const string HeaderStart = MigrationLock.Magic + " ";
 
     private readonly string _path;
     private readonly string[] _lines;
@@ -38,31 +32,18 @@ internal sealed class OwnLock
     /// <summary>The text as it is, or null when there is no lock.</summary>
     public string? Text { get; }
 
-    public static OwnLock From(string path, string? text) => new(path, text);
-
     /// <summary>The first lines that it has, each once: more than one when a conflict is about them.</summary>
-    public IReadOnlyList<string> Headers =>
-        [
-            .. _lines
-                .Where(x => x.StartsWith(HeaderStart, StringComparison.Ordinal))
-                .Distinct(StringComparer.Ordinal),
-        ];
+    private IReadOnlyList<string> Headers =>
+        [.. _lines.Where(IsHeader).Distinct(StringComparer.Ordinal)];
 
     /// <summary>The first line of each name. Of a conflict that is the one of the side that was checked out.</summary>
-    public IReadOnlyDictionary<MigrationName, LockedMigration> Lines()
+    public IReadOnlyDictionary<MigrationName, LockEntry> Lines()
     {
-        var lines = new Dictionary<MigrationName, LockedMigration>();
+        var lines = new Dictionary<MigrationName, LockEntry>();
 
-        foreach (var fields in _lines.Select(x => x.Split(' ')).Where(x => x.Length == 3))
+        foreach (var entry in LineReadings().SelectMany(x => x.Lock?.Entries.ToArray() ?? []))
         {
-            if (
-                MigrationName.From(fields[0]) is { } name
-                && MigrationHash.From(fields[1]) is { } hash
-                && MigrationLanguageVersion.From(fields[2]) is { } version
-            )
-            {
-                lines.TryAdd(name, new LockedMigration(hash, version));
-            }
+            lines.TryAdd(entry.Name, entry);
         }
 
         return lines;
@@ -70,18 +51,9 @@ internal sealed class OwnLock
 
     /// <summary><c>ORM248</c> for a line of a language that is newer than this one reads.</summary>
     public IEnumerable<DiagnosticInfo> NewerLines() =>
-        Lines()
-            .Values.Where(x => !x.LanguageVersion.IsKnown)
-            .Select(x => x.LanguageVersion)
-            .Distinct()
-            .Select(x => new DiagnosticInfo(
-                DiagnosticDescriptors.NewerMigrationLanguage,
-                Location: null,
-                new EquatableArray<string>([
-                    x.ToString(),
-                    MigrationLanguageVersion.Current.ToString(),
-                ])
-            ));
+        LineReadings()
+            .SelectMany(x => x.Diagnostics)
+            .Where(x => x.Descriptor == DiagnosticDescriptors.NewerMigrationLanguage);
 
     /// <summary>
     /// The naming convention of its header, for a rebase that has no other lock to take it from; or why it has none.
@@ -106,25 +78,69 @@ internal sealed class OwnLock
         return (reading.Lock?.Convention, [.. reading.Diagnostics]);
     }
 
-    /// <summary><c>ORM234</c> when a header of its own says something else than the lock that the order comes from.</summary>
+    /// <summary>
+    /// <c>ORM234</c> when a header of its own says something else than the lock that the order comes from, and
+    /// <c>ORM248</c> when it is of a newer lock.
+    /// </summary>
     public IEnumerable<DiagnosticInfo> HeaderProblems(NamingConvention convention)
     {
         var expected = MigrationLock.HeaderFor(convention);
 
-        return Headers.Any(x => x != expected)
-            ?
+        if (Headers.FirstOrDefault(x => x != expected) is not { } differing)
+        {
+            return [];
+        }
+
+        var newer = MigrationLock
+            .Read(_path, differing)
+            .Diagnostics.Where(x => x.Descriptor == DiagnosticDescriptors.NewerMigrationLanguage)
+            .ToList();
+
+        return newer.Count > 0
+            ? newer
+            :
             [
                 Mismatch(
                     $"{MigrationLock.FileName} does not start with '{expected}', as the lock of the other branch does."
                 ),
-            ]
-            : [];
+            ];
     }
 
-    public DiagnosticInfo Mismatch(string message) =>
+    /// <summary>
+    /// <c>ORM234</c> for each name that it lists and no file has, where writing the lock again would forget it.
+    /// </summary>
+    public IEnumerable<DiagnosticInfo> FilelessLines(MigrationFiles files)
+    {
+        var present = new HashSet<MigrationName>(files.Numbered.Select(x => x.FileName.Name));
+
+        return Lines()
+            .Keys.Where(x => !present.Contains(x))
+            .Select(x =>
+                Mismatch(
+                    $"{MigrationLock.FileName} lists '{x}', which no file has. Restore the file, or take its line out."
+                )
+            );
+    }
+
+    public static OwnLock From(string path, string? text) => new(path, text);
+
+    // Each line as the only one of a lock, which is how a conflict around it does not matter.
+    private IEnumerable<MigrationLockReading> LineReadings()
+    {
+        var header = MigrationLock.HeaderFor(NamingConvention.SnakeCase);
+
+        return _lines
+            .Where(x => x.Length > 0 && !IsHeader(x))
+            .Select(x => MigrationLock.Read(_path, header + "\n" + x));
+    }
+
+    private DiagnosticInfo Mismatch(string message) =>
         new(
             DiagnosticDescriptors.MigrationLockMismatch,
             new LocationInfo(_path, default, default),
             new EquatableArray<string>([message])
         );
+
+    private static bool IsHeader(string line) =>
+        line.StartsWith(HeaderStart, StringComparison.Ordinal);
 }

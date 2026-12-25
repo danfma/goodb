@@ -42,6 +42,12 @@ internal sealed record ReplayedDirectory(
     }
 
     /// <summary>
+    /// Whether that is a reason to write no file. A 'todo' is work that is left, which a file that is written may hold.
+    /// </summary>
+    public static bool KeepsFromWriting(DiagnosticInfo problem) =>
+        problem.IsError && problem.Descriptor != DiagnosticDescriptors.UndecidedChange;
+
+    /// <summary>
     /// The schema that those migrations give in that order, whatever their numbers are, and what is wrong with them.
     /// </summary>
     public static (SchemaState State, IReadOnlyList<DiagnosticInfo> Diagnostics) Replay(

@@ -88,11 +88,7 @@ internal sealed class MigrationAuthor
             convention
         );
 
-        var broken = after
-            .Diagnostics.Where(x =>
-                x.IsError && x.Descriptor != DiagnosticDescriptors.UndecidedChange
-            )
-            .ToList();
+        var broken = after.Diagnostics.Where(ReplayedDirectory.KeepsFromWriting).ToList();
 
         if (broken.Count > 0)
         {

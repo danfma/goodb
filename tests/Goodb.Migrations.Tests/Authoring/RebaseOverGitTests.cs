@@ -72,7 +72,7 @@ public class RebaseOverGitTests
         var result = repository.Rebase(branch: null);
 
         await Assert.That(result.IsRefused).IsFalse();
-        await Assert.That(result.Renumbered.Single().To).IsEqualTo("0003_davi");
+        await Assert.That(result.Renumbered.Single().To.Label).IsEqualTo("0003_davi");
     }
 
     [Test]
@@ -86,6 +86,7 @@ public class RebaseOverGitTests
         await Assert.That(Problem(repository, "--output=x")).Contains("starts with '-'");
         await Assert.That(Problem(repository, "nowhere")).Contains("no branch or commit 'nowhere'");
         await Assert.That(Problem(repository, "without")).Contains("has no");
+        await Assert.That(Problem(repository, "without")).Contains("fatal:");
         await Assert.That(Problem(repository, branch: null)).Contains("default branch");
 
         var absent = new GitLockOfBranch(repository.Migrations, "no-such-git").Read("main");
@@ -120,8 +121,8 @@ public class RebaseOverGitTests
         await Assert.That(result.Replayed).IsEqualTo(3);
 
         await Assert
-            .That(result.Renumbered)
-            .IsEquivalentTo([new RenumberedMigration("0002_davi", "0003_davi")]);
+            .That(result.Renumbered.Select(x => $"{x.From.Label}>{x.To.Label}"))
+            .IsEquivalentTo(["0002_davi>0003_davi"]);
 
         var created = repository.Create(
             "module shop; entity Customer { @primary id: Int; name: String; "

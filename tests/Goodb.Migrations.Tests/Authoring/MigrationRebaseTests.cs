@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Files;
+using Goodb.Migrations.Authoring.Rebasing;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Tests.Authoring;
@@ -42,11 +43,8 @@ public class MigrationRebaseTests
         await Assert.That(result.IsLockWritten).IsTrue();
 
         await Assert
-            .That(result.Renumbered)
-            .IsEquivalentTo([
-                new RenumberedMigration("0002_add_nickname", "0003_add_nickname"),
-                new RenumberedMigration("0003_to_alias", "0004_to_alias"),
-            ]);
+            .That(result.Renumbered.Select(x => $"{x.From.Label}>{x.To.Label}"))
+            .IsEquivalentTo(["0002_add_nickname>0003_add_nickname", "0003_to_alias>0004_to_alias"]);
 
         await IsRebased(directory);
     }
@@ -81,14 +79,20 @@ public class MigrationRebaseTests
     }
 
     [Test]
+    public async Task Without_any_migration_no_lock_is_made()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var result = Rebase(directory).Onto(Header);
+
+        await Assert.That(result.IsUnchanged).IsTrue();
+        await Assert.That(directory.Names.Length).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task It_stops_between_any_two_steps_and_running_it_again_finishes()
     {
-        var count = 0;
-
-        using (var directory = Met())
-        {
-            count = Rebase(directory).PlanOnto(Theirs).Changes.Count;
-        }
+        var count = Changes(Met(), x => x.PlanOnto(Theirs));
 
         await Assert.That(count).IsEqualTo(3);
 
@@ -227,6 +231,48 @@ public class MigrationRebaseTests
     }
 
     [Test]
+    public async Task A_hash_of_theirs_that_was_rewritten_here_stays_when_the_lock_is_written()
+    {
+        using var directory = Met();
+        directory.Put("0002_add_mobile.goqm", Mobile + "# edited\n");
+        var rewritten = Line("add_mobile", Mobile + "# edited\n");
+
+        directory.Put(
+            "migrations.lock",
+            Header + Line("create_shop", Shop) + rewritten + Line("add_nickname", Nickname)
+        );
+
+        var result = Rebase(directory).Onto(Theirs);
+
+        await Assert.That(result.IsLockWritten).IsTrue();
+        await Assert.That(directory.Text("migrations.lock")).Contains(rewritten);
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM235"]);
+    }
+
+    [Test]
+    public async Task A_line_of_mine_without_a_file_is_told_as_it_goes()
+    {
+        using var directory = Met();
+        directory.Put("migrations.lock", directory.Text("migrations.lock") + Line("add_fax", ""));
+
+        var result = Rebase(directory).Onto(Theirs);
+
+        await Assert.That(result.Dropped.Select(x => x.Value)).IsEquivalentTo(["add_fax"]);
+        await IsRebased(directory);
+    }
+
+    [Test]
+    public async Task A_header_of_mine_of_a_newer_lock_is_ORM248()
+    {
+        using var directory = Met();
+        directory.Put("migrations.lock", "goodb-migrations 2 naming=snake_case\n");
+
+        var result = Rebase(directory).Onto(Theirs);
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM248"]);
+    }
+
+    [Test]
     [Arguments("goodb-migrations 1 naming=verbatim\n")]
     [Arguments(
         "<<<<<<< HEAD\ngoodb-migrations 1 naming=snake_case\n=======\n"
@@ -295,7 +341,7 @@ public class MigrationRebaseTests
         var result = Rebase(directory).Onto(Theirs);
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM231"]);
-        await Assert.That(result.Refusal).Contains("--move");
+        await Assert.That(result.Refusal).Contains("Rename");
         await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
     }
 
@@ -335,12 +381,7 @@ public class MigrationRebaseTests
     [Test]
     public async Task Move_stops_between_any_two_steps_and_running_it_again_finishes()
     {
-        var count = 0;
-
-        using (var directory = Rebased())
-        {
-            count = Rebase(directory).PlanMove("add_mobile").Changes.Count;
-        }
+        var count = Changes(Rebased(), x => x.PlanMove("add_mobile"));
 
         await Assert.That(count).IsEqualTo(4);
 
@@ -455,6 +496,17 @@ public class MigrationRebaseTests
         );
 
         return directory;
+    }
+
+    private static int Changes(
+        TemporaryDirectory directory,
+        System.Func<MigrationRebase, RebasePlan> plan
+    )
+    {
+        using (directory)
+        {
+            return plan(Rebase(directory)).Changes.Count;
+        }
     }
 
     private static TemporaryDirectory Rebased()

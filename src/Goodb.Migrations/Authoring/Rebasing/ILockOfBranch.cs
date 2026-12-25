@@ -1,13 +1,23 @@
 namespace Goodb.Migrations.Authoring.Rebasing;
 
-/// <summary>The lock of another branch, or why there is none to read.</summary>
-/// <param name="Text">The text of its <c>migrations.lock</c>, or null.</param>
-/// <param name="Problem">Why there is no text, or null.</param>
-internal sealed record BranchLock(string? Text, string? Problem)
+/// <summary>The lock of another branch, or why there is none to read: one of the two, never both or neither.</summary>
+internal sealed record BranchLock
 {
-    public static BranchLock Of(string text) => new(text, Problem: null);
+    private BranchLock(string? text, string? problem)
+    {
+        Text = text;
+        Problem = problem;
+    }
 
-    public static BranchLock Missing(string problem) => new(Text: null, problem);
+    /// <summary>The text of its <c>migrations.lock</c>, or null.</summary>
+    public string? Text { get; }
+
+    /// <summary>Why there is no text, or null.</summary>
+    public string? Problem { get; }
+
+    public static BranchLock Of(string text) => new(text, problem: null);
+
+    public static BranchLock Missing(string problem) => new(text: null, problem);
 }
 
 /// <summary>Gives the lock that another branch has for a directory of migrations.</summary>

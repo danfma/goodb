@@ -21,7 +21,7 @@ internal static class LockText
         string migration
     )
     {
-        var newLine = text?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n";
+        var newLine = NewLineOf(text);
 
         var before = text?.TrimEnd('\r', '\n') ?? MigrationLock.HeaderFor(convention);
 
@@ -29,6 +29,10 @@ internal static class LockText
 
         return before + newLine + line + newLine;
     }
+
+    /// <summary>How the lines of that lock end; with a line feed when there is none yet.</summary>
+    public static string NewLineOf(string? text) =>
+        text?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n";
 
     /// <summary>The whole text of a lock: its header and those lines, in their order.</summary>
     public static string Of(

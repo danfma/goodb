@@ -45,7 +45,8 @@ internal sealed record MigrationLock(
     // The version of the lock itself, not of the language of its migrations.
     private const int LockVersion = 1;
 
-    private const string Magic = "goodb-migrations";
+    /// <summary>The word that the first line starts with.</summary>
+    public const string Magic = "goodb-migrations";
     private const string Naming = "naming=";
 
     private static readonly string[] ConflictMarkers = ["<<<<<<<", "|||||||", "=======", ">>>>>>>"];
