@@ -603,7 +603,7 @@ internal sealed partial class UnitParser
 
         var assignments = new List<Assignment>();
         var filters = new List<WhereClause>();
-        ConflictClause? conflict = null;
+        var conflict = default(ConflictClause);
 
         var isRead =
             kind == CommandKind.Insert

@@ -283,7 +283,7 @@ internal static class CommandEmitter
                 Assignments = conflict.Assignments,
             };
 
-            // A clause that is refused has no column to check the values against, so it is reported alone.
+            // The values are checked only once the clause is accepted: its problems are reported first.
             ok &=
                 problems.Count == 0
                 && ValidateValues(update, root, entities, filePath, diagnostics);

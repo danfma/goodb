@@ -143,6 +143,7 @@ public sealed class UpsertTests
     [Arguments("on conflict (i.id) updat { i.name = @name } returning i")]
     [Arguments("on conflict (id) ignore returning i")]
     [Arguments("on conflict i.id ignore")]
+    [Arguments("on conflict (i.id) update { i.name := @name } returning i")]
     public async Task A_clause_that_cannot_be_read_is_reported_once(string clause)
     {
         await Assert.That(Diagnostics(clause).Length).IsEqualTo(1);

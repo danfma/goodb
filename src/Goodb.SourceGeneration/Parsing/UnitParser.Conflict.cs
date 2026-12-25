@@ -87,9 +87,11 @@ internal sealed partial class UnitParser
         }
 
         var start = _pos;
+        var reported = _diagnostics.Count;
         ParseAssignmentBlock(alias, assignments);
 
-        return !RefusePreviousRow(alias, start, _pos);
+        // A block that could not be read leaves the parser inside it.
+        return _diagnostics.Count == reported && !RefusePreviousRow(alias, start, _pos);
     }
 
     private bool RefuseCondition()
