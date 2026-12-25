@@ -15,6 +15,9 @@ internal static class LiteralValue
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+    private const NumberStyles SignedNumber =
+        NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
     private static readonly string[] TimeFormats = ["HH:mm", "HH:mm:ss", "HH:mm:ss.FFFFFFF"];
 
     /// <summary>The C# expression, or null when the literal is not a value of <paramref name="dslType"/>.</summary>
@@ -52,23 +55,23 @@ internal static class LiteralValue
     private static string? OfNumber(string dslType, string text) =>
         dslType switch
         {
-            "Byte" => byte.TryParse(text, NumberStyles.None, Invariant, out var x)
+            "Byte" => byte.TryParse(text, NumberStyles.AllowLeadingSign, Invariant, out var x)
                 ? "(byte)" + x.ToString(Invariant)
                 : null,
-            "Short" => short.TryParse(text, NumberStyles.None, Invariant, out var x)
+            "Short" => short.TryParse(text, NumberStyles.AllowLeadingSign, Invariant, out var x)
                 ? "(short)" + x.ToString(Invariant)
                 : null,
-            "Int" => int.TryParse(text, NumberStyles.None, Invariant, out var x)
+            "Int" => int.TryParse(text, NumberStyles.AllowLeadingSign, Invariant, out var x)
                 ? x.ToString(Invariant)
                 : null,
-            "Long" => long.TryParse(text, NumberStyles.None, Invariant, out var x)
+            "Long" => long.TryParse(text, NumberStyles.AllowLeadingSign, Invariant, out var x)
                 ? x.ToString(Invariant) + "L"
                 : null,
-            "Float" => float.TryParse(text, NumberStyles.AllowDecimalPoint, Invariant, out var x)
+            "Float" => float.TryParse(text, SignedNumber, Invariant, out var x)
             && !float.IsInfinity(x)
                 ? x.ToString("R", Invariant) + "f"
                 : null,
-            _ => double.TryParse(text, NumberStyles.AllowDecimalPoint, Invariant, out var x)
+            _ => double.TryParse(text, SignedNumber, Invariant, out var x)
             && !double.IsInfinity(x)
                 ? x.ToString("R", Invariant) + "d"
                 : null,

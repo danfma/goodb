@@ -47,6 +47,33 @@ public sealed class LiteralConformanceTests
     }
 
     [Test]
+    public async Task Negative_and_very_large_numbers_are_stored_and_read_back()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+            var inserted = await session.InsertNegativeSample();
+            var read = (await session.SampleById(inserted.Id).ToListAsync()).Single();
+
+            return
+            [
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{read.Small} {read.Whole} {read.Big} {read.Single} {read.Wide} {read.Price} {read.Raw}"
+                ),
+            ];
+        });
+
+        var expected = new[]
+        {
+            "-32768 -2147483648 -9223372036854775808 1E+20 -1E+41 -1.25 -1",
+        };
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
     public async Task Uuid_literal_and_parameter_find_each_other()
     {
         var model = Guid.Parse("0000000a-0000-0000-0000-00000000000b");

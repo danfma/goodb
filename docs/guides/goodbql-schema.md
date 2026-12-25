@@ -172,9 +172,9 @@ member's type, so both databases receive the same thing:
 | --- | --- |
 | `String` | `"text"` |
 | `Char` | `"x"`, one character |
-| `Byte`, `Short`, `Int`, `Long` | `42`, within the range of the type |
-| `Float`, `Double` | `1.5` |
-| `Decimal` | `1.5`, or `"-1.5"` in quotes |
+| `Byte`, `Short`, `Int`, `Long` | `42` or `-42`, within the range of the type |
+| `Float`, `Double` | `1.5` or `-1.5` |
+| `Decimal` | `1.5` or `-1.5`, in quotes or not |
 | `Uuid` | `"0f8fad5b-d9cb-469f-a165-70867728950e"` |
 | `DateTime` | `"2024-01-31T13:45:00Z"`, with its offset |
 | `LocalDateTime` | `"2024-01-31T13:45:00"`, without one |
@@ -189,8 +189,8 @@ that another tool stored in lower case is still another text.
 `std::now()` is an instant: it goes into a `DateTime`, or into a `String` as the text each database writes it. On any other
 member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
 
-A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal,
-and neither has a negative number other than a `Decimal`: pass a parameter.
+A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal:
+pass a parameter.
 
 A parameter has the type of the member. The one exception is a narrower number of the same family, which loses nothing:
 `Byte`, `Short` and `Int` go into the larger integers, and `Float` into `Double`. Anything else is `ORM058`.

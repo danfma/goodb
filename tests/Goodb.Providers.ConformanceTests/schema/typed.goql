@@ -45,6 +45,28 @@ mutation insert_literal_sample() {
   }
 }
 
+mutation insert_negative_sample() {
+  insert Sample s {
+    s.id = "99999999-bbbb-cccc-dddd-eeeeeeeeeeee"
+    s.text = "negative"
+    s.letter = "n"
+    s.tiny = 0
+    s.small = -32768
+    s.whole = -2147483648
+    s.big = -9223372036854775808
+    s.single = 100000000000000000000
+    s.wide = -100000000000000000000000000000000000000000
+    s.price = -1.25
+    s.code = "11111111-2222-3333-4444-555555555555"
+    s.at = "2024-01-01T10:00:00Z"
+    s.wall = "2024-01-01T10:00:00"
+    s.day = "2024-01-02"
+    s.hour = "00:00"
+    s.doc = "-1"
+    s.raw = "-1"
+  }
+}
+
 query sample_by_id(id: Uuid) {
   from Sample s
   where s.id == id
