@@ -394,6 +394,19 @@ public sealed class MigrationStepConformanceTests
         await Assert.That(catalog.Any(x => x.Contains("b_owner_id_fkey"))).IsTrue();
     }
 
+    [Test]
+    public async Task A_key_that_becomes_a_reference_to_its_own_entity_just_before_a_drop_is_read()
+    {
+        // The entity has no key at that point, which its own reference cannot be typed by.
+        var directory = Directory(
+            "create module app; create entity B { @primary id: Int; }",
+            "create entity app.D { @primary id: Int; }",
+            "alter entity app.D { alter id: D?; }\ndrop entity app.D;"
+        );
+
+        await Assert.That(directory.InFileOrder.Migrations[2].Unwritable!.Code).IsEqualTo("ORM243");
+    }
+
     private static async Task ShouldHoldAsync(ReplayedDirectory directory, string connectionString)
     {
         var final = directory.InFileOrder.Replay.Final;
