@@ -232,9 +232,24 @@ internal sealed class MigrationTranslation
 
         return relations.Distinct().Count() != relations.Count
             || tables.Any(x =>
-                x.Columns.Select(c => c.Definition.Name).Distinct().Count() != x.Columns.Count
+                HasTwoKeys(x)
+                || x.Columns.Select(c => c.Definition.Name).Distinct().Count() != x.Columns.Count
                 || x.Constraints.Select(c => c.Name).Distinct().Count() != x.Constraints.Count
             );
+    }
+
+    // As two members that are each written '@primary', which the replay sees at the end of the file alone.
+    private static bool HasTwoKeys(PhysicalTable table)
+    {
+        var declared = (table.Declared.TableConstraints ?? [])
+            .Where(x => x.Kind == Goodb.SourceGeneration.Ir.ConstraintIrKind.PrimaryKey)
+            .ToList();
+
+        var onColumns = table.Declared.Columns.Count(x =>
+            x.PrimaryKey && !declared.Any(key => key.Columns.Contains(x.Name))
+        );
+
+        return declared.Count + onColumns > 1;
     }
 
     // One migration while it is translated.

@@ -245,4 +245,18 @@ public sealed class StatementRefusalTests
             .That(said)
             .IsEqualTo("ORM236 0002(1,14): There is no entity 'Nobody' in module 'shop'.");
     }
+
+    // The SQL of a statement runs, whatever a later one of its file takes away again.
+    [Test]
+    [Arguments(
+        "alter entity Customer { add @unique(mail, mail); }\nalter entity Customer { keep mail; }"
+    )]
+    [Arguments("create @unique(a, a) entity X { @primary id: Int; a: Int; }\ndrop entity X;")]
+    public async Task A_member_named_twice_is_refused_at_its_statement(string migration)
+    {
+        var said = Replayed.Said(Replayed.Run(Shop, migration));
+
+        await Assert.That(said).StartsWith("ORM036 0002(1,");
+        await Assert.That(said).DoesNotContain("\n");
+    }
 }

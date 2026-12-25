@@ -407,6 +407,63 @@ public sealed class MigrationStepConformanceTests
         await Assert.That(directory.InFileOrder.Migrations[2].Unwritable!.Code).IsEqualTo("ORM243");
     }
 
+    [Test]
+    public async Task A_check_that_no_longer_types_just_before_a_drop_is_read()
+    {
+        var directory = Directory(
+            "create module app; create entity A { @primary id: Int; }",
+            "alter entity app.A { add @check(id > 0, name: \"y\"); }",
+            "alter entity app.A { alter id: Uuid; }\ndrop entity app.A;"
+        );
+
+        await Assert.That(directory.InFileOrder.Migrations[2].Unwritable!.Code).IsEqualTo("ORM243");
+    }
+
+    [Test]
+    public async Task A_table_leaves_its_name_to_move_to_where_an_index_has_it()
+    {
+        await using var database = await AppliesAsync(
+            "create module m; create module n;",
+            "create entity n.C { @primary id: Int; @unique(name: \"a\") x: Int?; } create entity m.A { @primary id: Int; }",
+            "rename entity m.A to n.D;"
+        );
+    }
+
+    [Test]
+    public async Task An_entity_created_without_a_member_gets_it_later_in_its_file()
+    {
+        await using var database = await AppliesAsync(
+            "create module app;",
+            "create entity app.D { }\nalter entity app.D { add a: String = \"7\"; }"
+        );
+    }
+
+    [Test]
+    public async Task A_table_moves_with_its_index_to_where_a_table_still_has_that_name()
+    {
+        await using var database = await AppliesAsync(
+            "create module m; create module o;",
+            "create entity o.C { @primary id: Int; @unique(name: \"b\") x: Int?; } create entity m.B { @primary id: Int; }",
+            "rename entity o.C to m.A;\nrename entity m.B to m.C;"
+        );
+    }
+
+    // The replay holds a file to the rules of a schema at its end alone: what no database takes, and a later statement
+    // drops, is not to run.
+    [Test]
+    [Arguments("create entity app.X { @primary id: Int; @primary a: Int; }")]
+    [Arguments("create @primary(id, a) entity app.X { @primary id: Int; a: Int; }")]
+    [Arguments(
+        "create @unique(a, name: \"u\") @unique(b, name: \"u\") entity app.X { @primary id: Int; a: Int; b: Int; }"
+    )]
+    public async Task A_table_that_no_database_takes_and_is_dropped_runs_nothing(string created)
+    {
+        await using var database = await AppliesAsync(
+            "create module app;",
+            $"{created}\ndrop entity app.X;"
+        );
+    }
+
     private static async Task ShouldHoldAsync(ReplayedDirectory directory, string connectionString)
     {
         var final = directory.InFileOrder.Replay.Final;

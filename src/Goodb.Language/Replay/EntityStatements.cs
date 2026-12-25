@@ -21,7 +21,7 @@ internal static class EntityStatements
         }
 
         var database = migration.Database;
-        var model = Declared(migration, statement);
+        var model = WithoutRepeatedTargets(migration, Declared(migration, statement));
 
         if (database.KeptHolding(database.TableOf(module, model)) is { } kept)
         {
@@ -240,6 +240,24 @@ internal static class EntityStatements
         );
 
         return false;
+    }
+
+    // Reported where the table is created: its SQL runs even when a later statement of the file drops it.
+    private static EntityModel WithoutRepeatedTargets(
+        ReplayedMigration migration,
+        EntityModel model
+    )
+    {
+        var repeated = model
+            .Constraints.Where(x => TableShapeRules.RepeatedTargets(x).Any())
+            .ToList();
+
+        foreach (var problem in repeated.SelectMany(TableShapeRules.RepeatedTargets))
+        {
+            migration.Report(problem);
+        }
+
+        return model.WithoutConstraints((constraint, _) => repeated.Contains(constraint));
     }
 
     private static EntityModel Declared(ReplayedMigration migration, CreateEntity statement)
