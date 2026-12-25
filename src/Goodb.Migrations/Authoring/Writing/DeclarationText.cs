@@ -1,0 +1,159 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
+
+namespace Goodb.Migrations.Authoring.Writing;
+
+/// <summary>
+/// Writes members and the annotations of entities as a migration does: what a scalar or an abstract entity of the schema
+/// says is written out.
+/// </summary>
+internal static class DeclarationText
+{
+    /// <summary>The <c>@table</c> of an entity that has one, or none.</summary>
+    public static string? Table(EntityModel entity)
+    {
+        var arguments = new List<string>();
+
+        if (entity.NameOverride is { } name)
+        {
+            arguments.Add(GoodbqlText.Quoted(name));
+        }
+
+        if (entity.SchemaOverride is { } schema)
+        {
+            arguments.Add("schema: " + GoodbqlText.Quoted(schema));
+        }
+
+        return arguments.Count == 0 ? null : $"@table({string.Join(", ", arguments)})";
+    }
+
+    public static string? Schema(string? schema) =>
+        schema is null ? null : $"@schema({GoodbqlText.Quoted(schema)})";
+
+    /// <summary>A constraint of an entity, which names its members or holds its expression.</summary>
+    public static string OfEntity(ConstraintModel constraint) =>
+        Annotation(
+            constraint.Kind,
+            constraint.Check is { } check ? [GoodbqlText.Of(check)] : [.. constraint.Targets],
+            constraint.SqlName
+        );
+
+    /// <summary>
+    /// A member restated whole (specs/031), with the <c>unique</c> and the key that are over it alone however the schema
+    /// wrote them. A reference takes no annotation but <c>@column</c>: those of one are annotations of its entity.
+    /// </summary>
+    /// <param name="entity">The entity that declares it.</param>
+    /// <param name="member">Its name.</param>
+    /// <param name="isNullable">Whether it is written as optional.</param>
+    /// <param name="hasDefault">
+    /// Whether what gives its column a default is written: <c>@default</c>, and <c>@concurrency</c>, whose default is 0.
+    /// </param>
+    public static string Member(
+        EntityModel entity,
+        string member,
+        bool? isNullable = null,
+        bool hasDefault = true
+    )
+    {
+        if (entity.References.FirstOrDefault(x => x.Name == member) is { } reference)
+        {
+            var column = reference.NameOverride is { } named
+                ? $"@column({GoodbqlText.Quoted(named)}) "
+                : string.Empty;
+
+            var optional = isNullable ?? !reference.IsRequired;
+
+            return $"{column}{member}: {reference.TargetEntity}{Mark(optional)}";
+        }
+
+        var property = entity.Properties.First(x => x.Name == member);
+        var annotations = Annotations(entity, property, hasDefault);
+        var type = property.DslType + Mark(isNullable ?? property.IsNullable);
+
+        return string.Join(" ", annotations.Append($"{member}: {type}"));
+    }
+
+    private static List<string> Annotations(
+        EntityModel entity,
+        PropertyModel property,
+        bool hasDefault
+    )
+    {
+        var constraints = property
+            .Constraints.Concat(
+                entity.Constraints.Where(x =>
+                    x.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+                    && x.Targets.Count == 1
+                    && x.Targets[0] == property.Name
+                )
+            )
+            .ToList();
+
+        var annotations = Written(constraints, ConstraintKind.Primary).ToList();
+
+        if (property.IsGenerated)
+        {
+            annotations.Add("@generated");
+        }
+
+        if (hasDefault)
+        {
+            annotations.AddRange(Written(constraints, ConstraintKind.Concurrency));
+        }
+
+        if (property.NameOverride is { } column)
+        {
+            annotations.Add($"@column({GoodbqlText.Quoted(column)})");
+        }
+
+        if (hasDefault && property.Default is { } value)
+        {
+            annotations.Add($"@default({GoodbqlText.Of(value)})");
+        }
+
+        annotations.AddRange(
+            constraints
+                .Where(x => x.Kind is not (ConstraintKind.Primary or ConstraintKind.Concurrency))
+                .Select(OfMember)
+        );
+
+        return [.. annotations.Distinct()];
+    }
+
+    // A key is declared once, whether the member says it, its entity or both.
+    private static IEnumerable<string> Written(
+        IEnumerable<ConstraintModel> constraints,
+        ConstraintKind kind
+    ) =>
+        constraints
+            .Where(x => x.Kind == kind)
+            .OrderBy(x => x.SqlName is null)
+            .Take(1)
+            .Select(OfMember);
+
+    private static string OfMember(ConstraintModel constraint) =>
+        Annotation(
+            constraint.Kind,
+            constraint.Check is { } check ? [GoodbqlText.Of(check)]
+                // Over one member, '@primary' and '@unique' name none.
+                : constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique ? []
+                : [.. constraint.Args.Select(x => GoodbqlText.Literal(x.Value, x.IsString))],
+            constraint.SqlName
+        );
+
+    private static string Annotation(ConstraintKind kind, List<string> arguments, string? sqlName)
+    {
+        if (sqlName is not null)
+        {
+            arguments.Add("name: " + GoodbqlText.Quoted(sqlName));
+        }
+
+        var name = "@" + AnnotationCatalog.NameOf(kind);
+
+        return arguments.Count == 0 ? name : $"{name}({string.Join(", ", arguments)})";
+    }
+
+    private static string Mark(bool isNullable) => isNullable ? "?" : string.Empty;
+}

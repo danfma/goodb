@@ -46,6 +46,9 @@ internal static class AnnotationCatalog
         new(Default, null, IsArgumentRequired: true),
     ];
 
+    /// <summary>The name of the annotation that declares a constraint of that kind.</summary>
+    public static string NameOf(ConstraintKind kind) => All.First(x => x.Constraint == kind).Name;
+
     public static AnnotationDefinition? Find(string name) =>
         All.FirstOrDefault(x => x.Name == name);
 

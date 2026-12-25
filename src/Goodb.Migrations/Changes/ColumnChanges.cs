@@ -80,19 +80,10 @@ internal sealed class RenameColumn : ColumnChange
 /// </summary>
 internal sealed class ChangeColumnType : ColumnChange
 {
-    private static readonly (string From, string To)[] Steps =
-    [
-        ("Byte", "Short"),
-        ("Short", "Int"),
-        ("Int", "Long"),
-        ("Float", "Double"),
-        ("Char", "String"),
-    ];
-
     public ChangeColumnType(TableRef table, string column, GoodbType from, GoodbType to)
         : base(table, column)
     {
-        if (!Widens(from, to))
+        if (from.Name == to.Name || !TypeWidening.Allows(from.Name, to.Name))
         {
             throw new ArgumentException(
                 $"A column of {from.Name} does not widen to {to.Name}: the change is written with 'declare'."
@@ -106,31 +97,6 @@ internal sealed class ChangeColumnType : ColumnChange
     public GoodbType From { get; }
 
     public GoodbType To { get; }
-
-    private static bool Widens(GoodbType from, GoodbType to)
-    {
-        if (from.Name is "Int" or "Long" && to.Name == "Decimal")
-        {
-            return true;
-        }
-
-        var reached = from.Name;
-
-        foreach (var step in Steps)
-        {
-            if (step.From == reached)
-            {
-                reached = step.To;
-
-                if (reached == to.Name)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
 }
 
 /// <summary>Sets, changes or drops the default of a column.</summary>

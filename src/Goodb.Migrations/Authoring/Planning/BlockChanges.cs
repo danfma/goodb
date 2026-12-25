@@ -1,0 +1,77 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Writing;
+
+namespace Goodb.Migrations.Authoring.Planning;
+
+/// <summary>Where in the block of an <c>alter entity</c> a change stands: constraints go before their members.</summary>
+internal enum BlockPosition
+{
+    Removal,
+    Alteration,
+    Restoration,
+    Addition,
+    Keeping,
+    Constraint,
+}
+
+/// <summary>The changes of one entity: those that run, those that only <c>declare</c> can say, and those after a fill.</summary>
+internal sealed class BlockChanges
+{
+    private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _written = [];
+    private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _declared = [];
+    private readonly List<ChangeLine> _completions = [];
+    private readonly List<ChangeLine> _unlinked = [];
+
+    public IReadOnlyList<ChangeLine> Written => InOrder(_written);
+
+    public IReadOnlyList<ChangeLine> Declared => InOrder(_declared);
+
+    /// <summary>
+    /// The references that <c>declare</c> lets go of, which come before any change of a key: keeping one reads the key
+    /// of its target.
+    /// </summary>
+    public IReadOnlyList<ChangeLine> Unlinked => _unlinked;
+
+    /// <summary>What finishes a change once a person has filled the rows that exist.</summary>
+    public IReadOnlyList<ChangeLine> Completions => _completions;
+
+    /// <summary>Whether a statement of a person has to stand before the completions.</summary>
+    public bool NeedsFill { get; private set; }
+
+    /// <param name="position">Where it stands.</param>
+    /// <param name="line">The change.</param>
+    /// <param name="isDeclared">Whether only <c>declare</c> can say it.</param>
+    /// <param name="member">The member that it writes, if it writes one.</param>
+    public void Add(
+        BlockPosition position,
+        ChangeLine line,
+        bool isDeclared = false,
+        string? member = null
+    ) => (isDeclared ? _declared : _written).Add((position, line, member));
+
+    /// <summary>Puts a comment over the change that writes a member.</summary>
+    public void Warn(string member, string comment)
+    {
+        var at = _written.FindIndex(x => x.Member == member);
+
+        if (at >= 0)
+        {
+            var (position, line, _) = _written[at];
+            var warned = line with { Comments = [.. line.Comments ?? [], comment] };
+            _written[at] = (position, warned, member);
+        }
+    }
+
+    public void Unlink(ChangeLine line) => _unlinked.Add(line);
+
+    public void Complete(ChangeLine line, bool needsFill)
+    {
+        _completions.Add(line);
+        NeedsFill |= needsFill;
+    }
+
+    private static List<ChangeLine> InOrder(
+        List<(BlockPosition Position, ChangeLine Line, string? Member)> lines
+    ) => [.. lines.OrderBy(x => x.Position).Select(x => x.Line)];
+}

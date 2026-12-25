@@ -1,0 +1,113 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.Migrations.Authoring.Comparison;
+
+/// <summary>
+/// An entity as the database that it is, in the words of the schema: what two entities have to agree on to need no
+/// statement. It is taken from the lowering of the generator, so that what the lowering makes one is one here, and it
+/// says nothing of the order of the columns.
+/// </summary>
+/// <param name="Module">The module of the entity.</param>
+/// <param name="Model">The declaration that the shape was taken from, which a statement is written from.</param>
+/// <param name="Table">The table on PostgreSQL, with its schema.</param>
+/// <param name="SqliteTable">The name of the table on SQLite.</param>
+/// <param name="Members">The members that have a column.</param>
+/// <param name="Constraints">Every constraint that the table is created with, its key included.</param>
+internal sealed record EntityShape(
+    string Module,
+    EntityModel Model,
+    TableRef Table,
+    string SqliteTable,
+    IReadOnlyList<MemberShape> Members,
+    IReadOnlyList<ComparedConstraint> Constraints
+)
+{
+    public string Name => Model.Name;
+
+    public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module, Name);
+
+    /// <summary>The members of the primary key, in its order; none without a key.</summary>
+    public IReadOnlyList<string> Key =>
+        Constraints.FirstOrDefault(x => x.Role == ConstraintRole.PrimaryKey)?.Members ?? [];
+
+    /// <summary>The constraints that no member restates: those of several members, and the checks of the entity.</summary>
+    public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
+        Constraints.Where(x => x.OwnerMember is null);
+
+    public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
+
+    /// <summary>The constraints over that member and nothing else, which a member restates.</summary>
+    public IEnumerable<ComparedConstraint> ConstraintsOf(string member) =>
+        Constraints.Where(x => x.OwnerMember == member);
+
+    /// <summary>Whether both databases have one name for the two tables.</summary>
+    public bool HasTableOf(EntityShape other) =>
+        Table.Schema == other.Table.Schema
+        && Table.Name == other.Table.Name
+        && SqliteTable == other.SqliteTable;
+
+    /// <summary>Whether either database has one name for the two, which is enough to refuse the second.</summary>
+    public bool CollidesOnTableWith(EntityShape other) =>
+        TableKeys.Of(Table).Intersect(TableKeys.Of(other.Table)).Any();
+}
+
+/// <summary>A member as the column that it is.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Column">The name of its column.</param>
+/// <param name="Type">The value type, or the name of the entity that a reference refers to.</param>
+/// <param name="IsReference">Whether it refers to an entity.</param>
+/// <param name="IsNullable">Whether the column may be missing.</param>
+/// <param name="Default">The SQL of the default of the column, as PostgreSQL reads it.</param>
+/// <param name="IsGenerated">Whether the database fills it at the insert.</param>
+/// <param name="IsConcurrency">Whether it counts the writes of its row.</param>
+internal sealed record MemberShape(
+    string Name,
+    string Column,
+    string Type,
+    bool IsReference,
+    bool IsNullable,
+    string? Default,
+    bool IsGenerated,
+    bool IsConcurrency
+);
+
+internal enum ConstraintRole
+{
+    PrimaryKey,
+    Unique,
+    Check,
+    Regex,
+}
+
+/// <summary>A constraint by what it says and by the name that the database has for it.</summary>
+/// <param name="Role">What kind of constraint the database has.</param>
+/// <param name="Members">The members of a key or of a <c>unique</c>, in order; that of a check of a member.</param>
+/// <param name="Condition">What a check holds rows to, on both databases, with members in place of columns.</param>
+/// <param name="Name">
+/// The name that was given to it, or, when it is the one derived, what it is derived as: a column that is renamed takes
+/// its derived names with it.
+/// </param>
+/// <param name="DatabaseName">The name that the database has for it.</param>
+/// <param name="Declaration">The annotation it comes from; none for a key that no annotation names.</param>
+internal sealed record ComparedConstraint(
+    ConstraintRole Role,
+    EquatableArray<string> Members,
+    string Condition,
+    string Name,
+    string DatabaseName,
+    ConstraintModel? Declaration
+)
+{
+    /// <summary>The member that restates it when it is altered; none when it is one of the entity.</summary>
+    public string? OwnerMember => Members.Count == 1 ? Members[0] : null;
+
+    public bool SaysTheSameAs(ComparedConstraint other) =>
+        Role == other.Role && Members.Equals(other.Members) && Condition == other.Condition;
+
+    public bool IsSameAs(ComparedConstraint other) => SaysTheSameAs(other) && Name == other.Name;
+}

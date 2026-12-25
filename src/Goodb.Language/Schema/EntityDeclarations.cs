@@ -18,13 +18,21 @@ internal static class EntityDeclarations
     public static IEnumerable<DiagnosticInfo> Clashes(
         IReadOnlyList<SchemaModel> schemas,
         GeneratorConfig config
+    ) => ClashesInTheDatabase(schemas, config.Naming).Concat(SharingAType(schemas, config));
+
+    /// <summary>
+    /// What the declarations of every file say wrong together of the database alone, whatever types are generated for
+    /// them: what a migration has to know.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> ClashesInTheDatabase(
+        IReadOnlyList<SchemaModel> schemas,
+        NamingConvention convention
     ) =>
         Repeated(schemas)
             .Concat(DisagreeingOnSchema(schemas))
-            .Concat(SharingATable(schemas, config.Naming))
-            .Concat(DifferingInCaseAlone(schemas, config.Naming))
-            .Concat(RelationNameRules.Problems(schemas, config.Naming))
-            .Concat(SharingAType(schemas, config));
+            .Concat(SharingATable(schemas, convention))
+            .Concat(DifferingInCaseAlone(schemas, convention))
+            .Concat(RelationNameRules.Problems(schemas, convention));
 
     /// <summary>ORM013 for each entity a module declares more than once, naming the files.</summary>
     public static IEnumerable<DiagnosticInfo> Repeated(IEnumerable<SchemaModel> schemas) =>
