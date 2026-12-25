@@ -119,7 +119,8 @@ A parameter is written by its name alone (016 FR-010), so a calculation reads me
 
 ## Limits
 
-- **Overflow** differs. PostgreSQL fails the statement. SQLite computes integers in 64 bits: it stores a result beyond the range of an `Int`
+- **Overflow** of literals alone (`n > 2000000000 * 2`) does not build where the type it is computed in cannot hold it, and
+  neither does a whole divisor that they compute to be zero. That of values differs. PostgreSQL fails the statement. SQLite computes integers in 64 bits: it stores a result beyond the range of an `Int`
   or a `Short`, and a `Long` sum beyond its range as a floating-point number; reading the row afterwards fails. On PostgreSQL, where a `Byte` is a
   `smallint`, the SQL of `+=` and `-=` makes the statement fail outside 0 to 255; SQLite stores the number, and reading it fails.
 - **Division by zero** differs. PostgreSQL fails the statement. SQLite gives NULL for integers and real numbers: a `where` drops the row, a

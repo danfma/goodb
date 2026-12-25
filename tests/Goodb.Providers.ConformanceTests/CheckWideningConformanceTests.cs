@@ -153,6 +153,21 @@ public sealed class CheckWideningConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task The_lowest_int_takes_part_in_a_computation_of_longs(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddBelowInt(1, -2_147_483_648);
+
+        await Assert
+            .That(async () => await session.AddBelowInt(2, -2_147_483_649))
+            .ThrowsException();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task The_remainder_of_the_lowest_int_by_minus_one_is_zero(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

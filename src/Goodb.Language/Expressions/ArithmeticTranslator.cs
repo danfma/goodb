@@ -164,7 +164,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         var isExact = type.IsInteger || type == GoodbType.Decimal;
         var isDivision = operation is ArithmeticOperator.Divide or ArithmeticOperator.Modulo;
 
-        if (isExact && isDivision && IsZero(divisor))
+        if (isExact && isDivision && (right.Constant == 0m || IsZero(divisor)))
         {
             scope.Invalid(divisor.Location, "a division by zero has no value");
             return null;

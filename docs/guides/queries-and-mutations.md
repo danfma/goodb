@@ -263,7 +263,7 @@ assignment. A `check` constraint computes too, with [its own limits](goodbql-sch
 - Unary `-` gives `Int` for `Byte`, `Short` and `Int`, and the operand's type otherwise.
 - A number literal takes the type of the other side when its value fits; otherwise a whole number is an `Int`, `Long` or `Decimal`, and a
   number with a fraction a `Double`.
-- Integer division truncates towards zero, and `%` takes the sign of the dividend. A literal zero divisor of an integer or `Decimal` is a
+- Integer division truncates towards zero, and `%` takes the sign of the dividend. A zero divisor of an integer, written or computed from literals (`1 - 1`), or a literal one of a `Decimal`, is a
   build error. `%` of a `Float` or `Double` is a build error.
 
 ### Computations over literals

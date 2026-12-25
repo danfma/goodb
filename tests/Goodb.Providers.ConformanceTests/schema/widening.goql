@@ -22,6 +22,9 @@ entity DoubleBound { @primary id: Int; x: Double; }
 @check(n > (-2147483647 - 1) % -1)
 entity Remainder { @primary id: Int; n: Int; }
 
+@check(big > -(2147483648) - 1)
+entity BelowInt { @primary id: Int; big: Long; }
+
 entity Computed { @primary id: Int; s: Short; big: Long; d: Double; price: Decimal; }
 
 @check(n + 0.0 == 9007199254740992.0)
@@ -74,6 +77,10 @@ mutation add_price_above(id: Int, count: Int, price: Decimal) {
 
 mutation add_double_bound(id: Int, x: Double) {
   insert DoubleBound e { e.id = id e.x = x }
+}
+
+mutation add_below_int(id: Int, big: Long) {
+  insert BelowInt e { e.id = id e.big = big }
 }
 
 mutation add_remainder(id: Int, n: Int) {

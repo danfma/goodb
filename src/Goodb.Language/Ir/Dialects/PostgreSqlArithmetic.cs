@@ -53,8 +53,14 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
         );
     }
 
+    // PostgreSQL reads a sign with the number after it, in parentheses or not: -(2147483648) is an integer.
     private (PostgreSqlNumber Natural, Range Range) Natural(NegateExpr negation)
     {
+        if (Unwrapped(negation.Operand) is LiteralExpr literal && literal.Text[0] != '-')
+        {
+            return OfLiteral("-" + literal.Text);
+        }
+
         var operand = Computed(negation.Operand);
 
         return (operand.Number, new Range(-operand.Range.High, -operand.Range.Low));
@@ -106,6 +112,9 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
 
         return (number, computed.Range.Within(Whole(number)));
     }
+
+    private static SqlExpr Unwrapped(SqlExpr expression) =>
+        expression is GroupExpr group ? Unwrapped(group.Inner) : expression;
 
     private static (PostgreSqlNumber, Range) OfColumn(GoodbType type)
     {

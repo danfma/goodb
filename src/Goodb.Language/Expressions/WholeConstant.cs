@@ -31,7 +31,7 @@ internal static class WholeConstant
 
     /// <summary>
     /// The result of two whole numbers computed in <paramref name="type"/>, or null when it leaves that type. A
-    /// division by zero is reported where it is translated, whatever stands for its value here.
+    /// division by zero is refused where it is translated, whatever stands for its value here.
     /// </summary>
     public static decimal? Computed(
         ArithmeticOperator operation,

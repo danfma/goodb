@@ -122,6 +122,21 @@ public sealed class ConstantOverflowTests
         await Assert.That(Units(unit)).IsEmpty();
     }
 
+    [Test]
+    [Arguments("n > 1 / (1 - 1)", "e.n > 1 / (1 - 1)")]
+    [Arguments("n % (2 - 2) == 0", "e.n % (2 - 2) == 0")]
+    [Arguments("big / (1 & 2) == 0", "e.big / (3 * 0) == 0")]
+    public async Task A_divisor_computed_to_be_zero_is_refused(string check, string predicate)
+    {
+        var ofCheck = Check(check);
+        var ofUnit = Units($"query q() {{ from e in Row where {predicate} select e }}");
+
+        await Assert.That(ofCheck.Single()).StartsWith("ORM132 ");
+        await Assert.That(ofCheck[0]).Contains("a division by zero has no value");
+        await Assert.That(ofUnit.Single()).StartsWith("ORM065 ");
+        await Assert.That(ofUnit[0]).Contains("a division by zero has no value");
+    }
+
     private static async Task RefusedInUnit(string unit)
     {
         var diagnostics = Units(unit);

@@ -34,6 +34,8 @@ public sealed class CheckWideningEmitTests
     [Arguments("big > (1 | 2147483647) - 1", "\"big\" > ( 1 | 2147483647 ) - 1")]
     [Arguments("big < 1000 + 1000", "\"big\" < 1000 + 1000")]
     [Arguments("big < 2000000000 * 2", "\"big\" < CAST(2000000000 AS bigint) * 2")]
+    // PostgreSQL reads the sign with the number, so this one is an integer and not the bigint of 2147483648.
+    [Arguments("big > -(2147483648) - 1", "\"big\" > CAST(- ( 2147483648 ) AS bigint) - 1")]
     [Arguments("big < n + big", "\"big\" < \"n\" + \"big\"")]
     [Arguments("n + 0.5 > 0", "CAST(\"n\" AS double precision) + 0.5 > 0")]
     [Arguments("d + 0.5 > 0", "\"d\" + 0.5 > 0")]
