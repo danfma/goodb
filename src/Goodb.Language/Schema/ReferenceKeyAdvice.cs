@@ -39,7 +39,7 @@ internal static class ReferenceKeyAdvice
 
         var values = string.Join(
             " ",
-            parts.OfType<KeyValue>().Select(x => $"{x.Name}: {x.DslType}{optional};")
+            parts.OfType<KeyValue>().Select(x => $"{x.Name}: {x.TypeName}{optional};")
         );
 
         var gaps = parts.OfType<KeyGap>().ToList();
@@ -72,7 +72,7 @@ internal static class ReferenceKeyAdvice
 
             if (entity.Properties.FirstOrDefault(x => x.Name == member) is { } property)
             {
-                yield return new KeyValue(name, property.DslType);
+                yield return new KeyValue(name, property.TypeName);
             }
             else if (
                 EntityColumns.ToOne(entity).FirstOrDefault(x => x.Name == member) is { } reference
@@ -125,7 +125,7 @@ internal static class ReferenceKeyAdvice
 
     private abstract record KeyPart(string Name);
 
-    private sealed record KeyValue(string Name, string DslType) : KeyPart(Name);
+    private sealed record KeyValue(string Name, string TypeName) : KeyPart(Name);
 
     private sealed record KeyGap(string Name, string Reason) : KeyPart(Name);
 }

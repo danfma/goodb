@@ -1,0 +1,133 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>035: what a broken or half-written alias says, and what a message about a member names.</summary>
+public sealed class AliasReviewTests
+{
+    [Test]
+    [Arguments("query q() { from e in E select { v = e.x } }")]
+    [Arguments("query q() { from e in E where e.x == 1 select e }")]
+    [Arguments(
+        "mutation m() { insert E e { e.id = \"00000000-0000-0000-0000-000000000000\" e.x = 1 } }"
+    )]
+    public async Task Units_over_what_a_broken_alias_left_out_say_nothing_more(string unit)
+    {
+        var result = GeneratedOutput.Run(
+            (
+                "schema/app.goql",
+                "module app; alias K = Nope; entity E { @primary id: Uuid; x: K; }"
+            ),
+            ("schema/units.goql", $"module app; {unit}")
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM320"]);
+    }
+
+    [Test]
+    [Arguments("alias")]
+    [Arguments("alias A")]
+    [Arguments("alias A =")]
+    public async Task A_half_written_alias_does_not_take_the_declaration_that_follows(string alias)
+    {
+        var result = GeneratedOutput.Run(
+            $$"""
+            module app;
+            {{alias}}
+            entity E { @primary id: Uuid; }
+            query q() { from e in E select e }
+            """
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM001"]);
+    }
+
+    [Test]
+    public async Task A_half_written_alias_does_not_take_the_annotated_declaration_that_follows()
+    {
+        var result = GeneratedOutput.Run(
+            "module app; alias A = @table(\"t\") entity E { @primary id: Uuid; } query q() { from e in E select e }"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM001"]);
+    }
+
+    [Test]
+    public async Task A_refused_trait_takes_nothing_over_whichever_comes_first()
+    {
+        var result = GeneratedOutput.Run(
+            "module app; trait A { n: Int; } entity A { @primary id: Uuid; } entity B { @primary id: Uuid; x: A; }"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM323"]);
+    }
+
+    [Test]
+    [Arguments("alias Money = Decimal; entity B { @primary id: Int; x: Set<Money>; }", "Money")]
+    [Arguments("alias L = List<String>; entity B { @primary id: Int; x: L; }", "L")]
+    public async Task An_undefined_target_is_named_as_written_and_as_what_it_is(
+        string schema,
+        string alias
+    )
+    {
+        var result = GeneratedOutput.Run($"module app; {schema}");
+
+        await Assert.That(GeneratedOutput.Messages(result)[0]).Contains($"'{alias} = ");
+    }
+
+    [Test]
+    [Arguments("@generated x: Text;", "ORM155")]
+    [Arguments("@default(std::now()) x: Text;", "ORM156")]
+    [Arguments("@default(1) x: Text;", null)]
+    [Arguments("@concurrency x: Text;", "ORM030")]
+    [Arguments("@one_of(1) x: Text;", null)]
+    [Arguments("@check(x > 1) x: Text;", null)]
+    public async Task Each_message_about_a_member_names_its_alias(string member, string? id)
+    {
+        var result = GeneratedOutput.Run(
+            $"module app; alias Text = String; entity B {{ @primary id: Int; {member} }}"
+        );
+
+        await Assert.That(result.Diagnostics).IsNotEmpty();
+
+        if (id is not null)
+        {
+            await Assert.That(GeneratedOutput.Ids(result)).Contains(id);
+        }
+
+        await Assert.That(string.Join(" ", GeneratedOutput.Messages(result))).Contains("Text");
+    }
+
+    [Test]
+    [Arguments("mutation m() { insert B b { b.id = 1 b.n = \"x\" } }")]
+    [Arguments("mutation m(v: String) { insert B b { b.id = 1 b.n = v } }")]
+    [Arguments("query q(v: String) { from b in B where b.n == v select b }")]
+    [Arguments("query q() { from b in B where b.n == \"x\" select b }")]
+    [Arguments("query q() { from b in B where b.id in b.n select b }")]
+    public async Task A_unit_message_about_a_member_names_its_alias(string unit)
+    {
+        var aliased = GeneratedOutput.Run(
+            $"module app; alias Count = Int; entity B {{ @primary id: Int; n: Count; }} {unit}"
+        );
+        var written = GeneratedOutput.Run(
+            $"module app; entity B {{ @primary id: Int; n: Int; }} {unit}"
+        );
+
+        // What is said of the type of the member is said of its alias; a unit that says nothing of it says the same.
+        var expected = GeneratedOutput.Messages(written).Select(x => x.Replace(" Int", " Count"));
+
+        await Assert.That(GeneratedOutput.Messages(aliased)).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task A_list_alias_that_a_parameter_cannot_take_is_named()
+    {
+        var result = GeneratedOutput.Run(
+            "module app; entity B { @primary id: Int; } alias Bs = List<B>; query q(p: Bs) { from b in B select b }"
+        );
+
+        await Assert.That(GeneratedOutput.Messages(result)[0]).Contains("'Bs'");
+    }
+}

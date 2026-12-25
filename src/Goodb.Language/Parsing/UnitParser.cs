@@ -38,6 +38,7 @@ internal sealed partial class UnitParser
 
     private readonly string _filePath;
     private readonly string _source;
+    private readonly ModuleNames _names;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly HashSet<string> _bindingNames = new(System.StringComparer.Ordinal);
@@ -53,8 +54,12 @@ internal sealed partial class UnitParser
     private string? _declaringBinding;
     private int _pos;
 
-    private UnitParser(string filePath, string source, List<Token> tokens)
+    // Set by a unit that names a broken alias, which is reported where the alias is (035).
+    private bool _isAbandoned;
+
+    private UnitParser(string filePath, string source, List<Token> tokens, ModuleNames names)
     {
+        _names = names;
         _filePath = filePath;
         _source = source;
         _tokens = tokens;
@@ -64,14 +69,11 @@ internal sealed partial class UnitParser
 
     /// <param name="filePath">The path of the file.</param>
     /// <param name="text">Its text.</param>
-    /// <param name="aliases">The aliases of its module, from every file of it.</param>
-    public static UnitParseResult Parse(string filePath, string text, ModuleAliases? aliases = null)
+    /// <param name="names">The names of its module, from every file of it.</param>
+    public static UnitParseResult Parse(string filePath, string text, ModuleNames names)
     {
         var tokens = Lexer.Tokenize(text, out var unclosedComment);
-        var parser = new UnitParser(filePath, text, tokens)
-        {
-            _aliases = aliases ?? ModuleAliases.None,
-        };
+        var parser = new UnitParser(filePath, text, tokens, names);
 
         if (unclosedComment is { } opening)
         {
@@ -80,11 +82,6 @@ internal sealed partial class UnitParser
 
         return parser.ParseFile();
     }
-
-    private ModuleAliases _aliases = ModuleAliases.None;
-
-    // Set by a unit that names a broken alias, which is reported where the alias is (035).
-    private bool _isAbandoned;
 
     private Token Current => _tokens[_pos];
 
@@ -97,7 +94,7 @@ internal sealed partial class UnitParser
     {
         ReportMalformedNumbers();
 
-        var moduleName = "Goodb.Generated";
+        var moduleName = ModuleNames.UnnamedModule;
         var queries = new List<QueryModel>();
         var commands = new List<CommandModel>();
 
@@ -1321,13 +1318,14 @@ internal sealed partial class UnitParser
         }
 
         // An alias of a `List` is the `List` it names (035).
-        var whole = AliasedType(Current.Text);
+        var wholeName = Current.Text;
+        var whole = AliasedType(wholeName);
 
         if (whole is { IsCollection: true, Kind: ReferenceKind.List })
         {
             _pos++;
 
-            return ValueParameter(name, whole.Name, isOptional, isList: true);
+            return ValueParameter(name, whole.Name, isOptional, isList: true, wholeName);
         }
 
         var isList = Current.Text == "List" && Peek().Kind == TokenKind.LeftAngle;
@@ -1383,7 +1381,7 @@ internal sealed partial class UnitParser
     // What a name stands for, when it is an alias. A broken one gives up the unit.
     private TypeReference? AliasedType(string written)
     {
-        var alias = _aliases.Find(written);
+        var alias = _names.Find(written);
         _isAbandoned |= alias is { Type: null };
 
         return alias?.Type;
@@ -1391,7 +1389,7 @@ internal sealed partial class UnitParser
 
     // The entity that a unit names, through an alias of it.
     private string EntityNamed(string written) =>
-        AliasedType(written) is { } type && _aliases.Find(written) is { IsEntity: true }
+        AliasedType(written) is { } type && _names.Find(written) is { IsEntity: true }
             ? type.Name
             : written;
 

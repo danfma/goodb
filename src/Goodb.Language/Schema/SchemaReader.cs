@@ -25,31 +25,31 @@ internal static class SchemaReader
         NamingConvention convention
     )
     {
-        var types = ModuleTypes.Resolve(files.Select(x => FileDeclarations.Read(x.Path, x.Text)));
+        var names = ProjectNames.Resolve(files.Select(x => FileDeclarations.Read(x.Path, x.Text)));
 
-        return [.. files.Select(x => Read(x.Path, x.Text, convention, types.Of(x.Path)))];
+        return [.. files.Select((x, i) => Read(x.Path, x.Text, convention, names.Files[i]))];
     }
 
     /// <param name="filePath">The path of the file.</param>
     /// <param name="text">Its text.</param>
     /// <param name="convention">The naming convention of the project.</param>
-    /// <param name="types">What the file takes from its module.</param>
+    /// <param name="names">What the file takes from its module.</param>
     public static SchemaModel Read(
         string filePath,
         string text,
         NamingConvention convention,
-        FileTypes types
+        FileNames names
     )
     {
-        var parse = SchemaParser.Parse(filePath, text, types.Module);
+        var parse = SchemaParser.Parse(filePath, text, names.Module);
         var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
-        diagnostics.AddRange(types.Problems);
+        diagnostics.AddRange(names.Problems);
 
         // Without the members that a broken alias leaves out, the rules would find only what follows from that.
         if (!parse.UsesBrokenAlias)
         {
             diagnostics.AddRange(
-                SchemaValidator.Validate(parse.Entities, convention, types.Module.Traits)
+                SchemaValidator.Validate(parse.Entities, convention, names.Module.Traits)
             );
         }
 

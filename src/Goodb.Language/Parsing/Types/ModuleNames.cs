@@ -15,12 +15,15 @@ internal sealed record ModuleAlias(string Name, TypeReference? Type, bool IsEnti
 /// What a file has to know of the other files of its module to be read (035): the aliases, which any of them declares,
 /// and the names that are traits. Equatable and without locations, so that a change elsewhere reads nothing again.
 /// </summary>
-internal sealed record ModuleAliases(
+internal sealed record ModuleNames(
     EquatableArray<ModuleAlias> Aliases,
     EquatableArray<string> Traits
 )
 {
-    public static ModuleAliases None { get; } =
+    /// <summary>The module of a file that names none.</summary>
+    public const string UnnamedModule = "Goodb.Generated";
+
+    public static ModuleNames None { get; } =
         new(new EquatableArray<ModuleAlias>([]), new EquatableArray<string>([]));
 
     public ModuleAlias? Find(string name) => Aliases.FirstOrDefault(x => x.Name == name);

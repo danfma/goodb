@@ -1,4 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
 
@@ -39,7 +40,7 @@ internal sealed record FileDeclarations(
     public static FileDeclarations Read(string filePath, string text)
     {
         var tokens = new TokenStream(filePath, text, []);
-        var moduleName = "Goodb.Generated";
+        var moduleName = ReadModule(tokens);
         var aliases = new List<AliasDeclaration>();
         var named = new List<NamedDeclaration>();
         var depth = 0;
@@ -69,10 +70,6 @@ internal sealed record FileDeclarations(
 
             switch (tokens.Current.Text)
             {
-                case "module":
-                    tokens.Advance();
-                    moduleName = tokens.Advance().Text;
-                    break;
                 case "alias":
                     ReadAlias(tokens, aliases);
                     break;
@@ -97,6 +94,21 @@ internal sealed record FileDeclarations(
             new EquatableArray<AliasDeclaration>([.. aliases]),
             new EquatableArray<NamedDeclaration>([.. named])
         );
+    }
+
+    // As the parsers do, only the declaration that a file begins with names its module.
+    private static string ReadModule(TokenStream tokens)
+    {
+        AnnotationReader.Read(tokens);
+
+        if (!tokens.IsKeyword("module") || tokens.Peek.Kind != TokenKind.Identifier)
+        {
+            return ModuleNames.UnnamedModule;
+        }
+
+        tokens.Advance();
+
+        return tokens.Advance().Text;
     }
 
     private static void ReadAlias(TokenStream tokens, List<AliasDeclaration> aliases)

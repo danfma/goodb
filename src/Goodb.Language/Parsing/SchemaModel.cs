@@ -219,6 +219,9 @@ internal sealed record ReferenceModel(
     /// <summary>The target as a message names it.</summary>
     public string TypeName => Alias ?? TargetEntity;
 
+    /// <summary>The target as the message that finds none names it: an alias with what it stands for.</summary>
+    public string TargetAsWritten => Alias is null ? TargetEntity : $"{Alias} = {TargetEntity}";
+
     /// <summary>The <c>@order_by</c> of a <c>List</c>; null without one.</summary>
     public CollectionOrder? Order { get; init; }
 

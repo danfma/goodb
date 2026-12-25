@@ -12,6 +12,9 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
     /// <summary>The parameter or binding the value comes from, if it is one.</summary>
     public string? Input { get; init; }
 
+    /// <summary>The type as a message names it: the alias a member was declared with, or the type itself.</summary>
+    public string TypeName => Member?.Alias ?? Type.Name;
+
     /// <summary>Whether a row may have no value for it.</summary>
     public bool CanBeNull { get; init; }
 
@@ -67,7 +70,7 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         var advice = literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
 
         // Where no type is expected, only a number beyond the range of its own type is refused.
-        var type = expected ?? LiteralTypes.NaturalType(literal.Text);
+        var type = member?.Alias ?? (expected ?? LiteralTypes.NaturalType(literal.Text)).Name;
 
         Invalid(literal.Location, $"{written} is not a value of type {type}{advice}");
     }
@@ -90,9 +93,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
             DiagnosticDescriptors.MixedDateTimeTypes,
             location,
             Subject,
-            first.Type,
+            first.TypeName,
             first.Member?.Name ?? first.Input ?? "a value",
-            second.Type,
+            second.TypeName,
             second.Member?.Name ?? second.Input ?? "a value"
         );
     }

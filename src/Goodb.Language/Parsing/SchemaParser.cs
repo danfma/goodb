@@ -46,30 +46,29 @@ internal sealed class SchemaParser
     private readonly Dictionary<string, EntityModel> _entitiesByName = new(
         System.StringComparer.Ordinal
     );
+    private readonly ModuleNames _names;
     private string? _moduleSchema;
+    private bool _usesBrokenAlias;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
 
-    private readonly ModuleAliases _aliases;
-    private bool _usesBrokenAlias;
-
-    private SchemaParser(string filePath, string text, ModuleAliases aliases)
+    private SchemaParser(string filePath, string text, ModuleNames names)
     {
         _tokens = new TokenStream(filePath, text, _diagnostics);
-        _aliases = aliases;
-        _members = new MemberParser(_tokens, _scalars, aliases);
+        _names = names;
+        _members = new MemberParser(_tokens, _scalars, names);
     }
 
     /// <param name="filePath">The path of the file.</param>
     /// <param name="text">Its text.</param>
-    /// <param name="aliases">The aliases of its module, from every file of it.</param>
-    public static ParseResult Parse(string filePath, string text, ModuleAliases? aliases = null) =>
-        new SchemaParser(filePath, text, aliases ?? ModuleAliases.None).ParseSchema();
+    /// <param name="names">The names of its module, from every file of it.</param>
+    public static ParseResult Parse(string filePath, string text, ModuleNames names) =>
+        new SchemaParser(filePath, text, names).ParseSchema();
 
     private ParseResult ParseSchema()
     {
-        var moduleName = "Goodb.Generated";
+        var moduleName = ModuleNames.UnnamedModule;
         var entities = new List<EntityModel>();
         var annotations = AnnotationReader.Read(_tokens);
 
@@ -95,7 +94,7 @@ internal sealed class SchemaParser
     private string ParseModule(IReadOnlyList<Annotation> annotations)
     {
         _tokens.Advance(); // 'module'
-        var name = "Goodb.Generated";
+        var name = ModuleNames.UnnamedModule;
 
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {
@@ -223,7 +222,7 @@ internal sealed class SchemaParser
     // The alias that a type is written with, if it is one.
     private ModuleAlias? AliasOf(string written)
     {
-        var alias = _aliases.Find(written);
+        var alias = _names.Find(written);
         _usesBrokenAlias |= alias is { Type: null };
 
         return alias;
@@ -249,7 +248,7 @@ internal sealed class SchemaParser
         var declared = DeclarationAnnotations.Read(
             _tokens,
             annotations,
-            new AnnotationTarget(DeclarationKindOf(kind), name)
+            new AnnotationTarget(kind.Declaration(), name)
         );
 
         // A trait is as new as annotations, so it never had a 'db(…)'.
@@ -288,7 +287,10 @@ internal sealed class SchemaParser
         );
 
         // A trait with a name that something else has is refused for it (ORM323), and takes nothing over.
-        if (kind == EntityKind.Trait && _entitiesByName.ContainsKey(name))
+        if (
+            kind == EntityKind.Trait
+            && (_entitiesByName.ContainsKey(name) || !_names.Traits.Contains(name))
+        )
         {
             return null;
         }
@@ -297,14 +299,6 @@ internal sealed class SchemaParser
 
         return model;
     }
-
-    private static DeclarationKind DeclarationKindOf(EntityKind kind) =>
-        kind switch
-        {
-            EntityKind.Abstract => DeclarationKind.AbstractEntity,
-            EntityKind.Trait => DeclarationKind.Trait,
-            _ => DeclarationKind.Entity,
-        };
 
     // Optional inheritance: `entity Y extending A, B { … }` (US5). Bases must be declared earlier.
     private List<string> ParseExtends()
@@ -837,19 +831,13 @@ internal sealed class SchemaParser
             return;
         }
 
-        string? keyType = null;
+        var keyType = collection.Key is { } key ? TypeInside(key) : null;
 
-        if (collection.Key is { } key)
+        if (collection.Key is not null && keyType is null)
         {
-            if (TypeInside(key) is not { } named)
-            {
-                _tokens.SkipStatement();
+            _tokens.SkipStatement();
 
-                return;
-            }
-
-            // A custom scalar counts as its base, as the type of a member does.
-            keyType = _scalars.TryGetValue(named, out var scalar) ? scalar.BaseDslType : named;
+            return;
         }
 
         if (TypeInside(collection.Element) is not { } element)
@@ -859,18 +847,12 @@ internal sealed class SchemaParser
             return;
         }
 
-        var reference = new ReferenceModel(
-            nameToken.Text,
-            element,
-            collection.Kind,
-            keyType,
-            IsRequired: false,
-            _tokens.LocationOf(collection.Element),
-            NameLocation: _tokens.LocationOf(nameToken)
-        )
-        {
-            Alias = _aliases.Find(collection.Element.Text)?.Name,
-        };
+        var reference = CollectionOf(
+            nameToken,
+            collection.Element,
+            new TypeReference(element, collection.Kind, keyType),
+            _names.Find(collection.Element.Text)?.Name
+        );
 
         EndCollection(entity, collection.First, reference, annotations, members);
     }
@@ -885,27 +867,37 @@ internal sealed class SchemaParser
     )
     {
         var written = _tokens.Advance();
-        var type = alias.Type!;
+        var reference = CollectionOf(nameToken, written, alias.Type!, alias.Name);
 
+        EndCollection(entity, written, reference, annotations, members);
+    }
+
+    // The one place where a collection member is made of its type, so that what a type says is carried once.
+    private ReferenceModel CollectionOf(
+        Token nameToken,
+        Token target,
+        TypeReference type,
+        string? alias
+    )
+    {
+        // A custom scalar counts as its base, as the type of a member does.
         var keyType =
             type.KeyType is { } key && _scalars.TryGetValue(key, out var scalar)
                 ? scalar.BaseDslType
                 : type.KeyType;
 
-        var reference = new ReferenceModel(
+        return new ReferenceModel(
             nameToken.Text,
             type.Name,
             type.Kind,
             keyType,
             IsRequired: false,
-            _tokens.LocationOf(written),
+            _tokens.LocationOf(target),
             NameLocation: _tokens.LocationOf(nameToken)
         )
         {
-            Alias = alias.Name,
+            Alias = alias,
         };
-
-        EndCollection(entity, written, reference, annotations, members);
     }
 
     // The type of a key or of an element: a name, which a broken alias and an alias of a collection do not give.
@@ -923,6 +915,7 @@ internal sealed class SchemaParser
                     _tokens.LocationOf(written),
                     $"'{written.Text}' is a collection, and a collection takes none"
                 );
+
                 return null;
             default:
                 return null;

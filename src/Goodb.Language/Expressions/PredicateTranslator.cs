@@ -34,7 +34,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             scope.Invalid(
                 expression.Location,
-                $"this is a value of type {operand.Type}, not a condition; compare it with something"
+                $"this is a value of type {operand.TypeName}, not a condition; compare it with something"
             );
 
             return null;
@@ -224,7 +224,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             scope.Invalid(
                 coalesce.Location,
-                $"'??' takes a value that can be null on its left, and this {value.Type} cannot"
+                $"'??' takes a value that can be null on its left, and this {value.TypeName} cannot"
             );
 
             return null;
@@ -289,7 +289,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         scope.Invalid(
             location,
-            $"the two values are a {first.Type} and a {second.Type}, which C# does not take as one type without a cast"
+            $"the two values are a {first.TypeName} and a {second.TypeName}, which C# does not take as one type without a cast"
         );
 
         return null;
@@ -394,7 +394,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 operand,
                 list,
                 parameter.Location,
-                $"a value of type {operand.Type} cannot be in a list of {list.Type}{WithoutCast(operand.Type, list.Type)}"
+                $"a value of type {operand.TypeName} cannot be in a list of {list.TypeName}{WithoutCast(operand.Type, list.Type)}"
             );
 
             return null;
@@ -426,7 +426,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             {
                 scope.Invalid(
                     literal.Location,
-                    $"a value of type {operand.Type} cannot be in a list of {item.Type}"
+                    $"a value of type {operand.TypeName} cannot be in a list of {item.TypeName}"
                 );
 
                 failed = true;
@@ -510,7 +510,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                     left,
                     right,
                     comparison.Location,
-                    $"a value of type {left.Type} cannot be compared with a value of type {right.Type}{WithoutCast(left.Type, right.Type)}"
+                    $"a value of type {left.TypeName} cannot be compared with a value of type {right.TypeName}{WithoutCast(left.Type, right.Type)}"
                 );
 
                 return null;

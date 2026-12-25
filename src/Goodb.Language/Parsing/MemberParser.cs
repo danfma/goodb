@@ -55,7 +55,7 @@ internal sealed class MemberParser
     private readonly TokenStream _tokens;
     private readonly IReadOnlyDictionary<string, ScalarTypeModel> _scalars;
 
-    private readonly ModuleAliases _aliases;
+    private readonly ModuleNames _names;
 
     /// <param name="tokens">The tokens of the file.</param>
     /// <param name="scalars">The scalars a type can name.</param>
@@ -63,12 +63,12 @@ internal sealed class MemberParser
     public MemberParser(
         TokenStream tokens,
         IReadOnlyDictionary<string, ScalarTypeModel> scalars,
-        ModuleAliases? aliases = null
+        ModuleNames? aliases = null
     )
     {
         _tokens = tokens;
         _scalars = scalars;
-        _aliases = aliases ?? ModuleAliases.None;
+        _names = aliases ?? ModuleNames.None;
     }
 
     /// <summary>Whether a collection type, such as <c>Set&lt;Tag&gt;</c>, starts here.</summary>
@@ -108,7 +108,7 @@ internal sealed class MemberParser
 
         var type = _tokens.Advance();
         var isNullable = _tokens.Accept(TokenKind.Question);
-        var alias = _aliases.Find(type.Text);
+        var alias = _names.Find(type.Text);
         var scalar = _scalars.TryGetValue(alias?.Type?.Name ?? type.Text, out var found)
             ? found
             : null;

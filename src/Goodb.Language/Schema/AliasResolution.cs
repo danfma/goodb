@@ -13,14 +13,14 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal sealed class AliasResolution
 {
-    private readonly List<(string File, DiagnosticInfo Problem)> _problems = [];
+    private readonly List<(int File, DiagnosticInfo Problem)> _problems = [];
 
     // Each name of the module that a type can be, with what it is.
     private readonly Dictionary<string, DeclaredName> _declared = new(
         System.StringComparer.Ordinal
     );
 
-    private readonly Dictionary<string, (string File, int Order, AliasDeclaration Alias)> _aliases =
+    private readonly Dictionary<string, (int File, int Order, AliasDeclaration Alias)> _aliases =
         new(System.StringComparer.Ordinal);
 
     private readonly Dictionary<string, TypeReference?> _resolved = new(
@@ -30,7 +30,7 @@ internal sealed class AliasResolution
     private AliasResolution() { }
 
     /// <param name="files">The files of one module, in the order of their paths.</param>
-    public static IEnumerable<FileTypes> Of(IReadOnlyList<FileDeclarations> files)
+    public static IEnumerable<FileNames> Of(IReadOnlyList<FileDeclarations> files)
     {
         var resolution = new AliasResolution();
         resolution.ClaimNames(files);
@@ -43,16 +43,20 @@ internal sealed class AliasResolution
 
         var module = resolution.Module();
 
-        return files.Select(x => new FileTypes(
-            x.FilePath,
-            module,
-            new EquatableArray<DiagnosticInfo>([
-                .. resolution._problems.Where(p => p.File == x.FilePath).Select(p => p.Problem),
-            ])
-        ));
+        // A file is known by its place: two assemblies may give one path.
+        return files.Select(
+            (x, index) =>
+                new FileNames(
+                    x.FilePath,
+                    module,
+                    new EquatableArray<DiagnosticInfo>([
+                        .. resolution._problems.Where(p => p.File == index).Select(p => p.Problem),
+                    ])
+                )
+        );
     }
 
-    private ModuleAliases Module() =>
+    private ModuleNames Module() =>
         new(
             new EquatableArray<ModuleAlias>([
                 .. _resolved
@@ -84,7 +88,7 @@ internal sealed class AliasResolution
             }
         }
 
-        foreach (var file in files)
+        foreach (var (file, index) in files.Select((file, index) => (file, index)))
         {
             var ofTheFile = new HashSet<string>(System.StringComparer.Ordinal);
 
@@ -106,7 +110,7 @@ internal sealed class AliasResolution
                 }
                 else
                 {
-                    Taken(file.FilePath, trait.Location, "trait", trait.Name, holder);
+                    Taken(index, trait.Location, "trait", trait.Name, holder);
                 }
             }
         }
@@ -116,7 +120,7 @@ internal sealed class AliasResolution
     {
         var order = 0;
 
-        foreach (var file in files)
+        foreach (var (file, index) in files.Select((file, index) => (file, index)))
         {
             foreach (var alias in file.Aliases)
             {
@@ -127,11 +131,11 @@ internal sealed class AliasResolution
 
                 if (holder is null)
                 {
-                    _aliases[alias.Name] = (file.FilePath, order++, alias);
+                    _aliases[alias.Name] = (index, order++, alias);
                 }
                 else
                 {
-                    Taken(file.FilePath, alias.Location, "alias", alias.Name, holder);
+                    Taken(index, alias.Location, "alias", alias.Name, holder);
                 }
             }
         }
@@ -284,7 +288,7 @@ internal sealed class AliasResolution
     }
 
     // The name of a type inside of a collection, which takes no collection.
-    private string? Plain(string name, string file, AliasDeclaration alias)
+    private string? Plain(string name, int file, AliasDeclaration alias)
     {
         if (!_aliases.ContainsKey(name))
         {
@@ -308,16 +312,11 @@ internal sealed class AliasResolution
         return null;
     }
 
-    private void Taken(
-        string file,
-        LocationInfo location,
-        string what,
-        string name,
-        string holder
-    ) => Report(file, DiagnosticDescriptors.TakenTypeName, location, what, name, holder);
+    private void Taken(int file, LocationInfo location, string what, string name, string holder) =>
+        Report(file, DiagnosticDescriptors.TakenTypeName, location, what, name, holder);
 
     private void Report(
-        string file,
+        int file,
         DiagnosticDescriptor descriptor,
         LocationInfo location,
         params string[] args

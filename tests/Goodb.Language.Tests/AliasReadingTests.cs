@@ -60,4 +60,21 @@ public sealed class AliasReadingTests
         await Assert.That(schema.IsValid).IsTrue();
         await Assert.That(schema.Entities.Single().Properties.Single().DslType).IsEqualTo("Int");
     }
+
+    // Two assemblies may give one path to two files (SchemaSource).
+    [Test]
+    public async Task Two_files_of_one_path_keep_each_its_own_module()
+    {
+        var models = SchemaReader.ReadAll(
+            [
+                ("schema/app.goql", "module a; alias Key = Uuid; entity A { @primary id: Key; }"),
+                ("schema/app.goql", "module b; alias Key = Int; entity B { @primary id: Key; }"),
+            ],
+            NamingConvention.SnakeCase
+        );
+
+        await Assert
+            .That(models.Select(x => x.Entities.Single().Properties.Single().DslType))
+            .IsEquivalentTo(["Uuid", "Int"]);
+    }
 }

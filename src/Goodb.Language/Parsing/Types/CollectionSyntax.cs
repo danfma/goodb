@@ -41,38 +41,57 @@ internal sealed record CollectionSyntax(
     {
         var first = tokens.Advance();
         var kind = KindOf(first.Text)!.Value;
-        var isOptional = false;
-        Token? key = null;
 
         tokens.Expect(TokenKind.LeftAngle, "'<' after the collection kind");
 
+        var key =
+            kind == ReferenceKind.Map
+                ? ReadName(tokens, "expected a map key type", readsOptional)
+                : null;
+
         if (kind == ReferenceKind.Map)
         {
-            if (tokens.Current.Kind != TokenKind.Identifier)
+            if (key is null)
             {
-                tokens.Error("expected a map key type");
-                tokens.SkipStatement();
-
                 return null;
             }
 
-            key = tokens.Advance();
-            isOptional |= readsOptional && tokens.Accept(TokenKind.Question);
             tokens.Expect(TokenKind.Comma, "',' between the map key and value types");
         }
 
+        if (ReadName(tokens, "expected a target entity", readsOptional) is not { } element)
+        {
+            return null;
+        }
+
+        tokens.Expect(TokenKind.RightAngle, "'>' to close the collection type");
+
+        return new CollectionSyntax(
+            kind,
+            first,
+            key?.Name,
+            element.Name,
+            element.IsOptional || key is { IsOptional: true }
+        );
+    }
+
+    // A name inside of the angle brackets, or null after reporting that there is none.
+    private static (Token Name, bool IsOptional)? ReadName(
+        TokenStream tokens,
+        string expected,
+        bool readsOptional
+    )
+    {
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
-            tokens.Error("expected a target entity");
+            tokens.Error(expected);
             tokens.SkipStatement();
 
             return null;
         }
 
-        var element = tokens.Advance();
-        isOptional |= readsOptional && tokens.Accept(TokenKind.Question);
-        tokens.Expect(TokenKind.RightAngle, "'>' to close the collection type");
+        var name = tokens.Advance();
 
-        return new CollectionSyntax(kind, first, key, element, isOptional);
+        return (name, readsOptional && tokens.Accept(TokenKind.Question));
     }
 }

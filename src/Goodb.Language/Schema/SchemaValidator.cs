@@ -36,11 +36,14 @@ internal static class SchemaValidator
                     // A trait that another file declares is no type either.
                     diagnostics.Add(
                         traits.Contains(reference.TargetEntity)
-                            ? TraitAsType(reference)
+                            ? EntityKind.Trait.RefusedAsTarget(reference)
                             : new DiagnosticInfo(
                                 DiagnosticDescriptors.UndefinedLinkTarget,
                                 reference.TargetLocation,
-                                new EquatableArray<string>([reference.Name, reference.TypeName])
+                                new EquatableArray<string>([
+                                    reference.Name,
+                                    reference.TargetAsWritten,
+                                ])
                             )
                     );
                 }
@@ -108,27 +111,9 @@ internal static class SchemaValidator
         return entities
             .SelectMany(x => x.References)
             .Where(x => templates.ContainsKey(x.TargetEntity))
-            .Select(x =>
-                templates[x.TargetEntity] == EntityKind.Trait
-                    ? TraitAsType(x)
-                    : new DiagnosticInfo(
-                        DiagnosticDescriptors.AbstractReferenceTarget,
-                        x.TargetLocation,
-                        new EquatableArray<string>([x.Name, x.TypeName])
-                    )
-            )
+            .Select(x => templates[x.TargetEntity].RefusedAsTarget(x))
             .Distinct();
     }
-
-    private static DiagnosticInfo TraitAsType(ReferenceModel reference) =>
-        new(
-            DiagnosticDescriptors.TraitAsType,
-            reference.TargetLocation,
-            new EquatableArray<string>([
-                $"Member '{reference.Name}' cannot be of type",
-                reference.TypeName,
-            ])
-        );
 
     // A reference is one column, which holds a key of one member: it cannot hold several, and there is nothing to hold
     // without any. One that is inherited is reported once, where it is declared.
@@ -166,7 +151,7 @@ internal static class SchemaValidator
             yield return new DiagnosticInfo(
                 DiagnosticDescriptors.KeylessReference,
                 reference.TargetLocation,
-                new EquatableArray<string>([reference.Name, reference.TypeName])
+                new EquatableArray<string>([reference.Name, reference.TargetAsWritten])
             );
         }
     }

@@ -75,7 +75,7 @@ internal sealed class WithBindingValidator(
                 || Mismatch(
                     assignment,
                     value,
-                    member.IsNullable ? member.DslType + "?" : member.DslType
+                    member.IsNullable ? member.TypeName + "?" : member.TypeName
                 );
         }
 
