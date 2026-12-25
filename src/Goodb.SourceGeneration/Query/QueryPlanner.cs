@@ -335,7 +335,7 @@ internal sealed class QueryPlanner(
             )
         );
 
-    private SqlStatement Select(
+    private SelectBlock Select(
         ShapePlan? shape,
         IReadOnlyList<ComposedMember> composition,
         Clauses clauses
@@ -345,14 +345,16 @@ internal sealed class QueryPlanner(
 
         if (!query.IsRelational)
         {
-            return new SelectStatement(
-                table,
-                RootColumns(),
-                clauses.Where,
-                clauses.OrderBy,
-                clauses.Take,
-                clauses.Skip
-            );
+            return new SelectBlock(
+                new TableSource(table, Alias: null),
+                [.. RootExpressions().Select(x => new ExpressionItem(x with { Alias = null }))]
+            )
+            {
+                Where = clauses.Where,
+                OrderBy = clauses.OrderBy,
+                Take = clauses.Take,
+                Skip = clauses.Skip,
+            };
         }
 
         var joins = shape?.Joins.ToList() ?? [];
@@ -365,34 +367,45 @@ internal sealed class QueryPlanner(
                     : RootItems()
             );
 
-        var pagesFirst =
-            (clauses.Take ?? clauses.Skip) is not null && items.OfType<CollectionItem>().Any();
-
         Add(joins, _compositionJoins);
 
-        // A derived table needs the joins of its conditions and keys inside it; the statement around it sorts
-        // again, so it needs those of the keys too.
-        if (!pagesFirst)
+        var rows = new TableSource(table, query.Alias);
+        var isPaged = (clauses.Take ?? clauses.Skip) is not null;
+
+        if (!isPaged || !items.OfType<CollectionItem>().Any())
         {
             Add(joins, clauses.FilterJoins);
+            Add(joins, clauses.OrderJoins);
+
+            return new SelectBlock(rows, items)
+            {
+                Joins = [.. joins],
+                Where = clauses.Where,
+                OrderBy = clauses.OrderBy,
+                Take = clauses.Take,
+                Skip = clauses.Skip,
+            };
         }
 
+        // The page is chosen before the collections are read (016 FR-021), by a block with the joins that its
+        // conditions and keys need. The block around it sorts again, so it needs those of the keys too.
         Add(joins, clauses.OrderJoins);
-
         var pageJoins = clauses.FilterJoins.ToList();
         Add(pageJoins, clauses.OrderJoins);
 
-        return new JoinedSelectStatement(
-            new FromItem(table, query.Alias),
-            joins,
-            items,
-            clauses.Where,
-            clauses.OrderBy,
-            clauses.Take,
-            clauses.Skip
-        )
+        var page = new SelectBlock(rows, RootItems())
         {
-            Page = pagesFirst ? new PageSource(pageJoins, RootColumns()) : null,
+            Joins = [.. pageJoins],
+            Where = clauses.Where,
+            OrderBy = clauses.OrderBy,
+            Take = clauses.Take,
+            Skip = clauses.Skip,
+        };
+
+        return new SelectBlock(new BlockSource(page, query.Alias), items)
+        {
+            Joins = [.. joins],
+            OrderBy = clauses.OrderBy,
         };
     }
 

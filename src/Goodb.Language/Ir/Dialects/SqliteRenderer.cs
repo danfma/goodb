@@ -342,7 +342,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override IReadOnlyList<string> RenderCollection(CollectionItem collection)
     {
         // The same terms in every aggregate keep the arrays aligned.
-        var order = OrderByClause(collection.OrderBy, numbered: true);
+        var order = OrderByClause(collection.Rows.OrderBy, numbered: true);
 
         var columns = collection.Columns.Select(x =>
             "json_group_array(" + RenderExpr(x) + order + ")"
@@ -352,8 +352,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             .Append(string.Join(", ", columns))
             .Append(')');
 
-        AppendSource(sb, collection.From, collection.Joins);
-        AppendWhere(sb, collection.Where);
+        AppendSource(sb, collection.Rows);
+        AppendWhere(sb, collection.Rows.Where);
         sb.Append(')');
 
         return [sb.ToString(), .. Enumerable.Repeat("NULL", collection.Columns.Count - 1)];
