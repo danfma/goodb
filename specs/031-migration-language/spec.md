@@ -135,7 +135,7 @@ What is compared:
 | `@default`, `@generated` | By what they give the column in the database |
 | `@concurrency` | As a mark of its own: it gives `DEFAULT 0` as `@default(0)` does, but data statements treat it otherwise |
 | Constraints | By what they say (kind, members, expression) and by the name the database has for them, written or derived |
-| Collections (`Set<T>`, …), abstract entities, scalars | Not compared: they have no column of their own, or are expanded. So neither are their options (`@order_by` and `@key` before [034](../034-collections/spec.md)) |
+| Collections of entities (`Set<T>`, …), abstract entities, scalars | Not compared: they have no column of their own, or are expanded. So neither are their options (`@order_by` and `@key` before [034](../034-collections/spec.md)). A collection of values ([037](../037-value-collections/spec.md)) is a column, and is compared as one |
 | Kept things | Left out of the comparison, listed by `status`. They have [no foreign key](#keep-restore-drop) |
 
 A derived name comes from the table, the columns and the kind, never from the order of declarations (`booking_check` for
@@ -222,8 +222,9 @@ dialect     := "postgres" | "sqlite"
 A statement that ends in `}` takes an optional `;`. Any other ends in `;`.
 
 `annotations`, `member` and `Type` are those of the schema and are read by **the same parser** (`removal` is the
-migration's own: the schema has no removal). Collections (`Set<T>`, …), with their options ([034](../034-collections/spec.md)), are not written
-in migrations: they have no column, and the replay does not check the rules about them. All words (`create`, `keep`,
+migration's own: the schema has no removal). Collections of entities (`Set<T>`, …), with their options ([034](../034-collections/spec.md)), are not written
+in migrations: they have no column, and the replay does not check the rules about them. A collection of values
+([037](../037-value-collections/spec.md)) is a column, and is written as a member is: `tags: Set<String>;`. All words (`create`, `keep`,
 `to`, …) are contextual: a member may be called `keep`.
 
 ### Entities, not tables
@@ -1648,7 +1649,7 @@ annotations; `Lexer.cs` (one token for the body of `sql`; `//` came with A). `GL
 scanner for the end and emits one token. `sql {` and `sql(…) {` begin a block anywhere but after `entity`, `module` or a
 `.`: `create entity sql {` is an entity, `sql: String;` a member. So a `;` forgotten before a block is one error, and the
 SQL is not read as GoodbQL. A constraint annotation may be repeated on a member here
-(no `ORM107`). Collections are refused. `insert`, `update` and `delete` are `ORM230` with the advice to use `sql`. The
+(no `ORM107`). Collections of entities are refused. `insert`, `update` and `delete` are `ORM230` with the advice to use `sql`. The
 parser records `todo`; reporting it (`ORM237`) is E's. `ORM247` is the parser's: only `sql` blocks without a transaction,
 one statement in each. `@schema` or `@table` given and removed by one
 statement is `ORM230`. A parser error does not stop at the first statement.
