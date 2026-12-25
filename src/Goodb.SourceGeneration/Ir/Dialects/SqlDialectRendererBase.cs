@@ -454,9 +454,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             : " ORDER BY " + string.Join(", ", terms.Select(x => RenderOrderTerm(x, numbered)));
 
     private string RenderOrderTerm(SqlOrderExpr term, bool numbered) =>
-        RenderOperand(RenderExpr(term.Expr, numbered), term.Type)
+        RenderOperand(RenderKey(term.Expr, numbered), term.Type)
         + (term.Descending ? " DESC" : " ASC")
         + (term.CanBeNull ? NullPlacement(term.Descending) : string.Empty);
+
+    // 'in []' is written as TRUE or FALSE, and PostgreSQL takes no bare constant as a key, in parentheses or not.
+    private string RenderKey(SqlExpr key, bool numbered) =>
+        key switch
+        {
+            GroupExpr group => RenderKey(group.Inner, numbered),
+            InExpr { Items.Count: 0 } x => x.Negated ? "(1 = 1)" : "(1 = 0)",
+            _ => RenderExpr(key, numbered),
+        };
 
     /// <summary>Adds what the selected collections need in the FROM clause, if the dialect fetches them there.</summary>
     protected virtual void AppendCollections(StringBuilder sb, IReadOnlyList<SqlSelectItem> items)

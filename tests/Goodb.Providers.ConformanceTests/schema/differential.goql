@@ -438,3 +438,23 @@ query phrases_joined_to(@c: Char) {
   order by p.id
   select p
 }
+
+# A sort key that is an empty list test, which is a constant.
+query phrases_keyed_by_nothing() {
+  from p in Phrase
+  order by p.text in [] descending, p.id descending
+  select p
+}
+
+query phrases_keyed_by_everything(@take: Int) {
+  from p in Phrase
+  order by (p.text not in []), p.id
+  take @take
+  select p
+}
+
+query phrases_keyed_by_nothing_alone() {
+  from p in Phrase
+  order by ((p.id in []))
+  select p
+}

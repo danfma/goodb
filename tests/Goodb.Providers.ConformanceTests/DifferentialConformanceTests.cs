@@ -228,6 +228,23 @@ public sealed class DifferentialConformanceTests
         await Assert.That(await Ids(session.PhrasesJoinedTo('z'))).IsEqualTo("");
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_empty_list_test_is_a_sort_key(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddPhrase(1, "a");
+        await session.AddPhrase(2, "b");
+
+        await Assert.That(await Ids(session.PhrasesKeyedByNothing())).IsEqualTo("2 1");
+        await Assert.That(await Ids(session.PhrasesKeyedByEverything(1))).IsEqualTo("1");
+        await Assert
+            .That((await session.PhrasesKeyedByNothingAlone().ToListAsync()).Count)
+            .IsEqualTo(2);
+    }
+
     private static async Task<string> Ids(IAsyncEnumerable<Gauge> gauges) =>
         string.Join(" ", (await gauges.ToListAsync()).Select(x => x.Id));
 
