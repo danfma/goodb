@@ -84,6 +84,7 @@ internal sealed record RemovedStatement(
                 : null;
 
         var isSaid = column?.Length != 0 && AnnotationCatalog.Find(name.Text) is not null;
+
         var refusal = isSaid
             ? RefusalOf(isConstraint, name.Text, constraint, arguments, sqlName)
             : null;
