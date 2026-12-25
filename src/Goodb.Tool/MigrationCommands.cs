@@ -66,26 +66,7 @@ internal static class MigrationCommands
         }
 
         await using var ds = GoodbPostgres.CreateDataSource(cs);
-        var applied = new List<string>();
-        ApplyResult result;
-
-        // What was applied stays applied, whatever a later migration is refused for or fails with.
-        try
-        {
-            result = await MigrationRunner.ApplyAsync(
-                ds,
-                migrationsDir,
-                allowDestructive,
-                applied.Add
-            );
-        }
-        finally
-        {
-            if (applied.Count > 0)
-            {
-                await Console.Out.WriteLineAsync("Applied: " + string.Join(", ", applied));
-            }
-        }
+        var result = await ApplyPrintingAsync(ds, migrationsDir, allowDestructive);
 
         if (result.Refusal is not null)
         {
@@ -146,6 +127,33 @@ internal static class MigrationCommands
         }
 
         return 0;
+    }
+
+    // What was applied stays applied, whatever a later migration is refused for or fails with.
+    private static async Task<ApplyResult> ApplyPrintingAsync(
+        IDataSource dataSource,
+        string migrationsDir,
+        bool allowDestructive
+    )
+    {
+        var applied = new List<string>();
+
+        try
+        {
+            return await MigrationRunner.ApplyAsync(
+                dataSource,
+                migrationsDir,
+                allowDestructive,
+                applied.Add
+            );
+        }
+        finally
+        {
+            if (applied.Count > 0)
+            {
+                await Console.Out.WriteLineAsync("Applied: " + string.Join(", ", applied));
+            }
+        }
     }
 
     /// <summary>Report migration status (up-to-date / pending / drift / diverged).</summary>
