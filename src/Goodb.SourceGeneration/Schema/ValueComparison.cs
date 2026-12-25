@@ -64,6 +64,52 @@ internal static class ValueComparison
                 ])
             );
 
+    /// <summary>
+    /// Reports a parameter that a filter cannot compare with a member on both databases: ORM048 for an instant with a
+    /// wall-clock time, and ORM058 for any other pair.
+    /// </summary>
+    public static DiagnosticInfo? CheckFilterParameter(
+        string unitName,
+        string filePath,
+        PropertyModel member,
+        QueryParameter? parameter
+    )
+    {
+        // A member that compares with nothing is ORM041.
+        if (parameter is null || !IsComparable(member.DslType))
+        {
+            return null;
+        }
+
+        if (Mixes(member.DslType, parameter.DslType))
+        {
+            return CheckParameter(unitName, filePath, member.Name, member.DslType, parameter);
+        }
+
+        return ComparesWithParameter(member.DslType, parameter.DslType)
+            ? null
+            : new(
+                DiagnosticDescriptors.ComparedParameterOfAnotherType,
+                new LocationInfo(filePath, default, default),
+                new EquatableArray<string>([
+                    unitName,
+                    member.Name,
+                    member.DslType,
+                    parameter.DslType,
+                    parameter.Name,
+                ])
+            );
+    }
+
+    // A document is bound as its text, so beside the pairs that compare in a check, it compares with a text, and a
+    // text with a Json member when it is a document.
+    private static bool ComparesWithParameter(string memberType, string parameterType) =>
+        Compares(memberType, parameterType)
+        || (IsTextOrDocument(memberType) && IsTextOrDocument(parameterType));
+
+    private static bool IsTextOrDocument(string dslType) =>
+        IsText(dslType) || dslType is "Json" or "JsonText";
+
     /// <summary>Reports <paramref name="op"/> on a member whose type does not support it (ORM041).</summary>
     public static DiagnosticInfo? Check(
         string unitName,

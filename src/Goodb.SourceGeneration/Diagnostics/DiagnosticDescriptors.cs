@@ -507,6 +507,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A filter compares a member with a parameter of a type that does not compare with it.</summary>
+    public static readonly DiagnosticDescriptor ComparedParameterOfAnotherType = new(
+        id: "ORM058",
+        title: "Value of another type than the member",
+        messageFormat: "'{0}' compares '{1}', which is {2}, with the {3} parameter '{4}', and the two types do not compare",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary><c>into</c> follows a <c>select</c> that is not a composition.</summary>
     public static readonly DiagnosticDescriptor IntoWithoutComposition = new(
         id: "ORM059",
