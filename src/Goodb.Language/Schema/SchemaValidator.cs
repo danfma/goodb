@@ -45,7 +45,7 @@ internal static class SchemaValidator
         );
         diagnostics.AddRange(ReferencesToAbstract(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
-        diagnostics.AddRange(ReferencesWithoutOneColumnKey(entities));
+        diagnostics.AddRange(ReferencesWithoutOneColumnKey(entities, convention));
 
         return diagnostics;
     }
@@ -114,17 +114,19 @@ internal static class SchemaValidator
     // A reference is one column, which holds a key of one member: it cannot hold several, and there is nothing to hold
     // without any. One that is inherited is reported once, where it is declared.
     private static IEnumerable<DiagnosticInfo> ReferencesWithoutOneColumnKey(
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
     ) =>
         entities
             .SelectMany(EntityColumns.ToOne)
-            .SelectMany(x => Unholdable(x, entities))
+            .SelectMany(x => Unholdable(x, entities, convention))
             .Distinct();
 
     // An abstract target is refused for that (ORM096), and a missing one for that (ORM002).
     private static IEnumerable<DiagnosticInfo> Unholdable(
         ReferenceModel reference,
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
     )
     {
         var target = entities.FirstOrDefault(x =>
@@ -140,7 +142,7 @@ internal static class SchemaValidator
 
         if (key.Count > 1)
         {
-            yield return HeldByNoColumn(reference, target, key, entities);
+            yield return HeldByNoColumn(reference, target, key, entities, convention);
         }
         else if (key.Count == 0)
         {
@@ -156,7 +158,8 @@ internal static class SchemaValidator
         ReferenceModel reference,
         EntityModel target,
         IReadOnlyList<string> key,
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
     ) =>
         new(
             DiagnosticDescriptors.CompositeKeyReference,
@@ -165,7 +168,7 @@ internal static class SchemaValidator
                 reference.Name,
                 target.Name,
                 string.Join(", ", key),
-                ReferenceKeyAdvice.For(reference, target, entities),
+                ReferenceKeyAdvice.For(reference, target, entities, convention),
             ])
         );
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -22,7 +23,8 @@ internal static class ReferenceKeyAdvice
     public static string For(
         ReferenceModel reference,
         EntityModel target,
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
     )
     {
         // One more than the limit tells that the key is over it, without walking the rest.
@@ -34,6 +36,8 @@ internal static class ReferenceKeyAdvice
         {
             return $"no value member can be suggested, since the key comes to more than {MaxParts} parts";
         }
+
+        parts = [.. WithFreeNames(parts, TakenNames.Around(reference, entities, convention))];
 
         var optional = reference.IsRequired ? string.Empty : "?";
 
@@ -53,6 +57,17 @@ internal static class ReferenceKeyAdvice
         return values.Length == 0
             ? $"no value member can be suggested {reasons}"
             : $"declare them here as value members, such as '{values}', with no declaration {reasons}{NavigationRemark}";
+    }
+
+    // A value of a name that is taken would be refused as well, so there is a gap in its place.
+    private static IEnumerable<KeyPart> WithFreeNames(IEnumerable<KeyPart> parts, TakenNames taken)
+    {
+        foreach (var part in parts)
+        {
+            yield return part is KeyValue && taken.Claim(part.Name) is { } reason
+                ? new KeyGap(part.Name, reason)
+                : part;
+        }
     }
 
     // 'path' holds the entities followed to reach 'entity', itself included.
