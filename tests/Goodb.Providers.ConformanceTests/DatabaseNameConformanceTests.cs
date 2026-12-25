@@ -6,7 +6,7 @@ using TUnit.Core;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// Upsert, paging and navigation use the names that <c>db("…")</c> and <c>annotation column</c> give, on both
+/// Upsert, paging and navigation use the names that <c>@table</c> and <c>@column</c> give, on both
 /// databases.
 /// </summary>
 public sealed class DatabaseNameConformanceTests

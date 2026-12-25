@@ -12,7 +12,7 @@ using TUnit.Core;
 
 namespace Goodb.Providers.ConformanceTests;
 
-/// <summary>Feature 027: tables in the database schemas that <c>db("…")</c> names.</summary>
+/// <summary>Feature 027: tables in the database schemas that <c>@table</c> and <c>@schema</c> name.</summary>
 public sealed class SchemaNameTests
 {
     [Test]

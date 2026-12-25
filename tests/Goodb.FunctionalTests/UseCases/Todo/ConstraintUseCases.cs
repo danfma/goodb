@@ -47,7 +47,7 @@ public sealed class ConstraintUseCases
         await using var session = await PostgresFixture.OpenSessionAsync();
         var ex = await PostgresFixture.Capture(async () =>
         {
-            // Todo.position has constraint check (position >= 0).
+            // Todo.position has @check(position >= 0).
             await session.CreateTodo(Guid.NewGuid(), "bad", -1, false, listId);
         });
 
