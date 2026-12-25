@@ -1,0 +1,399 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Replay;
+
+/// <summary><c>alter entity</c>: the changes of its block, each applied as far as it fits.</summary>
+internal sealed class EntityAlteration
+{
+    private readonly ReplayedMigration _migration;
+    private readonly ReplayedEntity _entity;
+
+    private EntityAlteration(ReplayedMigration migration, ReplayedEntity entity)
+    {
+        _migration = migration;
+        _entity = entity;
+    }
+
+    private ReplayedDatabase Database => _migration.Database;
+
+    private EntityModel Model => _entity.Model;
+
+    private ConstraintRemoval Removal => new(_migration, _entity);
+
+    public static bool Apply(ReplayedMigration migration, AlterEntity statement)
+    {
+        if (migration.Entity(statement.Entity) is not { } entity)
+        {
+            return false;
+        }
+
+        var alteration = new EntityAlteration(migration, entity);
+        var applied = alteration.Retable(statement);
+
+        foreach (var change in statement.Changes)
+        {
+            applied = alteration.Change(change) && applied;
+        }
+
+        return applied;
+    }
+
+    // The '@table' in front of 'alter entity', which restates the one there was.
+    private bool Retable(AlterEntity statement)
+    {
+        if (statement.Table is null && statement.Schema is null)
+        {
+            return true;
+        }
+
+        if (RefuseKept(statement.Entity.Location))
+        {
+            return false;
+        }
+
+        Replace(
+            Model with
+            {
+                NameOverride = statement.Table,
+                SchemaOverride = statement.Schema,
+            },
+            statement.Location
+        );
+
+        return !EntityStatements.RefuseKeptTable(_migration, _entity, statement.Entity.Location);
+    }
+
+    private bool Change(MemberChange change) =>
+        change switch
+        {
+            DropMember drop => Drop(drop),
+            RemoveConstraintByName removal => Removal.Apply(removal),
+            _ when RefuseKept(change.Location) => false,
+            AddMember add => Add(add),
+            AlterMember alter => Alter(alter),
+            RestoreMember restore => Restore(restore),
+            RenameMember rename => Rename(rename),
+            KeepMember keep => Keep(keep),
+            AddEntityAnnotation added => Annotate(added),
+            _ => Removal.Apply(change),
+        };
+
+    private bool RefuseKept(LocationInfo location)
+    {
+        if (!_entity.IsKept)
+        {
+            return false;
+        }
+
+        Refuse(
+            location,
+            $"Entity '{_entity.Name}' is kept since {_entity.KeptSince}: it takes 'drop x;' and "
+                + "'remove constraint \"…\";' alone."
+        );
+
+        return true;
+    }
+
+    private bool Add(AddMember change)
+    {
+        var (name, location) = (change.Member.Name, change.Location);
+
+        if (Model.Has(name))
+        {
+            return Refuse(location, $"{_entity.Name} already has '{name}'{History(name)}.");
+        }
+
+        if (Database.Column(_entity, name) is { } kept)
+        {
+            return Refuse(
+                location,
+                $"{_entity.Name}.{name} is kept since {kept.Since}; write 'restore {name}: …;', or "
+                    + $"'drop {name};' and then 'add'."
+            );
+        }
+
+        var model = Model.With(change.Member.Parsed);
+        var column = model.ColumnOf(name, Database.Convention);
+
+        if (Model.MemberOfColumn(column, Database.Convention) is { } holder)
+        {
+            return Refuse(
+                location,
+                $"The column '{column}' of {_entity.Name}.{name} is that of '{holder}' at this point."
+            );
+        }
+
+        if (RefuseKeptColumn(column, name, location))
+        {
+            return false;
+        }
+
+        Replace(model, location);
+        _entity.Traces[name] = _migration.Trace(location, "added");
+        ExistingRowFills.Apply(_migration, _entity, change.Member);
+
+        return true;
+    }
+
+    private bool Alter(AlterMember change)
+    {
+        var (name, location) = (change.Member.Name, change.Location);
+
+        if (!Model.Has(name))
+        {
+            return RefuseMissing(name, location);
+        }
+
+        // The member is restated whole, with the 'unique' and the key that are over it alone.
+        var model = Model
+            .WithoutConstraints(
+                (constraint, owner) =>
+                    owner is null
+                    && constraint.Kind is ConstraintKind.Unique or ConstraintKind.Primary
+                    && constraint.Targets.Count == 1
+                    && constraint.Targets[0] == name
+            )
+            .With(change.Member.Parsed);
+
+        if (RefuseKeptColumn(model.ColumnOf(name, Database.Convention), name, location))
+        {
+            return false;
+        }
+
+        _migration.Bindings.Remove((_entity, name));
+        _migration.ReferenceFills.Remove((_entity, name));
+        Replace(model, location);
+        ExistingRowFills.Apply(_migration, _entity, change.Member);
+
+        return true;
+    }
+
+    private bool Restore(RestoreMember change)
+    {
+        var (name, location) = (change.Member.Name, change.Location);
+
+        if (Database.Column(_entity, name) is not { } kept)
+        {
+            return Model.Has(name)
+                ? Refuse(
+                    location,
+                    $"{_entity.Name}.{name} is not kept; there is nothing to restore."
+                )
+                : RefuseMissing(name, location);
+        }
+
+        if (
+            change.Member.Parsed is ReferenceMember { Reference: var reference }
+            && kept.Target is { Entity: null, Name: var dropped }
+            && dropped == reference.TargetEntity
+        )
+        {
+            return Refuse(
+                location,
+                $"{_entity.Name}.{name} referred to a {dropped} that was dropped, and a new one is not it: restore "
+                    + "the member with another type, or drop it."
+            );
+        }
+
+        var model = Model.With(change.Member.Parsed);
+        var column = model.ColumnOf(name, Database.Convention);
+
+        if (Model.MemberOfColumn(column, Database.Convention) is { } holder)
+        {
+            return Refuse(
+                location,
+                $"The column '{column}' of {_entity.Name}.{name} is that of '{holder}' at this point."
+            );
+        }
+
+        if (RefuseKeptColumn(column, name, location))
+        {
+            return false;
+        }
+
+        Database.RemoveColumn(_entity, name, Database.Touch(location));
+        Replace(model, location);
+        _entity.Traces[name] = _migration.Trace(location, "restored");
+        ExistingRowFills.Apply(_migration, _entity, change.Member);
+
+        return true;
+    }
+
+    private bool Rename(RenameMember change)
+    {
+        var (from, to, location) = (change.From.Name, change.To.Name, change.Location);
+
+        if (!Model.Has(from))
+        {
+            return RefuseMissing(from, location);
+        }
+
+        if (Model.Has(to))
+        {
+            return Refuse(location, $"{_entity.Name} already has '{to}'{History(to)}.");
+        }
+
+        if (Database.Column(_entity, to) is { } kept)
+        {
+            return Refuse(
+                location,
+                $"{_entity.Name}.{to} has a column that is kept since {kept.Since}; drop it first."
+            );
+        }
+
+        var model = Model.Renamed(from, to);
+
+        if (RefuseKeptColumn(model.ColumnOf(to, Database.Convention), to, location))
+        {
+            return false;
+        }
+
+        Rekey(_migration.Bindings, from, to);
+        Rekey(_migration.ReferenceFills, from, to);
+        Replace(model, location);
+        _entity.Traces[from] = _migration.Trace(location, "renamed");
+        _entity.Traces[to] = _migration.Trace(location, "named");
+
+        return true;
+    }
+
+    private bool Keep(KeepMember change)
+    {
+        var (name, location) = (change.Member.Name, change.Location);
+
+        if (!Model.Has(name))
+        {
+            return RefuseMissing(name, location);
+        }
+
+        if (IsOfTheKey(name))
+        {
+            return Refuse(
+                location,
+                $"{_entity.Name}.{name} is part of the primary key and cannot be kept: its column cannot be "
+                    + "nullable. A change of key is written with 'declare'."
+            );
+        }
+
+        if (KeptColumns.Of(_migration, _entity, name, location) is not { } column)
+        {
+            return false;
+        }
+
+        _migration.Bindings.Remove((_entity, name));
+        _migration.ReferenceFills.Remove((_entity, name));
+        Database.AddColumn(_entity, column, Database.Touch(location));
+        Replace(Without(name), location);
+        _entity.Traces[name] = _migration.Trace(location, "kept");
+
+        return true;
+    }
+
+    private bool Drop(DropMember change)
+    {
+        var (name, location) = (change.Member.Name, change.Location);
+
+        if (Database.Column(_entity, name) is not null)
+        {
+            Database.RemoveColumn(_entity, name, Database.Touch(location));
+        }
+        else if (!Model.Has(name))
+        {
+            return RefuseMissing(name, location);
+        }
+        else if (IsOfTheKey(name) && !_migration.IsDeclared)
+        {
+            return Refuse(
+                location,
+                $"{_entity.Name}.{name} is part of the primary key; a change of key is written with 'declare'."
+            );
+        }
+        else
+        {
+            _migration.Bindings.Remove((_entity, name));
+            _migration.ReferenceFills.Remove((_entity, name));
+            Database.DropKeptReference(_entity, name);
+            Replace(Without(name), location);
+        }
+
+        _entity.Traces[name] = _migration.Trace(location, "dropped");
+
+        return true;
+    }
+
+    private bool Annotate(AddEntityAnnotation change)
+    {
+        Replace(Model.WithConstraint(change.Constraint), change.Location);
+
+        return true;
+    }
+
+    private bool IsOfTheKey(string member) => EntityColumns.KeyMemberNames(Model).Contains(member);
+
+    // Without the member, and without every rule that names it.
+    private EntityModel Without(string member) =>
+        Model
+            .WithoutMember(member)
+            .WithoutConstraints((constraint, _) => MemberDeclarations.Names(constraint, member));
+
+    private bool RefuseKeptColumn(string column, string member, LocationInfo location)
+    {
+        var kept = Database
+            .ColumnsOf(_entity)
+            .FirstOrDefault(x =>
+                x.Member != member && MemberDeclarations.IsSameName(x.Column, column)
+            );
+
+        if (kept is null)
+        {
+            return false;
+        }
+
+        Refuse(
+            location,
+            $"The column '{column}' of {_entity.Name}.{member} is kept, for '{kept.Member}', since {kept.Since}; "
+                + $"write 'restore', or 'drop {kept.Member};' first."
+        );
+
+        return true;
+    }
+
+    private bool RefuseMissing(string member, LocationInfo location) =>
+        Refuse(
+            location,
+            Database.Column(_entity, member) is { } kept
+                ? $"{_entity.Name}.{member} is kept since {kept.Since}; write 'restore' first."
+                : $"{_entity.Name} has no member '{member}'{History(member)}."
+        );
+
+    private string History(string member) =>
+        _entity.Traces.TryGetValue(member, out var trace) ? $"; {trace}" : string.Empty;
+
+    private bool Refuse(LocationInfo location, string problem)
+    {
+        _migration.Refuse(location, problem);
+
+        return false;
+    }
+
+    private void Replace(EntityModel model, LocationInfo location) =>
+        Database.Replace(_entity, model, Database.Touch(location));
+
+    private void Rekey<T>(
+        Dictionary<(ReplayedEntity Owner, string Member), T> byMember,
+        string from,
+        string to
+    )
+    {
+        if (byMember.TryGetValue((_entity, from), out var value))
+        {
+            byMember.Remove((_entity, from));
+            byMember[(_entity, to)] = value;
+        }
+    }
+}

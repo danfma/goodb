@@ -21,4 +21,12 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Goodb.Language/Goodb.Language.csproj" />
   </ItemGroup>
+
+  <!-- The schemas of the repository, as the conformance tests find them. -->
+  <ItemGroup>
+    <Compile
+      Include="../Goodb.Providers.ConformanceTests/RepositorySchemas.cs"
+      Link="Replay/RepositorySchemas.cs"
+    />
+  </ItemGroup>
 </Project>

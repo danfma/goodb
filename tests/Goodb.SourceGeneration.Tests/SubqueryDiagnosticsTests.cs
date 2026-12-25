@@ -336,6 +336,24 @@ public sealed class SubqueryDiagnosticsTests
         await Assert.That(diagnostics[0]).StartsWith(expected);
     }
 
+    // The elements of a distinct list are told apart by every value of their shape, at any depth.
+    [Test]
+    [Arguments("from n in Note select { l = (from p in n.parts select distinct p { raw }) }")]
+    [Arguments(
+        "from n in Note select { l = (from p in n.parts select distinct p { note: { raw } }) }"
+    )]
+    public async Task A_distinct_list_of_a_shape_with_a_json_text_is_refused(string body)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Note { @primary id: Uuid; raw: JsonText; parts: Set<Part>; } "
+                + "entity Part { @primary id: Uuid; note: Note; raw: JsonText; }\n"
+                + $"query q() {{ {body} }}"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM143");
+    }
+
     [Test]
     public async Task A_distinct_shape_through_an_optional_reference_is_counted()
     {

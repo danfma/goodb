@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Goodb.SourceGeneration.Ir;
+
+namespace Goodb.SourceGeneration.Replay;
+
+/// <summary>
+/// What a <see cref="ReplayedDatabase"/> keeps: the columns, entities and modules that left the schema. It is persistent,
+/// so that each state holds its own at the cost of what changed.
+/// </summary>
+internal sealed class KeptRecords
+{
+    // The entities with something kept, the only ones that can refer to another through a column.
+    private readonly HashSet<ReplayedEntity> _keepers = [];
+
+    private readonly TableIndex _tables = new();
+
+    public ImmutableSortedDictionary<int, KeptColumn> Columns { get; private set; } =
+        ImmutableSortedDictionary<int, KeptColumn>.Empty;
+
+    public ImmutableSortedDictionary<int, KeptEntity> Entities { get; private set; } =
+        ImmutableSortedDictionary<int, KeptEntity>.Empty;
+
+    public ImmutableSortedDictionary<int, KeptModule> Modules { get; private set; } =
+        ImmutableSortedDictionary<int, KeptModule>.Empty;
+
+    /// <summary>Whether anything was ever kept, so that there is something to meet.</summary>
+    public bool Any => _keepers.Count > 0;
+
+    public void SetModule(int order, KeptModule module) => Modules = Modules.SetItem(order, module);
+
+    public void RemoveModule(int order) => Modules = Modules.Remove(order);
+
+    public KeptColumn? Column(ReplayedEntity entity, string member) =>
+        entity.KeptMembers.TryGetValue(member, out var order) ? Columns[order] : null;
+
+    /// <summary>Every kept column of the table of the entity, those of its references included when it is kept.</summary>
+    public IEnumerable<KeptColumn> ColumnsOf(ReplayedEntity entity) =>
+        entity
+            .KeptMembers.Values.OrderBy(x => x)
+            .Select(x => Columns[x])
+            .Concat(entity.Kept?.References ?? []);
+
+    public void Add(ReplayedEntity entity, int order, KeptColumn column)
+    {
+        Columns = Columns.Add(order, column);
+        entity.KeptMembers.Add(column.Member, order);
+        _keepers.Add(entity);
+    }
+
+    public void Change(ReplayedEntity entity, KeptColumn column) =>
+        Columns = Columns.SetItem(entity.KeptMembers[column.Member], column);
+
+    public void Remove(ReplayedEntity entity, string member)
+    {
+        Columns = Columns.Remove(entity.KeptMembers[member]);
+        entity.KeptMembers.Remove(member);
+    }
+
+    /// <summary>Takes the column of a reference that a kept entity drops.</summary>
+    public void RemoveReference(ReplayedEntity entity, string member)
+    {
+        if (entity.Kept is not null)
+        {
+            entity.Kept.References.RemoveAll(x => x.Member == member);
+            Record(entity);
+        }
+    }
+
+    /// <summary>Records a kept entity as it is now, in the table it has now.</summary>
+    public void Place(ReplayedEntity entity, TableRef table)
+    {
+        _keepers.Add(entity);
+        _tables.Set(entity, table);
+        Record(entity);
+    }
+
+    /// <summary>Before the entity is live again, or gone.</summary>
+    public void Withdraw(ReplayedEntity entity)
+    {
+        if (entity.Kept is not { } kept)
+        {
+            return;
+        }
+
+        Entities = Entities.Remove(kept.Order);
+        _tables.Remove(entity);
+    }
+
+    /// <summary>Takes away all that was kept of an entity that is dropped.</summary>
+    public void Drop(ReplayedEntity entity)
+    {
+        Withdraw(entity);
+
+        foreach (var column in entity.KeptMembers.Values)
+        {
+            Columns = Columns.Remove(column);
+        }
+
+        _keepers.Remove(entity);
+    }
+
+    public ReplayedEntity? Holding(TableRef table, ReplayedEntity? other) =>
+        _tables.Holding(table, other);
+
+    /// <summary>After a rename or a move, the kept columns of the entity say where they are.</summary>
+    public void Relocate(ReplayedEntity entity)
+    {
+        var (module, name) = (entity.Module.Name, entity.Name);
+
+        foreach (var order in entity.KeptMembers.Values)
+        {
+            Columns = Columns.SetItem(
+                order,
+                Columns[order] with
+                {
+                    Module = module,
+                    Entity = name,
+                }
+            );
+        }
+
+        if (entity.Kept is { } kept)
+        {
+            for (var i = 0; i < kept.References.Count; i++)
+            {
+                kept.References[i] = kept.References[i] with { Module = module, Entity = name };
+            }
+
+            Record(entity);
+        }
+    }
+
+    // What kept columns referred to follows its target; once it is dropped they remember only its name. All that
+    // move at once are given together, by their old qualified names, for one walk over what is kept.
+    public void Retarget(IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved)
+    {
+        foreach (var entity in _keepers.OrderBy(x => x.Id))
+        {
+            RetargetColumnsOf(entity, moved);
+        }
+    }
+
+    private void RetargetColumnsOf(
+        ReplayedEntity entity,
+        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
+    )
+    {
+        foreach (var order in entity.KeptMembers.Values.ToList())
+        {
+            var column = Columns[order];
+
+            if (Followed(column.Target, moved) is { } target)
+            {
+                Columns = Columns.SetItem(order, column with { Target = target });
+            }
+        }
+
+        if (entity.Kept is not { } kept)
+        {
+            return;
+        }
+
+        var isChanged = false;
+
+        for (var i = 0; i < kept.References.Count; i++)
+        {
+            var reference = kept.References[i];
+
+            if (Followed(reference.Target, moved) is { } target)
+            {
+                kept.References[i] = reference with { Target = target };
+                isChanged = true;
+            }
+        }
+
+        if (isChanged)
+        {
+            Record(entity);
+        }
+    }
+
+    private void Record(ReplayedEntity entity) =>
+        Entities = Entities.SetItem(
+            entity.Kept!.Order,
+            new KeptEntity(
+                entity.Module.Name,
+                entity.Model,
+                entity.Kept.References.ToArray(),
+                entity.Kept.Since
+            )
+        );
+
+    // What a target became, when it is among those that moved.
+    private static KeptTarget? Followed(
+        KeptTarget? target,
+        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
+    ) =>
+        target?.Entity is { } name
+        && moved.TryGetValue(QualifiedEntityName.Parse(name), out var next)
+            ? next
+            : null;
+}

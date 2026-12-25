@@ -1,0 +1,38 @@
+create module smoke;
+
+create entity Item {
+  @primary id: Uuid;
+  name: String;
+  quantity: Int;
+  tags: Json;
+  @concurrency version: Int;
+}
+create entity Note { @primary id: Uuid; text: String; stars: Int?; item: Item; }
+create entity Order { @primary id: Int; }
+create entity Payment { @primary id: Int; amount: Decimal; at: DateTime; order: Order; }
+create entity Agenda { @primary id: Int; }
+create entity Appointment {
+  @primary id: Int;
+  starts: LocalDateTime;
+  cancelled: LocalDateTime?;
+  agenda: Agenda;
+}
+create entity Tally { @primary name: String; hits: Int; total: Decimal; }
+create entity Ticket {
+  @primary @generated id: Int;
+  title: String;
+  @default("open") status: String;
+  @default(1.5) weight: Decimal;
+  @default(std::now()) opened_at: DateTime;
+  @concurrency version: Int;
+}
+create entity Basket { @primary id: Int; }
+create @unique(basket, code) @unique(basket, position) @unique(basket, due)
+entity BasketLine {
+  @primary id: Int;
+  basket: Basket;
+  code: String;
+  position: Int;
+  due: Date;
+  price: Decimal;
+}

@@ -101,13 +101,14 @@ internal sealed class ElementColumns : IShapeColumns
     public string Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
     {
         var clrType = member.ClrType;
+        var type = GoodbType.From(member.DslType);
 
         if (presence == ColumnPresence.Always)
         {
-            return ValueConversion.Read(member.DslType, Select(column, clrType));
+            return ValueConversion.Read(member.DslType, Select(column, clrType, type));
         }
 
-        var value = Select(column, clrType + "?");
+        var value = Select(column, clrType + "?", type);
 
         return presence == ColumnPresence.Optional
                 ? ValueConversion.Read(member.DslType, value, isNullable: true)
@@ -122,7 +123,9 @@ internal sealed class ElementColumns : IShapeColumns
 
         return ValueConversion.Read(
             member.DslType,
-            selected < 0 ? Select(column, member.ClrType) : $"column{selected}[i]"
+            selected < 0
+                ? Select(column, member.ClrType, GoodbType.From(member.DslType))
+                : $"column{selected}[i]"
         );
     }
 

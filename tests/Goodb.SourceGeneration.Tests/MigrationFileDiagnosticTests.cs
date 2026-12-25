@@ -207,6 +207,139 @@ public sealed class MigrationFileDiagnosticTests
         await Assert.That(Entities(driver)).IsEquivalentTo(before);
     }
 
+    [Test]
+    public async Task Reports_what_the_replay_finds_with_its_place()
+    {
+        var diagnostics = Run(
+            [],
+            File("0002_more.goqm", "alter entity Gone { add a: Int; }\n"),
+            File(
+                "0001_create.goqm",
+                "create module app;\ncreate entity User { @primary id: Uuid; }"
+            ),
+            Listed("create", "more")
+        );
+
+        await Assert
+            .That(Errors(diagnostics))
+            .IsEqualTo("Error ORM236 /work/App/migrations/0002_more.goqm(1,14)");
+    }
+
+    [Test]
+    public async Task Reports_what_is_left_to_decide_and_what_does_not_parse()
+    {
+        var undecided = Run([], File("0001_create.goqm", "todo;"), Listed("create"));
+        var unread = Run([], File("0001_create.goqm", "create"), Listed("create"));
+
+        await Assert
+            .That(Errors(undecided))
+            .IsEqualTo("Error ORM237 /work/App/migrations/0001_create.goqm(1,1)");
+
+        await Assert.That(Errors(unread)).Contains("ORM230");
+    }
+
+    // The files of a set whose order is not known say nothing that could be trusted.
+    [Test]
+    public async Task Does_not_replay_files_that_are_out_of_order()
+    {
+        var diagnostics = Run([], File("0002_create.goqm", "todo;"), Listed("create"));
+
+        await Assert.That(diagnostics.Select(x => x.Id)).DoesNotContain("ORM237");
+    }
+
+    [Test]
+    public async Task Does_not_replay_with_the_checks_off()
+    {
+        var diagnostics = Run(
+            new() { ["build_property.GoodbMigrationChecks"] = "false" },
+            File("0001_create.goqm", "todo;"),
+            Listed("create")
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_edit_of_a_unit_does_not_replay()
+    {
+        const string Unit = "module app;\nquery all_users() { from u in User select u }\n";
+        var units = new TestAdditionalText("schema/units.goql", Unit);
+
+        var driver = Driver(
+            new TestAdditionalText("schema/app.goql", Schema),
+            units,
+            File("0001_create.goqm", "create module app;"),
+            Listed("create")
+        );
+
+        var compilation = CSharpCompilation.Create("Tests");
+        driver = driver.RunGenerators(compilation);
+
+        driver = driver
+            .ReplaceAdditionalText(
+                units,
+                new TestAdditionalText("schema/units.goql", "# a comment\n" + Unit)
+            )
+            .RunGenerators(compilation);
+
+        var steps = driver.GetRunResult().Results[0].TrackedSteps;
+
+        await Assert.That(Reasons(steps["ParseMigrations"]).All(IsKept)).IsTrue();
+        await Assert.That(Reasons(steps["ReplayMigrations"]).All(IsKept)).IsTrue();
+    }
+
+    [Test]
+    public async Task An_edit_of_a_migration_parses_that_one_again()
+    {
+        var second = File("0002_more.goqm", "create module other;");
+
+        var driver = Driver(
+            File("0001_create.goqm", "create module app;"),
+            second,
+            Listed("create", "more")
+        );
+
+        var compilation = CSharpCompilation.Create("Tests");
+        driver = driver.RunGenerators(compilation);
+
+        driver = driver
+            .ReplaceAdditionalText(second, File("0002_more.goqm", "todo;"))
+            .RunGenerators(compilation);
+
+        var result = driver.GetRunResult().Results[0];
+        var parsed = Reasons(result.TrackedSteps["ParseMigrations"]);
+
+        await Assert.That(parsed.Count(IsKept)).IsEqualTo(1);
+        await Assert.That(parsed.Count(x => !IsKept(x))).IsEqualTo(1);
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM237");
+    }
+
+    [Test]
+    public async Task A_project_without_migrations_parses_none()
+    {
+        var driver = Driver(new TestAdditionalText("schema/app.goql", Schema))
+            .RunGenerators(CSharpCompilation.Create("Tests"));
+
+        var result = driver.GetRunResult().Results[0];
+
+        await Assert.That(result.TrackedSteps.ContainsKey("ParseMigrations")).IsFalse();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    // A lock that names them; its hashes are stale, which is only a warning.
+    private static TestAdditionalText Listed(params string[] names) =>
+        File(
+            "migrations.lock",
+            "goodb-migrations 1 naming=snake_case\n"
+                + string.Concat(names.Select(x => $"{x} sha256:{new string('0', 64)} 1\n"))
+        );
+
+    private static string Errors(IReadOnlyList<Diagnostic> diagnostics) =>
+        string.Join(
+            "\n",
+            diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error).Select(Said)
+        );
+
     private static string[] Entities(GeneratorDriver driver) =>
         [
             .. driver

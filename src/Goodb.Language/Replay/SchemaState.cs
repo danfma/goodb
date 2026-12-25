@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Replay;
+
+/// <summary>
+/// The schema that the migrations give (specs/031), at one point of them. The <c>SchemaOverride</c> of an entity is the
+/// one of its own <c>@table</c>: that of its module is <c>ModuleSchema</c>.
+/// </summary>
+/// <param name="Modules">What is live, in the order created. Nothing kept is in it, and nothing kept has a foreign key.</param>
+/// <param name="Columns">The members that left an entity and keep their column, the entity kept or not.</param>
+/// <param name="Entities">The kept entities. Their module may be kept or live.</param>
+/// <param name="KeptModules">The kept modules.</param>
+internal sealed record SchemaState(
+    IReadOnlyList<SchemaModel> Modules,
+    IReadOnlyList<KeptColumn> Columns,
+    IReadOnlyList<KeptEntity> Entities,
+    IReadOnlyList<KeptModule> KeptModules
+)
+{
+    public static SchemaState Empty { get; } = new([], [], [], []);
+}
+
+/// <summary>A module that was kept.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Schema">The database schema that <c>@schema</c> gave it, or none.</param>
+/// <param name="Since">The migration that kept it.</param>
+internal sealed record KeptModule(string Name, string? Schema, string Since);
+
+/// <summary>A column that stays in the database, nullable and without a foreign key.</summary>
+/// <param name="Module">The module of its entity.</param>
+/// <param name="Entity">Its entity, live or kept.</param>
+/// <param name="Member">The member it was.</param>
+/// <param name="Column">The name of the column.</param>
+/// <param name="Type">The GoodbQL type of the column; that of a reference is the type its target's key had.</param>
+/// <param name="Default">The <c>@default</c> that stays on the column, or none.</param>
+/// <param name="IsConcurrency">Whether it was a <c>@concurrency</c> member, whose column keeps a default of 0.</param>
+/// <param name="Target">What a reference referred to; none for a member that held a value.</param>
+/// <param name="Unique">The name of the <c>unique</c> over it alone, when one stays.</param>
+/// <param name="Since">The migration that kept it.</param>
+internal sealed record KeptColumn(
+    string Module,
+    string Entity,
+    string Member,
+    string Column,
+    string Type,
+    MemberDefault? Default,
+    bool IsConcurrency,
+    KeptTarget? Target,
+    string? Unique,
+    string Since
+);
+
+/// <summary>What a kept reference referred to.</summary>
+/// <param name="Entity">
+/// The entity as <c>module.Name</c>, under the name it has now; none once it was dropped.
+/// </param>
+/// <param name="Name">
+/// The name of the entity without its module, which stays when it is dropped: a new one of that name is not it.
+/// </param>
+internal sealed record KeptTarget(string? Entity, string Name);
+
+/// <summary>An entity that was kept: its table stays, with no foreign key.</summary>
+/// <param name="Module">Its module.</param>
+/// <param name="Entity">What it was. Its references are columns now, those of <paramref name="References"/>.</param>
+/// <param name="References">A column for each of its references, in their order.</param>
+/// <param name="Since">The migration that kept it.</param>
+internal sealed record KeptEntity(
+    string Module,
+    EntityModel Entity,
+    IReadOnlyList<KeptColumn> References,
+    string Since
+);

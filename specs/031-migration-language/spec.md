@@ -235,7 +235,7 @@ The language says entities and members, with the annotations of the schema.
 a table name is not visible in every statement. `migration script` shows the SQL.
 
 ```goodbql
-module app;
+create module app;
 
 create entity Customer {
   @primary id: Int;
@@ -259,7 +259,8 @@ that is already in a database then makes the migration fail instead of being ado
 
 ### Modules and schemas
 
-A `module x;` line sets the module of the names that follow, as in a schema file; `create module x;` sets it too. It may be
+A `module x;` line sets the module of the names that follow, as in a schema file; `create module x;` sets it too. It creates
+nothing: a module has to be created before anything is created in it (`ORM236`). The line may be
 left out while the replayed schema has one module; `create` always writes it, so that a second module arriving through a rebase makes nothing
 ambiguous. A name may also be written `app.Customer`.
 
@@ -552,7 +553,7 @@ A migration says them as the schema does (029), and that is their **neutral form
 written and the type of the member, or `std::now()`. No SQL is in the file or in the replayed schema.
 
 ```goodbql
-module app;
+create module app;
 
 create entity Order {
   @primary @generated id: Long;
@@ -1584,7 +1585,8 @@ too, so that "everything was kept" can be compared.
 operations; `SchemaState(IReadOnlyList<SchemaModel> Modules, IReadOnlyList<KeptColumn> Columns, IReadOnlyList<KeptEntity> Entities, IReadOnlyList<KeptModule> KeptModules)`; `KeptModule(string Name, string? Schema, string Since)`;
 `KeptColumn` (module, entity, member, column, type, `MemberDefault?` and whether it is a `@concurrency` member, which give
 the default that stays; `KeptTarget?`; the name of the `unique` over it alone, if one stays; the migration that kept it);
-`KeptTarget(string? Entity)`, absent for a value member, its `Entity` absent once the target was dropped; `KeptEntity`
+`KeptTarget(string? Entity, string Name)`, absent for a value member, its `Entity` absent once the target was dropped and its `Name`, without
+module, kept, since a new entity of that name is not it; `KeptEntity`
 (module, its `EntityModel`, a `KeptColumn` for **each of its references**, which holds the type frozen and the target, and
 the migration). Kept things are not in `Modules`, and have no foreign key:
 [Keep, restore, drop](#keep-restore-drop).

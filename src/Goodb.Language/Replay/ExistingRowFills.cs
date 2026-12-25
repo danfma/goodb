@@ -1,0 +1,60 @@
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Replay;
+
+/// <summary>The <c>= value</c> of a member: what the rows that exist get.</summary>
+internal static class ExistingRowFills
+{
+    /// <summary>The <c>= value</c> of a member that was added, altered or restored.</summary>
+    public static void Apply(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        MigrationMember member
+    )
+    {
+        if (member.Fill is not GivenFill { Value: var value })
+        {
+            return;
+        }
+
+        if (member.Parsed is not ValueMember { Property: var property })
+        {
+            migration.ReferenceFills[(entity, member.Name)] = value;
+
+            return;
+        }
+
+        if (ProblemOf(entity.Name, property, value) is { } problem)
+        {
+            migration.Report(problem);
+        }
+    }
+
+    /// <summary>What is wrong with a value for the rows of a member, by the rules of a <c>@default</c>.</summary>
+    public static DiagnosticInfo? ProblemOf(
+        string entity,
+        PropertyModel property,
+        MemberDefault value
+    )
+    {
+        if (!value.IsNow)
+        {
+            return ConstraintArguments.DefaultProblem(property, value);
+        }
+
+        return property.DslType == "DateTime"
+            ? null
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidDefault,
+                value.Location,
+                new EquatableArray<string>([
+                    entity,
+                    property.Name,
+                    $"std::now() is a 'DateTime', and this is a '{property.DslType}'",
+                ])
+            );
+    }
+}

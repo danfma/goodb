@@ -1,0 +1,8 @@
+create module sales;
+
+create @table("people") entity Person {
+  name: String;
+  @primary id: Uuid;
+  boss: Person?;
+  @max_length(3) code: String;
+}
