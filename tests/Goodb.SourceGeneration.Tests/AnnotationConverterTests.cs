@@ -85,6 +85,35 @@ public sealed class AnnotationConverterTests
         "entity E { a: Int; b: Int; constraint unique on (a, b,); }",
         "@unique(a, b) entity E { a: Int; b: Int; }"
     )]
+    // A block comment is about what a line comment would be, and may span lines.
+    [Arguments(
+        "entity E {\n  a: Int;\n\n  /* both */\n  constraint unique on (a, b); /* why */\n  b: Int;\n}\n",
+        "/* both */\n@unique(a, b) /* why */\nentity E {\n  a: Int;\n\n  b: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n  /* one\n\n     two */ /* more */\n  constraint unique on (a); /* three\n  four */\n  b: Int;\n}\n",
+        "/* one\n\n     two */ /* more */\n@unique(a) /* three\n  four */\nentity E {\n  a: Int;\n  b: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n  constraint unique on (a); /* x */ // y\n  b: Int;\n}\n",
+        "@unique(a) /* x */ // y\nentity E {\n  a: Int;\n  b: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int; /* of a,\n  still */\n  constraint unique on (a);\n}\n",
+        "@unique(a)\nentity E {\n  a: Int; /* of a,\n  still */\n}\n"
+    )]
+    [Arguments(
+        "/* entity E { n: Int { constraint max(1); } } */\nentity F { a: Int { constraint max(2); } }",
+        "/* entity E { n: Int { constraint max(1); } } */\nentity F { @max(2) a: Int; }"
+    )]
+    [Arguments(
+        "entity E { n: /* c */ Int { constraint max(1); } }",
+        "entity E { @max(1) n: /* c */ Int; }"
+    )]
+    [Arguments(
+        "entity E { u: String; constraint check (u != \"/*\"); }",
+        "@check(u != \"/*\") entity E { u: String; }"
+    )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
         var (exitCode, converted) = Convert("schema.goql", old);
@@ -107,6 +136,7 @@ public sealed class AnnotationConverterTests
     }
 
     [Test]
+    [Arguments("/* entity E { a: Int { constraint max(1); } }")]
     [Arguments("constraint unique on (a, b);")]
     [Arguments("entity E { a: Int; constraint min(0) on (a); }")]
     [Arguments("entity E { a: Int { constraint unique on (a, b); } b: Int; }")]

@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -9,7 +10,8 @@ using TUnit.Core;
 
 namespace Goodb.Language.Tests;
 
-// `#` and `//` each begin a comment that ends with the line, wherever a space may stand; neither does inside a text.
+// `#` and `//` each begin a comment that ends with the line, and `/*` one that ends at the next `*/`, wherever a space
+// may stand; none does inside a text.
 public sealed class CommentTests
 {
     private const string Source = """
@@ -93,6 +95,93 @@ public sealed class CommentTests
     }
 
     [Test]
+    public async Task A_block_comment_after_any_token_changes_nothing()
+    {
+        var commented = CommentedAfterEveryToken(Source, "/* \"note' } ;\n # // /* */");
+
+        await Assert.That(TokensOf(commented)).IsEqualTo(TokensOf(Source));
+        await Assert.That(ProblemsOf(commented)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("/**/")]
+    [Arguments("/***/")]
+    [Arguments("/* a * b / c **/")]
+    [Arguments("/* /* */")]
+    public async Task A_block_comment_ends_at_the_first_closing_mark(string comment)
+    {
+        var tokens = TokensOf($"a {comment} b");
+
+        await Assert.That(tokens).IsEqualTo(TokensOf("a b"));
+    }
+
+    [Test]
+    public async Task A_block_comment_does_not_nest()
+    {
+        var tokens = TokensOf("/* /* */ a */");
+
+        await Assert.That(tokens).IsEqualTo(TokensOf("a */"));
+    }
+
+    [Test]
+    public async Task A_mark_of_block_comment_inside_a_text_or_a_line_comment_is_text()
+    {
+        var text = """
+            module shop;
+
+            entity Customer { // /* not opened
+              @primary id: Uuid;
+              @default("a /* b */ c") site: String;
+              @default("/*") path: String;
+            }
+            """;
+
+        var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
+
+        await Assert.That(schema.Diagnostics).IsEmpty();
+        await Assert.That(schema.Entities[0].Properties[1].Default!.Text).IsEqualTo("a /* b */ c");
+        await Assert.That(schema.Entities[0].Properties[2].Default!.Text).IsEqualTo("/*");
+    }
+
+    [Test]
+    [Arguments("\n")]
+    [Arguments("\r\n")]
+    public async Task A_problem_after_a_block_comment_keeps_its_line_and_column(string lineBreak)
+    {
+        var text = string.Join(
+            lineBreak,
+            "module shop;",
+            "/* one",
+            "   two",
+            "*/ entity A { @primary id: Uuid; b: Missing; }"
+        );
+
+        var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
+        var start = schema.Diagnostics.Single().Location!.LineSpan.Start;
+
+        await Assert.That(start).IsEqualTo(new LinePosition(3, 36));
+    }
+
+    [Test]
+    [Arguments("/*")]
+    [Arguments("/* open")]
+    [Arguments("/*/")]
+    [Arguments("/* open *")]
+    public async Task A_block_comment_that_is_not_closed_is_an_error_at_its_start(string comment)
+    {
+        var text = $"module shop;\nentity A {{ @primary id: Uuid; }}\n  {comment}\n";
+
+        var problem = UnitParser.Parse("shop.goql", text).Diagnostics.Single();
+
+        await Assert.That(problem.Descriptor.Id).IsEqualTo("ORM001");
+        await Assert.That(problem.Location!.LineSpan.Start).IsEqualTo(new LinePosition(2, 2));
+
+        await Assert
+            .That(problem.MessageArgs[0])
+            .IsEqualTo("this comment is not closed; end it with '*/'");
+    }
+
+    [Test]
     public async Task Two_minus_signs_begin_no_comment()
     {
         var problems = ProblemsOf("module shop;\n-- note\nentity A { @primary id: Uuid; }\n");
@@ -108,7 +197,10 @@ public sealed class CommentTests
             .Select(x => x.Start + x.Length)
             .Reverse();
 
-        return ends.Aggregate(source, (text, end) => text.Insert(end, $" {mark} \"note' }} ;\n"));
+        var comment =
+            mark.StartsWith('/') && mark.Contains('*') ? $" {mark} " : $" {mark} \"note' }} ;\n";
+
+        return ends.Aggregate(source, (text, end) => text.Insert(end, comment));
     }
 
     private static string TokensOf(string text) =>
