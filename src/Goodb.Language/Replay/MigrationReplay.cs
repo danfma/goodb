@@ -1,0 +1,245 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Migrations;
+
+namespace Goodb.SourceGeneration.Replay;
+
+/// <summary>What the migrations give.</summary>
+/// <param name="Final">The schema after the last one; only that of a replay without errors is complete.</param>
+/// <param name="Steps">Each statement that was applied, in order.</param>
+/// <param name="Diagnostics">
+/// <c>ORM236</c>, <c>ORM237</c> and the errors of a schema that the replay finds; those of the parser when a file is not
+/// valid, and then nothing was replayed.
+/// </param>
+internal sealed record ReplayResult(
+    SchemaState Final,
+    IReadOnlyList<ReplayStep> Steps,
+    IReadOnlyList<DiagnosticInfo> Diagnostics
+);
+
+/// <summary>One statement, and the schema on both sides of it.</summary>
+/// <param name="File">Its migration.</param>
+/// <param name="Statement">
+/// The statement, with the module written in every name of an entity. <c>module x;</c> changes nothing and is no step; a
+/// <c>declare</c> is one step, whose changes make no SQL.
+/// </param>
+/// <param name="Before">The schema that it found, which in the middle of a migration may lack what comes later.</param>
+/// <param name="After">The schema that it left.</param>
+internal sealed record ReplayStep(
+    MigrationFile File,
+    ChangeStatement Statement,
+    SchemaState Before,
+    SchemaState After
+);
+
+/// <summary>
+/// Reads migrations in order into the schema they give, without a database (specs/031, FR-002). It is total: whatever
+/// a set of files says, it gives diagnostics and does not throw.
+/// </summary>
+internal static class MigrationReplay
+{
+    /// <summary>
+    /// Replays <paramref name="files"/>, in the order of their numbers. It stops after the first migration that is
+    /// refused: what is missing from the schema then would be told as errors of those after it.
+    /// </summary>
+    public static ReplayResult Run(IReadOnlyList<MigrationFile> files, NamingConvention convention)
+    {
+        if (!files.All(x => x.IsValid))
+        {
+            return new ReplayResult(
+                SchemaState.Empty,
+                [],
+                [.. files.SelectMany(x => x.Diagnostics)]
+            );
+        }
+
+        var database = new ReplayedDatabase(convention);
+        var rules = new ReplayedSchemaRules(database);
+        var steps = new List<ReplayStep>();
+        var diagnostics = files.SelectMany(Undecided).ToList();
+        var state = SchemaState.Empty;
+
+        foreach (var file in files)
+        {
+            var migration = new ReplayedMigration(database, file.Path);
+
+            foreach (var statement in file.Statements)
+            {
+                var applied = Apply(migration, statement);
+                var after = database.Snapshot();
+
+                if (applied is not null and not ModuleScope)
+                {
+                    steps.Add(new ReplayStep(file, applied, state, after));
+                }
+
+                state = after;
+            }
+
+            if (migration.Diagnostics.Count == 0)
+            {
+                rules.Check(migration);
+            }
+
+            if (migration.Diagnostics.Count > 0)
+            {
+                diagnostics.AddRange(migration.Diagnostics);
+
+                break;
+            }
+        }
+
+        return new ReplayResult(state, steps, diagnostics);
+    }
+
+    // The statement as applied, with its names in full, or null when it was refused.
+    private static ChangeStatement? Apply(ReplayedMigration migration, ChangeStatement statement) =>
+        statement switch
+        {
+            ModuleScope scope => Enter(migration, scope),
+            StructuralStatement structural => Change(migration, structural),
+            Declare declare => Declared(migration, declare),
+            _ => statement,
+        };
+
+    private static ModuleScope Enter(ReplayedMigration migration, ModuleScope statement)
+    {
+        migration.Scope = statement.Module.Name;
+
+        return statement;
+    }
+
+    private static Declare Declared(ReplayedMigration migration, Declare statement)
+    {
+        migration.IsDeclared = true;
+
+        var changes = statement
+            .Changes.Select(x => Change(migration, x))
+            .OfType<StructuralStatement>()
+            .ToArray();
+
+        migration.IsDeclared = false;
+
+        return statement with
+        {
+            Changes = new EquatableArray<StructuralStatement>(changes),
+        };
+    }
+
+    private static StructuralStatement? Change(
+        ReplayedMigration migration,
+        StructuralStatement statement
+    )
+    {
+        if (Qualified(migration, statement) is not { } qualified)
+        {
+            return null;
+        }
+
+        var applied = qualified switch
+        {
+            CreateModule x => ModuleStatements.Create(migration, x),
+            AlterModule x => ModuleStatements.Alter(migration, x),
+            RenameModule x => ModuleStatements.Rename(migration, x),
+            CreateEntity x => EntityStatements.Create(migration, x),
+            AlterEntity x => EntityAlteration.Apply(migration, x),
+            RenameEntity x => EntityStatements.Rename(migration, x),
+            KeepDeclaration { Kind: DeclarationKind.Module } x => ModuleStatements.Keep(
+                migration,
+                x
+            ),
+            KeepDeclaration x => EntityStatements.Keep(migration, x),
+            RestoreDeclaration { Kind: DeclarationKind.Module } x => ModuleStatements.Restore(
+                migration,
+                x
+            ),
+            RestoreDeclaration x => EntityStatements.Restore(migration, x),
+            DropDeclaration { Kind: DeclarationKind.Module } x => ModuleStatements.Drop(
+                migration,
+                x
+            ),
+            DropDeclaration x => EntityStatements.Drop(migration, x),
+            _ => throw new System.NotSupportedException(qualified.GetType().Name),
+        };
+
+        return applied ? qualified : null;
+    }
+
+    // With the module in every name of an entity, as it is at this statement.
+    private static StructuralStatement? Qualified(
+        ReplayedMigration migration,
+        StructuralStatement statement
+    )
+    {
+        DeclarationName? Full(DeclarationName name) =>
+            migration.ModuleNameOf(name) is { } module ? name with { Module = module } : null;
+
+        return statement switch
+        {
+            CreateEntity x => Full(x.Entity) is { } name ? x with { Entity = name } : null,
+            AlterEntity x => Full(x.Entity) is { } name ? x with { Entity = name } : null,
+            // Without a module of its own, the new name stays in that of the old one.
+            RenameEntity x => Full(x.From) is { } from
+                ? x with
+                {
+                    From = from,
+                    To = x.To with { Module = x.To.Module ?? from.Module },
+                }
+                : null,
+            KeepDeclaration { Kind: DeclarationKind.Entity } x => Full(x.Name) is { } name
+                ? x with
+                {
+                    Name = name,
+                }
+                : null,
+            RestoreDeclaration { Kind: DeclarationKind.Entity } x => Full(x.Name) is { } name
+                ? x with
+                {
+                    Name = name,
+                }
+                : null,
+            DropDeclaration { Kind: DeclarationKind.Entity } x => Full(x.Name) is { } name
+                ? x with
+                {
+                    Name = name,
+                }
+                : null,
+            _ => statement,
+        };
+    }
+
+    // ORM237 for each 'todo' of a file, wherever it stands: it does not change what the rest means.
+    private static IEnumerable<DiagnosticInfo> Undecided(MigrationFile file) =>
+        file.Statements.SelectMany(Undecided);
+
+    private static IEnumerable<DiagnosticInfo> Undecided(ChangeStatement statement) =>
+        statement switch
+        {
+            Todo todo => [Left(todo.Location)],
+            Declare declare => declare
+                .Changes.Cast<ChangeStatement>()
+                .Concat(declare.Run)
+                .SelectMany(Undecided),
+            CreateEntity create => create.Members.SelectMany(Undecided),
+            AlterEntity alter => alter.Changes.SelectMany(x =>
+                x switch
+                {
+                    AddMember add => Undecided(add.Member),
+                    AlterMember altered => Undecided(altered.Member),
+                    RestoreMember restore => Undecided(restore.Member),
+                    _ => [],
+                }
+            ),
+            _ => [],
+        };
+
+    private static IEnumerable<DiagnosticInfo> Undecided(MigrationMember member) =>
+        member.Fill is UndecidedFill fill ? [Left(fill.Location)] : [];
+
+    private static DiagnosticInfo Left(LocationInfo location) =>
+        new(DiagnosticDescriptors.UndecidedChange, location, new EquatableArray<string>([]));
+}

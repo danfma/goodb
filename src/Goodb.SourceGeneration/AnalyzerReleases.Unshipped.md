@@ -104,6 +104,8 @@ ORM232  | GoodbQL | Error    | Gap in the numbers of migrations
 ORM233  | GoodbQL | Error    | Two migrations with one name
 ORM234  | GoodbQL | Error    | Lock and migrations disagree
 ORM235  | GoodbQL | Warning  | Stale hash in the lock of migrations
+ORM236  | GoodbQL | Error    | Statement that does not fit the schema
+ORM237  | GoodbQL | Error    | Todo left in a migration
 ORM238  | GoodbQL | Error    | Invalid sql block
 ORM247  | GoodbQL | Error    | Migration without a transaction
 ORM248  | GoodbQL | Error    | Migrations of a newer language
