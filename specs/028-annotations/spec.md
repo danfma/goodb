@@ -1,0 +1,105 @@
+# Feature Specification: Annotations
+
+**Feature Branch**: `028-annotations`
+
+**Created**: 2026-12-25
+
+**Status**: Draft
+
+**Input**: "Replace `{ constraint …; annotation …; }`, `db(…)` and entity-level `constraint … on (…)` by `@name` or
+`@name(arguments)` before the declaration."
+
+## Context
+
+A schema says the same kind of thing in three places: a block after a member, `db(…)` after a name, and statements among the members of
+an entity. One form replaces them, written before what it describes, as the decorators of TypeScript.
+
+```goodbql
+@schema("sales")
+module sales;
+
+@min(0)
+scalar Money extending Decimal;
+
+@table("tb_clientes", schema: "public")
+entity Customer {
+  @primary @column("cod_cliente")
+  id: Long;
+
+  @column("razao_social") @max_length(120)
+  name: String;
+
+  @unique(name: "clientes_email_key")
+  email: String?;
+}
+
+@table("tb_notas", schema: "fiscal")
+@unique(customer, number)
+@check(issued_at <= due_at, name: "notas_datas")
+entity Invoice {
+  @primary id: Long;
+  number: Int;
+  issued_at: Date;
+  due_at: Date;
+  @column("cliente_ref") customer: Customer;
+  total: Money;
+}
+
+@primary(invoice, position)
+entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
+```
+
+## Requirements
+
+### Form
+
+- **FR-001**: An annotation is `@name` or `@name(arguments)`, written before `module`, `scalar`, `entity`, `abstract entity` or a member.
+  A member and a scalar end in `;` and have no block.
+- **FR-002**: Over a member or a scalar an annotation is about it and lists no member. Over an entity, `@primary`, `@unique` and `@check`
+  say which members: `@primary` and `@unique` by identifiers, `@check` by the expression. Every name is checked (`ORM031`).
+- **FR-003**: Positional arguments come first. The named ones are `name:` (what `as` did), on every constraint, and `schema:`, in
+  `@table`. Both take a text.
+- **FR-004**: The constraints are `@primary`, `@concurrency`, `@unique`, `@check`, `@one_of`, `@min`, `@max`, `@min_exclusive`,
+  `@max_exclusive`, `@min_length`, `@max_length`, `@length`, `@range` and `@regex`, with the meaning they had. The others are
+  `@column("…")` on a member or a to-one reference, `@table(…)` on an entity (`@table("t")`, `@table("t", schema: "s")`,
+  `@table(schema: "s")`) and `@schema("…")` on `module`.
+- **FR-005**: Constraints and `@column` are inherited from an abstract entity, as before. `@table` is not: an abstract entity has no table.
+
+### Errors
+
+- **FR-006**: An annotation where it has no meaning is `ORM036`. That covers `@unique(a, b)` over a member and `@unique` or `@primary`
+  with no member over an entity, and the message says what to write; `@table` on an abstract entity; a constraint on a reference; anything
+  on a collection; and any annotation over a `query`, a `mutation` or a `group`, over which none exists yet.
+- **FR-007**: An unknown annotation is `ORM106` and names the closest one.
+- **FR-008**: One that can be there once, written twice over one declaration, is `ORM107`. All can be there once, save `@check`, and save
+  `@unique` over an entity.
+- **FR-009**: An annotation with no declaration after it is `ORM108`.
+- **FR-010**: Wrong arguments are `ORM109`: an unknown or repeated named one, a positional one after a named one, too few or too many, or
+  a text where a member is named. `@min`, `@max`, `@min_exclusive`, `@max_exclusive`, `@min_length`, `@max_length`, `@length`, `@regex`,
+  `@column` and `@schema` take one; `@range` two; `@one_of` one or more; `@primary`, `@concurrency` and `@unique` none over a member.
+- **FR-011**: Each old form is one `ORM105` that shows the new text of that declaration, and no other diagnostic. This includes the
+  modifiers removed in 012 (`primary`, `concurrency`, `db("…")` after a type). `ORM029` and `ORM035` are retired.
+
+### Output
+
+- **FR-012**: The SQL, the C#, the schema snapshot and the content hashes of migrations MUST NOT change for a converted schema.
+- **FR-013**: A composite primary key (`@primary` over an entity with two or more members) MAY name required to-one references, which
+  stand for their columns, as `@unique` does. It was refused before, and the example above needs it. A key of one reference stays refused.
+
+### Converter
+
+- **FR-014**: `tooling/convert-annotations` MUST rewrite the old forms of `.goql` files, of GoodbQL inside C# string literals and of
+  Markdown code blocks, keeping comments, blank lines and everything else. A converted file is left as it is.
+- **FR-015**: What it cannot convert without changing the generated code, it MUST leave as it is and report: an entity-level statement
+  in a fragment without its `entity`, a member-level constraint with `on (…)`, and an entity-level constraint other than `primary`, `unique`
+  or `check`.
+
+## Breaking change
+
+A schema written for an earlier version does not build. `dotnet run tooling/convert-annotations/convert-annotations.cs -- <files>`
+rewrites it.
+
+## Limits
+
+- A query parameter, a `query`, a `mutation` and a `group` take no annotation.
+- A composite key still has no foreign key and no identity equality, as before.
