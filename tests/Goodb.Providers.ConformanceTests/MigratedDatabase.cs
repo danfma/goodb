@@ -1,6 +1,7 @@
 using Goodb.Abstractions.Migrations;
 using Goodb.Migrations;
 using Goodb.Provider.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using Npgsql;
 
 namespace Goodb.Providers.ConformanceTests;
@@ -17,7 +18,7 @@ internal sealed class MigratedDatabase : IAsyncDisposable
     public string MigrationsDirectory { get; } =
         Path.Combine(Path.GetTempPath(), "goodb_mig_" + Guid.NewGuid().ToString("N"));
 
-    public static async Task<MigratedDatabase> StartAsync() =>
+    public static async Task<MigratedDatabase> CreateAsync() =>
         new(await PostgresDatabase.CreateAsync());
 
     /// <summary>Records the change to <paramref name="schema"/> as the next migration.</summary>

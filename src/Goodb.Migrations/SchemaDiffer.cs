@@ -301,15 +301,30 @@ public static class SchemaDiffer
             );
         }
 
-        // Changed columns → unsupported (no safe data-preserving alter in the prototype).
+        // A changed default destroys nothing. Other changes → unsupported (no safe data-preserving alter in the
+        // prototype).
         foreach (var c in after.Columns.Where(c => beforeCols.ContainsKey(c.Name)))
         {
             // Whether it is the key is compared with the constraints.
-            if (beforeCols[c.Name] with { PrimaryKey = c.PrimaryKey } != c)
+            var old = beforeCols[c.Name] with
+            {
+                PrimaryKey = c.PrimaryKey,
+            };
+
+            if (old != c && old with { Default = c.Default } == c)
+            {
+                ops.Add(
+                    new SetDefaultOperation(after.Schema, after.Name, c.Name, c.Default)
+                    {
+                        IsNameExplicit = after.IsNameExplicit,
+                    }
+                );
+            }
+            else if (old != c)
             {
                 unsupported.Add(
                     new UnsupportedChange(
-                        $"Column '{after.Name}.{c.Name}' changed (type/nullability/default). "
+                        $"Column '{after.Name}.{c.Name}' changed (type/nullability/default/generated). "
                             + "Alterations are not auto-generated in this prototype; handle manually."
                     )
                 );

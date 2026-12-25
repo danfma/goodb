@@ -1,98 +1,17 @@
 using Goodb.Abstractions.Migrations;
-using Goodb.Abstractions.Providers;
-using Goodb.Provider.PostgreSql;
-using Testcontainers.PostgreSql;
 
 namespace Goodb.Migrations.FunctionalTests.Infra;
 
-/// <summary>
-/// One ephemeral PostgreSQL container shared across the assembly, plus DB-free snapshot fixtures and a
-/// helper to materialize a migration chain on disk. Each test uses a unique migrations directory and a
-/// unique module/schema name so the shared database never collides under parallel execution.
-/// </summary>
-public static class PostgresFixture
+/// <summary>DB-free snapshot fixtures, and a throwaway directory to write a migration chain in.</summary>
+public static class SnapshotFixtures
 {
-    private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly string[] NameColumns = ["name"];
-    private static PostgreSqlContainer? _container;
-    private static string? _connectionString;
-
-    /// <summary>Disposes the container, once every test has run.</summary>
-    [After(Assembly)]
-    public static async Task StopAsync()
-    {
-        if (_container is not null)
-        {
-            await _container.DisposeAsync();
-        }
-    }
-
-    public static async Task<IDataSource> OpenDataSourceAsync()
-    {
-        var cs = await ConnectionStringAsync();
-        return GoodbPostgres.CreateDataSource(cs);
-    }
-
-    public static async Task<string> ConnectionStringAsync()
-    {
-        if (_connectionString is not null)
-        {
-            return _connectionString;
-        }
-
-        await Gate.WaitAsync();
-        try
-        {
-            if (_connectionString is null)
-            {
-                // Kept before it starts, so that one that fails to is disposed too.
-                _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-                await _container.StartAsync();
-                _connectionString = _container.GetConnectionString();
-            }
-        }
-        finally
-        {
-            Gate.Release();
-        }
-
-        return _connectionString;
-    }
-
-    /// <summary>Creates a database in the shared container.</summary>
-    public static async Task CreateDatabaseAsync(string name)
-    {
-        await ConnectionStringAsync();
-        var result = await _container!.ExecScriptAsync($"CREATE DATABASE {name};");
-
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException(result.Stderr);
-        }
-    }
-
-    /// <summary>
-    /// Drops the shared migration-history table so each test starts from a clean applied set. The
-    /// history table is one-per-database by design; the tests share a container, so they reset it
-    /// (each test still isolates its objects under a unique schema).
-    /// </summary>
-    public static async Task ResetHistoryAsync(IDataSource ds)
-    {
-        await using var db = await ds.OpenAsync();
-        await db.BeginAsync();
-        await db.ExecuteAsync(
-            new Abstractions.Querying.PreparedStatement(
-                $"DROP TABLE IF EXISTS \"{Goodb.Migrations.History.MigrationHistory.TableName}\""
-            )
-        );
-        await db.CommitAsync();
-    }
 
     /// <summary>A throwaway migrations directory unique to a test.</summary>
     public static string NewMigrationsDir() =>
         Path.Combine(Path.GetTempPath(), "goodb_fmig_" + Guid.NewGuid().ToString("N"));
 
-    // --- snapshot fixtures (a unique schema name per test isolates the shared DB) ---
+    // --- snapshot fixtures ---
 
     public static SchemaSnapshot V1(string schema) =>
         Snap(

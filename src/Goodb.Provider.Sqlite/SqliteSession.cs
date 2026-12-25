@@ -1,12 +1,10 @@
 using System.Collections.Generic;
-using System.Data;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Provider.Sqlite.Io;
 using Microsoft.Data.Sqlite;
-using SQLitePCL;
 
 namespace Goodb.Provider.Sqlite;
 
@@ -14,10 +12,7 @@ namespace Goodb.Provider.Sqlite;
 /// The transaction is not one of the driver, whose BEGIN and COMMIT block the thread while they wait.</summary>
 internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 {
-    // Held for each use of the connection that another thread must not cut into: an attempt of a wait, the start of
-    // a statement, a rollback, the close. The close therefore waits for the one that runs. The rows that a query
-    // gives after its first step are read without it.
-    private readonly Lock _connectionUse = new();
+    private readonly GuardedConnection _connection = new(connection);
 
     private bool _inTransaction;
     private int _exclusiveCallRunning;
@@ -28,7 +23,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     // transactions that read and then write block each other in a way no wait solves.
     public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
     {
-        EnterTransactionCall();
+        EnterExclusiveCall();
 
         try
         {
@@ -39,7 +34,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
                 );
             }
 
-            await new LockWait(connection, _connectionUse)
+            await new LockWait(_connection)
                 .ExecuteAsync("BEGIN IMMEDIATE", cancellationToken)
                 .ConfigureAwait(false);
 
@@ -47,7 +42,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         }
         finally
         {
-            LeaveTransactionCall();
+            LeaveExclusiveCall();
         }
     }
 
@@ -56,18 +51,18 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         if (!_inTransaction)
         {
             // A begin or a write that has not ended leaves nothing to commit yet: this is a second call.
-            ThrowIfInTransactionCall();
+            ThrowIfExclusiveCallRunning();
 
             return;
         }
 
-        EnterTransactionCall();
+        EnterExclusiveCall();
 
         try
         {
             ThrowIfRolledBackBySqlite();
 
-            await new LockWait(connection, _connectionUse)
+            await new LockWait(_connection)
                 .ExecuteAsync("COMMIT", cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -81,7 +76,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         finally
         {
             EndTransaction();
-            LeaveTransactionCall();
+            LeaveExclusiveCall();
         }
     }
 
@@ -117,7 +112,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
                 .ConfigureAwait(false);
         }
 
-        lock (_connectionUse)
+        using (_connection.Hold())
         {
             ThrowIfNotItsTurn(joinsTransaction);
 
@@ -137,20 +132,9 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
     public ValueTask DisposeAsync()
     {
-        // The driver closes on the calling thread, so nothing is given up by not awaiting it.
-        lock (_connectionUse)
-        {
-            try
-            {
-                // The transaction of a write that is still waiting counts too: closing the connection would hand
-                // it to the pool with its lock.
-                EndTransaction();
-            }
-            finally
-            {
-                connection.Dispose();
-            }
-        }
+        // The transaction of a write that is still waiting counts too: closing the connection would hand it to the
+        // pool with its lock.
+        _connection.Close(ref _inTransaction);
 
         return ValueTask.CompletedTask;
     }
@@ -158,26 +142,20 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     private void EndTransaction()
     {
         _inTransaction = false;
-        RollBackUnlessSqliteDid();
+        _connection.RollBack();
     }
 
     // Some errors, and a conflict clause of ROLLBACK, end the transaction by themselves. A statement run after that
-    // would commit on its own.
+    // would commit on its own. The flag is read again after SQLite answered: a rollback clears it before it ends the
+    // transaction of SQLite, so one that comes in between is not taken for this. The first read spares that question.
     private void ThrowIfRolledBackBySqlite()
     {
-        lock (_connectionUse)
+        if (_inTransaction && _connection.IsOpenWithoutTransaction && _inTransaction)
         {
-            if (
-                _inTransaction
-                && connection.State == ConnectionState.Open
-                && raw.sqlite3_get_autocommit(connection.Handle) != 0
-            )
-            {
-                throw new InvalidOperationException(
-                    "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work "
-                        + "again."
-                );
-            }
+            throw new InvalidOperationException(
+                "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work "
+                    + "again."
+            );
         }
     }
 
@@ -191,11 +169,11 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         CancellationToken cancellationToken
     )
     {
-        EnterTransactionCall();
+        EnterExclusiveCall();
 
         try
         {
-            var wait = new LockWait(connection, _connectionUse);
+            var wait = new LockWait(_connection);
             await wait.ExecuteAsync("BEGIN IMMEDIATE", cancellationToken).ConfigureAwait(false);
 
             try
@@ -207,63 +185,42 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
             }
             catch
             {
-                RollBackUnlessSqliteDid();
+                _connection.RollBack();
                 throw;
             }
         }
         finally
         {
-            LeaveTransactionCall();
+            LeaveExclusiveCall();
         }
     }
 
-    // A call that begins or commits a transaction, or writes in one of its own, is the only call of the session
-    // until it ends: another one would run inside that transaction, and report a success that it may still take back.
-    private void EnterTransactionCall()
+    // A call that begins or commits a transaction, or writes in one of its own, is exclusive: another one would run
+    // inside that transaction, and report a success that it may still take back.
+    private void EnterExclusiveCall()
     {
         if (Interlocked.CompareExchange(ref _exclusiveCallRunning, 1, 0) != 0)
         {
-            throw SecondCall();
+            throw ExclusiveCallRunning();
         }
     }
 
-    private void LeaveTransactionCall() => Volatile.Write(ref _exclusiveCallRunning, 0);
+    private void LeaveExclusiveCall() => Volatile.Write(ref _exclusiveCallRunning, 0);
 
-    private void ThrowIfInTransactionCall()
+    private void ThrowIfExclusiveCallRunning()
     {
         if (Volatile.Read(ref _exclusiveCallRunning) != 0)
         {
-            throw SecondCall();
+            throw ExclusiveCallRunning();
         }
     }
 
-    // Some errors end the transaction by themselves. The result is not looked at: the error that brought us here
-    // is the one the caller has to see.
-    private void RollBackUnlessSqliteDid()
-    {
-        lock (_connectionUse)
-        {
-            // A closed connection has nothing to roll back: the session did it before closing.
-            if (
-                connection.State == ConnectionState.Open
-                && raw.sqlite3_get_autocommit(connection.Handle) == 0
-            )
-            {
-                raw.sqlite3_exec(connection.Handle, "ROLLBACK");
-            }
-        }
-    }
-
-    // The driver runs a statement on the calling thread, so these are not asynchronous.
     private int Count(PreparedStatement statement, CancellationToken cancellationToken)
     {
-        lock (_connectionUse)
-        {
-            using var command = CreateCommand(statement);
-            cancellationToken.ThrowIfCancellationRequested();
+        using var held = _connection.Hold();
+        ThrowIfRolledBackBySqlite();
 
-            return command.ExecuteNonQuery();
-        }
+        return _connection.Count(statement, cancellationToken);
     }
 
     private List<TRow> ReadAll<TRow>(
@@ -272,22 +229,10 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         CancellationToken cancellationToken
     )
     {
-        lock (_connectionUse)
-        {
-            using var command = CreateCommand(statement);
-            cancellationToken.ThrowIfCancellationRequested();
-            using var reader = command.ExecuteReader();
-            var fieldReader = new SqliteFieldReader(reader);
-            var all = new List<TRow>();
+        using var held = _connection.Hold();
+        ThrowIfRolledBackBySqlite();
 
-            while (reader.Read())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                all.Add(materialize(fieldReader));
-            }
-
-            return all;
-        }
+        return _connection.ReadAll(statement, materialize, cancellationToken);
     }
 
     // Outside a transaction the rows of a write are all read before it commits, and given only after it did. Which
@@ -329,7 +274,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     )
     {
         var joinsTransaction = _inTransaction;
-        ThrowIfInTransactionCall();
+        ThrowIfExclusiveCallRunning();
         await using var command = CreateCommand(statement);
         await using var reader = StartReading(command, joinsTransaction, cancellationToken);
         var fieldReader = new SqliteFieldReader(reader);
@@ -342,42 +287,30 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
     private SqliteCommand CreateCommand(PreparedStatement statement)
     {
-        lock (_connectionUse)
-        {
-            ThrowIfClosed();
-            ThrowIfRolledBackBySqlite();
-            var command = connection.CreateCommand();
-            command.CommandText = statement.Sql;
-            statement.BindParameters?.Invoke(new SqliteParameterWriter(command.Parameters));
+        using var held = _connection.Hold();
+        ThrowIfRolledBackBySqlite();
 
-            return command;
-        }
+        return _connection.CreateCommand(statement);
     }
 
-    // The first step of a statement makes all of its changes, the rows of a RETURNING included.
     private SqliteDataReader StartReading(
         SqliteCommand command,
         bool joinsTransaction,
         CancellationToken cancellationToken
     )
     {
-        lock (_connectionUse)
-        {
-            ThrowIfClosed();
-            ThrowIfNotItsTurn(joinsTransaction);
-            cancellationToken.ThrowIfCancellationRequested();
+        using var held = _connection.Hold();
+        ThrowIfNotItsTurn(joinsTransaction);
 
-            return command.ExecuteReader();
-        }
+        return _connection.StartReading(command, cancellationToken);
     }
 
-    // Asked under the lock that the statement starts in: another thread may have begun or ended a transaction
-    // since the call came, and the statement would run on the wrong side of it.
+    // Asked while the connection is held for the statement: another thread may have begun or ended a transaction
+    // since the call came, and the statement would run on the wrong side of it. Holding it has refused a disposed
+    // session first, which ended its transaction too, and that is what the caller has to hear.
     private void ThrowIfNotItsTurn(bool joinsTransaction)
     {
-        // A disposed session ended its transaction too, and that is what the caller has to hear.
-        ThrowIfClosed();
-        ThrowIfInTransactionCall();
+        ThrowIfExclusiveCallRunning();
 
         if (joinsTransaction != _inTransaction)
         {
@@ -388,10 +321,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         }
     }
 
-    private void ThrowIfClosed() =>
-        ObjectDisposedException.ThrowIf(connection.State != ConnectionState.Open, connection);
-
-    private static InvalidOperationException SecondCall() =>
+    private static InvalidOperationException ExclusiveCallRunning() =>
         new(
             "The session is in the middle of a call that writes, begins or commits. A session runs one call at a "
                 + "time; open another session for a second one."

@@ -1445,6 +1445,22 @@
           "type": "CHOICE",
           "members": [
             {
+              "type": "FIELD",
+              "name": "modifier",
+              "content": {
+                "type": "SYMBOL",
+                "name": "identifier"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
               "type": "SYMBOL",
               "name": "member_expression"
             },
@@ -1487,6 +1503,10 @@
         {
           "type": "SYMBOL",
           "name": "identifier"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "builtin_call"
         },
         {
           "type": "SYMBOL",
@@ -1947,6 +1967,23 @@
         }
       ]
     },
+    "builtin_call": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "std::now"
+        },
+        {
+          "type": "STRING",
+          "value": "("
+        },
+        {
+          "type": "STRING",
+          "value": ")"
+        }
+      ]
+    },
     "member_expression": {
       "type": "PREC_LEFT",
       "value": 9,
@@ -2141,7 +2178,12 @@
       "name": "comment"
     }
   ],
-  "conflicts": [],
+  "conflicts": [
+    [
+      "assignment",
+      "expression"
+    ]
+  ],
   "precedences": [],
   "externals": [],
   "inline": [],

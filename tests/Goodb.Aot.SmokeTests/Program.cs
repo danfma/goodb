@@ -81,6 +81,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         )
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
+        && Matches(provider, "tickets", await Tickets(session), "key open/1.5/Utc/0 1 5")
         && Matches(
             provider,
             "payments",
@@ -127,7 +128,7 @@ static async Task<string> Items(ISessionFactory factory)
         await writing.CreateItemWithNote(Guid.NewGuid(), $"alone-{id}", Guid.NewGuid(), "note");
 
         await using var transaction = await writing.BeginTransactionAsync();
-        await writing.CreateItem(id, name, 1, "{\"k\":1}", 0);
+        await writing.CreateItem(id, name, 1, "{\"k\":1}");
         await writing.CreateItemWithNote(Guid.NewGuid(), $"joined-{id}", Guid.NewGuid(), "note");
         await transaction.CommitAsync();
     }
@@ -198,13 +199,27 @@ static async Task<string> Upserts(ISession session)
     );
 }
 
+// What the database and the schema fill: the key, the defaults and the version, and a key written over.
+static async Task<string> Tickets(ISession session)
+{
+    var opened = await session.OpenTicket("first");
+    var version = await session.CloseTicket(opened.Id);
+    var written = Random.Shared.Next(1_000_000, int.MaxValue / 2);
+    var imported = await session.ImportTicket(written, "imported");
+
+    return string.Create(
+        CultureInfo.InvariantCulture,
+        $"{(opened.Id > 0 ? "key" : "none")} {opened.Status}/{opened.Weight:0.0}/{opened.OpenedAt.Kind}/{opened.Version} {version} {(imported.Id == written ? imported.Version : -1)}"
+    );
+}
+
 // The units of a group, one of them with its SQL assembled when it runs.
 static async Task<string> Group(ISession session)
 {
     var id = Guid.NewGuid();
     var name = $"grouped-{id}";
 
-    await session.CreateItem(id, "ungrouped", 1, "{}", 0);
+    await session.CreateItem(id, "ungrouped", 1, "{}");
 
     var read = new StringBuilder().Append(await session.Items.Rename(id, name));
 

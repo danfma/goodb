@@ -1,6 +1,6 @@
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
+using Goodb.Testing.PostgreSql;
 using Npgsql;
-using Testcontainers.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -16,9 +16,8 @@ public sealed class DeferredConstraintTests
     [Test]
     public async Task Failure_at_the_implicit_commit_reaches_the_caller()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        var connectionString = postgres.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
         await using var admin = NpgsqlDataSource.Create(connectionString);
 

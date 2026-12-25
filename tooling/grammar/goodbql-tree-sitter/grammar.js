@@ -8,6 +8,11 @@ module.exports = grammar({
 
   word: $ => $.identifier,
 
+  // A name at the start of an assignment is its target or the word in front of it: what follows says which.
+  conflicts: $ => [
+    [$.assignment, $.expression],
+  ],
+
   extras: $ => [
     /\s+/,
     $.comment,
@@ -259,7 +264,10 @@ module.exports = grammar({
       $.expression,                                               // bare column or path: title / u.id
     ),
 
+    // The word in front of an assignment is `overwrite` (029). It is read as a name, so that a member, a parameter and
+    // an alias may still be called that; the highlight query tells the word apart.
     assignment: $ => seq(
+      optional(field('modifier', $.identifier)),
       choice($.member_expression, $.identifier),
       choice('=', '+=', '-='),
       $.expression,
@@ -271,6 +279,7 @@ module.exports = grammar({
     expression: $ => choice(
       $.member_expression,
       $.identifier,
+      $.builtin_call,
       $.string_literal,
       $.number_literal,
       $.boolean_literal,
@@ -317,6 +326,9 @@ module.exports = grammar({
       choice($.list_literal, $.identifier),
     )),
     list_literal: $ => seq('[', optional(seq($.expression, repeat(seq(',', $.expression)))), ']'),
+
+    // The one function of the standard library.
+    builtin_call: $ => seq('std::now', '(', ')'),
 
     member_expression: $ => prec.left(9, seq($.expression, '.', $.identifier)),
     call_expression: $ => prec(10, seq(

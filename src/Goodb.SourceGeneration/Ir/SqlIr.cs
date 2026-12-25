@@ -28,7 +28,11 @@ internal sealed record ColumnDef(
     bool NotNull,
     bool PrimaryKey,
     string? Default = null
-);
+)
+{
+    /// <summary>Whether the database fills the column at the insert (029 FR-003).</summary>
+    public bool IsGenerated { get; init; }
+}
 
 /// <summary>
 /// A value supplied to an INSERT/UPDATE: a bound positional parameter (optionally a JSON value, which some
@@ -43,6 +47,11 @@ internal abstract record SqlValue;
 /// </summary>
 internal sealed record ParamValue(int Index, GoodbType? DslType) : SqlValue;
 
+/// <summary>
+/// A value that the schema fills in (029), written in the text of the statement as the column definition writes it.
+/// </summary>
+internal sealed record FilledValue(string Literal) : SqlValue;
+
 /// <summary>A value the database computes (025).</summary>
 internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
 
@@ -56,7 +65,11 @@ internal sealed record InsertStatement(
     IReadOnlyList<SqlValue> Values,
     IReadOnlyList<string>? Returning = null,
     ConflictResolution? OnConflict = null
-) : SqlStatement;
+) : SqlStatement
+{
+    /// <summary>Whether a value is written over a column that the database numbers (029 FR-008).</summary>
+    public bool OverridesGeneratedKey { get; init; }
+}
 
 /// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
 /// <param name="Key">The columns of the primary key or of one unique constraint.</param>
@@ -216,6 +229,9 @@ internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 
 /// <summary>A date and time without a zone written in a <c>check</c> definition.</summary>
 internal sealed record WallClockExpr(long Ticks) : SqlExpr;
+
+/// <summary>The number one, as a value of <paramref name="Type"/>.</summary>
+internal sealed record OneExpr(GoodbType Type) : SqlExpr;
 
 /// <summary>A date written in a check.</summary>
 internal sealed record DateExpr(System.DateTime Date) : SqlExpr;

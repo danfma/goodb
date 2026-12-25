@@ -20,6 +20,8 @@ internal static class AnnotationCatalog
     public const string Column = "column";
     public const string Table = "table";
     public const string Schema = "schema";
+    public const string Generated = "generated";
+    public const string Default = "default";
 
     private static readonly AnnotationDefinition[] All =
     [
@@ -40,6 +42,8 @@ internal static class AnnotationCatalog
         new(Column, null, IsArgumentRequired: true),
         new(Table, null),
         new(Schema, null, IsArgumentRequired: true),
+        new(Generated, null),
+        new(Default, null, IsArgumentRequired: true),
     ];
 
     public static AnnotationDefinition? Find(string name) =>

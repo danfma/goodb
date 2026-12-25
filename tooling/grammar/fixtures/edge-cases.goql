@@ -150,3 +150,23 @@ entity Purchase extending Timestamped {
   @column("buyer_ref") buyer: Buyer;
   db: String;
 }
+
+# 029: values that the schema fills, and `overwrite` over them. `overwrite` is also a name.
+entity Order {
+  @primary @generated id: Long;
+  @default(std::now()) created_at: DateTime;
+  @default("open") status: String;
+  @default(-1) priority: Int;
+  @default(true) visible: Bool;
+  @concurrency version: Int;
+  overwrite: Bool;
+}
+
+mutation import_order(id: Long, overwrite: Bool) {
+  insert Order o {
+    overwrite o.id = id
+    overwrite o.version = 1
+    o.overwrite = overwrite
+    overwrite.created_at = std::now()
+  }
+}

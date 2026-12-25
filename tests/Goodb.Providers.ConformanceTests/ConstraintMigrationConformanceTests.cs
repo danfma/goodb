@@ -19,7 +19,7 @@ public sealed class ConstraintMigrationConformanceTests
     [Test]
     public async Task A_column_leaves_with_its_unique_and_check_constraints()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
 
         database.Capture(
             Members(

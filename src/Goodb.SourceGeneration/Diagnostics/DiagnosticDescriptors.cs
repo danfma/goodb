@@ -646,16 +646,6 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A row with a <c>concurrency</c> member is updated on conflict (023 FR-009).</summary>
-    public static readonly DiagnosticDescriptor ConflictUpdateOfVersionedEntity = new(
-        id: "ORM094",
-        title: "Update on conflict of a versioned entity",
-        messageFormat: "Mutation '{0}' cannot update '{1}' on conflict, because '{2}' is a concurrency member and an upsert cannot compare it; write an 'update' whose 'where' does, or use 'ignore'",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
     /// <summary>An insert or update assigns nothing.</summary>
     public static readonly DiagnosticDescriptor NothingAssigned = new(
         id: "ORM059",
@@ -932,6 +922,66 @@ internal static class DiagnosticDescriptors
         id: "ORM109",
         title: "Wrong annotation arguments",
         messageFormat: "Wrong arguments for '@{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>@generated</c> over a member the database cannot fill (029 FR-001).</summary>
+    public static readonly DiagnosticDescriptor InvalidGeneratedMember = new(
+        id: "ORM155",
+        title: "Member the database cannot fill",
+        messageFormat: "'@generated' cannot go on '{0}.{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>@default</c> over a member that cannot have that default (029 FR-013).</summary>
+    public static readonly DiagnosticDescriptor InvalidDefault = new(
+        id: "ORM156",
+        title: "Member that cannot take that default",
+        messageFormat: "'@default' cannot go on '{0}.{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>@concurrency</c> over a member that no update would change (029 FR-012).</summary>
+    public static readonly DiagnosticDescriptor InvalidConcurrencyMember = new(
+        id: "ORM157",
+        title: "Member that cannot be a version",
+        messageFormat: "'@concurrency' cannot go on '{0}.{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A plain assignment to a member that the database or Goodb fills (029 FR-007, FR-011).</summary>
+    public static readonly DiagnosticDescriptor AssignedFilledMember = new(
+        id: "ORM158",
+        title: "Assignment to a member that is filled",
+        messageFormat: "Mutation '{0}' cannot assign '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>overwrite</c> where it means nothing (029 FR-006).</summary>
+    public static readonly DiagnosticDescriptor MisplacedOverwrite = new(
+        id: "ORM159",
+        title: "Misplaced overwrite",
+        messageFormat: "Mutation '{0}' cannot say 'overwrite' before '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>on conflict</c> over a key that the database is still to choose (029 FR-019).</summary>
+    public static readonly DiagnosticDescriptor ConflictOverGeneratedKey = new(
+        id: "ORM160",
+        title: "Conflict that can never happen",
+        messageFormat: "Mutation '{0}' can never meet a row on '{1}', which the database chooses at the insert; write 'overwrite' before its assignment or name another key",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

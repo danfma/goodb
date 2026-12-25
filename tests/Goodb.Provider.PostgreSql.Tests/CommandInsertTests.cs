@@ -1,6 +1,6 @@
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
-using Testcontainers.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -14,9 +14,8 @@ public sealed class CommandInsertTests
     [Test]
     public async Task Authored_insert_command_writes_one_row_and_returns_it()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        var connectionString = postgres.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
         await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);

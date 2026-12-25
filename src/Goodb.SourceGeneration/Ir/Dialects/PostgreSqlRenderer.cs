@@ -54,6 +54,12 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override bool DeclaresForeignKeysInTable => false;
 
+    // 'serial' and 'BY DEFAULT' take the words too.
+    protected override string Overriding => " OVERRIDING SYSTEM VALUE";
+
+    protected override string RenderGenerated(ColumnDef column, ConstraintDef? key) =>
+        (column.PrimaryKey ? " PRIMARY KEY" : string.Empty) + " GENERATED ALWAYS AS IDENTITY";
+
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
     protected override string RenderTableExists(TableExistsStatement exists)

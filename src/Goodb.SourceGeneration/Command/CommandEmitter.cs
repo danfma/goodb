@@ -129,7 +129,14 @@ internal static class CommandEmitter
                 out var projection
             );
 
-            units.Add(new EmittedUnit(command.Group, method, Helpers: null));
+            var documentation = FilledDocumentation.Of(
+                command,
+                x => entities.Find(x.RootEntity, file.ModuleName)!
+            );
+
+            var documented = documentation is null ? method : documentation + "\n" + method;
+
+            units.Add(new EmittedUnit(command.Group, documented, Helpers: null));
 
             if (projection is not null)
             {
@@ -296,6 +303,10 @@ internal static class CommandEmitter
                 problems.Count == 0
                 && ValidateValues(update, root, entities, filePath, diagnostics);
         }
+
+        var overruled = new FilledMemberValidator(command, root).Problems();
+        diagnostics.AddRange(overruled);
+        ok &= overruled.Count == 0;
 
         var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
         diagnostics.AddRange(incomplete);
@@ -545,13 +556,24 @@ internal static class CommandEmitter
             var insertShape =
                 shape
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
+
+            var written = translated
+                .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
+                .ToList();
+
             return new InsertStatement(
                 table,
-                translated.Assignments.Select(x => x.Column).ToList(),
-                translated.Assignments.Select(x => x.Value).ToList(),
+                written.Select(x => x.Column).ToList(),
+                written.Select(x => x.Value).ToList(),
                 ReturningColumns(insertShape, entity, convention),
                 Resolution(cmd, entity, convention, translated)
-            );
+            )
+            {
+                OverridesGeneratedKey = cmd.Assignments.Any(x =>
+                    x.Overwrite is not null
+                    && entity.Properties.Any(p => p.Name == x.Column && p.IsGenerated)
+                ),
+            };
         }
 
         // A subquery in the condition is correlated with the row through its alias.
@@ -561,7 +583,10 @@ internal static class CommandEmitter
         return cmd.Kind == CommandKind.Update
             ? new UpdateStatement(
                 table,
-                translated.Assignments,
+                [
+                    .. translated.Assignments,
+                    .. SchemaFill.OfUpdate(entity, convention, rowAlias: null),
+                ],
                 translated.Where,
                 returning,
                 rowAlias
@@ -585,7 +610,13 @@ internal static class CommandEmitter
 
         var update = conflict.IsIgnore
             ? null
-            : new ConflictUpdate(command.Alias, translated.OnConflict);
+            : new ConflictUpdate(
+                command.Alias,
+                [
+                    .. translated.OnConflict,
+                    .. SchemaFill.OfUpdate(entity, convention, command.Alias),
+                ]
+            );
 
         return new ConflictResolution(key, update);
     }

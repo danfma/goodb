@@ -2,6 +2,7 @@ using Goodb.Abstractions.Migrations;
 using Goodb.Migrations;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
+using Goodb.Testing.PostgreSql;
 using Microsoft.Data.Sqlite;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -108,7 +109,7 @@ public sealed class ConcurrentSchemaConformanceTests
     {
         for (var round = 0; round < Rounds; round++)
         {
-            await using var database = await MigratedDatabase.StartAsync();
+            await using var database = await MigratedDatabase.CreateAsync();
             var id = new ColumnSnapshot("id", "Int", true, true, null);
             database.Capture(Members(id));
             database.Capture(Members(id, new ColumnSnapshot("code", "Int", false, false, null)));

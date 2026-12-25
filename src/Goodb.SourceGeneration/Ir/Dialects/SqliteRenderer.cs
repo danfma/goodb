@@ -59,6 +59,17 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
+    // Only 'INTEGER PRIMARY KEY' on the column is numbered, and AUTOINCREMENT keeps the key of a deleted row from
+    // being given again, as PostgreSQL does.
+    protected override string RenderGenerated(ColumnDef column, ConstraintDef? key) =>
+        (key is null ? string.Empty : " CONSTRAINT " + Quote(key.Name))
+        + " PRIMARY KEY AUTOINCREMENT";
+
+    protected override bool IsDeclaredByColumn(
+        ConstraintDef constraint,
+        CreateTableStatement table
+    ) => constraint.Kind == ConstraintIrKind.PrimaryKey && table.Columns.Any(x => x.IsGenerated);
+
     // SQLite has no schemas: fold the module schema into a single prefixed, quoted table identifier.
     public override string QualifyTable(TableRef table) => Quote(TableName(table));
 
@@ -148,6 +159,19 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     private string Narrowed(ColumnExpr column, string match, string exact) =>
         "(" + RenderExpr(column) + match + " AND " + exact + ")";
+
+    protected override string RenderFilled(string literal) =>
+        literal == ColumnDefaults.Now ? NativeFunc("now")
+        // A text is left as it is, whatever it holds.
+        : literal.StartsWith("'", System.StringComparison.Ordinal) ? literal
+        : BareLiterals(literal);
+
+    // SQLite takes an expression as a default only in parentheses.
+    protected override string RenderColumnDefault(string literal) =>
+        literal == ColumnDefaults.Now ? "(" + RenderFilled(literal) + ")" : RenderFilled(literal);
+
+    // A Decimal is a text, which its functions take.
+    protected override string RenderOne(GoodbType type) => type == GoodbType.Decimal ? "'1'" : "1";
 
     // SQLite's own operators compute a text as a floating-point number, so a Decimal is computed by functions that
     // the provider registers on every connection.

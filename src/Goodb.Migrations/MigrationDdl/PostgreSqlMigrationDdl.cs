@@ -22,6 +22,16 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
 
     protected override bool DeclaresForeignKeysInTable => false;
 
+    protected override string? RenderSetDefault(SetDefaultOperation set) =>
+        $"ALTER TABLE {QualifyTable(set.Schema, set.Table, set.IsNameExplicit)} ALTER COLUMN {Quote(set.Column)} "
+        + (
+            set.Default is null ? "DROP DEFAULT" : "SET DEFAULT " + RenderColumnDefault(set.Default)
+        );
+
+    // As the generator's PostgreSqlRenderer.
+    protected override string RenderGenerated(ColumnSnapshot column, ConstraintSnapshot? key) =>
+        (column.PrimaryKey ? " PRIMARY KEY" : string.Empty) + " GENERATED ALWAYS AS IDENTITY";
+
     protected override string QualifyTable(string? schema, string name, bool isNameExplicit) =>
         schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
 

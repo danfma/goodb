@@ -1,6 +1,6 @@
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
-using Testcontainers.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -15,9 +15,8 @@ public sealed class CommandConcurrencyTests
     [Test]
     public async Task Update_command_with_version_filter_detects_stale_write()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        var connectionString = postgres.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
         await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);
@@ -25,20 +24,20 @@ public sealed class CommandConcurrencyTests
 
         await using (var session = await factory.OpenSessionAsync())
         {
-            await session.CreateAccount(id, 100, 0);
+            await session.CreateAccount(id, 100);
         }
 
         // First writer wins: version 0 → 1.
         await using (var session = await factory.OpenSessionAsync())
         {
-            var affected = await session.BumpAccountBalance(id, 150, 0, 1);
+            var affected = await session.BumpAccountBalance(id, 150, 0);
             await Assert.That(affected).IsEqualTo(1);
         }
 
         // Second writer is stale (where a.version == 0 matches no row) → 0 affected.
         await using (var session = await factory.OpenSessionAsync())
         {
-            var affected = await session.BumpAccountBalance(id, 200, 0, 1);
+            var affected = await session.BumpAccountBalance(id, 200, 0);
             await Assert.That(affected).IsEqualTo(0);
         }
 
@@ -54,9 +53,8 @@ public sealed class CommandConcurrencyTests
     [Test]
     public async Task Delete_command_removes_the_row()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        var connectionString = postgres.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
         await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);

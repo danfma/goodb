@@ -44,14 +44,25 @@ public sealed record TableSnapshot(
 /// <param name="DslType">The neutral GoodbQL value type (e.g. <c>String</c>, <c>Int</c>, <c>Uuid</c>).</param>
 /// <param name="NotNull">Whether the column is NOT NULL.</param>
 /// <param name="PrimaryKey">Whether the column is a single-column primary key.</param>
-/// <param name="Default">An optional literal DEFAULT expression, or <see langword="null"/>.</param>
+/// <param name="Default">
+/// An optional literal DEFAULT expression, or <see langword="null"/>. It is written as PostgreSQL reads it (<c>now()</c>,
+/// <c>DATE '…'</c>); the SQLite renderers rewrite what SQLite does not read.
+/// </param>
 public sealed record ColumnSnapshot(
     string Name,
     string DslType,
     bool NotNull,
     bool PrimaryKey,
     string? Default
-);
+)
+{
+    /// <summary>
+    /// Whether the database fills the column at the insert (029). Left out of migration artifacts when not, so those
+    /// written before keep their content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsGenerated { get; init; }
+}
 
 /// <summary>The kind of a table-level constraint in a snapshot.</summary>
 public enum ConstraintSnapshotKind

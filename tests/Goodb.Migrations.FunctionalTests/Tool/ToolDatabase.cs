@@ -1,21 +1,10 @@
 using Goodb.Abstractions.Querying;
-using Goodb.Migrations.FunctionalTests.Infra;
 
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
-/// <summary>A database of its own in the shared container, so that its migration history is not another test's.</summary>
+/// <summary>What the tool left in a database.</summary>
 public static class ToolDatabase
 {
-    public static async Task<string> CreateAsync()
-    {
-        var name = "tool_" + Guid.NewGuid().ToString("N");
-        var server = await PostgresFixture.ConnectionStringAsync();
-        await PostgresFixture.CreateDatabaseAsync(name);
-
-        // The last value of a key wins.
-        return $"{server};Database={name}";
-    }
-
     public static async Task<IReadOnlyList<string>> ColumnsAsync(
         string connectionString,
         string schema

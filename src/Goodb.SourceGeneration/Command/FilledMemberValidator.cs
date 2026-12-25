@@ -1,0 +1,115 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+using Microsoft.CodeAnalysis;
+
+namespace Goodb.SourceGeneration.Command;
+
+/// <summary>
+/// Checks that a command writes nothing that the database or Goodb fills, unless an insert says <c>overwrite</c>, and
+/// that its <c>on conflict</c> can happen (029).
+/// </summary>
+internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity root)
+{
+    private readonly EntityModel _entity = root.Model;
+
+    public IReadOnlyList<DiagnosticInfo> Problems()
+    {
+        var inserts = command.Kind == CommandKind.Insert;
+
+        var updated = command.Conflict is { } conflict ? conflict.Assignments.AsEnumerable() : [];
+
+        return
+        [
+            .. command.Assignments.SelectMany(x => OfAssignment(x, inserts)),
+            .. updated.SelectMany(x => OfAssignment(x, inserts: false)),
+            .. OfConflictKey(),
+        ];
+    }
+
+    private IEnumerable<DiagnosticInfo> OfAssignment(Assignment assignment, bool inserts)
+    {
+        var member = _entity.Properties.FirstOrDefault(x => x.Name == assignment.Column);
+        var filler = member is null ? null : Filler(member);
+        var written = $"{command.Alias}.{assignment.Column}";
+
+        if (assignment.Overwrite is { } overwrite)
+        {
+            if (!inserts)
+            {
+                yield return Report(
+                    DiagnosticDescriptors.MisplacedOverwrite,
+                    overwrite,
+                    written,
+                    "it stands only in an 'insert'"
+                );
+            }
+            else if (filler is null)
+            {
+                yield return Report(
+                    DiagnosticDescriptors.MisplacedOverwrite,
+                    overwrite,
+                    written,
+                    "a plain assignment is enough, as nothing else fills it"
+                );
+            }
+        }
+        else if (filler is not null)
+        {
+            var advice = inserts
+                ? $"; to write it in place of that, say 'overwrite {written} = …'"
+                : string.Empty;
+
+            yield return Report(
+                DiagnosticDescriptors.AssignedFilledMember,
+                assignment.Location,
+                assignment.Column,
+                filler + advice
+            );
+        }
+    }
+
+    // Until the row is inserted it has no such key, so no row can have the same one.
+    private IEnumerable<DiagnosticInfo> OfConflictKey()
+    {
+        if (command.Conflict is not { } conflict)
+        {
+            yield break;
+        }
+
+        var overwritten = command
+            .Assignments.Where(x => x.Overwrite is not null)
+            .Select(x => x.Column);
+
+        var chosen = conflict
+            .Key.Except(overwritten)
+            .FirstOrDefault(x => _entity.Properties.Any(p => p.Name == x && p.IsGenerated));
+
+        if (chosen is not null)
+        {
+            yield return Report(
+                DiagnosticDescriptors.ConflictOverGeneratedKey,
+                conflict.Location,
+                chosen
+            );
+        }
+    }
+
+    // Null for a member that a command may assign, a '@default' one included.
+    private static string? Filler(PropertyModel member) =>
+        member.Fill switch
+        {
+            MemberFill.Database => "the database fills it at the insert",
+            MemberFill.Version =>
+                "Goodb writes 0 at the insert and adds 1 in every update; a condition may compare it",
+            _ => null,
+        };
+
+    private DiagnosticInfo Report(
+        DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] args
+    ) => new(descriptor, location, new EquatableArray<string>([command.Name, .. args]));
+}

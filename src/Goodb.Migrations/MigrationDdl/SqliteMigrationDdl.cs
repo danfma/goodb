@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
@@ -13,6 +14,9 @@ namespace Goodb.Migrations.MigrationDdl;
 /// </summary>
 internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 {
+    // As the generator's ColumnDefaults.Now.
+    private const string Now = "now()";
+
     private const string TimestampPattern =
         @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|-?infinity)(?:\+00)?'";
 
@@ -43,12 +47,30 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 
     protected override bool DeclaresForeignKeysInTable => true;
 
+    // As the generator's SqliteRenderer.
+    protected override string RenderGenerated(ColumnSnapshot column, ConstraintSnapshot? key) =>
+        (key is null ? string.Empty : " CONSTRAINT " + Quote(key.Name))
+        + " PRIMARY KEY AUTOINCREMENT";
+
+    protected override bool IsDeclaredByColumn(
+        ConstraintSnapshot constraint,
+        TableSnapshot table
+    ) =>
+        constraint.Kind == ConstraintSnapshotKind.PrimaryKey
+        && table.Columns.Any(x => x.IsGenerated);
+
     // As the generator's SqliteRenderer.TableName.
     protected override string QualifyTable(string? schema, string name, bool isNameExplicit) =>
         schema is null || isNameExplicit ? Quote(name) : Quote(schema + "." + name);
 
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
         null;
+
+    // As the generator's SqliteRenderer.
+    protected override string RenderColumnDefault(string literal) =>
+        literal == Now ? "(strftime('%Y-%m-%d %H:%M:%f000', 'now'))"
+        : literal.StartsWith('\'') ? literal
+        : BareLiterals(literal);
 
     // As the generator's SqliteRenderer: a date and time is stored without its type or offset.
     protected override string RenderConstraint(ConstraintSnapshot constraint) =>
@@ -104,6 +126,10 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
             DropConstraintOperation => null,
             DropColumnOperation => null,
             AddColumnOperation { Column.PrimaryKey: true } => null,
+            // A generated column is the key, also when a constraint of the table is what says so.
+            AddColumnOperation { Column.IsGenerated: true } => null,
+            // SQLite adds a column only with a constant default.
+            AddColumnOperation { Column.Default: Now } => null,
             _ => base.Render(operation),
         };
 }

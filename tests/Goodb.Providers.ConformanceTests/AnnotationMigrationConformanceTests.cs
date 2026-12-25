@@ -19,9 +19,9 @@ public sealed class AnnotationMigrationConformanceTests
         string module
     )
     {
-        await using var migrated = await MigratedDatabase.StartAsync();
+        await using var migrated = await MigratedDatabase.CreateAsync();
         CopyArtifacts(module, migrated.MigrationsDirectory);
-        var schema = SnapshotOf(module);
+        var schema = WithoutTheVersionOfGuards(SnapshotOf(module));
 
         await migrated.ApplyAsync();
 
@@ -36,6 +36,31 @@ public sealed class AnnotationMigrationConformanceTests
         await Assert.That(status.Applied.Count).IsEqualTo(1);
         await Assert.That(migrated.Capture(schema).Created).IsFalse();
     }
+
+    // '@concurrency' no longer takes a 'Char' (029), and the artifact has the default that it gave the column.
+    private static SchemaSnapshot WithoutTheVersionOfGuards(SchemaSnapshot schema) =>
+        schema with
+        {
+            Tables =
+            [
+                .. schema.Tables.Select(x =>
+                    x with
+                    {
+                        Columns =
+                        [
+                            .. x.Columns.Select(c =>
+                                x.Name == "guarded" && c.Name == "version"
+                                    ? c with
+                                    {
+                                        Default = "0",
+                                    }
+                                    : c
+                            ),
+                        ],
+                    }
+                ),
+            ],
+        };
 
     private static SchemaSnapshot SnapshotOf(string module)
     {

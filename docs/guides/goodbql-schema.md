@@ -68,7 +68,9 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | Annotation | Before | Says |
 | --- | --- | --- |
 | `@primary` | a member or scalar; an entity, with members | Primary key |
-| `@concurrency` | a member or scalar | Optimistic concurrency token |
+| `@concurrency` | a member or scalar | Optimistic concurrency token, counted by Goodb |
+| `@generated` | a member | The database fills the key |
+| `@default(value)` | a member | What an insert writes when the member is left out |
 | `@unique` | a member or scalar; an entity, with members | No two rows alike |
 | `@check(expression)` | a member, scalar or entity | A condition each row meets |
 | `@one_of(a, b, …)` | a member or scalar | One of these values |
@@ -420,7 +422,10 @@ any [expression](queries-and-mutations.md#predicates) does.
 
 | Code | Case |
 | --- | --- |
-| `ORM030` | A concurrency token that is not a number, a `String` or a `Char`: its column starts at `0` |
+| `ORM030` | A concurrency token that is not a number |
+| `ORM155` | `@generated` on anything but a `Short`, `Int` or `Long` member that alone is the primary key |
+| `ORM156` | `@default` on a key or a `@generated` or `@concurrency` member, or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
+| `ORM157` | `@concurrency` on an optional member or a member of the key |
 | `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case |
 | `ORM036` | More than one primary key (several members are one key with `@primary(a, b)`), an optional member in a key, a member named twice, or a line break in a database name |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
@@ -460,16 +465,49 @@ entity, `@primary(code)`, and means the same. A key of several members is declar
 `@primary(order, line)`; such an entity has no identity equality and is not read with `GetAsync`. A second
 primary key is a build error (`ORM036`).
 
-A `concurrency` member starts at 0, so it is a number, a `String` or a `Char` (`ORM030`), and an `insert` may leave it out. Goodb neither checks nor increments it on an `update`: the
-mutation says so itself, and a result of zero rows, or `null` with `returning`, means that someone else changed the row first.
+A `@concurrency` member is a number that is not optional and no part of the key (`ORM030`, `ORM157`). Goodb writes 0 at
+the insert and adds 1 in every `update` of the entity, in the same statement, so no command assigns it (`ORM158`). Goodb
+does not add a condition: the mutation says which version it expects, and a result of zero rows, or `null` with
+`returning`, means that someone else changed the row first.
 
 ```goql
 mutation set_balance(id: Uuid, version: Int, balance: Decimal) {
   update Account a
   where a.id == id && a.version == version
-  set { a.balance = balance a.version = a.version + 1 }
+  set { a.balance = balance }
+  returning a.version
 }
 ```
+
+A `Byte` version stops at 255, where the update is an error of the database. A `Short` stops at 32767 in the same way on
+PostgreSQL; SQLite stores the number, and reading it fails. A `Float` no longer counts past 2^24, nor a `Double` past
+2^53. Use `Int` or `Long`.
+
+## Values That The Database Or The Schema Fills
+
+```goql
+entity Order {
+  @primary @generated id: Long;
+  @default(std::now()) created_at: DateTime;
+  @default("open") status: String;
+  total: Decimal;
+}
+```
+
+`@generated` stands on a `Short`, `Int` or `Long` member that alone is the primary key. The column is
+`GENERATED ALWAYS AS IDENTITY` on PostgreSQL and `INTEGER PRIMARY KEY AUTOINCREMENT` on SQLite. Over a table that exists,
+a `serial` column and either kind of identity work, `overwrite` included. A migration creates such a column with a new
+table; a member that gains or loses `@generated` in an existing table is reported, and you change it yourself. A `Uuid`
+key, a computed column and a value from a trigger are not supported.
+
+`@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are, or
+`std::now()` for a `DateTime`. The insert writes the value, so it holds over a table without the default; the DDL and the
+migrations also give it to the column, so a required member with a default can be added to a table that has rows. A JSON
+default cannot contain a string, because a literal cannot hold a double quote there.
+
+Who may assign what, `overwrite`, and upsert are in
+[queries and mutations](queries-and-mutations.md#values-the-schema-fills). The entity stays as it was: a `@generated`
+member is `required` in C#, because an entity is what a query returns.
 
 A unique constraint over several members is written on the entity. It may name a single reference, which stands for its foreign key:
 

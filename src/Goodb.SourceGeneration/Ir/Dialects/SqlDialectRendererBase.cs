@@ -23,6 +23,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract bool RendersCreateSchema { get; }
 
+    /// <summary>What a dialect writes to take a value for a column that it numbers itself.</summary>
+    protected virtual string Overriding => string.Empty;
+
     /// <summary>What a dialect writes before an <c>OFFSET</c> that has no <c>LIMIT</c>.</summary>
     protected virtual string UnboundedLimit => string.Empty;
 
@@ -153,6 +156,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ParamValue p => Placeholder(p.Index)
                 + (p.DslType is { } type ? ParameterCast(type) : string.Empty),
             NativeValue n => NativeFunc(n.Func),
+            FilledValue f => RenderFilled(f.Literal),
             ComputedValue c => RenderExpr(c.Expr),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
@@ -165,7 +169,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table));
         AppendAlias(sql, insert.OnConflict?.Update?.RowAlias);
-        sql.Append(" (").Append(columns).Append(") VALUES (").Append(values).Append(')');
+        sql.Append(" (").Append(columns).Append(')');
+
+        if (insert.OverridesGeneratedKey)
+        {
+            sql.Append(Overriding);
+        }
+
+        sql.Append(" VALUES (").Append(values).Append(')');
 
         if (insert.OnConflict is { } conflict)
         {
@@ -198,6 +209,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderCreateTable(CreateTableStatement createTable)
     {
         var parts = new List<string>();
+        var key = createTable.TableConstraints?.FirstOrDefault(x =>
+            x.Kind == ConstraintIrKind.PrimaryKey
+        );
+
         foreach (var c in createTable.Columns)
         {
             var col = Quote(c.Name) + " " + TypeName(c.DslType);
@@ -206,14 +221,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 col += " NOT NULL";
             }
 
-            if (c.PrimaryKey)
-            {
-                col += " PRIMARY KEY";
-            }
+            col += c.IsGenerated
+                ? RenderGenerated(c, key)
+                : (c.PrimaryKey ? " PRIMARY KEY" : string.Empty);
 
             if (!string.IsNullOrEmpty(c.Default))
             {
-                col += " DEFAULT " + c.Default;
+                col += " DEFAULT " + RenderColumnDefault(c.Default!);
             }
 
             parts.Add(col);
@@ -224,7 +238,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         // rendering is shared; dialect-specific cases (e.g. regex) are added by overrides later.
         if (createTable.TableConstraints is { Count: > 0 } constraints)
         {
-            foreach (var c in constraints)
+            foreach (var c in constraints.Where(x => !IsDeclaredByColumn(x, createTable)))
             {
                 var rendered = RenderConstraint(c);
                 if (!string.IsNullOrEmpty(rendered))
@@ -242,6 +256,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var body = string.Join(", ", parts);
         return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table)} ({body})";
     }
+
+    /// <summary>
+    /// What follows the type of a column that the database fills: its own numbering, and its key when the column
+    /// declares it. <paramref name="key"/> is the key that the table declares as a constraint, if it does.
+    /// </summary>
+    protected abstract string RenderGenerated(ColumnDef column, ConstraintDef? key);
+
+    /// <summary>Whether a dialect writes the constraint on a column instead of on the table.</summary>
+    protected virtual bool IsDeclaredByColumn(
+        ConstraintDef constraint,
+        CreateTableStatement table
+    ) => false;
 
     private string RenderAddForeignKeys(AddForeignKeysStatement add)
     {
@@ -568,6 +594,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             ColumnExpr { Alias: null } c => Quote(c.Column),
             ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
+            OneExpr o => RenderOne(o.Type),
             ParamExpr p => (numbered ? Placeholder(p.Index) : Marked(p.Index))
                 + ParameterCast(p.Type),
             ComparisonExpr c => RenderComparison(c, numbered),
@@ -612,6 +639,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 $"Unknown expression: {expr.GetType().Name}"
             ),
         };
+
+    /// <summary>Writes a value that the schema fills in, given as PostgreSQL reads it.</summary>
+    protected virtual string RenderFilled(string literal) => literal;
+
+    /// <summary>Writes it where it is the default of a column.</summary>
+    protected virtual string RenderColumnDefault(string literal) => RenderFilled(literal);
+
+    /// <summary>Writes the number one as an operand of <paramref name="type"/>.</summary>
+    protected virtual string RenderOne(GoodbType type) => "1";
 
     /// <summary>Writes arithmetic over operands already written.</summary>
     protected virtual string RenderArithmetic(

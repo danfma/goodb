@@ -425,18 +425,19 @@ internal static class EntityBindingEmitter
     private static string Arg(ConstraintModel c, int place) =>
         c.Args.Count > place ? c.Args[place].Value : "0";
 
-    // A value column; the optimistic-concurrency token (012) defaults to 0 (incremented on update).
+    // A value column, with the value that an insert has for it when the command gives none.
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)
     {
-        var defaultValue = p.IsConcurrency ? "0" : null;
-
         return new ColumnDef(
             EntityColumns.ValueColumn(p, convention),
             GoodbType.From(p.DslType),
             !p.IsNullable,
             p.IsPrimary && !p.Constraints.Any(IsNamedKey),
-            defaultValue
-        );
+            ColumnDefaults.Of(p)
+        )
+        {
+            IsGenerated = p.IsGenerated,
+        };
     }
 
     // A key of one column has the name PostgreSQL would give it on the column, wherever it is declared.

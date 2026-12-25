@@ -128,6 +128,7 @@ public sealed class SchemaKeyAndNameTests
     [Arguments("entity A { }", "ORM133")]
     [Arguments("entity A { bs: Set<B>; } entity B { K a: A?; }", "ORM133")]
     [Arguments("entity A { K @concurrency v: Bool; }", "ORM030")]
+    [Arguments("entity A { K @concurrency v: String; }", "ORM030")]
     [Arguments("entity A { K @concurrency v: Uuid; }", "ORM030")]
     [Arguments("entity A { K @concurrency v: Date; }", "ORM030")]
     [Arguments("entity A { K @concurrency v: Time; }", "ORM030")]

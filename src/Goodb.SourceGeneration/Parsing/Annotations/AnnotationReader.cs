@@ -160,7 +160,9 @@ internal static class AnnotationReader
         {
             var name = ReadArgumentName(tokens);
 
-            if (ReadValue(tokens, name) is not { } argument)
+            var read = StartsNow(tokens) ? ReadNow(tokens, name) : ReadValue(tokens, name);
+
+            if (read is not { } argument)
             {
                 return false;
             }
@@ -174,6 +176,32 @@ internal static class AnnotationReader
         }
 
         return true;
+    }
+
+    private static bool StartsNow(TokenStream tokens) =>
+        tokens.Current is { Kind: TokenKind.Identifier, Text: "std" }
+        && tokens.Peek.Kind == TokenKind.DoubleColon;
+
+    // 'std::now()', the only function.
+    private static AnnotationArgument? ReadNow(TokenStream tokens, string? name)
+    {
+        tokens.Advance();
+        tokens.Advance();
+
+        if (tokens.Current is not { Kind: TokenKind.Identifier, Text: "now" })
+        {
+            tokens.Error("the only function is std::now()");
+
+            return null;
+        }
+
+        tokens.Advance();
+
+        return
+            tokens.Expect(TokenKind.LeftParen, "'(' after 'std::now'")
+            && tokens.Expect(TokenKind.RightParen, "')' to close 'std::now('")
+            ? new AnnotationArgument(name, "std::now()", TokenKind.DoubleColon)
+            : null;
     }
 
     private static string? ReadArgumentName(TokenStream tokens)

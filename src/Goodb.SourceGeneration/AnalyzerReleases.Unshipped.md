@@ -65,7 +65,6 @@ ORM090  | GoodbQL | Error    | Conflict target that is not a key
 ORM091  | GoodbQL | Error    | Conflict key assigned on conflict
 ORM092  | GoodbQL | Error    | Ignore in a binding
 ORM093  | GoodbQL | Error    | Upsert form not supported
-ORM094  | GoodbQL | Error    | Update on conflict of a versioned entity
 ORM095  | GoodbQL | Error    | Missing module declaration
 ORM096  | GoodbQL | Error    | Reference to an abstract entity
 ORM098  | GoodbQL | Error    | Relationship over an entity without a single-column key
@@ -84,5 +83,11 @@ ORM131  | GoodbQL | Error    | Two generated types of one name
 ORM132  | GoodbQL | Error    | Check that a database cannot run
 ORM133  | GoodbQL | Error    | Entity without a column
 ORM150  | GoodbQL | Error    | Returning that cannot tell a missing row
+ORM155  | GoodbQL | Error    | Member the database cannot fill
+ORM156  | GoodbQL | Error    | Member that cannot take that default
+ORM157  | GoodbQL | Error    | Member that cannot be a version
+ORM158  | GoodbQL | Error    | Assignment to a member that is filled
+ORM159  | GoodbQL | Error    | Misplaced overwrite
+ORM160  | GoodbQL | Error    | Conflict that can never happen
 ORM165  | GoodbQL | Error    | Reference to an entity with a composite key
 ORM166  | GoodbQL | Error    | Reference to an entity without a key

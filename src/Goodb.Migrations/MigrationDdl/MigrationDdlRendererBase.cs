@@ -41,6 +41,12 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     protected virtual string? RenderDropConstraint(DropConstraintOperation drop) =>
         $"ALTER TABLE {QualifyTable(drop.Schema, drop.Table, drop.IsNameExplicit)} DROP CONSTRAINT {Quote(drop.ConstraintName)}";
 
+    /// <summary><see langword="null"/> for a dialect that changes no default of a column that exists.</summary>
+    protected virtual string? RenderSetDefault(SetDefaultOperation set) => null;
+
+    /// <summary>Writes the default of a column, which the snapshot has as PostgreSQL reads it.</summary>
+    protected virtual string RenderColumnDefault(string literal) => literal;
+
     /// <summary><see langword="null"/> for a dialect that renames no constraint.</summary>
     protected virtual string? RenderRenameConstraint(RenameConstraintOperation rename) => null;
 
@@ -55,12 +61,13 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             DropTableOperation op =>
                 $"DROP TABLE {QualifyTable(op.Schema, op.Name, op.IsNameExplicit)}",
             AddColumnOperation op =>
-                $"ALTER TABLE {QualifyTable(op.Schema, op.Table, op.IsNameExplicit)} ADD COLUMN {RenderColumn(op.Column)}",
+                $"ALTER TABLE {QualifyTable(op.Schema, op.Table, op.IsNameExplicit)} ADD COLUMN {RenderColumn(op.Column, key: null)}",
             AddConstraintOperation op => RenderAddConstraint(op),
             DropColumnOperation op =>
                 $"ALTER TABLE {QualifyTable(op.Schema, op.Table, op.IsNameExplicit)} DROP COLUMN {Quote(op.Column)}",
             DropConstraintOperation op => RenderDropConstraint(op),
             RenameConstraintOperation op => RenderRenameConstraint(op),
+            SetDefaultOperation op => RenderSetDefault(op),
             _ => null,
         };
 
@@ -174,13 +181,17 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     protected string RenderCreateTable(TableSnapshot table)
     {
         var parts = new List<string>(table.Columns.Count + table.Constraints.Count);
+        var key = table.Constraints.FirstOrDefault(x =>
+            x.Kind == ConstraintSnapshotKind.PrimaryKey
+        );
+
         foreach (var c in table.Columns)
         {
-            parts.Add(RenderColumn(c));
+            parts.Add(RenderColumn(c, key));
         }
 
         var declared = table.Constraints.Where(x =>
-            x.References is null || DeclaresForeignKeysInTable
+            (x.References is null || DeclaresForeignKeysInTable) && !IsDeclaredByColumn(x, table)
         );
 
         // A constraint the dialect cannot enforce renders to nothing.
@@ -189,7 +200,17 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
         return $"CREATE TABLE IF NOT EXISTS {QualifyTable(table.Schema, table.Name, table.IsNameExplicit)} ({string.Join(", ", parts)})";
     }
 
-    protected string RenderColumn(ColumnSnapshot c)
+    /// <summary>
+    /// What follows the type of a column that the database fills: its own numbering, and its key when the column
+    /// declares it. <paramref name="key"/> is the key that the table declares as a constraint, if it does.
+    /// </summary>
+    protected abstract string RenderGenerated(ColumnSnapshot column, ConstraintSnapshot? key);
+
+    /// <summary>Whether a dialect writes the constraint on a column instead of on the table.</summary>
+    protected virtual bool IsDeclaredByColumn(ConstraintSnapshot constraint, TableSnapshot table) =>
+        false;
+
+    protected string RenderColumn(ColumnSnapshot c, ConstraintSnapshot? key)
     {
         var sql = $"{Quote(c.Name)} {TypeName(c.DslType)}";
         if (c.NotNull)
@@ -197,14 +218,14 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             sql += " NOT NULL";
         }
 
-        if (c.PrimaryKey)
-        {
-            sql += " PRIMARY KEY";
-        }
+        sql +=
+            c.IsGenerated ? RenderGenerated(c, key)
+            : c.PrimaryKey ? " PRIMARY KEY"
+            : string.Empty;
 
         if (c.Default is not null)
         {
-            sql += " DEFAULT " + c.Default;
+            sql += " DEFAULT " + RenderColumnDefault(c.Default);
         }
 
         return sql;

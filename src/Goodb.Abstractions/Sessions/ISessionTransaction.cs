@@ -12,6 +12,10 @@ namespace Goodb.Abstractions.Sessions;
 /// end it: its commit reports that this part is done, its rollback makes the outer transaction impossible to
 /// commit, and in both cases later calls still run inside the outer transaction until that one ends.
 /// </para>
+/// <para>
+/// The session runs one call at a time, the commit of its transaction included. A rollback gives up a commit that
+/// waits (see <see cref="RollbackAsync"/>).
+/// </para>
 /// </remarks>
 public interface ISessionTransaction : IAsyncDisposable
 {
@@ -22,11 +26,16 @@ public interface ISessionTransaction : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when committed.</returns>
     /// <exception cref="InvalidOperationException">
-    /// The transaction has already completed, or a call inside it failed.
+    /// The transaction has already completed, a call inside it failed, or a rollback gave up the commit while it waited.
     /// </exception>
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Rolls back the transaction. Later calls on the session commit on their own again.</summary>
+    /// <remarks>
+    /// Made while <see cref="CommitAsync"/> waits for a lock, it gives that commit up: the commit then fails. The
+    /// commit may already have won, and its result says which of the two happened. Not every provider takes this
+    /// second call: one that refuses it throws the exception of its driver, and the commit goes on.
+    /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>
     /// <exception cref="InvalidOperationException">The transaction has already completed.</exception>

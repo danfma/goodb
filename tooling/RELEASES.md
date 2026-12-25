@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Language — values that the schema fills (029)
+
+- `@generated` on a `Short`, `Int` or `Long` member that alone is the primary key: the database fills it at the insert.
+- `@default(value)` and `@default(std::now())`: an insert that leaves the member out writes the value, and the column has
+  it as its `DEFAULT`. A changed default is a migration that destroys nothing.
+- `overwrite a.x = …`, in an `insert`, writes a `@generated` or `@concurrency` member in place of what fills it.
+- The XML documentation of a mutation names what is filled for it.
+
+### Language — `@concurrency` is counted by Goodb (breaking)
+
+- An insert writes 0 and every update adds 1. A command that assigns the member is a build error (`ORM158`). What to
+  write now: delete the assignment (`a.version = 0` in an insert, `a.version = a.version + 1` in an update) and the
+  parameter that only fed it. An import that carries versions writes `overwrite a.version = x.version`. The condition on
+  the version stays in `where`, written by you.
+- `@concurrency` stands on a number that is not optional and is no part of the key. On a `String` or a `Char` it is
+  `ORM030`; on an optional member or a key, `ORM157`. Removing the annotation from such a member keeps the column, and
+  the next migration drops the `DEFAULT 0` that Goodb gave it.
+- An upsert can now update an entity that has a version (`ORM094` is gone): the update half adds 1 to the version of the
+  row that exists.
+
+### Grammar — values that the schema fills (029)
+
+- Tree-sitter: an `assignment` has an optional `modifier` field (`overwrite`), and `std::now()` is a `builtin_call`, in
+  annotations too. TextMate, VS Code and the Zed queries highlight both.
+
 ### Schema — unary `+` in a `check`
 
 - The `+` is no longer part of the definition: SQLite compared `+column` without the type of the column, so a `Decimal`
