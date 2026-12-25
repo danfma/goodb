@@ -20,6 +20,17 @@ public static class SchemaDiffer
         var ops = new List<MigrationOperation>();
         var unsupported = new List<UnsupportedChange>();
 
+        // Foreign keys that go away are dropped first: PostgreSQL drops neither a column's constraint twice nor a
+        // table that another one refers to (024).
+        var keptForeignKeys = new HashSet<(string, string, ForeignKeyTarget, string)>(
+            ForeignKeys(after).Select(Identity)
+        );
+
+        foreach (var x in ForeignKeys(before).Where(x => !keptForeignKeys.Contains(Identity(x))))
+        {
+            ops.Add(new DropConstraintOperation(x.Table.Schema, x.Table.Name, x.Constraint.Name));
+        }
+
         // New schemas (ordered).
         var beforeSchemas = new HashSet<string>(before.Schemas, StringComparer.Ordinal);
         foreach (
@@ -100,8 +111,12 @@ public static class SchemaDiffer
             ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
         }
 
-        // Dropped constraints (destructive).
-        foreach (var c in before.Constraints.Where(c => !afterCons.ContainsKey(c.Name)))
+        // Dropped constraints (destructive). Foreign keys are dropped before anything else.
+        foreach (
+            var c in before.Constraints.Where(c =>
+                c.References is null && !afterCons.ContainsKey(c.Name)
+            )
+        )
         {
             ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
         }
@@ -111,7 +126,11 @@ public static class SchemaDiffer
         {
             if (!ConstraintEquals(beforeCons[c.Name], c))
             {
-                ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
+                if (beforeCons[c.Name].References is null)
+                {
+                    ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
+                }
+
                 ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
             }
         }
@@ -122,7 +141,21 @@ public static class SchemaDiffer
     private static bool ConstraintEquals(ConstraintSnapshot a, ConstraintSnapshot b) =>
         a.Kind == b.Kind
         && string.Equals(a.CheckSql, b.CheckSql, StringComparison.Ordinal)
+        && a.References == b.References
         && a.Columns.SequenceEqual(b.Columns, StringComparer.Ordinal);
+
+    private static IEnumerable<(TableSnapshot Table, ConstraintSnapshot Constraint)> ForeignKeys(
+        SchemaSnapshot snapshot
+    ) =>
+        snapshot.Tables.SelectMany(
+            t => t.Constraints.Where(c => c.References is not null),
+            (t, c) => (t, c)
+        );
+
+    // What makes a foreign key the same one: where it is, what it is called and what it connects.
+    private static (string, string, ForeignKeyTarget, string) Identity(
+        (TableSnapshot Table, ConstraintSnapshot Constraint) x
+    ) => (Key(x.Table), x.Constraint.Name, x.Constraint.References!, x.Constraint.Columns[0]);
 
     private static string Key(TableSnapshot t) => (t.Schema ?? "") + "." + t.Name;
 

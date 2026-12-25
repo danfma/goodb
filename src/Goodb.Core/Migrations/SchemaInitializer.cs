@@ -44,6 +44,11 @@ public static class SchemaInitializer
             }
         }
 
+        // Like every constraint, a foreign key comes with its table: one that exists is left as it is, and changing
+        // it belongs to a migration. So what is missing has to be known before the tables are created.
+        var missing = await MissingTablesWithForeignKeysAsync(db, bindings, cancellationToken)
+            .ConfigureAwait(false);
+
         foreach (var binding in bindings)
         {
             await db.ExecuteAsync(
@@ -53,6 +58,60 @@ public static class SchemaInitializer
                 .ConfigureAwait(false);
         }
 
+        foreach (var binding in missing)
+        {
+            await db.ExecuteAsync(
+                    new PreparedStatement(binding.AddForeignKeysSql(db.Dialect)),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
         await db.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // None on a dialect that declares foreign keys in CREATE TABLE.
+    private static async ValueTask<List<IEntityBinding>> MissingTablesWithForeignKeysAsync(
+        IDbSession db,
+        IReadOnlyCollection<IEntityBinding> bindings,
+        CancellationToken cancellationToken
+    )
+    {
+        var missing = new List<IEntityBinding>();
+
+        foreach (var binding in bindings)
+        {
+            if (string.IsNullOrEmpty(binding.AddForeignKeysSql(db.Dialect)))
+            {
+                continue;
+            }
+
+            if (!await TableExistsAsync(db, binding, cancellationToken).ConfigureAwait(false))
+            {
+                missing.Add(binding);
+            }
+        }
+
+        return missing;
+    }
+
+    private static async ValueTask<bool> TableExistsAsync(
+        IDbSession db,
+        IEntityBinding binding,
+        CancellationToken cancellationToken
+    )
+    {
+        var rows = db.QueryAsync(
+            new PreparedStatement(binding.TableExistsSql(db.Dialect)),
+            static reader => reader.GetValue<int>(0),
+            cancellationToken
+        );
+
+        await foreach (var _ in rows.ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        return false;
     }
 }

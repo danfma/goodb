@@ -98,7 +98,7 @@ public sealed class PagingConformanceTests
             var log = await harness.ServerLogAsync();
 
             var loops = Regex
-                .Matches(log, @"Scan[^\n]* on tag [^\n]*\(actual [^\n)]*loops=(\d+)\)")
+                .Matches(log, @"Scan[^\n]* on tag tags [^\n]*\(actual [^\n)]*loops=(\d+)\)")
                 .Select(x => x.Groups[1].Value)
                 .ToList();
 

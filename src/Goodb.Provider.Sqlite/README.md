@@ -41,6 +41,11 @@ await using var factory = GoodbSqlite.CreateSessionFactory(connectionString); //
 await GoodbSqlite.EnsureCreatedAsync(connectionString);                       // schema persists via the keep-alive
 ```
 
+## Foreign keys
+
+A reference is a foreign key, and the provider turns `foreign_keys` on for every connection it opens. A connection string with
+`Foreign Keys=False` is refused with an `ArgumentException`.
+
 ## Requirements
 
 - .NET 10+.

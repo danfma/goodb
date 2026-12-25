@@ -38,6 +38,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // SQLite accepts OFFSET only after LIMIT.
     protected override string UnboundedLimit => " LIMIT -1";
 
+    // SQLite cannot add a constraint to a table that exists.
+    protected override bool DeclaresForeignKeysInTable => true;
+
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
     // SQLite has no schemas: fold the module schema into a single prefixed, quoted table identifier.
@@ -46,6 +49,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     /// <summary>The name of the table of a module schema, which SQLite compares ignoring case.</summary>
     public static string TableName(string schema, string name) => schema + "_" + name;
+
+    protected override string RenderTableExists(TableExistsStatement exists) => string.Empty;
 
     protected override string Placeholder(int index) =>
         "@p" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);

@@ -105,6 +105,13 @@ internal static class SchemaSnapshotEmitter
             }
         }
 
+        foreach (var key in t.ForeignKeys ?? [])
+        {
+            sb.AppendLine(
+                $"                        new({Mig}.ConstraintSnapshotKind.ForeignKey, {Str(key.Name)}, new {ListT}<string> {{ {Str(key.Column)} }}, null) {{ References = new({NullableStr(key.References.Schema)}, {Str(key.References.Name)}, {Str(key.ReferencedColumn)}) }},"
+            );
+        }
+
         sb.AppendLine("                    })" + (last ? "" : ","));
     }
 

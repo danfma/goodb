@@ -1,0 +1,64 @@
+# Feature 024: every shape of a to-one reference. Teams are declared before the players they refer to.
+module refs;
+
+entity Team {
+  id: Int { constraint primary; }
+  captain: Player?;
+}
+
+entity Player {
+  id: Int { constraint primary; }
+  team: Team;
+}
+
+entity Node {
+  id: Int { constraint primary; }
+  parent: Node?;
+}
+
+# The key is declared on the entity, and it is not a Uuid.
+entity Country {
+  code: Int;
+  constraint primary on (code);
+}
+
+entity City {
+  id: Int { constraint primary; }
+  country: Country;
+}
+
+# A key column with another name.
+entity Region {
+  id: Int { constraint primary; annotation column("region_key"); }
+}
+
+entity Store {
+  id: Int { constraint primary; }
+  region: Region?;
+}
+
+mutation add_team(@id: Int) { insert Team t { t.id = @id } }
+
+mutation add_player(@id: Int, @team: Int) { insert Player p { p.id = @id p.team = @team } }
+
+mutation set_captain(@id: Int, @captain: Int) {
+  update Team t
+  where t.id == @id
+  set { t.captain = @captain }
+}
+
+mutation remove_player(@id: Int) { delete Player p where p.id == @id }
+
+mutation add_root(@id: Int) { insert Node n { n.id = @id } }
+
+mutation add_node(@id: Int, @parent: Int) { insert Node n { n.id = @id n.parent = @parent } }
+
+mutation remove_node(@id: Int) { delete Node n where n.id == @id }
+
+mutation add_country(@code: Int) { insert Country c { c.code = @code } }
+
+mutation add_city(@id: Int, @country: Int) { insert City c { c.id = @id c.country = @country } }
+
+mutation add_region(@id: Int) { insert Region r { r.id = @id } }
+
+mutation add_store(@id: Int, @region: Int) { insert Store s { s.id = @id s.region = @region } }

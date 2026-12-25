@@ -39,6 +39,10 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
             _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + dialect + "."),
         };
 
+    public string AddForeignKeysSql(global::Goodb.Abstractions.Providers.DialectId dialect) => "";
+
+    public string TableExistsSql(global::Goodb.Abstractions.Providers.DialectId dialect) => "";
+
     public Product Materialize(global::Goodb.Abstractions.Querying.IFieldReader reader)
     {
         return new Product(reader);

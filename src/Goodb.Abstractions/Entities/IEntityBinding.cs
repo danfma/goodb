@@ -25,6 +25,22 @@ public interface IEntityBinding
     /// <param name="dialect">The target dialect.</param>
     /// <returns>The table DDL rendered for <paramref name="dialect"/>.</returns>
     string CreateTableSql(DialectId dialect);
+
+    /// <summary>
+    /// The DDL that adds the foreign keys of this entity's table, run once every table exists (024); empty when it
+    /// has none, or when the dialect declares them in <see cref="CreateTableSql"/> (SQLite).
+    /// </summary>
+    /// <param name="dialect">The target dialect.</param>
+    /// <returns>The DDL, or empty when not applicable.</returns>
+    string AddForeignKeysSql(DialectId dialect);
+
+    /// <summary>
+    /// The query that returns a row when this entity's table exists, for a dialect that uses
+    /// <see cref="AddForeignKeysSql"/>; otherwise empty.
+    /// </summary>
+    /// <param name="dialect">The target dialect.</param>
+    /// <returns>The query, or empty when not applicable.</returns>
+    string TableExistsSql(DialectId dialect);
 }
 
 /// <summary>

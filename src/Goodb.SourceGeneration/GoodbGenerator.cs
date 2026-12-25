@@ -114,7 +114,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     generatorConfig.Naming
                 );
 
-                var refPkDslTypes = PrimaryKeyTypes(schema);
+                // A reference only reaches entities of its own file (ORM002), so a namesake in another module never
+                // types it.
+                var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
 
                 foreach (var entity in schema.Entities)
                 {
@@ -147,7 +149,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             entity,
                             schemaName,
                             generatorConfig.Naming,
-                            refPkDslTypes
+                            schema.Entities
                         )
                     );
                 }
@@ -164,6 +166,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 var (allSchemas, generatorConfig) = pair;
 
                 var tables = new List<CreateTableStatement>();
+
                 foreach (var schema in allSchemas)
                 {
                     if (!schema.IsValid)
@@ -177,8 +180,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         generatorConfig.Naming
                     );
 
-                    var refPkDslTypes = PrimaryKeyTypes(schema);
-
                     foreach (var entity in schema.Entities)
                     {
                         if (entity.IsAbstract)
@@ -191,7 +192,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                                 entity,
                                 schemaName,
                                 generatorConfig.Naming,
-                                refPkDslTypes
+                                schema.Entities
                             )
                         );
                     }
@@ -381,23 +382,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 }
             }
         );
-    }
-
-    // FR-020: a single ref is a `<ref>_id` column typed as the target's primary key. A reference only reaches
-    // entities of its own file (ORM002), so a namesake in another module never types it.
-    private static Dictionary<string, string> PrimaryKeyTypes(SchemaModel schema)
-    {
-        var types = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        foreach (var entity in schema.Entities)
-        {
-            if (entity.Properties.FirstOrDefault(x => x.IsPrimary) is { } key)
-            {
-                types[entity.Name] = key.DslType;
-            }
-        }
-
-        return types;
     }
 
     private static SchemaModel BuildSchema(DslFile file)

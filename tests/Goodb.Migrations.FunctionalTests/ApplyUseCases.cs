@@ -22,6 +22,8 @@ namespace Goodb.Migrations.FunctionalTests;
 [NotInParallel]
 public sealed class ApplyUseCases
 {
+    private static readonly string[] First = ["0001"];
+    private static readonly string[] Second = ["0002"];
     private static readonly string[] FirstTwo = ["0001", "0002"];
     private static readonly string[] Third = ["0003"];
 
@@ -175,6 +177,151 @@ public sealed class ApplyUseCases
         {
             CleanUp(dir);
         }
+    }
+
+    [Test]
+    public async Task Apply_refuses_orphan_rows_and_changes_nothing()
+    {
+        var schema = NewSchema();
+        var dir = PostgresFixture.NewMigrationsDir();
+
+        try
+        {
+            MigrationRunner.Create(PostgresFixture.Library(schema, linked: false), dir, "init");
+            await using var ds = await PostgresFixture.OpenDataSourceAsync();
+            await PostgresFixture.ResetHistoryAsync(ds);
+            await MigrationRunner.ApplyAsync(ds, dir);
+            await ExecuteAsync(ds, $"INSERT INTO \"{schema}\".\"book\" VALUES (1, 99)");
+            MigrationRunner.Create(PostgresFixture.Library(schema, linked: true), dir, "link");
+
+            var refused = await MigrationRunner.ApplyAsync(ds, dir);
+
+            await Assert.That(refused.Applied).IsEmpty();
+            await Assert.That(refused.Refusal).Contains($"\"{schema}\".\"book\"");
+            await Assert.That(refused.Refusal).Contains("\"author_id\"");
+            await Assert.That(refused.Refusal).Contains("\"book_author_id_fkey\"");
+            await Assert.That(await CountForeignKeysAsync(ds, schema)).IsEqualTo(0);
+            await Assert.That(await CountColumnAsync(ds, schema, "author", "name")).IsEqualTo(0);
+
+            var status = await MigrationRunner.StatusAsync(
+                ds,
+                dir,
+                PostgresFixture.Library(schema, linked: true)
+            );
+
+            await Assert.That(status.State).IsEqualTo(MigrationState.Pending);
+            await Assert.That(await CountRowsAsync(ds, QueryIn(refused.Refusal!))).IsEqualTo(1);
+
+            await ExecuteAsync(ds, $"DELETE FROM \"{schema}\".\"book\"");
+            var applied = await MigrationRunner.ApplyAsync(ds, dir);
+
+            await Assert.That(applied.Refusal).IsNull();
+            await Assert.That(await CountForeignKeysAsync(ds, schema)).IsEqualTo(1);
+            await Assert.That(await CountColumnAsync(ds, schema, "author", "name")).IsEqualTo(1);
+        }
+        finally
+        {
+            CleanUp(dir);
+        }
+    }
+
+    [Test]
+    public async Task Apply_creates_and_drops_tables_that_refer_to_each_other()
+    {
+        var schema = NewSchema();
+        var dir = PostgresFixture.NewMigrationsDir();
+
+        try
+        {
+            MigrationRunner.Create(PostgresFixture.Teams(schema), dir, "teams");
+            MigrationRunner.Create(PostgresFixture.Nothing(schema), dir, "disband");
+            await using var ds = await PostgresFixture.OpenDataSourceAsync();
+            await PostgresFixture.ResetHistoryAsync(ds);
+
+            var created = await MigrationRunner.ApplyAsync(ds, dir);
+
+            await Assert.That(created.Applied).IsEquivalentTo(First);
+            await Assert.That(await CountForeignKeysAsync(ds, schema)).IsEqualTo(2);
+
+            var dropped = await MigrationRunner.ApplyAsync(ds, dir, allowDestructive: true);
+
+            await Assert.That(dropped.Applied).IsEquivalentTo(Second);
+            await Assert.That(await CountColumnAsync(ds, schema, "team", "id")).IsEqualTo(0);
+        }
+        finally
+        {
+            CleanUp(dir);
+        }
+    }
+
+    [Test]
+    public async Task Apply_removes_a_reference()
+    {
+        var schema = NewSchema();
+        var dir = PostgresFixture.NewMigrationsDir();
+
+        try
+        {
+            MigrationRunner.Create(PostgresFixture.Library(schema, linked: true), dir, "init");
+            MigrationRunner.Create(PostgresFixture.Unrelated(schema), dir, "unlink");
+            await using var ds = await PostgresFixture.OpenDataSourceAsync();
+            await PostgresFixture.ResetHistoryAsync(ds);
+
+            var result = await MigrationRunner.ApplyAsync(ds, dir, allowDestructive: true);
+
+            await Assert.That(result.Refusal).IsNull();
+            await Assert.That(await CountForeignKeysAsync(ds, schema)).IsEqualTo(0);
+            await Assert.That(await CountColumnAsync(ds, schema, "book", "author_id")).IsEqualTo(0);
+        }
+        finally
+        {
+            CleanUp(dir);
+        }
+    }
+
+    private static string QueryIn(string refusal) =>
+        refusal.Split('\n').Single(x => x.StartsWith("SELECT ", StringComparison.Ordinal));
+
+    private static async Task<int> CountRowsAsync(IDataSource ds, string query)
+    {
+        await using var db = await ds.OpenAsync();
+        var rows = 0;
+
+        await foreach (var _ in db.QueryAsync(new PreparedStatement(query), static r => 1))
+        {
+            rows++;
+        }
+
+        return rows;
+    }
+
+    private static async Task ExecuteAsync(IDataSource ds, string sql)
+    {
+        await using var db = await ds.OpenAsync();
+        await db.ExecuteAsync(new PreparedStatement(sql));
+    }
+
+    private static async Task<long> CountForeignKeysAsync(IDataSource ds, string schema)
+    {
+        await using var db = await ds.OpenAsync();
+
+        var sql =
+            "SELECT count(*) FROM information_schema.table_constraints WHERE "
+            + $"table_schema = '{schema}' AND constraint_type = 'FOREIGN KEY'";
+
+        return await ScalarAsync(db, sql);
+    }
+
+    private static async Task<long> ScalarAsync(IDbSession db, string sql)
+    {
+        var rows = db.QueryAsync(new PreparedStatement(sql), static r => r.GetValue<long>(0));
+
+        await foreach (var value in rows)
+        {
+            return value;
+        }
+
+        throw new InvalidOperationException("The query returned no row.");
     }
 
     private static void CleanUp(string dir)

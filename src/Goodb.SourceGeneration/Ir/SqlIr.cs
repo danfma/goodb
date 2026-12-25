@@ -127,12 +127,36 @@ internal sealed record ConstraintDef(
     string Name
 );
 
+/// <summary>A foreign key over one column, with the default delete rule of the database (024).</summary>
+internal sealed record ForeignKeyDef(
+    string Name,
+    string Column,
+    TableRef References,
+    string ReferencedColumn
+);
+
+/// <summary>
+/// Adds the foreign keys of a table once every table exists (024). Renders to nothing for a dialect that declares
+/// them in <c>CREATE TABLE</c>, or without keys.
+/// </summary>
+internal sealed record AddForeignKeysStatement(
+    TableRef Table,
+    IReadOnlyList<ForeignKeyDef> ForeignKeys
+) : SqlStatement;
+
+/// <summary>
+/// Returns a row when the table exists, for a dialect that adds foreign keys after creating tables; renders to
+/// nothing for the others.
+/// </summary>
+internal sealed record TableExistsStatement(TableRef Table) : SqlStatement;
+
 /// <summary>A <c>CREATE TABLE IF NOT EXISTS</c> with column definitions and optional table-level
 /// constraints (FR-020/FR-045; constraints from Feature 012).</summary>
 internal sealed record CreateTableStatement(
     TableRef Table,
     IReadOnlyList<ColumnDef> Columns,
-    IReadOnlyList<ConstraintDef>? TableConstraints = null
+    IReadOnlyList<ConstraintDef>? TableConstraints = null,
+    IReadOnlyList<ForeignKeyDef>? ForeignKeys = null
 ) : SqlStatement;
 
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>
