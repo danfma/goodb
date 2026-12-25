@@ -1,0 +1,141 @@
+# Cases found sound by differential testing, which the other modules do not exercise.
+module differential;
+
+entity Team {
+  id: Int { constraint primary; }
+  name: String;
+}
+
+entity Member {
+  id: Int { constraint primary; }
+  name: String;
+  team: Team;
+}
+
+entity Chore {
+  id: Int { constraint primary; }
+  title: String;
+  code: String;
+  stock: Int;
+  price: Decimal;
+  owner: Member;
+  reviewer: Member?;
+}
+
+mutation add_team(@id: Int, @name: String) {
+  insert Team t {
+    t.id = @id
+    t.name = @name
+  }
+}
+
+mutation add_member(@id: Int, @name: String, @team: Int) {
+  insert Member m {
+    m.id = @id
+    m.name = @name
+    m.team = @team
+  }
+}
+
+mutation add_chore(@id: Int, @title: String, @code: String, @stock: Int, @price: Decimal, @owner: Int) {
+  insert Chore t {
+    t.id = @id
+    t.title = @title
+    t.code = @code
+    t.stock = @stock
+    t.price = @price
+    t.owner = @owner
+  }
+}
+
+mutation set_reviewer(@id: Int, @reviewer: Int) {
+  update Chore t
+  where t.id == @id
+  set { t.reviewer = @reviewer }
+}
+
+query all_chores() {
+  from t in Chore
+  order by t.id
+  select t
+}
+
+# The alias of the root is also the name of a reference of its entity.
+query chores_of_owner_named(@name: String) {
+  from owner in Chore
+  where owner.owner.name == @name
+  order by owner.id
+  select owner
+}
+
+query chores_ending_the_text(@text: String) {
+  from t in Chore
+  where @text.EndsWith(t.title)
+  order by t.id
+  select t
+}
+
+query chores_ending_a_literal() {
+  from t in Chore
+  where "release notes".EndsWith(t.title)
+  order by t.id
+  select t
+}
+
+# The computed side makes the Decimal comparison exact (an integer column alone does not yet).
+query chores_priced_as_stocked() {
+  from t in Chore
+  where t.stock + 0 == t.price
+  order by t.id
+  select t
+}
+
+query chores_coded(@code: String) {
+  from t in Chore
+  where t.code == @code
+  order by t.id
+  select t
+}
+
+# Parameters with the names the generated code gives its own locals.
+query chores_named_like_locals(@session: Int, @reader: Int, @rows: Int, @value: Int) {
+  from t in Chore
+  where t.id == @session || t.id == @reader || t.id == @rows || t.id == @value
+  order by t.id
+  select t
+}
+
+mutation delete_unless_reviewed_by_team(@team: String) {
+  delete Chore t
+  where !(t.reviewer.team.name == @team)
+}
+
+mutation swap_id_and_stock(@id: Int) {
+  update Chore t
+  where t.id == @id
+  set {
+    t.id = t.stock
+    t.stock = t.id
+  }
+}
+
+mutation add_chain(@team: Int, @name: String) {
+  with first = (insert Team t {
+    t.id = @team
+    t.name = @name
+  })
+  with second = (insert Team t {
+    t.id = first + 1
+    t.name = @name + "!"
+  })
+  insert Team t {
+    t.id = second * 2
+    t.name = @name + "?"
+  }
+}
+
+query all_teams() {
+  from t in Team
+  order by t.id
+  select t
+}

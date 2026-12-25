@@ -210,6 +210,9 @@ generated file and reports no `ORM` diagnostic.
 | `… select { q_result = a.id } }` (the name of the generated record) | CS0542 |
 | `… select { _ = a.id } }` | CS1001 |
 | two queries named `q`, or `q` and `Q` (the same for mutations) | CS0111 |
+| entity member `equals`, `to_string`, `get_hash_code`, `get_type` | CS8866, CS0102 |
+| entity member `clone`; `_` | CS8859; CS1001 |
+| entity member with the name of its entity (`entity A { a: String; }`, `entity Status { status: String; }`) | CS0542 |
 
 ## D11. Write blocks that no database can run are accepted
 
