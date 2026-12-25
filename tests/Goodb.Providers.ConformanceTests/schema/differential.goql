@@ -1,0 +1,47 @@
+module differential;
+
+# What the differential tests of 025 found. PostgreSQL and SQLite have to answer each unit as C# does.
+
+entity Phrase {
+  id: Int { constraint primary; }
+  text: String;
+}
+
+mutation add_phrase(@id: Int, @text: String) {
+  insert Phrase p {
+    p.id = @id
+    p.text = @text
+  }
+}
+
+# The SQLite text of EndsWith writes its operands twice, and these statements are assembled at run time.
+query phrases_ending(@whole: String, @id: optional Int) {
+  from p in Phrase
+  where @whole.EndsWith(p.text)
+  where p.id == @id when @id
+  order by p.id
+  select p
+}
+
+query phrases_ending_literal(@id: optional Int) {
+  from p in Phrase
+  where "abc".EndsWith(p.text)
+  where p.id == @id when @id
+  order by p.id
+  select p
+}
+
+query phrases_with_suffix(@whole: String, @suffix: String, @id: optional Int) {
+  from p in Phrase
+  where p.id == @id when @id
+  where @whole.EndsWith(@suffix)
+  order by p.id
+  select p
+}
+
+query phrase_endings(@whole: String, @count: optional Int) {
+  from p in Phrase
+  order by p.id
+  take @count when @count
+  select { id = p.id, ends = @whole.EndsWith(p.text) }
+}
