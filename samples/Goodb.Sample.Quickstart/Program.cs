@@ -1,5 +1,5 @@
-// Quickstart sample (mirrors specs/001-orm-aot-sourcegen/quickstart.md). The schema in schema/app.dqls
-// and queries in schema/app.dql are compiled by the GoodbQL generator into partial types + ISession
+// Quickstart sample (mirrors specs/001-orm-aot-sourcegen/quickstart.md). The schema and queries in
+// schema/app.goql are compiled by the GoodbQL generator into partial types + ISession
 // query extension methods in namespace Goodb.Sample.Quickstart.Schema.App (FR-046); the hand-written
 // partial in UserExtensions.cs coexists (FR-003). Non-nullable members are `required` (FR-048).
 //

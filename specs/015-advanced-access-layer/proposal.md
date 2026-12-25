@@ -16,7 +16,7 @@ queries com shapes (to-one/to-many) e composição livre, SQL gerado **por build
 
 Esta proposta formaliza **padrões de acesso** que a Goodb não expressa ainda, organizados em camadas
 de dependência. Todas as decisões abaixo já incorporam as anotações do mantenedor (extensões por
-provider, índices portáteis vs. de provider, sigilo de parâmetros com `@`, operadores legíveis,
+provider, índices portáteis vs. de provider, parâmetros escritos só pelo nome, operadores legíveis,
 `Json<Shape>` como cidadão central, tenant via trait).
 
 ### Princípios orientadores (desta proposta)
@@ -105,37 +105,25 @@ entity Capitulo {
 O IR ganha `CreateIndexStatement` (com campo de método/opclass opcional) e o `SchemaSnapshot`
 passa a incluir índices. A migração ganha `CreateIndex`/`DropIndex`.
 
-### 2.3 Parâmetros prefixados com `@` (anotação 3)
+### 2.3 Parâmetros escritos só pelo nome (anotação 3)
 
-Hoje `where w.name == name` é ambíguo (campo vs. parâmetro); o parser atual desambigua por escopo.
-Para a linguagem crescer (mais tipos de expressão, literais no RHS, operadores), a ambiguidade
-vira fonte de bugs. Propõe-se **prefixar parâmetros com `@`** em toda a DSL:
+Um nome solto pode ser lido como campo ou como parâmetro. A proposta original prefixava os parâmetros
+com `@`; a `016-predicate-expressions` **removeu essa forma**: o `@` pertence às anotações do schema,
+e os campos já são qualificados pelo alias (`d.editora_id`), então não há ambiguidade.
 
 ```goodbql
-query recent_documents(@editora_id: String, @limit: Int, @offset: Int) {
-  from Document d
-  where d.editora_id == @editora_id
-  order by d.published_at desc
-  limit @limit offset @offset
+query recent_documents(editora_id: String, size: Int, skip: Int) {
+  from d in Document
+  where d.editora_id == editora_id
+  order by d.published_at descending
+  skip skip
+  take size
   select d
 }
 ```
 
-**Custos/impacto** (esta é a única mudança *breaking* da proposta):
-- Quebra a sintaxe de query/mutation existente — exige tooling de migração (renomeia `name` → `@name`
-  em todas as assinaturas e referências de parâmetro).
-- Como os parâmetros já geram métodos C# tipados, a superfície pública (API gerada) é **idêntica**;
-  só a fonte `.goql` muda.
-- Reserva a classe `@` (não pode ser usado para outra coisa).
-
-**Alternativa considerada (e rejeitada por enquanto)**: manter como está e resolver por escopo.
-Rejeitada porque o ganho de legibilidade ("sabe-se o que é entrada") e a eliminação da classe de
-bugs de sombreamento campo/parâmetro superam o custo da migração pontual. **Decisão final fica
-aberta** — é a única anotação que sugere breaking change e merece confirmação antes de avançar.
-
-> **Conflito resolvido**: este prefixo proíbe a sintaxe `@contains` para operadores nativos (que o
-> rascunho original usava). Por isso os operadores nativos viram **identificadores nomeados**
-> (seção 2.4), o que aliás atende melhor à anotação 4.
+Os operadores nativos são **identificadores nomeados** (seção 2.4), o que atende melhor à anotação 4
+do que um símbolo como `@contains`.
 
 ### 2.4 Operadores legíveis e nomeados (anotação 4)
 
@@ -144,7 +132,7 @@ deferidos. Em vez de adicionar `||`/`!` como símbolos, adotar `AND`/`OR`/`NOT` 
 alinhado ao SQL e ao EdgeQL):
 
 ```goodbql
-where d.status == "published" AND (d.editora_id == @org OR @is_root)
+where d.status == "published" AND (d.editora_id == org OR is_root)
 where NOT (d.status == "archived")
 ```
 
@@ -178,9 +166,9 @@ provider postgres {
 
 Uso:
 ```goodbql
-where d.data.tags contains @tag
-order by (v.embedding cosine_dist @qvec) asc
-where c.fts matches @query
+where d.data.tags contains tag
+order by (v.embedding cosine_dist qvec) ascending
+where c.fts matches query
 ```
 
 Isso mantém **identificadores = declarativos** (regra de ouro) e é legível sem decorar símbolos.
@@ -476,10 +464,10 @@ Como a herança é implícita, o **efeito** tem que ser inspecionável (Princíp
 
 | Construct | Sintaxe | Portável? |
 |---|---|---|
-| Parâmetro | `@name: Type` | — |
+| Parâmetro | `name: Type` | — |
 | Operadores lógicos | `AND OR NOT` | sim |
 | Comparação | `== != < <= > >=` | sim |
-| Operador nativo | `x contains @y` (declarado em `provider`) | por dialeto |
+| Operador nativo | `x contains y` (declarado em `provider`) | por dialeto |
 | Índice simples/composto/parcial/expressão | `index on (cols) [where (…) [as name]` | sim |
 | Índice de provider | `provider postgres { index gin on (col) … }` | explícito |
 | Coluna gerada | `generated column x from data.path [stored]` | sim (com shape) |
@@ -493,8 +481,8 @@ Como a herança é implícita, o **efeito** tem que ser inspecionável (Princíp
 | Tenant | `trait TenantOwned { scope tenant on (col); stamp col when absent; }` | sim |
 | Auditoria | `annotation audit created/updated` | sim |
 | Soft delete | `trait SoftDelete { filter alive where self.is_alive(); delete becomes update self.mark_deleted(); }` | sim |
-| Paginação offset | `limit @l offset @o` | sim |
-| Paginação keyset | `keyset on (cols) cursor @c` | sim |
+| Paginação offset | `skip o take l` | sim |
+| Paginação keyset | `keyset on (cols) cursor c` | sim |
 | Agregados | `count() / sum() / avg() / min() / max()` + `group by` | sim |
 | Upsert | `unless conflict on (cols) [else update … | do nothing]` | sim (PG, SQLite ≥3.35) |
 | Vetor | `Vector(n)` + `cosine_dist` + `index hnsw` (provider) | PG |
@@ -509,7 +497,7 @@ Como a herança é implícita, o **efeito** tem que ser inspecionável (Princíp
 
 | Fase | Itens | Racional |
 |---|---|---|
-| **F1 — Fundação** | 2.3 (`@` params), 2.4 (`AND/OR/NOT`), 2.7 (provider funcs/types), 2.1 (extensões) | Desbloqueia todas as demais. Único breaking: `@` (confirmar antes). |
+| **F1 — Fundação** | 2.3 (parâmetros pelo nome), 2.4 (`AND/OR/NOT`), 2.7 (provider funcs/types), 2.1 (extensões) | Desbloqueia todas as demais. |
 | **F2 — Desempenho** | 2.2 (índices), paginação (offset + keyset), agregados | Maior lacuna funcional; índice sozinho já justifica. |
 | **F3 — Documento** | 2.5 (`Json<Shape>`), 2.6 (colunas geradas), 2.8 (sem container) | Tese central; depende de F1. |
 | **F4 — Tenant + auditoria** | 2.9 (traits: tenant/audit/soft-delete) | Seguro-por-default. |
@@ -689,44 +677,45 @@ provider sqlite {
 
 ```goodbql
 // offset/limit + total (admin com count)
-query recent_documents(@editora_id: String, @limit: Int, @offset: Int) {
-  from Document d
-  where d.editora_id == @editora_id AND NOT (d.status == "archived")
-  order by d.published_sort desc
-  limit @limit offset @offset
+query recent_documents(editora_id: String, size: Int, skip: Int) {
+  from d in Document
+  where d.editora_id == editora_id AND NOT (d.status == "archived")
+  order by d.published_sort descending
+  skip skip
+  take size
   select d
 }
 
 // keyset (cursor opaco, estável) — para listagens grandes
-query feed(@editora_id: String, @after: Cursor?, @limit: Int) {
-  from Document d
-  where d.editora_id == @editora_id
-  order by d.published_sort desc, d.id desc
-  keyset on (published_sort, id) cursor @after
-  limit @limit
+query feed(editora_id: String, after: Cursor?, size: Int) {
+  from d in Document
+  where d.editora_id == editora_id
+  order by d.published_sort descending, d.id descending
+  keyset on (published_sort, id) cursor after
+  take size
   select d
 }
 
 // agregados + group by
-query document_counts(@editora_id: String) {
-  from Document d
-  where d.editora_id == @editora_id
+query document_counts(editora_id: String) {
+  from d in Document
+  where d.editora_id == editora_id
   group by d.status
   select { status = d.status, total = count() }
 }
 
 // JSON tipado — navegação direta (default), validada em build
-query docs_by_tag(@editora_id: String, @tag: String) {
-  from Document d
-  where d.editora_id == @editora_id AND d.data.tags contains @tag
-  order by d.published_sort desc
+query docs_by_tag(editora_id: String, tag: String) {
+  from d in Document
+  where d.editora_id == editora_id AND d.data.tags contains tag
+  order by d.published_sort descending
   select d
 }
 
 // projeção com navegação no shape (gera record estático)
-query document_titles(@editora_id: String, @lang: Language) {
-  from Document d
-  where d.editora_id == @editora_id
+query document_titles(editora_id: String, lang: Language) {
+  from d in Document
+  where d.editora_id == editora_id
   select {
     id = d.id,
     title = d.data.title,
@@ -735,18 +724,18 @@ query document_titles(@editora_id: String, @lang: Language) {
 }
 
 // busca textual (PG: tsvector; SQLite: FTS5 via provider)
-query search_capitulos(@q: String) {
-  from Capitulo c
-  where c.fts matches @q
-  order by rank(c.fts, @q) desc
+query search_capitulos(q: String) {
+  from c in Capitulo
+  where c.fts matches q
+  order by rank(c.fts, q) descending
   select c
 }
 
 // busca semântica (PG-only: HNSW cosine)
-query semantic_search(@qvec: Vector(1536), @limit: Int) {
-  from VetorSemantico v
-  order by (v.embedding cosine_dist @qvec) asc
-  limit @limit
+query semantic_search(qvec: Vector(1536), size: Int) {
+  from v in VetorSemantico
+  order by (v.embedding cosine_dist qvec) ascending
+  take size
   select v
 }
 ```
@@ -757,44 +746,44 @@ query semantic_search(@qvec: Vector(1536), @limit: Int) {
 // upsert idempotente
 // (a construção `Shape { … }` e a atribuição por caminho `d.data.title = …` são sintaxe
 //  nova proposta — ver ponto em aberto 6 na seção 7)
-mutation ensure_slug(@slug: String, @titulo: String) {
+mutation ensure_slug(slug: String, titulo: String) {
   insert Document d {
     d.id = gen_uuid(),
-    d.data = DocumentData { slug = @slug, title = @titulo, status = "draft", tags = [], meta = {} }
+    d.data = DocumentData { slug = slug, title = titulo, status = "draft", tags = [], meta = {} }
   }
   unless conflict on (editora_id, slug)      // casa com `constraint unique on (editora_id, slug)`
-  else update d set { d.data.title = @titulo }
+  else update d set { d.data.title = titulo }
   returning d
 }
 
 // append-only dedup (mesma tx). editora_id vem do trait TenantOwned (`stamp`), não é passado aqui.
-mutation record_batch(@batch_id: Uuid, @evt: Json) {
+mutation record_batch(batch_id: Uuid, evt: Json) {
   insert EventoLeitura e {
     e.occurred_at = now(),
-    e.batch_id = @batch_id,
-    e.payload = @evt
+    e.batch_id = batch_id,
+    e.payload = evt
   }
   unless conflict on (occurred_at, batch_id) do nothing
 }
 
 // soft delete via trait (delete vira UPDATE deleted_at = now())
-mutation archive_document(@id: Uuid) {
-  delete Document d where d.id == @id
+mutation archive_document(id: Uuid) {
+  delete Document d where d.id == id
 }
 
 // with-flow: cria pai, reusa id no filho
 mutation create_doc_with_capitulo(
-  @did: Uuid, @slug: String, @titulo: String,
-  @cid: Uuid, @body: String) {
+  did: Uuid, slug: String, titulo: String,
+  cid: Uuid, body: String) {
   with d = (insert Document x {
-    x.id = @did,
-    x.data = DocumentData { slug = @slug, title = @titulo, status = "draft", tags = [], meta = {} }
+    x.id = did,
+    x.data = DocumentData { slug = slug, title = titulo, status = "draft", tags = [], meta = {} }
   })
   insert Capitulo c {
-    c.id = @cid,
+    c.id = cid,
     c.document = d,                // FK flui do binding
-    c.body = @body,
-    c.slug = @slug
+    c.body = body,
+    c.slug = slug
   }
   returning c.id
 }
@@ -806,8 +795,8 @@ mutation create_doc_with_capitulo(
 
 | Princípio | Status | Nota |
 |---|---|---|
-| **I. DX** | PASS | Operadores legíveis (`AND/OR/NOT`, `contains`), `@params` desambígua, `Json<Shape>` dá autocomplete e diagnósticos. |
-| **II. Estabilidade** | CONDICIONAL | Tudo é aditivo **exceto** `@params` (2.3) — único breaking, precisa de decisão e tooling de migração. |
+| **I. DX** | PASS | Operadores legíveis (`AND/OR/NOT`, `contains`), o alias desambigua, `Json<Shape>` dá autocomplete e diagnósticos. |
+| **II. Estabilidade** | PASS | Tudo aqui é aditivo; a mudança breaking de sintaxe já foi feita pela 016. |
 | **III. Statically-known** | PASS | `Cursor`, agregados, `Json<Shape>`, `Localized`, shapes — todos geram records estáticos. Tenant é metadata de schema (trait), não load-state. |
 | **IV. Tooling** | PASS | Cada construct tem que virar: gramática tree-sitter (já existe), diagnóstico localizado (ORM0xx), snapshot de SQL dourado, testes de conformidade por dialeto. |
 | **V. Performance** | PASS | Predicado de tenant, índices, colunas geradas, upsert — resolvidos na geração; runtime só binda parâmetros. |
@@ -819,11 +808,11 @@ mutation create_doc_with_capitulo(
 
 ### Decisões de 2026-12-24
 
-- **F0 criada, antes da F1**: árvore de expressões, `@params` e `limit/offset` viram a spec
+- **F0 criada, antes da F1**: árvore de expressões, parâmetros pelo nome e paginação (`skip`/`take`) viram a spec
   `016-predicate-expressions`. Onde esta proposta divergir da 016, vale a 016.
 - **Operadores lógicos**: ficam `&&`, `||` e `!`, pela proximidade com o C#. Isso substitui o
   `AND/OR/NOT` da seção 2.4 e dos exemplos; a 003 já havia removido `and`/`or`.
-- **`@params`**: aprovado, entra na F0.
+- **Prefixo `@` nos parâmetros**: removido pela 016; parâmetros são escritos só pelo nome.
 - **`optional` dentro de `||` ou `!`**: erro de build; pode ser afrouxado depois.
 - **Representação C# do JSON tipado**: deve ser opção do usuário na declaração. Sintaxe a definir.
 - **Builders**: importantes para queries dinâmicas. Devem fazer parte da linguagem, ser seguros por
@@ -832,8 +821,7 @@ mutation create_doc_with_capitulo(
 
 ### Pontos
 
-1. **Decidido (2026-12-24), entra na F0.** **`@params` (2.3)** — confirma o breaking change com tooling de migração, ou mantém resolução
-   por escopo? **Único item breaking da proposta.**
+1. **Decidido (2026-12-24), feito na F0.** Parâmetros são escritos só pelo nome; o prefixo `@` foi removido.
 2. **Decidido: mantém `==`, como na 003.** **`==` vs `=` para equals (2.4)** — recomendado manter `==` (comparação) e `=` (assignment).
    Confirmar?
 3. **`Json<Shape> validated` (2.5)** — vale o custo de validação em runtime para fronteiras
@@ -860,5 +848,5 @@ mutation create_doc_with_capitulo(
 1. **Decidir os pontos em aberto** (seção 7) — idealmente em uma passada.
 2. **Formalizar como spec SpecKit**: rodar `/speckit-specify` para **F1 + F2** (maior ganho,
    menor risco) — depois expandir para F3–F6.
-3. **Prototipar o menor-ganho-risco**: `limit/offset` (o IR já existe, só falta a gramática
+3. **Prototipar o menor-ganho-risco**: paginação (o IR já existe, só falta a gramática
    ligar) e `AND/OR/NOT` (o `check` já faz o lowering `||`→OR).

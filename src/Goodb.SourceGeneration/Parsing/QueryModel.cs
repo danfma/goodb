@@ -5,7 +5,7 @@ using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-/// <summary>Parsed + validated queries for one GoodbQL query file (<c>.dql</c>). Equatable for caching.</summary>
+/// <summary>Parsed + validated queries for one GoodbQL query file (<c>.goql</c>). Equatable for caching.</summary>
 /// <param name="ModuleName">The declared module (shared with the schema; drives the namespace).</param>
 /// <param name="FilePath">The query file path (used to derive the generated namespace, FR-046).</param>
 /// <param name="Queries">The declared queries, in source order.</param>
@@ -21,10 +21,10 @@ internal sealed record QueryFile(
     public bool IsValid => Diagnostics.Count == 0;
 }
 
-/// <summary>A single declared query (003: <c>from Entity alias [where …] [order by …] select …</c>).</summary>
+/// <summary>A single declared query (003: <c>from alias in Entity [where …] [order by …] select …</c>).</summary>
 /// <param name="Name">The unit's authored snake_case name (becomes a PascalCase method via <see cref="Emit.Naming.ToPascalCase"/>).</param>
 /// <param name="RootEntity">The entity being selected (the <c>from</c> subject).</param>
-/// <param name="Alias">The subject alias declared in <c>from Entity alias</c> (003 — member refs are alias-qualified).</param>
+/// <param name="Alias">The subject alias declared in <c>from alias in Entity</c> (003 — member refs are alias-qualified).</param>
 /// <param name="Parameters">Declared parameters, in source order.</param>
 /// <param name="ProjectionFields">Projected field names; empty ⇒ full-entity result.</param>
 /// <param name="Filters">The condition of each <c>where</c>, in source order; all of them apply.</param>

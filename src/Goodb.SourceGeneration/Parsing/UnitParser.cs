@@ -428,7 +428,7 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.Equals)
         {
             Removed(
-                "the '= select …;' form was removed; write 'query name(...) { from Entity alias … select … }' instead"
+                "the '= select …;' form was removed; write 'query name(...) { from alias in Entity … select … }' instead"
             );
             return null;
         }

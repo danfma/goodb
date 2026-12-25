@@ -214,7 +214,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
-        // Query files (.dql) compile to ISession extension methods carrying build-time SQL (US3). They
+        // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
         var queries = context
             .AdditionalTextsProvider.Where(static text =>
@@ -329,7 +329,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
-        // Command files (.dql) compile to ISession write-command extension methods carrying build-time SQL
+        // Command files (.goql) compile to ISession write-command extension methods carrying build-time SQL
         // (002 fork, FR-002). Same files as queries; the command parser extracts `command` blocks.
         var commands = context
             .AdditionalTextsProvider.Where(static text =>
@@ -411,7 +411,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
     }
 
-    // 003: one unified pass per .dql produces both reads and writes; we project to QueryFile/CommandFile so
+    // 003: one unified pass per .goql produces both reads and writes; we project to QueryFile/CommandFile so
     // the existing emitters are reused. Diagnostics are carried on the query side only (and not duplicated on
     // the command side) so each parse diagnostic is reported exactly once.
     private static QueryFile BuildQueries(DslFile file)

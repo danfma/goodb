@@ -5,7 +5,7 @@ using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-/// <summary>Parsed + validated commands for one GoodbQL file (<c>.dql</c>). Equatable for caching.</summary>
+/// <summary>Parsed + validated commands for one GoodbQL file (<c>.goql</c>). Equatable for caching.</summary>
 /// <param name="ModuleName">The declared module (shared with the schema; drives the namespace).</param>
 /// <param name="FilePath">The query/command file path (used to derive the generated namespace, FR-046).</param>
 /// <param name="Commands">The declared commands, in source order.</param>

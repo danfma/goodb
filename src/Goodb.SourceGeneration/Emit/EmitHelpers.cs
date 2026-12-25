@@ -69,7 +69,7 @@ internal static class Naming
     /// <summary>
     /// Computes the generated namespace as <c>PascalCaseEachPart(rootNamespace + folders + module)</c>
     /// (FR-046), where folders are the schema file's directory relative to the project (e.g.
-    /// <c>schema/app.dqls</c> in <c>Goodb.Sample.Quickstart</c> → <c>Goodb.Sample.Quickstart.Schema.App</c>).
+    /// <c>schema/app.goql</c> in <c>Goodb.Sample.Quickstart</c> → <c>Goodb.Sample.Quickstart.Schema.App</c>).
     /// Falls back gracefully when the project's root namespace or directory is unknown.
     /// </summary>
     public static string ComputeNamespace(
