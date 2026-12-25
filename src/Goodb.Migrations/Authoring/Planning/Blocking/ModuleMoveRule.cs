@@ -3,39 +3,44 @@ using System.Linq;
 namespace Goodb.Migrations.Authoring.Planning.Blocking;
 
 /// <summary>
-/// A module takes its tables to its new database schema at once, so none of it is written while one of them would
-/// land on a kept table.
+/// A module takes its tables to its new database schema at once, the kept ones with them, so it stays where it is
+/// while one of them would land on a table that is in that schema.
 /// </summary>
 internal static class ModuleMoveRule
 {
-    /// <returns>Whether another module is left in place.</returns>
-    public static bool Apply(SchemaMatch match, Blockage blockage)
+    /// <summary>Leaves in place each module that cannot move while the others of <paramref name="match"/> do.</summary>
+    public static void Apply(SchemaMatch match, Blockage blockage)
     {
-        var unmoved = blockage.UnmovedModules.Count;
-
-        // What is kept, comes back or is about to be kept.
+        // What is kept, or comes back.
         var kept = match
             .LeftBehind.Concat(match.Pairs.Where(x => x.IsRestored).Select(x => x.Source))
-            .Concat(match.GoneEntities)
+            .ToList();
+
+        var live = match.Pairs.Where(x => !x.IsRestored).ToList();
+
+        // What is in a table that no move of this migration frees: the kept, what is about to be, what stays in its
+        // module and what keeps its table in a module that does not move.
+        var standing = kept.Concat(match.GoneEntities)
             .Concat(
-                match
-                    .Pairs.Where(x => blockage.UnmovedModules.Contains(x.Module))
+                live.Where(x =>
+                        blockage.UnmovedModules.Contains(x.Module)
+                        || (!match.Moved.Contains(x.Module) && x.Source.HasTableOf(x.Target))
+                    )
                     .Select(x => x.Source)
             )
             .ToList();
 
-        var live = match
-            .Pairs.Where(x => !x.IsRestored)
-            .Select(x => x.Source)
-            .Concat(match.GoneEntities);
+        var moving = live.Select(x => x.Source)
+            .Concat(match.GoneEntities)
+            .Concat(kept)
+            .Where(x =>
+                match.Moved.Contains(x.Module) && !blockage.UnmovedModules.Contains(x.Module)
+            )
+            .ToList();
 
-        var moving = live.Where(x =>
-            match.Moved.Contains(x.Module) && !blockage.UnmovedModules.Contains(x.Module)
-        );
-
-        foreach (var entity in moving.ToList())
+        foreach (var entity in moving)
         {
-            var taken = kept.FirstOrDefault(x =>
+            var taken = standing.FirstOrDefault(x =>
                 x.QualifiedName != entity.QualifiedName && entity.CollidesOnTableWith(x)
             );
 
@@ -44,9 +49,11 @@ internal static class ModuleMoveRule
                 continue;
             }
 
+            var holder = kept.Contains(taken) ? "the kept " : string.Empty;
+
             var reason =
                 $"Module `{entity.Module}` cannot move to the schema \"{entity.Table.Schema}\": `{entity.Name}` would "
-                + $"take the table of the kept `{taken.QualifiedName}`.";
+                + $"take the table of {holder}`{taken.QualifiedName}`.";
 
             var waiting = match
                 .NewEntities.Concat(match.Pairs.Select(x => x.Target))
@@ -66,7 +73,5 @@ internal static class ModuleMoveRule
                 blockage.Block(name, reason);
             }
         }
-
-        return blockage.UnmovedModules.Count > unmoved;
     }
 }

@@ -10,7 +10,7 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// <param name="NewEntities">Entities of the project that the migrations know nothing of.</param>
 /// <param name="GoneEntities">Live entities that the project does not have.</param>
 /// <param name="LeftBehind">Kept entities that stay kept, as they would come back.</param>
-/// <param name="Moved">The live modules that the project gives another database schema.</param>
+/// <param name="Moved">The modules that the project gives another database schema, live or coming back.</param>
 internal sealed record SchemaMatch(
     IReadOnlyList<EntityPair> Pairs,
     IReadOnlyList<EntityShape> NewEntities,
@@ -72,10 +72,21 @@ internal sealed record SchemaMatch(
                     .KeptEntities.Where(x => project.Entity(x.Module, x.Entity.Name) is null)
                     .Select(x => replayed.ShapeOf(x, SchemaAfter(x.Module))),
             ],
-            replayed
-                .Live.Modules.Where(x => replayed.Moved(x, project.Module(x.Name)) != x)
-                .Select(x => x.Name)
-                .ToHashSet()
+            MovedModules(replayed, project)
         );
     }
+
+    // A kept module that comes back under another database schema moves its tables too.
+    private static HashSet<string> MovedModules(ReplayedSchema replayed, SchemaShape project) =>
+        replayed
+            .Live.Modules.Where(x => replayed.Moved(x, project.Module(x.Name)) != x)
+            .Concat(
+                project.Modules.Where(x =>
+                    x.Entities.Count > 0
+                    && replayed.IsKeptModule(x.Name)
+                    && replayed.SchemaOf(x.Name) != x.DatabaseSchema
+                )
+            )
+            .Select(x => x.Name)
+            .ToHashSet();
 }
