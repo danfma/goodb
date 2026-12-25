@@ -73,6 +73,46 @@ public static class SchemaDiffer
         List<UnsupportedChange> unsupported
     )
     {
+        var beforeCons = Index(before.Constraints, c => c.Name);
+        var afterCons = Index(after.Constraints, c => c.Name);
+
+        // Removed and changed constraints (destructive) go before the columns: PostgreSQL drops a constraint
+        // together with its column, and then has none to drop. Foreign keys are dropped before anything else.
+        foreach (
+            var c in before.Constraints.Where(c =>
+                c.References is null
+                && (!afterCons.TryGetValue(c.Name, out var kept) || !ConstraintEquals(c, kept))
+            )
+        )
+        {
+            ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
+        }
+
+        DiffColumns(before, after, ops, unsupported);
+
+        // Added constraints.
+        foreach (var c in after.Constraints.Where(c => !beforeCons.ContainsKey(c.Name)))
+        {
+            ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
+        }
+
+        // Changed constraints (same name, different definition) come back once their columns are there.
+        foreach (var c in after.Constraints.Where(c => beforeCons.ContainsKey(c.Name)))
+        {
+            if (!ConstraintEquals(beforeCons[c.Name], c))
+            {
+                ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
+            }
+        }
+    }
+
+    private static void DiffColumns(
+        TableSnapshot before,
+        TableSnapshot after,
+        List<MigrationOperation> ops,
+        List<UnsupportedChange> unsupported
+    )
+    {
         var beforeCols = Index(before.Columns, c => c.Name);
         var afterCols = Index(after.Columns, c => c.Name);
 
@@ -100,39 +140,6 @@ public static class SchemaDiffer
         foreach (var c in before.Columns.Where(c => !afterCols.ContainsKey(c.Name)))
         {
             ops.Add(new DropColumnOperation(after.Schema, after.Name, c.Name));
-        }
-
-        var beforeCons = Index(before.Constraints, c => c.Name);
-        var afterCons = Index(after.Constraints, c => c.Name);
-
-        // Added constraints.
-        foreach (var c in after.Constraints.Where(c => !beforeCons.ContainsKey(c.Name)))
-        {
-            ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
-        }
-
-        // Dropped constraints (destructive). Foreign keys are dropped before anything else.
-        foreach (
-            var c in before.Constraints.Where(c =>
-                c.References is null && !afterCons.ContainsKey(c.Name)
-            )
-        )
-        {
-            ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
-        }
-
-        // Changed constraints (same name, different definition) → drop + re-add.
-        foreach (var c in after.Constraints.Where(c => beforeCons.ContainsKey(c.Name)))
-        {
-            if (!ConstraintEquals(beforeCons[c.Name], c))
-            {
-                if (beforeCons[c.Name].References is null)
-                {
-                    ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
-                }
-
-                ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
-            }
         }
     }
 
