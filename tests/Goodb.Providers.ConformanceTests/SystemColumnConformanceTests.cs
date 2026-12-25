@@ -1,5 +1,4 @@
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -9,9 +8,8 @@ public sealed class SystemColumnConformanceTests
     [Test]
     public async Task PostgreSQL_refuses_a_table_with_a_column_named_like_a_system_column()
     {
-        await using var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await container.StartAsync();
-        await using var connection = new NpgsqlConnection(container.GetConnectionString());
+        await using var database = await PostgresDatabase.CreateAsync();
+        await using var connection = new NpgsqlConnection(database.ConnectionString);
         await connection.OpenAsync();
 
         foreach (var column in new[] { "ctid", "xmin", "xmax", "cmin", "cmax", "tableoid" })

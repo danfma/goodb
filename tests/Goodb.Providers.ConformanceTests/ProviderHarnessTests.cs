@@ -9,13 +9,13 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class ProviderHarnessTests
 {
     [Test]
-    public async Task A_failed_schema_creation_leaves_no_container_behind()
+    public async Task A_failed_schema_creation_leaves_no_database_behind()
     {
         var connectionString = string.Empty;
 
         await Assert
             .That(async () =>
-                await ProviderHarness.StartPostgresAsync(created =>
+                await ProviderHarness.CreatePostgresAsync(created =>
                 {
                     connectionString = created;
 
@@ -24,7 +24,7 @@ public sealed class ProviderHarnessTests
             )
             .Throws<InvalidOperationException>();
 
-        await Assert
+        var refusal = await Assert
             .That(async () =>
             {
                 await using var connection = new NpgsqlConnection(
@@ -33,6 +33,8 @@ public sealed class ProviderHarnessTests
 
                 await connection.OpenAsync();
             })
-            .Throws<NpgsqlException>();
+            .Throws<PostgresException>();
+
+        await Assert.That(refusal!.SqlState).IsEqualTo(PostgresErrorCodes.InvalidCatalogName);
     }
 }

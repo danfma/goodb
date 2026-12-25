@@ -2,29 +2,23 @@ using Goodb.Abstractions.Migrations;
 using Goodb.Migrations;
 using Goodb.Provider.PostgreSql;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>An empty PostgreSQL database and the migrations directory that evolves it.</summary>
 internal sealed class MigratedDatabase : IAsyncDisposable
 {
-    private readonly PostgreSqlContainer _container;
+    private readonly PostgresDatabase _database;
 
-    private MigratedDatabase(PostgreSqlContainer container) => _container = container;
+    private MigratedDatabase(PostgresDatabase database) => _database = database;
 
-    public string ConnectionString => _container.GetConnectionString();
+    public string ConnectionString => _database.ConnectionString;
 
     public string MigrationsDirectory { get; } =
         Path.Combine(Path.GetTempPath(), "goodb_mig_" + Guid.NewGuid().ToString("N"));
 
-    public static async Task<MigratedDatabase> StartAsync()
-    {
-        var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await container.StartAsync();
-
-        return new MigratedDatabase(container);
-    }
+    public static async Task<MigratedDatabase> StartAsync() =>
+        new(await PostgresDatabase.CreateAsync());
 
     /// <summary>Records the change to <paramref name="schema"/> as the next migration.</summary>
     public CreateResult Capture(SchemaSnapshot schema) =>
@@ -62,6 +56,6 @@ internal sealed class MigratedDatabase : IAsyncDisposable
             Directory.Delete(MigrationsDirectory, recursive: true);
         }
 
-        await _container.DisposeAsync();
+        await _database.DisposeAsync();
     }
 }

@@ -15,11 +15,6 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>Feature 027: tables in the database schemas that <c>db("…")</c> names.</summary>
 public sealed class SchemaNameTests
 {
-    // May use the schema public, and may not create a schema.
-    private const string RestrictedRole =
-        "CREATE ROLE tenant LOGIN PASSWORD 'tenant'; "
-        + "GRANT USAGE, CREATE ON SCHEMA public TO tenant;";
-
     [Test]
     [Arguments(
         "postgres",
@@ -119,11 +114,11 @@ public sealed class SchemaNameTests
     public async Task Creating_the_schema_public_needs_no_right_to_create_schemas()
     {
         await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
-        await harness.ExecuteAsync(RestrictedRole);
+        var restricted = await RestrictedRoleAsync(harness);
 
         var sql = EntityBindings.Get<Jotting>().CreateSchemaSql(DialectId.PostgreSql);
 
-        await using var connection = new NpgsqlConnection(AsTenant(harness.ConnectionString));
+        await using var connection = new NpgsqlConnection(restricted);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(sql, connection);
 
@@ -165,7 +160,7 @@ public sealed class SchemaNameTests
     public async Task A_migration_of_public_alone_needs_no_right_to_create_schemas()
     {
         await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
-        await harness.ExecuteAsync(RestrictedRole);
+        var restricted = await RestrictedRoleAsync(harness);
         var outlet = Outlet();
 
         var publicOnly = outlet with
@@ -174,7 +169,7 @@ public sealed class SchemaNameTests
             Tables = [outlet.Tables.Single(x => x.Name == "jotting")],
         };
 
-        await Assert.That(await Migrate(AsTenant(harness.ConnectionString), publicOnly)).IsNull();
+        await Assert.That(await Migrate(restricted, publicOnly)).IsNull();
 
         await Assert
             .That(await harness.RowsAsync("SELECT to_regclass('public.jotting')::text"))
@@ -205,12 +200,23 @@ public sealed class SchemaNameTests
         }
     }
 
-    private static string AsTenant(string connectionString) =>
-        new NpgsqlConnectionStringBuilder(connectionString)
-        {
-            Username = "tenant",
-            Password = "tenant",
-        }.ConnectionString;
+    // The connection of a role that may use the schema public, and may not create a schema. A role belongs to the
+    // whole server, so its name comes from the database.
+    private static async Task<string> RestrictedRoleAsync(ProviderHarness harness)
+    {
+        var connection = new NpgsqlConnectionStringBuilder(harness.ConnectionString);
+        var role = $"{connection.Database}_tenant";
+
+        await harness.ExecuteAsync(
+            $"CREATE ROLE {role} LOGIN PASSWORD 'tenant'; "
+                + $"GRANT USAGE, CREATE ON SCHEMA public TO {role};"
+        );
+
+        connection.Username = role;
+        connection.Password = "tenant";
+
+        return connection.ConnectionString;
+    }
 
     // The tables of this module alone, of all that the generator registered.
     private static SchemaSnapshot Outlet()

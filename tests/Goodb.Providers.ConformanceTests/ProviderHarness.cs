@@ -4,29 +4,28 @@ using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Microsoft.Data.Sqlite;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// A provider under test, set up from one authored source (FR-007): PostgreSQL runs against an ephemeral
-/// Testcontainers database; SQLite runs against a fresh shared in-memory store (no Docker). Either way the
+/// A provider under test, set up from one authored source (FR-007): PostgreSQL runs against a database
+/// of its own (<see cref="PostgresDatabase"/>); SQLite runs against a fresh shared in-memory store (no Docker). Either way the
 /// schema is applied and an <see cref="ISessionFactory"/> with the generated units is returned. Each
 /// instance is an isolated store; dispose tears it down.
 /// </summary>
 internal sealed class ProviderHarness : IAsyncDisposable
 {
-    private readonly PostgreSqlContainer? _container;
+    private readonly PostgresDatabase? _database;
 
     private ProviderHarness(
         ISessionFactory factory,
         string connectionString,
-        PostgreSqlContainer? container
+        PostgresDatabase? database
     )
     {
         Factory = factory;
         ConnectionString = connectionString;
-        _container = container;
+        _database = database;
     }
 
     public ISessionFactory Factory { get; }
@@ -64,7 +63,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
         switch (provider)
         {
             case "postgres":
-                return await StartPostgresAsync(_ => Task.CompletedTask);
+                return await CreatePostgresAsync(_ => Task.CompletedTask);
 
             case "sqlite":
             {
@@ -75,7 +74,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
                 return new ProviderHarness(
                     GoodbSqlite.CreateSessionFactory(connectionString),
                     connectionString,
-                    container: null
+                    database: null
                 );
             }
 
@@ -89,25 +88,23 @@ internal sealed class ProviderHarness : IAsyncDisposable
     }
 
     /// <summary>A PostgreSQL store whose schema <paramref name="createSchema"/> creates.</summary>
-    internal static async Task<ProviderHarness> StartPostgresAsync(Func<string, Task> createSchema)
+    internal static async Task<ProviderHarness> CreatePostgresAsync(Func<string, Task> createSchema)
     {
-        var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+        var database = await PostgresDatabase.CreateAsync();
 
         try
         {
-            await container.StartAsync();
-            var connectionString = container.GetConnectionString();
-            await createSchema(connectionString);
+            await createSchema(database.ConnectionString);
 
             return new ProviderHarness(
-                GoodbPostgres.CreateSessionFactory(connectionString),
-                connectionString,
-                container
+                GoodbPostgres.CreateSessionFactory(database.ConnectionString),
+                database.ConnectionString,
+                database
             );
         }
         catch
         {
-            await container.DisposeAsync();
+            await database.DisposeAsync();
             throw;
         }
     }
@@ -149,16 +146,17 @@ internal sealed class ProviderHarness : IAsyncDisposable
     }
 
     private DbConnection NewConnection() =>
-        _container is null
+        _database is null
             ? new SqliteConnection(ConnectionString)
             : new NpgsqlConnection(ConnectionString);
 
     public async ValueTask DisposeAsync()
     {
         await Factory.DisposeAsync();
-        if (_container is not null)
+
+        if (_database is not null)
         {
-            await _container.DisposeAsync();
+            await _database.DisposeAsync();
         }
     }
 }
