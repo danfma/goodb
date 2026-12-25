@@ -123,13 +123,13 @@ internal struct RunningCall
         return found;
     }
 
+    private State Exchange(State next, State expected) =>
+        (State)Interlocked.CompareExchange(ref _state, (int)next, (int)expected);
+
     private static bool IsDisposedState(State state) => state is State.ClosePending or State.Closed;
 
     private static void ThrowIfDisposed(State state) =>
         ObjectDisposedException.ThrowIf(IsDisposedState(state), typeof(PostgreSqlSession));
-
-    private State Exchange(State next, State expected) =>
-        (State)Interlocked.CompareExchange(ref _state, (int)next, (int)expected);
 
     private enum State
     {
