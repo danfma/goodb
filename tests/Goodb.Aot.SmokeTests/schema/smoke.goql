@@ -211,3 +211,33 @@ group items {
     select i
   }
 }
+
+# Upsert (023): the stored row is changed, or kept and reported as missing.
+entity Tally {
+  name: String { constraint primary; }
+  hits: Int;
+  total: Decimal;
+}
+
+mutation count_hit(@name: String, @amount: Decimal) {
+  insert Tally t {
+    t.name = @name
+    t.hits = 1
+    t.total = @amount
+  }
+  on conflict (t.name) update {
+    t.hits += 1
+    t.total += @amount
+  }
+  returning t
+}
+
+mutation start_tally(@name: String) {
+  insert Tally t {
+    t.name = @name
+    t.hits = 0
+    t.total = 0
+  }
+  on conflict (t.name) ignore
+  returning t.hits
+}

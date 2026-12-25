@@ -313,6 +313,45 @@ mutation create_user_id(@id: Uuid, @email: String, @created_at: DateTime, @versi
 - `returning u.id` returns a scalar.
 - `returning { u.id, u.email }` returns a projection.
 
+## Upsert
+
+An `insert` can say what to do when a row with its key already exists:
+
+```goodbql
+mutation receive_product(@id: Int, @name: String, @unit_price: Decimal, @quantity: Int) {
+  insert Product p {
+    p.id = @id
+    p.name = @name
+    p.unit_price = @unit_price
+    p.units_in_stock = @quantity
+  }
+  on conflict (p.id) update {
+    p.unit_price = @unit_price
+    p.units_in_stock += @quantity
+  }
+  returning p
+}
+```
+
+It is one statement (`INSERT … ON CONFLICT`), so two sessions that run it for the same key do not lose each other's changes and
+neither gets an error. Nothing is read before the write.
+
+- The members after `on conflict` are the primary key or one `unique` constraint of the entity, in any order; a reference stands for
+  its foreign key (`ORM090`).
+- In `update`, `=` takes what it takes in `set`, and `+=` and `-=` change the stored value. A member on the right side is the stored
+  one. The block cannot assign a member of the key (`ORM091`) and cannot be empty.
+- `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
+- A conflict on another unique key is an error of the database.
+
+| Clause | The method returns |
+| --- | --- |
+| `update` | What a plain `insert` returns, read from the row as stored |
+| `ignore` | The same, nullable |
+
+In a `with` binding, `update` works like `insert`, and `ignore` is a build error (`ORM092`). An entity with a `concurrency` member
+takes `ignore` only (`ORM094`). The previous row (`old`), a condition on the update and many rows are not supported (`ORM093`). See
+[the specification](../../specs/023-upsert/spec.md).
+
 ## With Value Flow
 
 `with` binds the result of a command so that a later one can use it:

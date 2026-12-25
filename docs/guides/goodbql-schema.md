@@ -211,6 +211,19 @@ version: int concurrency;
 
 The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write paths.
 
+A unique constraint over several members is written on the entity. It may name a single reference, which stands for its foreign key:
+
+```goodbql
+entity Shelf {
+  id: Int { constraint primary; }
+  warehouse: Warehouse;
+  code: String;
+  constraint unique on (warehouse, code);
+}
+```
+
+The primary key and each unique constraint are the keys an [upsert](queries-and-mutations.md#upsert) can conflict on.
+
 ## References
 
 A single reference is written as the target entity type:

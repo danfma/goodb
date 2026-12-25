@@ -80,6 +80,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             "key:1/0 name shape alone:note/- joined:note/- in:joined in:smoke match:43/some"
         )
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
+        && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
         && Matches(
             provider,
             "payments",
@@ -178,6 +179,23 @@ static async Task<string> Items(ISessionFactory factory)
     }
 
     return read.ToString().TrimEnd();
+}
+
+// An upsert of each kind, on a new row and on an existing one.
+static async Task<string> Upserts(ISession session)
+{
+    var name = $"tally-{Guid.NewGuid()}";
+
+    var started = await session.StartTally(name);
+    var ignored = await session.StartTally(name);
+    var created = await session.CountHit($"{name}-new", 1.25m);
+    await session.CountHit(name, 1.25m);
+    var counted = await session.CountHit(name, 2.25m);
+
+    return string.Create(
+        CultureInfo.InvariantCulture,
+        $"{started} {ignored?.ToString(CultureInfo.InvariantCulture) ?? "-"} {created.Hits} {counted.Hits}/{counted.Total:0.0}"
+    );
 }
 
 // The units of a group, one of them with its SQL assembled when it runs.
