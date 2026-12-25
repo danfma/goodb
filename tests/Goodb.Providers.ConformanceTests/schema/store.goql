@@ -438,3 +438,21 @@ query customers_without_a_slot() {
   order by c.id
   select c
 }
+
+# The values computed once keep their own names, as the rows do.
+query values_that_differ() {
+  from c in Customer
+  let mine = (from o in c.orders let n = o.quantity * 10 where n > 0 select n)
+  where mine.Any(x => mine.Any(y => y != x))
+  order by c.id
+  select c
+}
+
+query values_that_differ_in_case() {
+  from c in Customer
+  let x = c.id * 2
+  let X = c.id * 3
+  where x > 0 && X > 0
+  order by c.id
+  select { a = x, b = X }
+}

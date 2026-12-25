@@ -72,6 +72,7 @@ A collection `let` is a definition and is inlined at each use.
 
 The name written in the query is the SQL alias, unless an alias in scope where the source is, or a reference of the root
 (whose join is named after it), has it, in any case of letters: then it gets a suffix (`o#2`). Siblings may share a name.
+A value computed once (`$x`) is different: its alias is its own in the whole statement.
 
 ## Front end
 

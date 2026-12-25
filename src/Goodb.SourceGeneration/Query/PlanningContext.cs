@@ -20,6 +20,8 @@ internal sealed class PlanningContext(
     List<DiagnosticInfo> diagnostics
 )
 {
+    private readonly HashSet<string> _computed = new(System.StringComparer.OrdinalIgnoreCase);
+
     public QueryModel Query => query;
 
     public string FilePath => filePath;
@@ -67,6 +69,24 @@ internal sealed class PlanningContext(
             System.StringComparer.OrdinalIgnoreCase
         );
 
+        return Unused(name, taken);
+    }
+
+    /// <summary>
+    /// The alias of a value computed once, which is its own in the whole statement: a <c>let</c> of a collection is
+    /// read again inside itself, and SQLite does not tell <c>x</c> from <c>X</c>. '$' keeps it apart from any name
+    /// of the query.
+    /// </summary>
+    public string ComputedAlias(string name)
+    {
+        var alias = Unused("$" + name, _computed);
+        _computed.Add(alias);
+
+        return alias;
+    }
+
+    private static string Unused(string name, HashSet<string> taken)
+    {
         var alias = name;
 
         for (var i = 2; taken.Contains(alias); i++)
