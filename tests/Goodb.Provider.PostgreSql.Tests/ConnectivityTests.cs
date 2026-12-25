@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Goodb.Abstractions.Querying;
 using Goodb.Provider.PostgreSql;
-using Testcontainers.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -15,10 +15,9 @@ public sealed class ConnectivityTests
     [Test]
     public async Task No_boxing_io_round_trips_against_real_postgres()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
+        await using var database = await PostgresDatabase.CreateAsync();
 
-        await using var dataSource = GoodbPostgres.CreateDataSource(postgres.GetConnectionString());
+        await using var dataSource = GoodbPostgres.CreateDataSource(database.ConnectionString);
 
         await using (var session = await dataSource.OpenAsync())
         {

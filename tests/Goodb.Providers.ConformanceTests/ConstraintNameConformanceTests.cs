@@ -88,7 +88,7 @@ public sealed class ConstraintNameConformanceTests
     [Test]
     public async Task A_constraint_under_its_cut_name_is_renamed_rather_than_created_again()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Members(Unique, Minimum));
         await database.ApplyAsync();
         var cut = await database.QueryAsync(Constraints);

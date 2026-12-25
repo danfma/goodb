@@ -1,7 +1,7 @@
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
+using Goodb.Testing.PostgreSql;
 using Npgsql;
-using Testcontainers.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -15,9 +15,8 @@ public sealed class WithBlockTests
     [Test]
     public async Task With_block_flows_bound_author_id_into_article_fk()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        var connectionString = postgres.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
         await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);

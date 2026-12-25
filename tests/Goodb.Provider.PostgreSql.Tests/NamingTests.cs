@@ -1,7 +1,7 @@
 using Goodb.Abstractions.Querying;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
-using Testcontainers.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -16,9 +16,8 @@ public sealed class NamingTests
     [Test]
     public async Task Snake_case_table_and_column_round_trip()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        var connectionString = postgres.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
 
         // Schema/table created by the generated DDL (schema-qualified, snake_case).
         await GoodbPostgres.EnsureCreatedAsync(connectionString);

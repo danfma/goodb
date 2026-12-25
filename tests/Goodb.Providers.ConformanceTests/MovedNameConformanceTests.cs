@@ -15,7 +15,7 @@ public sealed class MovedNameConformanceTests
     [Test]
     public async Task A_name_moves_to_a_table_that_is_there()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Schema(Table("alpha"), Table("beta", Named("one_of_a_kind"))));
         await database.ApplyAsync();
 
@@ -32,7 +32,7 @@ public sealed class MovedNameConformanceTests
     [Test]
     public async Task A_name_stays_with_an_entity_that_is_renamed()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Schema(Table("alpha", Named("one_of_a_kind"))));
         await database.ApplyAsync();
 

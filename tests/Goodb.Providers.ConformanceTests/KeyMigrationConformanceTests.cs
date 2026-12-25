@@ -16,7 +16,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_key_moved_between_member_and_entity_is_no_change()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Member(inline: true));
         await database.ApplyAsync();
 
@@ -31,7 +31,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_key_is_added_and_removed()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Member(inline: false));
         await database.ApplyAsync();
 
@@ -52,7 +52,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_key_of_a_table_with_a_long_name_is_removed_under_the_name_the_database_gave_it()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         var table = "membership_invitation_approval_history_entry_table_of_the_members";
         database.Capture(Table(table, true));
         await database.ApplyAsync();
@@ -67,7 +67,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_renamed_key_keeps_the_foreign_keys_that_refer_to_it()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Referred(Key("member_pkey", "id")));
         await database.ApplyAsync();
 
@@ -89,7 +89,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_unique_constraint_that_repeats_the_key_adds_nothing()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Member(inline: true));
         await database.ApplyAsync();
 
@@ -102,7 +102,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_key_moves_to_a_new_column()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Member(inline: true));
         await database.ApplyAsync();
 
@@ -134,7 +134,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task Two_keys_exchange_their_names()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Pair("first_identity", "second_identity"));
         await database.ApplyAsync();
 
@@ -195,7 +195,7 @@ public sealed class KeyMigrationConformanceTests
         bool both
     )
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Member(inline: false, Unique("first", "id"), Unique("second", "id")));
         await database.ApplyAsync();
 
@@ -218,7 +218,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task The_second_of_two_unique_constraints_stays_where_a_foreign_key_depends_on_it()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Member(inline: false, Unique("first", "id"), Unique("second", "id")));
         await database.ApplyAsync();
 
@@ -246,7 +246,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_key_takes_its_name_back_after_another_table_gives_it_up()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Repeating("member_pkey", "id"));
         await database.ApplyAsync();
 
@@ -268,7 +268,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_long_name_steps_aside_for_the_constraint_that_takes_what_is_left_of_it()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         var cut = new string('n', 63);
         database.Capture(Uniques(card: "card_pkey", member: cut + "_member_id_key"));
         await database.ApplyAsync();
@@ -290,7 +290,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_long_name_goes_when_the_constraint_that_repeated_it_stays()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         var first = new string('n', 63) + "_member_id_key";
         database.Capture(Member(inline: false, Unique(first, "id"), Unique("second", "id")));
         await database.ApplyAsync();
@@ -310,7 +310,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_key_gives_up_the_name_that_a_long_one_is_changed_to()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         var @long = new string('n', 63) + "_member_code_key";
         database.Capture(Coded(Unique("taken", "id"), Unique(@long, "code")));
         await database.ApplyAsync();
@@ -332,7 +332,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task A_key_is_renamed_where_a_foreign_key_depends_on_the_repeated_constraint()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(ReferredWithUnique(Key("member_pkey", "id")));
         await database.ApplyAsync();
 
@@ -420,7 +420,7 @@ public sealed class KeyMigrationConformanceTests
     // The table as PostgreSQL makes it at once, or with the unique constraint added later.
     private static async Task<MigratedDatabase> RepeatedKey(bool both)
     {
-        var database = await MigratedDatabase.StartAsync();
+        var database = await MigratedDatabase.CreateAsync();
         database.Capture(Member(inline: true, Unique("member_id_key", "id")));
         await database.ApplyAsync();
 
@@ -456,7 +456,7 @@ public sealed class KeyMigrationConformanceTests
     [Test]
     public async Task Tables_named_by_the_schema_exchange_the_names_of_their_keys()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Named("first_identity", "second_identity"));
         await database.ApplyAsync();
 

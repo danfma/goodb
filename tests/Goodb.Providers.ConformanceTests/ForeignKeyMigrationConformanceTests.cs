@@ -1,6 +1,7 @@
 using Goodb.Abstractions.Migrations;
 using Goodb.Migrations;
 using Goodb.Provider.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;

@@ -6,6 +6,8 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations;
 using Goodb.Migrations.FunctionalTests.Infra;
+using Goodb.Provider.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -13,13 +15,9 @@ using TUnit.Core;
 namespace Goodb.Migrations.FunctionalTests;
 
 /// <summary>
-/// US2 (apply) + US3 (status) end-to-end against real PostgreSQL (Testcontainers). Each test uses a
-/// unique schema + migrations dir so the shared database is collision-free under parallel execution.
+/// US2 (apply) + US3 (status) end-to-end against real PostgreSQL (Testcontainers). Each test has a database of its
+/// own, so that its migration history is not another test's, and a migrations directory of its own.
 /// </summary>
-// Serialized: these tests run concurrent DDL against one shared PostgreSQL container; PostgreSQL's
-// catalog (pg_type/pg_namespace) does not tolerate fully-parallel CREATE SCHEMA/TABLE, so we run the
-// migration apply/status cases one at a time (each still isolated by a unique schema).
-[NotInParallel]
 public sealed class ApplyUseCases
 {
     private static readonly string[] First = ["0001"];
@@ -57,14 +55,14 @@ public sealed class ApplyUseCases
     public async Task Apply_chain_creates_schema_and_records_history()
     {
         var schema = NewSchema();
-        var dir = PostgresFixture.NewMigrationsDir();
+        var dir = SnapshotFixtures.NewMigrationsDir();
         try
         {
-            MigrationRunner.Create(PostgresFixture.V1(schema), dir, "init");
-            MigrationRunner.Create(PostgresFixture.V2(schema), dir, "evolve");
+            MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
+            MigrationRunner.Create(SnapshotFixtures.V2(schema), dir, "evolve");
 
-            await using var ds = await PostgresFixture.OpenDataSourceAsync();
-            await PostgresFixture.ResetHistoryAsync(ds);
+            await using var database = await PostgresDatabase.CreateAsync();
+            await using var ds = GoodbPostgres.CreateDataSource(database.ConnectionString);
             var result = await MigrationRunner.ApplyAsync(ds, dir);
 
             await Assert.That(result.Refusal).IsNull();
@@ -74,7 +72,7 @@ public sealed class ApplyUseCases
             await Assert.That(await CountColumnAsync(ds, schema, "todo_list", "name")).IsEqualTo(1);
 
             // Status is up-to-date (current model == head snapshot).
-            var status = await MigrationRunner.StatusAsync(ds, dir, PostgresFixture.V2(schema));
+            var status = await MigrationRunner.StatusAsync(ds, dir, SnapshotFixtures.V2(schema));
             await Assert.That(status.State).IsEqualTo(MigrationState.UpToDate);
         }
         finally
@@ -87,13 +85,13 @@ public sealed class ApplyUseCases
     public async Task Reapply_is_a_noop()
     {
         var schema = NewSchema();
-        var dir = PostgresFixture.NewMigrationsDir();
+        var dir = SnapshotFixtures.NewMigrationsDir();
         try
         {
-            MigrationRunner.Create(PostgresFixture.V1(schema), dir, "init");
-            MigrationRunner.Create(PostgresFixture.V2(schema), dir, "evolve");
-            await using var ds = await PostgresFixture.OpenDataSourceAsync();
-            await PostgresFixture.ResetHistoryAsync(ds);
+            MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
+            MigrationRunner.Create(SnapshotFixtures.V2(schema), dir, "evolve");
+            await using var database = await PostgresDatabase.CreateAsync();
+            await using var ds = GoodbPostgres.CreateDataSource(database.ConnectionString);
 
             await MigrationRunner.ApplyAsync(ds, dir);
             var again = await MigrationRunner.ApplyAsync(ds, dir);
@@ -111,14 +109,14 @@ public sealed class ApplyUseCases
     public async Task Status_is_pending_before_apply()
     {
         var schema = NewSchema();
-        var dir = PostgresFixture.NewMigrationsDir();
+        var dir = SnapshotFixtures.NewMigrationsDir();
         try
         {
-            MigrationRunner.Create(PostgresFixture.V1(schema), dir, "init");
-            await using var ds = await PostgresFixture.OpenDataSourceAsync();
-            await PostgresFixture.ResetHistoryAsync(ds);
+            MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
+            await using var database = await PostgresDatabase.CreateAsync();
+            await using var ds = GoodbPostgres.CreateDataSource(database.ConnectionString);
 
-            var status = await MigrationRunner.StatusAsync(ds, dir, PostgresFixture.V1(schema));
+            var status = await MigrationRunner.StatusAsync(ds, dir, SnapshotFixtures.V1(schema));
             await Assert.That(status.State).IsEqualTo(MigrationState.Pending);
             await Assert.That(status.Pending).Contains("0001");
         }
@@ -132,16 +130,16 @@ public sealed class ApplyUseCases
     public async Task Status_reports_drift_when_model_changed_without_a_migration()
     {
         var schema = NewSchema();
-        var dir = PostgresFixture.NewMigrationsDir();
+        var dir = SnapshotFixtures.NewMigrationsDir();
         try
         {
-            MigrationRunner.Create(PostgresFixture.V1(schema), dir, "init");
-            await using var ds = await PostgresFixture.OpenDataSourceAsync();
-            await PostgresFixture.ResetHistoryAsync(ds);
+            MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
+            await using var database = await PostgresDatabase.CreateAsync();
+            await using var ds = GoodbPostgres.CreateDataSource(database.ConnectionString);
             await MigrationRunner.ApplyAsync(ds, dir);
 
             // Model advanced to V2 but no migration captured it.
-            var status = await MigrationRunner.StatusAsync(ds, dir, PostgresFixture.V2(schema));
+            var status = await MigrationRunner.StatusAsync(ds, dir, SnapshotFixtures.V2(schema));
             await Assert.That(status.State).IsEqualTo(MigrationState.Drift);
         }
         finally
@@ -154,16 +152,16 @@ public sealed class ApplyUseCases
     public async Task Destructive_migration_is_gated_then_applied_with_flag()
     {
         var schema = NewSchema();
-        var dir = PostgresFixture.NewMigrationsDir();
+        var dir = SnapshotFixtures.NewMigrationsDir();
         try
         {
             // Chain: V1 → V2 → back to V1 (the third migration drops "done" + todo_list = destructive).
-            MigrationRunner.Create(PostgresFixture.V1(schema), dir, "init");
-            MigrationRunner.Create(PostgresFixture.V2(schema), dir, "evolve");
-            MigrationRunner.Create(PostgresFixture.V1(schema), dir, "shrink");
+            MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
+            MigrationRunner.Create(SnapshotFixtures.V2(schema), dir, "evolve");
+            MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "shrink");
 
-            await using var ds = await PostgresFixture.OpenDataSourceAsync();
-            await PostgresFixture.ResetHistoryAsync(ds);
+            await using var database = await PostgresDatabase.CreateAsync();
+            await using var ds = GoodbPostgres.CreateDataSource(database.ConnectionString);
 
             var gated = await MigrationRunner.ApplyAsync(ds, dir, allowDestructive: false);
             await Assert.That(gated.BlockedDestructive).IsTrue(); // SC-006: not applied silently
@@ -183,16 +181,16 @@ public sealed class ApplyUseCases
     public async Task Apply_refuses_orphan_rows_and_changes_nothing()
     {
         var schema = NewSchema();
-        var dir = PostgresFixture.NewMigrationsDir();
+        var dir = SnapshotFixtures.NewMigrationsDir();
 
         try
         {
-            MigrationRunner.Create(PostgresFixture.Library(schema, linked: false), dir, "init");
-            await using var ds = await PostgresFixture.OpenDataSourceAsync();
-            await PostgresFixture.ResetHistoryAsync(ds);
+            MigrationRunner.Create(SnapshotFixtures.Library(schema, linked: false), dir, "init");
+            await using var database = await PostgresDatabase.CreateAsync();
+            await using var ds = GoodbPostgres.CreateDataSource(database.ConnectionString);
             await MigrationRunner.ApplyAsync(ds, dir);
             await ExecuteAsync(ds, $"INSERT INTO \"{schema}\".\"book\" VALUES (1, 99)");
-            MigrationRunner.Create(PostgresFixture.Library(schema, linked: true), dir, "link");
+            MigrationRunner.Create(SnapshotFixtures.Library(schema, linked: true), dir, "link");
 
             var refused = await MigrationRunner.ApplyAsync(ds, dir);
 
@@ -206,7 +204,7 @@ public sealed class ApplyUseCases
             var status = await MigrationRunner.StatusAsync(
                 ds,
                 dir,
-                PostgresFixture.Library(schema, linked: true)
+                SnapshotFixtures.Library(schema, linked: true)
             );
 
             await Assert.That(status.State).IsEqualTo(MigrationState.Pending);
@@ -229,14 +227,14 @@ public sealed class ApplyUseCases
     public async Task Apply_creates_and_drops_tables_that_refer_to_each_other()
     {
         var schema = NewSchema();
-        var dir = PostgresFixture.NewMigrationsDir();
+        var dir = SnapshotFixtures.NewMigrationsDir();
 
         try
         {
-            MigrationRunner.Create(PostgresFixture.Teams(schema), dir, "teams");
-            MigrationRunner.Create(PostgresFixture.Nothing(schema), dir, "disband");
-            await using var ds = await PostgresFixture.OpenDataSourceAsync();
-            await PostgresFixture.ResetHistoryAsync(ds);
+            MigrationRunner.Create(SnapshotFixtures.Teams(schema), dir, "teams");
+            MigrationRunner.Create(SnapshotFixtures.Nothing(schema), dir, "disband");
+            await using var database = await PostgresDatabase.CreateAsync();
+            await using var ds = GoodbPostgres.CreateDataSource(database.ConnectionString);
 
             var created = await MigrationRunner.ApplyAsync(ds, dir);
 
@@ -258,14 +256,14 @@ public sealed class ApplyUseCases
     public async Task Apply_removes_a_reference()
     {
         var schema = NewSchema();
-        var dir = PostgresFixture.NewMigrationsDir();
+        var dir = SnapshotFixtures.NewMigrationsDir();
 
         try
         {
-            MigrationRunner.Create(PostgresFixture.Library(schema, linked: true), dir, "init");
-            MigrationRunner.Create(PostgresFixture.Unrelated(schema), dir, "unlink");
-            await using var ds = await PostgresFixture.OpenDataSourceAsync();
-            await PostgresFixture.ResetHistoryAsync(ds);
+            MigrationRunner.Create(SnapshotFixtures.Library(schema, linked: true), dir, "init");
+            MigrationRunner.Create(SnapshotFixtures.Unrelated(schema), dir, "unlink");
+            await using var database = await PostgresDatabase.CreateAsync();
+            await using var ds = GoodbPostgres.CreateDataSource(database.ConnectionString);
 
             var result = await MigrationRunner.ApplyAsync(ds, dir, allowDestructive: true);
 
