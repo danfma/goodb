@@ -190,4 +190,20 @@ public sealed class RemovedFormSuggestionTests
             .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
             .DoesNotContain(suggestion);
     }
+
+    // A key is written without arguments, so what stood in them is not judged, whatever the type of the member.
+    [Test]
+    [Arguments("id: Uuid { constraint primary(1); }", "'@primary id: Uuid;'")]
+    [Arguments("id: Date { constraint unique(1); }", "'@unique id: Date;'")]
+    public async Task The_arguments_of_an_old_key_do_not_take_its_suggestion_away(
+        string member,
+        string newText
+    )
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {member} }}");
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .Contains(newText);
+    }
 }

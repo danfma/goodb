@@ -172,13 +172,31 @@ internal static class SchemaValidator
             ])
         );
 
-    /// <summary>Whether a member takes a constraint: its kind, and the values written in it.</summary>
+    /// <summary>
+    /// Whether the annotation of a constraint is taken by a member: its kind, and the values written in it. A key is
+    /// written without them.
+    /// </summary>
     public static bool Takes(ConstraintModel constraint, PropertyModel member) =>
         AppliesTo(constraint.Kind, GoodbType.From(member.DslType))
-        && !ConstraintArguments.ValueProblems(constraint, member).Any()
-        && constraint.Args.All(x =>
-            ConstraintArguments.TextProblem(x, member, constraint.Location) is null
+        && (
+            constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+            || !ArgumentProblems(constraint, member).Any()
         );
+
+    // What is wrong with the values written in a constraint of a member, and with what their texts say.
+    private static IEnumerable<DiagnosticInfo> ArgumentProblems(
+        ConstraintModel constraint,
+        PropertyModel member
+    ) =>
+        ConstraintArguments
+            .ValueProblems(constraint, member)
+            .Concat(
+                constraint
+                    .Args.Select(x =>
+                        ConstraintArguments.TextProblem(x, member, constraint.Location)
+                    )
+                    .OfType<DiagnosticInfo>()
+            );
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
     private static List<DiagnosticInfo> ConstraintProblems(
@@ -206,11 +224,7 @@ internal static class SchemaValidator
                 }
                 else
                 {
-                    diagnostics.AddRange(ConstraintArguments.ValueProblems(c, p));
-                    diagnostics.AddRange(
-                        c.Args.Select(x => ConstraintArguments.TextProblem(x, p, c.Location))
-                            .OfType<DiagnosticInfo>()
-                    );
+                    diagnostics.AddRange(ArgumentProblems(c, p));
                 }
 
                 CheckCondition(c, entity.Name, members, diagnostics);
