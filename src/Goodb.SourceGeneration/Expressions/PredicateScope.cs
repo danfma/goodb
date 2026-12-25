@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
@@ -197,9 +198,14 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
                 break;
             default:
+                var path = string.Join(
+                    ".",
+                    name.Segments.Take(failure.Segment + 2).Select(x => x.Text)
+                );
+
                 Invalid(
                     segment.Location,
-                    $"'{segment.Text}' is a collection; conditions over collections are not supported"
+                    $"'{segment.Text}' is a collection; ask about it with an aggregate, such as '{path}.Any(x => …)'"
                 );
 
                 break;

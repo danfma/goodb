@@ -379,7 +379,8 @@ members are read with `?.` (`ORM141`), and `?.` is written nowhere else (`ORM142
 match. Select the members of a joined row; the row as a whole is not selected.
 
 Not supported yet, and reported as such (`ORM140`): grouping, windows, traversal, a second `from`, a list parameter or a collection
-as the source of the outer query, and all of the above in a mutation or a `check`.
+as the source of the outer query, and all of the above in a mutation. A `check` takes none of the forms of this section; there
+they are reported as a syntax error (`ORM001`).
 
 ## Into A Type Of Your Own
 

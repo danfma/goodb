@@ -192,6 +192,17 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
+    public async Task A_collection_in_a_condition_is_answered_with_an_aggregate()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "query q() { from a in Article where a.tags select a }"
+        );
+
+        await Assert.That(diagnostics[0]).StartsWith("ORM065");
+        await Assert.That(diagnostics[0]).Contains("a.tags.Any(");
+    }
+
+    [Test]
     public async Task A_value_computed_once_is_read_again_after_a_page()
     {
         var sql = UnitRun.Generated(
