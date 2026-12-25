@@ -128,7 +128,7 @@ migration   := ["without" "transaction" ";"] { statement }
 statement   := "module" Name ";"                                   # scope of the names that follow
              | "create" annotations "module" Name ";"
              | "create" annotations "entity" Name "{" { member } "}"
-             | "alter" annotations "module" Name ";"
+             | "alter" annotations "module" Name [ "{" "remove" "@schema" ";" "}" ] ";"
              | "alter" annotations "entity" Name ( ";" | "{" { change } "}" )
              | "rename" ("module" | "entity") Name "to" Name ";"
              | ("keep" | "restore" | "drop") ("module" | "entity") Name ";"
@@ -149,7 +149,7 @@ change      := "add" member
              | "remove" "constraint" String ";"                     # by its name in the database
 
 removal     := "@unique" "(" Name {"," Name} ")" | "@primary" "(" Name {"," Name} ")"
-             | "@check" "(" "name" ":" String ")" | "@table" | "@schema"
+             | "@check" "(" "name" ":" String ")" | "@table"
 structural  := the statements that begin with create, alter, rename, keep, restore or drop
 Name        := [ module "." ] identifier
 value       := literal | "std::now()" | "todo"
@@ -200,7 +200,8 @@ rename entity app.Note to sales.Note;      # an entity that changes module
 
 `alter @table("tb_customer") entity Customer;` restates the `@table` of an entity and renames the table. Its `@primary`,
 `@unique` and `@check` are changed only by `add` and `remove`. An `alter entity` or `alter module` **without** `@table` or
-`@schema` leaves them as they are; `remove @table;` and `remove @schema;` go back to the derived name.
+`@schema` leaves them as they are; `alter entity E { remove @table; }` and `alter module m { remove @schema; }` go back to
+the derived name.
 
 On SQLite, which has no schemas, each of these renames tables (`ALTER TABLE "app.note" RENAME TO "sales.note"`), and
 `@schema` alone changes nothing where the table name does not hold it.
