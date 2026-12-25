@@ -252,6 +252,13 @@ internal static class MigrationCommands
                 applied.Add
             );
         }
+        catch (Exception exception)
+            when (exception.Data[MigrationRunner.FailedMigrationKey] is string failed)
+        {
+            // Before the error itself, which is told where the command ends.
+            await Console.Error.WriteLineAsync($"Migration {failed} failed.");
+            throw;
+        }
         finally
         {
             if (applied.Count > 0)

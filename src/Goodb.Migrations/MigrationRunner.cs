@@ -70,6 +70,12 @@ public static class MigrationRunner
     // PostgreSQL's SQLSTATE for foreign_key_violation; apply targets PostgreSQL only.
     private const string ForeignKeyViolation = "23503";
 
+    /// <summary>
+    /// The key of <see cref="Exception.Data"/> under which an exception that stopped a migration says which one, as
+    /// <c>0002 'add_due'</c>. The exception stays the one that was thrown.
+    /// </summary>
+    public const string FailedMigrationKey = "Goodb.Migrations.FailedMigration";
+
     /// <summary>Captures the change between the recorded head snapshot and <paramref name="current"/>.</summary>
     public static CreateResult Create(SchemaSnapshot current, string migrationsDir, string name)
     {
@@ -191,7 +197,7 @@ public static class MigrationRunner
                 );
             }
 
-            var (ran, refusal) = await ApplyOneAsync(dataSource, chain, migration, ct)
+            var (ran, refusal) = await ApplyNamedAsync(dataSource, chain, migration, ct)
                 .ConfigureAwait(false);
 
             if (refusal is not null)
@@ -236,6 +242,25 @@ public static class MigrationRunner
         return isThere
             ? await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false)
             : await ReadHistoryAsync(db, ct).ConfigureAwait(false);
+    }
+
+    // What the database says of a failure does not say in which migration it happened.
+    private static async ValueTask<(bool Ran, string? Refusal)> ApplyNamedAsync(
+        IDataSource dataSource,
+        MigrationChain chain,
+        Migration migration,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            return await ApplyOneAsync(dataSource, chain, migration, ct).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            exception.Data[FailedMigrationKey] = $"{migration.Id} '{migration.Name}'";
+            throw;
+        }
     }
 
     // In one transaction with its history record, unless another process has run it since the history was read.
