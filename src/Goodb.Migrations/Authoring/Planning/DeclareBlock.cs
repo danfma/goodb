@@ -24,7 +24,7 @@ internal sealed class DeclareBlock
     public void Alter(QualifiedEntityName entity, IReadOnlyList<ChangeLine> changes) =>
         _statements.Add(new Statement(entity, Head: null, changes));
 
-    public void WriteTo(MigrationScript script)
+    public void WriteTo(MigrationText migration)
     {
         if (_statements.Count == 0)
         {
@@ -46,7 +46,7 @@ internal sealed class DeclareBlock
         }
 
         lines.AddRange(["} run {", "  todo;", "}"]);
-        script.AddVerbatim(module, lines);
+        migration.AddVerbatim(module, lines);
     }
 
     // Names of another module than the one the block stands in are written with theirs.

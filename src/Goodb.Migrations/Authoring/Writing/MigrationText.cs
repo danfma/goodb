@@ -28,7 +28,7 @@ internal sealed record ChangeLine(
 /// The text of a migration, statement by statement. A <c>module x;</c> is written wherever the module of the names
 /// changes (specs/031: <c>create</c> always writes it).
 /// </summary>
-internal sealed class MigrationScript
+internal sealed class MigrationText
 {
     private readonly List<string> _statements = [];
 

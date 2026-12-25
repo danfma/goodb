@@ -23,7 +23,7 @@ internal sealed class MigrationPlanner
     private readonly SchemaMatch _match;
     private readonly Blockage _blockage;
     private readonly KeyRedefinitions _keys;
-    private readonly MigrationScript _script = new();
+    private readonly MigrationText _migration = new();
     private readonly DeclareBlock _declare = new();
     private readonly HashSet<EntityPair> _declared = [];
     private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
@@ -62,7 +62,7 @@ internal sealed class MigrationPlanner
         planner.WriteAll();
 
         return new MigrationPlan(
-            planner._script.ToString(),
+            planner._migration.ToString(),
             planner.Unwritten(),
             planner._blockage.UnmovedModules
         );
@@ -128,7 +128,7 @@ internal sealed class MigrationPlanner
 
         foreach (var module in moving)
         {
-            _script.Add(new ChangeLine(Moving(module)));
+            _migration.Add(new ChangeLine(Moving(module)));
         }
     }
 
@@ -139,7 +139,7 @@ internal sealed class MigrationPlanner
             var schema = DeclarationText.Schema(module.Annotated);
             var annotated = schema is null ? string.Empty : schema + " ";
 
-            _script.CreateModule(
+            _migration.CreateModule(
                 module.Name,
                 new ChangeLine($"create {annotated}module {module.Name};")
             );
@@ -147,7 +147,7 @@ internal sealed class MigrationPlanner
             return;
         }
 
-        _script.Add(
+        _migration.Add(
             new ChangeLine(
                 $"restore module {module.Name};",
                 ["The database schema that was kept comes back."]
@@ -161,7 +161,8 @@ internal sealed class MigrationPlanner
             : $"alter module {module.Name} {{ remove @schema; }}";
 
     // The name of the table is a statement of its own, before anything that derives a name from it.
-    private void Retable(EntityPair pair) => _script.Add(pair.Module, Retabling(pair, pair.Name));
+    private void Retable(EntityPair pair) =>
+        _migration.Add(pair.Module, Retabling(pair, pair.Name));
 
     private static ChangeLine Retabling(EntityPair pair, string name) =>
         DeclarationText.Table(pair.Target.Model) is { } table
@@ -179,7 +180,7 @@ internal sealed class MigrationPlanner
             .Where(x => x is not null)
             .Distinct();
 
-        _script.AddBlock(
+        _migration.AddBlock(
             entity.Module,
             string.Join(" ", annotations.Prepend("create").Append($"entity {entity.Name}")),
             [
@@ -228,7 +229,7 @@ internal sealed class MigrationPlanner
         }
         else
         {
-            _script.Add(pair.Module, line);
+            _migration.Add(pair.Module, line);
         }
     }
 
@@ -263,7 +264,7 @@ internal sealed class MigrationPlanner
             _declare.Alter(pair.QualifiedName, changes.Declared);
         }
 
-        _declare.WriteTo(_script);
+        _declare.WriteTo(_migration);
     }
 
     private IReadOnlyList<EntityShape> Kept() => KeepOrder.Of(_match, _blockage);
@@ -274,7 +275,7 @@ internal sealed class MigrationPlanner
     {
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.Written.Count > 0))
         {
-            _script.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Written);
+            _migration.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Written);
         }
     }
 
@@ -282,12 +283,12 @@ internal sealed class MigrationPlanner
     {
         foreach (var (module, comments) in _blockage.Modules)
         {
-            _script.Add(module, new ChangeLine("todo;", comments));
+            _migration.Add(module, new ChangeLine("todo;", comments));
         }
 
         foreach (var (entity, comments) in _blockage.Entities)
         {
-            _script.Add(entity.Module, new ChangeLine("todo;", comments));
+            _migration.Add(entity.Module, new ChangeLine("todo;", comments));
         }
     }
 
@@ -297,7 +298,7 @@ internal sealed class MigrationPlanner
 
         if (completed.Any(x => x.Changes.NeedsFill))
         {
-            _script.Add(
+            _migration.Add(
                 new ChangeLine(
                     "todo;",
                     [
@@ -309,7 +310,7 @@ internal sealed class MigrationPlanner
 
         foreach (var (pair, changes) in completed)
         {
-            _script.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Completions);
+            _migration.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Completions);
         }
     }
 
@@ -323,7 +324,7 @@ internal sealed class MigrationPlanner
                 ? new[] { "Its foreign keys go; the table and its data stay." }
                 : null;
 
-            _script.Add(
+            _migration.Add(
                 entity.Module,
                 new ChangeLine(
                     $"keep entity {entity.Name};",
@@ -337,7 +338,7 @@ internal sealed class MigrationPlanner
         {
             if (module.Entities.All(x => kept.Contains(x)))
             {
-                _script.Add(
+                _migration.Add(
                     new ChangeLine(
                         $"keep module {module.Name};",
                         Aside: $"drop module {module.Name};"

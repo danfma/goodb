@@ -88,14 +88,39 @@ internal sealed class ConstraintChanges
         NamingConvention convention
     )
     {
-        var (source, target) = (pair.Source, pair.Target);
+        var standing = Standing(pair, altered);
+
+        var restated = altered
+            .Concat(brought)
+            .SelectMany(member =>
+                pair.Target.ConstraintsOf(member.Name)
+                    .Where(x => IsRestated(x, pair.Target, member.Name))
+            )
+            .ToList();
+
+        var removed = standing
+            .Where(x => !pair.Target.Constraints.Any(x.IsSameAs) || restated.Any(x.IsSameAs))
+            .ToList();
+
+        var present = standing.Except(removed).Concat(restated).ToList();
+        var added = Missing(pair.Target, present, [.. altered, .. brought]);
+
+        return new ConstraintChanges(pair, convention, removed, added);
+    }
+
+    // What keeping a member takes with it, and what restating one does, is not removed again. A key stays until it is
+    // removed: none of its members can be kept before.
+    private static List<ComparedConstraint> Standing(
+        EntityPair pair,
+        IReadOnlyList<MemberShape> altered
+    )
+    {
+        var source = pair.Source;
         var gone = pair.Difference.GoneMembers;
 
         bool IsGone(string member) => gone.Any(x => x.Name == member);
 
-        // What keeping a member takes with it, and what restating one does, is not removed again. A key stays until it
-        // is removed: none of its members can be kept before.
-        var standing = source
+        return source
             .Constraints.Where(x =>
                 (x.Role == ConstraintRole.PrimaryKey || !x.Members.Any(IsGone))
                 && !altered.Any(member => IsTakenBy(x, source, member.Name))
@@ -106,32 +131,20 @@ internal sealed class ConstraintChanges
                 )
             )
             .ToList();
+    }
 
-        var restated = altered
-            .Concat(brought)
-            .SelectMany(member =>
-                target.ConstraintsOf(member.Name).Where(x => IsRestated(x, target, member.Name))
-            )
-            .ToList();
-
-        var removed = standing
-            .Where(x => !target.Constraints.Any(x.IsSameAs) || restated.Any(x.IsSameAs))
-            .ToList();
-
-        var present = standing.Except(removed).Concat(restated).ToList();
-
-        var added = target
+    // A key that its members say is added with them.
+    private static List<ComparedConstraint> Missing(
+        EntityShape target,
+        IReadOnlyList<ComparedConstraint> present,
+        IReadOnlyList<MemberShape> written
+    ) =>
+        target
             .Constraints.Where(x =>
                 !present.Any(x.IsSameAs)
-                && !(
-                    IsMarkedKey(x, target)
-                    && x.Members.All(y => altered.Concat(brought).Any(z => z.Name == y))
-                )
+                && !(IsMarkedKey(x, target) && x.Members.All(y => written.Any(z => z.Name == y)))
             )
             .ToList();
-
-        return new ConstraintChanges(pair, convention, removed, added);
-    }
 
     /// <summary>What <c>remove</c> names it by, once the table has the name that the project gives it.</summary>
     public string RemovalOf(ComparedConstraint constraint)
