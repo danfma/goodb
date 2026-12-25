@@ -28,20 +28,15 @@ public static class SchemaDiffer
 
         foreach (var x in ForeignKeys(before).Where(x => !keptForeignKeys.Contains(Identity(x))))
         {
-            ops.Add(
-                new DropConstraintOperation(x.Table.Schema, x.Table.Name, x.Constraint.Name)
-                {
-                    IsNameExplicit = x.Table.IsNameExplicit,
-                }
-            );
+            ops.Add(Drop(x.Table, x.Constraint.Name));
         }
 
-        var beforeTables = Index(before.Tables, Key);
-        var afterTables = Index(after.Tables, Key);
+        var beforeTables = Index(before.Tables, Identity);
+        var afterTables = Index(after.Tables, Identity);
 
         var changes = after
-            .Tables.Where(t => beforeTables.ContainsKey(Key(t)))
-            .Select(t => TableChange.Between(beforeTables[Key(t)], t))
+            .Tables.Where(t => beforeTables.ContainsKey(Identity(t)))
+            .Select(t => TableChange.Between(beforeTables[Identity(t)], t))
             .ToList();
 
         // Whatever gives a name up runs before anything takes one: the names of indexes are those of the whole
@@ -52,9 +47,16 @@ public static class SchemaDiffer
         }
 
         // Dropped tables (destructive), stable order.
-        foreach (var t in before.Tables.Where(t => !afterTables.ContainsKey(Key(t))))
+        foreach (var t in before.Tables.Where(t => !afterTables.ContainsKey(Identity(t))))
         {
-            ops.Add(new DropTableOperation(t.Schema, t.Name) { IsNameExplicit = t.IsNameExplicit });
+            var table = TableName.Of(t);
+
+            ops.Add(
+                new DropTableOperation(table.Schema, table.Name)
+                {
+                    IsNameExplicit = table.IsExplicit,
+                }
+            );
         }
 
         RenameConstraints(changes, ops);
@@ -71,7 +73,7 @@ public static class SchemaDiffer
         }
 
         // Created tables (stable order).
-        foreach (var t in after.Tables.Where(t => !beforeTables.ContainsKey(Key(t))))
+        foreach (var t in after.Tables.Where(t => !beforeTables.ContainsKey(Identity(t))))
         {
             ops.Add(new CreateTableOperation(t));
         }
@@ -168,14 +170,8 @@ public static class SchemaDiffer
             .SelectMany(
                 change => change.Renamed,
                 (change, x) =>
-                    new RenameConstraintOperation(
-                        change.After.Schema,
-                        change.After.Name,
-                        x.Key,
-                        x.Value
-                    )
+                    Rename(change.After, x.Key, x.Value) with
                     {
-                        IsNameExplicit = change.After.IsNameExplicit,
                         IsPrimaryKey = IsKey(change.ConstraintsBefore[x.Key]),
                     }
             )
@@ -293,10 +289,12 @@ public static class SchemaDiffer
         // Added columns.
         foreach (var c in after.Columns.Where(c => !beforeCols.ContainsKey(c.Name)))
         {
+            var table = TableName.Of(after);
+
             ops.Add(
-                new AddColumnOperation(after.Schema, after.Name, c)
+                new AddColumnOperation(table.Schema, table.Name, c)
                 {
-                    IsNameExplicit = after.IsNameExplicit,
+                    IsNameExplicit = table.IsExplicit,
                 }
             );
         }
@@ -319,10 +317,12 @@ public static class SchemaDiffer
         // Dropped columns (destructive).
         foreach (var c in before.Columns.Where(c => !afterCols.ContainsKey(c.Name)))
         {
+            var table = TableName.Of(after);
+
             ops.Add(
-                new DropColumnOperation(after.Schema, after.Name, c.Name)
+                new DropColumnOperation(table.Schema, table.Name, c.Name)
                 {
-                    IsNameExplicit = after.IsNameExplicit,
+                    IsNameExplicit = table.IsExplicit,
                 }
             );
         }
@@ -359,7 +359,7 @@ public static class SchemaDiffer
         (TableSnapshot Table, ConstraintSnapshot Constraint) x
     ) =>
         (
-            Key(x.Table),
+            Identity(x.Table),
             x.Constraint.Name,
             Unmarked(x.Constraint.References)!,
             x.Constraint.Columns[0]
@@ -370,25 +370,38 @@ public static class SchemaDiffer
         target is null ? null : target with { IsNameExplicit = false };
 
     private static AddConstraintOperation Addition(
-        TableSnapshot table,
+        TableSnapshot snapshot,
         ConstraintSnapshot constraint
-    ) => new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsNameExplicit };
+    )
+    {
+        var table = TableName.Of(snapshot);
+
+        return new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsExplicit };
+    }
 
     private static RenameConstraintOperation Rename(
-        TableSnapshot table,
+        TableSnapshot snapshot,
         string constraint,
         string newName
-    ) =>
-        new(table.Schema, table.Name, constraint, newName)
-        {
-            IsNameExplicit = table.IsNameExplicit,
-        };
+    )
+    {
+        var table = TableName.Of(snapshot);
 
-    private static DropConstraintOperation Drop(TableSnapshot table, string constraint) =>
-        new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsNameExplicit };
+        return new(table.Schema, table.Name, constraint, newName)
+        {
+            IsNameExplicit = table.IsExplicit,
+        };
+    }
+
+    private static DropConstraintOperation Drop(TableSnapshot snapshot, string constraint)
+    {
+        var table = TableName.Of(snapshot);
+
+        return new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsExplicit };
+    }
 
     // Not one text: @table may give a schema or a table a name with a dot.
-    private static (string, string) Key(TableSnapshot t) => (t.Schema ?? "", t.Name);
+    private static (string, string) Identity(TableSnapshot table) => TableName.Of(table).Identity;
 
     // Build a name→item lookup that tolerates duplicate keys (last wins) instead of throwing like
     // ToDictionary. A well-formed snapshot has unique names; this only guards against a malformed input
