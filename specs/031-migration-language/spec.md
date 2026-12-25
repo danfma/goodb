@@ -466,7 +466,8 @@ target it referred to, and no foreign key. Nothing later looks for that key, rem
 - A rename or a move of the target is followed. Once the target is dropped, the kept column remembers only that it is
   gone: a new entity of the same name is not taken for it.
 - A kept entity takes `alter entity E { drop x; }` and `remove constraint "…"`, and no other change.
-- What is kept is held to the rules of a schema at the statement that keeps it, since nothing reads it again: a kept
+- What is kept is held to the rules of a schema when it is kept, since nothing reads it again (what is wrong is said
+  where it would be for a live entity, at the last statement that touched it): a kept
   entity as a whole (a constraint that names a member it does not have, a column name that PostgreSQL reserves, a member
   whose type is none), a kept member as it is declared.
 - A kept table, column or name is taken: no other table, live or kept, is that table at any point (`ORM236`), two members

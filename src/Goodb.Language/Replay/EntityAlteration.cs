@@ -208,27 +208,9 @@ internal sealed class EntityAlteration
             ? Database.Find(QualifiedEntityName.Parse(qualified))
             : null;
 
-        if (
-            change.Member.Parsed is ReferenceMember { Reference: var reference }
-            && kept.Target is not null
-            && ProblemOfRestoring(kept, target, reference.TargetEntity) is { } problem
-        )
-        {
-            return Refuse(location, problem);
-        }
-
         var model = Model.With(change.Member.Parsed);
-        var column = model.ColumnOf(name, Database.Convention);
 
-        if (Model.MemberOfColumn(column, Database.Convention) is { } holder)
-        {
-            return Refuse(
-                location,
-                $"The column '{column}' of {_entity.Name}.{name} is that of '{holder}' at this point."
-            );
-        }
-
-        if (RefuseKeptColumn(column, name, location))
+        if (RefuseRestoring(change, kept, target, model))
         {
             return false;
         }
@@ -245,6 +227,42 @@ internal sealed class EntityAlteration
         ExistingRowFills.Apply(_migration, _entity, change.Member);
 
         return true;
+    }
+
+    // What a kept column cannot come back as: a reference to another entity, or a member on a taken column.
+    private bool RefuseRestoring(
+        RestoreMember change,
+        KeptColumn kept,
+        ReplayedEntity? target,
+        EntityModel restored
+    )
+    {
+        var (name, location) = (change.Member.Name, change.Location);
+
+        if (
+            change.Member.Parsed is ReferenceMember { Reference: var reference }
+            && kept.Target is not null
+            && ProblemOfRestoring(kept, target, reference.TargetEntity) is { } problem
+        )
+        {
+            Refuse(location, problem);
+
+            return true;
+        }
+
+        var column = restored.ColumnOf(name, Database.Convention);
+
+        if (Model.MemberOfColumn(column, Database.Convention) is { } holder)
+        {
+            Refuse(
+                location,
+                $"The column '{column}' of {_entity.Name}.{name} is that of '{holder}' at this point."
+            );
+
+            return true;
+        }
+
+        return RefuseKeptColumn(column, name, location);
     }
 
     private bool Rename(RenameMember change)
