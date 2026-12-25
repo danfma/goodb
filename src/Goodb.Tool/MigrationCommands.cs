@@ -1,4 +1,5 @@
 using System;
+using System.Data.Common;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
@@ -211,10 +212,21 @@ internal static class MigrationCommands
     private static string? Connection(string? connection) =>
         connection ?? Environment.GetEnvironmentVariable("GOODB_DB");
 
-    // Every SQLite connection string names its file so, and none of PostgreSQL does.
-    private static bool IsSqlite(string connection) =>
-        connection.TrimStart().StartsWith("Data Source", StringComparison.OrdinalIgnoreCase)
-        || connection.TrimStart().StartsWith("Filename", StringComparison.OrdinalIgnoreCase);
+    // SQLite names its database by one of these keys, anywhere in the string, and PostgreSQL has none of them.
+    private static bool IsSqlite(string connection)
+    {
+        // A PostgreSQL URI has no keys to read.
+        if (connection.Contains("://", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var keys = new DbConnectionStringBuilder { ConnectionString = connection };
+
+        return keys.ContainsKey("Data Source")
+            || keys.ContainsKey("DataSource")
+            || keys.ContainsKey("Filename");
+    }
 
     private static int NoSnapshot()
     {

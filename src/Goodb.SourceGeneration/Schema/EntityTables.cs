@@ -14,7 +14,11 @@ internal static class EntityTables
     public static TableRef Of(EntityModel entity, string schema, NamingConvention convention) =>
         new(
             entity.SchemaOverride ?? schema,
-            NamingConventions.Resolve(entity.Name, entity.NameOverride, convention),
+            NameOf(entity, convention),
             IsNameExplicit: !string.IsNullOrEmpty(entity.NameOverride)
         );
+
+    /// <summary>The name of the table alone, from which the names of its constraints are derived.</summary>
+    public static string NameOf(EntityModel entity, NamingConvention convention) =>
+        NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
 }

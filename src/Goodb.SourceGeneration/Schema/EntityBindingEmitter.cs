@@ -116,7 +116,7 @@ internal static class EntityBindingEmitter
     )
     {
         var result = new List<ConstraintDef>();
-        var table = Table(entity, convention);
+        var table = EntityTables.NameOf(entity, convention);
         var colByMember = new Dictionary<string, string>();
         foreach (var p in members)
         {
@@ -465,9 +465,6 @@ internal static class EntityBindingEmitter
 
         return "0";
     }
-
-    private static string Table(EntityModel entity, NamingConvention convention) =>
-        NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
 
     // A value column; the optimistic-concurrency token (012) defaults to 0 (incremented on update).
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)

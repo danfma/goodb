@@ -27,7 +27,7 @@ internal static class ForeignKeys
         NamingConvention convention
     )
     {
-        var table = NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
+        var table = EntityTables.NameOf(entity, convention);
         var result = new List<ForeignKeyDef>();
 
         foreach (var reference in EntityColumns.ToOne(entity))

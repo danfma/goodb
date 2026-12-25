@@ -129,6 +129,7 @@ internal static class SchemaValidator
                     c.Kind == ConstraintKind.Primary
                         ? (IReadOnlyList<PropertyModel>)entity.Properties
                         : members;
+
                 var member = candidates.FirstOrDefault(x => x.Name == target);
 
                 if (member is null)

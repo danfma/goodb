@@ -2,6 +2,7 @@ using Goodb.Abstractions.Entities;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations;
+using Goodb.Migrations.MigrationDdl;
 using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Outlet;
 using Npgsql;
@@ -178,6 +179,30 @@ public sealed class SchemaNameTests
         await Assert
             .That(await harness.RowsAsync("SELECT to_regclass('public.jotting')::text"))
             .IsEquivalentTo(["jotting"]);
+    }
+
+    // The generator and the migrations each write this statement, from code that cannot be shared.
+    [Test]
+    [Arguments(DialectId.PostgreSql)]
+    [Arguments(DialectId.Sqlite)]
+    public async Task Schema_creation_and_migrations_write_one_statement_for_a_schema(
+        DialectId dialect
+    )
+    {
+        var renderer = MigrationDdlRenderers.For(dialect);
+
+        foreach (
+            var binding in new IEntityBinding[]
+            {
+                EntityBindings.Get<Buyer>(),
+                EntityBindings.Get<Jotting>(),
+            }
+        )
+        {
+            await Assert
+                .That(renderer.Render(new CreateSchemaOperation(binding.Schema)) ?? "")
+                .IsEqualTo(binding.CreateSchemaSql(dialect));
+        }
     }
 
     private static string AsTenant(string connectionString) =>

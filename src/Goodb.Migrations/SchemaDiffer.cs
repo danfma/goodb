@@ -22,7 +22,7 @@ public static class SchemaDiffer
 
         // Foreign keys that go away are dropped first: PostgreSQL drops neither a column's constraint twice nor a
         // table that another one refers to (024).
-        var keptForeignKeys = new HashSet<(string, string, ForeignKeyTarget, string)>(
+        var keptForeignKeys = new HashSet<((string, string), string, ForeignKeyTarget, string)>(
             ForeignKeys(after).Select(Identity)
         );
 
@@ -168,7 +168,7 @@ public static class SchemaDiffer
         );
 
     // What makes a foreign key the same one: where it is, what it is called and what it connects.
-    private static (string, string, ForeignKeyTarget, string) Identity(
+    private static ((string, string), string, ForeignKeyTarget, string) Identity(
         (TableSnapshot Table, ConstraintSnapshot Constraint) x
     ) =>
         (
@@ -190,17 +190,19 @@ public static class SchemaDiffer
     private static DropConstraintOperation Drop(TableSnapshot table, string constraint) =>
         new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsNameExplicit };
 
-    private static string Key(TableSnapshot t) => (t.Schema ?? "") + "." + t.Name;
+    // Not one text: db("…") may give a schema or a table a name with a dot.
+    private static (string, string) Key(TableSnapshot t) => (t.Schema ?? "", t.Name);
 
     // Build a name→item lookup that tolerates duplicate keys (last wins) instead of throwing like
     // ToDictionary. A well-formed snapshot has unique names; this only guards against a malformed input
     // (e.g. two same-named auto constraints) crashing the diff with a cryptic ArgumentException.
-    private static Dictionary<string, T> Index<T>(
+    private static Dictionary<TKey, T> Index<T, TKey>(
         IReadOnlyList<T> items,
-        Func<T, string> keySelector
+        Func<T, TKey> keySelector
     )
+        where TKey : notnull
     {
-        var dict = new Dictionary<string, T>(StringComparer.Ordinal);
+        var dict = new Dictionary<TKey, T>();
         foreach (var item in items)
         {
             dict[keySelector(item)] = item;

@@ -122,6 +122,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                         IsNameExplicit = table.IsNameExplicit,
                     }
                 )!;
+
                 var guarded = AddIfAbsent(
                     QualifyTable(table.Schema, table.Name, table.IsNameExplicit),
                     x.Name,

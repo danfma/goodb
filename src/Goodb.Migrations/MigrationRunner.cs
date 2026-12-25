@@ -294,19 +294,38 @@ public static class MigrationRunner
 
         // In one transaction, so that a refusal leaves not even the history table behind.
         await db.BeginAsync(ct).ConfigureAwait(false);
+        var result = await RecordBaselineAsync(db, chain.Migrations[0], ct).ConfigureAwait(false);
+
+        if (result.Refusal is null)
+        {
+            await db.CommitAsync(ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await db.RollbackAsync(ct).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    private static BaselineResult Refused(string why) => new(null, Array.Empty<string>(), why);
+
+    // The caller commits, or rolls back on a refusal.
+    private static async ValueTask<BaselineResult> RecordBaselineAsync(
+        IDbSession db,
+        Migration first,
+        CancellationToken ct
+    )
+    {
         await MigrationHistory.EnsureTableAsync(db, ct).ConfigureAwait(false);
         var applied = await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false);
 
         if (applied.Count > 0)
         {
-            await db.RollbackAsync(ct).ConfigureAwait(false);
-
             return Refused(
                 $"The history already has migration {applied[0].Id}: a baseline is only for a database without one."
             );
         }
-
-        var first = chain.Migrations[0];
 
         var missing = await PostgreSqlCatalog
             .MissingAsync(db, first.PostSnapshot, ct)
@@ -314,8 +333,6 @@ public static class MigrationRunner
 
         if (missing.Count > 0)
         {
-            await db.RollbackAsync(ct).ConfigureAwait(false);
-
             return Refused(
                 $"Migration {first.Id} '{first.Name}' was not recorded, because the database does not have:\n  "
                     + string.Join("\n  ", missing)
@@ -327,11 +344,8 @@ public static class MigrationRunner
             .ConfigureAwait(false);
 
         await MigrationHistory.RecordAsync(db, first, ct).ConfigureAwait(false);
-        await db.CommitAsync(ct).ConfigureAwait(false);
 
         return new BaselineResult(first.Id, constraints, null);
-
-        static BaselineResult Refused(string why) => new(null, Array.Empty<string>(), why);
     }
 
     /// <summary>Reports applied / pending / drift / diverged.</summary>
