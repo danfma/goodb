@@ -7,6 +7,7 @@ using Goodb.Tool;
 var app = ConsoleApp.Create();
 app.Add("migration create", MigrationCommands.Create);
 app.Add("migration apply", MigrationCommands.ApplyAsync);
+app.Add("migration baseline", MigrationCommands.BaselineAsync);
 app.Add("migration status", MigrationCommands.StatusAsync);
 app.Add("migration dry-run", MigrationCommands.DryRun);
 await app.RunAsync(args);
