@@ -65,6 +65,7 @@ internal static class TableChecks
         )
         {
             number++;
+
             name = ConstraintNames.Of(
                 constraint.Name,
                 number.ToString(CultureInfo.InvariantCulture)
