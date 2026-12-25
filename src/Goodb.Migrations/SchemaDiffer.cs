@@ -107,7 +107,17 @@ public static class SchemaDiffer
             dropped.Select(c => Drop(change.After, c.Name) with { IsPrimaryKey = IsKey(c) })
         );
 
-        // What repeated a constraint that goes or changes its name goes too, where the database has it as its own.
+        DropRepeated(change, dropped, ops);
+    }
+
+    // What repeated a constraint that goes or changes its name goes too, where the database has it as its own. So does
+    // one whose name the schema now gives to something else.
+    private static void DropRepeated(
+        TableChange change,
+        IReadOnlyList<ConstraintSnapshot> dropped,
+        List<MigrationOperation> ops
+    )
+    {
         var touched = new HashSet<string>(
             dropped
                 .Concat(change.DeclaredBefore.Where(c => change.Renamed.ContainsKey(c.Name)))
@@ -116,10 +126,36 @@ public static class SchemaDiffer
             StringComparer.Ordinal
         );
 
+        var repeated = DeclaredConstraints.Repeated(change.Before);
+
+        var redefined = repeated
+            .Where(c =>
+                change.ConstraintsAfter.TryGetValue(c.Name, out var now)
+                && !ConstraintEquals(c, now)
+            )
+            .ToList();
+
+        // A key that stays may bear such a name in the database, and takes its own back.
         ops.AddRange(
-            DeclaredConstraints
-                .Repeated(change.Before)
-                .Where(c => touched.Contains(DeclaredConstraints.Columns(c)))
+            change
+                .DeclaredBefore.Where(key =>
+                    IsKey(key)
+                    && change.ConstraintsAfter.ContainsKey(key.Name)
+                    && redefined.Any(c => c.Columns.SequenceEqual(key.Columns))
+                )
+                .Select(key =>
+                    Rename(change.After, key.Name, key.Name) with
+                    {
+                        IsPrimaryKey = true,
+                    }
+                )
+        );
+
+        ops.AddRange(
+            repeated
+                .Where(c =>
+                    redefined.Contains(c) || touched.Contains(DeclaredConstraints.Columns(c))
+                )
                 .Select(c => Drop(change.After, c.Name) with { IsRepeatedUnique = true })
         );
     }
@@ -328,6 +364,16 @@ public static class SchemaDiffer
         TableSnapshot table,
         ConstraintSnapshot constraint
     ) => new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsNameExplicit };
+
+    private static RenameConstraintOperation Rename(
+        TableSnapshot table,
+        string constraint,
+        string newName
+    ) =>
+        new(table.Schema, table.Name, constraint, newName)
+        {
+            IsNameExplicit = table.IsNameExplicit,
+        };
 
     private static DropConstraintOperation Drop(TableSnapshot table, string constraint) =>
         new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsNameExplicit };

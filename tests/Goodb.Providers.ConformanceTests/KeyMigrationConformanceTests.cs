@@ -214,6 +214,95 @@ public sealed class KeyMigrationConformanceTests
             .IsEquivalentTo(["app.member second UNIQUE (id)"]);
     }
 
+    // A foreign key added when the unique constraint was there first depends on it, and it then has to stay.
+    [Test]
+    public async Task A_key_is_renamed_where_a_foreign_key_depends_on_the_repeated_constraint()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(ReferredWithUnique(Key("member_pkey", "id")));
+        await database.ApplyAsync();
+
+        await database.QueryAsync(
+            "ALTER TABLE app.card DROP CONSTRAINT card_member_id_fkey;"
+                + "ALTER TABLE app.member DROP CONSTRAINT IF EXISTS member_id_key, "
+                + "DROP CONSTRAINT IF EXISTS member_pkey;"
+                + "ALTER TABLE app.member ADD CONSTRAINT member_id_key UNIQUE (id);"
+                + "ALTER TABLE app.member ADD CONSTRAINT member_pkey PRIMARY KEY (id);"
+                + "ALTER TABLE app.card ADD CONSTRAINT card_member_id_fkey "
+                + "FOREIGN KEY (member_id) REFERENCES app.member (id)"
+        );
+
+        database.Capture(ReferredWithUnique(Key("member_identity", "id")));
+        var result = await database.ApplyAsync();
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                "app.card card_member_id_fkey FOREIGN KEY (member_id) REFERENCES app.member(id)",
+                "app.member member_id_key UNIQUE (id)",
+                "app.member member_identity PRIMARY KEY (id)",
+            ]);
+    }
+
+    // The name of a repeated constraint, which the key may have taken, goes to other columns.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_repeated_unique_constraint_moves_to_another_column(bool both)
+    {
+        await using var database = await RepeatedKey(both);
+        database.Capture(
+            new(
+                1,
+                ["app"],
+                [
+                    new TableSnapshot(
+                        "app",
+                        "member",
+                        [
+                            new ColumnSnapshot("id", "Int", true, true, null),
+                            new ColumnSnapshot("code", "Int", true, false, null),
+                        ],
+                        [Unique("member_id_key", "code")]
+                    ),
+                ]
+            )
+        );
+
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                "app.member member_id_key UNIQUE (code)",
+                "app.member member_pkey PRIMARY KEY (id)",
+            ]);
+    }
+
+    private static SchemaSnapshot ReferredWithUnique(ConstraintSnapshot key)
+    {
+        var referred = Referred(key);
+
+        return referred with
+        {
+            Tables =
+            [
+                .. referred.Tables.Select(x =>
+                    x.Name == "member"
+                        ? x with
+                        {
+                            Constraints = [key, Unique("member_id_key", "id")],
+                        }
+                        : x
+                ),
+            ],
+        };
+    }
+
     // The table as PostgreSQL makes it at once, or with the unique constraint added later.
     private static async Task<MigratedDatabase> RepeatedKey(bool both)
     {
@@ -224,7 +313,7 @@ public sealed class KeyMigrationConformanceTests
         if (both)
         {
             await database.QueryAsync(
-                "ALTER TABLE app.member DROP CONSTRAINT member_id_key, "
+                "ALTER TABLE app.member DROP CONSTRAINT IF EXISTS member_id_key, "
                     + "ADD CONSTRAINT member_pkey PRIMARY KEY (id), ADD CONSTRAINT member_id_key UNIQUE (id)"
             );
         }
