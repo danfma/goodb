@@ -211,6 +211,7 @@ public sealed class GeneratedNameTests
     [Arguments("cmax: Int;", "'cmax'")]
     [Arguments("tableoid: Int;", "'tableoid'")]
     [Arguments("first: Int { annotation column(\"tableoid\"); }", "'tableoid'")]
+    [Arguments("first: A? { annotation column(\"tableoid\"); }", "'tableoid'")]
     public async Task Column_named_like_a_system_column_of_PostgreSQL_is_refused(
         string member,
         string column
@@ -223,6 +224,21 @@ public sealed class GeneratedNameTests
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
             .Contains("annotation column(");
+    }
+
+    [Test]
+    public async Task A_reference_that_has_to_be_renamed_is_told_how_to_keep_its_column()
+    {
+        var diagnostic = await AssertRefused(
+            "module app;\nentity A { id: Int { constraint primary; }\n equals: A?; }",
+            "ORM115",
+            "'equals'",
+            3
+        );
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .Contains("annotation column(\"equals_id\")");
     }
 
     [Test]

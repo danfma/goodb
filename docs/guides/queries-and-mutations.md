@@ -269,7 +269,8 @@ A parameter or a `with` binding may be a C# keyword or a name the generated code
 (`ORM117`). The names of one unit must differ from each other: the build does not check that yet. A
 unit with a parameter or binding called `cancellationToken` takes its token as `__cancellationToken`.
 
-An entity member keeps its column when it is renamed: `version: Int { annotation column("xmin_value"); }`.
+An entity member, or a reference to one entity, keeps its column when it is renamed:
+`version: Int { annotation column("xmin_value"); }`.
 
 ## Operators
 

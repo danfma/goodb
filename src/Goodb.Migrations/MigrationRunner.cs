@@ -322,6 +322,7 @@ public static class MigrationRunner
 
         // In one transaction, so that a refusal leaves not even the history table behind.
         await db.BeginAsync(ct).ConfigureAwait(false);
+        await db.LockSchemaAsync(ct).ConfigureAwait(false);
         var result = await RecordBaselineAsync(db, chain.Migrations[0], ct).ConfigureAwait(false);
 
         if (result.Refusal is null)

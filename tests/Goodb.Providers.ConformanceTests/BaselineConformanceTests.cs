@@ -67,6 +67,27 @@ public sealed class BaselineConformanceTests
             .IsEqualTo(MigrationState.UpToDate);
     }
 
+    [Test]
+    public async Task One_of_the_baselines_that_start_together_records_the_migration()
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
+        await harness.ExecuteAsync(ForeignKeyOfAnotherName);
+        using var migrations = new Migrations();
+        migrations.Create(Shelf(), "init");
+
+        var results = await Task.WhenAll(
+            Enumerable.Range(0, 8).Select(_ => Task.Run(() => Baseline(harness, migrations)))
+        );
+
+        await Assert
+            .That(results.Select(x => x.Recorded).OfType<string>())
+            .IsEquivalentTo(["0001"]);
+
+        await Assert
+            .That(results.Count(x => x.Refusal?.Contains("already has migration 0001") == true))
+            .IsEqualTo(7);
+    }
+
     // The second migration is the first one that runs.
     [Test]
     public async Task Status_and_apply_go_on_from_the_second_migration()
