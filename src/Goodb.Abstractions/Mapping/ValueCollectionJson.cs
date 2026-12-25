@@ -21,6 +21,9 @@ public static class ValueCollectionJson
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+    // The JSON writer would put U+FFFD where a text is not one, which would lose it without a word.
+    private static readonly UTF8Encoding Strict = new(false, throwOnInvalidBytes: true);
+
     /// <summary>The JSON array of <paramref name="values"/>, in their order.</summary>
     public static string Array<T>(IReadOnlyCollection<T> values)
     {
@@ -97,12 +100,12 @@ public static class ValueCollectionJson
     {
         if (typeof(T) == typeof(string))
         {
-            return Unsafe.As<T, string>(ref key);
+            return Whole(Unsafe.As<T, string>(ref key));
         }
 
         if (typeof(T) == typeof(char))
         {
-            return Unsafe.As<T, char>(ref key).ToString();
+            return Whole(Unsafe.As<T, char>(ref key).ToString());
         }
 
         var text = Value(key);
@@ -165,11 +168,15 @@ public static class ValueCollectionJson
     {
         if (typeof(T) == typeof(string))
         {
-            json.WriteStringValue(Unsafe.As<T, string>(ref value));
+            var text =
+                Unsafe.As<T, string>(ref value)
+                ?? throw new ArgumentException("A collection of values holds no null.");
+
+            json.WriteStringValue(Whole(text));
         }
         else if (typeof(T) == typeof(char))
         {
-            json.WriteStringValue(Unsafe.As<T, char>(ref value).ToString());
+            json.WriteStringValue(Whole(Unsafe.As<T, char>(ref value).ToString()));
         }
         else if (typeof(T) == typeof(bool))
         {
@@ -232,6 +239,14 @@ public static class ValueCollectionJson
                 $"A collection cannot hold values of type '{typeof(T)}'."
             );
         }
+    }
+
+    // Throws an ArgumentException on half of a surrogate pair.
+    private static string Whole(string text)
+    {
+        _ = Strict.GetByteCount(text);
+
+        return text;
     }
 
     private static T Read<T>(ref Utf8JsonReader reader)

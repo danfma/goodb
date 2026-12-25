@@ -29,7 +29,11 @@ internal sealed class AssignedValueValidator(
             )
         )
         {
-            if (TypeOf(assignment.Column, root, entities) is not { } assigned)
+            // A collection of values is typed by the translator, with what is done to it.
+            if (
+                TypeOf(assignment.Column, root, entities) is not { } assigned
+                || ValueCollectionType.Of(assigned) is not null
+            )
             {
                 continue;
             }
@@ -200,7 +204,7 @@ internal sealed class AssignedValueValidator(
     }
 
     // The member's own type, or a narrower number of the same family, which loses nothing on either database.
-    private static bool Holds(string memberType, string valueType) =>
+    public static bool Holds(string memberType, string valueType) =>
         memberType == valueType
         || (memberType, valueType)
             is

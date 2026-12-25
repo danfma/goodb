@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -1659,6 +1660,26 @@ internal sealed partial class UnitParser
             return ValueParameter(name, list.Name, isOptional, isList: true, wholeName);
         }
 
+        if (whole is AliasMeaning.OfCollection { Collection: var aliased })
+        {
+            var location = LocationOf(Current);
+            _pos++;
+
+            return CollectionParameter(
+                name,
+                aliased.Kind,
+                aliased.Name,
+                aliased.KeyType,
+                isOptional,
+                location
+            );
+        }
+
+        if (CollectionKindHere() is { } kind)
+        {
+            return ParseCollectionParameter(name, kind, isOptional);
+        }
+
         var isList = Current.Text == "List" && Peek().Kind == TokenKind.LeftAngle;
 
         if (isList)
@@ -1686,6 +1707,120 @@ internal sealed partial class UnitParser
 
         return parameter;
     }
+
+    // 'Set<', 'Bag<' or 'Map<'; a 'List<' is read with the lists of 'in'.
+    private ReferenceKind? CollectionKindHere() =>
+        Peek().Kind != TokenKind.LeftAngle
+            ? null
+            : Current.Text switch
+            {
+                "Set" => ReferenceKind.Set,
+                "Bag" => ReferenceKind.Bag,
+                "Map" => ReferenceKind.Map,
+                _ => null,
+            };
+
+    private QueryParameter? ParseCollectionParameter(
+        string name,
+        ReferenceKind kind,
+        bool isOptional
+    )
+    {
+        var location = LocationOf(Current);
+        _pos += 2;
+        var key = kind == ReferenceKind.Map ? ParseKeyType() : null;
+
+        if (Current.Kind != TokenKind.Identifier || (kind == ReferenceKind.Map && key is null))
+        {
+            Error("expected the type of the values of the collection");
+
+            return null;
+        }
+
+        var element = Current.Text;
+        _pos++;
+
+        return Expect(TokenKind.RightAngle, "'>' to close the collection type")
+            ? CollectionParameter(name, kind, element, key, isOptional, location)
+            : null;
+    }
+
+    // The 'K,' of 'Map<K, V>', or null without it.
+    private string? ParseKeyType()
+    {
+        if (Current.Kind != TokenKind.Identifier || Peek().Kind != TokenKind.Comma)
+        {
+            return null;
+        }
+
+        var key = Current.Text;
+        _pos += 2;
+
+        return key;
+    }
+
+    // A parameter that is a whole collection (037); it takes the types that a collection of values holds.
+    private QueryParameter CollectionParameter(
+        string name,
+        ReferenceKind kind,
+        string element,
+        string? key,
+        bool isOptional,
+        LocationInfo location
+    )
+    {
+        var type = new ValueCollectionType(
+            kind,
+            TypeNamed(element),
+            key is null ? null : TypeNamed(key)
+        );
+
+        if (type.Key is { } keyType && !ValueCollectionType.KeyTypes.Contains(keyType))
+        {
+            Unusable(keyType, "a key", name, ValueCollectionType.KeyTypes, location);
+        }
+        else if (!ValueCollectionType.ElementTypes.Contains(type.Element))
+        {
+            var role = type.IsMap ? "a value" : "an element";
+            Unusable(type.Element, role, name, ValueCollectionType.ElementTypes, location);
+        }
+        else if (isOptional)
+        {
+            Report(location, DiagnosticDescriptors.OptionalValueCollection, name);
+        }
+        else
+        {
+            return new QueryParameter(name, type.Name, type.ClrType);
+        }
+
+        return new QueryParameter(name, type.Name, string.Empty);
+    }
+
+    private string TypeNamed(string written) =>
+        ResolveOrAbandon(written) is AliasMeaning.OfType alias ? alias.Type : written;
+
+    private void Report(
+        LocationInfo location,
+        DiagnosticDescriptor descriptor,
+        params string[] args
+    ) => _diagnostics.Add(new(descriptor, location, new EquatableArray<string>(args)));
+
+    private void Unusable(
+        string written,
+        string role,
+        string parameter,
+        IReadOnlyList<string> accepted,
+        LocationInfo location
+    ) =>
+        Report(
+            location,
+            DiagnosticDescriptors.UnusableCollectionValueType,
+            written,
+            role,
+            parameter,
+            string.Empty,
+            string.Join(", ", accepted)
+        );
 
     private QueryParameter ValueParameter(
         string name,
@@ -2556,6 +2691,13 @@ internal sealed partial class UnitParser
                 return;
             }
 
+            CommandValue? key = null;
+
+            if (Current.Kind == TokenKind.LeftBracket && !TryParseKey(out key))
+            {
+                return;
+            }
+
             if (ParseAssignmentOperator() is not var (operation, location))
             {
                 return;
@@ -2568,6 +2710,7 @@ internal sealed partial class UnitParser
                 assignments.Add(
                     new Assignment(column, value, operation, location)
                     {
+                        Key = key,
                         Overwrite = overwrite,
                         ColumnLocation = columnLocation,
                     }
@@ -2581,6 +2724,15 @@ internal sealed partial class UnitParser
         }
 
         Expect(TokenKind.RightBrace, "'}' to close the assignment block");
+    }
+
+    // The '[key]' of 'alias.map[key] = value'.
+    private bool TryParseKey(out CommandValue? key)
+    {
+        _pos++;
+        key = ParseValue();
+
+        return key is not null && Expect(TokenKind.RightBracket, "']' after the key");
     }
 
     // The word is read by where it is: before the alias of an assignment, so a member, a parameter and an alias may

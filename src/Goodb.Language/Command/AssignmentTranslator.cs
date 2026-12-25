@@ -30,6 +30,27 @@ internal sealed class AssignmentTranslator(
     {
         var target = TargetOf(assignment.Column);
 
+        if (ValueCollectionType.Of(target.Type.Name) is { } collection)
+        {
+            return new CollectionAssignmentTranslator(
+                scope,
+                alias,
+                assignment,
+                target.Column,
+                collection
+            ).Translate();
+        }
+
+        if (assignment.Key is { } key)
+        {
+            scope.Invalid(
+                key.Location,
+                $"'{assignment.Column}' is not a Map; only a Map is written by key"
+            );
+
+            return null;
+        }
+
         if (ReportsNameTakenForMember(assignment, target))
         {
             return null;

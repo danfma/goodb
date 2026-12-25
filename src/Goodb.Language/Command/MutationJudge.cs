@@ -309,6 +309,7 @@ internal static class MutationJudge
             if (
                 assignment.Value.Kind == CommandValueKind.Parameter
                 && command.Parameters.Any(x => x.Name == assignment.Value.Text && x.IsList)
+                && !IsCollectionMember(assignment.Column, root)
             )
             {
                 diagnostics.Add(
@@ -341,6 +342,9 @@ internal static class MutationJudge
 
         return ok;
     }
+
+    private static bool IsCollectionMember(string name, CatalogEntity root) =>
+        root.Model.Properties.Any(x => x.Name == name && x.IsValueCollection);
 
     // The terminal command alone: the value of a binding is needed, so no row there is a failure and not null.
     private static DiagnosticInfo? UntellableReturning(CommandModel command, CatalogEntity root) =>

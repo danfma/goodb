@@ -18,23 +18,30 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
 {
     public void Write<T>(int index, T value) => parameters.Add(ParameterOf(value));
 
-    public void WriteList<T>(int index, IReadOnlyList<T> values)
+    public void WriteList<T>(int index, IReadOnlyList<T> values) => WriteArray(index, values);
+
+    public void WriteArray<T>(int index, IReadOnlyCollection<T> values)
     {
         ArgumentNullException.ThrowIfNull(values);
 
         switch (values)
         {
             // Npgsql sends a byte[] as bytea, and the column of a Byte is a smallint.
-            case IReadOnlyList<byte> bytes:
+            case IReadOnlyCollection<byte> bytes:
                 Write(index, bytes.Select(x => (short)x).ToArray());
                 break;
-            case IReadOnlyList<char> characters:
+            case IReadOnlyCollection<char> characters:
                 Write(index, characters.Select(x => x.ToString()).ToArray());
                 break;
-            case IReadOnlyList<DateTime> instants:
+            case IReadOnlyCollection<string> texts when texts.Contains(null!):
+                throw new ArgumentException(
+                    "A collection of values holds no null.",
+                    nameof(values)
+                );
+            case IReadOnlyCollection<DateTime> instants:
                 Write(index, instants.Select(x => UtcInstant.From(x).Value).ToArray());
                 break;
-            case IReadOnlyList<WallClockDateTime> wallClocks:
+            case IReadOnlyCollection<WallClockDateTime> wallClocks:
                 parameters.Add(
                     new NpgsqlParameter<DateTime[]>
                     {
