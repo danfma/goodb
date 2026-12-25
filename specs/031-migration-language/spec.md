@@ -135,7 +135,7 @@ What is compared:
 | `@default`, `@generated` | By what they give the column in the database |
 | `@concurrency` | As a mark of its own: it gives `DEFAULT 0` as `@default(0)` does, but data statements treat it otherwise |
 | Constraints | By what they say (kind, members, expression) and by the name the database has for them, written or derived |
-| Collections (`Set<T>`, …), abstract entities, scalars | Not compared: they have no column of their own, or are expanded. So neither are `@order_by` and `@key` |
+| Collections (`Set<T>`, …), abstract entities, scalars | Not compared: they have no column of their own, or are expanded. So neither are their options (`@order_by` and `@key` before [034](../034-collections/spec.md)) |
 | Kept things | Left out of the comparison, listed by `status`. They have [no foreign key](#keep-restore-drop) |
 
 A derived name comes from the table, the columns and the kind, never from the order of declarations (`booking_check` for
@@ -222,7 +222,7 @@ dialect     := "postgres" | "sqlite"
 A statement that ends in `}` takes an optional `;`. Any other ends in `;`.
 
 `annotations`, `member` and `Type` are those of the schema and are read by **the same parser** (`removal` is the
-migration's own: the schema has no removal). Collections (`Set<T>`, …), with their `@order_by` and `@key`, are not written
+migration's own: the schema has no removal). Collections (`Set<T>`, …), with their options ([034](../034-collections/spec.md)), are not written
 in migrations: they have no column, and the replay does not check the rules about them. All words (`create`, `keep`,
 `to`, …) are contextual: a member may be called `keep`.
 
