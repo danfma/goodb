@@ -24,3 +24,8 @@ entity Pass {
 }
 
 mutation add_pass(id: Int) { insert Pass p { p.id = id } }
+
+# A unique constraint that repeats the key.
+entity Ticket {
+  id: Int { constraint primary; constraint unique; }
+}

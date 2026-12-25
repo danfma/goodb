@@ -59,6 +59,20 @@ public sealed class SameNameConformanceTests
         await Assert.That((await session.GetAsync<Pass>(3))!.Id).IsEqualTo(3);
     }
 
+    // PostgreSQL would give the key of the column the name of the unique constraint beside it.
+    [Test]
+    public async Task A_unique_constraint_that_repeats_the_key_does_not_name_it()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT string_agg(conname, ',') FROM pg_constraint WHERE conrelid = 'twice.ticket'::regclass";
+
+        await Assert.That(await command.ExecuteScalarAsync()).IsEqualTo("ticket_pkey");
+    }
+
     private static async Task<string> Outcome(Func<Task> action)
     {
         try

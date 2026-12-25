@@ -43,11 +43,14 @@ internal static class ConstraintNames
     /// <summary>
     /// The constraints of a table with a name each. Two of the generator can come to one name, as two checks of an
     /// entity: one that says the same as the other is left out, and one that says something else takes a number. A
-    /// name in <paramref name="written"/> was given with <c>as</c> and is left as it is.
+    /// name in <paramref name="written"/> was given with <c>as</c> and is left as it is. A unique constraint over
+    /// <paramref name="keyColumn"/>, the column that declares the key, is left out too: PostgreSQL would keep one
+    /// constraint for both, under the name of the unique one.
     /// </summary>
     public static List<ConstraintDef> Distinct(
         IReadOnlyList<ConstraintDef> constraints,
-        IEnumerable<string> written
+        IEnumerable<string> written,
+        string? keyColumn
     )
     {
         var explicitNames = new HashSet<string>(written, StringComparer.Ordinal);
@@ -60,6 +63,15 @@ internal static class ConstraintNames
             {
                 result.Add(constraint);
 
+                continue;
+            }
+
+            if (
+                constraint.Kind == ConstraintIrKind.Unique
+                && constraint.Columns.Count == 1
+                && constraint.Columns[0] == keyColumn
+            )
+            {
                 continue;
             }
 
