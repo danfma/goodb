@@ -259,7 +259,11 @@ public sealed class DeclarationClashTests
 
     // PostgreSQL cuts the name of a schema as it cuts any other, so two that differ past 63 bytes are one.
     [Test]
-    [Arguments("constraint unique on (n) as one_name;", "constraint unique on (n) as one_name;", "ORM032")]
+    [Arguments(
+        "constraint unique on (n) as one_name;",
+        "constraint unique on (n) as one_name;",
+        "ORM032"
+    )]
     public async Task Schemas_that_are_one_once_cut_are_one_schema(
         string first,
         string second,
