@@ -545,4 +545,8 @@ An entity member, or a reference to one entity, keeps its column when it is rena
 | `and`, `or`, `not x` | `&&`, `\|\|`, `!` |
 | `= …;`, `.email`, `:=` | brace-delimited blocks, `u.email`, `=` |
 
+Words that are written apart are refused when joined, in any casing, with the spelling to use: `orderby` (`order by`), `orderByDescending`
+(`order by … descending`), `thenby` and `thenByDescending` (`order by a, b`), `onconflict` (`on conflict`), `notin` (`not in`), `isnull`,
+`isnot` and `isnotnull` (`is null`, `is not`, `is not null`). The error is `ORM020`. As names, these words stay free.
+
 See the [migration note](../../tooling/docs/migration-016-predicates.md).

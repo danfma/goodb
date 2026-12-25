@@ -26,6 +26,91 @@ public sealed class ClauseSpellingTests
         await Assert.That(diagnostics[0]).Contains($"'{replacement}");
     }
 
+    // Every place where the parser waits for a clause, or for the end of the unit.
+    [Test]
+    [Arguments("query q() { orderby from a in Article select a }")]
+    [Arguments("query q() { from a in Article orderby a.words select a }")]
+    [Arguments("query q() { from a in Article where a.words == 1 orderby a.words select a }")]
+    [Arguments(
+        "query q(@t: optional String) { from a in Article where a.title == @t when @t orderby a.words select a }"
+    )]
+    [Arguments("query q() { from a in Article order by a.words take 1 orderby a.words select a }")]
+    [Arguments("query q() { from a in Article select a orderby a.words }")]
+    [Arguments("query q() { from a in Article select a { title } orderby a.words }")]
+    [Arguments("query q() { from a in Article select { a.title } orderby a.words }")]
+    [Arguments("mutation m() { orderby delete Article a where a.words == 1 }")]
+    [Arguments("mutation m() { delete Article a orderby a.words }")]
+    [Arguments("mutation m() { delete Article a where a.words == 1 orderby a.words }")]
+    [Arguments(
+        "mutation m() { delete Article a where a.words == 1 returning a.title orderby a.words }"
+    )]
+    [Arguments(
+        "mutation m() { update Article a where a.words == 1 orderby a.words set { a.words = 2 } }"
+    )]
+    [Arguments(
+        "mutation m() { update Article a where a.words == 1 set { a.words = 2 } orderby a.words }"
+    )]
+    [Arguments(
+        "mutation m(@title: String) { insert Article a { a.title = @title, a.words = 1 } orderby a.words }"
+    )]
+    [Arguments(
+        "mutation m() { with old_one = (delete Article a where a.words == 1 orderby a.words) delete Article a where a.words == 2 }"
+    )]
+    public async Task A_joined_clause_word_is_refused_wherever_a_clause_may_start(string unit)
+    {
+        var diagnostics = UnitRun.Diagnostics(unit);
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM020 ");
+        await Assert.That(diagnostics[0]).Contains("write 'order by'");
+    }
+
+    [Test]
+    [Arguments("from a in Article orderBy a.words select a", "order by")]
+    [Arguments("from a in Article OrderBy a.words select a", "order by")]
+    [Arguments("from a in Article orderByDescending a.words select a", "order by … descending")]
+    [Arguments("from a in Article order by a.words thenby a.title select a", "order by a, b")]
+    [Arguments(
+        "from a in Article order by a.words thenByDescending a.title select a",
+        "order by a, b descending"
+    )]
+    [Arguments("from a in Article where a.words notin [1, 2] select a", "not in")]
+    [Arguments("from a in Article where a.title isnull select a", "is null")]
+    [Arguments("from a in Article where a.title isnot null select a", "is not")]
+    [Arguments("from a in Article where a.title isnotnull select a", "is not null")]
+    public async Task A_joined_word_is_refused_with_the_words_apart(string body, string spelling)
+    {
+        var diagnostics = UnitRun.Diagnostics($"query q() {{ {body} }}");
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM020 ");
+        await Assert.That(diagnostics[0]).Contains($"write '{spelling}'");
+    }
+
+    [Test]
+    [Arguments("onconflict (a.id) ignore")]
+    [Arguments("onConflict (a.id) ignore")]
+    public async Task A_joined_conflict_clause_is_refused_with_the_words_apart(string clause)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            $"mutation m(@title: String) {{ insert Article a {{ a.title = @title, a.words = 1 }} {clause} }}"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM020 ");
+        await Assert.That(diagnostics[0]).Contains("write 'on conflict'");
+    }
+
+    [Test]
+    public async Task A_joined_word_is_still_free_to_be_a_name()
+    {
+        var generated = UnitRun.Generated(
+            "query q(@orderby: Int) { from isnull in Article where isnull.words == @orderby select isnull }"
+        );
+
+        await Assert.That(generated).Contains("WHERE \"words\" = $1");
+    }
+
     [Test]
     public async Task Order_is_a_clause_only_when_by_follows()
     {
