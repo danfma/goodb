@@ -75,7 +75,7 @@ public sealed class ShapeEmitTests
     {
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", schema),
-            new TestAdditionalText("schema/app.goql", queries)
+            new TestAdditionalText("schema/units.goql", queries)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         var sources = driver.GetRunResult().Results.SelectMany(r => r.GeneratedSources);

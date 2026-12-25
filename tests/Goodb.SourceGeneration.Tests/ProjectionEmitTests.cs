@@ -46,7 +46,7 @@ public sealed class ProjectionEmitTests
     {
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/catalog.goql", Schema),
-            new TestAdditionalText("schema/catalog.goql", Queries)
+            new TestAdditionalText("schema/units.goql", Queries)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         var sources = driver.GetRunResult().Results.SelectMany(r => r.GeneratedSources);

@@ -219,7 +219,9 @@ public sealed class NestingLimitTests
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
-        await Assert.That(result.GeneratedTrees.Any(x => x.ToString().Contains("a.a.a."))).IsFalse();
+        await Assert
+            .That(result.GeneratedTrees.Any(x => x.ToString().Contains("a.a.a.")))
+            .IsFalse();
     }
 
     // As long as a member path, which is the alias and 32 members.

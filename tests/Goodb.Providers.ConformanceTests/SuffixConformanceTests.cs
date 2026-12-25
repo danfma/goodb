@@ -65,7 +65,9 @@ public sealed class SuffixConformanceTests
         {
             var found = await session.PhraseEndings(whole).ToListAsync();
 
-            var expected = Texts.Select((x, i) => $"{i}:{whole.EndsWith(x, StringComparison.Ordinal)}");
+            var expected = Texts.Select(
+                (x, i) => $"{i}:{whole.EndsWith(x, StringComparison.Ordinal)}"
+            );
 
             await Assert
                 .That(string.Join(" ", found.Select(x => $"{x.Id}:{x.Ends}")))
