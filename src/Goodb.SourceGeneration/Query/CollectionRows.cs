@@ -39,11 +39,23 @@ internal sealed record OwnedCollection(
 )
 {
     /// <summary>What ties an element, under <paramref name="alias"/>, to its owner.</summary>
-    public SqlExpr Correlation(string alias, Emit.NamingConvention convention) =>
-        new ComparisonExpr(
-            new ColumnExpr(alias, Schema.EntityColumns.ForeignKeyColumn(Backlink, convention)),
+    public SqlExpr Correlation(string alias, Emit.NamingConvention convention)
+    {
+        var type = GoodbType.From(OwnerKey.DslType);
+
+        return new ComparisonExpr(
+            new ColumnExpr(
+                alias,
+                Schema.EntityColumns.ForeignKeyColumn(Backlink, convention),
+                type
+            ),
             ComparisonOperator.Equal,
-            new ColumnExpr(OwnerAlias, Schema.EntityColumns.ValueColumn(OwnerKey, convention)),
-            GoodbType.From(OwnerKey.DslType)
+            new ColumnExpr(
+                OwnerAlias,
+                Schema.EntityColumns.ValueColumn(OwnerKey, convention),
+                type
+            ),
+            type
         );
+    }
 }

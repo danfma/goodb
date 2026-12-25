@@ -88,6 +88,16 @@ query latest_clock_of_orders() {
   }
 }
 
+# The constant of a named collection is one parameter wherever the collection is read, also beside an optional filter.
+query counted_by_code(least: optional Int) {
+  from c in Customer
+  let coded = (from o in c.orders where o.code == "A" select o)
+  where coded.Any()
+  where c.id >= least when least
+  order by c.id
+  select { c.id, count = coded.Count(), total = coded.Sum(o => o.total), again = coded.Count() }
+}
+
 query priced_orders(factor: Decimal, least: Decimal) {
   from o in Order
   let gross = o.total * factor

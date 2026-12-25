@@ -23,12 +23,13 @@ The packages are **not published**. This feature makes them; publishing them is 
 | Package | Content | Depends on |
 |---|---|---|
 | `Goodb.Abstractions` | `lib/net10.0` | |
+| `Goodb.Language` | `lib/net10.0` (031, piece C) | |
 | `Goodb.SourceGeneration` | `analyzers/dotnet/cs`, `build/`, `buildTransitive/`, no `lib` | |
 | `Goodb.Core` | `lib/net10.0` | Abstractions, SourceGeneration |
 | `Goodb.Provider.PostgreSql` | `lib/net10.0` | Abstractions, Core, Npgsql |
 | `Goodb.Provider.Sqlite` | `lib/net10.0` | Abstractions, Core, Microsoft.Data.Sqlite.Core, SQLite bundle |
 | `Goodb.Spatial.PostgreSql` | `lib/net10.0` | Provider.PostgreSql, NetTopologySuite |
-| `Goodb.Migrations` | `lib/net10.0` | Abstractions |
+| `Goodb.Migrations` | `lib/net10.0` | Abstractions, Language |
 | `Goodb.Tool` | .NET tool, command `goodb` | (self-contained folder) |
 
 ## Requirements
@@ -61,7 +62,7 @@ The packages are **not published**. This feature makes them; publishing them is 
 - **FR-008** `tooling/packaging/verify.sh` packs into a local folder, makes projects outside of the repository that
   have that folder as their only source of Goodb, and checks: the declared licence, build, run, publish with Native AOT without a
   warning, a migration created by the installed tool, a schema through a class library, a library that only has a
-  schema with an application that uses it, a listed file (also behind a symbolic link), a file that is taken away, and
+  schema with an application that uses it, a project that has `Goodb.Migrations` alone, a listed file (also behind a symbolic link), a file that is taken away, and
   the property that turns the files off. CI runs it as a job of its own.
 
 ## Not in this feature

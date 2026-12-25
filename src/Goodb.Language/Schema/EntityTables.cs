@@ -8,8 +8,8 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class EntityTables
 {
     /// <summary>
-    /// The table of <paramref name="entity"/>: in the schema that <c>@table</c> or <c>@schema</c> gives the entity or its module,
-    /// or else in <paramref name="schema"/>, the one derived from the name of the module.
+    /// The table of <paramref name="entity"/>: in the schema that its <c>@table</c> gives, or else in
+    /// <paramref name="schema"/>, the one of its module (<see cref="SchemaOf"/>).
     /// </summary>
     public static TableRef Of(EntityModel entity, string schema, NamingConvention convention) =>
         new(
@@ -17,6 +17,13 @@ internal static class EntityTables
             NameOf(entity, convention),
             IsNameExplicit: !string.IsNullOrEmpty(entity.NameOverride)
         );
+
+    /// <summary>
+    /// The database schema of a module: the one its <c>@schema</c> gives, as written, or else its name under the
+    /// convention (FR-045).
+    /// </summary>
+    public static string SchemaOf(SchemaModel module, NamingConvention convention) =>
+        module.ModuleSchema ?? NamingConventions.Resolve(module.ModuleName, null, convention);
 
     /// <summary>The name of the table alone, from which the names of its constraints are derived.</summary>
     public static string NameOf(EntityModel entity, NamingConvention convention) =>

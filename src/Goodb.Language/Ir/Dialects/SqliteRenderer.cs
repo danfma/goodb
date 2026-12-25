@@ -16,7 +16,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal sealed class SqliteRenderer : SqlDialectRendererBase
 {
-    private const string DecimalCollation = "goodb_decimal";
+    public const string DecimalCollation = "goodb_decimal";
 
     // Matches InstantLiteral.Sql and LocalDateTimeLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
     private const string TimestampPattern =
@@ -39,11 +39,6 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private const string FirstDate = "0001-01-01";
 
     private const string LastDate = "9999-12-31";
-
-    // The forms CheckSqlWriter gives a whole number compared as a Decimal or a Float. A string literal is matched first, so
-    // that nothing inside one is taken for it.
-    private const string ComparedWholePattern =
-        @"('(?:[^']|'')*')|CAST\((""[^""]*""|'(?:[^']|'')*'|(?:- )?\d+(?:\.\d+)?) AS (numeric|real)\)";
 
     public static readonly SqliteRenderer Instance = new();
 
@@ -298,25 +293,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? RenderCast("value", elementType, type)
             : "value";
 
-    // A date and time is stored as bare text, so its literal drops the type and offset PostgreSQL needs.
-    protected override string RenderConstraint(ConstraintDef constraint) =>
-        constraint.Kind == ConstraintIrKind.Check
-            ? ForSqlite(
-                base.RenderConstraint(
-                    constraint with
-                    {
-                        CheckSql = constraint.SqliteCheckSql ?? constraint.CheckSql,
-                    }
-                )
-            )
-            : base.RenderConstraint(constraint);
-
-    /// <summary>
-    /// Whether the neutral text of <paramref name="whole"/> is one this dialect reads, or one of the
-    /// forms that <see cref="ComparedWholePattern"/> finds in it.
-    /// </summary>
-    public static bool RewritesDefined(ComparedWholeExpr whole) =>
-        whole.To == GoodbType.Double || whole.Operand is ColumnExpr or LiteralExpr;
+    protected override ICheckSqlDialect CheckDialect(SqlExpr? expression) =>
+        expression is null ? SqliteCheckSql.ForOperands : SqliteCheckSql.For(expression);
 
     /// <summary>A whole number that a definition converts, written as a statement converts it.</summary>
     // A Decimal is compared through its collation, which a statement states beside the comparison.
@@ -325,20 +303,13 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             ? RenderComparedWhole(sql, whole) + " COLLATE " + DecimalCollation
             : RenderComparedWhole(sql, whole);
 
-    // The COLLATE is needed because a CAST of a column keeps that column's collation.
-    private static string ForSqlite(string check) =>
-        Regex.Replace(
-            BareLiterals(check),
-            ComparedWholePattern,
-            x =>
-                x.Groups[1].Success ? x.Value
-                : x.Groups[3].Value == "real" ? "goodb_single(" + x.Groups[2].Value + ")"
-                : "CAST(" + x.Groups[2].Value + " AS TEXT) COLLATE " + DecimalCollation
-        );
-
-    private static string BareLiterals(string check)
+    /// <summary>
+    /// <paramref name="sql"/> with its date and time literals as SQLite stores them, without the type and offset that
+    /// PostgreSQL needs.
+    /// </summary>
+    public static string BareLiterals(string sql)
     {
-        var moments = Regex.Replace(check, TimestampPattern, BareText);
+        var moments = Regex.Replace(sql, TimestampPattern, BareText);
         var dates = Regex.Replace(moments, DatePattern, BareDate);
 
         return Regex.Replace(dates, TimePattern, BareTime);
@@ -521,11 +492,6 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // SQLite computes in double precision.
     private static string Single(AggregateExpr aggregate, string value) =>
         aggregate.Type.Name == "Float" ? "goodb_single(" + value + ")" : value;
-
-    public override string DynamicPlaceholderExpr(string indexExpr) =>
-        "\"@p\" + "
-        + indexExpr
-        + ".ToString(global::System.Globalization.CultureInfo.InvariantCulture)";
 
     // GoodbQL value type → SQLite column affinity (005 D6). Falls back to TEXT.
     private static readonly Dictionary<string, string> SqlMap = new(System.StringComparer.Ordinal)

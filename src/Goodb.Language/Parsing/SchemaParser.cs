@@ -27,6 +27,7 @@ internal readonly record struct ParseResult(
 internal sealed class SchemaParser
 {
     private readonly TokenStream _tokens;
+    private readonly MemberParser _members;
     private readonly List<DiagnosticInfo> _diagnostics = [];
 
     // Feature 012 US4: custom scalar types declared so far (must precede their use). A member typed
@@ -45,8 +46,11 @@ internal sealed class SchemaParser
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
 
-    private SchemaParser(string filePath, string text) =>
+    private SchemaParser(string filePath, string text)
+    {
         _tokens = new TokenStream(filePath, text, _diagnostics);
+        _members = new MemberParser(_tokens, _scalars);
+    }
 
     public static ParseResult Parse(string filePath, string text) =>
         new SchemaParser(filePath, text).ParseSchema();
@@ -233,7 +237,7 @@ internal sealed class SchemaParser
             IsAbstract: isAbstract,
             Extends: new EquatableArray<string>([.. extends]),
             Constraints: new EquatableArray<ConstraintModel>([.. flattened.Constraints]),
-            SchemaOverride: declared.Schema ?? schema ?? _moduleSchema,
+            SchemaOverride: declared.Schema ?? schema,
             NameLocation: _tokens.LocationOf(nameToken)
         );
 
@@ -542,116 +546,51 @@ internal sealed class SchemaParser
         EntityMembers members
     )
     {
-        var nameToken = _tokens.Advance();
-        var name = nameToken.Text;
-
-        if (!_tokens.Expect(TokenKind.Colon, "':' between the member name and its type"))
+        if (_members.ReadName() is not { } nameToken)
         {
             _tokens.SkipStatement();
 
             return;
         }
 
-        if (
-            _tokens.Current.Kind == TokenKind.Identifier
-            && TryCollectionKind(_tokens.Current.Text, out var collectionKind)
-            && _tokens.Peek.Kind == TokenKind.LeftAngle
-        )
+        if (_members.StartsCollection(out var collectionKind))
         {
             ParseCollectionReference(entity, nameToken, collectionKind, annotations, members);
 
             return;
         }
 
-        if (_tokens.Current.Kind != TokenKind.Identifier)
+        if (_members.ReadType(nameToken) is not { } signature)
         {
-            _tokens.Error("expected a type or target entity");
             _tokens.SkipStatement();
 
             return;
         }
 
-        var typeToken = _tokens.Advance();
-        var typeName = typeToken.Text;
-        var isNullable = _tokens.Accept(TokenKind.Question);
-        var scalar = _scalars.TryGetValue(typeName, out var found) ? found : null;
-        var valueType = scalar?.BaseDslType ?? typeName;
-        var isReference = !TypeMap.TryMap(valueType, out _) && !char.IsLower(typeName[0]);
+        var name = nameToken.Text;
 
-        var block = EndMember(entity, name, _tokens.TextFrom(typeToken), annotations, isReference);
+        var block = EndMember(
+            entity,
+            name,
+            _tokens.TextFrom(signature.Type),
+            annotations,
+            signature.IsReference
+        );
 
         // A key of several members, written in the block of one, is of the entity.
         members.Constraints.AddRange(new RemovedBlock(block.OfTheEntity()).Constraints());
 
-        // Known value type → property; lowercase unknown → likely a mistyped value type (ORM003);
-        // PascalCase → single reference (validated against the entity set → ORM002 if undefined).
-        if (TypeMap.TryMap(valueType, out var clrType))
+        var target = new AnnotationTarget(DeclarationKind.Member, name, entity);
+
+        switch (_members.Declare(signature, annotations, block, target))
         {
-            var declared = DeclarationAnnotations.Read(
-                _tokens,
-                annotations,
-                new AnnotationTarget(DeclarationKind.Member, name, entity)
-            );
-
-            // A member of a custom scalar inherits its constraints, ahead of its own.
-            ConstraintModel[] constraints =
-            [
-                .. (IEnumerable<ConstraintModel>?)scalar?.Constraints ?? [],
-                .. declared.Constraints,
-                .. block.OfTheMember().Constraints(),
-            ];
-
-            members.Properties.Add(
-                new PropertyModel(
-                    name,
-                    valueType,
-                    clrType,
-                    isNullable,
-                    constraints.Any(x => x.Kind == ConstraintKind.Primary),
-                    constraints.Any(x => x.Kind == ConstraintKind.Concurrency),
-                    declared.Column ?? block.Column,
-                    new EquatableArray<ConstraintModel>(constraints),
-                    _tokens.LocationOf(nameToken)
-                )
-                {
-                    IsGenerated = declared.IsGenerated,
-                    Default = declared.Default,
-                }
-            );
-
-            return;
+            case ValueMember value:
+                members.Properties.Add(value.Property);
+                break;
+            case ReferenceMember reference:
+                members.References.Add(reference.Reference);
+                break;
         }
-
-        if (typeName.Length > 0 && char.IsLower(typeName[0]))
-        {
-            _tokens.Report(
-                DiagnosticDescriptors.UnknownPropertyType,
-                _tokens.LocationOf(typeToken),
-                name,
-                typeName
-            );
-
-            return;
-        }
-
-        var onReference = DeclarationAnnotations.Read(
-            _tokens,
-            annotations,
-            new AnnotationTarget(DeclarationKind.Reference, name, entity)
-        );
-
-        members.References.Add(
-            new ReferenceModel(
-                name,
-                typeName,
-                ReferenceKind.Ref,
-                KeyType: null,
-                IsRequired: !isNullable,
-                _tokens.LocationOf(typeToken),
-                onReference.Column ?? block.Column,
-                _tokens.LocationOf(nameToken)
-            )
-        );
     }
 
     // The ';' of a member, or what stood there before annotations: a block, or the modifiers removed in 012.
@@ -955,28 +894,6 @@ internal sealed class SchemaParser
                 annotation.Location,
                 annotation.Name
             );
-        }
-    }
-
-    private static bool TryCollectionKind(string text, out ReferenceKind kind)
-    {
-        switch (text)
-        {
-            case "Set":
-                kind = ReferenceKind.Set;
-                return true;
-            case "List":
-                kind = ReferenceKind.List;
-                return true;
-            case "Bag":
-                kind = ReferenceKind.Bag;
-                return true;
-            case "Map":
-                kind = ReferenceKind.Map;
-                return true;
-            default:
-                kind = ReferenceKind.Ref;
-                return false;
         }
     }
 

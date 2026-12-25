@@ -159,26 +159,19 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 var @namespace = generatorConfig.NamespaceOf(schema.FilePath, schema.ModuleName);
 
-                // The module maps to a database schema (FR-045); its name follows the active convention.
-                var schemaName = NamingConventions.Resolve(
-                    schema.ModuleName,
-                    null,
-                    generatorConfig.Naming
-                );
-
                 // A reference only reaches entities of its own file (ORM002), so a namesake in another module never
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
 
-                foreach (var entity in schema.Entities)
+                // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
+                // no type and no table.
+                foreach (
+                    var (entity, createTable) in DatabaseLowering.TablesOf(
+                        schema,
+                        generatorConfig.Naming
+                    )
+                )
                 {
-                    // Abstract entities (US5) are inheritance templates: their members/constraints are
-                    // flattened into concrete entities at parse time, so they emit no type and no table.
-                    if (entity.IsAbstract)
-                    {
-                        continue;
-                    }
-
                     foreach (
                         var problem in ColumnNameRules
                             .FindColumnCollisions(entity, generatorConfig.Naming)
@@ -204,9 +197,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         EntityBindingEmitter.Emit(
                             @namespace,
                             entity,
-                            schemaName,
-                            generatorConfig.Naming,
-                            schema.Entities
+                            createTable,
+                            generatorConfig.Naming
                         )
                     );
                 }
@@ -222,41 +214,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             {
                 var (allSchemas, generatorConfig) = pair;
 
-                var tables = new List<CreateTableStatement>();
-
-                foreach (var schema in allSchemas)
-                {
-                    if (!schema.IsValid)
-                    {
-                        continue;
-                    }
-
-                    var schemaName = NamingConventions.Resolve(
-                        schema.ModuleName,
-                        null,
-                        generatorConfig.Naming
-                    );
-
-                    foreach (var entity in schema.Entities)
-                    {
-                        if (entity.IsAbstract)
-                        {
-                            continue;
-                        }
-
-                        tables.Add(
-                            TableLowering.BuildCreateTable(
-                                entity,
-                                schemaName,
-                                generatorConfig.Naming,
-                                schema.Entities
-                            ) with
-                            {
-                                Entity = $"{schema.ModuleName}.{entity.Name}",
-                            }
-                        );
-                    }
-                }
+                var tables = DatabaseLowering
+                    .Lower([.. allSchemas.Where(x => x.IsValid)], generatorConfig.Naming)
+                    .Tables;
 
                 var source = SchemaSnapshotEmitter.Emit(tables);
                 if (source is not null)

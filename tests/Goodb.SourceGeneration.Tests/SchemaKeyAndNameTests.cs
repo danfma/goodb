@@ -136,6 +136,7 @@ public sealed class SchemaKeyAndNameTests
     [Arguments("entity A { K @concurrency v: LocalDateTime; }", "ORM030")]
     [Arguments("entity A { K \n@column(\"x\ny\")\nn: Int; }", "ORM036")]
     [Arguments("@table(\"x\ny\") entity A { K }", "ORM036")]
+    [Arguments("@table(\"x\", schema: \"x\ny\") entity A { K }", "ORM036")]
     public async Task A_table_that_cannot_be_created_is_refused(string schema, string id)
     {
         await Assert.That(Diagnostics(schema).Select(x => x.Id)).Contains(id);

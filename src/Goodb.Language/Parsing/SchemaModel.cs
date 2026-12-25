@@ -89,7 +89,7 @@ internal sealed record ScalarTypeModel(
 /// <param name="IsAbstract">Whether the entity is abstract (emits no table; Feature 012 US5).</param>
 /// <param name="Extends">Base entity names this entity extends/composes (Feature 012 US5).</param>
 /// <param name="Constraints">Entity-level constraints (multi-field / <c>check</c>; Feature 012 US2).</param>
-/// <param name="SchemaOverride">The database schema that <c>@table</c> or <c>@schema</c> gives the entity, or none.</param>
+/// <param name="SchemaOverride">The database schema that its <c>@table</c> gives the entity, or none: then it is that of its module.</param>
 /// <param name="NameLocation">Where the entity is named.</param>
 internal sealed record EntityModel(
     string Name,
@@ -139,11 +139,11 @@ internal sealed record PropertyModel(
         : MemberFill.None;
 }
 
-/// <summary>The value of a <c>@default</c> as written.</summary>
+/// <summary>The value of a <c>@default</c>, or of the <c>=</c> of a migration (031), as written.</summary>
 /// <param name="Text">The content of a text, or the number or word.</param>
 /// <param name="IsString">Whether it was written in quotes.</param>
 /// <param name="IsNow">Whether it is <c>std::now()</c>.</param>
-/// <param name="Location">Where the annotation stands.</param>
+/// <param name="Location">Where the annotation stands, or the value of the <c>=</c>.</param>
 internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, LocationInfo Location);
 
 /// <summary>The kind of relationship reference (FR-049): single, or an NHibernate collection.</summary>

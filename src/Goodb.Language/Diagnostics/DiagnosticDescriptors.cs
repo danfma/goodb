@@ -1127,6 +1127,36 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A migration could not be parsed (031).</summary>
+    public static readonly DiagnosticDescriptor MigrationSyntaxError = new(
+        id: "ORM230",
+        title: "Migration syntax error",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>sql</c> block has no end, two databases disagree about it, or it holds a transaction statement.</summary>
+    public static readonly DiagnosticDescriptor InvalidSqlBlock = new(
+        id: "ORM238",
+        title: "Invalid sql block",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A migration <c>without transaction</c> holds what only a transaction could keep whole.</summary>
+    public static readonly DiagnosticDescriptor InvalidWithoutTransaction = new(
+        id: "ORM247",
+        title: "Migration without a transaction",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A text where a <c>Uuid</c> is wanted is not one (033).</summary>
     public static readonly DiagnosticDescriptor UuidLiteralForm = new(
         id: "ORM270",

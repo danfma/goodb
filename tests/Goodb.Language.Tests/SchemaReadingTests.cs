@@ -121,23 +121,7 @@ public sealed class SchemaReadingTests
     private static string DdlOf(SchemaModel schema, string dialect)
     {
         var renderer = DialectRenderers.All.Single(x => x.EnumMember == dialect);
-        var schemaName = NamingConventions.Resolve(
-            schema.ModuleName,
-            null,
-            NamingConvention.SnakeCase
-        );
-
-        var tables = schema
-            .Entities.Where(x => !x.IsAbstract)
-            .Select(x =>
-                TableLowering.BuildCreateTable(
-                    x,
-                    schemaName,
-                    NamingConvention.SnakeCase,
-                    schema.Entities
-                )
-            )
-            .ToList();
+        var tables = DatabaseLowering.Lower([schema], NamingConvention.SnakeCase).Tables;
 
         var creations = tables.SelectMany(x =>
             new SqlStatement[] { new CreateSchemaStatement(x.Table.Schema!), x }.Where(s =>

@@ -173,7 +173,7 @@ internal sealed class ClausePlanner(
 
         return value with
         {
-            Sql = new ColumnExpr(alias, clause.Name),
+            Sql = new ColumnExpr(alias, clause.Name, value.Type),
             Member = null,
             Input = null,
         };

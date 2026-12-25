@@ -31,9 +31,17 @@ internal static class ReferenceJoin
             new TableSource(EntityTables.Of(target, schema, convention), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
             new ComparisonExpr(
-                new ColumnExpr(ownerAlias, EntityColumns.ForeignKeyColumn(reference, convention)),
+                new ColumnExpr(
+                    ownerAlias,
+                    EntityColumns.ForeignKeyColumn(reference, convention),
+                    GoodbType.From(key.DslType)
+                ),
                 ComparisonOperator.Equal,
-                new ColumnExpr(alias, EntityColumns.ValueColumn(key, convention)),
+                new ColumnExpr(
+                    alias,
+                    EntityColumns.ValueColumn(key, convention),
+                    GoodbType.From(key.DslType)
+                ),
                 GoodbType.From(key.DslType)
             )
         );

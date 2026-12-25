@@ -44,7 +44,11 @@ internal sealed class ListOrder(
         if (element.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
         {
             return new SqlOrderExpr(
-                new ColumnExpr(alias, EntityColumns.ValueColumn(property, convention)),
+                new ColumnExpr(
+                    alias,
+                    EntityColumns.ValueColumn(property, convention),
+                    GoodbType.From(property.DslType)
+                ),
                 descending,
                 GoodbType.From(property.DslType),
                 property.IsNullable
@@ -53,10 +57,12 @@ internal sealed class ListOrder(
 
         var reference = element.Model.References.First(x => x.Name == name);
 
+        var keyType = GoodbType.From(entities.Target(element, reference)!.KeyType);
+
         return new SqlOrderExpr(
-            new ColumnExpr(alias, EntityColumns.ForeignKeyColumn(reference, convention)),
+            new ColumnExpr(alias, EntityColumns.ForeignKeyColumn(reference, convention), keyType),
             descending,
-            GoodbType.From(entities.Target(element, reference)!.KeyType),
+            keyType,
             !reference.IsRequired
         );
     }

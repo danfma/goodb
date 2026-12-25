@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
@@ -33,13 +34,17 @@ internal sealed class QueryLimits
     )
     {
         var limits = new QueryLimits();
-        limits.Block(block, new Dictionary<string, Extent>(StringComparer.Ordinal), at);
+        limits.Block(
+            block,
+            ImmutableDictionary.CreateBuilder<string, Extent>(StringComparer.Ordinal),
+            at
+        );
 
         return limits._problem is { } message ? (limits._where!, message) : null;
     }
 
     // Adds the names of the block to those in 'names'.
-    private Extent Block(QueryBlockModel block, Dictionary<string, Extent> names, LocationInfo at)
+    private Extent Block(QueryBlockModel block, ImmutableDictionary<string, Extent>.Builder names, LocationInfo at)
     {
         var total = Extent.None;
         var keys = 0;
@@ -104,7 +109,7 @@ internal sealed class QueryLimits
     }
 
     // Names the value of the clause and returns what the clause writes of its own.
-    private Extent Name(LetClause let, Extent value, int uses, Dictionary<string, Extent> names)
+    private Extent Name(LetClause let, Extent value, int uses, ImmutableDictionary<string, Extent>.Builder names)
     {
         var chain = value.Chain + 1;
 
@@ -137,7 +142,7 @@ internal sealed class QueryLimits
         return uses < 2 ? value with { Parts = 0 } : value;
     }
 
-    private Extent Read(Expression expression, Dictionary<string, Extent> names)
+    private Extent Read(Expression expression, ImmutableDictionary<string, Extent>.Builder names)
     {
         var extent = Measure(expression, names);
 
@@ -173,7 +178,7 @@ internal sealed class QueryLimits
         }
     }
 
-    private Extent Measure(Expression expression, Dictionary<string, Extent> names)
+    private Extent Measure(Expression expression, ImmutableDictionary<string, Extent>.Builder names)
     {
         switch (expression)
         {
@@ -183,7 +188,7 @@ internal sealed class QueryLimits
                     : new Extent(1, 0, 0, 1);
 
             case SubqueryExpression subquery:
-                var inside = new Dictionary<string, Extent>(names, StringComparer.Ordinal);
+                var inside = Apart(names);
 
                 var block = Block(subquery.Query, inside, subquery.Location);
 
@@ -209,7 +214,7 @@ internal sealed class QueryLimits
         }
     }
 
-    private Extent Aggregate(CallExpression call, Dictionary<string, Extent> names)
+    private Extent Aggregate(CallExpression call, ImmutableDictionary<string, Extent>.Builder names)
     {
         var receiver = Measure(call.Receiver, names);
         var parts = receiver.Beside(Arguments(call, receiver.Selected, names));
@@ -224,7 +229,7 @@ internal sealed class QueryLimits
     private Extent Arguments(
         CallExpression call,
         Extent? selected,
-        Dictionary<string, Extent> names
+        ImmutableDictionary<string, Extent>.Builder names
     )
     {
         if (call.Arguments.Count != 1 || call.Arguments[0] is not LambdaExpression lambda)
@@ -232,17 +237,23 @@ internal sealed class QueryLimits
             return Parts(call.Arguments, names);
         }
 
-        var inside = selected is null
-            ? names
-            : new Dictionary<string, Extent>(names, StringComparer.Ordinal)
-            {
-                [lambda.Parameter] = selected,
-            };
+        if (selected is null)
+        {
+            return Measure(lambda.Body, names);
+        }
+
+        var inside = Apart(names);
+        inside[lambda.Parameter] = selected;
 
         return Measure(lambda.Body, inside);
     }
 
-    private Extent Parts(IEnumerable<Expression> expressions, Dictionary<string, Extent> names) =>
+    // The names to add to without changing these, which shares them instead of copying each.
+    private static ImmutableDictionary<string, Extent>.Builder Apart(
+        ImmutableDictionary<string, Extent>.Builder names
+    ) => names.ToImmutable().ToBuilder();
+
+    private Extent Parts(IEnumerable<Expression> expressions, ImmutableDictionary<string, Extent>.Builder names) =>
         expressions.Aggregate(Extent.None, (all, x) => all.Beside(Measure(x, names)));
 
     private void Refuse(LocationInfo location, string message)

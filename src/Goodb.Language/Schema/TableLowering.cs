@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 
@@ -53,11 +54,8 @@ internal static class TableLowering
         );
     }
 
-    // Feature 012 (Slice 2): lower member-level constraints to table-level DDL constraints.
-    // Covered here: `unique` → UNIQUE; numeric bounds + length → CHECK. `primary`/`concurrency` stay
-    // on the column (handled above). `one_of`/`regex`/`check`-expr + entity-level constraints are not
-    // yet lowered (later slices). CheckSql uses double-quoted identifiers — shared by PostgreSQL and
-    // SQLite (both quote with "), so it is dialect-neutral for the current providers.
+    // The table-level constraints of the members and of the entity (012). `primary` and `concurrency` stay on the
+    // column, handled above. What a check holds is a CheckCondition, whose text each renderer writes.
     private static List<ConstraintDef>? BuildTableConstraints(
         EntityModel entity,
         IReadOnlyList<PropertyModel> members,
@@ -80,7 +78,7 @@ internal static class TableLowering
             }
 
             var col = EntityColumns.ValueColumn(property, convention);
-            var qcol = "\"" + col + "\"";
+            var column = new ColumnExpr(null, col, GoodbType.From(property.DslType));
 
             foreach (var c in property.Constraints)
             {
@@ -114,7 +112,7 @@ internal static class TableLowering
                         AddCheck(
                             result,
                             c,
-                            $"{Bounded(qcol, property, Arg(c, 0))} <= {Literal(Arg(c, 0), property)}",
+                            Bounds(column, (ComparisonOperator.LessOrEqual, Arg(c, 0))),
                             table,
                             col,
                             "max"
@@ -125,7 +123,7 @@ internal static class TableLowering
                         AddCheck(
                             result,
                             c,
-                            $"{Bounded(qcol, property, Arg(c, 0))} >= {Literal(Arg(c, 0), property)}",
+                            Bounds(column, (ComparisonOperator.GreaterOrEqual, Arg(c, 0))),
                             table,
                             col,
                             "min"
@@ -136,7 +134,7 @@ internal static class TableLowering
                         AddCheck(
                             result,
                             c,
-                            $"{Bounded(qcol, property, Arg(c, 0))} < {Literal(Arg(c, 0), property)}",
+                            Bounds(column, (ComparisonOperator.Less, Arg(c, 0))),
                             table,
                             col,
                             "maxx"
@@ -147,7 +145,7 @@ internal static class TableLowering
                         AddCheck(
                             result,
                             c,
-                            $"{Bounded(qcol, property, Arg(c, 0))} > {Literal(Arg(c, 0), property)}",
+                            Bounds(column, (ComparisonOperator.Greater, Arg(c, 0))),
                             table,
                             col,
                             "minx"
@@ -155,19 +153,51 @@ internal static class TableLowering
 
                         break;
                     case ConstraintKind.MaxLength:
-                        AddCheck(result, c, $"length({qcol}) <= {Arg(c, 0)}", table, col, "maxlen");
+                        AddCheck(
+                            result,
+                            c,
+                            new LengthCondition(column, ComparisonOperator.LessOrEqual, Arg(c, 0)),
+                            table,
+                            col,
+                            "maxlen"
+                        );
+
                         break;
                     case ConstraintKind.MinLength:
-                        AddCheck(result, c, $"length({qcol}) >= {Arg(c, 0)}", table, col, "minlen");
+                        AddCheck(
+                            result,
+                            c,
+                            new LengthCondition(
+                                column,
+                                ComparisonOperator.GreaterOrEqual,
+                                Arg(c, 0)
+                            ),
+                            table,
+                            col,
+                            "minlen"
+                        );
+
                         break;
                     case ConstraintKind.Length:
-                        AddCheck(result, c, $"length({qcol}) = {Arg(c, 0)}", table, col, "len");
+                        AddCheck(
+                            result,
+                            c,
+                            new LengthCondition(column, ComparisonOperator.Equal, Arg(c, 0)),
+                            table,
+                            col,
+                            "len"
+                        );
+
                         break;
                     case ConstraintKind.Range:
                         AddCheck(
                             result,
                             c,
-                            $"{Bounded(qcol, property, Arg(c, 0))} >= {Literal(Arg(c, 0), property)} AND {Bounded(qcol, property, Arg(c, 1))} <= {Literal(Arg(c, 1), property)}",
+                            Bounds(
+                                column,
+                                (ComparisonOperator.GreaterOrEqual, Arg(c, 0)),
+                                (ComparisonOperator.LessOrEqual, Arg(c, 1))
+                            ),
                             table,
                             col,
                             "range"
@@ -178,7 +208,10 @@ internal static class TableLowering
                         AddCheck(
                             result,
                             c,
-                            $"{Bounded(qcol, property, c.Args.Select(x => x.Value).ToArray())} IN ({OneOfValues(c, property)})",
+                            new OneOfCondition(
+                                column,
+                                new EquatableArray<ConstraintArg>([.. c.Args])
+                            ),
                             table,
                             col,
                             "oneof"
@@ -190,7 +223,9 @@ internal static class TableLowering
                             new ConstraintDef(
                                 ConstraintIrKind.Regex,
                                 [col],
-                                c.Args.Count > 0 ? c.Args[0].Value : string.Empty,
+                                new PatternCondition(
+                                    c.Args.Count > 0 ? c.Args[0].Value : string.Empty
+                                ),
                                 c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "regex")
                             )
                             {
@@ -200,13 +235,13 @@ internal static class TableLowering
 
                         break;
                     case ConstraintKind.Check:
-                        result.Add(
-                            Check(
-                                c,
-                                CheckDefinition.Write(c, entity.Name, members, convention),
-                                [col],
-                                ConstraintNames.Of($"{table}_{col}", "check")
-                            )
+                        AddCheck(
+                            result,
+                            c,
+                            CheckDefinition.Of(c, entity.Name, members, convention),
+                            table,
+                            col,
+                            "check"
                         );
 
                         break;
@@ -225,7 +260,7 @@ internal static class TableLowering
                     result.Add(
                         Check(
                             ec,
-                            CheckDefinition.Write(ec, entity.Name, members, convention),
+                            CheckDefinition.Of(ec, entity.Name, members, convention),
                             [],
                             ConstraintNames.Of(table, "check")
                         )
@@ -234,28 +269,21 @@ internal static class TableLowering
                     continue;
                 }
 
-                if (ec.Targets.Count == 0)
-                {
-                    continue;
-                }
+                var cols = ec
+                    .Targets.Select(x =>
+                        colByMember.TryGetValue(x, out var column)
+                            ? column
+                            : throw new System.InvalidOperationException(
+                                $"A constraint of '{entity.Name}' names '{x}', which is no member with a column."
+                            )
+                    )
+                    .ToList();
 
-                var cols = new List<string>();
-                var resolved = true;
-                foreach (var t in ec.Targets)
+                if (cols.Count == 0)
                 {
-                    if (colByMember.TryGetValue(t, out var cc))
-                    {
-                        cols.Add(cc);
-                    }
-                    else
-                    {
-                        resolved = false;
-                    }
-                }
-
-                if (!resolved || cols.Count == 0)
-                {
-                    continue;
+                    throw new System.InvalidOperationException(
+                        $"A constraint of '{entity.Name}' names no member."
+                    );
                 }
 
                 var joined = string.Join("_", cols);
@@ -293,93 +321,43 @@ internal static class TableLowering
         return result.Count > 0 ? result : null;
     }
 
-    // Renders the value list for a `one_of(...)` CHECK, quoting string literals and escaping quotes.
-    private static string OneOfValues(ConstraintModel c, PropertyModel member)
-    {
-        var parts = new List<string>();
-        foreach (var a in c.Args)
-        {
-            parts.Add(
-                IsWrittenByType(member) ? Literal(a.Value, member)
-                : a.IsString ? Quoted(a.Value)
-                : Literal(a.Value, member)
-            );
-        }
-
-        return string.Join(", ", parts);
-    }
-
-    // Whether a quoted literal of the member is written as its type says, instead of as the text it is.
-    private static bool IsWrittenByType(PropertyModel member) =>
-        member.DslType is "DateTime" or "LocalDateTime" or "Date" or "Time" or "Uuid";
-
-    // A bound of a whole number that no double holds is compared as a Decimal, which SQLite would otherwise not do.
-    private static string Bounded(string column, PropertyModel member, params string[] bounds)
-    {
-        var isLong =
-            GoodbType.From(member.DslType).IsInteger
-            && bounds.Any(x => x.Contains(".") && DecimalLiteral.Sql(x) != x);
-
-        return isLong ? CheckSqlWriter.AsNumber(column, GoodbType.Decimal) : column;
-    }
-
-    // A bound of a constraint, as written; SchemaValidator has refused a literal that is not of its type.
-    private static string Literal(string value, PropertyModel member) =>
-        member.DslType switch
-        {
-            "DateTime" when InstantLiteral.TryParse(value, out var ticks) => InstantLiteral.Sql(
-                ticks
-            ),
-            "LocalDateTime" when LocalDateTimeLiteral.TryParse(value, out var ticks) =>
-                LocalDateTimeLiteral.Sql(ticks),
-            "Date" when DateLiteral.TryParse(value, out var date) => DateLiteral.Sql(date),
-            "Time" when TimeLiteral.TryParse(value, out var ticks) => TimeLiteral.Sql(ticks),
-            "Decimal" => DecimalLiteral.Sql(value),
-            "Uuid" when UuidLiteral.TryParse(value, out var id) => UuidLiteral.Sql(id),
-            "Byte" or "Short" or "Int" or "Long" when value.Contains(".") => DecimalLiteral.Sql(
-                value
-            ),
-            _ => value,
-        };
-
-    private static string Quoted(string text) => "'" + text.Replace("'", "''") + "'";
+    private static BoundCondition Bounds(
+        ColumnExpr column,
+        params (ComparisonOperator Operator, string Literal)[] bounds
+    ) =>
+        new(
+            column,
+            new EquatableArray<Bound>([.. bounds.Select(x => new Bound(x.Operator, x.Literal))])
+        );
 
     private static void AddCheck(
         List<ConstraintDef> result,
         ConstraintModel c,
-        string checkSql,
+        CheckCondition condition,
         string table,
         string col,
         string suffix
-    ) =>
-        result.Add(
-            new ConstraintDef(
-                ConstraintIrKind.Check,
-                [col],
-                checkSql,
-                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", suffix)
-            )
-            {
-                IsNameWritten = c.SqlName is not null,
-            }
-        );
+    ) => result.Add(Check(c, condition, [col], ConstraintNames.Of($"{table}_{col}", suffix)));
 
     // A '@check' of a member or of the entity, under the name that was written or else the derived one.
     private static ConstraintDef Check(
         ConstraintModel constraint,
-        CheckText text,
+        CheckCondition condition,
         IReadOnlyList<string> columns,
         string derivedName
     ) =>
-        new(ConstraintIrKind.Check, columns, text.Sql, constraint.SqlName ?? derivedName)
+        new(ConstraintIrKind.Check, columns, condition, constraint.SqlName ?? derivedName)
         {
             IsNameWritten = constraint.SqlName is not null,
-            SqliteCheckSql = text.SqliteSql,
         };
 
-    // The argument of a constraint at a place; "0" when absent.
+    // The argument of a constraint at a place.
     private static string Arg(ConstraintModel c, int place) =>
-        c.Args.Count > place ? c.Args[place].Value : "0";
+        c.Args.Count > place
+            ? c.Args[place].Value
+            : throw new System.InvalidOperationException(
+                $"A '{c.Kind}' has no argument {place + 1}."
+            );
 
     // A value column, with the value that an insert has for it when the command gives none.
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)

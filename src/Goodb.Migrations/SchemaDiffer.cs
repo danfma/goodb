@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Abstractions.Migrations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations;
 
@@ -239,11 +240,11 @@ public static class SchemaDiffer
             .ToList();
 
         var taken = new HashSet<(string?, string)>(
-            renames.Select(x => (x.Schema, PostgreSqlNames.AsStored(x.NewName)))
+            renames.Select(x => (x.Schema, ConstraintNames.AsStored(x.NewName)))
         );
 
         bool StepsAside(RenameConstraintOperation x) =>
-            taken.Contains((x.Schema, PostgreSqlNames.AsStored(x.ConstraintName)));
+            taken.Contains((x.Schema, ConstraintNames.AsStored(x.ConstraintName)));
 
         var last = new List<RenameConstraintOperation>();
 
@@ -317,13 +318,13 @@ public static class SchemaDiffer
         {
             var isKey = old.Kind == ConstraintSnapshotKind.PrimaryKey;
 
-            if (!isKey && PostgreSqlNames.Fits(old.Name))
+            if (!isKey && ConstraintNames.Fits(old.Name))
             {
                 continue;
             }
 
             var same = added.FirstOrDefault(x =>
-                (isKey || PostgreSqlNames.Fits(x.Name)) && ConstraintEquals(old, x)
+                (isKey || ConstraintNames.Fits(x.Name)) && ConstraintEquals(old, x)
             );
 
             if (same is not null)

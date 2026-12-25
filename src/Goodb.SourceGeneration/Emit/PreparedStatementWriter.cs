@@ -323,7 +323,7 @@ internal static class PreparedStatementWriter
         foreach (var renderer in DialectRenderers.All)
         {
             writer.Line(
-                $"    {DialectId}.{renderer.EnumMember} => {renderer.DynamicPlaceholderExpr("n")},"
+                $"    {DialectId}.{renderer.EnumMember} => {DynamicPlaceholder.Of(renderer, "n")},"
             );
         }
 

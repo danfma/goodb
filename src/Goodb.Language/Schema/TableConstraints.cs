@@ -59,8 +59,14 @@ internal static class TableConstraints
         !first.IsNameWritten
         && SqliteNameComparer.Instance.Equals(first.Name, second.Name)
         && first.Kind == second.Kind
-        && first.CheckSql == second.CheckSql
+        && ConditionOf(first) == ConditionOf(second)
         && first.Columns.SequenceEqual(second.Columns);
+
+    // Two conditions are the same when PostgreSQL has one text for them.
+    private static string? ConditionOf(ConstraintDef constraint) =>
+        constraint.Condition is null
+            ? null
+            : PostgreSqlRenderer.Instance.CheckCondition(constraint);
 
     private static bool IsUniqueOver(ConstraintDef constraint, IReadOnlyList<string> columns) =>
         constraint.Kind == ConstraintIrKind.Unique && constraint.Columns.SequenceEqual(columns);

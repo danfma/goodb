@@ -168,9 +168,8 @@ internal sealed class QueryPlanner(PlanningContext context)
             alias
         );
 
-        var items = shape?.Items ?? Columns(alias, RootColumns());
-
-        var rootItems = Columns(alias, EntityColumns.SelectColumnNames(entity, context.Convention));
+        var items = shape?.Items ?? Items(RootExpressions(alias));
+        var rootItems = Items(EntityExpressions(alias));
 
         var selection = new Selection(items, shape?.Joins ?? [], rootItems)
         {
@@ -194,31 +193,48 @@ internal sealed class QueryPlanner(PlanningContext context)
         context.CheckDistinct(statement);
     }
 
-    private List<string> RootColumns() =>
+    private IEnumerable<ColumnExpr> RootExpressions(string? alias) =>
         query.IsProjection
-            ? query
-                .ProjectionFields.Select(x =>
-                    EntityColumns.ValueColumn(
-                        root.Model.Properties.First(p => p.Name == x.Name),
-                        context.Convention
-                    )
-                )
-                .ToList()
-            : EntityColumns.SelectColumnNames(root.Model, context.Convention);
+            ? query.ProjectionFields.Select(x =>
+                RootColumn(alias, root.Model.Properties.First(p => p.Name == x.Name))
+            )
+            : EntityExpressions(alias);
 
-    // Each column says its type, which distinct rows are told apart as.
-    private IReadOnlyList<SqlSelectItem> Columns(string? alias, IEnumerable<string> columns)
+    // Every column of the entity, in the order its materializer reads them.
+    private List<ColumnExpr> EntityExpressions(string? alias) =>
+        EntityColumns.InSelectOrder(
+            root.Model,
+            property => RootColumn(alias, property),
+            reference => RootColumn(alias, reference)
+        );
+
+    private ColumnExpr RootColumn(string? alias, PropertyModel property) =>
+        new(
+            alias,
+            EntityColumns.ValueColumn(property, context.Convention),
+            GoodbType.From(property.DslType)
+        );
+
+    // A reference holds the key of its target.
+    private ColumnExpr RootColumn(string? alias, ReferenceModel reference) =>
+        new(
+            alias,
+            EntityColumns.ForeignKeyColumn(reference, context.Convention),
+            GoodbType.From(context.Entities.Target(root, reference)!.KeyType)
+        );
+
+    // Each column of a value says its type, which distinct rows are told apart as.
+    private IReadOnlyList<SqlSelectItem> Items(IEnumerable<ColumnExpr> columns)
     {
-        var types = root.Model.Properties.ToDictionary(
-            x => EntityColumns.ValueColumn(x, context.Convention),
-            x => GoodbType.From(x.DslType)
+        var values = new HashSet<string>(
+            root.Model.Properties.Select(x => EntityColumns.ValueColumn(x, context.Convention))
         );
 
         return
         [
-            .. columns.Select(x => new ExpressionItem(new ColumnExpr(alias, x))
+            .. columns.Select(x => new ExpressionItem(x)
             {
-                DistinctAs = types.TryGetValue(x, out var type) ? type : null,
+                DistinctAs = values.Contains(x.Column) ? x.Type : null,
             }),
         ];
     }

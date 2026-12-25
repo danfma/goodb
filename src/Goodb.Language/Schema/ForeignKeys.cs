@@ -10,9 +10,9 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class ForeignKeys
 {
     /// <summary>
-    /// One for each to-one reference whose target has a table and a single-column key, named
-    /// <c>{table}_{column}_fkey</c> (shortened past 63 bytes). A reference only reaches the entities
-    /// <paramref name="declared"/> in its file.
+    /// One for each to-one reference, named <c>{table}_{column}_fkey</c> (shortened past 63 bytes). A reference only
+    /// reaches the entities <paramref name="declared"/> in its module; one that reaches none, or one without a key of a
+    /// single member, throws: without its key the column would have a type that nobody chose.
     /// </summary>
     public static IReadOnlyList<ForeignKeyDef> Of(
         EntityModel entity,
@@ -26,14 +26,17 @@ internal static class ForeignKeys
 
         foreach (var reference in EntityColumns.ToOne(entity))
         {
-            var target = declared.FirstOrDefault(x =>
-                !x.IsAbstract && x.Name == reference.TargetEntity
-            );
+            var target =
+                declared.FirstOrDefault(x => !x.IsAbstract && x.Name == reference.TargetEntity)
+                ?? throw new System.InvalidOperationException(
+                    $"'{entity.Name}.{reference.Name}' refers to '{reference.TargetEntity}', which has no table in its module."
+                );
 
-            if (target is null || EntityColumns.SingleKey(target) is not { } key)
-            {
-                continue;
-            }
+            var key =
+                EntityColumns.SingleKey(target)
+                ?? throw new System.InvalidOperationException(
+                    $"'{entity.Name}.{reference.Name}' refers to '{target.Name}', which has no key of one member."
+                );
 
             var column = EntityColumns.ForeignKeyColumn(reference, convention);
 

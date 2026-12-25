@@ -452,7 +452,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             }
         }
 
-        var column = new ColumnExpr(RowsName, ValueName);
+        var column = new ColumnExpr(RowsName, ValueName, valueType);
 
         return Over(
             rows,

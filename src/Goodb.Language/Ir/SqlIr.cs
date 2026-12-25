@@ -116,31 +116,28 @@ internal enum ConstraintIrKind
     /// <summary>UNIQUE over one or more columns.</summary>
     Unique,
 
-    /// <summary>CHECK with a dialect-neutral boolean expression (<see cref="ConstraintDef.CheckSql"/>).</summary>
+    /// <summary>CHECK of a <see cref="CheckCondition"/>.</summary>
     Check,
 
-    /// <summary>Regular-expression match on a single column (<see cref="ConstraintDef.CheckSql"/> holds the
-    /// pattern). Rendered per dialect: PostgreSQL <c>~</c>; SQLite has no native REGEXP and omits it.</summary>
+    /// <summary>Regular-expression match on a single column, a <see cref="PatternCondition"/>. PostgreSQL writes it
+    /// with <c>~</c>; SQLite has no native REGEXP and omits it.</summary>
     Regex,
 }
 
 /// <summary>
-/// A table-level constraint emitted into <c>CREATE TABLE</c> (Feature 012). Names are resolved
-/// (explicit <c>name:</c> or a deterministic default); <paramref name="CheckSql"/> is dialect-neutral
-/// SQL (column names already quoted by the renderer's helper) used only for <see cref="ConstraintIrKind.Check"/>.
+/// A table-level constraint emitted into <c>CREATE TABLE</c> (Feature 012). Names are resolved (explicit
+/// <c>name:</c> or a deterministic default); <paramref name="Condition"/> is what a check or a regular expression
+/// holds a row to, and <see langword="null"/> for the other kinds.
 /// </summary>
 internal sealed record ConstraintDef(
     ConstraintIrKind Kind,
     IReadOnlyList<string> Columns,
-    string? CheckSql,
+    CheckCondition? Condition,
     string Name
 )
 {
     /// <summary>Whether the name was given with <c>name:</c>, and so is kept as it is.</summary>
     public bool IsNameWritten { get; init; }
-
-    /// <summary>What SQLite runs for a check, where rewriting <see cref="CheckSql"/> cannot give it.</summary>
-    public string? SqliteCheckSql { get; init; }
 }
 
 /// <summary>A foreign key over one column, with the default delete rule of the database (024).</summary>
@@ -223,7 +220,7 @@ internal enum JoinKind
 internal abstract record SqlExpr;
 
 /// <summary>A column, qualified by the alias of its source when there is one.</summary>
-internal sealed record ColumnExpr(string? Alias, string Column) : SqlExpr;
+internal sealed record ColumnExpr(string? Alias, string Column, Schema.GoodbType Type) : SqlExpr;
 
 /// <summary>A one-based positional bound parameter of type <paramref name="Type"/>.</summary>
 internal sealed record ParamExpr(int Index, GoodbType Type) : SqlExpr;

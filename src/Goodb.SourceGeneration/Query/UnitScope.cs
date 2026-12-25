@@ -19,6 +19,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 {
     private readonly List<SqlBind> _binds = [];
 
+    // The number of the parameter of each constant. A collection named by 'let' is translated again at each use, and
+    // its constants are bound the first time.
+    private readonly Dictionary<(LiteralExpression Literal, GoodbType Type), int> _constants = [];
+
     private VisibleNames _names = VisibleNames.Of(
         new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true)
     );
@@ -67,13 +71,20 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     protected override string Subject => unit.Name;
 
     /// <summary>Forgets the values bound after the first <paramref name="count"/>.</summary>
-    public void Forget(int count) => _binds.RemoveRange(count, _binds.Count - count);
+    public void Forget(int count)
+    {
+        _binds.RemoveRange(count, _binds.Count - count);
+
+        foreach (var constant in _constants.Where(x => x.Value > count).ToList())
+        {
+            _constants.Remove(constant.Key);
+        }
+    }
 
     /// <summary>Remembers what is in scope, for <see cref="Leave"/>.</summary>
     public (VisibleNames Names, HashSet<string> TakenAliases) Enter()
     {
         var outer = (_names, _takenAliases);
-        _names = _names.Copy();
         _takenAliases = new(_takenAliases);
 
         return outer;
@@ -83,20 +94,18 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         (_names, _takenAliases) = outer;
 
     /// <summary>The names in scope as they are now, which later declarations do not change.</summary>
-    public VisibleNames Capture() => _names.Copy();
+    public VisibleNames Capture() => _names;
 
-    /// <summary>
-    /// Makes a copy of captured names the visible ones, which <see cref="Leave"/> ends. The aliases taken stay so.
-    /// </summary>
-    public void Use(VisibleNames names) => _names = names.Copy();
+    /// <summary>Makes captured names the visible ones, which <see cref="Leave"/> ends. The aliases taken stay so.</summary>
+    public void Use(VisibleNames names) => _names = names;
 
     public void Declare(RowSymbol row)
     {
-        _names.Rows[row.Name] = row;
+        _names = _names.With(row);
         _takenAliases.Add(row.SqlAlias);
     }
 
-    public void Declare(string name, LetSymbol let) => _names.Lets[name] = let;
+    public void Declare(string name, LetSymbol let) => _names = _names.With(name, let);
 
     public RowSymbol? Row(string name) => _names.Rows.TryGetValue(name, out var row) ? row : null;
 
@@ -155,7 +164,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             );
 
             return new Operand(
-                new ColumnExpr(row.SqlAlias, foreignKey),
+                new ColumnExpr(row.SqlAlias, foreignKey, GoodbType.From(path.Member.DslType)),
                 GoodbType.From(path.Member.DslType),
                 path.Member
             )
@@ -168,12 +177,15 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         var column = EntityColumns.ValueColumn(path.Member, unit.Convention);
 
+        var type = GoodbType.From(path.Member.DslType);
+
         return new Operand(
             new ColumnExpr(
                 QualifiesRoot || !row.IsRoot || path.Hops.Count > 0 ? alias : null,
-                column
+                column,
+                type
             ),
-            GoodbType.From(path.Member.DslType),
+            type,
             path.Member
         )
         {
@@ -244,7 +256,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        return new Operand(new ColumnExpr(row.SqlAlias, column), GoodbType.From(type))
+        var presence = GoodbType.From(type);
+
+        return new Operand(new ColumnExpr(row.SqlAlias, column, presence), presence)
         {
             CanBeNull = true,
         };
@@ -626,8 +640,25 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         };
     }
 
-    public override Operand Literal(LiteralExpression literal, GoodbType type) =>
-        Bind(CSharpLiteral(literal.Text, type), type);
+    // A constant under a condition that can be left out is bound at each use: its parameter may not be there for
+    // another.
+    public override Operand Literal(LiteralExpression literal, GoodbType type)
+    {
+        if (Guards.Count > 0)
+        {
+            return Bind(CSharpLiteral(literal.Text, type), type);
+        }
+
+        if (_constants.TryGetValue((literal, type), out var number))
+        {
+            return new Operand(new ParamExpr(number, type), type);
+        }
+
+        var bound = Bind(CSharpLiteral(literal.Text, type), type);
+        _constants.Add((literal, type), _binds.Count);
+
+        return bound;
+    }
 
     // A text that is no Uuid, date, time or document is told the form of one.
     public override void Refused(

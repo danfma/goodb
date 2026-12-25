@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -35,7 +36,10 @@ internal static class DeclarationAnnotations
             }
             else if (definition.Name == AnnotationCatalog.Default)
             {
-                declared = declared with { Default = DefaultOf(positional[0], annotation) };
+                declared = declared with
+                {
+                    Default = DefaultOf(positional[0], annotation.Location),
+                };
             }
             else if (definition.Name == AnnotationCatalog.OrderBy)
             {
@@ -54,19 +58,39 @@ internal static class DeclarationAnnotations
             }
             else if (definition.Name == AnnotationCatalog.Schema)
             {
-                declared = declared with { Schema = positional[0].Value };
+                declared = declared with { Schema = ModuleSchema(tokens, annotation) };
             }
             else
             {
                 declared = declared with
                 {
-                    Table = positional.FirstOrDefault()?.Value,
+                    Table =
+                        positional.Count == 0
+                            ? null
+                            : TextLiteral.DecodeSchema(positional[0].Value),
                     Schema = Named(annotation, AnnotationCatalog.Schema),
                 };
             }
         }
 
         return declared;
+    }
+
+    // Said here for a module; the names of an entity and its members are judged with its table.
+    private static string ModuleSchema(TokenStream tokens, Annotation annotation)
+    {
+        var name = TextLiteral.DecodeSchema(annotation.Arguments[0].Value);
+
+        if (name.Any(CSharpLexicalRules.IsNewLine))
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                annotation.Location,
+                "a database name cannot hold a line break"
+            );
+        }
+
+        return name;
     }
 
     // What is known, stands where it has a meaning, is not there already and has its arguments.
@@ -135,6 +159,7 @@ internal static class DeclarationAnnotations
 
     private static bool MayRepeat(AnnotationDefinition definition, AnnotationTarget target) =>
         definition.Constraint == ConstraintKind.Check
+        || (target.RepeatsConstraints && definition.Constraint is not null)
         || (definition.Constraint == ConstraintKind.Unique && target.IsEntity);
 
     private static ConstraintModel Constraint(
@@ -178,14 +203,17 @@ internal static class DeclarationAnnotations
             annotation.Location
         );
 
-    private static MemberDefault DefaultOf(AnnotationArgument argument, Annotation annotation) =>
+    /// <summary>The value that <c>@default</c> takes, and the <c>=</c> of a migration.</summary>
+    public static MemberDefault DefaultOf(AnnotationArgument argument, LocationInfo location) =>
         new(
             TextLiteral.DecodeSchema(argument.Value),
             argument.Kind == TokenKind.String,
             argument.Kind == TokenKind.DoubleColon,
-            annotation.Location
+            location
         );
 
     private static string? Named(Annotation annotation, string name) =>
-        annotation.Arguments.FirstOrDefault(x => x.Name == name)?.Value;
+        annotation.Arguments.FirstOrDefault(x => x.Name == name) is { } argument
+            ? TextLiteral.DecodeSchema(argument.Value)
+            : null;
 }

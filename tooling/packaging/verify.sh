@@ -33,6 +33,7 @@ version=$(dotnet msbuild "$repository/src/Goodb.Core/Goodb.Core.csproj" -getProp
 expected=(
   Goodb.Abstractions
   Goodb.Core
+  Goodb.Language
   Goodb.Migrations
   Goodb.Provider.PostgreSql
   Goodb.Provider.Sqlite
@@ -386,6 +387,31 @@ echo 'Console.WriteLine(typeof(Shop.Schema.Shop.Order).Name + " " + typeof(Domai
 build Shop
 [[ $(dotnet "$work/Shop/bin/Release/net10.0/Shop.dll") == "Order Account" ]] ||
   fail "the application does not have the schema of the library"
+
+step "The migration engine by itself, published with Native AOT"
+project Migrator Exe "$(package Goodb.Migrations)" "<PublishAot>true</PublishAot>"
+cat >"$work/Migrator/Program.cs" <<'EOF'
+using Goodb.Abstractions.Migrations;
+using Goodb.Abstractions.Providers;
+using Goodb.Migrations;
+
+var table = new TableSnapshot("app", "users", [new ColumnSnapshot("id", "Uuid", true, true, null)], []);
+var folder = Directory.CreateTempSubdirectory().FullName;
+var created = MigrationRunner.Create(new SchemaSnapshot(1, ["app"], [table]), folder, "init");
+
+Console.Write(MigrationRunner.DryRun(created.Migration!, DialectId.PostgreSql));
+Console.Write(MigrationRunner.DryRun(created.Migration!, DialectId.Sqlite));
+Directory.Delete(folder, recursive: true);
+EOF
+build Migrator
+dotnet publish "$work/Migrator" -c Release -r "$rid" -o "$work/aot-migrator" -nodeReuse:false | tee "$work/publish-migrator.log"
+if grep -E 'warning [A-Z]+[0-9]+' "$work/publish-migrator.log"; then
+  fail "the publish of the migration engine has warnings"
+fi
+"$work/aot-migrator/Migrator" >"$work/migrator.log"
+# The type of a column is written by Goodb.Language, one for each database.
+grep -qi '"id" uuid' "$work/migrator.log" && grep -qi '"id" text' "$work/migrator.log" ||
+  { cat "$work/migrator.log"; fail "the engine did not write the table for both databases"; }
 
 step "A file that is taken away"
 rm "$work/Books/schema/books.goql"

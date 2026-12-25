@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
+using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.MigrationDdl;
 
@@ -14,7 +15,8 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 {
     public abstract DialectId Dialect { get; }
 
-    protected abstract IReadOnlyDictionary<string, string> TypeMap { get; }
+    /// <summary>The generator's renderer of the dialect, which has the SQL name of each type.</summary>
+    private protected abstract ISqlDialectRenderer SchemaRenderer { get; }
 
     /// <summary>Whether the dialect has a CREATE SCHEMA concept (false folds schema into the table name).</summary>
     protected abstract bool RendersCreateSchema { get; }
@@ -49,9 +51,6 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
     /// <summary><see langword="null"/> for a dialect that renames no constraint.</summary>
     protected virtual string? RenderRenameConstraint(RenameConstraintOperation rename) => null;
-
-    protected string TypeName(string dslType) =>
-        TypeMap.TryGetValue(dslType, out var sql) ? sql : TypeMap["String"];
 
     public virtual string? Render(MigrationOperation operation) =>
         operation switch
@@ -204,7 +203,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
     protected string RenderColumn(ColumnSnapshot c, ConstraintSnapshot? key)
     {
-        var sql = $"{Quote(c.Name)} {TypeName(c.DslType)}";
+        var sql = $"{Quote(c.Name)} {SchemaRenderer.TypeName(c.DslType)}";
         if (c.NotNull)
         {
             sql += " NOT NULL";
@@ -230,27 +229,20 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
         return c.Kind switch
         {
             ConstraintSnapshotKind.PrimaryKey => prefix
-                + "PRIMARY KEY ("
-                + ColumnList(c.Columns)
-                + ")",
-            ConstraintSnapshotKind.Unique => prefix + "UNIQUE (" + ColumnList(c.Columns) + ")",
+                + KeyClauses.PrimaryKey(c.Columns.Select(Quote)),
+            ConstraintSnapshotKind.Unique => prefix + KeyClauses.Unique(c.Columns.Select(Quote)),
             ConstraintSnapshotKind.Check => prefix + "CHECK (" + c.CheckSql + ")",
             ConstraintSnapshotKind.Regex => RenderRegexConstraint(c),
             ConstraintSnapshotKind.ForeignKey => prefix
-                + "FOREIGN KEY ("
-                + ColumnList(c.Columns)
-                + ") REFERENCES "
-                + QualifyTable(QualifiedTableName.Of(c.References!))
-                + " ("
-                + Quote(c.References!.Column)
-                + ")",
+                + KeyClauses.ForeignKey(
+                    c.Columns.Select(Quote),
+                    QualifyTable(QualifiedTableName.Of(c.References!)),
+                    Quote(c.References!.Column)
+                ),
             _ => prefix,
         };
     }
 
     /// <summary>Empty for a dialect without a regular expression operator, as the generator's renderers.</summary>
     protected virtual string RenderRegexConstraint(ConstraintSnapshot constraint) => string.Empty;
-
-    private static string ColumnList(IReadOnlyList<string> columns) =>
-        string.Join(", ", columns.Select(Quote));
 }

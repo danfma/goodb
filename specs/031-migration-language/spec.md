@@ -188,7 +188,7 @@ migration   := ["without" "transaction" ";"] { statement }
 statement   := "module" Name ";"                                   # scope of the names that follow
              | "create" annotations "module" Name ";"
              | "create" annotations "entity" Name "{" { member } "}"
-             | "alter" annotations "module" Name [ "{" "remove" "@schema" ";" "}" ] ";"
+             | "alter" annotations "module" Name ( ";" | "{" "remove" "@schema" ";" "}" )
              | "alter" annotations "entity" Name ( ";" | "{" { change } "}" )
              | "rename" ("module" | "entity") Name "to" Name ";"
              | ("keep" | "restore" | "drop") ("module" | "entity") Name ";"
@@ -197,18 +197,19 @@ statement   := "module" Name ";"                                   # scope of th
              | sql
              | "todo" ";"
 
-member      := annotations Name ":" Type ["?"] ["=" value] ";"
+member      := annotations identifier ":" Type ["?"] ["=" value] ";"
 change      := "add" member
              | "alter" member
              | "restore" member
-             | "rename" Name "to" Name ";"
-             | "keep" Name ";"
-             | "drop" Name ";"
+             | "rename" identifier "to" identifier ";"
+             | "keep" identifier ";"
+             | "drop" identifier ";"
              | "add" annotation ";"                                 # @primary, @unique, @check of the entity
              | "remove" removal ";"
              | "remove" "constraint" String ";"                     # by its name in the database
 
-removal     := "@unique" "(" Name {"," Name} ["," "name" ":" String] ")" | "@primary" "(" Name {"," Name} ")"
+removal     := "@unique" "(" identifier {"," identifier} ["," "name" ":" String] ")"
+             | "@primary" "(" identifier {"," identifier} ")"
              | "@check" "(" "name" ":" String ")" | "@table"
 structural  := the statements that begin with create, alter, rename, keep, restore or drop
 Name        := [ module "." ] identifier
@@ -602,7 +603,9 @@ skip it and `apply` says so:
 ```
 
 The body is sent as it is, inside the transaction of the migration. It may hold several statements. It may not hold
-`BEGIN`, `COMMIT`, `ROLLBACK` or `SAVEPOINT` as a statement of its own (`ORM238`). Nothing is substituted in it.
+a statement that begins, ends or marks a transaction (`ORM238`): `BEGIN`, `START`, `COMMIT`, `END`, `ROLLBACK`, `ABORT`,
+`SAVEPOINT`, `RELEASE` and `PREPARE TRANSACTION`. The `BEGIN … END` of a SQLite trigger and the `BEGIN ATOMIC … END` of a
+PostgreSQL function are bodies, not statements. Nothing is substituted in it.
 
 **Where the body ends.** At the `}` that matches the opening `{`, counting braces **outside** of the things that the named
 databases read as one piece:
@@ -638,7 +641,7 @@ For a change the tool cannot write, and for one already made by hand:
 declare {
   alter entity Customer { alter @primary id: Uuid; }
 } run {
-  sql(postgres) { … the person's statements … }
+  sql(postgres) { … statements written by hand … }
   sql(sqlite)   { … }
 }
 ```
@@ -679,8 +682,8 @@ sql(postgres) { DROP INDEX CONCURRENTLY IF EXISTS app.customer_email_idx; }
 sql(postgres) { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (email); }
 ```
 
-- It holds `sql` blocks only, **one statement in each** (`ORM247`): PostgreSQL runs several statements sent together as one
-  implicit transaction.
+- It holds `sql` blocks only, **exactly one statement in each** (`ORM247`): PostgreSQL runs several statements sent
+  together as one implicit transaction, and an empty block runs nothing. `todo;` and `module x;` are `ORM247` there too.
 - The database lock is one of a session (`pg_advisory_lock`) for the whole file: the lock used elsewhere lasts as long as a
   transaction, and two processes would otherwise run the file at once.
 - Its history row is written after the last one. If a statement fails, the earlier ones stay, and the next `apply` runs the
@@ -1374,6 +1377,12 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | L | **Second phase**: data statements, `ORM239` | E, G, I, K | — | A row written by a migration is found by a query, per type and database |
 | M | Grammars and editor support for `.goqm` | D | — | `tooling/grammar` fixtures |
 
+**For G**: a `sql` block goes to the server as it is. Npgsql splits the text of a command at each `;` before it sends it, and
+may not know the body of a `BEGIN ATOMIC` function: a test sends one.
+
+**For F**: `create` makes statements that stand in no file, while `ChangeStatement` has a `Location`. Decide there whether
+it writes text and parses it back, which also proves that what it writes can be read.
+
 **In parallel**: A from the start. C, D and K after A. F and G after E. J and I do not need each other, nor does M need
 anything after D. L may come before or after H.
 
@@ -1513,25 +1522,33 @@ annotations; `Lexer.cs` (one token for the body of `sql`; `//` came with A). `GL
   `MigrationFile(string Path, bool WithoutTransaction, EquatableArray<ChangeStatement> Statements, EquatableArray<DiagnosticInfo> Diagnostics)`.
 - `ChangeStatement(LocationInfo Location)`, abstract: `ModuleScope`, `CreateModule`, `CreateEntity`, `AlterModule`,
   `AlterEntity`, `RenameModule`, `RenameEntity`, `KeepDeclaration`, `RestoreDeclaration`, `DropDeclaration` (the last three
-  with a `DeclarationKind` of module or entity), `Declare`, `SqlBlock(Dialects, Body)`, `Todo`. `Dialects` is `[Flags] enum SqlDialects { PostgreSql = 1, Sqlite = 2 }` (an enum cannot go into
+  with a `DeclarationKind` of module or entity), `Declare`, `SqlBlock(Dialects, Body)`, `Todo`. Those that change the
+  schema are `StructuralStatement`s, which `declare` holds; `SqlBlock` and `Todo` are `RunStatement`s, which `run` holds.
+  `Dialects` is `[Flags] enum SqlDialects { PostgreSql = 1, Sqlite = 2 }` (an enum cannot go into
   `EquatableArray`).
 - `MemberChange(LocationInfo Location)`, abstract: `AddMember`, `AlterMember`, `RestoreMember`, `RenameMember`,
-  `KeepMember`, `DropMember`, `AddEntityAnnotation`, `RemoveEntityAnnotation`, `RemoveConstraintByName`.
-- `MigrationMember`: the `PropertyModel` or `ReferenceModel` that the schema parser makes, its constraints, and
-  `ExistingRowsFill?` for `= value`: a literal, `std::now()` or `todo` (`Parsing/MemberFill.cs` is something else).
+  `KeepMember`, `DropMember`, `AddEntityAnnotation`, `RemovePrimary`, `RemoveUnique`, `RemoveCheck`, `RemoveTable`,
+  `RemoveConstraintByName`.
+- `MigrationMember`: the `ValueMember` or `ReferenceMember` that the schema parser makes, and `ExistingRowsFill?` for
+  `= value`: `GivenFill`, which holds the `MemberDefault` that `@default` makes, or `UndecidedFill` for `todo`
+  (`Parsing/MemberFill.cs` is something else).
+- `MigrationFile.IsValid`: a statement or a member that cannot be read is not in the tree, so the tree of a file with an
+  error is not all of it.
 - `SqlBlockScanner.FindEnd(string text, int openBrace, SqlDialects dialects)`
   returns `SqlBlockEnd(int? CloseBrace, string? Problem, int StatementCount)`.
 
 **Rules that are easy to miss.** The lexer reads the whole file at once and a `sql` body is not GoodbQL: it asks the
-scanner for the end and emits one token. `sql` begins a block only at the start of a statement (after nothing, `;`, `{` or
-`}`): `create entity sql {` is an entity, `sql: String;` a member. A constraint annotation may be repeated on a member here
+scanner for the end and emits one token. `sql {` and `sql(…) {` begin a block anywhere but after `entity`, `module` or a
+`.`: `create entity sql {` is an entity, `sql: String;` a member. So a `;` forgotten before a block is one error, and the
+SQL is not read as GoodbQL. A constraint annotation may be repeated on a member here
 (no `ORM107`). Collections are refused. `insert`, `update` and `delete` are `ORM230` with the advice to use `sql`. The
 parser records `todo`; reporting it (`ORM237`) is E's. `ORM247` is the parser's: only `sql` blocks without a transaction,
-one statement in each. A parser error does not stop at the first statement.
+one statement in each. `@schema` or `@table` given and removed by one
+statement is `ORM230`. A parser error does not stop at the first statement.
 
 **Must not change**: what any `.goql` file gives.
 
-**Tests.** `Goodb.Language.Tests`: each production of [the grammar](#grammar); every migration in this text parses; the
+**Tests.** `Goodb.Language.Tests`: each production of [the grammar](#grammar); every migration in this text parses, but for the data statements, which are `ORM230`; the
 scanner, each row of its table for each dialect, the two disagreement examples, unterminated forms at their line; every
 diagnostic with line and column. Conformance:
 a body with each quoting form, cut by the scanner, runs unchanged on the database it names.
@@ -1571,7 +1588,12 @@ the default that stays; `KeptTarget?`; the name of the `unique` over it alone, i
 the migration). Kept things are not in `Modules`, and have no foreign key:
 [Keep, restore, drop](#keep-restore-drop).
 
-**Rules.** The replay takes files and a naming convention, nothing else (FR-002). It validates with `ReplayedSchemaRules`.
+**Rules.** The replay takes files and a naming convention, nothing else (FR-002). It does not replay a set that holds a
+file that is not `IsValid`: what is missing from its tree would be told as `ORM236` in the files after it. The `Schema` of
+an entity in `SchemaState` is the one its own `@table` gives; that of the module stays with the module, and is applied when
+the state is lowered, so that `alter @schema(…) module`, `remove @schema` and a move to another module know which tables
+move. The statement of a `ReplayStep` names its module and entity in full: which `module x;` was in force is not for G to
+find again. It validates with `ReplayedSchemaRules`.
 Those rules were written for one schema file: each diagnostic keeps its code and is **moved to the last statement that
 touched the entity it is about** (a replayed module comes from many files), and the names of kept things count: a new
 constraint under the name of a kept `unique`, or of a constraint of a kept table, is `ORM032`. It lowers with

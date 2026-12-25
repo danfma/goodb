@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
@@ -141,11 +142,24 @@ internal static class EntityColumns
         return [.. entity.Properties, .. references];
     }
 
+    /// <summary>
+    /// What the columns of an entity hold, in the order a read selects them and its materializer reads them: the value
+    /// members as declared, then the to-one references.
+    /// </summary>
+    internal static List<T> InSelectOrder<T>(
+        EntityModel entity,
+        Func<PropertyModel, T> value,
+        Func<ReferenceModel, T> reference
+    ) => [.. entity.Properties.Select(value), .. ToOne(entity).Select(reference)];
+
     /// <summary>Value-column database names (declaration order) followed by the to-one FK columns.</summary>
-    internal static List<string> SelectColumnNames(EntityModel entity, NamingConvention convention)
-    {
-        var names = entity.Properties.Select(x => ValueColumn(x, convention)).ToList();
-        names.AddRange(ToOne(entity).Select(r => ForeignKeyColumn(r, convention)));
-        return names;
-    }
+    internal static List<string> SelectColumnNames(
+        EntityModel entity,
+        NamingConvention convention
+    ) =>
+        InSelectOrder(
+            entity,
+            x => ValueColumn(x, convention),
+            x => ForeignKeyColumn(x, convention)
+        );
 }

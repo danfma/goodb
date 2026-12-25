@@ -1,0 +1,807 @@
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Annotations;
+
+namespace Goodb.SourceGeneration.Parsing.Migrations;
+
+/// <summary>
+/// Reads one migration (031) into its syntax tree. Members, types, annotations, values and expressions are read as those
+/// of a schema are. After a mistake it goes on with the next statement or change.
+/// </summary>
+internal sealed partial class MigrationParser
+{
+    private static readonly string[] StatementWords =
+    [
+        "module",
+        "create",
+        "alter",
+        "rename",
+        "keep",
+        "restore",
+        "drop",
+        "declare",
+        SqlBlockHeader.Keyword,
+        "todo",
+        "insert",
+        "update",
+        "delete",
+    ];
+
+    private static readonly string[] ChangeWords =
+    [
+        "add",
+        "alter",
+        "restore",
+        "rename",
+        "keep",
+        "drop",
+        "remove",
+    ];
+
+    private readonly string _text;
+    private readonly List<DiagnosticInfo> _diagnostics = [];
+    private readonly TokenStream _tokens;
+    private readonly MemberParser _members;
+    private bool _isWithoutTransaction;
+
+    private MigrationParser(string path, string text)
+    {
+        _text = text;
+        _tokens = new TokenStream(path, text, _diagnostics, readsSqlBodies: true);
+        _members = new MemberParser(_tokens, new Dictionary<string, ScalarTypeModel>());
+    }
+
+    public static MigrationFile Parse(string path, string text)
+    {
+        var parser = new MigrationParser(path, text);
+        var statements = parser.ReadStatements();
+        parser._tokens.ReportMalformedNumbers();
+
+        return new MigrationFile(
+            path,
+            parser._isWithoutTransaction,
+            new EquatableArray<ChangeStatement>([.. statements]),
+            new EquatableArray<DiagnosticInfo>([.. parser._diagnostics.Select(AsOfAMigration)])
+        );
+    }
+
+    private List<ChangeStatement> ReadStatements()
+    {
+        var statements = new List<ChangeStatement>();
+        ReadWithoutTransaction();
+
+        while (!_tokens.IsAtEnd)
+        {
+            if (ReadStatement() is not { } statement)
+            {
+                SkipStrayBrace();
+
+                continue;
+            }
+
+            if (_isWithoutTransaction && statement is not SqlBlock)
+            {
+                _tokens.Report(
+                    DiagnosticDescriptors.InvalidWithoutTransaction,
+                    statement.Location,
+                    "a migration without a transaction holds 'sql' blocks only."
+                );
+            }
+
+            statements.Add(statement);
+        }
+
+        return statements;
+    }
+
+    // The '}' left where what could not be read was skipped: it closes nothing, and says nothing more.
+    private void SkipStrayBrace()
+    {
+        if (_tokens.Accept(TokenKind.RightBrace))
+        {
+            _tokens.Accept(TokenKind.Semicolon);
+        }
+    }
+
+    private void ReadWithoutTransaction()
+    {
+        if (!_tokens.IsKeyword("without"))
+        {
+            return;
+        }
+
+        _tokens.Advance();
+
+        if (!_tokens.IsKeyword("transaction"))
+        {
+            Expected("'transaction' after 'without'");
+            SkipRestOfBlock();
+
+            return;
+        }
+
+        _tokens.Advance();
+        _isWithoutTransaction = true;
+        ExpectEnd();
+    }
+
+    // Consumes one token at least. Null once what could not be read is reported and skipped.
+    private ChangeStatement? ReadStatement()
+    {
+        RefuseDangling(AnnotationReader.Read(_tokens));
+
+        return _tokens.Current.Kind switch
+        {
+            TokenKind.EndOfFile => null,
+            TokenKind.Identifier => ReadUnannotated(),
+            _ => RefuseStatement(),
+        };
+    }
+
+    private ChangeStatement? ReadUnannotated() =>
+        _tokens.Current.Text switch
+        {
+            "create" => ReadCreate(),
+            "alter" => ReadAlter(),
+            "module" => ReadModuleScope(),
+            "rename" => ReadRename(),
+            "keep" or "restore" or "drop" => ReadDisposal(),
+            "declare" => ReadDeclare(),
+            SqlBlockHeader.Keyword => ReadSql(),
+            "todo" => ReadTodo(),
+            "insert" or "update" or "delete" => RefuseDataStatement(),
+            _ => RefuseStatement(),
+        };
+
+    private ChangeStatement? RefuseStatement()
+    {
+        Expected(
+            "'module', 'create', 'alter', 'rename', 'keep', 'restore', 'drop', 'declare', 'sql' or 'todo'"
+        );
+
+        SkipRestOfBlock();
+
+        return null;
+    }
+
+    private ChangeStatement? RefuseDataStatement()
+    {
+        _tokens.Error(
+            $"'{_tokens.Current.Text}' is not part of the migration language yet; write it in a 'sql {{ … }}' block"
+        );
+
+        _tokens.Advance();
+        SkipRestOfBlock();
+
+        return null;
+    }
+
+    private ModuleScope? ReadModuleScope()
+    {
+        var keyword = _tokens.Advance();
+
+        if (ReadModuleName() is not { } module)
+        {
+            return null;
+        }
+
+        ExpectEnd();
+
+        return new ModuleScope(module, _tokens.LocationOf(keyword));
+    }
+
+    private Todo ReadTodo()
+    {
+        var keyword = _tokens.Advance();
+        ExpectEnd();
+
+        return new Todo(_tokens.LocationOf(keyword));
+    }
+
+    // "create" annotations ( "module" | "entity" ) …
+    private StructuralStatement? ReadCreate()
+    {
+        var keyword = _tokens.Advance();
+        var location = _tokens.LocationOf(keyword);
+        var annotations = AnnotationReader.Read(_tokens);
+
+        if (_tokens.IsKeyword("module"))
+        {
+            _tokens.Advance();
+
+            if (ReadModuleName() is not { } module)
+            {
+                return null;
+            }
+
+            var schema = ReadModuleSchema(annotations, module);
+            ExpectEnd();
+
+            return new CreateModule(module, schema, location);
+        }
+
+        if (_tokens.IsKeyword("entity"))
+        {
+            _tokens.Advance();
+
+            return ReadCreatedEntity(annotations, location);
+        }
+
+        RefuseDangling(annotations);
+        Expected("'module' or 'entity' after 'create'");
+        SkipRestOfBlock();
+
+        return null;
+    }
+
+    private CreateEntity? ReadCreatedEntity(
+        IReadOnlyList<Annotation> annotations,
+        LocationInfo location
+    )
+    {
+        if (ReadEntityName() is not { } entity)
+        {
+            return null;
+        }
+
+        var declared = ReadEntityAnnotations(annotations, entity);
+
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var members = ReadCreatedMembers(entity.Name);
+        ExpectClosingBrace("the entity body");
+
+        return new CreateEntity(
+            entity,
+            declared.Table,
+            declared.Schema,
+            new EquatableArray<ConstraintModel>([.. declared.Constraints]),
+            new EquatableArray<MigrationMember>([.. members]),
+            location
+        );
+    }
+
+    private List<MigrationMember> ReadCreatedMembers(string entity)
+    {
+        var members = new List<MigrationMember>();
+
+        while (true)
+        {
+            var annotations = AnnotationReader.Read(_tokens);
+
+            if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
+            {
+                RefuseDangling(annotations);
+
+                return members;
+            }
+
+            if (ReadMember(entity, annotations) is { } member)
+            {
+                members.Add(member);
+            }
+        }
+    }
+
+    // "alter" annotations ( "module" | "entity" ) …
+    private StructuralStatement? ReadAlter()
+    {
+        var keyword = _tokens.Advance();
+        var location = _tokens.LocationOf(keyword);
+        var annotations = AnnotationReader.Read(_tokens);
+
+        if (_tokens.IsKeyword("module"))
+        {
+            _tokens.Advance();
+
+            return ReadAlteredModule(annotations, location);
+        }
+
+        if (_tokens.IsKeyword("entity"))
+        {
+            _tokens.Advance();
+
+            return ReadAlteredEntity(annotations, location);
+        }
+
+        RefuseDangling(annotations);
+        Expected("'module' or 'entity' after 'alter'");
+        SkipRestOfBlock();
+
+        return null;
+    }
+
+    private AlterModule? ReadAlteredModule(
+        IReadOnlyList<Annotation> annotations,
+        LocationInfo location
+    )
+    {
+        if (ReadModuleName() is not { } module)
+        {
+            return null;
+        }
+
+        var schema = ReadModuleSchema(annotations, module);
+
+        if (!_tokens.Accept(TokenKind.LeftBrace))
+        {
+            ExpectEnd();
+
+            return new AlterModule(module, schema, RemovesSchema: false, location);
+        }
+
+        if (!ReadRemovedSchema())
+        {
+            SkipPastBlock();
+
+            return null;
+        }
+
+        ExpectClosingBrace("the module body");
+
+        if (schema is not null)
+        {
+            RefuseSetAndRemoved("@schema", module);
+        }
+
+        return new AlterModule(module, schema, RemovesSchema: true, location);
+    }
+
+    // 'remove @schema;', the one thing the block of a module holds.
+    private bool ReadRemovedSchema()
+    {
+        if (
+            !_tokens.IsKeyword("remove")
+            || _tokens.Peek is not { Kind: TokenKind.Parameter, Text: AnnotationCatalog.Schema }
+        )
+        {
+            Expected("'remove @schema;'");
+
+            return false;
+        }
+
+        _tokens.Advance();
+        _tokens.Advance();
+        ExpectEnd();
+
+        return true;
+    }
+
+    private AlterEntity? ReadAlteredEntity(
+        IReadOnlyList<Annotation> annotations,
+        LocationInfo location
+    )
+    {
+        if (ReadEntityName() is not { } entity)
+        {
+            return null;
+        }
+
+        var declared = ReadEntityAnnotations(annotations, entity);
+
+        foreach (var constraint in declared.Constraints)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                constraint.Location,
+                "only '@table' goes before 'alter entity'; '@primary', '@unique' and '@check' are changed by 'add' and "
+                    + "'remove'"
+            );
+        }
+
+        if (ReadEntityChanges(entity.Name) is not { } changes)
+        {
+            return null;
+        }
+
+        if ((declared.Table ?? declared.Schema) is not null && changes.Any(x => x is RemoveTable))
+        {
+            RefuseSetAndRemoved("@table", entity);
+        }
+
+        return new AlterEntity(
+            entity,
+            declared.Table,
+            declared.Schema,
+            new EquatableArray<MemberChange>([.. changes]),
+            location
+        );
+    }
+
+    // ";" | "{" { change } "}", or null once neither is there and what stands instead is skipped.
+    private List<MemberChange>? ReadEntityChanges(string entity)
+    {
+        if (_tokens.Accept(TokenKind.Semicolon))
+        {
+            return [];
+        }
+
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' or ';' after the entity name"))
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var changes = ReadChanges(entity);
+        ExpectClosingBrace("the entity body");
+
+        return changes;
+    }
+
+    private StructuralStatement? ReadRename()
+    {
+        var keyword = _tokens.Advance();
+        var location = _tokens.LocationOf(keyword);
+
+        if (ReadKind("rename") is not { } kind)
+        {
+            return null;
+        }
+
+        if (ReadDeclarationName(kind) is not { } from)
+        {
+            return null;
+        }
+
+        if (!ReadTo())
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        if (ReadDeclarationName(kind) is not { } to)
+        {
+            return null;
+        }
+
+        ExpectEnd();
+
+        return kind == DeclarationKind.Module
+            ? new RenameModule(from, to, location)
+            : new RenameEntity(from, to, location);
+    }
+
+    private StructuralStatement? ReadDisposal()
+    {
+        var keyword = _tokens.Advance();
+        var location = _tokens.LocationOf(keyword);
+
+        if (ReadKind(keyword.Text) is not { } kind || ReadDeclarationName(kind) is not { } name)
+        {
+            return null;
+        }
+
+        ExpectEnd();
+
+        return keyword.Text switch
+        {
+            "keep" => new KeepDeclaration(kind, name, location),
+            "restore" => new RestoreDeclaration(kind, name, location),
+            _ => new DropDeclaration(kind, name, location),
+        };
+    }
+
+    private Declare? ReadDeclare()
+    {
+        var keyword = _tokens.Advance();
+
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' after 'declare'"))
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var changes = ReadBlock(ReadDeclaredChange);
+        ExpectClosingBraceOf("'declare'");
+
+        if (!_tokens.IsKeyword("run"))
+        {
+            Expected("'run' after 'declare { … }'");
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        _tokens.Advance();
+
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' after 'run'"))
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var run = ReadBlock(ReadRunStatement);
+        ExpectClosingBrace("'run'");
+
+        return new Declare(
+            new EquatableArray<StructuralStatement>([.. changes]),
+            new EquatableArray<RunStatement>([.. run]),
+            _tokens.LocationOf(keyword)
+        );
+    }
+
+    private List<TStatement> ReadBlock<TStatement>(System.Func<TStatement?> read)
+        where TStatement : ChangeStatement
+    {
+        var statements = new List<TStatement>();
+
+        while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
+        {
+            if (read() is { } statement)
+            {
+                statements.Add(statement);
+            }
+        }
+
+        return statements;
+    }
+
+    private StructuralStatement? ReadDeclaredChange()
+    {
+        RefuseDangling(AnnotationReader.Read(_tokens));
+
+        switch (_tokens.Current.Kind == TokenKind.Identifier ? _tokens.Current.Text : null)
+        {
+            case "create":
+                return ReadCreate();
+            case "alter":
+                return ReadAlter();
+            case "rename":
+                return ReadRename();
+            case "keep" or "restore" or "drop":
+                return ReadDisposal();
+        }
+
+        if (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
+        {
+            Expected("'create', 'alter', 'rename', 'keep', 'restore' or 'drop' in 'declare'");
+            SkipRestOfBlock();
+        }
+
+        return null;
+    }
+
+    private RunStatement? ReadRunStatement()
+    {
+        if (_tokens.IsKeyword(SqlBlockHeader.Keyword))
+        {
+            return ReadSql();
+        }
+
+        if (_tokens.IsKeyword("todo"))
+        {
+            return ReadTodo();
+        }
+
+        Expected("'sql' or 'todo' in 'run'");
+        SkipRestOfBlock();
+
+        return null;
+    }
+
+    private DeclarationKind? ReadKind(string verb)
+    {
+        if (_tokens.IsKeyword("module") || _tokens.IsKeyword("entity"))
+        {
+            return _tokens.Advance().Text == "module"
+                ? DeclarationKind.Module
+                : DeclarationKind.Entity;
+        }
+
+        Expected($"'module' or 'entity' after '{verb}'");
+        SkipRestOfBlock();
+
+        return null;
+    }
+
+    private bool ReadTo()
+    {
+        if (_tokens.IsKeyword("to"))
+        {
+            _tokens.Advance();
+
+            return true;
+        }
+
+        Expected("'to'");
+
+        return false;
+    }
+
+    private DeclarationName? ReadDeclarationName(DeclarationKind kind) =>
+        kind == DeclarationKind.Module ? ReadModuleName() : ReadEntityName();
+
+    private DeclarationName? ReadModuleName()
+    {
+        if (_tokens.Current.Kind != TokenKind.Identifier)
+        {
+            Expected("a module name");
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var name = _tokens.Advance();
+
+        return new DeclarationName(null, name.Text, _tokens.LocationOf(name));
+    }
+
+    // Name := [ module "." ] identifier
+    private DeclarationName? ReadEntityName()
+    {
+        var first = _tokens.Current;
+
+        if (first.Kind == TokenKind.Identifier)
+        {
+            _tokens.Advance();
+
+            if (!_tokens.Accept(TokenKind.Dot))
+            {
+                return new DeclarationName(null, first.Text, _tokens.LocationOf(first));
+            }
+
+            if (_tokens.Current.Kind == TokenKind.Identifier)
+            {
+                var name = _tokens.Advance();
+
+                return new DeclarationName(first.Text, name.Text, LocationBetween(first, name));
+            }
+        }
+
+        Expected("an entity name");
+        SkipRestOfBlock();
+
+        return null;
+    }
+
+    private string? ReadModuleSchema(
+        IReadOnlyList<Annotation> annotations,
+        DeclarationName module
+    ) =>
+        DeclarationAnnotations
+            .Read(_tokens, annotations, new AnnotationTarget(DeclarationKind.Module, module.Name))
+            .Schema;
+
+    private DeclaredAnnotations ReadEntityAnnotations(
+        IReadOnlyList<Annotation> annotations,
+        DeclarationName entity
+    ) =>
+        DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(DeclarationKind.Entity, entity.Name)
+        );
+
+    private LocationInfo LocationBetween(Token first, Token last) =>
+        TokenLocation.Between(_tokens.FilePath, first, last);
+
+    // One statement that gives a name and takes it away says nothing.
+    private void RefuseSetAndRemoved(string annotation, DeclarationName declaration) =>
+        _tokens.Report(
+            DiagnosticDescriptors.MigrationSyntaxError,
+            declaration.Location,
+            $"'{declaration.Name}' is given a '{annotation}' that the same statement removes; write one of the two"
+        );
+
+    private void RefuseDangling(IReadOnlyList<Annotation> annotations)
+    {
+        foreach (var annotation in annotations)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.AnnotationWithoutDeclaration,
+                annotation.Location,
+                annotation.Name
+            );
+        }
+    }
+
+    private void Expected(string what) =>
+        _tokens.Error($"expected {what} but found '{TokenStream.Describe(_tokens.Current)}'");
+
+    // The ';' of a statement or a change. What starts the next one is not skipped for the want of it.
+    private void ExpectEnd()
+    {
+        if (_tokens.Expect(TokenKind.Semicolon, "';'") || StartsNext())
+        {
+            return;
+        }
+
+        SkipRestOfBlock();
+    }
+
+    // A statement that ends in '}' takes an optional ';'.
+    private void ExpectClosingBrace(string of)
+    {
+        ExpectClosingBraceOf(of);
+        _tokens.Accept(TokenKind.Semicolon);
+    }
+
+    private void ExpectClosingBraceOf(string of) =>
+        _tokens.Expect(TokenKind.RightBrace, $"'}}' to close {of}");
+
+    // Whether a statement, a change or a member starts here. An annotation says so on a line of its own alone: after a
+    // type, on its line, it is what is written in the wrong place.
+    private bool StartsNext() =>
+        _tokens.Current.Kind switch
+        {
+            TokenKind.Parameter => _tokens.Current.Line > _tokens.Previous.Line,
+            TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
+                || StatementWords.Contains(_tokens.Current.Text)
+                || ChangeWords.Contains(_tokens.Current.Text),
+            _ => false,
+        };
+
+    // Past the next ';' or the block that opens before it, and no further than the '}' of the block around. The
+    // 'run' block of a 'declare' goes with it.
+    private void SkipRestOfBlock()
+    {
+        var depth = 0;
+
+        while (!_tokens.IsAtEnd)
+        {
+            var kind = _tokens.Current.Kind;
+
+            if (kind == TokenKind.RightBrace && depth == 0)
+            {
+                return;
+            }
+
+            _tokens.Advance();
+
+            if (kind == TokenKind.LeftBrace)
+            {
+                depth++;
+            }
+            else if (kind == TokenKind.RightBrace && --depth == 0 && !StartsRunBlock())
+            {
+                _tokens.Accept(TokenKind.Semicolon);
+
+                return;
+            }
+            else if (kind == TokenKind.Semicolon && depth == 0)
+            {
+                return;
+            }
+        }
+    }
+
+    private bool StartsRunBlock() =>
+        _tokens.IsKeyword("run") && _tokens.Peek.Kind == TokenKind.LeftBrace;
+
+    // Past the '}' of the block that is open, and past what it holds.
+    private void SkipPastBlock()
+    {
+        var depth = 1;
+
+        while (!_tokens.IsAtEnd && depth > 0)
+        {
+            var kind = _tokens.Advance().Kind;
+
+            depth += kind switch
+            {
+                TokenKind.LeftBrace => 1,
+                TokenKind.RightBrace => -1,
+                _ => 0,
+            };
+        }
+
+        _tokens.Accept(TokenKind.Semicolon);
+    }
+
+    // The shared parsers report syntax as that of a schema; in a migration it is ORM230.
+    private static DiagnosticInfo AsOfAMigration(DiagnosticInfo diagnostic) =>
+        diagnostic.Descriptor == DiagnosticDescriptors.SyntaxError
+            ? diagnostic with
+            {
+                Descriptor = DiagnosticDescriptors.MigrationSyntaxError,
+            }
+            : diagnostic;
+}

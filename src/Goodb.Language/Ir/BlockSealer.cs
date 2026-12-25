@@ -57,7 +57,7 @@ internal static class BlockSealer
             var (exported, exportedAs) = Export(source, column, name, writesComputed);
             source = exported;
 
-            return new ColumnExpr(name, exportedAs);
+            return new ColumnExpr(name, exportedAs, column.Type);
         });
 
         var sealedOuter = outer with
@@ -132,7 +132,7 @@ internal static class BlockSealer
 
         var (exported, name) = Export(source.Block, column, root, writesComputed);
 
-        return (block with { From = source with { Block = exported } }, new ColumnExpr(root, name));
+        return (block with { From = source with { Block = exported } }, new ColumnExpr(root, name, column.Type));
     }
 
     private static string? OutputName(ExpressionItem item) =>

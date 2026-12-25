@@ -26,7 +26,8 @@ internal static class RelationNameRules
             .FirstOfEach(schemas)
             .Where(x => x.IsValid)
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
-            .SelectMany(schema => Named(schema, convention));
+            .SelectMany(schema => DatabaseLowering.TablesOf(schema, convention))
+            .SelectMany(x => Named(x.Entity, x.Table));
 
         var seen = new Dictionary<NameKey, Relation>(NameKeyComparer.Instance);
 
@@ -54,18 +55,6 @@ internal static class RelationNameRules
                 new EquatableArray<string>([relation.Name, first.Description, relation.Description])
             );
         }
-    }
-
-    // A reference only reaches entities of its own file, so each file builds its tables alone.
-    private static IEnumerable<Relation> Named(SchemaModel schema, NamingConvention convention)
-    {
-        var schemaName = NamingConventions.Resolve(schema.ModuleName, null, convention);
-
-        return schema
-            .Entities.Where(x => !x.IsAbstract)
-            .SelectMany(x =>
-                Named(x, TableLowering.BuildCreateTable(x, schemaName, convention, schema.Entities))
-            );
     }
 
     // Tables first, so that a constraint named like a table is the one reported.

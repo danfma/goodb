@@ -166,13 +166,7 @@ internal sealed partial class UnitParser
         _diagnostics.AddRange(
             _tokens
                 .Where(x => x.Kind == TokenKind.MalformedNumber)
-                .Select(x =>
-                    Located(
-                        DiagnosticDescriptors.SyntaxError,
-                        x,
-                        $"'{x.Text}' is not a number; write the digits 0 to 9, with at least one after a point, such as 5 or 5.0"
-                    )
-                )
+                .Select(x => Located(DiagnosticDescriptors.SyntaxError, x, x.NotANumber))
         );
 
     // Returns those that were there. What is wrong with how they are written is not reported here: the SchemaParser

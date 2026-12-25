@@ -1,22 +1,31 @@
-using System.Collections.Generic;
+using System.Collections.Immutable;
 
 namespace Goodb.SourceGeneration.Query;
 
-/// <summary>The rows and the <c>let</c> values that an expression can name where it is written.</summary>
+/// <summary>
+/// The rows and the <c>let</c> values that an expression can name where it is written. Each collection named by
+/// <c>let</c> keeps those of its declaration, so they are shared instead of copied.
+/// </summary>
 internal sealed record VisibleNames(
-    Dictionary<string, RowSymbol> Rows,
-    Dictionary<string, LetSymbol> Lets
+    ImmutableDictionary<string, RowSymbol> Rows,
+    ImmutableDictionary<string, LetSymbol> Lets
 )
 {
     public static VisibleNames Of(RowSymbol root) =>
         new(
-            new(System.StringComparer.Ordinal) { [root.Name] = root },
-            new(System.StringComparer.Ordinal)
+            ImmutableDictionary
+                .Create<string, RowSymbol>(System.StringComparer.Ordinal)
+                .Add(root.Name, root),
+            ImmutableDictionary.Create<string, LetSymbol>(System.StringComparer.Ordinal)
         );
 
     public LetSymbol? Let(string name) => Lets.TryGetValue(name, out var let) ? let : null;
 
-    /// <summary>The same names, to be added to without changing these.</summary>
-    public VisibleNames Copy() =>
-        new(new(Rows, System.StringComparer.Ordinal), new(Lets, System.StringComparer.Ordinal));
+    public VisibleNames With(RowSymbol row) => this with { Rows = Rows.SetItem(row.Name, row) };
+
+    public VisibleNames With(string name, LetSymbol let) =>
+        this with
+        {
+            Lets = Lets.SetItem(name, let),
+        };
 }

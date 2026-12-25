@@ -54,6 +54,32 @@ public sealed class LetConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_constant_of_a_named_collection_is_read_at_every_use(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        foreach (var least in new int?[] { null, 1 })
+        {
+            var rows = await session.CountedByCode(least).ToListAsync();
+
+            await Assert
+                .That(
+                    string.Join(
+                        ";",
+                        rows.Select(x => $"{x.Id}:{x.Count}:{x.Total:0.##}:{x.Again}")
+                    )
+                )
+                .IsEqualTo("1:2:10.4:2");
+        }
+
+        await Assert.That(await session.CountedByCode(2).ToListAsync()).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_value_is_made_of_earlier_ones(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -18,6 +19,9 @@ internal enum TokenKind
     /// <summary>A number with an exponent, such as <c>1.5e-3</c>, which a constraint takes and a unit does not.</summary>
     ExponentNumber,
     String,
+
+    /// <summary>What stands between the braces of a <c>sql</c> block of a migration, whole (031).</summary>
+    SqlBody,
     Colon,
     Assign,
     DoubleColon,
@@ -69,10 +73,15 @@ internal readonly record struct Token(
 {
     /// <summary>
     /// Whether the token stands where a number of a schema does, with an exponent or not. A malformed one is reported
-    /// by the unit parser, and read as a number so that it has no other consequence.
+    /// by the parser of units, for a schema, and by the parser of migrations, and read as a number so that it has no
+    /// other consequence.
     /// </summary>
     public bool IsNumber =>
         Kind is TokenKind.Number or TokenKind.MalformedNumber or TokenKind.ExponentNumber;
+
+    /// <summary>What is wrong with a <see cref="TokenKind.MalformedNumber"/>.</summary>
+    public string NotANumber =>
+        $"'{Text}' is not a number; write the digits 0 to 9, with at least one after a point, such as 5 or 5.0";
 }
 
 /// <summary>
@@ -81,7 +90,11 @@ internal readonly record struct Token(
 /// </summary>
 internal static class Lexer
 {
-    public static List<Token> Tokenize(string text)
+    /// <param name="text">The whole file.</param>
+    /// <param name="readsSqlBodies">
+    /// Whether it is a migration, where the body of a <c>sql</c> block is not GoodbQL and becomes one token.
+    /// </param>
+    public static List<Token> Tokenize(string text, bool readsSqlBodies = false)
     {
         var tokens = new List<Token>();
         var i = 0;
@@ -170,10 +183,26 @@ internal static class Lexer
 
                     continue;
                 case '{':
+                    var dialects = readsSqlBodies ? SqlBlockHeader.DialectsBefore(tokens) : null;
                     Advance();
                     tokens.Add(
                         new Token(TokenKind.LeftBrace, "{", start, 1, startLine, startColumn)
                     );
+
+                    if (dialects is { } named)
+                    {
+                        var end =
+                            SqlBlockScanner.FindEnd(text, start, named).CloseBrace ?? text.Length;
+
+                        var body = text.Substring(i, end - i);
+
+                        tokens.Add(
+                            new Token(TokenKind.SqlBody, body, i, body.Length, line, column)
+                        );
+
+                        Advance(body.Length);
+                    }
+
                     continue;
                 case '}':
                     Advance();
