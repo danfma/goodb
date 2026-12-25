@@ -214,6 +214,20 @@ public sealed class DifferentialConformanceTests
         await Assert.That((alone, computed, chosen, whole)).IsEqualTo((0.1, 0.1, 0.5, 1));
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_concatenation_is_compared_with_a_char(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddPhrase(1, "bc");
+
+        // "abbc" is not "x", and "x" is less than "xxbc".
+        await Assert.That(await Ids(session.PhrasesJoinedTo('x'))).IsEqualTo("1");
+        await Assert.That(await Ids(session.PhrasesJoinedTo('z'))).IsEqualTo("");
+    }
+
     private static async Task<string> Ids(IAsyncEnumerable<Gauge> gauges) =>
         string.Join(" ", (await gauges.ToListAsync()).Select(x => x.Id));
 

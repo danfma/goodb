@@ -431,3 +431,10 @@ query gauge_literals() {
   order by x.id
   select { alone = 0.1, computed = 0.1 + 0, chosen = x.id > 0 ? 0.5 : 1.5, whole = 1 }
 }
+
+query phrases_joined_to(@c: Char) {
+  from p in Phrase
+  where @c == "ab" + p.text || @c < "x" + @c + p.text
+  order by p.id
+  select p
+}
