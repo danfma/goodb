@@ -1,0 +1,26 @@
+delete Role r where r.name == "guest";
+
+create entity AfterData { id: Int; }
+# <- keyword
+#             ^ type
+#                             ^ type.builtin
+
+alter entity Customer {
+  delte fax;
+  drop phone;
+# ^ keyword
+#      ^ property
+}
+
+drop entity Missing
+sql(postgres) { SELECT $$ " } $$; }
+# <- keyword
+#   ^ constant.builtin
+
+sql(mysql) { SELECT 1; }
+
+rename entity AfterSql to Last;
+# <- keyword
+#      ^ keyword
+#             ^ type
+#                      ^ keyword
