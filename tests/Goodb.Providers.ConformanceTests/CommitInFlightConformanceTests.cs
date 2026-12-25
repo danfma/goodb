@@ -74,6 +74,29 @@ public sealed class CommitInFlightConformanceTests
         await AssertEndedAsync(harness, session, transaction, committing, id, commitFails);
     }
 
+    // No commit is going on here, so dropping the transaction does undo it, and the session is out of it.
+    [Test]
+    public async Task Rollback_refused_during_a_query_discards_the_transaction()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+        var (inside, after) = (Guid.NewGuid(), Guid.NewGuid());
+        await session.CreateWidget(inside, "inside", 1);
+
+        await using var rows = session.WidgetsByName("inside").GetAsyncEnumerator();
+        await Assert.That(await rows.MoveNextAsync()).IsTrue();
+
+        await Assert
+            .That(async () => await transaction.RollbackAsync())
+            .Throws<NpgsqlOperationInProgressException>();
+
+        await session.CreateWidget(after, "after", 2);
+        await using var reader = await harness.Factory.OpenSessionAsync();
+        await Assert.That(await reader.GetAsync<Widget>(inside)).IsNull();
+        await Assert.That(await reader.GetAsync<Widget>(after)).IsNotNull();
+    }
+
     // The database committed, or rolled back because the commit failed: the session says the same, and goes on.
     private static async Task AssertEndedAsync(
         ProviderHarness harness,
