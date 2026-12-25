@@ -55,12 +55,7 @@ internal sealed partial class MigrationParser
             ExpectClosingBrace("the 'sql' block");
         }
 
-        return new SqlBlock(
-            dialects,
-            body.Text,
-            LocationBetween(body, TokenAt(body, body.Start + body.Length)),
-            _tokens.LocationOf(keyword)
-        );
+        return new SqlBlock(dialects, body.Text, LocationOfBody(body), _tokens.LocationOf(keyword));
     }
 
     // The databases named, or both when none is named; null once a list that cannot be read is reported.
@@ -71,7 +66,7 @@ internal sealed partial class MigrationParser
             return SqlDialects.PostgreSql | SqlDialects.Sqlite;
         }
 
-        SqlDialects named = 0;
+        var named = default(SqlDialects);
 
         do
         {
@@ -91,6 +86,21 @@ internal sealed partial class MigrationParser
         } while (_tokens.Accept(TokenKind.Comma));
 
         return _tokens.Expect(TokenKind.RightParen, "')' to close 'sql('") ? named : null;
+    }
+
+    // Up to the '}', which is not part of it.
+    private LocationInfo LocationOfBody(Token body)
+    {
+        var end = TokenAt(body, body.Start + body.Length);
+
+        return new LocationInfo(
+            _tokens.FilePath,
+            new TextSpan(body.Start, body.Length),
+            new LinePositionSpan(
+                new LinePosition(body.Line, body.Column),
+                new LinePosition(end.Line, end.Column)
+            )
+        );
     }
 
     // An empty token at a place inside the body, which starts where the body does or after it.

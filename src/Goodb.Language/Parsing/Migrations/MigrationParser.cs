@@ -26,6 +26,17 @@ internal sealed partial class MigrationParser
         "delete",
     ];
 
+    private static readonly string[] ChangeWords =
+    [
+        "add",
+        "alter",
+        "restore",
+        "rename",
+        "keep",
+        "drop",
+        "remove",
+    ];
+
     private readonly string _text;
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly TokenStream _tokens;
@@ -43,6 +54,7 @@ internal sealed partial class MigrationParser
     {
         var parser = new MigrationParser(path, text);
         var statements = parser.ReadStatements();
+        parser._tokens.ReportMalformedNumbers();
 
         return new MigrationFile(
             path,
@@ -376,19 +388,9 @@ internal sealed partial class MigrationParser
             );
         }
 
-        var changes = new List<MemberChange>();
-
-        if (!_tokens.Accept(TokenKind.Semicolon))
+        if (ReadEntityChanges(entity.Name) is not { } changes)
         {
-            if (!_tokens.Expect(TokenKind.LeftBrace, "'{' or ';' after the entity name"))
-            {
-                SkipRestOfBlock();
-
-                return null;
-            }
-
-            changes = ReadChanges(entity.Name);
-            ExpectClosingBrace("the entity body");
+            return null;
         }
 
         return new AlterEntity(
@@ -398,6 +400,27 @@ internal sealed partial class MigrationParser
             new EquatableArray<MemberChange>([.. changes]),
             location
         );
+    }
+
+    // ";" | "{" { change } "}", or null once neither is there and what stands instead is skipped.
+    private List<MemberChange>? ReadEntityChanges(string entity)
+    {
+        if (_tokens.Accept(TokenKind.Semicolon))
+        {
+            return [];
+        }
+
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' or ';' after the entity name"))
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var changes = ReadChanges(entity);
+        ExpectClosingBrace("the entity body");
+
+        return changes;
     }
 
     private ChangeStatement? ReadRename()
@@ -667,7 +690,7 @@ internal sealed partial class MigrationParser
     // The ';' of a statement or a change. What starts the next one is not skipped for the want of it.
     private void ExpectEnd()
     {
-        if (_tokens.Expect(TokenKind.Semicolon, "';'") || StartsStatement())
+        if (_tokens.Expect(TokenKind.Semicolon, "';'") || StartsNext())
         {
             return;
         }
@@ -685,10 +708,16 @@ internal sealed partial class MigrationParser
     private void ExpectClosingBraceOf(string of) =>
         _tokens.Expect(TokenKind.RightBrace, $"'}}' to close {of}");
 
-    private bool StartsStatement() =>
-        _tokens.Current.Kind == TokenKind.Identifier
-        && _tokens.Peek.Kind != TokenKind.Colon
-        && StatementWords.Contains(_tokens.Current.Text);
+    // Whether a statement, a change or a member starts here, with annotations or not.
+    private bool StartsNext() =>
+        _tokens.Current.Kind switch
+        {
+            TokenKind.Parameter => true,
+            TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
+                || StatementWords.Contains(_tokens.Current.Text)
+                || ChangeWords.Contains(_tokens.Current.Text),
+            _ => false,
+        };
 
     // Past the next ';' or the block that opens before it, and no further than the '}' of the block around. The
     // 'run' block of a 'declare' goes with it.

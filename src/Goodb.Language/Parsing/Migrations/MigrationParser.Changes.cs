@@ -138,6 +138,8 @@ internal sealed partial class MigrationParser
 
         if (_members.ReadName() is not { } name)
         {
+            SkipRestOfBlock();
+
             return null;
         }
 
@@ -151,21 +153,19 @@ internal sealed partial class MigrationParser
 
         if (_members.ReadType(name) is not { } signature)
         {
+            SkipRestOfBlock();
+
             return null;
         }
 
-        ExistingRowsFill? fill = null;
+        var hasFill = _tokens.Accept(TokenKind.Equals);
+        var fill = hasFill ? ReadFill() : null;
 
-        if (_tokens.Accept(TokenKind.Equals))
+        if (hasFill && fill is null)
         {
-            fill = ReadFill();
+            SkipRestOfBlock();
 
-            if (fill is null)
-            {
-                SkipRestOfBlock();
-
-                return null;
-            }
+            return null;
         }
 
         ExpectEnd();

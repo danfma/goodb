@@ -72,6 +72,36 @@ public sealed class MigrationDiagnosticTests
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
     }
 
+    // A number that C# cannot read is said by the parser of units for a schema, which no migration goes through.
+    [Test]
+    [Arguments("alter entity A { add x: Decimal = 5.; }", "ORM230(1,35)")]
+    [Arguments("alter entity A { add x: Decimal = -5.; }", "ORM230(1,36)")]
+    [Arguments("alter entity A { add @max(5.) x: Decimal; }", "ORM230(1,27)")]
+    [Arguments("alter entity A { add @default(5.) x: Decimal; }", "ORM230(1,31)")]
+    [Arguments("alter entity A { add @check(x > 5.); }", "ORM230(1,33)")]
+    public async Task Refuses_a_number_that_is_none(string text, string places)
+    {
+        await Assert.That(Places(Parse(text))).IsEqualTo(places);
+    }
+
+    // A missing ';' or a member that is not one hides nothing that follows it.
+    [Test]
+    [Arguments("drop entity A sql { SELECT '}' }\ndrop;", "ORM230(1,15) ORM230(2,5)")]
+    [Arguments(
+        "drop entity A sql(postgres) { SELECT $$ \" $$ }\ndrop;",
+        "ORM230(1,15) ORM230(2,5)"
+    )]
+    [Arguments("alter entity A { add a: Int add b: int; }", "ORM230(1,29) ORM003(1,36)")]
+    [Arguments("alter entity A { keep a remove x; }", "ORM230(1,25) ORM230(1,32)")]
+    [Arguments("create entity A { a: Int b: int; }", "ORM230(1,26) ORM003(1,29)")]
+    [Arguments("create entity A { b { c: Int; } d: int; }", "ORM230(1,21) ORM003(1,36)")]
+    [Arguments("create entity A { b: { c: Int; } d: int; }", "ORM230(1,22) ORM003(1,37)")]
+    [Arguments("alter entity A { add b { c: Int; }; add d: int; }", "ORM230(1,24) ORM003(1,44)")]
+    public async Task Goes_on_after_what_could_not_be_read(string text, string places)
+    {
+        await Assert.That(Places(Parse(text))).IsEqualTo(places);
+    }
+
     [Test]
     public async Task Says_what_was_expected_and_what_was_found()
     {

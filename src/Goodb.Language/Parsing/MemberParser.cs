@@ -51,30 +51,27 @@ internal sealed class MemberParser
     }
 
     /// <summary>
-    /// The name of the member and the <c>:</c> after it, or <see langword="null"/> once the statement is skipped for the
-    /// want of the <c>:</c>.
+    /// The name of the member and the <c>:</c> after it, or <see langword="null"/> once the want of the <c>:</c> is
+    /// reported. The caller skips what is left.
     /// </summary>
     public Token? ReadName()
     {
         var name = _tokens.Advance();
 
-        if (_tokens.Expect(TokenKind.Colon, "':' between the member name and its type"))
-        {
-            return name;
-        }
-
-        _tokens.SkipStatement();
-
-        return null;
+        return _tokens.Expect(TokenKind.Colon, "':' between the member name and its type")
+            ? name
+            : null;
     }
 
-    /// <summary>The type that follows the name, or <see langword="null"/> once the statement is skipped for want of one.</summary>
+    /// <summary>
+    /// The type that follows the name, or <see langword="null"/> once the want of one is reported. The caller skips what
+    /// is left.
+    /// </summary>
     public MemberSignature? ReadType(Token name)
     {
         if (_tokens.Current.Kind != TokenKind.Identifier)
         {
             _tokens.Error("expected a type or target entity");
-            _tokens.SkipStatement();
 
             return null;
         }

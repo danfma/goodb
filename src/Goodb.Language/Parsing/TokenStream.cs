@@ -11,7 +11,9 @@ internal sealed class TokenStream
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics;
     private int _pos;
-    private Dictionary<int, int>? _closingParentheses;
+    private readonly Dictionary<int, int> _closingParentheses = [];
+    private int _matchedFrom;
+    private int _matchedTo;
 
     public TokenStream(
         string filePath,
@@ -136,13 +138,30 @@ internal sealed class TokenStream
     /// </summary>
     public void SkipPastClosingParenthesis(int content)
     {
-        _closingParentheses ??= MatchParentheses(_tokens);
-
         // The content starts right after its '('.
-        if (_closingParentheses.TryGetValue(content - 1, out var closing))
+        var opening = content - 1;
+
+        if (opening < _matchedFrom || opening >= _matchedTo)
+        {
+            MatchParentheses(opening);
+        }
+
+        if (_closingParentheses.TryGetValue(opening, out var closing))
         {
             _pos = closing;
             Advance();
+        }
+    }
+
+    /// <summary>An error for each number that is none, wherever it stands.</summary>
+    public void ReportMalformedNumbers()
+    {
+        foreach (var token in _tokens)
+        {
+            if (token.Kind == TokenKind.MalformedNumber)
+            {
+                Report(DiagnosticDescriptors.SyntaxError, LocationOf(token), token.NotANumber);
+            }
         }
     }
 
@@ -163,31 +182,34 @@ internal sealed class TokenStream
     public static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
 
-    // Where each '(' is closed before its declaration or body ends. Read once: a file of many that never close would
-    // otherwise be read to its end for each of them.
-    private static Dictionary<int, int> MatchParentheses(List<Token> tokens)
+    // Where each '(' is closed, from `start` to where the declaration or body ends. A stretch is read once: a file of
+    // many that never close would otherwise be read to the end of the stretch for each of them.
+    private void MatchParentheses(int start)
     {
-        var closings = new Dictionary<int, int>();
         var open = new Stack<int>();
+        var at = start;
+        _closingParentheses.Clear();
 
-        for (var i = 0; i < tokens.Count; i++)
+        for (; at < _tokens.Count && !EndsStretch(_tokens[at].Kind); at++)
         {
-            var kind = tokens[i].Kind;
-
-            if (kind == TokenKind.LeftParen)
+            if (_tokens[at].Kind == TokenKind.LeftParen)
             {
-                open.Push(i);
+                open.Push(at);
             }
-            else if (kind == TokenKind.RightParen && open.Count > 0)
+            else if (_tokens[at].Kind == TokenKind.RightParen && open.Count > 0)
             {
-                closings[open.Pop()] = i;
-            }
-            else if (kind is TokenKind.Semicolon or TokenKind.LeftBrace or TokenKind.RightBrace)
-            {
-                open.Clear();
+                _closingParentheses[open.Pop()] = at;
             }
         }
 
-        return closings;
+        _matchedFrom = start;
+        _matchedTo = at;
     }
+
+    private static bool EndsStretch(TokenKind kind) =>
+        kind
+            is TokenKind.Semicolon
+                or TokenKind.LeftBrace
+                or TokenKind.RightBrace
+                or TokenKind.EndOfFile;
 }

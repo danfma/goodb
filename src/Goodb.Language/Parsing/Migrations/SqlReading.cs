@@ -370,10 +370,9 @@ internal sealed class SqlReading
             end++;
         }
 
-        if (At(end) == ')')
-        {
-            _pos = end + 1;
-        }
+        // Without the ')', what was read is one token that SQLite refuses; reading it again for the next name would not
+        // end in time.
+        _pos = At(end) == ')' ? end + 1 : end;
     }
 
     // Moves past the next `closing` at or after `from`. A closing of several characters starts with '$', which its
