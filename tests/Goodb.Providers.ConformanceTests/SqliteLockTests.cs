@@ -425,6 +425,7 @@ public sealed class SqliteLockTests
         await database.SeedAsync(id);
         await using var session = await database.DataSource.OpenAsync();
         await session.BeginAsync();
+
         var duplicate = new PreparedStatement(
             "INSERT OR ROLLBACK INTO \"catalog.widget\" SELECT * FROM \"catalog.widget\""
         );

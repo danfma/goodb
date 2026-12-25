@@ -80,13 +80,15 @@ open another session for work that runs at the same time.
   `InvalidOperationException`).
 - **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
   PostgreSQL. While a call waits to commit, another one on the same session throws `InvalidOperationException`; only a
-  rollback or disposing the session is taken, and gives the commit up.
+  rollback or disposing the session is taken, and gives the commit up. Await the commit that was given up before using the
+  session again.
 
 ## After An Error
 
 - Inside a transaction, after a call failed or was cancelled, roll back: the commit is refused. After a statement failed,
   PostgreSQL also refuses every following call of that transaction, reads included (error `25P02`); SQLite runs them, and
-  what they wrote goes away with the rollback.
+  what they wrote goes away with the rollback. When the error is one that makes SQLite undo the whole transaction, the next
+  call throws `InvalidOperationException` instead.
 - Outside a transaction the session stays usable.
 - A PostgreSQL session whose connection broke stays broken: dispose it and open another. A commit that fails because the
   connection broke does not tell whether it happened.
