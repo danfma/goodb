@@ -1,0 +1,7 @@
+# Where the two grammars are left to disagree, as path:word:tree-sitter:TextMate. A line that stops being true fails the
+# comparison.
+
+# The statement is not of the migration language (recovery.goqm holds mistakes). tree-sitter gives up on it and reads
+# 'r.name' as two names of an error; TextMate still reads what follows a dot as a member.
+tooling/grammar/fixtures/recovery.goqm:name:variable:property
+tooling/grammar/goodbql-migration-tree-sitter/test/highlight/recovery.goqm:name:variable:property

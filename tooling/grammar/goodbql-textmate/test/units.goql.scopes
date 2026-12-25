@@ -1,0 +1,99 @@
+query user_by_email(email: String, limit: optional Int) {
+# <- keyword.control
+#     ^ entity.name.function
+#                   ^ variable.parameter
+#                          ^ storage.type
+#                                  ^ variable.parameter
+#                                         ^ keyword.control
+  from u in User
+# ^ keyword.control
+#      ^ variable.other
+#        ^ keyword.control
+#           ^ entity.name.type
+  where u.email == email && u.name.contains("a")
+# ^ keyword.control
+#       ^ variable.other
+#         ^ variable.other.property
+#               ^ keyword.operator
+#                  ^ variable.other
+#                             ^ variable.other.property
+#                                  ^ entity.name.function
+#                                           ^ string.quoted.double
+  take limit
+# ^ keyword.control
+#      ^ variable.parameter
+  select u { id, label = u.name } into app.UserRow
+# ^ keyword.control
+#        ^ variable.other
+#            ^ variable.other.property
+#                ^ variable.other.property
+#                                 ^ keyword.control
+#                                      ^ entity.name.type
+#                                          ^ entity.name.type
+}
+
+group users {
+# <- keyword.control
+#     ^ entity.name.namespace
+  mutation add(id: Uuid, key: DbKey) {
+# ^ keyword.control
+#          ^ entity.name.function
+#              ^ variable.parameter
+#                  ^ storage.type
+#                             ^ entity.name.type
+    with first = (insert User n { overwrite id = id })
+#   ^ keyword.control
+#        ^ variable.other
+#                 ^ keyword.control
+#                        ^ entity.name.type
+#                             ^ variable.other
+#                                 ^ keyword.control
+#                                           ^ variable.other.property
+    update User u where u.id == id set { u.name = "x" }
+#   ^ keyword.control
+#          ^ entity.name.type
+#               ^ variable.other
+#                                  ^ keyword.control
+    delete Session s where s.at < std::now()
+#   ^ keyword.control
+#          ^ entity.name.type
+#                  ^ variable.other
+#                                 ^ support.function.builtin
+  }
+}
+
+query members(minimum: Int) {
+  from a in Article
+  join w in Writer on a.writer_id == w.id
+#      ^ variable.other
+#           ^ entity.name.type
+#                       ^ variable.other.property
+  let score = a.words * 2
+#     ^ variable.other.constant
+#               ^ variable.other.property
+  where w?.address.city == "x" && score > minimum
+#          ^ variable.other.property
+#                  ^ variable.other.property
+#                                 ^ variable.other
+  select a { title, points = score, tags: label, ids: writer.id, writer: { name } }
+#        ^ variable.other
+#            ^ variable.other.property
+#                   ^ variable.other.property
+#                            ^ variable.other
+#                                   ^ variable.other.property
+#                                         ^ variable.other.property
+#                                                     ^ variable.other.property
+#                                                            ^ variable.other.property
+#                                                                          ^ variable.other.property
+}
+
+mutation change(name: String) {
+  update User u where u.id == 1 set { overwrite u.name = name name = name }
+#        ^ entity.name.type
+#                       ^ variable.other.property
+#                                     ^ keyword.control
+#                                               ^ variable.other
+#                                                 ^ variable.other.property
+#                                                      ^ keyword.operator
+#                                                             ^ variable.other.property
+}

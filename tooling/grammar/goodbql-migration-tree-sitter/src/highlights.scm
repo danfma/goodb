@@ -27,6 +27,11 @@
   "remove"
   "constraint"
   "sql"
+  ; what the condition of a check is written with
+  "in"
+  "is"
+  "not"
+  "null"
 ] @keyword
 
 (dialect) @constant.builtin

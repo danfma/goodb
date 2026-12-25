@@ -1,175 +1,872 @@
 {
   "scopeName": "source.goodbql",
   "patterns": [
-    { "include": "#comment" },
-    { "include": "#group" },
-    { "include": "#signature" },
-    { "include": "#parameter" },
-    { "include": "#annotation" },
-    { "include": "#collection-options" },
-    { "include": "#keyword" },
-    { "include": "#entity" },
-    { "include": "#query" },
-    { "include": "#mutation" },
-    { "include": "#string" },
-    { "include": "#number" },
-    { "include": "#method" },
-    { "include": "#identifier" },
-    { "include": "#operator" }
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#module"
+    },
+    {
+      "include": "#annotation"
+    },
+    {
+      "include": "#alias"
+    },
+    {
+      "include": "#scalar"
+    },
+    {
+      "include": "#entity"
+    },
+    {
+      "include": "#group"
+    },
+    {
+      "include": "#unit"
+    },
+    {
+      "include": "#string"
+    },
+    {
+      "include": "#number"
+    },
+    {
+      "include": "#stray"
+    },
+    {
+      "include": "#identifier"
+    },
+    {
+      "include": "#operator"
+    }
   ],
   "repository": {
-    "comment": {
-      "patterns": [
-        { "match": "(#|//)[^\\r\\n\\x{85}\\x{2028}\\x{2029}]*", "name": "comment.line.double-slash.goodbql" },
-        { "begin": "/\\*", "end": "\\*/", "name": "comment.block.goodbql" }
-      ]
-    },
-    "group": {
-      "match": "\\b(group)\\s+([a-z][a-z0-9_]*)",
-      "captures": {
-        "1": { "name": "keyword.control.goodbql" },
-        "2": { "name": "entity.name.namespace.goodbql" }
-      }
-    },
-    "annotation": {
-      "patterns": [
-        {
-          "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
-          "captures": {
-            "1": { "name": "punctuation.definition.annotation.goodbql" },
-            "2": { "name": "entity.name.function.decorator.goodbql" }
-          }
-        }
-      ]
-    },
-    "collection-options": {
-      "comment": "The options of a collection, in parentheses after its type (034).",
-      "begin": "(?<=>)\\s*\\((?=\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*:|$))",
-      "end": "\\)",
-      "patterns": [
-        { "include": "#comment" },
-        { "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)", "name": "variable.parameter.goodbql" },
-        { "match": "(?<=[A-Za-z0-9_]\\s)\\s*desc\\b", "name": "keyword.control.goodbql" },
-        { "include": "#identifier" }
-      ]
-    },
-    "keyword": {
-      "patterns": [
-        {
-          "comment": "A word only where it declares (035): elsewhere 'alias' and 'trait' are names.",
-          "match": "\\balias(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*=(?!=))|\\btrait(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*(\\{|extending\\b|//|#|/\\*|$))",
-          "name": "keyword.control.goodbql"
-        },
-        {
-          "comment": "A word only in front of an assignment (029).",
-          "match": "\\boverwrite(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*\\.)",
-          "name": "keyword.control.goodbql"
-        },
-        {
-          "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|on|conflict|ignore|let|join|left|distinct)\\b",
-          "name": "keyword.control.goodbql"
-        }
-      ]
-    },
-    "entity": {
-      "begin": "\\bentity\\b",
-      "end": "(?=\\bentity\\b|\\bquery\\b|\\bmutation\\b|$)",
-      "patterns": [
-        { "match": "\\bentity\\b", "name": "keyword.control.goodbql" },
-        { "include": "#comment" },
-        { "include": "#string" },
-        { "include": "#annotation" },
-        { "include": "#identifier" },
-        { "include": "#type" }
-      ]
-    },
-    "query": {
-      "begin": "\\bquery\\b",
-      "end": "(?=\\bentity\\b|\\bquery\\b|\\bmutation\\b|$)",
-      "patterns": [
-        { "match": "\\bquery\\b", "name": "keyword.control.goodbql" },
-        { "include": "#comment" },
-        { "include": "#string" },
-        { "include": "#number" },
-        { "include": "#parameter" },
-        { "include": "#keyword" },
-        { "include": "#method" },
-        { "include": "#identifier" },
-        { "include": "#operator" }
-      ]
-    },
-    "mutation": {
-      "begin": "\\bmutation\\b",
-      "end": "(?=\\bentity\\b|\\bquery\\b|\\bmutation\\b|$)",
-      "patterns": [
-        { "match": "\\bmutation\\b", "name": "keyword.control.goodbql" },
-        { "include": "#comment" },
-        { "include": "#string" },
-        { "include": "#number" },
-        { "include": "#parameter" },
-        { "include": "#keyword" },
-        { "include": "#method" },
-        { "include": "#identifier" },
-        { "include": "#operator" }
-      ]
-    },
-    "type": {
-      "match": "\\b(String|Char|Byte|Short|Int|Long|Float|Double|Decimal|Bool|Uuid|DateTime|LocalDateTime|Date|Time|JsonText|Json)\\b",
-      "name": "storage.type.goodbql"
-    },
     "string": {
-      "match": "\"(\\\\.|[^\"\\\\])*\"",
-      "name": "string.quoted.double.goodbql"
+      "begin": "\"",
+      "end": "\"",
+      "name": "string.quoted.double.goodbql",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.goodbql"
+        }
+      ]
     },
     "number": {
       "match": "(-(?=\\.?\\d))?(\\b\\d+(\\.\\d+)?|(?<![A-Za-z0-9_])\\.\\d+)([eE][+-]?\\d+)?\\b",
       "name": "constant.numeric.goodbql"
     },
-    "signature": {
-      "begin": "\\b(query|mutation)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
-      "beginCaptures": {
-        "1": { "name": "keyword.control.goodbql" },
-        "2": { "name": "variable.other.goodbql" }
-      },
-      "end": "\\)",
-      "patterns": [
-        { "include": "#comment" },
-        { "match": "[a-zA-Z_][a-zA-Z0-9_]*(?=\\s*:)", "name": "variable.parameter.goodbql" },
-        { "match": "\\boptional\\b(?!\\s*:)", "name": "keyword.control.goodbql" },
-        { "include": "#type" },
-        { "include": "#operator" },
-        { "include": "#identifier" }
-      ]
+    "type": {
+      "match": "\\b(String|Char|Byte|Short|Int|Long|Float|Double|Decimal|Bool|Uuid|DateTime|LocalDateTime|Date|Time|JsonText|Json)\\b",
+      "name": "storage.type.goodbql"
     },
-    "parameter": {
+    "constant": {
       "patterns": [
         {
-          "comment": "A word of the language names a parameter where only a value can be.",
-          "match": "\\b(skip|take|when)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
-          "captures": {
-            "1": { "name": "keyword.control.goodbql" },
-            "2": { "name": "variable.parameter.goodbql" }
+          "match": "\\b(true|false)\\b(?!\\s*:)",
+          "name": "constant.language.boolean.goodbql"
+        },
+        {
+          "match": "\\bstd::now(?=\\s*\\()",
+          "name": "support.function.builtin.goodbql"
+        }
+      ]
+    },
+    "word-operators": {
+      "comment": "Words only where they stand in a condition; elsewhere they are names.",
+      "patterns": [
+        {
+          "match": "(?<=[A-Za-z0-9_)\\\"\\]]\\s)(?:is|in)\\b(?=\\s*(?:not\\b|null\\b|\\[|[A-Za-z_][A-Za-z0-9_]*))",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "\\bnot(?=\\s+(?:null|in)\\b)",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "(?:(?<=\\bis\\s)|(?<=\\bnot\\s))null\\b",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "(?<=[A-Za-z0-9_)\\\"\\]]\\s)like\\b(?=\\s*[\\\"A-Za-z_(])",
+          "name": "keyword.operator.word.goodbql"
+        }
+      ]
+    },
+    "member-access": {
+      "patterns": [
+        {
+          "match": "(?<=\\.)[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()",
+          "name": "entity.name.function.goodbql"
+        },
+        {
+          "match": "(?<=\\.)[A-Za-z_][A-Za-z0-9_]*",
+          "name": "variable.other.property.goodbql"
+        }
+      ]
+    },
+    "annotation": {
+      "patterns": [
+        {
+          "begin": "(@)([A-Za-z_][A-Za-z0-9_]*)\\s*\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#arguments"
+            }
+          ],
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.annotation.goodbql"
+            },
+            "2": {
+              "name": "entity.name.function.decorator.goodbql"
+            }
           }
         },
         {
-          "match": "(==|!=|<=|>=|\\+=|-=|=|<|>)\\s*(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|into|optional|overwrite|let|join|left|distinct)\\b",
+          "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
-            "1": { "name": "keyword.operator.goodbql" },
-            "2": { "name": "variable.other.goodbql" }
+            "1": {
+              "name": "punctuation.definition.annotation.goodbql"
+            },
+            "2": {
+              "name": "entity.name.function.decorator.goodbql"
+            }
           }
         }
       ]
     },
-    "method": {
-      "match": "((?<=\\.)[a-zA-Z_][a-zA-Z0-9_]*|\\bstd::now)(?=\\()",
-      "name": "entity.name.function.goodbql"
+    "arguments": {
+      "patterns": [
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#arguments"
+            }
+          ]
+        },
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#constant"
+        },
+        {
+          "include": "#word-operators"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#member-access"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
+          "name": "variable.other.goodbql"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "comment": {
+      "patterns": [
+        {
+          "match": "(#|//)[^\\r\\n\\x{85}\\x{2028}\\x{2029}]*",
+          "name": "comment.line.double-slash.goodbql"
+        },
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.goodbql"
+        }
+      ]
+    },
+    "module": {
+      "match": "\\b(module)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "variable.other.goodbql"
+        }
+      }
+    },
+    "alias": {
+      "comment": "A word only where it declares (035).",
+      "begin": "\\b(alias)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(=)(?!=)",
+      "end": ";|(?=\\b(?:entity|query|mutation|group|scalar)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#collection-options"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "include": "#type-name"
+        },
+        {
+          "include": "#operator"
+        }
+      ],
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "entity.name.type.goodbql"
+        },
+        "3": {
+          "name": "keyword.operator.goodbql"
+        }
+      }
+    },
+    "scalar": {
+      "match": "\\b(scalar)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "entity.name.type.goodbql"
+        }
+      }
+    },
+    "stray": {
+      "comment": "What a declaration cut over several lines leaves at the top.",
+      "patterns": [
+        {
+          "match": "\\b(extending)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "include": "#type"
+                },
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "entity.name.type.goodbql"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "match": "\\b(module|abstract|entity|scalar|extending|query|mutation)\\b(?!\\s*:)",
+          "name": "keyword.control.goodbql"
+        }
+      ]
+    },
+    "type-name": {
+      "match": "[A-Za-z_][A-Za-z0-9_]*",
+      "name": "entity.name.type.goodbql"
+    },
+    "entity": {
+      "comment": "'entity' and 'trait' with their name; elsewhere they are names.",
+      "begin": "\\b(entity|trait)(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(?:\\bextending\\b|db\\s*\\(|(?:\\{|\\(|//|#|/\\*|$)))",
+      "end": "(?<=\\})",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#members"
+            }
+          ]
+        },
+        {
+          "match": "\\bextending\\b",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "include": "#type-name"
+        },
+        {
+          "include": "#operator"
+        }
+      ],
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        }
+      }
+    },
+    "members": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#annotation"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#members"
+            }
+          ]
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#member-type"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "include": "#identifier"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "member-type": {
+      "begin": ":(?!:)",
+      "end": ";|(?=[}@])|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#collection-options"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "include": "#type-name"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "collection-options": {
+      "comment": "The options of a collection, in parentheses after its type (034).",
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "match": "(?<=[A-Za-z0-9_]\\s)\\s*desc\\b",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "group": {
+      "begin": "\\b(group)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|//|#|/\\*|$))",
+      "end": "(?<=\\})",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#comment"
+            },
+            {
+              "include": "#annotation"
+            },
+            {
+              "include": "#unit"
+            },
+            {
+              "include": "#identifier"
+            }
+          ]
+        }
+      ],
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "entity.name.namespace.goodbql"
+        }
+      }
+    },
+    "unit": {
+      "begin": "\\b(query|mutation)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|\\(|//|#|/\\*|$))",
+      "end": "(?<=\\})|(?=\\b(?:entity|abstract|scalar|group)\\s+[A-Za-z_][A-Za-z0-9_]*)",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#parameters"
+            }
+          ]
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#clauses"
+            }
+          ]
+        }
+      ],
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.goodbql"
+        },
+        "2": {
+          "name": "entity.name.function.goodbql"
+        }
+      }
+    },
+    "parameters": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:(?!:))",
+          "name": "variable.parameter.goodbql"
+        },
+        {
+          "match": "\\boptional\\b",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "include": "#type-name"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "choice": {
+      "begin": "(?<!\\?)\\?(?![.?])",
+      "end": "(:)(?!:)(?:\\s*(?!(?:true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*[.(]))?|(?=[})])",
+      "patterns": [
+        {
+          "include": "#clauses"
+        }
+      ],
+      "endCaptures": {
+        "1": {
+          "name": "keyword.operator.goodbql"
+        },
+        "2": {
+          "name": "variable.other.goodbql"
+        }
+      }
+    },
+    "clauses": {
+      "comment": "The body of a unit, and what stands in parentheses in it.",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#fields"
+            }
+          ]
+        },
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#clauses"
+            }
+          ]
+        },
+        {
+          "include": "#choice"
+        },
+        {
+          "include": "#constant"
+        },
+        {
+          "include": "#member-access"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*=>)",
+          "name": "variable.parameter.goodbql"
+        },
+        {
+          "match": "\\b(from|join)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\b(?:\\s+([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_]|\\s*\\??\\.))?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.goodbql"
+            },
+            "3": {
+              "name": "keyword.control.goodbql"
+            },
+            "4": {
+              "name": "entity.name.type.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\bleft(?=\\s+join\\b)",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "\\b(let)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*=(?!=))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.constant.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(with)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*=(?!=))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(insert|update|delete)\\s+(?!(?:set|where|on|returning)\\b)([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(?!(?:where|set|on|returning)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(]))?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "entity.name.type.goodbql"
+            },
+            "3": {
+              "name": "variable.other.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(into)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\s*\\.\\s*[A-Za-z_][A-Za-z0-9_]*)*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "entity.name.type.goodbql"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "match": "\\b(order)\\s+(by)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(on)\\s+(conflict)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
+          "comment": "A word only in front of an assignment (029).",
+          "match": "\\boverwrite(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(?:\\.|=(?!=)))",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "\\b(when)\\s+([A-Za-z_][A-Za-z0-9_]*)((?:\\s*&&\\s*[A-Za-z_][A-Za-z0-9_]*)*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.parameter.goodbql"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "match": "&&",
+                  "name": "keyword.operator.goodbql"
+                },
+                {
+                  "match": "[A-Za-z_][A-Za-z0-9_]*",
+                  "name": "variable.parameter.goodbql"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "match": "\\b(skip|take)\\s+([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.parameter.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(select|returning)\\s+(distinct)\\b(?=\\s*[A-Za-z_{(])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(where|select|returning|distinct|by|on)\\s+(?!(?:distinct|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(in)\\s+(?!(?:null)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_.(])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.parameter.goodbql"
+            }
+          }
+        },
+        {
+          "include": "#word-operators"
+        },
+        {
+          "patterns": [
+            {
+              "match": "(?<=\\()(?!(?:from|insert|update|delete|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "name": "variable.other.goodbql"
+            },
+            {
+              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[]|,|:(?!:))\\s*(?!(?:true|false|not|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "captures": {
+                "1": {
+                  "name": "keyword.operator.goodbql"
+                },
+                "2": {
+                  "name": "variable.other.goodbql"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "comment": "A name before a dot is the alias of a row, whatever word it is.",
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\??\\.(?!\\d))",
+          "name": "variable.other.goodbql"
+        },
+        {
+          "match": "\\b(from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|not|null|into|join|left|distinct|on|conflict|ignore|let)\\b(?!\\s*(?::|=(?!=)))",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "include": "#identifier"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
+    "fields": {
+      "comment": "A shape, or the assignments of a write: a name there is a member unless a value can stand.",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#fields"
+            }
+          ]
+        },
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "include": "#clauses"
+            }
+          ]
+        },
+        {
+          "include": "#choice"
+        },
+        {
+          "include": "#constant"
+        },
+        {
+          "match": "\\boverwrite(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(?:\\.|=(?!=)))",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "include": "#member-access"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*=>)",
+          "name": "variable.parameter.goodbql"
+        },
+        {
+          "match": "(?<=[A-Za-z0-9_])\\s*(:)(?!:)\\s*([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\.)",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.goodbql"
+            },
+            "2": {
+              "name": "variable.other.property.goodbql"
+            }
+          }
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\??\\.(?!\\d))",
+          "name": "variable.other.goodbql"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*(?:=(?![=>])|\\+=|-=|:(?!:)))",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#word-operators"
+        },
+        {
+          "patterns": [
+            {
+              "match": "(?<=\\()(?!(?:from|insert|update|delete|not|true|false|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "name": "variable.other.goodbql"
+            },
+            {
+              "match": "(\\?\\?|==|!=|<=|>=|\\+=|-=|&&|\\|\\||=(?!>)|[-+*/%<>!&|~\\[])\\s*(?!(?:true|false|not|std)\\b)([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])(?!\\s*(?:\\.|\\?\\.|\\(|=>|:))",
+              "captures": {
+                "1": {
+                  "name": "keyword.operator.goodbql"
+                },
+                "2": {
+                  "name": "variable.other.goodbql"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
     },
     "operator": {
       "match": "\\?\\?|=>|\\?\\.|\\+=|-=|==|!=|<=|>=|&&|\\|\\||[-+*/%<>=!?&|~]",
       "name": "keyword.operator.goodbql"
     },
     "identifier": {
-      "match": "[a-zA-Z_][a-zA-Z0-9_]*",
+      "match": "[A-Za-z_][A-Za-z0-9_]*",
       "name": "variable.other.goodbql"
     }
   }
