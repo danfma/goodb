@@ -28,14 +28,14 @@ entity Work {
 
 | What | How | Without it |
 | --- | --- | --- |
-| Table | `db("…")` after the entity name | The entity name |
-| Column of a value | `annotation column("…")` in the block of the member | The member name |
-| Column of a reference | `annotation column("…")` in the block of the reference | `<reference>_id` |
-| Constraint | `as name` after the constraint | Derived from the table and columns |
+| Table | `@table("…")` before the entity | The entity name |
+| Column of a value | `@column("…")` before the member | The member name |
+| Column of a reference | `@column("…")` before the reference | `<reference>_id` |
+| Constraint | `name: "…"` in its annotation | Derived from the table and columns |
 
 A name given this way is used exactly as written, in every statement. The C# names do not change: `Work.WriterId` above reads
 `author_ref`. On PostgreSQL the table is in the schema of its module (`"shelf"."tbl_works"`). SQLite has no schemas: there the
-table is `"tbl_works"`, and an entity without `db("…")` is `"shelf.work"`
+table is `"tbl_works"`, and an entity without `@table` is `"shelf.work"`
 ([SQLite table names](goodbql-schema.md#table-names-on-sqlite)).
 
 ### Schemas
@@ -69,10 +69,10 @@ entity Note {
 | `Order` | `"public"."tb_orders"` | `"tb_orders"` |
 | `Note` | `"public"."note"` | `"public.note"` |
 
-- With one name, `db("…")` on an entity is the table, in the schema of the module. With two, the first is the schema.
+- `@table("t")` is the table, in the schema of the module; `schema:` names another, and may be written alone.
 - The C# namespace still comes from the name of the module, here `Sales`.
 - References work across schemas, foreign keys included.
-- Each file of the module that declares entities has to write the same `db("…")` after `module` (`ORM100`). A file of
+- Each file of the module that declares entities has to write the same `@schema("…")` before `module` (`ORM100`). A file of
   queries and mutations alone may leave it out.
 - Two entities that come to one table on either database are a build error (`ORM013`): two-part names that differ only
   in the schema are one table on SQLite.
@@ -132,7 +132,7 @@ The baseline writes only the history table, `goodb_migration_history`.
   table.
 - It **lists**, without refusing, the constraints of the migration that it does not find by name, such as a foreign key that is
   there under another name, or is not there at all. No later migration creates them. A later migration that drops or changes
-  one of them fails, so either add it by hand under that name or give its name in the schema with `as`. The name of a foreign
+  one of them fails, so either add it by hand under that name or give its name in the schema with `name:`. The name of a foreign
   key is `{table}_{column}_fkey` and cannot be chosen.
 - It **does not compare** types, nullability or defaults of the columns, nor what a constraint says. The primary key declared on
   a member is not looked for.

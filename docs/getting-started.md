@@ -85,7 +85,7 @@ entity Post {
 Important first-pass rules:
 
 - `module app;` maps the module to the database schema and generated namespace segment.
-- Members use `name: Type`, followed by `;` or by a block of constraints: `id: Uuid { constraint primary; }`.
+- Members use `name: Type`, followed by `;`, with annotations in front: `@primary id: Uuid;`.
 - Value types are PascalCase: `Uuid`, `String`, `Int`, `DateTime`, and the others in the [schema guide](guides/goodbql-schema.md#value-types).
 - Members are required by default.
 - `?` marks an optional value.
