@@ -82,6 +82,27 @@ PostgreSQL does the opposite by itself, so for such a key the SQL says `NULLS FI
 order cannot serve such a clause, and PostgreSQL sorts the rows instead. Where that matters, create the index in your own migration as
 `(column ASC NULLS FIRST)`, which serves a sort on that column in either direction. Required members, and SQLite, are not affected.
 
+### Text
+
+The order of texts is the database's: Goodb writes no `COLLATE`, for `order by` as for `<`, `<=`, `>` and `>=` between texts.
+PostgreSQL follows the collation of the database; SQLite compares bytes, so capital letters come before small ones and accented
+letters come last. With the words `ana`, `Bruno` and `Álvaro`:
+
+```goql
+query words_in_order() { from w in Word order by w.text select { w.text } }
+
+mutation remove_words_below(@bound: String) { delete Word w where w.text < @bound }
+```
+
+| | PostgreSQL (`en_US.utf8`) | SQLite |
+| --- | --- | --- |
+| `words_in_order()` | `Álvaro`, `ana`, `Bruno` | `Bruno`, `ana`, `Álvaro` |
+| `remove_words_below("C")` removes | all three | `Bruno` |
+
+So the collation also decides which rows a range filter of an `update` or a `delete` reaches. `==` and `!=` are not affected by it
+(with a deterministic collation, which PostgreSQL databases have unless one of your own says otherwise). The collation of a PostgreSQL
+database depends on where it was created: the `-alpine` images, for one, order `en_US.utf8` as bytes.
+
 ## Projection Query
 
 ```goql
