@@ -576,6 +576,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>An entity declares more than one primary key.</summary>
+    public static readonly DiagnosticDescriptor SecondPrimaryKey = new(
+        id: "ORM120",
+        title: "More than one primary key",
+        messageFormat: "Entity '{0}' declares more than one primary key; a key of several members is one 'constraint primary on (a, b);'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

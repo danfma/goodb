@@ -208,11 +208,15 @@ A parameter has the type of the member. The one exception is a narrower number o
 ## Primary Keys And Concurrency
 
 ```dql
-id: uuid primary;
-version: int concurrency;
+id: Uuid { constraint primary; }
+version: Int { constraint concurrency; }
 ```
 
 The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write paths.
+
+An entity has one primary key. A key of one member may also be declared on the entity, `constraint primary on (code);`, and
+means the same. A key of several members is declared there, `constraint primary on (order_id, line);`; such an entity has no
+identity equality and is not read with `GetAsync`. A second primary key is a build error (`ORM120`).
 
 ## References
 

@@ -37,6 +37,7 @@ internal static class SchemaValidator
             }
 
             ValidateConstraints(entity, diagnostics);
+            ValidatePrimaryKey(entity, diagnostics);
         }
 
         ValidateConstraintNames(entities, diagnostics);
@@ -78,6 +79,27 @@ internal static class SchemaValidator
                     )
                 );
             }
+        }
+    }
+
+    // A table has one primary key, so an entity declares one: on a member, or on the entity.
+    private static void ValidatePrimaryKey(EntityModel entity, List<DiagnosticInfo> diagnostics)
+    {
+        var onMembers = entity
+            .Properties.Where(x => x.IsPrimary)
+            .Select(x => x.Constraints.First(c => c.Kind == ConstraintKind.Primary));
+
+        var onEntity = entity.Constraints.Where(x => x.Kind == ConstraintKind.Primary);
+
+        if (onMembers.Concat(onEntity).Skip(1).FirstOrDefault() is { } second)
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.SecondPrimaryKey,
+                    second.Location,
+                    new EquatableArray<string>([entity.Name])
+                )
+            );
         }
     }
 
