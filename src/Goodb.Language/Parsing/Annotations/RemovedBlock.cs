@@ -21,19 +21,17 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
     /// The block with no annotation written for what <paramref name="member"/> does not take. What it declares stays,
     /// to be judged as if the new form had been written.
     /// </summary>
-    public RemovedBlock HeldTo(
-        PropertyModel member,
-        System.Func<ConstraintModel, PropertyModel, bool> takes
-    ) =>
+    public RemovedBlock HeldTo(PropertyModel member, ConstraintAcceptance takes) =>
         new([
             .. Statements.Select(x =>
                 x.Refusal is null
-                && x.Constraint is { Targets.Count: 0 } constraint
-                && !takes(constraint, member)
+                && !IsKeyOfTheEntity(x)
+                && x.Constraint is { } constraint
+                && !takes(AsAnnotation(constraint), member)
                     ? x with
                     {
                         NewText = string.Empty,
-                        Refusal = $"as a '{member.DslType}' does not take '@{x.Name}' so",
+                        Refusal = $"as the type '{member.DslType}' does not take '@{x.Name}' so",
                     }
                     : x
             ),
@@ -44,6 +42,15 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
 
     /// <summary>The statements that stay with the member.</summary>
     public RemovedBlock OfTheMember() => new([.. Statements.Where(x => !IsKeyOfTheEntity(x))]);
+
+    // The annotation of a key is written without the values that the old form had.
+    private static ConstraintModel AsAnnotation(ConstraintModel constraint) =>
+        constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+            ? constraint with
+            {
+                Args = new EquatableArray<ConstraintArg>([]),
+            }
+            : constraint;
 
     private static bool IsKeyOfTheEntity(RemovedStatement statement) =>
         statement.Constraint

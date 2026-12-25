@@ -27,6 +27,7 @@ internal static class SchemaValidator
         var keyTypes = EntityColumns.KeyTypes(entities);
 
         diagnostics.AddRange(UndefinedTargets(entities, defined));
+
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, keyTypes))
         );
@@ -172,16 +173,10 @@ internal static class SchemaValidator
             ])
         );
 
-    /// <summary>
-    /// Whether the annotation of a constraint is taken by a member: its kind, and the values written in it. A key is
-    /// written without them.
-    /// </summary>
+    /// <summary>Whether a member takes a constraint: its kind, and the values written in it.</summary>
     public static bool Takes(ConstraintModel constraint, PropertyModel member) =>
         AppliesTo(constraint.Kind, GoodbType.From(member.DslType))
-        && (
-            constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
-            || !ArgumentProblems(constraint, member).Any()
-        );
+        && !ArgumentProblems(constraint, member).Any();
 
     // What is wrong with the values written in a constraint of a member, and with what their texts say.
     private static IEnumerable<DiagnosticInfo> ArgumentProblems(

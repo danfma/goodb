@@ -28,16 +28,16 @@ internal static class ReferenceKeyAdvice
     )
     {
         // One more than the limit tells that the key is over it, without walking the rest.
-        var parts = Parts(reference.Name, target, entities, ImmutableList.Create(target.Name))
+        var key = Parts(reference.Name, target, entities, ImmutableList.Create(target.Name))
             .Take(MaxParts + 1)
             .ToList();
 
-        if (parts.Count > MaxParts)
+        if (key.Count > MaxParts)
         {
             return $"no value member can be suggested, since the key comes to more than {MaxParts} parts";
         }
 
-        parts = [.. WithFreeNames(parts, TakenNames.Around(reference, entities, convention))];
+        var parts = WithFreeNames(key, TakenNames.Around(reference, entities, convention)).ToList();
 
         var optional = reference.IsRequired ? string.Empty : "?";
 

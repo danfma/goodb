@@ -154,7 +154,7 @@ internal sealed class TokenStream
         }
     }
 
-    /// <summary>Reports what is wrong with the text itself. The parser of units says it of a schema.</summary>
+    /// <summary>Reports what is wrong with the text itself, for a parser that reads the whole of it.</summary>
     public void ReportMalformedTokens() =>
         _diagnostics.AddRange(LexicalProblems.Of(_filePath, _tokens, _unclosedComment));
 

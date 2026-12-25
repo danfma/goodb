@@ -29,9 +29,8 @@ internal sealed class SchemaParser
     private readonly TokenStream _tokens;
     private readonly MemberParser _members;
 
-    // Whether a member of a value type takes a constraint, for the old forms to suggest only what is taken. The rules
-    // of types are those of the schema, which knows the parser and is not known by it.
-    private readonly System.Func<ConstraintModel, PropertyModel, bool> _takes;
+    // For the old forms to suggest only what is taken.
+    private readonly ConstraintAcceptance _takes;
     private readonly List<DiagnosticInfo> _diagnostics = [];
 
     // Feature 012 US4: custom scalar types declared so far (must precede their use). A member typed
@@ -51,22 +50,15 @@ internal sealed class SchemaParser
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
 
-    private SchemaParser(
-        string filePath,
-        string text,
-        System.Func<ConstraintModel, PropertyModel, bool> takes
-    )
+    private SchemaParser(string filePath, string text, ConstraintAcceptance takes)
     {
         _tokens = new TokenStream(filePath, text, _diagnostics);
         _members = new MemberParser(_tokens, _scalars);
         _takes = takes;
     }
 
-    public static ParseResult Parse(
-        string filePath,
-        string text,
-        System.Func<ConstraintModel, PropertyModel, bool> takes
-    ) => new SchemaParser(filePath, text, takes).ParseSchema();
+    public static ParseResult Parse(string filePath, string text, ConstraintAcceptance takes) =>
+        new SchemaParser(filePath, text, takes).ParseSchema();
 
     private ParseResult ParseSchema()
     {

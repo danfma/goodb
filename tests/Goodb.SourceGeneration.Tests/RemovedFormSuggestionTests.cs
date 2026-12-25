@@ -142,6 +142,7 @@ public sealed class RemovedFormSuggestionTests
     [Arguments("a: Int { constraint max(\"x\"); }", "max")]
     [Arguments("a: Int { constraint max_length(3); }", "max_length")]
     [Arguments("a: DateTime { constraint min(\"today\"); }", "min")]
+    [Arguments("a: String { constraint max(5) on (a); }", "max")]
     public async Task What_the_type_does_not_take_is_not_suggested(string member, string name)
     {
         var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {member} }}");

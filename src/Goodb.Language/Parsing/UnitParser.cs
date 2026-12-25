@@ -63,10 +63,10 @@ internal sealed partial class UnitParser
 
     public static UnitParseResult Parse(string filePath, string text)
     {
-        var parser = new UnitParser(filePath, text, Lexer.Tokenize(text));
+        var parser = new UnitParser(filePath, text, Lexer.Tokenize(text, out var unclosedComment));
 
         // Said here for the whole file, whatever declares what is wrong: the schema side reads the same text.
-        parser._diagnostics.AddRange(LexicalProblems.Of(filePath, text));
+        parser._diagnostics.AddRange(LexicalProblems.Of(filePath, parser._tokens, unclosedComment));
 
         return parser.ParseFile();
     }
