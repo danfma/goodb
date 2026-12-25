@@ -5,3 +5,5 @@
 # highlighting via a Linguist Tree-sitter contribution remains planned follow-up work.
 # Repo owners adopting GoodbQL can copy these two lines into their own .gitattributes.
 *.goql linguist-language=TypeScript
+# Migrations (031), mapped as schemas are.
+*.goqm linguist-language=TypeScript

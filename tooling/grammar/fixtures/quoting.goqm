@@ -1,0 +1,37 @@
+# Every way of writing a '}' that does not close a 'sql' block, on each database that has it. The compiler's parser
+# takes this file without a diagnostic, so each block ends here where it ends for the compiler.
+sql {
+  SELECT '}', 'it''s }', '\';
+  SELECT "}", "a""}" FROM t;
+  SELECT 1 -- } ' "
+  ;
+  SELECT 1 /* } ' " */;
+  SELECT { '{' };
+}
+
+sql(postgres) {
+  CREATE TABLE "quo}ted" ("{v" text NOT NULL, n integer NOT NULL);
+  SELECT E'a\'}', E'b\\', e'it''s }';
+  SELECT e'c'
+    -- goes on
+    '\'}';
+  SELECT $$ } ' " -- /* $$, $tag$ $$ } $tag$, $é_1$}$é_1$, $_$}$_$;
+  SELECT $1, a$$, é$$ FROM t;
+  SELECT 1$$}$$;
+  /* a /* nested } */ comment } */
+  -- a line comment } ' $$
+  DO $$ BEGIN RAISE NOTICE '}'; END $$;
+  SELECT (ARRAY['}', '{'])[1];
+  SELECT U&'\007D', CASE WHEN true THEN '{' END;
+}
+
+sql(sqlite) {
+  CREATE TABLE `quo}ted` ([{v] text NOT NULL, `a``}` integer NOT NULL);
+  SELECT [}] FROM "quo}ted";
+  SELECT $a(}), :b::c(}), @d(}), #e(});
+  /* not /* nested } */
+  -- a line comment } ' [
+  SELECT '$$ }';
+}
+
+module app;
