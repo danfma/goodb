@@ -17,3 +17,16 @@ entity Break {
 }
 
 mutation add_break(id: Int, ends: Time) { insert Break b { b.id = id b.ends = ends } }
+
+entity Reading {
+  id: Int { constraint primary; }
+  level: Double { constraint range(min = -1.5E+3, max = 1e3); }
+  visits: Int { constraint max(1e3); }
+  price: Decimal { constraint max(1.5e2); }
+  drift: Float;
+  constraint check (drift > -2.5e-3 && drift < 1E2);
+}
+
+mutation add_reading(id: Int, level: Double, visits: Int, price: Decimal, drift: Float) {
+  insert Reading r { r.id = id r.level = level r.visits = visits r.price = price r.drift = drift }
+}

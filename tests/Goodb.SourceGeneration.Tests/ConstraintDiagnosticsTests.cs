@@ -222,4 +222,48 @@ public sealed class ConstraintDiagnosticsTests
         );
         await Assert.That(ids).Contains("ORM036");
     }
+
+    [Test]
+    [Arguments("n: Double { constraint max(1e3); }")]
+    [Arguments("n: Double { constraint range(min = -1.5E+3, max = 2.5e-3); }")]
+    [Arguments("n: Int { constraint one_of(-1e1, 2E2); }")]
+    [Arguments("n: Float; constraint check (n > -1e-3 && n < 1E3);")]
+    public async Task A_number_with_an_exponent_is_a_number_of_a_constraint(string member)
+    {
+        var ids = DiagnosticIds(
+            $"module d;\nentity E {{ id: Int {{ constraint primary; }} {member} }}"
+        );
+
+        await Assert.That(ids).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("n: Double { constraint max(1e); }", "ORM001")]
+    [Arguments("n: Double { constraint max(1.e3); }", "ORM001")]
+    [Arguments("n: Double { constraint max(1e+); }", "ORM001")]
+    [Arguments("n: Double { constraint max(1e400); }", "ORM058")]
+    [Arguments("n: String { constraint max_length(1e2); }", "ORM118")]
+    public async Task A_number_with_an_exponent_that_no_constraint_takes_is_refused(
+        string member,
+        string id
+    )
+    {
+        var ids = DiagnosticIds(
+            $"module d;\nentity E {{ id: Int {{ constraint primary; }} {member} }}"
+        );
+
+        await Assert.That(ids).Contains(id);
+    }
+
+    // Units are another matter: they never took one.
+    [Test]
+    public async Task A_number_with_an_exponent_is_still_no_value_of_a_unit()
+    {
+        var ids = DiagnosticIds(
+            "module d;\nentity E { id: Int { constraint primary; } n: Double; }\n"
+                + "query big() { from E e where e.n > 1e3 select e }"
+        );
+
+        await Assert.That(ids).Contains("ORM001");
+    }
 }

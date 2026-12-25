@@ -1429,7 +1429,9 @@ internal sealed class UnitParser
                 _pos++;
                 return new CommandValue(CommandValueKind.NumberLiteral, n);
             // The lexer keeps a minus apart from its number.
-            case TokenKind.Unknown when Current.Text == "-" && Peek().IsNumber:
+            case TokenKind.Unknown
+                when Current.Text == "-"
+                    && Peek().Kind is TokenKind.Number or TokenKind.MalformedNumber:
                 _pos++; // '-'
                 var negative = "-" + Current.Text;
                 _pos++;

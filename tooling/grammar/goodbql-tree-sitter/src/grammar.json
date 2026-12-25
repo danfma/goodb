@@ -1598,7 +1598,7 @@
     },
     "number_literal": {
       "type": "PATTERN",
-      "value": "-?\\d+(\\.\\d+)?"
+      "value": "-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?"
     },
     "boolean_literal": {
       "type": "CHOICE",

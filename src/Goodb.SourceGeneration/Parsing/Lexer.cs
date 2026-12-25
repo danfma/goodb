@@ -11,6 +11,9 @@ internal enum TokenKind
 
     /// <summary>Digits that C# cannot read as a number, such as <c>5.</c>.</summary>
     MalformedNumber,
+
+    /// <summary>A number with an exponent, such as <c>1.5e-3</c>, which a constraint takes and a unit does not.</summary>
+    ExponentNumber,
     String,
     Colon,
     Assign,
@@ -52,7 +55,8 @@ internal readonly record struct Token(
     /// Whether the token stands where a number does. A malformed one is reported by the unit parser, and read as a
     /// number so that it has no other consequence.
     /// </summary>
-    public bool IsNumber => Kind is TokenKind.Number or TokenKind.MalformedNumber;
+    public bool IsNumber =>
+        Kind is TokenKind.Number or TokenKind.MalformedNumber or TokenKind.ExponentNumber;
 }
 
 /// <summary>
@@ -271,18 +275,23 @@ internal static class Lexer
                     Advance();
                 }
 
+                var kind = IsWellFormed(text.Substring(start, i - start))
+                    ? TokenKind.Number
+                    : TokenKind.MalformedNumber;
+
+                if (
+                    kind == TokenKind.Number
+                    && ExponentLength(text, i) is var exponent
+                    && exponent > 0
+                )
+                {
+                    Advance(exponent);
+                    kind = TokenKind.ExponentNumber;
+                }
+
                 var numLen = i - start;
                 var number = text.Substring(start, numLen);
-                tokens.Add(
-                    new Token(
-                        IsWellFormed(number) ? TokenKind.Number : TokenKind.MalformedNumber,
-                        number,
-                        start,
-                        numLen,
-                        startLine,
-                        startColumn
-                    )
-                );
+                tokens.Add(new Token(kind, number, start, numLen, startLine, startColumn));
                 continue;
             }
 
@@ -315,6 +324,32 @@ internal static class Lexer
 
         tokens.Add(new Token(TokenKind.EndOfFile, string.Empty, i, 0, line, column));
         return tokens;
+    }
+
+    // How long the exponent that starts at `start` is: an e, a sign or none, and one digit at least. 0 when there is
+    // none.
+    private static int ExponentLength(string text, int start)
+    {
+        var digits = start + 1;
+
+        if (start >= text.Length || text[start] is not ('e' or 'E'))
+        {
+            return 0;
+        }
+
+        if (digits < text.Length && text[digits] is '+' or '-')
+        {
+            digits++;
+        }
+
+        var end = digits;
+
+        while (end < text.Length && text[end] is >= '0' and <= '9')
+        {
+            end++;
+        }
+
+        return end > digits ? end - start : 0;
     }
 
     // C# reads the digits 0 to 9 alone, and wants one after the point.
