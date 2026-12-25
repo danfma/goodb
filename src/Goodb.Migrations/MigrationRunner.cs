@@ -224,6 +224,22 @@ public static class MigrationRunner
         return applied;
     }
 
+    // Without waiting for whoever is changing the schema, which a status only reads: each migration commits together
+    // with its record. A database without the table gets it as any other reader of the history does.
+    private static async ValueTask<IReadOnlyList<MigrationRecord>> PeekHistoryAsync(
+        IDbSession db,
+        CancellationToken ct
+    )
+    {
+        var isThere =
+            db.Dialect == DialectId.PostgreSql
+            && await MigrationHistory.ExistsAsync(db, ct).ConfigureAwait(false);
+
+        return isThere
+            ? await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false)
+            : await ReadHistoryAsync(db, ct).ConfigureAwait(false);
+    }
+
     // In one transaction with its history record, unless another process has run it since the history was read.
     // Returns why the database does not allow it.
     private static async ValueTask<(bool Ran, string? Refusal)> ApplyOneAsync(
@@ -419,7 +435,7 @@ public static class MigrationRunner
         IReadOnlyList<MigrationRecord> applied;
         await using (var db = await dataSource.OpenAsync(ct).ConfigureAwait(false))
         {
-            applied = await ReadHistoryAsync(db, ct).ConfigureAwait(false);
+            applied = await PeekHistoryAsync(db, ct).ConfigureAwait(false);
         }
 
         var divergence = DetectDivergence(chain, applied);

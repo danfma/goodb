@@ -37,6 +37,8 @@ or the `DORMANT_DB` environment variable.
 ## `dormant migration status [--connection <cs>]`
 
 - **Purpose**: Report the current state.
+- **Does not wait** for an `apply` that runs: where the history table exists, it is read without the schema lock, and
+  a migration that is being applied is still `pending`.
 - **Output** (one classification, plus details):
   - `up-to-date` — applied == chain and no drift.
   - `pending` — lists pending migration ids/names (FR-012).
