@@ -1,0 +1,59 @@
+# Feature 032: packages that a project can use
+
+## Problem
+
+`dotnet pack src/Goodb.SourceGeneration` fails with NU5017, and no project outside of this repository can use
+Goodb: the generator is wired by a `ProjectReference` that each project writes, and so are the `.goql` files
+(`AdditionalFiles`) and the properties that the generator reads (`CompilerVisibleProperty`).
+
+## What an application does
+
+```xml
+<PackageReference Include="Goodb.Provider.Sqlite" Version="0.1.0-preview.1" />
+```
+
+and writes `.goql` files. Nothing else. `dotnet tool install Goodb.Tool` gives the `goodb` command.
+
+The packages are **not published**. This feature makes them; publishing them is the owner's.
+
+## Packages
+
+| Package | Content | Depends on |
+|---|---|---|
+| `Goodb.Abstractions` | `lib/net10.0` | |
+| `Goodb.SourceGeneration` | `analyzers/dotnet/cs`, `build/`, `buildTransitive/`, no `lib` | |
+| `Goodb.Core` | `lib/net10.0` | Abstractions, SourceGeneration |
+| `Goodb.Provider.PostgreSql` | `lib/net10.0` | Abstractions, Core, Npgsql |
+| `Goodb.Provider.Sqlite` | `lib/net10.0` | Abstractions, Core, Microsoft.Data.Sqlite.Core, SQLite bundle |
+| `Goodb.Spatial.PostgreSql` | `lib/net10.0` | Provider.PostgreSql, NetTopologySuite |
+| `Goodb.Migrations` | `lib/net10.0` | Abstractions |
+| `Goodb.Tool` | .NET tool, command `goodb` | (self-contained folder) |
+
+## Requirements
+
+- **FR-001** `dotnet pack Goodb.slnx` makes the packages above and no other.
+- **FR-002** An application that refers to a provider package only runs the generator, also when the provider comes
+  through a class library of the application. NuGet's default `PrivateAssets` is `contentfiles;analyzers;build`,
+  which keeps analyzers and build files from whoever refers to the package
+  ([Controlling dependency assets](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#controlling-dependency-assets)),
+  and `dotnet pack` writes that as `exclude="Build,Analyzers"` on a dependency. So each edge on the way from a
+  provider to the generator sets `PrivateAssets="none"`. The documentation does not state what happens to a
+  consumer in each case, so the proof of FR-008 is what holds it.
+- **FR-003** Every `.goql` file of the project folder, outside of `bin`, `obj` and folders that start with a dot,
+  reaches the generator. A file that the project lists itself in `AdditionalFiles` is not added again.
+  `EnableDefaultGoodbItems=false`, or `EnableDefaultItems=false`, turns this off.
+- **FR-004** The package makes `RootNamespace`, `ProjectDir` and `GoodbNamingConvention` visible to the generator.
+- **FR-005** `goodb migration create` works in a project that uses the packages.
+- **FR-006** Every package has the version of `Directory.Build.props`, a readme, the repository, a symbols package
+  (`snupkg`) and a deterministic build. No key, account or signature.
+  The generator is the exception to `snupkg`: NuGet collects symbol files only for a package with build output
+  (`IncludeBuildOutput`), so its symbols are embedded in the assembly.
+- **FR-007** No licence is declared: the repository has no licence file, and choosing one is the owner's.
+- **FR-008** `tooling/packaging/verify.sh` packs into a local folder, makes projects outside of the repository that
+  have that folder as their only source of Goodb, and checks: build, run, publish with Native AOT without a
+  warning, a migration created by the installed tool, a schema through a class library, a listed file, and the
+  property that turns the files off. CI runs it as a job of its own.
+
+## Not in this feature
+
+Publishing, a publishing workflow, reserved names, signing, a package icon, API compatibility baselines.

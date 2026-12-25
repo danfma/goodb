@@ -6,5 +6,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Goodb.Abstractions\Goodb.Abstractions.csproj" />
+    <!-- Makes the generator a dependency of the package; the engine does not use it. Private="false" keeps the
+         assembly out of the output here, and IncludeAssets out of whoever refers to this project.
+         PrivateAssets="none", here and on every reference to the engine, or NuGet keeps analyzers and build files
+         from the application. A reference with ReferenceOutputAssembly="false" would be left out of the package. -->
+    <ProjectReference
+      Include="..\Goodb.SourceGeneration\Goodb.SourceGeneration.csproj"
+      Private="false"
+      IncludeAssets="analyzers;build;buildTransitive"
+      PrivateAssets="none"
+    />
   </ItemGroup>
 </Project>

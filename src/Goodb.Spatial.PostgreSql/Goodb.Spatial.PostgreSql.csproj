@@ -5,7 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
+    <ProjectReference
+      Include="..\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj"
+      PrivateAssets="none"
+    />
   </ItemGroup>
 
   <ItemGroup>

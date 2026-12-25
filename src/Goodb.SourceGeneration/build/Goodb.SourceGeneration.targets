@@ -1,0 +1,34 @@
+<Project>
+  <!-- What the generator needs from a project that uses the packages (specs/032-packages). -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="RootNamespace" />
+    <CompilerVisibleProperty Include="ProjectDir" />
+    <CompilerVisibleProperty Include="GoodbNamingConvention" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(EnableDefaultGoodbItems)' == ''">
+    <EnableDefaultGoodbItems>$(EnableDefaultItems)</EnableDefaultGoodbItems>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EnableDefaultGoodbItems)' != 'false'">
+    <_GoodbSchemaFile
+      Include="**/*.goql"
+      Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
+    />
+    <!-- So that `dotnet watch` sees them. -->
+    <Watch Include="@(_GoodbSchemaFile)" />
+  </ItemGroup>
+
+  <!-- In a target, after everything a project lists, Directory.Build.targets included: a file that is in
+       AdditionalFiles already is not added again, or the generator would read its declarations twice. -->
+  <Target Name="_GoodbAddSchemaFiles" BeforeTargets="_GenerateCompileDependencyCache;CoreCompile">
+    <ItemGroup>
+      <AdditionalFiles
+        Include="@(_GoodbSchemaFile->'%(FullPath)')"
+        Exclude="@(AdditionalFiles->'%(FullPath)')"
+      />
+      <!-- A file that is taken away compiles the project again. -->
+      <CoreCompileCache Include="@(_GoodbSchemaFile->'%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+</Project>

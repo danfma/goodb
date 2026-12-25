@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# Proves that the packages work from outside of the repository (specs/032-packages): packs into a local folder and
+# makes projects in a temporary folder that have it as their only source of Goodb. Publishes nothing.
+#
+# Needs the .NET 10 SDK and what Native AOT needs (clang and zlib on Linux). KEEP=1 keeps the temporary folder.
+set -euo pipefail
+
+repository=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/goodb-packages.XXXXXX")
+feed=$work/feed
+
+cleanup() {
+  if [[ ${KEEP:-} == 1 ]]; then
+    echo "Kept: $work"
+  else
+    rm -rf "$work"
+  fi
+}
+trap cleanup EXIT
+
+step() { printf '\n== %s\n' "$*"; }
+
+fail() {
+  echo "FAILED: $*" >&2
+  exit 1
+}
+
+step "Pack"
+dotnet pack "$repository/Goodb.slnx" -c Release -o "$feed"
+version=$(dotnet msbuild "$repository/src/Goodb.Core/Goodb.Core.csproj" -getProperty:PackageVersion)
+
+expected=(
+  Goodb.Abstractions
+  Goodb.Core
+  Goodb.Migrations
+  Goodb.Provider.PostgreSql
+  Goodb.Provider.Sqlite
+  Goodb.SourceGeneration
+  Goodb.Spatial.PostgreSql
+  Goodb.Tool
+)
+diff <(printf "%s.$version.nupkg\n" "${expected[@]}" | sort) <(cd "$feed" && ls ./*.nupkg | sed 's|^\./||' | sort) ||
+  fail "the packages are not the expected ones"
+# The generator has its symbols inside its assembly.
+diff <(printf "%s.$version.snupkg\n" "${expected[@]}" | grep -v SourceGeneration | sort) <(cd "$feed" && ls ./*.snupkg | sed 's|^\./||' | sort) ||
+  fail "a symbols package is missing"
+
+# From here on: a cache of their own, so that no package of an earlier run stands in for one of this run.
+export NUGET_PACKAGES=$work/cache
+
+cat >"$work/nuget.config" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="goodb" value="$feed" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="goodb">
+      <package pattern="Goodb.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+EOF
+
+# project <folder> <output type> <items> [<properties>]
+project() {
+  mkdir -p "$work/$1/schema"
+  cat >"$work/$1/$1.csproj" <<EOF
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>$2</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    ${4:-}
+  </PropertyGroup>
+  <ItemGroup>
+    $3
+  </ItemGroup>
+</Project>
+EOF
+}
+
+package() { echo "<PackageReference Include=\"$1\" Version=\"$version\" />"; }
+
+build() { dotnet build "$work/$1" -c Release -nodeReuse:false "${@:2}"; }
+
+# ---------------------------------------------------------------------------------------------------------------------
+step "An application: one package, one schema, one query, SQLite"
+project Planner Exe "$(package Goodb.Provider.Sqlite)" "<PublishAot>true</PublishAot>"
+
+cat >"$work/Planner/schema/app.goql" <<'EOF'
+module app;
+
+entity User {
+  @primary id: Uuid;
+  email: String;
+}
+
+mutation create_user(id: Uuid, email: String) {
+  insert User u {
+    u.id = id
+    u.email = email
+  }
+}
+
+query users_by_email(email: String) {
+  from u in User
+  where u.email == email
+  select u
+}
+EOF
+
+cat >"$work/Planner/Program.cs" <<'EOF'
+using Goodb.Provider.Sqlite;
+using Planner.Schema.App;
+
+const string Database = "Data Source=planner;Mode=Memory;Cache=Shared";
+
+await using var factory = GoodbSqlite.CreateSessionFactory(Database);
+await GoodbSqlite.EnsureCreatedAsync(Database);
+await using var session = await factory.OpenSessionAsync();
+await session.CreateUser(Guid.NewGuid(), "ada@example.com");
+
+await foreach (var user in session.UsersByEmail("ada@example.com"))
+{
+    Console.WriteLine($"found {user.Email}");
+}
+EOF
+
+build Planner
+[[ $(dotnet "$work/Planner/bin/Release/net10.0/Planner.dll") == "found ada@example.com" ]] ||
+  fail "the application did not find what it wrote"
+[[ -z $(find "$work/Planner/bin" -name 'Goodb.SourceGeneration.dll') ]] ||
+  fail "the generator is in the output of the application"
+
+step "The same application, published with Native AOT"
+rid=$(dotnet --info | awk '$1 == "RID:" { print $2 }')
+dotnet publish "$work/Planner" -c Release -r "$rid" -o "$work/aot" -nodeReuse:false | tee "$work/publish.log"
+if grep -E 'warning [A-Z]+[0-9]+' "$work/publish.log"; then
+  fail "the publish has warnings"
+fi
+[[ $("$work/aot/Planner") == "found ada@example.com" ]] || fail "the native application did not find what it wrote"
+
+step "A migration, created by the installed tool"
+dotnet tool install Goodb.Tool --version "$version" --tool-path "$work/tools" --configfile "$work/nuget.config"
+(cd "$work/Planner" && "$work/tools/goodb" migration create --name init)
+grep -q '"email"' "$work/Planner/migrations/0001_init.json" || fail "the migration does not have the schema"
+(cd "$work/Planner" && "$work/tools/goodb" migration create | grep -q 'No schema changes') ||
+  fail "a second migration found changes"
+
+step "A project that lists its files itself, in the project and in Directory.Build.targets"
+cp -r "$work/Planner" "$work/Listed"
+rm -rf "$work/Listed/bin" "$work/Listed/obj" "$work/Listed/migrations"
+mv "$work/Listed/Planner.csproj" "$work/Listed/Listed.csproj"
+sed -i 's|</Project>|  <ItemGroup><AdditionalFiles Include="schema/*.goql" /></ItemGroup>\n</Project>|' \
+  "$work/Listed/Listed.csproj"
+sed -i 's|<PublishAot>true</PublishAot>|<RootNamespace>Planner</RootNamespace>|' "$work/Listed/Listed.csproj"
+build Listed
+cat >"$work/Listed/Directory.Build.targets" <<'EOF'
+<Project>
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/schema/app.goql" />
+  </ItemGroup>
+</Project>
+EOF
+build Listed --no-incremental
+
+step "The files turned off"
+rm "$work/Listed/Directory.Build.targets"
+# The project still lists them, so it builds.
+build Listed --no-incremental -p:EnableDefaultGoodbItems=false
+for property in EnableDefaultGoodbItems EnableDefaultItems; do
+  # The application lists nothing: without the files there is nothing generated to compile against. With
+  # EnableDefaultItems=false it has to list its sources, and lists no schema.
+  extra=()
+  if [[ $property == EnableDefaultItems ]]; then
+    extra=(-p:CustomAfterMicrosoftCommonTargets="$work/compile.targets")
+    echo '<Project><ItemGroup><Compile Include="Program.cs" /></ItemGroup></Project>' >"$work/compile.targets"
+  fi
+  if build Planner --no-incremental -p:$property=false "${extra[@]}" >"$work/off.log"; then
+    fail "$property=false did not turn the files off"
+  fi
+  grep -q 'CS0246' "$work/off.log" || { cat "$work/off.log"; fail "$property=false failed for another reason"; }
+done
+
+step "A schema in a class library, and the generator through it; names as written"
+project Ledger Library "$(package Goodb.Provider.PostgreSql)"
+cat >"$work/Ledger/schema/ledger.goql" <<'EOF'
+module ledger;
+
+entity Account {
+  @primary id: Int;
+  Owner: String;
+}
+EOF
+
+# No package of its own: what it has of Goodb comes through the library.
+project Books Exe '<ProjectReference Include="../Ledger/Ledger.csproj" />' \
+  "<GoodbNamingConvention>verbatim</GoodbNamingConvention>"
+cat >"$work/Books/schema/books.goql" <<'EOF'
+module books;
+
+entity Entry {
+  @primary id: Int;
+  Memo: String;
+}
+EOF
+cat >"$work/Books/Program.cs" <<'EOF'
+Console.WriteLine(typeof(Books.Schema.Books.Entry).Name + " " + typeof(Ledger.Schema.Ledger.Account).Name);
+EOF
+
+build Books
+[[ $(dotnet "$work/Books/bin/Release/net10.0/Books.dll") == "Entry Account" ]] || fail "the library's schema is missing"
+(cd "$work/Books" && "$work/tools/goodb" migration create --name init)
+# The naming convention of the application reaches the generator for the application, not for the library.
+grep -q '"Memo"' "$work/Books/migrations/0001_init.json" || fail "GoodbNamingConvention did not reach the generator"
+grep -q '"owner"' "$work/Books/migrations/0001_init.json" || fail "the schema of the library is not in the migration"
+
+printf '\nThe packages work (%s, %s).\n' "$version" "$rid"

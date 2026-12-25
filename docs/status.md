@@ -46,7 +46,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | `goodb` command-line tool | **Partial** | `migration create` and `status` do not yet find the model of your project; use the `MigrationRunner` API. |
 | Syntax highlighting for VS Code and Zed | **Implemented** | Under `tooling/`. |
 | Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |
-| NuGet packages | **Planned** | Use project references. |
+| NuGet packages | **Partial** | `dotnet pack Goodb.slnx` makes them and CI proves them (`tooling/packaging/verify.sh`). Not published. |
 | NMemory provider | **Deferred** | |
 
 ## Verification
