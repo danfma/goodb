@@ -1087,6 +1087,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Two migrations have one number (031).</summary>
+    public static readonly DiagnosticDescriptor RepeatedMigrationNumber = new(
+        id: "ORM231",
+        title: "Two migrations with one number",
+        messageFormat: "{0} and {1} both have number {2}. Run 'goodb migration rebase'.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The numbers of the migrations leave one out (031).</summary>
+    public static readonly DiagnosticDescriptor MissingMigrationNumber = new(
+        id: "ORM232",
+        title: "Gap in the numbers of migrations",
+        messageFormat: "There is no migration {0}: {1}.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two migrations have one name (031).</summary>
+    public static readonly DiagnosticDescriptor RepeatedMigrationName = new(
+        id: "ORM233",
+        title: "Two migrations with one name",
+        messageFormat: "{0} and {1} have one name. Rename the one that is not applied.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The lock cannot be read, or does not agree with the directory or the project (031).</summary>
+    public static readonly DiagnosticDescriptor MigrationLockMismatch = new(
+        id: "ORM234",
+        title: "Lock and migrations disagree",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A migration changed since its line of the lock was written (031).</summary>
+    public static readonly DiagnosticDescriptor StaleMigrationHash = new(
+        id: "ORM235",
+        title: "Stale hash in the lock of migrations",
+        messageFormat: "{0} changed since its line was written. Run 'goodb migration lock'.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A <c>sql</c> block has no end, two databases disagree about it, or it holds a transaction statement.</summary>
     public static readonly DiagnosticDescriptor InvalidSqlBlock = new(
         id: "ORM238",
@@ -1102,6 +1152,16 @@ internal static class DiagnosticDescriptors
         id: "ORM247",
         title: "Migration without a transaction",
         messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The migrations were written by a later version of the language (031).</summary>
+    public static readonly DiagnosticDescriptor NewerMigrationLanguage = new(
+        id: "ORM248",
+        title: "Migrations of a newer language",
+        messageFormat: "These migrations need goodb-migrations {0}; this is {1}. Update Goodb.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

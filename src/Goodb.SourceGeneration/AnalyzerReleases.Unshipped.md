@@ -99,8 +99,14 @@ ORM179  | GoodbQL | Error    | Map key that two elements can share
 ORM180  | GoodbQL | Error    | Type that cannot be the key of a map
 ORM181  | GoodbQL | Error    | List of an element without a primary key
 ORM230  | GoodbQL | Error    | Migration syntax error
+ORM231  | GoodbQL | Error    | Two migrations with one number
+ORM232  | GoodbQL | Error    | Gap in the numbers of migrations
+ORM233  | GoodbQL | Error    | Two migrations with one name
+ORM234  | GoodbQL | Error    | Lock and migrations disagree
+ORM235  | GoodbQL | Warning  | Stale hash in the lock of migrations
 ORM238  | GoodbQL | Error    | Invalid sql block
 ORM247  | GoodbQL | Error    | Migration without a transaction
+ORM248  | GoodbQL | Error    | Migrations of a newer language
 ORM270  | GoodbQL | Error    | Text that is not a Uuid
 ORM271  | GoodbQL | Error    | Text that is not a DateTime
 ORM272  | GoodbQL | Error    | Text that is not a LocalDateTime
