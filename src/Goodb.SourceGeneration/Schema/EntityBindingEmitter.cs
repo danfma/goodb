@@ -352,7 +352,7 @@ internal static class EntityBindingEmitter
                             ConstraintIrKind.PrimaryKey,
                             cols,
                             null,
-                            ec.SqlName ?? ConstraintNames.Of(table, "pkey")
+                            ec.SqlName ?? KeyName(table, cols.Count)
                         )
                         {
                             IsNameWritten = ec.SqlName is not null,
@@ -514,6 +514,10 @@ internal static class EntityBindingEmitter
             defaultValue
         );
     }
+
+    // A key of one column has the name PostgreSQL would give it on the column, wherever it is declared.
+    private static string KeyName(string table, int columns) =>
+        columns == 1 ? ConstraintNames.OfColumnKey(table) : ConstraintNames.Of(table, "pkey");
 
     private static bool IsNamedKey(ConstraintModel constraint) =>
         constraint.Kind == ConstraintKind.Primary && constraint.SqlName is not null;

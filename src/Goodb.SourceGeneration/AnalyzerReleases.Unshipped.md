@@ -24,7 +24,7 @@ ORM028  | GoodbQL | Error    | Duplicate member
 ORM029  | GoodbQL | Error    | Unknown constraint
 ORM030  | GoodbQL | Error    | Constraint not applicable to member type
 ORM031  | GoodbQL | Error    | Constraint references an unknown member
-ORM032  | GoodbQL | Error    | Duplicate constraint name
+ORM032  | GoodbQL | Error    | Two things of one name in the database
 ORM033  | GoodbQL | Error    | Unknown scalar base type
 ORM034  | GoodbQL | Error    | Inheritance conflict
 ORM035  | GoodbQL | Error    | Removed member modifier syntax

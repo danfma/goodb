@@ -98,8 +98,22 @@ public sealed record DropConstraintOperation(string? Schema, string Table, strin
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsNameExplicit { get; init; }
 
+    /// <summary>
+    /// Whether the constraint is the primary key of the table, which is then dropped whatever the database calls it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsPrimaryKey { get; init; }
+
+    /// <summary>
+    /// Whether the constraint is a unique one that repeats another over the same columns. PostgreSQL may have kept one
+    /// for the two, so it is dropped only where the database has a unique constraint of that name, and nothing the
+    /// schema asks for is lost with it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsRepeatedUnique { get; init; }
+
     /// <inheritdoc />
-    public override bool IsDestructive => true;
+    public override bool IsDestructive => !IsRepeatedUnique;
 }
 
 /// <summary>
@@ -115,6 +129,10 @@ public sealed record RenameConstraintOperation(
     /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsNameExplicit { get; init; }
+
+    /// <inheritdoc cref="DropConstraintOperation.IsPrimaryKey" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsPrimaryKey { get; init; }
 
     /// <inheritdoc />
     public override bool IsDestructive => false;

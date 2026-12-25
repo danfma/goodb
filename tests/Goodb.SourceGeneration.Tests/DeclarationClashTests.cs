@@ -204,6 +204,24 @@ public sealed class DeclarationClashTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // Two modules may give one database schema, where an index has one name whichever module declares it.
+    [Test]
+    public async Task One_index_name_on_two_tables_of_entities_of_one_name_is_reported()
+    {
+        var result = Run(
+            new(
+                "schema/one.goql",
+                "module app db(\"s\"); entity User db(\"a\") { id: Int { constraint primary; } email: String { constraint unique; } }"
+            ),
+            new(
+                "schema/two.goql",
+                "module web db(\"s\"); entity User db(\"b\") { id: Int { constraint primary; } email: String { constraint unique as a_email_key; } }"
+            )
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM032");
+    }
+
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>
         GeneratorTestHarness
             .CreateDriver(files)

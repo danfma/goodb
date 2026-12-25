@@ -82,12 +82,15 @@ internal static class RelationNameRules
         var constraints = table.TableConstraints ?? [];
         var description = $"a constraint of '{entity.Name}'";
 
+        // Entities of one name may be in two modules that share a database schema, so a definition names the table.
+        var owner = $"{table.Table.Schema}.{ConstraintNames.AsStored(name)}";
+
         Relation Of(string relationName, string definition, string said, RelationScope scope) =>
             new(relationName, definition, said, scope, entity, table.Table);
 
         yield return Of(
             name,
-            $"table of {entity.Name}",
+            $"table {owner}",
             $"the table of '{entity.Name}'",
             RelationScope.Schema
         );
@@ -99,7 +102,7 @@ internal static class RelationNameRules
         {
             yield return Of(
                 ConstraintNames.OfColumnKey(name),
-                $"key of {entity.Name}",
+                $"key {owner}",
                 $"the primary key of '{entity.Name}'",
                 RelationScope.TableAndSchema
             );
@@ -114,22 +117,17 @@ internal static class RelationNameRules
                 // The same index twice is one index.
                 ConstraintIrKind.Unique => Of(
                     constraint.Name,
-                    $"unique {entity.Name} {string.Join(",", constraint.Columns)}",
+                    $"unique {owner} {string.Join(",", constraint.Columns)}",
                     description,
                     RelationScope.TableAndSchema
                 ),
                 ConstraintIrKind.PrimaryKey => Of(
                     constraint.Name,
-                    $"key of {entity.Name}",
+                    $"key {owner}",
                     description,
                     RelationScope.TableAndSchema
                 ),
-                _ => Of(
-                    constraint.Name,
-                    $"check {entity.Name} {i}",
-                    description,
-                    RelationScope.Table
-                ),
+                _ => Of(constraint.Name, $"check {owner} {i}", description, RelationScope.Table),
             };
 
             yield return relation with
@@ -142,7 +140,7 @@ internal static class RelationNameRules
         {
             yield return Of(
                 key.Name,
-                $"foreign key {entity.Name} {key.Column}",
+                $"foreign key {owner} {key.Column}",
                 $"the foreign key of '{entity.Name}' over '{key.Column}'",
                 RelationScope.Table
             );
@@ -191,7 +189,7 @@ internal static class RelationNameRules
         public bool IsOneWith(Relation other) =>
             (Definition == other.Definition && !(IsWritten && other.IsWritten))
             || (
-                Entity.Name != other.Entity.Name
+                !ReferenceEquals(Entity, other.Entity)
                 && SqliteNameComparer.Instance.Equals(
                     ConstraintNames.AsStored(Table.Name),
                     ConstraintNames.AsStored(other.Table.Name)

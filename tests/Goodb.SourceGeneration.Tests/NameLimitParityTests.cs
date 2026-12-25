@@ -37,10 +37,59 @@ public sealed class NameLimitParityTests
             .IsEqualTo(tooLong);
     }
 
+    // The differ names the key a column declares as the generator names one declared on the entity.
+    [Test]
+    [Arguments(58)]
+    [Arguments(59)]
+    [Arguments(63)]
+    public async Task The_generator_and_the_differ_name_the_key_of_a_column_alike(int bytes)
+    {
+        var table = new string('t', bytes);
+        var listed = Generated(
+            $$"""module app; entity E db("{{table}}") { a: Int; constraint primary on (a); }""",
+            "ConstraintSnapshotKind.PrimaryKey"
+        );
+
+        var diff = SchemaDiffer.Diff(
+            Table(table, true),
+            Table(
+                table,
+                false,
+                new ConstraintSnapshot(ConstraintSnapshotKind.PrimaryKey, listed, ["a"], null)
+            )
+        );
+
+        await Assert.That(diff.Operations).IsEmpty();
+    }
+
+    private static SchemaSnapshot Table(
+        string name,
+        bool keyed,
+        params ConstraintSnapshot[] constraints
+    ) =>
+        new(
+            1,
+            ["app"],
+            [
+                new TableSnapshot(
+                    "app",
+                    name,
+                    [new ColumnSnapshot("a", "Int", true, keyed, null)],
+                    constraints
+                ),
+            ]
+        );
+
     private static string GeneratedUniqueName(string column)
     {
         var schema = $$"""module app; entity E { {{column}}: Int { constraint unique; } }""";
 
+        return Generated(schema, "ConstraintSnapshotKind.Unique");
+    }
+
+    // The name the generated snapshot gives the constraint of that kind.
+    private static string Generated(string schema, string kind)
+    {
         var result = GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("schema/app.goql", schema))
             .RunGenerators(CSharpCompilation.Create("Tests"))
@@ -51,7 +100,7 @@ public sealed class NameLimitParityTests
             .GeneratedSources.Single(x => x.HintName == "__GoodbSchemaSnapshot.g.cs")
             .SourceText.ToString();
 
-        return Regex.Match(snapshot, "ConstraintSnapshotKind.Unique, \"([^\"]+)\"").Groups[1].Value;
+        return Regex.Match(snapshot, Regex.Escape(kind) + ", \"([^\"]+)\"").Groups[1].Value;
     }
 
     private static SchemaSnapshot Unique(string name) =>

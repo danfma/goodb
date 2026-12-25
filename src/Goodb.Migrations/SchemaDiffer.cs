@@ -92,8 +92,8 @@ public static class SchemaDiffer
     // with its column, and then has none to drop. Foreign keys are dropped before anything else.
     private static void DropConstraints(TableChange change, List<MigrationOperation> ops)
     {
-        foreach (
-            var c in change.DeclaredBefore.Where(c =>
+        var dropped = change
+            .DeclaredBefore.Where(c =>
                 c.References is null
                 && !change.Renamed.ContainsKey(c.Name)
                 && (
@@ -101,11 +101,31 @@ public static class SchemaDiffer
                     || !ConstraintEquals(c, kept)
                 )
             )
-        )
-        {
-            ops.Add(Drop(change.After, c.Name));
-        }
+            .ToList();
+
+        ops.AddRange(
+            dropped.Select(c => Drop(change.After, c.Name) with { IsPrimaryKey = IsKey(c) })
+        );
+
+        // What repeated a constraint that goes or changes its name goes too, where the database has it as its own.
+        var touched = new HashSet<string>(
+            dropped
+                .Concat(change.DeclaredBefore.Where(c => change.Renamed.ContainsKey(c.Name)))
+                .Where(c => c.References is null && c.Kind != ConstraintSnapshotKind.Check)
+                .Select(DeclaredConstraints.Columns),
+            StringComparer.Ordinal
+        );
+
+        ops.AddRange(
+            DeclaredConstraints
+                .Repeated(change.Before)
+                .Where(c => touched.Contains(DeclaredConstraints.Columns(c)))
+                .Select(c => Drop(change.After, c.Name) with { IsRepeatedUnique = true })
+        );
     }
+
+    private static bool IsKey(ConstraintSnapshot constraint) =>
+        constraint.Kind == ConstraintSnapshotKind.PrimaryKey;
 
     // A name may pass from one constraint to another, as two keys that exchange theirs. A constraint whose name is
     // taken steps aside under a name of its own first, so that the one that takes it finds it free.
@@ -126,6 +146,7 @@ public static class SchemaDiffer
                     )
                     {
                         IsNameExplicit = change.After.IsNameExplicit,
+                        IsPrimaryKey = IsKey(change.ConstraintsBefore[x.Key]),
                     }
             )
             .ToList();
