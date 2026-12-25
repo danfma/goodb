@@ -1,3 +1,4 @@
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
@@ -13,18 +14,24 @@ internal static class AnnotationReader
         {
             var at = tokens.Advance();
 
-            // '@name' is one token; '@' alone is followed by its name, or by nothing.
+            // '@name' is one token; '@' alone has no name, whatever comes after it.
             if (at.Kind == TokenKind.Parameter)
             {
                 annotations.Add(ReadOne(tokens, at, NameOf(at)));
+
+                continue;
             }
-            else if (tokens.Current.Kind == TokenKind.Identifier)
+
+            tokens.Report(
+                DiagnosticDescriptors.SyntaxError,
+                tokens.LocationOf(at),
+                "expected the name of an annotation right after '@'"
+            );
+
+            // Read all the same when it is surely one, so that the space is the only thing reported.
+            if (NamesAnnotation(tokens))
             {
                 annotations.Add(ReadOne(tokens, at, tokens.Advance()));
-            }
-            else
-            {
-                tokens.Error("expected an annotation name after '@'");
             }
         }
 
@@ -59,6 +66,11 @@ internal static class AnnotationReader
 
     private static bool StartsAnnotation(Token token) =>
         token.Kind == TokenKind.Parameter || token is { Kind: TokenKind.Unknown, Text: "@" };
+
+    private static bool NamesAnnotation(TokenStream tokens) =>
+        tokens.Current.Kind == TokenKind.Identifier
+        && tokens.Peek.Kind != TokenKind.Colon
+        && AnnotationCatalog.Find(tokens.Current.Text) is not null;
 
     // The name alone, without the '@' that the token spans.
     private static Token NameOf(Token at) =>
