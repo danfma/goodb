@@ -86,6 +86,17 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
+    // A diagnostic about the query as a whole points at its name, not at the start of the file.
+    public async Task A_distinct_result_ordered_by_what_it_does_not_select_points_at_the_query()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "query q() { from a in Article order by a.id select distinct { t = a.title } }"
+        );
+
+        await Assert.That(diagnostics[0]).StartsWith("ORM144 'q':");
+    }
+
+    [Test]
     [Arguments("update Article a where a.tags.Any() set { a.done = true }")]
     [Arguments("delete Article a where (from t in a.tags select t).Any()")]
     public async Task A_mutation_does_not_read_a_collection(string body)
