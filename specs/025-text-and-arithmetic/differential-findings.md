@@ -3,7 +3,15 @@
 Findings on `025-text-and-arithmetic` at `4894256`. Each case was run on PostgreSQL 16 and on SQLite, and compared with a
 result computed in plain C# from the specs and guides. Nothing under `src/` was changed.
 
-Sorted by severity inside the list; the numbers are stable and follow the order of discovery.
+The numbers are stable and follow the order of discovery. By severity:
+
+| Severity | Findings |
+| --- | --- |
+| Wrong rows or values, no error | **D9** (also deletes), **D13** (stored values), **D1** (also deletes), **D6** |
+| PostgreSQL and SQLite answer differently | D2, D3 |
+| The SQL does not run | D4, D8 |
+| Invalid program accepted, or uncompilable C# with no `ORM` diagnostic | D14, D10, D11 |
+| Low | D12, D5, D7 |
 
 ## D1. SQLite compares a `Decimal` with an integer column as floating point (wrong rows, also in `delete`)
 
@@ -290,4 +298,33 @@ The code is `AssignmentTranslator.Bound`, which takes the text of the literal or
 
 Expected: an `ORM` diagnostic, or C# that compiles (`5d`, `340000000000000000000000000000000000000f`). The lexer takes `5.`
 as a number.
+
+## Open questions (no sentence of a spec or guide settles them)
+
+- `Int` compared with `Float`: `16777217 == 16777216f` is false on both databases, while C# converts the `int` to `float`
+  and answers true.
+- `i.flag = i.n in []` with an optional `n` is refused (`ORM065`: "this value can be null"), although the guide says `in []`
+  matches nothing, so the value is never NULL.
+- `select { }` is accepted and returns the whole entity.
+- `with true = (…)` is accepted as a binding name, and the name then reads as the literal.
+- Some `ORM046`, `ORM047` and `ORM065` errors of a written literal are reported at line 1, column 1 of the file
+  (`a.u8 = -1`, `a.dec = 79228162514264337593543950336`, `a.at = 1`).
+- An entity named `String`, `Int`, `Decimal` or `DateTime` with a reference to itself reports `ORM011` "unknown member":
+  the reference is read as the scalar.
+
+## How the programs were generated
+
+The generator is not committed: it is some 1,200 lines of Python and C#, written to hunt and not to be maintained.
+
+- A seeded Python script writes, per batch, about 400 units over a schema of teams, owners, items and tags with every
+  type required and optional, two levels of references and a to-many: nested `&&`, `||`, `!`, comparisons, `in` and
+  `not in`, `where … when`, `?:`, `??`, `like`, arithmetic, `order by` expressions, `skip` and `take`, shapes,
+  compositions, `update` and `delete` (inside a rolled-back transaction), and for each unit the same expression as plain C#.
+- The C# oracle follows the specs and guides: NULL as in SQL, NULL order as C# `OrderBy`, exact `decimal`, ordinal text.
+  A case that overflows, divides by zero or needs more digits than `decimal` holds is skipped, as those are documented.
+- One batch is one assembly; it builds and runs on PostgreSQL 16 and SQLite in under 10 seconds.
+- A second program mutates tokens of those units in process (removed, duplicated and swapped tokens, other members,
+  operators, types and methods) and compiles what the generator emits: in 12,000 mutants over seeds 2 to 4, no generator
+  crash and no C# error without an `ORM` diagnostic. The defects of D10 and D14 need names and literals it does not write.
+- Not generated at random, only probed by hand: `insert`, `with`, `returning` and literals written to members.
 
