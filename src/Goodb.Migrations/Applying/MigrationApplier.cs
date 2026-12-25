@@ -253,7 +253,7 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
         {
             await session.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
-        catch (DbException)
+        catch (Exception exception) when (exception is DbException or InvalidOperationException)
         {
             // The transaction ends with the connection.
         }
