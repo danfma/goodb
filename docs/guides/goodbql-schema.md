@@ -116,6 +116,9 @@ A text with a `T` or an offset was not written by Goodb from a `DateTime` parame
 A bound or a value of a constraint on a `Date` is written `"yyyy-MM-dd"`, and on a `Time` `"HH:mm"`, `"HH:mm:ss"` or with a
 fraction of a second, which is cut to the microsecond. Anything else is a build error (`ORM058`).
 
+The constraint holds the value written in full: `"08:00"` is `'08:00:00'`. A migration recorded before that holds it as it was
+written, so the next `migration create` drops the constraint and adds it again, which `apply` takes with `--allow-destructive`.
+
 ## LocalDateTime
 
 A `LocalDateTime` is **what a clock on the wall shows**, without a zone: an appointment at 09:00 stays at 09:00, wherever it
