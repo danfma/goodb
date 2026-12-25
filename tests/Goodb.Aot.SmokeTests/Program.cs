@@ -89,6 +89,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             await Payments(session),
             "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc"
         )
+        && Matches(provider, "totals", await Totals(session), "3/121/100/40.33/6,36,200/-")
         && Matches(
             provider,
             "appointments",
@@ -320,6 +321,36 @@ static async Task<string> Basket(ISession session)
         read.Append(
             CultureInfo.InvariantCulture,
             $" {row.ByCode["b"].Price:G29}/{row.ByCode["a"].Price:G29} {row.ByPosition[2].Code} {row.ByDue[due.AddDays(2)].Code}"
+        );
+    }
+
+    return read.ToString();
+}
+
+// Aggregates of a collection of Decimals, its values as a list, and a joined row that is not there.
+static async Task<string> Totals(ISession session)
+{
+    var order = Random.Shared.Next();
+    var first = Random.Shared.Next();
+    var at = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    await session.CreateOrder(order);
+    await session.CreatePayment(first, 100m, at, order);
+    await session.CreatePayment(first + 1, 18m, at, order);
+    await session.CreatePayment(first + 2, 3m, at, order);
+
+    var read = new StringBuilder();
+
+    await foreach (var row in session.OrderTotals(order, 2m))
+    {
+        var scaled = string.Join(
+            ',',
+            row.Scaled.Select(x => x.ToString("G29", CultureInfo.InvariantCulture))
+        );
+
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $"{row.Count}/{row.Total:G29}/{row.Largest:G29}/{row.Mean:0.00}/{scaled}/{row.Agenda?.ToString(CultureInfo.InvariantCulture) ?? "-"}"
         );
     }
 
