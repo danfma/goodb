@@ -141,9 +141,9 @@ internal sealed class OwnLock
     /// <summary>
     /// <c>ORM234</c> for each name that it lists and no file has, which writing it from its own lines would forget.
     /// </summary>
-    public IEnumerable<DiagnosticInfo> FilelessLines(MigrationFiles files)
+    public IEnumerable<DiagnosticInfo> FilelessLines(NumberedMigrations files)
     {
-        var present = new HashSet<MigrationName>(files.Numbered.Select(x => x.FileName.Name));
+        var present = new HashSet<MigrationName>(files.Files.Select(x => x.FileName.Name));
 
         return Names
             .Where(x => !present.Contains(x))

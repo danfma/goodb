@@ -257,6 +257,38 @@ public sealed class MigrationCommandConformanceTests
     private static IReadOnlyList<SchemaModel> ProjectOf(string schema) =>
         SchemaReader.ReadAll([("app.goql", schema)], NamingConvention.SnakeCase);
 
+    [Test]
+    public async Task Files_with_a_byte_order_mark_are_applied_from_a_directory()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var directory = System.IO.Directory.CreateTempSubdirectory("goodb-mark-");
+
+        try
+        {
+            foreach (var file in Named(("base", Base)))
+            {
+                await System.IO.File.WriteAllTextAsync(
+                    System.IO.Path.Combine(
+                        directory.FullName,
+                        System.IO.Path.GetFileName(file.Path)
+                    ),
+                    file.Text,
+                    new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true)
+                );
+            }
+
+            var read = TranslatedDirectory.Read(directory.FullName).Directory!;
+            var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(read);
+
+            await Assert.That(report.Refusal).IsNull();
+            await Assert.That(report.Applied).Count().IsEqualTo(1);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static async Task<long> CountOfSchemasAsync(string connectionString, string name)
     {
         await using var connection = new Npgsql.NpgsqlConnection(connectionString);

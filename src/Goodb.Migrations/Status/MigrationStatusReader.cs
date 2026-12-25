@@ -11,7 +11,7 @@ namespace Goodb.Migrations.Status;
 /// nothing, so it answers while an <c>apply</c> runs, with what is committed (031, "Commands").
 /// </summary>
 internal sealed class MigrationStatusReader(
-    ReplayedDirectory directory,
+    TranslatedDirectory directory,
     HistorySchema? historySchema = null
 )
 {

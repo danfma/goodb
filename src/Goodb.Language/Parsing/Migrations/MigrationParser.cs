@@ -66,7 +66,10 @@ internal sealed partial class MigrationParser
 
     public static MigrationFile Parse(string path, string text)
     {
-        var parser = new MigrationParser(path, text);
+        // A byte order mark is no part of the text. It is taken off here alone: who reads a file keeps it, and so
+        // whoever writes the file again gives it back.
+        var unmarked = text.Length > 0 && text[0] == '\uFEFF' ? text.Substring(1) : text;
+        var parser = new MigrationParser(path, unmarked);
         var statements = parser.ReadStatements();
         parser._tokens.ReportMalformedTokens();
 

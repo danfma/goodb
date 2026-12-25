@@ -7,12 +7,6 @@ using Goodb.SourceGeneration.Emit;
 
 namespace Goodb.SourceGeneration.Migrations.Files;
 
-/// <summary>A migration whose file name says its place.</summary>
-/// <param name="Path">The path of the file.</param>
-/// <param name="Text">Its contents.</param>
-/// <param name="FileName">What its file name says.</param>
-internal sealed record NumberedMigration(string Path, string Text, MigrationFileName FileName);
-
 /// <summary>Migrations that can be replayed: all of a directory, in order, in versions of the language that this reads.</summary>
 /// <param name="Files">The migrations, numbered 1, 2, 3 with no name twice.</param>
 /// <param name="Convention">The naming convention that they were written under.</param>
@@ -79,9 +73,13 @@ internal sealed record MigrationSet(
         var migrations = distinct.Where(x => MigrationDirectoryFile.IsMigration(x.Path)).ToList();
 
         var locks = distinct.Where(x => MigrationDirectoryFile.IsLock(x.Path)).ToList();
-        var diagnostics = new List<DiagnosticInfo>();
-        var numbered = Numbered(migrations, diagnostics);
-        CheckRepeatedNumbers(numbered, diagnostics);
+        var named = NumberedMigrations.Of(migrations);
+        var numbered = named.Files;
+        var diagnostics = named.Unnamed.ToList();
+
+        diagnostics.AddRange(
+            NumberedMigrations.SharingNumbers(numbered, "Run 'goodb migration rebase'.")
+        );
 
         // A file without a number may be the one that a gap misses.
         if (numbered.Count == migrations.Count)
@@ -89,7 +87,7 @@ internal sealed record MigrationSet(
             CheckGaps(numbered, diagnostics);
         }
 
-        CheckRepeatedNames(numbered, diagnostics);
+        diagnostics.AddRange(named.RepeatedNames());
         var isInOrder = diagnostics.Count == 0;
         var files = new EquatableArray<NumberedMigration>([.. numbered]);
         var read = TheLock(migrations, locks, diagnostics);
@@ -162,67 +160,11 @@ internal sealed record MigrationSet(
         );
     }
 
-    private static List<NumberedMigration> Numbered(
-        List<MigrationDirectoryFile> migrations,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        var files = new List<NumberedMigration>();
-
-        foreach (var file in migrations)
-        {
-            if (MigrationFileName.From(file.Path) is { } fileName)
-            {
-                files.Add(new NumberedMigration(file.Path, file.Text, fileName));
-            }
-            else
-            {
-                diagnostics.Add(
-                    Mismatch(
-                        StartOf(file.Path),
-                        $"'{file.Path.Split('/', '\\').Last()}' is not the name of a migration, which is its number in at "
-                            + "least four digits, '_' and a name of a-z, 0-9 and '_', such as "
-                            + $"0001_create_shop{MigrationFileName.Extension}."
-                    )
-                );
-            }
-        }
-
-        return
-        [
-            .. files
-                .OrderBy(x => x.FileName.Number)
-                .ThenBy(x => x.FileName.Name.Value, StringComparer.Ordinal)
-                .ThenBy(x => x.Path, StringComparer.Ordinal),
-        ];
-    }
-
-    private static void CheckRepeatedNumbers(
-        List<NumberedMigration> files,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        foreach (var sharing in files.GroupBy(x => x.FileName.Number).Where(x => x.Count() > 1))
-        {
-            diagnostics.AddRange(
-                sharing
-                    .Skip(1)
-                    .Select(x =>
-                        Report(
-                            DiagnosticDescriptors.RepeatedMigrationNumber,
-                            x,
-                            sharing.First().FileName.Label,
-                            x.FileName.Label,
-                            Text(sharing.Key),
-                            "Run 'goodb migration rebase'."
-                        )
-                    )
-            );
-        }
-    }
-
     // The numbers are 1, 2, 3.
-    private static void CheckGaps(List<NumberedMigration> files, List<DiagnosticInfo> diagnostics)
+    private static void CheckGaps(
+        IReadOnlyList<NumberedMigration> files,
+        List<DiagnosticInfo> diagnostics
+    )
     {
         NumberedMigration? previous = null;
 
@@ -249,37 +191,10 @@ internal sealed record MigrationSet(
         }
     }
 
-    private static void CheckRepeatedNames(
-        List<NumberedMigration> files,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        var names = new Dictionary<MigrationName, NumberedMigration>();
-
-        foreach (var file in files)
-        {
-            if (names.TryGetValue(file.FileName.Name, out var first))
-            {
-                diagnostics.Add(
-                    Report(
-                        DiagnosticDescriptors.UnusableMigrationName,
-                        file,
-                        $"{first.FileName.Label} and {file.FileName.Label} have one name. Rename the one that is not "
-                            + "applied."
-                    )
-                );
-            }
-            else
-            {
-                names.Add(file.FileName.Name, file);
-            }
-        }
-    }
-
     // The lines name the files, in the same order.
     private static void CheckNames(
         MigrationLock read,
-        List<NumberedMigration> files,
+        IReadOnlyList<NumberedMigration> files,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -315,7 +230,7 @@ internal sealed record MigrationSet(
     // Of lines and files that have the same names.
     private static void CheckSequence(
         MigrationLock read,
-        List<NumberedMigration> files,
+        IReadOnlyList<NumberedMigration> files,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -340,7 +255,7 @@ internal sealed record MigrationSet(
     // A hash that is stale is only a warning.
     private static void CheckHashes(
         MigrationLock read,
-        List<NumberedMigration> files,
+        IReadOnlyList<NumberedMigration> files,
         List<DiagnosticInfo> diagnostics
     )
     {

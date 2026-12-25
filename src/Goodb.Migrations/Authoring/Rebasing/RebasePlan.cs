@@ -7,18 +7,18 @@ namespace Goodb.Migrations.Authoring.Rebasing;
 /// <summary>One change to the directory of migrations, which is made whole or not at all.</summary>
 internal abstract record DirectoryChange
 {
-    public abstract void ApplyTo(MigrationDirectory directory);
+    public abstract void ApplyTo(AuthoredDirectory directory);
 }
 
 internal sealed record MigrationRenaming(MigrationFileName From, MigrationFileName To)
     : DirectoryChange
 {
-    public override void ApplyTo(MigrationDirectory directory) => directory.Rename(From, To);
+    public override void ApplyTo(AuthoredDirectory directory) => directory.Rename(From, To);
 }
 
 internal sealed record LockWriting(string Text) : DirectoryChange
 {
-    public override void ApplyTo(MigrationDirectory directory) => directory.WriteLock(Text);
+    public override void ApplyTo(AuthoredDirectory directory) => directory.WriteLock(Text);
 }
 
 /// <summary>A rebase that has been judged and not yet written.</summary>

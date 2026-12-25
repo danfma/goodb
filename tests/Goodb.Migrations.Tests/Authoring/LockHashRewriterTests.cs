@@ -102,7 +102,7 @@ public class LockHashRewriterTests
     }
 
     private static AuthoringResult Rewrite(TemporaryDirectory directory) =>
-        new LockHashRewriter(new MigrationDirectory(directory.Migrations)).Rewrite();
+        new LockHashRewriter(new AuthoredDirectory(directory.Migrations)).Rewrite();
 
     private static string HashOf(string text) => MigrationHash.Of(text).Value;
 }

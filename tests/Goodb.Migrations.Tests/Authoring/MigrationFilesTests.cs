@@ -145,7 +145,7 @@ public class MigrationFilesTests
         using var directory = new TemporaryDirectory();
         Create(directory, First, "one");
 
-        var result = new MigrationAuthor(new MigrationDirectory(directory.Migrations)).Create(
+        var result = new MigrationAuthor(new AuthoredDirectory(directory.Migrations)).Create(
             new MigrationRequest([new SchemaSource("schema/a.goql", Second, "verbatim")])
         );
 
@@ -157,7 +157,7 @@ public class MigrationFilesTests
     public async Task A_naming_convention_that_is_none_is_told_by_its_name()
     {
         using var directory = new TemporaryDirectory();
-        var author = new MigrationAuthor(new MigrationDirectory(directory.Migrations));
+        var author = new MigrationAuthor(new AuthoredDirectory(directory.Migrations));
 
         var result = author.Create(
             new MigrationRequest([new SchemaSource("schema/a.goql", Second, "kebab")])
@@ -223,7 +223,7 @@ public class MigrationFilesTests
         using var directory = new TemporaryDirectory();
         Create(directory, First, "one");
 
-        var result = new MigrationAuthor(new MigrationDirectory(directory.Migrations)).Create(
+        var result = new MigrationAuthor(new AuthoredDirectory(directory.Migrations)).Create(
             new MigrationRequest(Sources(Second), "by_hand", IsEmpty: true)
         );
 
@@ -235,7 +235,7 @@ public class MigrationFilesTests
     public async Task An_empty_first_migration_is_an_empty_file_that_the_next_create_follows()
     {
         using var directory = new TemporaryDirectory();
-        var author = new MigrationAuthor(new MigrationDirectory(directory.Migrations));
+        var author = new MigrationAuthor(new AuthoredDirectory(directory.Migrations));
 
         author.Create(new MigrationRequest(Sources(First), "by_hand", IsEmpty: true));
         var result = author.Create(new MigrationRequest(Sources(First), "shop"));
@@ -252,7 +252,7 @@ public class MigrationFilesTests
 
         await Assert
             .That(() =>
-                new MigrationDirectory(directory.Migrations).Add(
+                new AuthoredDirectory(directory.Migrations).Add(
                     MigrationFileName.From("0001_one.goqm")!.Value,
                     "other",
                     "lock"
@@ -273,7 +273,7 @@ public class MigrationFilesTests
 
         await Assert
             .That(() =>
-                new MigrationDirectory(directory.Migrations).Add(
+                new AuthoredDirectory(directory.Migrations).Add(
                     MigrationFileName.From("0001_one.goqm")!.Value,
                     "text",
                     "lock"
@@ -321,7 +321,7 @@ public class MigrationFilesTests
         string schema,
         string? name = null
     ) =>
-        new MigrationAuthor(new MigrationDirectory(directory.Migrations)).Create(
+        new MigrationAuthor(new AuthoredDirectory(directory.Migrations)).Create(
             new MigrationRequest(Sources(schema), name)
         );
 

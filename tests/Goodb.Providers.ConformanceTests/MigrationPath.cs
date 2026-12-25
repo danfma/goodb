@@ -23,7 +23,7 @@ internal sealed class MigrationPath
     private MigrationPath(
         IReadOnlyList<string> texts,
         IReadOnlyList<IReadOnlyList<PathTable>> tables,
-        ReplayedDirectory directory
+        TranslatedDirectory directory
     )
     {
         Texts = texts;
@@ -36,7 +36,7 @@ internal sealed class MigrationPath
     /// <summary>The tables of the model after each migration.</summary>
     public IReadOnlyList<IReadOnlyList<PathTable>> Tables { get; }
 
-    public ReplayedDirectory Directory { get; }
+    public TranslatedDirectory Directory { get; }
 
     /// <param name="seed">Which path.</param>
     public static MigrationPath Of(int seed)
@@ -46,7 +46,7 @@ internal sealed class MigrationPath
         var model = new SchemaByIdentity();
         var texts = new List<string>();
         var tables = new List<IReadOnlyList<PathTable>>();
-        var directory = default(ReplayedDirectory);
+        var directory = default(TranslatedDirectory);
         var first = "create module m; create module n;";
 
         for (var attempt = 0; attempt < Attempts && texts.Count < Longest; attempt++)
@@ -59,7 +59,7 @@ internal sealed class MigrationPath
                 continue;
             }
 
-            var reading = ReplayedDirectory.From(LanguageMigrations.Files([.. texts, text]));
+            var reading = TranslatedDirectory.From(LanguageMigrations.Files([.. texts, text]));
 
             if (
                 reading.Directory is not { } read
