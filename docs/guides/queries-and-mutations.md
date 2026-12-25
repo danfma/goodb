@@ -197,6 +197,9 @@ It works in every comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`),
 [schema](goodbql-schema.md): `ORM046` for a `DateTime`, `ORM050` for a `LocalDateTime`, `ORM058` for the others. Two literals
 compared with each other are texts.
 
+A text compared with a `Json`, or used where one is computed, as in `p.meta ?? "{}"`, has to be a JSON document, as one that is
+assigned does.
+
 ## Arithmetic
 
 `+ - * / %` and unary `-` work on numbers, in `where`, in the members of `select { … }`, in `order by` and on the right side of an

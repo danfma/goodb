@@ -149,10 +149,7 @@ internal sealed class AssignmentTranslator(
                 // The validator has refused a literal that is not of the type.
                 return new ParamValue(
                     scope.Add(
-                        ValueConversion.Bind(
-                            target.Type,
-                            LiteralValue.ToCSharp(target.Type, value)!
-                        )
+                        ValueConversion.Bind(target.Type, LiteralValue.ToCSharp(target.Type, value))
                     ),
                     target.CastType
                 );

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -59,7 +59,9 @@ internal sealed class AssignedValueValidator(
 
     private DiagnosticInfo? LiteralProblem(Assignment assignment, string assigned)
     {
-        if (LiteralValue.ToCSharp(assigned, assignment.Value) is not null)
+        var isQuoted = assignment.Value.Kind == CommandValueKind.StringLiteral;
+
+        if (LiteralTypes.CanBeAssigned(assignment.Value.Text, isQuoted, GoodbType.From(assigned)))
         {
             return null;
         }

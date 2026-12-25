@@ -445,6 +445,23 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var firstOperand = Translate(first, expected: null);
 
+        // No written value makes right a comparison that the type does not have, so that is said before its form.
+        if (
+            firstOperand is not null
+            && IsWritten(second)
+            && !Supports(firstOperand.Type, comparison.Operator)
+        )
+        {
+            scope.Unsupported(
+                firstOperand.Member,
+                firstOperand.Type,
+                comparison.Operator,
+                comparison.Location
+            );
+
+            return null;
+        }
+
         // Two literals each keep their own type: typing one by the other would make the order they are written matter.
         var expected = IsLiteral(first) && IsLiteral(second) ? null : firstOperand?.Type;
         var secondOperand = Translate(second, expected, firstOperand?.Member);
@@ -481,12 +498,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             (left, right) = asText;
         }
 
-        var isEquality =
-            comparison.Operator is ComparisonOperator.Equal or ComparisonOperator.NotEqual;
-
-        var isSupported = isEquality ? left.Type.IsComparable : left.Type.IsSortable;
-
-        if (!isSupported)
+        if (!Supports(left.Type, comparison.Operator))
         {
             scope.Unsupported(
                 left.Member ?? right.Member,
@@ -536,6 +548,11 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 return LiteralTypes.OfNumber(literal.Text, expected);
         }
     }
+
+    private static bool Supports(GoodbType type, ComparisonOperator comparison) =>
+        comparison is ComparisonOperator.Equal or ComparisonOperator.NotEqual
+            ? type.IsComparable
+            : type.IsSortable;
 
     // Two numbers that only differ in that C# asks for a cast between them.
     private static string WithoutCast(GoodbType left, GoodbType right) =>
