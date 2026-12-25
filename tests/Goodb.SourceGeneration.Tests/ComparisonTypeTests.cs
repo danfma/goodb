@@ -58,6 +58,35 @@ public sealed class ComparisonTypeTests
         await Assert.That(diagnostics).IsEmpty();
     }
 
+    // A refused literal of an assignment is reported where it is written.
+    [Test]
+    [Arguments("a.words = -3000000000", "-3000000000", "ORM058")]
+    [Arguments(
+        "a.price = 79228162514264337593543950336",
+        "79228162514264337593543950336",
+        "ORM047"
+    )]
+    [Arguments("a.created = 1", "1", "ORM046")]
+    public async Task A_refused_literal_of_an_assignment_is_located(
+        string assignment,
+        string at,
+        string id
+    )
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            $$"""
+            mutation m(@id: Uuid) {
+              update Article a
+              where a.id == @id
+              set { {{assignment}} }
+            }
+            """
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith($"{id} '{at}':");
+    }
+
     private static string[] Diagnose(string predicate) =>
         UnitRun.Diagnostics(
             $$"""

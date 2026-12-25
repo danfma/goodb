@@ -66,7 +66,7 @@ internal sealed class AssignedValueValidator(
 
         var text = assignment.Value.Text;
 
-        return assigned switch
+        var problem = assigned switch
         {
             "DateTime" => Report(DiagnosticDescriptors.NotAnInstant, text, assignment.Column),
             "LocalDateTime" => Report(
@@ -83,6 +83,8 @@ internal sealed class AssignedValueValidator(
                 Written(assigned)
             ),
         };
+
+        return problem with { Location = assignment.Value.Location! };
     }
 
     private DiagnosticInfo? ParameterProblem(Assignment assignment, string assigned)

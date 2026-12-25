@@ -140,7 +140,7 @@ internal enum CommandValueKind
 /// <summary>An assigned value: a parameter reference, a literal, or a native call (FR-008).</summary>
 /// <param name="Kind">The value kind.</param>
 /// <param name="Text">Parameter name / literal text / native function name (e.g. <c>now</c>).</param>
-/// <param name="Location">Where a parameter or binding is referenced.</param>
+/// <param name="Location">Where a parameter, a binding or a literal is written.</param>
 /// <param name="Tree">The expression of a computed value.</param>
 internal sealed record CommandValue(
     CommandValueKind Kind,

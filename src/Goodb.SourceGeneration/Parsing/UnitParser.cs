@@ -1688,11 +1688,13 @@ internal sealed partial class UnitParser
             ),
             LiteralExpression { Kind: LiteralKind.Text } x => new CommandValue(
                 CommandValueKind.StringLiteral,
-                x.Text
+                x.Text,
+                x.Location
             ),
             LiteralExpression { Kind: LiteralKind.Number } x => new CommandValue(
                 CommandValueKind.NumberLiteral,
-                x.Text
+                x.Text,
+                x.Location
             ),
             NameExpression { Segments.Count: 1 } x => BindingReference(x.Segments[0]),
             var x => new CommandValue(CommandValueKind.Computed, string.Empty, x.Location, x),
