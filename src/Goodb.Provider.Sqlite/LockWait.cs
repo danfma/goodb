@@ -1,4 +1,5 @@
 using System;
+using System.Data;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -73,6 +74,9 @@ internal sealed class LockWait(SqliteConnection connection)
         for (var pause = 1; ; pause = Math.Min(pause * 2, LongestPauseInMilliseconds))
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // Disposing the session is how a caller can close the connection while its call waits.
+            ObjectDisposedException.ThrowIf(connection.State != ConnectionState.Open, connection);
             var started = Stopwatch.GetTimestamp();
 
             try
