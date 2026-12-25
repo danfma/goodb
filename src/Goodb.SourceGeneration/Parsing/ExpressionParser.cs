@@ -391,7 +391,9 @@ internal sealed class ExpressionParser(
 
         if (isParameter || Current.Kind is not (TokenKind.LeftParen or TokenKind.Identifier))
         {
-            var suggestion = isParameter ? $"'{Current.Text} == false'" : "'!( … )'";
+            var suggestion = isParameter
+                ? $"'{Current.Text} == false' inside a condition that reads a member"
+                : "'!( … )'";
 
             return Fail(bang, $"'!' applies to a boolean member or to '( … )'; write {suggestion}");
         }

@@ -14,7 +14,7 @@ internal static class RowConditions
 {
     public static void Require(WhereClause clause, UnitScope scope)
     {
-        foreach (var condition in Conjuncts(clause.Condition))
+        foreach (var condition in Required(clause.Condition))
         {
             if (!ReadsMember(condition, scope.Unit.Alias))
             {
@@ -30,16 +30,12 @@ internal static class RowConditions
         }
     }
 
-    private static IEnumerable<Expression> Conjuncts(Expression expression) =>
-        expression.Unwrapped is LogicalExpression { Operator: LogicalOperator.And } and
-            ? Conjuncts(and.Left).Concat(Conjuncts(and.Right))
-            : [expression.Unwrapped];
+    // Parentheses around conditions joined by '&&' do not make one condition of them.
+    private static IEnumerable<Expression> Required(Expression condition) =>
+        condition.Unwrapped.Conjuncts().SelectMany(x => x is GroupedExpression ? Required(x) : [x]);
 
     private static bool ReadsMember(Expression condition, string alias) =>
-        condition
-            .DescendantsAndSelf()
-            .OfType<NameExpression>()
-            .Any(x => x.Segments.Count > 1 && x.Segments[0].Text == alias);
+        condition.DescendantsAndSelf().OfType<NameExpression>().Any(x => x.ReadsMemberOf(alias));
 
     // The condition with the alias where a name is also that of a member; otherwise the alias before the key.
     private static string Suggestion(Expression condition, UnitContext unit) =>
@@ -52,7 +48,7 @@ internal static class RowConditions
             MembershipExpression { Parameter: { } list } x
                 when MemberNamed(x.Operand, unit) is { } member =>
                 $"{member} {(x.Negated ? "not in" : "in")} {list.Name}",
-            _ => $"{unit.Alias}.{unit.Root.Key?.Name ?? unit.Root.Model.Properties[0].Name}",
+            _ => $"{unit.Alias}.{unit.Root.Key?.Name ?? unit.Root.Model.Properties[0].Name} == …",
         };
 
     private static string? MemberNamed(Expression expression, UnitContext unit) =>

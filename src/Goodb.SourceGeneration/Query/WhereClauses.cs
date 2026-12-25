@@ -66,7 +66,11 @@ internal static class WhereClauses
     {
         foreach (var guard in when)
         {
-            if (!parameters.Any(x => x.Name == guard.Name))
+            if (scope.Unit.Bindings.ContainsKey(guard.Name))
+            {
+                scope.Report(DiagnosticDescriptors.InvalidGuard, guard.Location, guard.Name);
+            }
+            else if (!parameters.Any(x => x.Name == guard.Name))
             {
                 scope.ReportUnknown(guard.Name, guard.Location);
             }

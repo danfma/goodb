@@ -175,10 +175,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             return null;
         }
 
-        if (
-            PredicateTranslator.Unwrapped(like.Pattern)
-            is not LiteralExpression { Kind: LiteralKind.Text } literal
-        )
+        if (like.Pattern.Unwrapped is not LiteralExpression { Kind: LiteralKind.Text } literal)
         {
             scope.Invalid(
                 like.Pattern.Location,

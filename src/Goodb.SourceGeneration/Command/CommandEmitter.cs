@@ -180,8 +180,7 @@ internal static class CommandEmitter
                 command.Alias,
                 entities,
                 convention,
-                scope,
-                hasStoredRow: command.Kind == CommandKind.Update
+                scope
             );
 
             var assignments = command
