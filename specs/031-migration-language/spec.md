@@ -638,7 +638,7 @@ For a change the tool cannot write, and for one already made by hand:
 declare {
   alter entity Customer { alter @primary id: Uuid; }
 } run {
-  sql(postgres) { … the person's statements … }
+  sql(postgres) { … statements written by hand … }
   sql(sqlite)   { … }
 }
 ```

@@ -11,6 +11,9 @@ internal sealed record AnnotationArgument(string? Name, string Value, TokenKind 
 {
     /// <summary>Whether <c>desc</c> follows it, which only a member of <c>@order_by</c> takes.</summary>
     public bool IsDescending { get; init; }
+
+    /// <summary>Where the value stands.</summary>
+    public LocationInfo? Location { get; init; }
 }
 
 /// <summary><c>@name</c> or <c>@name(arguments)</c> as written, before anything says whether it may stand where it is.</summary>

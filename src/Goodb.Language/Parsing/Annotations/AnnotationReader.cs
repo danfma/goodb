@@ -175,6 +175,7 @@ internal static class AnnotationReader
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
             var name = ReadArgumentName(tokens);
+            var location = tokens.LocationOf(tokens.Current);
 
             var read = StartsNow(tokens) ? ReadNow(tokens, name) : ReadValue(tokens, name);
 
@@ -196,7 +197,7 @@ internal static class AnnotationReader
                 argument = argument with { IsDescending = true };
             }
 
-            arguments.Add(argument);
+            arguments.Add(argument with { Location = location });
 
             if (!tokens.Accept(TokenKind.Comma))
             {
@@ -207,12 +208,12 @@ internal static class AnnotationReader
         return true;
     }
 
-    private static bool StartsNow(TokenStream tokens) =>
+    public static bool StartsNow(TokenStream tokens) =>
         tokens.Current is { Kind: TokenKind.Identifier, Text: "std" }
         && tokens.Peek.Kind == TokenKind.DoubleColon;
 
     // 'std::now()', the only function.
-    private static AnnotationArgument? ReadNow(TokenStream tokens, string? name)
+    public static AnnotationArgument? ReadNow(TokenStream tokens, string? name)
     {
         tokens.Advance();
         tokens.Advance();

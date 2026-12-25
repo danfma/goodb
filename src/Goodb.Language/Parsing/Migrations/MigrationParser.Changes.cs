@@ -1,0 +1,374 @@
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Annotations;
+
+namespace Goodb.SourceGeneration.Parsing.Migrations;
+
+// What the block of 'alter entity' and the body of a member hold.
+internal sealed partial class MigrationParser
+{
+    private const string Removals =
+        "@unique(members), @primary(members), @check(name: \"…\"), @table or 'constraint \"…\"' after 'remove'";
+
+    private List<MemberChange> ReadChanges(string entity)
+    {
+        var changes = new List<MemberChange>();
+
+        while (true)
+        {
+            var annotations = AnnotationReader.Read(_tokens);
+            RefuseDangling(annotations);
+
+            if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
+            {
+                return changes;
+            }
+
+            if (ReadChange(entity) is { } change)
+            {
+                changes.Add(change);
+            }
+        }
+    }
+
+    // Consumes one token at least.
+    private MemberChange? ReadChange(string entity)
+    {
+        var keyword = _tokens.Current;
+        var location = _tokens.LocationOf(keyword);
+
+        switch (keyword.Kind == TokenKind.Identifier ? keyword.Text : null)
+        {
+            case "add":
+                _tokens.Advance();
+
+                return ReadAddition(entity, location);
+            case "alter":
+                _tokens.Advance();
+
+                return ReadAnnotatedMember(entity) is { } altered
+                    ? new AlterMember(altered, location)
+                    : null;
+            case "restore":
+                _tokens.Advance();
+
+                return ReadAnnotatedMember(entity) is { } restored
+                    ? new RestoreMember(restored, location)
+                    : null;
+            case "rename":
+                _tokens.Advance();
+
+                return ReadRenamedMember(location);
+            case "keep":
+                _tokens.Advance();
+
+                return ReadEndingName() is { } kept ? new KeepMember(kept, location) : null;
+            case "drop":
+                _tokens.Advance();
+
+                return ReadEndingName() is { } dropped ? new DropMember(dropped, location) : null;
+            case "remove":
+                _tokens.Advance();
+
+                return ReadRemoval(location);
+            default:
+                Expected("'add', 'alter', 'restore', 'rename', 'keep', 'drop' or 'remove'");
+                SkipRestOfBlock();
+
+                return null;
+        }
+    }
+
+    // 'add' takes a member or an annotation of the entity.
+    private MemberChange? ReadAddition(string entity, LocationInfo location)
+    {
+        var annotations = AnnotationReader.Read(_tokens);
+
+        if (_tokens.Current.Kind == TokenKind.Identifier)
+        {
+            return ReadMember(entity, annotations) is { } member
+                ? new AddMember(member, location)
+                : null;
+        }
+
+        if (annotations.Count != 1)
+        {
+            Expected(
+                "a member, or one of '@primary(…)', '@unique(…)' and '@check(…)', after 'add'"
+            );
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var declared = DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(DeclarationKind.Entity, entity)
+        );
+
+        if (declared.Table is not null || declared.Schema is not null)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                annotations[0].Location,
+                "'@table' is not added: it goes before 'alter entity'"
+            );
+        }
+
+        ExpectEnd();
+
+        return declared.Constraints.Count == 1
+            ? new AddEntityAnnotation(declared.Constraints[0], location)
+            : null;
+    }
+
+    private MigrationMember? ReadAnnotatedMember(string entity) =>
+        ReadMember(entity, AnnotationReader.Read(_tokens));
+
+    // member := annotations Name ":" Type ["?"] ["=" value] ";"
+    private MigrationMember? ReadMember(string entity, IReadOnlyList<Annotation> annotations)
+    {
+        if (_tokens.Current.Kind != TokenKind.Identifier)
+        {
+            Expected("a member");
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        if (_members.ReadName() is not { } name)
+        {
+            return null;
+        }
+
+        if (_members.StartsCollection(out _))
+        {
+            _tokens.Error("a collection has no column, and is not written in a migration");
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        if (_members.ReadType(name) is not { } signature)
+        {
+            return null;
+        }
+
+        ExistingRowsFill? fill = null;
+
+        if (_tokens.Accept(TokenKind.Equals))
+        {
+            fill = ReadFill();
+
+            if (fill is null)
+            {
+                SkipRestOfBlock();
+
+                return null;
+            }
+        }
+
+        ExpectEnd();
+
+        var target = new AnnotationTarget(DeclarationKind.Member, name.Text, entity)
+        {
+            RepeatsConstraints = true,
+        };
+
+        return
+            _members.Declare(signature, annotations, new RemovedBlock([]), target) is { } declared
+            ? new MigrationMember(declared.Property, declared.Reference, fill)
+            : null;
+    }
+
+    // value := literal | "std::now()" | "todo"
+    private ExistingRowsFill? ReadFill()
+    {
+        var first = _tokens.Current;
+
+        if (AnnotationReader.StartsNow(_tokens))
+        {
+            return AnnotationReader.ReadNow(_tokens, null) is { } now
+                ? Fill(ExistingRowsFillKind.Now, now.Value, first)
+                : null;
+        }
+
+        if (!StartsLiteral())
+        {
+            Expected("a literal, 'std::now()' or 'todo' after '='");
+
+            return null;
+        }
+
+        if (AnnotationReader.ReadValue(_tokens, null) is not { } value)
+        {
+            return null;
+        }
+
+        return value.Kind switch
+        {
+            TokenKind.String => Fill(
+                ExistingRowsFillKind.Text,
+                TextLiteral.DecodeSchema(value.Value),
+                first
+            ),
+            TokenKind.Number => Fill(ExistingRowsFillKind.Number, value.Value, first),
+            _ => Fill(
+                value.Value == "todo" ? ExistingRowsFillKind.Todo : ExistingRowsFillKind.Boolean,
+                value.Value,
+                first
+            ),
+        };
+    }
+
+    private bool StartsLiteral() =>
+        _tokens.Current.IsNumber
+        || _tokens.Current.Kind == TokenKind.String
+        || (_tokens.Current.Kind == TokenKind.Minus && _tokens.Peek.IsNumber)
+        || _tokens.IsKeyword("todo")
+        || _tokens.IsKeyword("true")
+        || _tokens.IsKeyword("false");
+
+    private ExistingRowsFill Fill(ExistingRowsFillKind kind, string value, Token first) =>
+        new(kind, value, LocationBetween(first, _tokens.Previous));
+
+    private RenameMember? ReadRenamedMember(LocationInfo location)
+    {
+        if (ReadMemberName() is not { } from)
+        {
+            return null;
+        }
+
+        if (!ReadTo())
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        if (ReadMemberName() is not { } to)
+        {
+            return null;
+        }
+
+        ExpectEnd();
+
+        return new RenameMember(from, to, location);
+    }
+
+    private MemberName? ReadEndingName()
+    {
+        var name = ReadMemberName();
+
+        if (name is not null)
+        {
+            ExpectEnd();
+        }
+
+        return name;
+    }
+
+    private MemberName? ReadMemberName()
+    {
+        if (_tokens.Current.Kind != TokenKind.Identifier)
+        {
+            Expected("a member name");
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var name = _tokens.Advance();
+
+        return new MemberName(name.Text, _tokens.LocationOf(name));
+    }
+
+    private MemberChange? ReadRemoval(LocationInfo location)
+    {
+        if (_tokens.IsKeyword("constraint"))
+        {
+            _tokens.Advance();
+
+            return ReadRemovedConstraint(location);
+        }
+
+        var annotations = AnnotationReader.Read(_tokens);
+
+        if (annotations.Count != 1)
+        {
+            Expected(Removals);
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var removal = annotations[0].IsMalformed ? null : RemovalOf(annotations[0], location);
+
+        if (removal is null && !annotations[0].IsMalformed)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.MigrationSyntaxError,
+                annotations[0].Location,
+                $"expected {Removals} but found '{annotations[0].Text}'"
+            );
+        }
+
+        ExpectEnd();
+
+        return removal;
+    }
+
+    private RemoveConstraintByName? ReadRemovedConstraint(LocationInfo location)
+    {
+        if (_tokens.Current.Kind != TokenKind.String || _tokens.Current.Text.Length == 0)
+        {
+            Expected("the name of a constraint in quotes");
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var name = TextLiteral.DecodeSchema(_tokens.Advance().Text);
+        ExpectEnd();
+
+        return new RemoveConstraintByName(name, location);
+    }
+
+    // removal := "@unique" "(" Name {"," Name} ["," "name" ":" String] ")" | "@primary" "(" Name {"," Name} ")"
+    //          | "@check" "(" "name" ":" String ")" | "@table"
+    private static RemoveEntityAnnotation? RemovalOf(Annotation annotation, LocationInfo location)
+    {
+        var members = annotation.Arguments.TakeWhile(x => x.Name is null).ToList();
+        var named = annotation.Arguments.Skip(members.Count).ToList();
+
+        var isWellFormed =
+            !annotation.EndsInComma
+            && members.All(x => x.Kind == TokenKind.Identifier)
+            && named.Count <= 1
+            && named.All(x => x is { Name: "name", Kind: TokenKind.String, Value.Length: > 0 });
+
+        RemovedAnnotation? removed = annotation.Name switch
+        {
+            "unique" when members.Count > 0 => RemovedAnnotation.Unique,
+            "primary" when members.Count > 0 && named.Count == 0 => RemovedAnnotation.Primary,
+            "check" when annotation.Check is null && members.Count == 0 && named.Count == 1 =>
+                RemovedAnnotation.Check,
+            AnnotationCatalog.Table when annotation.Arguments.Count == 0 => RemovedAnnotation.Table,
+            _ => null,
+        };
+
+        if (!isWellFormed || removed is not { } kind)
+        {
+            return null;
+        }
+
+        return new RemoveEntityAnnotation(
+            kind,
+            new EquatableArray<MemberName>([
+                .. members.Select(x => new MemberName(x.Value, x.Location!)),
+            ]),
+            named.Count == 0 ? null : TextLiteral.DecodeSchema(named[0].Value),
+            location
+        );
+    }
+}

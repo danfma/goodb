@@ -21,5 +21,11 @@ internal sealed record AnnotationTarget(DeclarationKind Kind, string Name, strin
     /// <summary>For a <see cref="DeclarationKind.Collection"/>, which one it is.</summary>
     public ReferenceKind? Collection { get; init; }
 
+    /// <summary>
+    /// Whether a migration restates it (031): there the constraints of a scalar and of its member are written out side by
+    /// side, so that a constraint may be said twice.
+    /// </summary>
+    public bool RepeatsConstraints { get; init; }
+
     public bool IsEntity => Kind is DeclarationKind.Entity or DeclarationKind.AbstractEntity;
 }
