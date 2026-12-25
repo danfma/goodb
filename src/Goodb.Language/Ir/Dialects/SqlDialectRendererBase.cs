@@ -203,56 +203,54 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderAssignments(IReadOnlyList<SqlAssignment> assignments) =>
         string.Join(", ", assignments.Select(x => Quote(x.Column) + " = " + RenderValue(x.Value)));
 
-    private string RenderCreateTable(CreateTableStatement createTable)
+    private string RenderCreateTable(CreateTableStatement createTable) =>
+        $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table)} ({TableElements(createTable)})";
+
+    public string TableElements(CreateTableStatement table)
     {
-        var parts = new List<string>();
-        var key = createTable.TableConstraints?.FirstOrDefault(x =>
+        var key = table.TableConstraints?.FirstOrDefault(x =>
             x.Kind == ConstraintIrKind.PrimaryKey
         );
 
-        foreach (var c in createTable.Columns)
-        {
-            var col = Quote(c.Name) + " " + TypeName(c.DslType);
-            if (c.NotNull)
-            {
-                col += " NOT NULL";
-            }
-
-            col += c.IsGenerated
-                ? RenderGenerated(c, key)
-                : (c.PrimaryKey ? " PRIMARY KEY" : string.Empty);
-
-            if (!string.IsNullOrEmpty(c.Default))
-            {
-                col += " DEFAULT " + RenderColumnDefault(c.Default!);
-            }
-
-            parts.Add(col);
-        }
+        var parts = table.Columns.Select(x => ColumnDefinition(x, key)).ToList();
 
         // Feature 012: table-level constraints (named UNIQUE / CHECK / composite PRIMARY KEY).
         // Both PostgreSQL and SQLite accept inline named constraints in CREATE TABLE, so the
         // rendering is shared; dialect-specific cases (e.g. regex) are added by overrides later.
-        if (createTable.TableConstraints is { Count: > 0 } constraints)
+        var constraints = (table.TableConstraints ?? [])
+            .Where(x => !IsDeclaredByColumn(x, table))
+            .Select(ConstraintDefinition)
+            .Where(x => x.Length > 0);
+
+        parts.AddRange(constraints);
+
+        if (DeclaresForeignKeysInTable && table.ForeignKeys is { } foreignKeys)
         {
-            foreach (var c in constraints.Where(x => !IsDeclaredByColumn(x, createTable)))
-            {
-                var rendered = RenderConstraint(c);
-                if (!string.IsNullOrEmpty(rendered))
-                {
-                    parts.Add(rendered);
-                }
-            }
+            parts.AddRange(foreignKeys.Select(ForeignKeyDefinition));
         }
 
-        if (DeclaresForeignKeysInTable && createTable.ForeignKeys is { } foreignKeys)
-        {
-            parts.AddRange(foreignKeys.Select(RenderForeignKey));
-        }
-
-        var body = string.Join(", ", parts);
-        return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table)} ({body})";
+        return string.Join(", ", parts);
     }
+
+    public string ColumnDefinition(ColumnDef column, ConstraintDef? tableKey)
+    {
+        var definition = Quote(column.Name) + " " + TypeName(column.DslType);
+
+        if (column.NotNull)
+        {
+            definition += " NOT NULL";
+        }
+
+        definition += column.IsGenerated
+            ? RenderGenerated(column, tableKey)
+            : (column.PrimaryKey ? " PRIMARY KEY" : string.Empty);
+
+        return string.IsNullOrEmpty(column.Default)
+            ? definition
+            : definition + " DEFAULT " + DefaultExpression(column.Default!);
+    }
+
+    public string DefaultExpression(string literal) => RenderColumnDefault(literal);
 
     /// <summary>
     /// What follows the type of a column that the database fills: its own numbering, and its key when the column
@@ -273,12 +271,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             return string.Empty;
         }
 
-        var additions = add.ForeignKeys.Select(x => "ADD " + RenderForeignKey(x));
+        var additions = add.ForeignKeys.Select(x => "ADD " + ForeignKeyDefinition(x));
 
         return "ALTER TABLE " + QualifyTable(add.Table) + " " + string.Join(", ", additions);
     }
 
-    private string RenderForeignKey(ForeignKeyDef foreignKey) =>
+    public string ForeignKeyDefinition(ForeignKeyDef foreignKey) =>
         "CONSTRAINT "
         + Quote(foreignKey.Name)
         + " "
@@ -288,8 +286,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             Quote(foreignKey.ReferencedColumn)
         );
 
-    /// <summary>Renders one table-level constraint. Shared across dialects (named inline constraints).</summary>
-    protected virtual string RenderConstraint(ConstraintDef constraint)
+    public string ConstraintDefinition(ConstraintDef constraint)
     {
         var name = "CONSTRAINT " + Quote(constraint.Name) + " ";
 
