@@ -171,6 +171,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
 
+                foreach (
+                    var problem in ColumnNameRules.Problems(schema.Entities, generatorConfig.Naming)
+                )
+                {
+                    productionContext.ReportDiagnostic(problem.ToDiagnostic());
+                }
+
                 foreach (var entity in schema.Entities)
                 {
                     // Abstract entities (US5) are inheritance templates: their members/constraints are
@@ -178,17 +185,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     if (entity.IsAbstract)
                     {
                         continue;
-                    }
-
-                    foreach (
-                        var problem in ColumnNameRules
-                            .FindColumnCollisions(entity, generatorConfig.Naming)
-                            .Concat(
-                                ColumnNameRules.FindSystemColumns(entity, generatorConfig.Naming)
-                            )
-                    )
-                    {
-                        productionContext.ReportDiagnostic(problem.ToDiagnostic());
                     }
 
                     productionContext.AddSource(

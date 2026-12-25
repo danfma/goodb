@@ -10,8 +10,21 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>Build-time checks over the column names of an entity (FR-057).</summary>
 internal static class ColumnNameRules
 {
+    /// <summary>
+    /// What is wrong with the column names of the entities that have a table, one of an inherited member told once,
+    /// where it is written.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> Problems(
+        IEnumerable<EntityModel> entities,
+        NamingConvention convention
+    ) =>
+        InheritedProblems.ToldOnce(
+            entities.Where(x => !x.IsAbstract),
+            x => FindColumnCollisions(x, convention).Concat(FindSystemColumns(x, convention))
+        );
+
     /// <summary>ORM116 for each member whose column is named like a system column of PostgreSQL.</summary>
-    public static IEnumerable<DiagnosticInfo> FindSystemColumns(
+    private static IEnumerable<DiagnosticInfo> FindSystemColumns(
         EntityModel entity,
         NamingConvention convention
     )
@@ -40,7 +53,7 @@ internal static class ColumnNameRules
     /// Finds column name collisions within an entity: two members, values or to-one references, that come to one
     /// column, ignoring the case of ASCII letters as SQLite does (FR-057, 027). Reported as ORM013.
     /// </summary>
-    public static IEnumerable<DiagnosticInfo> FindColumnCollisions(
+    private static IEnumerable<DiagnosticInfo> FindColumnCollisions(
         EntityModel entity,
         NamingConvention convention
     )
