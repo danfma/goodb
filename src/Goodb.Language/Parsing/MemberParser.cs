@@ -2,6 +2,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -10,16 +11,21 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <param name="Type">The token of its type.</param>
 /// <param name="IsNullable">Whether <c>?</c> follows the type.</param>
 /// <param name="Scalar">The custom scalar the type names, or <see langword="null"/>.</param>
+/// <param name="Alias">The alias the type is written with, or <see langword="null"/> (035).</param>
 internal sealed record MemberSignature(
     Token Name,
     Token Type,
     bool IsNullable,
-    ScalarTypeModel? Scalar
+    ScalarTypeModel? Scalar,
+    ModuleAlias? Alias = null
 )
 {
-    public string ValueType => Scalar?.BaseDslType ?? Type.Text;
+    /// <summary>The type the member has, whatever it is written with.</summary>
+    public string TypeName => Alias?.Type?.Name ?? Type.Text;
 
-    public bool IsReference => !TypeMap.TryMap(ValueType, out _) && !char.IsLower(Type.Text[0]);
+    public string ValueType => Scalar?.BaseDslType ?? TypeName;
+
+    public bool IsReference => !TypeMap.TryMap(ValueType, out _) && !char.IsLower(TypeName[0]);
 }
 
 /// <summary>The member a signature and its annotations declare.</summary>
@@ -49,20 +55,29 @@ internal sealed class MemberParser
     private readonly TokenStream _tokens;
     private readonly IReadOnlyDictionary<string, ScalarTypeModel> _scalars;
 
-    public MemberParser(TokenStream tokens, IReadOnlyDictionary<string, ScalarTypeModel> scalars)
+    private readonly ModuleAliases _aliases;
+
+    /// <param name="tokens">The tokens of the file.</param>
+    /// <param name="scalars">The scalars a type can name.</param>
+    /// <param name="aliases">The aliases a type can name; none for a migration, which has no such thing.</param>
+    public MemberParser(
+        TokenStream tokens,
+        IReadOnlyDictionary<string, ScalarTypeModel> scalars,
+        ModuleAliases? aliases = null
+    )
     {
         _tokens = tokens;
         _scalars = scalars;
+        _aliases = aliases ?? ModuleAliases.None;
     }
 
     /// <summary>Whether a collection type, such as <c>Set&lt;Tag&gt;</c>, starts here.</summary>
     public bool StartsCollection(out ReferenceKind kind)
     {
-        kind = ReferenceKind.Ref;
+        var starts = CollectionSyntax.StartsAt(_tokens);
+        kind = starts ? CollectionSyntax.KindOf(_tokens.Current.Text)!.Value : ReferenceKind.Ref;
 
-        return _tokens.Current.Kind == TokenKind.Identifier
-            && TryCollectionKind(_tokens.Current.Text, out kind)
-            && _tokens.Peek.Kind == TokenKind.LeftAngle;
+        return starts;
     }
 
     /// <summary>
@@ -93,9 +108,12 @@ internal sealed class MemberParser
 
         var type = _tokens.Advance();
         var isNullable = _tokens.Accept(TokenKind.Question);
-        var scalar = _scalars.TryGetValue(type.Text, out var found) ? found : null;
+        var alias = _aliases.Find(type.Text);
+        var scalar = _scalars.TryGetValue(alias?.Type?.Name ?? type.Text, out var found)
+            ? found
+            : null;
 
-        return new MemberSignature(name, type, isNullable, scalar);
+        return new MemberSignature(name, type, isNullable, scalar, alias);
     }
 
     /// <summary>
@@ -114,7 +132,7 @@ internal sealed class MemberParser
     )
     {
         var name = signature.Name.Text;
-        var typeName = signature.Type.Text;
+        var typeName = signature.TypeName;
 
         if (TypeMap.TryMap(signature.ValueType, out var clrType))
         {
@@ -142,6 +160,7 @@ internal sealed class MemberParser
             {
                 IsGenerated = declared.IsGenerated,
                 Default = declared.Default,
+                Alias = signature.Alias?.Name,
             };
 
             return new ValueMember(property);
@@ -177,30 +196,11 @@ internal sealed class MemberParser
             _tokens.LocationOf(signature.Type),
             onReference.Column ?? block.Column,
             _tokens.LocationOf(signature.Name)
-        );
+        )
+        {
+            Alias = signature.Alias?.Name,
+        };
 
         return new ReferenceMember(reference);
-    }
-
-    private static bool TryCollectionKind(string text, out ReferenceKind kind)
-    {
-        switch (text)
-        {
-            case "Set":
-                kind = ReferenceKind.Set;
-                return true;
-            case "List":
-                kind = ReferenceKind.List;
-                return true;
-            case "Bag":
-                kind = ReferenceKind.Bag;
-                return true;
-            case "Map":
-                kind = ReferenceKind.Map;
-                return true;
-            default:
-                kind = ReferenceKind.Ref;
-                return false;
-        }
     }
 }

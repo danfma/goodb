@@ -1,0 +1,63 @@
+using System.Linq;
+using System.Threading.Tasks;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Schema;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Language.Tests;
+
+// The files of a project read through the library alone, as what reads the schema that a snapshot carries does.
+public sealed class AliasReadingTests
+{
+    [Test]
+    public async Task The_files_read_together_give_the_model_without_the_aliases()
+    {
+        var models = SchemaReader.ReadAll(
+            [
+                ("schema/app.goql", "module app; entity A { @primary id: Key; }"),
+                ("schema/types.goql", "module app; alias Key = Uuid;"),
+            ],
+            NamingConvention.SnakeCase
+        );
+
+        await Assert.That(models.All(x => x.IsValid)).IsTrue();
+        await Assert
+            .That(models[0].Entities.Single().Properties.Single().DslType)
+            .IsEqualTo("Uuid");
+    }
+
+    [Test]
+    public async Task A_file_that_uses_a_broken_alias_is_not_valid_and_says_nothing()
+    {
+        var models = SchemaReader.ReadAll(
+            [
+                ("schema/app.goql", "module app; entity A { @primary id: Key; }"),
+                ("schema/types.goql", "module app; alias Key = Nothing;"),
+            ],
+            NamingConvention.SnakeCase
+        );
+
+        await Assert.That(models[0].IsValid).IsFalse();
+        await Assert.That(models[0].Diagnostics).IsEmpty();
+        await Assert.That(models[1].Diagnostics.Single().Descriptor.Id).IsEqualTo("ORM320");
+    }
+
+    [Test]
+    public async Task A_long_chain_of_aliases_is_followed_without_recursion()
+    {
+        var chain = string.Join(
+            ' ',
+            Enumerable.Range(0, 20000).Select(x => $"alias A{x} = A{x + 1};")
+        );
+        var schema = SchemaReader.Read(
+            "schema/app.goql",
+            $"module app; {chain} alias A20000 = Int; entity E {{ @primary id: A0; }}",
+            NamingConvention.SnakeCase
+        );
+
+        await Assert.That(schema.IsValid).IsTrue();
+        await Assert.That(schema.Entities.Single().Properties.Single().DslType).IsEqualTo("Int");
+    }
+}

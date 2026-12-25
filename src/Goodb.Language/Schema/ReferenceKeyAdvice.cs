@@ -101,7 +101,7 @@ internal static class ReferenceKeyAdvice
         ImmutableList<string> path
     )
     {
-        var target = entities.FirstOrDefault(x => !x.IsAbstract && x.Name == targetName);
+        var target = entities.FirstOrDefault(x => !x.IsTemplate && x.Name == targetName);
 
         if (target is null)
         {

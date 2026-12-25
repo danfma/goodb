@@ -26,7 +26,7 @@ internal static class InheritedProblems
         Func<EntityModel, IEnumerable<DiagnosticInfo>> rules
     ) =>
         entities
-            .OrderByDescending(x => x.IsAbstract)
+            .OrderByDescending(x => x.IsTemplate)
             .SelectMany(x => WithReasons(x, rules))
             .GroupBy(x => x.Reason)
             .Select(x => x.First().Problem);

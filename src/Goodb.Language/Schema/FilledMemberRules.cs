@@ -28,7 +28,7 @@ internal static class FilledMemberRules
         var problem =
             member.DslType is not ("Short" or "Int" or "Long")
                 ? $"the database fills only a 'Short', an 'Int' or a 'Long', and this is a '{member.DslType}'"
-            : !entity.IsAbstract && EntityColumns.SingleKey(entity)?.Name != member.Name
+            : !entity.IsTemplate && EntityColumns.SingleKey(entity)?.Name != member.Name
                 ? "the database fills only a member that alone is the primary key"
             : member.IsNullable ? "a key that the database fills is never missing; remove the '?'"
             : member.IsConcurrency ? "a '@concurrency' member is filled by Goodb"

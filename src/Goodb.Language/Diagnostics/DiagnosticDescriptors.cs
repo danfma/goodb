@@ -1226,6 +1226,56 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>An alias names what is no type of its module (035).</summary>
+    public static readonly DiagnosticDescriptor UnknownAliasedType = new(
+        id: "ORM320",
+        title: "Alias of a type that does not exist",
+        messageFormat: "Alias '{0}' names '{1}', which is no type of the module",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An alias of itself, directly or through others (035).</summary>
+    public static readonly DiagnosticDescriptor AliasCycle = new(
+        id: "ORM321",
+        title: "Alias of itself",
+        messageFormat: "Alias '{0}' names itself: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>?</c> in an alias (035).</summary>
+    public static readonly DiagnosticDescriptor OptionalAlias = new(
+        id: "ORM322",
+        title: "Optional type in an alias",
+        messageFormat: "Alias '{0}' cannot be optional; write '?' where a member is declared",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An alias or a trait with the name of something else (035).</summary>
+    public static readonly DiagnosticDescriptor TakenTypeName = new(
+        id: "ORM323",
+        title: "Name of an alias or a trait that something else has",
+        messageFormat: "The {0} '{1}' has the name of {2}; give it another",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A trait where a type stands (035).</summary>
+    public static readonly DiagnosticDescriptor TraitAsType = new(
+        id: "ORM324",
+        title: "Trait used as a type",
+        messageFormat: "{0} '{1}', which is a trait: members that entities reuse with 'extending', with no table and no type",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

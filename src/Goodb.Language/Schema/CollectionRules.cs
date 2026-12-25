@@ -16,7 +16,7 @@ internal static class CollectionRules
     public static IEnumerable<DiagnosticInfo> Problems(IReadOnlyList<EntityModel> entities)
     {
         var elements = entities
-            .Where(x => !x.IsAbstract)
+            .Where(x => !x.IsTemplate)
             .GroupBy(x => x.Name, System.StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.First(), System.StringComparer.Ordinal);
 

@@ -37,7 +37,7 @@ internal static class EntityDeclarations
         IEnumerable<SchemaModel> schemas
     ) =>
         schemas
-            .Where(x => x.ModuleSchema is not null || x.Entities.Any(e => !e.IsAbstract))
+            .Where(x => x.ModuleSchema is not null || x.Entities.Any(e => !e.IsTemplate))
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
             .GroupBy(x => x.ModuleName)
             .Where(x => x.Select(d => d.ModuleSchema).Distinct().Count() > 1)
@@ -222,7 +222,7 @@ internal static class EntityDeclarations
 
         foreach (var entity in schema.Entities)
         {
-            if (entity.IsAbstract || declared.Add(GeneratedFileKey(schema, entity)))
+            if (entity.IsTemplate || declared.Add(GeneratedFileKey(schema, entity)))
             {
                 kept.Add(entity);
             }
@@ -243,5 +243,5 @@ internal static class EntityDeclarations
         schemas
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
             .SelectMany(x => x.Entities, (schema, entity) => (Schema: schema, Entity: entity))
-            .Where(x => !x.Entity.IsAbstract);
+            .Where(x => !x.Entity.IsTemplate);
 }

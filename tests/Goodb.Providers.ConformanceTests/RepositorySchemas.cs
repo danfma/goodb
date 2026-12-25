@@ -25,18 +25,16 @@ internal static class RepositorySchemas
 
     public static DatabaseTables Lower(string project)
     {
-        var modules = FilesOf(project)
-            .Select(x =>
-                SchemaReader.Read(
-                    x,
-                    File.ReadAllText(Path.Combine(Root, x)),
-                    NamingConvention.SnakeCase
-                )
-                    is { IsValid: true } schema
-                    ? schema
-                    : throw new InvalidOperationException($"'{x}' is not a valid schema.")
-            )
+        var files = FilesOf(project)
+            .Select(x => (x, File.ReadAllText(Path.Combine(Root, x))))
             .ToList();
+
+        var modules = SchemaReader.ReadAll(files, NamingConvention.SnakeCase);
+
+        if (modules.FirstOrDefault(x => !x.IsValid) is { } invalid)
+        {
+            throw new InvalidOperationException($"'{invalid.FilePath}' is not a valid schema.");
+        }
 
         return DatabaseLowering.Lower(modules, NamingConvention.SnakeCase);
     }

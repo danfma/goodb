@@ -1,0 +1,328 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>
+/// The aliases of one module (035): which names are taken, what each alias comes to, and what is wrong with them, each
+/// told once where it is declared.
+/// </summary>
+internal sealed class AliasResolution
+{
+    private readonly List<(string File, DiagnosticInfo Problem)> _problems = [];
+
+    // Each name of the module that a type can be, with what it is.
+    private readonly Dictionary<string, DeclaredName> _declared = new(
+        System.StringComparer.Ordinal
+    );
+
+    private readonly Dictionary<string, (string File, int Order, AliasDeclaration Alias)> _aliases =
+        new(System.StringComparer.Ordinal);
+
+    private readonly Dictionary<string, TypeReference?> _resolved = new(
+        System.StringComparer.Ordinal
+    );
+
+    private AliasResolution() { }
+
+    /// <param name="files">The files of one module, in the order of their paths.</param>
+    public static IEnumerable<FileTypes> Of(IReadOnlyList<FileDeclarations> files)
+    {
+        var resolution = new AliasResolution();
+        resolution.ClaimNames(files);
+        resolution.ClaimAliases(files);
+
+        foreach (var name in resolution._aliases.OrderBy(x => x.Value.Order).Select(x => x.Key))
+        {
+            resolution.Resolve(name);
+        }
+
+        var module = resolution.Module();
+
+        return files.Select(x => new FileTypes(
+            x.FilePath,
+            module,
+            new EquatableArray<DiagnosticInfo>([
+                .. resolution._problems.Where(p => p.File == x.FilePath).Select(p => p.Problem),
+            ])
+        ));
+    }
+
+    private ModuleAliases Module() =>
+        new(
+            new EquatableArray<ModuleAlias>([
+                .. _resolved
+                    .OrderBy(x => x.Key, System.StringComparer.Ordinal)
+                    .Select(x => new ModuleAlias(x.Key, x.Value, IsEntity(x.Value))),
+            ]),
+            new EquatableArray<string>([
+                .. _declared
+                    .Where(x => x.Value == DeclaredName.Trait)
+                    .Select(x => x.Key)
+                    .OrderBy(x => x, System.StringComparer.Ordinal),
+            ])
+        );
+
+    private bool IsEntity(TypeReference? type) =>
+        type is { IsCollection: false }
+        && _declared.TryGetValue(type.Name, out var kind)
+        && kind == DeclaredName.Entity;
+
+    // An entity and a scalar may be declared by several files of a module, and so may a trait, since each file that
+    // extends it declares it. A trait is refused a name that something else has.
+    private void ClaimNames(IReadOnlyList<FileDeclarations> files)
+    {
+        foreach (var file in files)
+        {
+            foreach (var named in file.Named.Where(x => x.Kind != DeclaredName.Trait))
+            {
+                _declared[named.Name] = named.Kind;
+            }
+        }
+
+        foreach (var file in files)
+        {
+            var ofTheFile = new HashSet<string>(System.StringComparer.Ordinal);
+
+            foreach (var trait in file.Named.Where(x => x.Kind == DeclaredName.Trait))
+            {
+                var holder =
+                    HolderOfTheLanguage(trait.Name)
+                    ?? (
+                        _declared.TryGetValue(trait.Name, out var kind)
+                        && kind != DeclaredName.Trait
+                            ? Described(kind)
+                            : null
+                    )
+                    ?? (ofTheFile.Add(trait.Name) ? null : "another trait of this file");
+
+                if (holder is null)
+                {
+                    _declared[trait.Name] = DeclaredName.Trait;
+                }
+                else
+                {
+                    Taken(file.FilePath, trait.Location, "trait", trait.Name, holder);
+                }
+            }
+        }
+    }
+
+    private void ClaimAliases(IReadOnlyList<FileDeclarations> files)
+    {
+        var order = 0;
+
+        foreach (var file in files)
+        {
+            foreach (var alias in file.Aliases)
+            {
+                var holder =
+                    HolderOfTheLanguage(alias.Name)
+                    ?? (_declared.TryGetValue(alias.Name, out var kind) ? Described(kind) : null)
+                    ?? (_aliases.ContainsKey(alias.Name) ? "another alias" : null);
+
+                if (holder is null)
+                {
+                    _aliases[alias.Name] = (file.FilePath, order++, alias);
+                }
+                else
+                {
+                    Taken(file.FilePath, alias.Location, "alias", alias.Name, holder);
+                }
+            }
+        }
+    }
+
+    private static string? HolderOfTheLanguage(string name) =>
+        TypeMap.TryMap(name, out _) || CollectionSyntax.KindOf(name) is not null
+            ? "a type of the language"
+            : null;
+
+    private static string Described(DeclaredName kind) =>
+        kind switch
+        {
+            DeclaredName.Scalar => "a scalar",
+            DeclaredName.Trait => "a trait",
+            _ => "an entity",
+        };
+
+    // Without recursion, so that a long chain of aliases cannot overflow the compiler.
+    private void Resolve(string name)
+    {
+        var path = new List<string> { name };
+        var onPath = new HashSet<string>(path, System.StringComparer.Ordinal);
+
+        while (path.Count > 0)
+        {
+            var current = path[path.Count - 1];
+
+            if (_resolved.ContainsKey(current))
+            {
+                Leave();
+                continue;
+            }
+
+            var next = NamesOf(_aliases[current].Alias.Type)
+                .FirstOrDefault(x => _aliases.ContainsKey(x) && !_resolved.ContainsKey(x));
+
+            if (next is null)
+            {
+                _resolved[current] = TypeOf(current);
+                Leave();
+            }
+            else if (onPath.Add(next))
+            {
+                path.Add(next);
+            }
+            else
+            {
+                var start = path.IndexOf(next);
+                ReportCycle(path.GetRange(start, path.Count - start));
+            }
+        }
+
+        void Leave()
+        {
+            onPath.Remove(path[path.Count - 1]);
+            path.RemoveAt(path.Count - 1);
+        }
+    }
+
+    private static IEnumerable<string> NamesOf(TypeReference type)
+    {
+        if (type.KeyType is { } key)
+        {
+            yield return key;
+        }
+
+        yield return type.Name;
+    }
+
+    // Reported at the alias of the cycle that is declared first, and told from there.
+    private void ReportCycle(List<string> cycle)
+    {
+        var first = cycle.OrderBy(x => _aliases[x].Order).First();
+        var start = cycle.IndexOf(first);
+        var told = cycle.Skip(start).Concat(cycle.Take(start)).Append(first);
+        var (file, _, alias) = _aliases[first];
+
+        Report(
+            file,
+            DiagnosticDescriptors.AliasCycle,
+            alias.Location,
+            first,
+            string.Join(" -> ", told)
+        );
+
+        foreach (var name in cycle)
+        {
+            _resolved[name] = null;
+        }
+    }
+
+    // Every alias that the type names is resolved by now.
+    private TypeReference? TypeOf(string name)
+    {
+        var (file, _, alias) = _aliases[name];
+        var type = alias.Type;
+
+        if (alias.IsOptional)
+        {
+            Report(file, DiagnosticDescriptors.OptionalAlias, alias.Location, name);
+
+            return null;
+        }
+
+        foreach (var named in NamesOf(type))
+        {
+            if (_aliases.ContainsKey(named))
+            {
+                if (_resolved[named] is null)
+                {
+                    return null;
+                }
+            }
+            else if (_declared.TryGetValue(named, out var kind) && kind == DeclaredName.Trait)
+            {
+                Report(
+                    file,
+                    DiagnosticDescriptors.TraitAsType,
+                    alias.Location,
+                    $"Alias '{name}' cannot name",
+                    named
+                );
+
+                return null;
+            }
+            else if (!_declared.ContainsKey(named) && !TypeMap.TryMap(named, out _))
+            {
+                Report(file, DiagnosticDescriptors.UnknownAliasedType, alias.Location, name, named);
+
+                return null;
+            }
+        }
+
+        if (!type.IsCollection)
+        {
+            return _aliases.ContainsKey(type.Name) ? _resolved[type.Name] : type;
+        }
+
+        var element = Plain(type.Name, file, alias);
+        var key = type.KeyType is { } written ? Plain(written, file, alias) : null;
+
+        return element is null || (type.KeyType is not null && key is null)
+            ? null
+            : type with
+            {
+                Name = element,
+                KeyType = key,
+            };
+    }
+
+    // The name of a type inside of a collection, which takes no collection.
+    private string? Plain(string name, string file, AliasDeclaration alias)
+    {
+        if (!_aliases.ContainsKey(name))
+        {
+            return name;
+        }
+
+        var type = _resolved[name]!;
+
+        if (!type.IsCollection)
+        {
+            return type.Name;
+        }
+
+        Report(
+            file,
+            DiagnosticDescriptors.SyntaxError,
+            alias.Location,
+            $"'{name}' is a collection, and a collection takes none"
+        );
+
+        return null;
+    }
+
+    private void Taken(
+        string file,
+        LocationInfo location,
+        string what,
+        string name,
+        string holder
+    ) => Report(file, DiagnosticDescriptors.TakenTypeName, location, what, name, holder);
+
+    private void Report(
+        string file,
+        DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] args
+    ) =>
+        _problems.Add(
+            (file, new DiagnosticInfo(descriptor, location, new EquatableArray<string>(args)))
+        );
+}

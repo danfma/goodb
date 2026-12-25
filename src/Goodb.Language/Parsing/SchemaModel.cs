@@ -17,8 +17,13 @@ internal sealed record SchemaModel(
     string? ModuleSchema = null
 )
 {
+    /// <summary>
+    /// Whether something of the file is left out for naming an alias that is reported in another place (035).
+    /// </summary>
+    public bool UsesBrokenAlias { get; init; }
+
     /// <summary>Whether the schema is free of error-severity diagnostics and safe to emit.</summary>
-    public bool IsValid => Diagnostics.Count == 0;
+    public bool IsValid => Diagnostics.Count == 0 && !UsesBrokenAlias;
 }
 
 /// <summary>The standard-library kind of a constraint (Feature 012, EdgeQL-inspired).</summary>
@@ -63,7 +68,11 @@ internal sealed record ConstraintModel(
     Expression? Check,
     string? SqlName,
     LocationInfo Location
-);
+)
+{
+    /// <summary>The trait that declares it, or null (035).</summary>
+    public string? Trait { get; init; }
+}
 
 /// <summary>
 /// A custom scalar type (Feature 012 US4): <c>scalar Name extending Base;</c>.
@@ -86,8 +95,8 @@ internal sealed record ScalarTypeModel(
 /// <param name="Properties">Scalar/value properties, in source order.</param>
 /// <param name="References">Relationship references, in source order.</param>
 /// <param name="NameOverride">Explicit database table name (<c>@table</c>); overrides the convention (FR-054).</param>
-/// <param name="IsAbstract">Whether the entity is abstract (emits no table; Feature 012 US5).</param>
-/// <param name="Extends">Base entity names this entity extends/composes (Feature 012 US5).</param>
+/// <param name="Kind">Whether it is a table, or a template of members: an abstract entity or a trait.</param>
+/// <param name="Extends">The names this declaration extends/composes (012 US5, 035).</param>
 /// <param name="Constraints">Entity-level constraints (multi-field / <c>check</c>; Feature 012 US2).</param>
 /// <param name="SchemaOverride">The database schema that its <c>@table</c> gives the entity, or none: then it is that of its module.</param>
 /// <param name="NameLocation">Where the entity is named.</param>
@@ -96,12 +105,16 @@ internal sealed record EntityModel(
     EquatableArray<PropertyModel> Properties,
     EquatableArray<ReferenceModel> References,
     string? NameOverride = null,
-    bool IsAbstract = false,
+    EntityKind Kind = EntityKind.Concrete,
     EquatableArray<string> Extends = default,
     EquatableArray<ConstraintModel> Constraints = default,
     string? SchemaOverride = null,
     LocationInfo? NameLocation = null
-);
+)
+{
+    /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>
+    public bool IsTemplate => Kind != EntityKind.Concrete;
+}
 
 /// <summary>A declared value property.</summary>
 /// <param name="Name">The GoodbQL property name.</param>
@@ -125,6 +138,15 @@ internal sealed record PropertyModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>The trait that declares it, or null (035).</summary>
+    public string? Trait { get; init; }
+
+    /// <summary>The alias that the type is written with, or null (035).</summary>
+    public string? Alias { get; init; }
+
+    /// <summary>The type as a message names it.</summary>
+    public string TypeName => Alias ?? DslType;
+
     /// <summary>Whether the database fills the column at the insert (<c>@generated</c>).</summary>
     public bool IsGenerated { get; init; }
 
@@ -188,6 +210,15 @@ internal sealed record ReferenceModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>The trait that declares it, or null (035).</summary>
+    public string? Trait { get; init; }
+
+    /// <summary>The alias that the target or the whole type is written with, or null (035).</summary>
+    public string? Alias { get; init; }
+
+    /// <summary>The target as a message names it.</summary>
+    public string TypeName => Alias ?? TargetEntity;
+
     /// <summary>The <c>@order_by</c> of a <c>List</c>; null without one.</summary>
     public CollectionOrder? Order { get; init; }
 
