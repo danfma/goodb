@@ -252,6 +252,24 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(message).Contains("more than 32 parts");
     }
 
+    // A key of one reference is refused for that, and adds no part, so only the depth bounds a chain of them.
+    [Test]
+    public async Task A_path_through_too_many_entities_is_not_followed()
+    {
+        var chain = string.Join(
+            " ",
+            Enumerable.Range(0, 40).Select(x => $"@primary(a) entity C{x} {{ a: C{x + 1}; }}")
+        );
+
+        var message = MessageOfTheReference(
+            $"@primary(o, n) entity K {{ o: C0; n: Int; }} {chain} entity C40 {{ @primary id: Int; }}",
+            "k: K;"
+        );
+
+        await Assert.That(message).Contains("goes through more than 32 entities");
+        await Assert.That(message).Contains("'k_n: Int;'");
+    }
+
     // ORM031 reports the name; the advice must not pass over it in silence.
     [Test]
     [Arguments("@primary(y, z) entity K { n: Int; }", "no value member can be suggested")]
