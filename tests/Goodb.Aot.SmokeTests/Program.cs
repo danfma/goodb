@@ -127,7 +127,7 @@ static async Task<string> Items(ISessionFactory factory)
         await writing.CreateItemWithNote(Guid.NewGuid(), $"alone-{id}", Guid.NewGuid(), "note");
 
         await using var transaction = await writing.BeginTransactionAsync();
-        await writing.CreateItem(id, name, 1, "{\"k\":1}", 0);
+        await writing.CreateItem(id, name, 1, "{\"k\":1}");
         await writing.CreateItemWithNote(Guid.NewGuid(), $"joined-{id}", Guid.NewGuid(), "note");
         await transaction.CommitAsync();
     }
@@ -204,7 +204,7 @@ static async Task<string> Group(ISession session)
     var id = Guid.NewGuid();
     var name = $"grouped-{id}";
 
-    await session.CreateItem(id, "ungrouped", 1, "{}", 0);
+    await session.CreateItem(id, "ungrouped", 1, "{}");
 
     var read = new StringBuilder().Append(await session.Items.Rename(id, name));
 

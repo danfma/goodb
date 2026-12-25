@@ -197,6 +197,62 @@ public sealed class UpsertConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task Every_update_adds_one_to_the_version(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var inserted = await session.SaveDocument(1, "first");
+        var onConflict = await session.SaveDocument(1, "second");
+        var edited = await session.EditDocument(1, 1, "third");
+        var stale = await session.EditDocument(1, 1, "lost");
+        var rows = await session.TouchDocuments("fourth");
+
+        await Assert.That(inserted).IsEqualTo(0);
+        await Assert.That(onConflict).IsEqualTo(1);
+        await Assert.That(edited).IsEqualTo(2);
+        await Assert.That(stale).IsNull();
+        await Assert.That(rows).IsEqualTo(1);
+
+        await foreach (var document in session.Document(1))
+        {
+            await Assert.That(document.Body).IsEqualTo("fourth");
+            await Assert.That(document.Version).IsEqualTo(3);
+        }
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_overwritten_version_is_counted_from(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.ImportDocument(7, "kept", 41);
+
+        await Assert.That(await session.SaveDocument(7, "changed")).IsEqualTo(42);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task An_insert_writes_the_version_over_a_table_without_a_default(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync(provider);
+        var table = provider == "postgres" ? "stockroom.document" : "\"stockroom.document\"";
+
+        await harness.ExecuteAsync(
+            (provider == "postgres" ? "CREATE SCHEMA stockroom; " : string.Empty)
+                + $"CREATE TABLE {table} (id integer PRIMARY KEY, body text NOT NULL, version integer NOT NULL)"
+        );
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await Assert.That(await session.SaveDocument(1, "first")).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task An_upsert_takes_part_in_the_transaction_of_the_session(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

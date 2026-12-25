@@ -58,11 +58,10 @@ mutation create_author_with_article(aid: Uuid, aname: String, artid: Uuid, title
   returning r.id
 }
 
-mutation create_account(id: Uuid, balance: Int, version: Int) {
+mutation create_account(id: Uuid, balance: Int) {
   insert Account a {
     a.id = id
     a.balance = balance
-    a.version = version
   }
 }
 
@@ -81,12 +80,11 @@ mutation create_document(id: Uuid, data: Json) {
 }
 
 # update with optimistic concurrency: matches the expected version; stale → 0 rows affected.
-mutation bump_account_balance(id: Uuid, balance: Int, expectedVersion: Int, newVersion: Int) {
+mutation bump_account_balance(id: Uuid, balance: Int, expectedVersion: Int) {
   update Account a
   where a.id == id && a.version == expectedVersion
   set {
     a.balance = balance
-    a.version = newVersion
   }
 }
 

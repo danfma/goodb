@@ -24,20 +24,20 @@ public sealed class CommandConcurrencyTests
 
         await using (var session = await factory.OpenSessionAsync())
         {
-            await session.CreateAccount(id, 100, 0);
+            await session.CreateAccount(id, 100);
         }
 
         // First writer wins: version 0 → 1.
         await using (var session = await factory.OpenSessionAsync())
         {
-            var affected = await session.BumpAccountBalance(id, 150, 0, 1);
+            var affected = await session.BumpAccountBalance(id, 150, 0);
             await Assert.That(affected).IsEqualTo(1);
         }
 
         // Second writer is stale (where a.version == 0 matches no row) → 0 affected.
         await using (var session = await factory.OpenSessionAsync())
         {
-            var affected = await session.BumpAccountBalance(id, 200, 0, 1);
+            var affected = await session.BumpAccountBalance(id, 200, 0);
             await Assert.That(affected).IsEqualTo(0);
         }
 

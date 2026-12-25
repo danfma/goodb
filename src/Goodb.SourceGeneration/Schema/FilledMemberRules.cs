@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class FilledMemberRules
 {
     public static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
-        entity.Properties.SelectMany(x => Generated(entity, x));
+        entity.Properties.SelectMany(x => Generated(entity, x).Concat(Version(entity, x)));
 
     // SQLite fills no column but the whole key of one integer column.
     private static IEnumerable<DiagnosticInfo> Generated(EntityModel entity, PropertyModel member)
@@ -38,6 +38,37 @@ internal static class FilledMemberRules
             );
         }
     }
+
+    // Each update adds one to it, which has to change it.
+    private static IEnumerable<DiagnosticInfo> Version(EntityModel entity, PropertyModel member)
+    {
+        if (!member.IsConcurrency)
+        {
+            yield break;
+        }
+
+        var problem =
+            member.IsNullable
+                ? "NULL plus 1 is still NULL, so no update would change it; remove the '?'"
+            : IsPartOfKey(entity, member) ? "a key does not change"
+            : null;
+
+        if (problem is not null)
+        {
+            yield return Report(
+                DiagnosticDescriptors.InvalidConcurrencyMember,
+                entity,
+                member,
+                problem
+            );
+        }
+    }
+
+    private static bool IsPartOfKey(EntityModel entity, PropertyModel member) =>
+        member.IsPrimary
+        || entity.Constraints.Any(x =>
+            x.Kind == ConstraintKind.Primary && x.Targets.Contains(member.Name)
+        );
 
     private static DiagnosticInfo Report(
         Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,

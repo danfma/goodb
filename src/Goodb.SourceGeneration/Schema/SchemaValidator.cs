@@ -299,8 +299,8 @@ internal static class SchemaValidator
             or ConstraintKind.MinExclusive
             or ConstraintKind.Range => type.IsNumeric || type.IsTemporal,
             ConstraintKind.Primary => type.CanIdentify,
-            // The column starts at 0, which no other type takes on PostgreSQL.
-            ConstraintKind.Concurrency => type.IsNumeric || type.IsText,
+            // It starts at 0 and each update adds 1 to it, which only a number takes.
+            ConstraintKind.Concurrency => type.IsNumeric,
             // CheckDefinition types the operands.
             ConstraintKind.Check => true,
             // unique/one_of compare the member's value.
