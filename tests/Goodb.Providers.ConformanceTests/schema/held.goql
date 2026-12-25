@@ -1,0 +1,70 @@
+# A parameter in each place that takes one besides a filter on a member, held to the type it meets there.
+module held;
+
+entity Item {
+  id: Int { constraint primary; }
+  n: Int;
+  s: String;
+  price: Decimal;
+}
+
+mutation add_item(id: Int, n: Int, s: String, price: Decimal) {
+  insert Item i { i.id = id i.n = n i.s = s i.price = price }
+}
+
+query held_items() { from i in Item order by i.id select i }
+
+# order by
+query items_with_first(first: Long) {
+  from i in Item
+  order by i.n == first ? 0 : 1, i.id
+  select i
+}
+
+query items_by_distance(from_price: Decimal) {
+  from i in Item
+  order by i.price - from_price descending
+  select i
+}
+
+# skip and take
+query item_page(skipped: Byte, taken: Short) {
+  from i in Item
+  order by i.id
+  skip skipped
+  take taken
+  select i
+}
+
+# arithmetic
+query items_over(extra: Short, bound: Long) {
+  from i in Item
+  where i.n + extra > bound
+  order by i.id
+  select i
+}
+
+mutation raise_price(id: Int, by: Short) {
+  update Item i where i.id == id set { i.price = i.price + by }
+}
+
+# on conflict
+mutation put_item(id: Int, n: Short, added: Byte) {
+  insert Item i { i.id = id i.n = n i.s = "new" i.price = 1.5 }
+  on conflict (i.id) update { i.n = n i.price += added }
+}
+
+# text functions
+query items_containing(part: Char) {
+  from i in Item
+  where i.s.Contains(part)
+  order by i.id
+  select i
+}
+
+query items_named(name: String) {
+  from i in Item
+  where i.s.Trim().ToLower() == name.ToLower()
+  order by i.id
+  select i
+}
