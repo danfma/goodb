@@ -99,12 +99,14 @@ public sealed class ToolApplyConformanceTests
         database.Capture(Members(Id, Code));
         await database.ApplyAsync();
         await database.ExecuteAsync("INSERT INTO app.member (id, code) VALUES (1, 7), (2, 7)");
+
         var unique = new ConstraintSnapshot(
             ConstraintSnapshotKind.Unique,
             "member_code_key",
             ["code"],
             null
         );
+
         database.Capture(
             new(1, ["app"], [new TableSnapshot("app", "member", [Id, Code], [unique])])
         );
