@@ -5,6 +5,7 @@ using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -147,7 +148,7 @@ internal sealed class EntityChanges
     private void Restore(MemberShape member)
     {
         var isDeclared = _declared.Has(member.Name);
-        var isFilled = !isDeclared && !member.IsNullable;
+        var isFilled = !isDeclared && !member.IsNullable && !HasEmptyForMissing(member);
         var text = DeclarationText.Member(Target.Model, member.Name);
         var kept = _pair.KeptColumn(member.Name)!;
 
@@ -186,9 +187,14 @@ internal sealed class EntityChanges
 
         return
         [
-            member.IsNullable
-                ? "The column comes back with the data it was kept with, which may be out of date."
-                : "The column comes back with its data; rows written meanwhile hold no value.",
+            member switch
+            {
+                { IsNullable: true } =>
+                    "The column comes back with the data it was kept with, which may be out of date.",
+                _ when HasEmptyForMissing(member) =>
+                    "The column comes back with its data; rows written meanwhile hold an empty collection.",
+                _ => "The column comes back with its data; rows written meanwhile hold no value.",
+            },
         ];
     }
 
@@ -383,6 +389,10 @@ internal sealed class EntityChanges
         Source.Member(member) is not null
         || _pair.KeptColumn(member) is not null
         || Target.Member(member) is { IsNullable: false } or { Default: not null };
+
+    // The column of a collection of values keeps its default when it is kept, so no row is without a value (037).
+    private static bool HasEmptyForMissing(MemberShape member) =>
+        ValueCollectionType.Of(member.Type) is not null;
 
     private static string Fill(bool isFilled) => isFilled ? " = todo" : string.Empty;
 }

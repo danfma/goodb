@@ -120,6 +120,7 @@ Each on PostgreSQL and SQLite.
 - **FR-026**: `CREATE TABLE`, the schema snapshot, the comparison with an existing database (027), `migration create`, the replay
   and the migration language treat the member as a column. The migration language writes it as the schema does.
 - **FR-027**: Turning a member into a collection, or changing its kind or element type, is a change that the tool does not derive.
+- **FR-028**: A kept collection keeps its default, so `restore` takes no value for it and `create` writes no `todo`.
 
 ## Diagnostics
 
