@@ -111,6 +111,12 @@ internal static class MigrationScript
         Line(script, HistoryTable.RefusalOfAnOlderHistory + ";");
         Line(script, LockGuard());
 
+        // A transaction is stopped by its record, which goes first. Without one the record goes last, too late.
+        if (!migration.RunsInTransaction)
+        {
+            Line(script, OwnGuard(history, migration.File.Name.Value));
+        }
+
         if (previous is not null)
         {
             Line(script, Guard(history, previous.File.Name.Value));
@@ -152,6 +158,12 @@ internal static class MigrationScript
         CatalogLookups.Block(
             $"BEGIN IF NOT {DatabaseLock.IsHeldHere} "
                 + "THEN RAISE EXCEPTION 'the lock of the database is not held'; END IF; END"
+        ) + ";";
+
+    private static string OwnGuard(HistoryTable history, string name) =>
+        CatalogLookups.Block(
+            $"BEGIN IF EXISTS (SELECT 1 FROM {history.Qualified} WHERE \"name\" = '{name}') "
+                + $"THEN RAISE EXCEPTION '{name} is applied already'; END IF; END"
         ) + ";";
 
     // The name is of the letters of a migration, so it stands in a literal and in a message as it is.
