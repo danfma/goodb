@@ -45,6 +45,7 @@ internal sealed class SchemaParser
     private readonly Dictionary<string, EntityModel> _entitiesByName = new(
         System.StringComparer.Ordinal
     );
+
     private string? _moduleSchema;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
@@ -647,7 +648,16 @@ internal sealed class SchemaParser
             var modifier = _tokens.Current.Text;
             var block = ReadRemovedModifiers();
             SkipPastEndOfModifiers();
-            ReportRemoved(location, modifier, $"'{Joined(annotations, block)}{name}: {type};'");
+
+            var newText = NewMemberText(
+                entity,
+                $"{name}: {type};",
+                annotations,
+                HeldTo(block, name, valueType),
+                isReference: valueType is null
+            );
+
+            ReportRemoved(location, modifier, newText);
 
             return block;
         }

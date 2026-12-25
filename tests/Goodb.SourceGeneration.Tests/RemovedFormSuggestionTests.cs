@@ -162,4 +162,32 @@ public sealed class RemovedFormSuggestionTests
             .That(diagnostics.First(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
             .DoesNotContain("@max_length(");
     }
+
+    [Test]
+    public async Task The_word_of_the_reason_is_the_one_that_was_written()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} a: Int {{ constraint default(1); }} }}"
+        );
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .Contains("as 'constraint default' never said");
+    }
+
+    // The modifiers of before blocks are judged as the statements of a block are.
+    [Test]
+    [Arguments("a: String concurrency;", "@concurrency a:")]
+    [Arguments("o: E primary;", "@primary o:")]
+    public async Task A_modifier_that_the_member_does_not_take_is_not_suggested(
+        string member,
+        string suggestion
+    )
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {member} }}");
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .DoesNotContain(suggestion);
+    }
 }
