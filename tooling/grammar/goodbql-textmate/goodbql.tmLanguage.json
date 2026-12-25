@@ -58,6 +58,11 @@
     "keyword": {
       "patterns": [
         {
+          "comment": "A word only where it declares (035): elsewhere 'alias' and 'trait' are names.",
+          "match": "\\balias(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*=(?!=))|\\btrait(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*(\\{|extending\\b|//|#|/\\*|$))",
+          "name": "keyword.control.goodbql"
+        },
+        {
           "comment": "A word only in front of an assignment (029).",
           "match": "\\boverwrite(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*\\.)",
           "name": "keyword.control.goodbql"

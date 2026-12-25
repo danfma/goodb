@@ -40,6 +40,9 @@
   "extending"
   "abstract"
   "on"
+  ; 035: a name for a type, and members that entities reuse
+  "alias"
+  "trait"
   ; 023: upsert
   "conflict"
   "ignore"
@@ -92,6 +95,8 @@
 (update_statement "update" . (identifier) @type)
 (delete_statement "delete" . (identifier) @type)
 (into_clause (qualified_identifier (identifier) @type))
+(alias_definition name: (identifier) @type)
+(trait_definition name: (identifier) @type)
 
 ; Unit names: each becomes a method
 (query_definition "query" . (identifier) @function)

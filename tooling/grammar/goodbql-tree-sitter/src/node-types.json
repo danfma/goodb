@@ -1,5 +1,35 @@
 [
   {
+    "type": "alias_definition",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "type_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "annotation",
     "named": true,
     "fields": {
@@ -990,6 +1020,10 @@
       "required": false,
       "types": [
         {
+          "type": "alias_definition",
+          "named": true
+        },
+        {
           "type": "entity_definition",
           "named": true
         },
@@ -1012,6 +1046,10 @@
         {
           "type": "scalar_definition",
           "named": true
+        },
+        {
+          "type": "trait_definition",
+          "named": true
         }
       ]
     }
@@ -1030,6 +1068,40 @@
         },
         {
           "type": "when_clause",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "trait_definition",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "extends_clause",
+          "named": true
+        },
+        {
+          "type": "member_declaration",
           "named": true
         }
       ]
@@ -1314,6 +1386,10 @@
     "named": false
   },
   {
+    "type": "alias",
+    "named": false
+  },
+  {
     "type": "ascending",
     "named": false
   },
@@ -1456,6 +1532,10 @@
   },
   {
     "type": "take",
+    "named": false
+  },
+  {
+    "type": "trait",
     "named": false
   },
   {
