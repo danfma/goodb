@@ -39,20 +39,19 @@ The sample project lives at:
 samples/Goodb.Sample.Quickstart/
 ```
 
-Its GoodbQL files are:
+Its schema, mutations and queries are in one GoodbQL file:
 
 ```text
 samples/Goodb.Sample.Quickstart/schema/app.goql
-samples/Goodb.Sample.Quickstart/schema/app.goql
 ```
 
-Run the sample without a database to preview the generated surface:
+Run it without any database server: it applies the schema to SQLite in memory, inserts, loads and queries.
 
 ```sh
 dotnet run --project samples/Goodb.Sample.Quickstart
 ```
 
-Set `GOODB_SAMPLE_DB` to a PostgreSQL connection string to run schema apply, insert, load, and query operations:
+Set `GOODB_SAMPLE_DB` to a PostgreSQL connection string to run the same units on PostgreSQL:
 
 ```sh
 GOODB_SAMPLE_DB="Host=localhost;Database=goodb;Username=postgres;Password=postgres" dotnet run --project samples/Goodb.Sample.Quickstart
@@ -64,21 +63,21 @@ The exact connection string depends on your local PostgreSQL setup.
 
 Schema modules use `.goql` files:
 
-```dql
+```goql
 module app;
 
 entity User {
-  id: uuid primary;
-  email: str;
-  created_at: datetime;
-  bio: str?;
+  id: Uuid { constraint primary; }
+  email: String;
+  created_at: DateTime;
+  bio: String?;
   posts: Set<Post>;
-  version: int concurrency;
+  version: Int { constraint concurrency; }
 }
 
 entity Post {
-  id: uuid primary;
-  title: str;
+  id: Uuid { constraint primary; }
+  title: String;
   author: User;
 }
 ```
@@ -86,11 +85,12 @@ entity Post {
 Important first-pass rules:
 
 - `module app;` maps the module to the database schema and generated namespace segment.
-- Members use `name: TypeExpr`.
+- Members use `name: Type`, followed by `;` or by a block of constraints: `id: Uuid { constraint primary; }`.
+- Value types are PascalCase: `Uuid`, `String`, `Int`, `DateTime`, and the others in the [schema guide](guides/goodbql-schema.md#value-types).
 - Members are required by default.
 - `?` marks an optional value.
-- `author: User` is a single reference.
-- `posts: Set<Post>` is a relationship collection.
+- `author: User` is a single reference. The C# entity has its key, `AuthorId`.
+- `posts: Set<Post>` is a relationship collection. A query reads it by naming it in the shape it selects.
 
 More detail: [GoodbQL schema guide](guides/goodbql-schema.md).
 
@@ -98,7 +98,7 @@ More detail: [GoodbQL schema guide](guides/goodbql-schema.md).
 
 Write units live in `.goql` files and use `mutation`:
 
-```dql
+```goql
 module app;
 
 mutation create_user(@id: Uuid, @email: String, @created_at: DateTime, @version: Int) {
@@ -117,7 +117,7 @@ This unit generates a C# method named `CreateUser`. Insert result inference and 
 
 Read units use `query`:
 
-```dql
+```goql
 query users_by_email(@email: String) {
   from u in User
   where u.email == @email
@@ -129,7 +129,7 @@ This unit generates a C# method named `UsersByEmail`. The selected shape is a fu
 
 Projection queries select exactly the requested fields:
 
-```dql
+```goql
 query user_contacts(@since: DateTime) {
   from u in User
   where u.created_at >= @since
@@ -167,9 +167,3 @@ await using (var session = await factory.OpenSessionAsync())
 Generated namespaces use `PascalCaseEachPart(RootNamespace + schema folders + module)`. In the sample, the generated namespace is `Goodb.Sample.Quickstart.Schema.App`.
 
 More detail: [naming and generated code](guides/naming-and-generated-code.md).
-
-## Validation Notes
-
-This documentation feature validates examples against the current grammar and sample files. The full database round-trip depends on a live PostgreSQL database and is not required just to read or build the docs.
-
-During the documentation implementation, `./build.sh restore` followed by `./build.sh build` completed successfully with 0 warnings and 0 errors.

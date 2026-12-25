@@ -1,35 +1,56 @@
 # Capability Status
 
-Goodb is early project code. This page separates what is implemented in the current repository from what is planned or deferred in the SpecKit design artifacts.
+Goodb is early project code. This page says what exists in the repository today and what does not.
 
 ## Labels
 
-- **Implemented**: Present in current source, tests, samples, or the active compatibility baseline.
-- **Planned**: Specified by current SpecKit artifacts but not yet implemented.
-- **Deferred**: Intentionally moved out of current scope or a future feature.
-- **Illustrative**: Valid documentation example or shape that is not independently end-to-end verified by this documentation work.
+- **Implemented**: Present in current source and covered by its tests.
+- **Partial**: Present, with the limits the notes say.
+- **Planned**: Intended, not yet implemented.
+- **Deferred**: Intentionally left out of the current scope.
 
-## Current Matrix
+## Schema
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| .NET 10 / C# 14 project baseline | **Implemented** | `global.json` pins SDK `10.0.201` with `latestFeature` roll-forward. |
-| GoodbQL schema files (`.goql`) | **Implemented** | Used by the sample and generator tests. |
-| GoodbQL query/mutation files (`.goql`) | **Implemented** | Current syntax uses `query`, `mutation`, explicit aliases, alias-qualified members, and symbolic operators. |
-| PostgreSQL provider | **Implemented** | Current reference provider and integration-test target. |
-| Spatial PostgreSQL companion package | **Implemented** | Present as `src/Goodb.Spatial.PostgreSql/`. |
-| `Ref<T>` and collection relationship load-state types | **Implemented** | Present under `src/Goodb.Abstractions/Entities/`. |
-| Generated raw string SQL literals | **Implemented** | The generator emits static SQL through raw string literal helpers. |
-| `returning` on mutations | **Implemented** | Covered in generator tests and the current grammar baseline. |
-| `with` value flow and ref/FK assignment | **Implemented** | Present in current parser/emitter code and sample units. Older `003` contract notes may still describe this as planned next; current source is the tie-breaker. |
-| Predicates with `&&`, `\|\|`, `!`, `is null`, `in` in `where` and `check` | **Implemented** | Type-checked at build time. |
-| `@` parameters, `where … when`, `skip` and `take` | **Implemented** | Feature `016`. |
-| SQLite provider and generalized SQL dialect framework | **Planned** | Specified by feature `005`; not documented here as shipped. |
-| NMemory provider | **Deferred** | Future opt-in non-AOT provider direction. SQLite in-memory is the planned AOT-friendly in-memory path. |
-| NuGet packaging | **Planned** | Do not assume public package availability from these docs. |
+| Entities, value types, optional members, references and collections in `.goql` files | **Implemented** | See the [schema guide](guides/goodbql-schema.md). `List`, `Bag` and `Map` behave as `Set` does. |
+| Constraints (`primary`, `concurrency`, `unique`, `check`, bounds, lengths, allowed values), composite ones included | **Implemented** | A `concurrency` member is not checked or incremented by Goodb itself. |
+| Custom scalars and abstract entities (`extending`) | **Implemented** | |
+| Foreign keys | **Implemented** | For references to an entity with a single-column key. |
+| `Json` and `JsonText` | **Implemented** | |
+| Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |
+| Spatial types | **Planned** | `src/Goodb.Spatial.PostgreSql/` is an empty project today. |
 
-## Verification Expectations
+## Queries And Writes
+
+| Capability | Status | Notes |
+| --- | --- | --- |
+| `query` and `mutation` units, `group`, `with` bindings, `returning` | **Implemented** | See [queries and mutations](guides/queries-and-mutations.md). |
+| Predicates, arithmetic, text operations, choices (`??`, `? :`), membership | **Implemented** | Type-checked at build time. |
+| `@` parameters, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
+| Shapes, nested references and collections, backlinks, `into` your own records | **Implemented** | One statement for each query. |
+| Upsert (`on conflict … update \| ignore`) | **Implemented** | |
+| Aggregates and grouping | **Planned** | |
+| Inserting many rows in one mutation | **Planned** | |
+
+## Runtime, Providers And Tools
+
+| Capability | Status | Notes |
+| --- | --- | --- |
+| .NET 10 / C# 14, SQL fixed at build time, Native AOT | **Implemented** | `global.json` pins the SDK. `tests/Goodb.Aot.SmokeTests` is published and run by CI. |
+| PostgreSQL provider | **Implemented** | |
+| SQLite provider | **Implemented** | The same units run on both; see the guides for where the databases differ. |
+| Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
+| `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |
+| Migrations engine (`Goodb.Migrations`): create, apply, baseline, status, dry run | **Partial** | Applies and baselines on PostgreSQL only; SQLite gets a dry run. Forward only. |
+| `goodb` command-line tool | **Partial** | `migration create` and `status` do not yet find the model of your project; use the `MigrationRunner` API. |
+| Syntax highlighting for VS Code and Zed | **Implemented** | Under `tooling/`. |
+| Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |
+| NuGet packages | **Planned** | Use project references. |
+| NMemory provider | **Deferred** | |
+
+## Verification
 
 - `./build.sh build` checks the repository build.
-- `./build.sh all` also runs test hosts and includes PostgreSQL provider tests that require Docker.
-- Runtime quickstart examples that require a database are marked as such; documentation examples are kept close to the checked-in sample files.
+- `dotnet test --solution Goodb.slnx` runs every test project, as CI does. The PostgreSQL tests need Docker.
+- `./build.sh test` runs only part of them.

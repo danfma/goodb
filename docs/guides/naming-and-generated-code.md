@@ -6,7 +6,7 @@ GoodbQL is authored in a database-friendly style, while generated C# uses .NET n
 
 GoodbQL unit names are snake_case:
 
-```dql
+```goql
 query users_by_email(@email: String) {
   from u in User
   where u.email == @email
@@ -35,9 +35,9 @@ A [group](queries-and-mutations.md#groups) name is snake_case too. `group old_pr
 
 Entities are authored as PascalCase:
 
-```dql
+```goql
 entity User {
-  created_at: datetime;
+  created_at: DateTime;
 }
 ```
 
@@ -65,7 +65,7 @@ using Goodb.Sample.Quickstart.Schema.App;
 
 `select u` returns full immutable entities:
 
-```dql
+```goql
 query users_by_email(@email: String) {
   from u in User
   where u.email == @email
@@ -75,7 +75,7 @@ query users_by_email(@email: String) {
 
 `select { ... }` returns a distinct projection type with exactly the selected members:
 
-```dql
+```goql
 query user_contacts(@since: DateTime) {
   from u in User
   where u.created_at >= @since
