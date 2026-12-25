@@ -150,6 +150,7 @@ public sealed class DiagnosticPositionTests
             .ToList();
 
         await Assert.That(found).IsNotEmpty();
+
         await Assert
             .That(Place(found[0]))
             .IsEqualTo($"schema/shop.goql {UnitLine}:{column}+{length}");

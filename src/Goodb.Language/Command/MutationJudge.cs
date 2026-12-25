@@ -23,12 +23,6 @@ internal sealed record JudgedMutations(
 )
 {
     public static JudgedMutations Nothing { get; } = new([], [], ReachesLackingEntity: false);
-
-    /// <summary>
-    /// What a build takes of a file, whose mutations are written as one class: nothing where one of them reaches an
-    /// entity that lacks members.
-    /// </summary>
-    public JudgedMutations WholeFile() => ReachesLackingEntity ? Nothing : this;
 }
 
 /// <summary>

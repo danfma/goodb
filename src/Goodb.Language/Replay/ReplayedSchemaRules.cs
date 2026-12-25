@@ -235,11 +235,11 @@ internal sealed class ReplayedSchemaRules
 
     private Ir.CreateTableStatement TableOf(ReplayedEntity entity)
     {
-        EntityModel[] declared =
-        [
-            entity.Model,
-            .. Targets(entity).Where(x => x != entity).Select(x => x.Model),
-        ];
+        var declared = Targets(entity)
+            .Where(x => x != entity)
+            .Select(x => x.Model)
+            .Prepend(entity.Model)
+            .ToArray();
 
         return TableLowering.BuildCreateTable(
             entity.Model,

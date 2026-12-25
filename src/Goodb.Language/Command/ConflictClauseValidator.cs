@@ -65,6 +65,7 @@ internal sealed class ConflictClauseValidator(
         var leftOut = InsertOmissions
             .Of(command, _entity, positions)
             .ByPosition.Select(x => x.Position.Member);
+
         var computed = conflict.Key.FirstOrDefault(leftOut.Contains);
 
         if (computed is not null)

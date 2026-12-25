@@ -47,7 +47,12 @@ internal sealed record InsertOmissions(
 
         var positioned = positions
             .Where(x => !assigned.Contains(x.Member))
-            .Select(x => new PositionedMember(entity.Properties.First(p => p.Name == x.Member), x))
+            .Join(
+                entity.Properties,
+                x => x.Member,
+                x => x.Name,
+                (position, member) => new PositionedMember(member, position)
+            )
             .ToList();
 
         var unfilled = left.Where(x => !x.IsNullable && x.Fill == MemberFill.None)
