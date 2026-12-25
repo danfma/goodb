@@ -183,7 +183,8 @@ internal sealed class UnitParser
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
-            if (IsKeyword("group"))
+            // A bare 'group' opens nothing: it is a unit that does not parse, and what follows it is still read.
+            if (IsKeyword("group") && IsNamedBlock(_pos))
             {
                 _diagnostics.Add(Located(DiagnosticDescriptors.NestedGroup, Current, authored));
                 _pos = EndOfUnit(_pos, inGroup: true);
@@ -238,8 +239,10 @@ internal sealed class UnitParser
     // someone else, which is the next declaration or, in a group, the group's own '}'.
     private int EndOfUnit(int start, bool inGroup)
     {
-        // A nested group holds declarations of its own, so only its braces say where it ends.
-        var isGroup = _tokens[start].Text == "group";
+        // A group holds declarations of its own, so only its braces say where it ends.
+        var isGroup =
+            _tokens[start].Text == "group"
+            && (IsNamedBlock(start) || _tokens[start + 1].Kind == TokenKind.LeftBrace);
         var depth = 0;
         var i = start + 1;
 
@@ -276,6 +279,11 @@ internal sealed class UnitParser
 
         return i;
     }
+
+    // Whether the token at `index` is followed by a name and the brace that opens its body.
+    private bool IsNamedBlock(int index) =>
+        _tokens[index + 1].Kind == TokenKind.Identifier
+        && _tokens[index + 2].Kind == TokenKind.LeftBrace;
 
     private bool IsRightBrace(int index) => _tokens[index].Kind == TokenKind.RightBrace;
 
