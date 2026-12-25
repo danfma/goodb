@@ -23,7 +23,8 @@ deterministic.
 - Explicit `as {name}` → exact constraint name on both dialects.
 - Default name: `<table>_<col(s)>_<kindsuffix>` (e.g. `users_email_key`, `users_first_last_uniq`,
   `users_chk_1`). Deterministic and stable across builds of an unchanged schema (SC-003).
-- Duplicate names within a module → ORM032 (build error), before any DDL is emitted.
+- Two things of one name → ORM032 (build error), before any DDL is emitted: constraints of one table, and tables,
+  `unique` and primary keys of one schema. Two `check`s of different tables may share a name.
 
 ## Rendering hooks (`SqlDialectRendererBase`)
 

@@ -173,6 +173,14 @@ A text with a `T` or an offset was not written by Goodb from a `DateTime` parame
 - **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression, so the next
   `migration create` replaces that constraint. A table that already exists keeps the old one until then.
 
+## Date And Time
+
+A bound or a value of a constraint on a `Date` is written `"yyyy-MM-dd"`, and on a `Time` `"HH:mm"`, `"HH:mm:ss"` or with a
+fraction of a second, which is cut to the microsecond. Anything else is a build error (`ORM058`).
+
+The constraint holds the value written in full: `"08:00"` is `'08:00:00'`. A migration recorded before that holds it as it was
+written, so the next `migration create` drops the constraint and adds it again, which `apply` takes with `--allow-destructive`.
+
 ## LocalDateTime
 
 A `LocalDateTime` is **what a clock on the wall shows**, without a zone: an appointment at 09:00 stays at 09:00, wherever it
@@ -229,7 +237,16 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
 
 A constraint takes the name given with `as`. Otherwise the generator names it `{table}_{column}_{kind}`. PostgreSQL keeps
 63 bytes of a name, so a generated name that is longer keeps its beginning and its kind, with a hash of the whole name
-between them. A name given with `as` is used as written.
+between them. A name given with `as` is used as written, so two that are the same in their first 63 bytes are one name
+and a build error (`ORM032`). The same holds for two columns of an entity, the key of a reference (`owner_id`) among them,
+and for two tables of a module (`ORM013`).
+
+Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. The second one that
+says something else takes a number (`booking_check`, `booking_check_1`); one that repeats another is left out.
+A name given with `as` is never numbered: the generated one that comes to it takes the number.
+
+A `unique` over the columns of the key adds nothing, and PostgreSQL keeps one constraint for both, so it is left out. When
+a member declares the key without a name and the `unique` has one, the key takes that name.
 
 Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. The second one that
 says something else takes a number (`booking_check`, `booking_check_1`); one that repeats another is left out.
@@ -280,7 +297,7 @@ numbers. There is no `true`, `false`, `null`, `in`, `like` or function.
 | Code | Case |
 | --- | --- |
 | `ORM030` | A concurrency token that is not a number, a `String` or a `Char`: its column starts at `0` |
-| `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two of a module, such as two `check`s on one member or two entity `check`s without `as` |
+| `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case |
 | `ORM036` | More than one primary key (several members are one key with `constraint primary on (a, b)`), an optional member in a key, a member twice in `on (…)`, or a line break in a database name |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
 | `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |
@@ -312,7 +329,12 @@ id: Uuid { constraint primary; }
 version: Int { constraint concurrency; }
 ```
 
-The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write paths.
+The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write paths. It starts at 0, so it is not a
+`Bool`, a `Uuid` or a date or time (`ORM030`).
+
+An entity has one primary key. A key of one member may also be declared on the entity, `constraint primary on (code);`, and
+means the same. A key of several members is declared there, `constraint primary on (order_id, line);`; such an entity has no
+identity equality and is not read with `GetAsync`. A second primary key is a build error (`ORM036`).
 
 An entity has one primary key. A key of one member may also be declared on the entity, `constraint primary on (code);`, and
 means the same. A key of several members is declared there, `constraint primary on (order_id, line);`; such an entity has no

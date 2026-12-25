@@ -12,21 +12,8 @@ public sealed class SchemaKeyAndNameTests
 {
     private const string Key = "id: Int { constraint primary; }";
 
-    // Two checks of one derived name fail on PostgreSQL; a second index of one name is silently not created.
+    // A second index of one name is silently not created.
     [Test]
-    [Arguments(
-        "entity A { K n: Int; constraint check (n > 0); constraint check (n < 9); }",
-        "a_check"
-    )]
-    [Arguments(
-        "entity A { K n: Int { constraint check (n > 0); constraint check (n < 9); } }",
-        "a_n_check"
-    )]
-    [Arguments("entity A { K n: Int { constraint min(1); constraint min(2); } }", "a_n_min")]
-    [Arguments(
-        "entity T { K a_b: Int; c: Int; b_c: Int; constraint unique on (a_b, c); constraint unique on (a, b_c); a: Int; }",
-        "t_a_b_c_key"
-    )]
     [Arguments(
         "entity A { K b_c: Int { constraint unique; } } entity A_b { K c: Int { constraint unique; } }",
         "a_b_c_key"
@@ -44,6 +31,80 @@ public sealed class SchemaKeyAndNameTests
             .Contains($"'{name}'");
     }
 
+    // Two constraints of the generator that come to one name are both created: the second takes a number.
+    [Test]
+    [Arguments(
+        "entity A { K n: Int; constraint check (n > 0); constraint check (n < 9); }",
+        "a_check_1"
+    )]
+    [Arguments(
+        "entity A { K n: Int { constraint check (n > 0); constraint check (n < 9); } }",
+        "a_n_check_1"
+    )]
+    [Arguments("entity A { K n: Int { constraint min(1); constraint min(2); } }", "a_n_min_1")]
+    [Arguments(
+        "entity T { K a_b: Int; c: Int; b_c: Int; constraint unique on (a_b, c); constraint unique on (a, b_c); a: Int; }",
+        "t_a_b_c_key_1"
+    )]
+    public async Task Constraints_of_one_derived_name_are_numbered(string schema, string name)
+    {
+        var result = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", Source(schema)))
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert
+            .That(string.Concat(result.GeneratedTrees.Select(x => x.ToString())))
+            .Contains(name);
+    }
+
+    // A constraint counts in the names of its table, whatever its kind, and a foreign key has one too.
+    [Test]
+    [Arguments(
+        "entity A { K n: Int { constraint unique as x; } constraint check (n > 0) as x; }",
+        "x"
+    )]
+    [Arguments(
+        "entity B { K } entity A { K b: B; n: Int; constraint check (n > 0) as a_b_id_fkey; }",
+        "a_b_id_fkey"
+    )]
+    [Arguments(
+        "entity B { K } entity A { K b: B; n: Int; constraint unique on (n) as a_b_id_fkey; }",
+        "a_b_id_fkey"
+    )]
+    public async Task Constraints_of_a_table_share_its_names(string schema, string name)
+    {
+        var diagnostics = Diagnostics(schema);
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
+        await Assert
+            .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains($"'{name}'");
+    }
+
+    // PostgreSQL cuts both tables to one name, so only another table name helps.
+    [Test]
+    public async Task Two_tables_that_are_one_once_cut_are_reported_as_one_table_and_nothing_else()
+    {
+        var stem = new string('t', 63);
+
+        var diagnostics = Diagnostics(
+            $$"""entity A db("{{stem}}a") { K } entity B db("{{stem}}b") { K }"""
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM013"]);
+    }
+
+    // PostgreSQL shortens the name it gives the key of a column, so it is not the name of the table.
+    [Test]
+    public async Task The_key_of_a_table_with_the_longest_name_is_not_the_table()
+    {
+        var name = new string('t', 63);
+
+        await Assert.That(Diagnostics($$"""entity A db("{{name}}") { K }""")).IsEmpty();
+    }
+
     [Test]
     [Arguments(
         "entity A { K n: Int { constraint unique; constraint unique; } constraint unique on (n); }"
@@ -53,6 +114,9 @@ public sealed class SchemaKeyAndNameTests
     )]
     [Arguments(
         "entity A { K n: Int; constraint check (n > 0); } entity B { K n: Int; constraint check (n > 0); }"
+    )]
+    [Arguments(
+        "entity A { K n: Int; constraint check (n > 0) as positive; } entity B { K n: Int; constraint check (n > 0) as positive; }"
     )]
     public async Task Names_that_do_not_clash_are_accepted(string schema)
     {
