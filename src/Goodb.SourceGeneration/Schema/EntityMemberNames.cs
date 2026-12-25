@@ -12,16 +12,21 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class EntityMemberNames
 {
-    public static IEnumerable<DiagnosticInfo> Problems(EntityModel entity)
+    public static IEnumerable<DiagnosticInfo> Problems(
+        EntityModel entity,
+        NamingConvention convention
+    )
     {
         var type = new GeneratedType(entity.Name, $"a member of entity '{entity.Name}'");
-        var properties = entity.Properties.Select(Declared).ToList();
+        var properties = entity.Properties.Select(x => Declared(x, convention)).ToList();
 
         var keys = EntityColumns
             .ToOne(entity)
-            .Select(x => Declared(x, EntityColumns.ForeignKeyProperty(x)));
+            .Select(x => Declared(x, EntityColumns.ForeignKeyProperty(x), convention));
 
-        var references = entity.References.Select(x => Declared(x, Naming.ToPascalCase(x.Name)));
+        var references = entity.References.Select(x =>
+            Declared(x, Naming.ToPascalCase(x.Name), convention)
+        );
 
         // A property is in both kinds of type, so what is wrong with it is found twice.
         return GeneratedName
@@ -30,21 +35,30 @@ internal static class EntityMemberNames
             .Distinct();
     }
 
-    private static DeclaredMember Declared(PropertyModel property) =>
+    private static DeclaredMember Declared(PropertyModel property, NamingConvention convention) =>
         new(
             property.Name,
             Naming.ToPascalCase(property.Name),
             property.NameLocation,
-            $"rename it, and keep the name of its column with {{ annotation column(\"{property.NameOverride ?? property.Name}\"); }}"
+            KeepingColumn(
+                NamingConventions.Resolve(property.Name, property.NameOverride, convention)
+            )
         );
 
-    private static DeclaredMember Declared(ReferenceModel reference, string csharpName) =>
+    private static DeclaredMember Declared(
+        ReferenceModel reference,
+        string csharpName,
+        NamingConvention convention
+    ) =>
         new(
             reference.Name,
             csharpName,
             reference.NameLocation,
             reference.Kind == ReferenceKind.Ref
-                ? $"rename it, and keep the name of its column with {{ annotation column(\"{reference.NameOverride ?? reference.Name + "_id"}\"); }}"
+                ? KeepingColumn(EntityColumns.ForeignKeyColumn(reference, convention))
                 : "rename it"
         );
+
+    private static string KeepingColumn(string column) =>
+        $"rename it, and keep the name of its column with {{ annotation column(\"{column}\"); }}";
 }

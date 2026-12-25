@@ -142,14 +142,16 @@ internal sealed class ProviderHarness : IAsyncDisposable
 
     private async Task<DbConnection> OpenConnectionAsync()
     {
-        DbConnection connection = _container is null
-            ? new SqliteConnection(ConnectionString)
-            : new NpgsqlConnection(ConnectionString);
-
+        var connection = NewConnection();
         await connection.OpenAsync();
 
         return connection;
     }
+
+    private DbConnection NewConnection() =>
+        _container is null
+            ? new SqliteConnection(ConnectionString)
+            : new NpgsqlConnection(ConnectionString);
 
     public async ValueTask DisposeAsync()
     {

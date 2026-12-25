@@ -13,7 +13,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class SchemaValidator
 {
-    public static IReadOnlyList<DiagnosticInfo> Validate(IReadOnlyList<EntityModel> entities)
+    public static IReadOnlyList<DiagnosticInfo> Validate(
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
+    )
     {
         var defined = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var entity in entities)
@@ -54,7 +57,9 @@ internal static class SchemaValidator
 
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
-            entities.Where(x => !x.IsAbstract).SelectMany(EntityMemberNames.Problems)
+            entities
+                .Where(x => !x.IsAbstract)
+                .SelectMany(x => EntityMemberNames.Problems(x, convention))
         );
         diagnostics.AddRange(ReferencesToAbstract(entities));
 

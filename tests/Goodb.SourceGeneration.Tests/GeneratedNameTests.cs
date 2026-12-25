@@ -227,18 +227,24 @@ public sealed class GeneratedNameTests
     }
 
     [Test]
-    public async Task A_reference_that_has_to_be_renamed_is_told_how_to_keep_its_column()
+    [Arguments("toString: String;", "to_string")]
+    [Arguments("toString: A?;", "to_string_id")]
+    [Arguments("toString: A? { annotation column(\"other\"); }", "other")]
+    public async Task A_member_that_has_to_be_renamed_is_told_how_to_keep_its_column(
+        string member,
+        string column
+    )
     {
         var diagnostic = await AssertRefused(
-            "module app;\nentity A { id: Int { constraint primary; }\n equals: A?; }",
+            $"module app;\nentity A {{ id: Int {{ constraint primary; }}\n {member} }}",
             "ORM115",
-            "'equals'",
+            "'toString'",
             3
         );
 
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .Contains("annotation column(\"equals_id\")");
+            .Contains($"annotation column(\"{column}\")");
     }
 
     [Test]

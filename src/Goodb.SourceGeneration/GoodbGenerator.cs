@@ -60,7 +60,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
             )
             .WithTrackingName(TrackingNames.LoadDslFiles)
-            .Select(static (file, _) => BuildSchema(file))
+            .Combine(config.Select(static (x, _) => x.Naming))
+            .Select(static (pair, _) => BuildSchema(pair.Left, pair.Right))
             .WithTrackingName(TrackingNames.ParseSchema);
 
         context.RegisterSourceOutput(
@@ -387,11 +388,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
     }
 
-    private static SchemaModel BuildSchema(DslFile file)
+    private static SchemaModel BuildSchema(DslFile file, NamingConvention convention)
     {
         var parse = SchemaParser.Parse(file.Path, file.Text);
         var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
-        diagnostics.AddRange(SchemaValidator.Validate(parse.Entities));
+        diagnostics.AddRange(SchemaValidator.Validate(parse.Entities, convention));
 
         return new SchemaModel(
             parse.ModuleName,
