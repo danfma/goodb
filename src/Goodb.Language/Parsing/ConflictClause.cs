@@ -12,4 +12,8 @@ internal sealed record ConflictClause(
     bool IsIgnore,
     EquatableArray<Assignment> Assignments,
     LocationInfo Location
-);
+)
+{
+    /// <summary>Whether the parser left out an assignment of the <c>update</c> block (036).</summary>
+    public bool LeavesAssignmentsOut { get; init; }
+}

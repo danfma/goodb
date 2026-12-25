@@ -62,6 +62,12 @@ internal sealed class ConflictClauseValidator(
     // The next position of an owner is one that none of its elements has.
     private IEnumerable<DiagnosticInfo> PositionLeftOut()
     {
+        // The member may be one that the parser did not take.
+        if (command.LeavesAssignmentsOut)
+        {
+            yield break;
+        }
+
         var leftOut = InsertOmissions
             .Of(command, _entity, positions)
             .ByPosition.Select(x => x.Position.Member);
@@ -91,7 +97,7 @@ internal sealed class ConflictClauseValidator(
 
     private IEnumerable<DiagnosticInfo> Updated()
     {
-        if (conflict.Assignments.Count == 0)
+        if (conflict.Assignments.Count == 0 && !conflict.LeavesAssignmentsOut)
         {
             yield return Report(DiagnosticDescriptors.NothingAssigned, command.Name, "update");
         }

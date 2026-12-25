@@ -24,7 +24,7 @@ internal static class AssignmentListValidator
             return [];
         }
 
-        if (command.Assignments.Count == 0)
+        if (command.Assignments.Count == 0 && !command.LeavesAssignmentsOut)
         {
             var block = command.Kind == CommandKind.Insert ? "insert" : "set";
 
@@ -46,16 +46,18 @@ internal static class AssignmentListValidator
                 )
             );
 
-        var missing = InsertOmissions
-            .Of(command, entity, positions)
-            .ByNobody.Select(x =>
-                Report(
-                    DiagnosticDescriptors.MissingRequiredMember,
-                    command.RootLocation!,
-                    entity.Name,
-                    x
-                )
-            );
+        IEnumerable<string> unwritten = command.LeavesAssignmentsOut
+            ? []
+            : InsertOmissions.Of(command, entity, positions).ByNobody;
+
+        var missing = unwritten.Select(x =>
+            Report(
+                DiagnosticDescriptors.MissingRequiredMember,
+                command.RootLocation!,
+                entity.Name,
+                x
+            )
+        );
 
         return [.. repeated, .. missing];
     }
