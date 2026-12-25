@@ -63,6 +63,18 @@ internal static class UnitNameRules
             )
             .Concat(
                 units
+                    .Where(x => SessionMembers.Contains(MethodName(x)))
+                    .Select(x =>
+                        Report(
+                            DiagnosticDescriptors.UnitHidesSessionMember,
+                            x,
+                            x.Unit.Name,
+                            MethodName(x)
+                        )
+                    )
+            )
+            .Concat(
+                units
                     .GroupBy(MethodName, System.StringComparer.Ordinal)
                     .SelectMany(x =>
                         x.Skip(1)

@@ -240,7 +240,7 @@ The build refuses these names:
 | --- | --- |
 | `ORM053` | A group and a unit outside any group have the same C# name |
 | `ORM054` | A type the group needs (`ProductsGroup`, `ShopGroups`) is an entity, or the group is called `<module>_groups` |
-| `ORM055` | A group named like a member of the session, such as `dialect` |
+| `ORM055` | A group, or a unit outside any group, named like a member of the session or of `object`, such as `dialect` or `get_type` |
 | `ORM056` | A unit of a group called `session`, `equals`, `get_hash_code`, `get_type`, `to_string` or like the group's own type |
 | `ORM057` | Two units of one group with the same name, in any of its files |
 
