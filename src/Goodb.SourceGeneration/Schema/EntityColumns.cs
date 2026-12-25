@@ -91,6 +91,30 @@ internal static class EntityColumns
         IReadOnlyDictionary<string, string> refPkDslTypes
     ) => refPkDslTypes.TryGetValue(reference.TargetEntity, out var type) ? type : "Uuid";
 
+    /// <summary>
+    /// What a constraint of the entity may name in <c>on (…)</c> and <c>check (…)</c>: its value members and its
+    /// to-one references, each of these standing for its column and typed as the key it refers to (027).
+    /// </summary>
+    internal static List<PropertyModel> ConstraintMembers(
+        EntityModel entity,
+        IReadOnlyDictionary<string, string> refPkDslTypes,
+        NamingConvention convention
+    )
+    {
+        var references = ToOne(entity)
+            .Select(x => new PropertyModel(
+                x.Name,
+                ForeignKeyDslType(x, refPkDslTypes),
+                ForeignKeyClrType(x, refPkDslTypes),
+                IsNullable: !x.IsRequired,
+                IsPrimary: false,
+                IsConcurrency: false,
+                NameOverride: ForeignKeyColumn(x, convention)
+            ));
+
+        return [.. entity.Properties, .. references];
+    }
+
     /// <summary>Value-column database names (declaration order) followed by the to-one FK columns.</summary>
     internal static List<string> SelectColumnNames(EntityModel entity, NamingConvention convention)
     {

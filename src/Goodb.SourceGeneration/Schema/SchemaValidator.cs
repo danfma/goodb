@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Microsoft.CodeAnalysis;
 
@@ -21,6 +22,8 @@ internal static class SchemaValidator
         }
 
         var diagnostics = new List<DiagnosticInfo>();
+        var keyTypes = EntityColumns.KeyTypes(entities);
+
         foreach (var entity in entities)
         {
             foreach (var reference in entity.References)
@@ -37,7 +40,14 @@ internal static class SchemaValidator
                 }
             }
 
-            ValidateConstraints(entity, diagnostics);
+            // Only the types of the members count here, so the convention of the column names does not.
+            var members = EntityColumns.ConstraintMembers(
+                entity,
+                keyTypes,
+                NamingConvention.Verbatim
+            );
+
+            ValidateConstraints(entity, members, diagnostics);
         }
 
         ValidateConstraintNames(entities, diagnostics);
@@ -112,7 +122,11 @@ internal static class SchemaValidator
     }
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
-    private static void ValidateConstraints(EntityModel entity, List<DiagnosticInfo> diagnostics)
+    private static void ValidateConstraints(
+        EntityModel entity,
+        IReadOnlyList<PropertyModel> members,
+        List<DiagnosticInfo> diagnostics
+    )
     {
         // Member-level: type compatibility (ORM030) + member-check member refs (ORM031) + annotations.
         foreach (var p in entity.Properties)
@@ -132,9 +146,9 @@ internal static class SchemaValidator
                     diagnostics.AddRange(ConstraintArguments.ValueProblems(c, p));
                 }
 
-                CheckMemberRefs(c, entity, diagnostics);
-                CheckMixedTypes(c, entity, diagnostics);
-                CheckLiterals(c, p, entity, diagnostics);
+                CheckMemberRefs(c, entity.Name, members, diagnostics);
+                CheckMixedTypes(c, entity.Name, members, diagnostics);
+                CheckLiterals(c, p, members, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -159,7 +173,12 @@ internal static class SchemaValidator
 
             foreach (var target in c.Targets)
             {
-                var member = entity.Properties.FirstOrDefault(x => x.Name == target);
+                // A reference may be part of a unique constraint, and not of a key, which has to be a value.
+                var candidates =
+                    c.Kind == ConstraintKind.Primary
+                        ? (IReadOnlyList<PropertyModel>)entity.Properties
+                        : members;
+                var member = candidates.FirstOrDefault(x => x.Name == target);
 
                 if (member is null)
                 {
@@ -177,9 +196,9 @@ internal static class SchemaValidator
                 }
             }
 
-            CheckMemberRefs(c, entity, diagnostics);
-            CheckMixedTypes(c, entity, diagnostics);
-            CheckLiterals(c, member: null, entity, diagnostics);
+            CheckMemberRefs(c, entity.Name, members, diagnostics);
+            CheckMixedTypes(c, entity.Name, members, diagnostics);
+            CheckLiterals(c, member: null, members, diagnostics);
         }
 
         foreach (var a in entity.References.SelectMany(x => x.Annotations))
@@ -217,7 +236,8 @@ internal static class SchemaValidator
     // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
     private static void CheckMemberRefs(
         ConstraintModel c,
-        EntityModel entity,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -230,7 +250,7 @@ internal static class SchemaValidator
                 continue;
             }
 
-            var member = entity.Properties.FirstOrDefault(x => x.Name == token.Text);
+            var member = members.FirstOrDefault(x => x.Name == token.Text);
 
             if (member is null)
             {
@@ -238,7 +258,7 @@ internal static class SchemaValidator
                     new DiagnosticInfo(
                         DiagnosticDescriptors.ConstraintUnknownMember,
                         c.Location,
-                        new EquatableArray<string>([token.Text, entity.Name])
+                        new EquatableArray<string>([token.Text, entity])
                     )
                 );
             }
@@ -261,7 +281,8 @@ internal static class SchemaValidator
     // A check does not compare an instant with a wall-clock time.
     private static void CheckMixedTypes(
         ConstraintModel constraint,
-        EntityModel entity,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -293,7 +314,7 @@ internal static class SchemaValidator
                     DiagnosticDescriptors.MixedDateTimeTypes,
                     constraint.Location,
                     new EquatableArray<string>([
-                        entity.Name,
+                        entity,
                         instant.DslType,
                         instant.Name,
                         wallClock.DslType,
@@ -303,15 +324,14 @@ internal static class SchemaValidator
             );
         }
 
-        PropertyModel? Member(string? name) =>
-            entity.Properties.FirstOrDefault(x => x.Name == name);
+        PropertyModel? Member(string? name) => members.FirstOrDefault(x => x.Name == name);
     }
 
     // A literal that bounds a member, as an argument or in a check, has to be of its type.
     private static void CheckLiterals(
         ConstraintModel constraint,
         PropertyModel? member,
-        EntityModel entity,
+        IReadOnlyList<PropertyModel> members,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -334,7 +354,7 @@ internal static class SchemaValidator
 
             var compared = CheckExpression.ComparedMember(constraint.CheckTokens, i);
 
-            if (entity.Properties.FirstOrDefault(x => x.Name == compared) is { } other)
+            if (members.FirstOrDefault(x => x.Name == compared) is { } other)
             {
                 CheckLiteral(token.Text, other);
             }

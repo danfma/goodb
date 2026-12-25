@@ -78,6 +78,46 @@ public sealed class ReferenceColumnDiagnosticsTests
             .Contains($"'{column}'");
     }
 
+    [Test]
+    [Arguments("constraint unique on (a, n);")]
+    [Arguments("constraint check (a != n);")]
+    [Arguments("constraint check (a > 0);")]
+    public async Task A_constraint_of_the_entity_may_name_a_reference(string constraint)
+    {
+        var result = Run(
+            $$"""
+            entity A { {{Id}} }
+            entity B { {{Id}} a: A { annotation column("owner"); } n: Int; {{constraint}} }
+            """
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+
+        var binding = result
+            .Results[0]
+            .GeneratedSources.Single(x => x.HintName.Contains("B.Binding"))
+            .SourceText.ToString();
+
+        await Assert.That(binding).Contains("\"owner\"");
+    }
+
+    // A composite key over references is another feature; a collection has no column.
+    [Test]
+    [Arguments("constraint primary on (a, n);")]
+    [Arguments("constraint unique on (others);")]
+    public async Task A_constraint_may_not_name_these(string constraint)
+    {
+        var result = Run(
+            $$"""
+            entity A { {{Id}} }
+            entity C { {{Id}} b: B; }
+            entity B { n: Int; a: A; others: Set<C>; {{constraint}} }
+            """
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM031");
+    }
+
     private static GeneratorDriverRunResult Run(string entities) =>
         GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("app.goql", "module app;\n" + entities))
