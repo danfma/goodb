@@ -90,6 +90,21 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
+    [Skip("026: a computed key of a distinct result is not taken for the selected value it is")]
+    // The key is compared with what is selected as SQL: each constant is a parameter of its own, each query in
+    // parentheses has aliases of its own, and a computed Decimal is wrapped where it is selected.
+    [Arguments("order by a.words * 2 select distinct { v = a.words * 2 }")]
+    [Arguments("order by a.price * a.words select distinct { v = a.price * a.words }")]
+    [Arguments("order by a.editor.name ?? \"x\" select distinct { v = a.editor.name ?? \"x\" }")]
+    [Arguments("order by a.tags.Count() select distinct { v = a.tags.Count() }")]
+    public async Task A_distinct_result_is_ordered_by_a_computed_value_it_selects(string clauses)
+    {
+        await Assert
+            .That(UnitRun.Diagnostics($"query q() {{ from a in Article {clauses} }}"))
+            .IsEmpty();
+    }
+
+    [Test]
     // A diagnostic about the query as a whole points at its name, not at the start of the file.
     public async Task A_distinct_result_ordered_by_what_it_does_not_select_points_at_the_query()
     {

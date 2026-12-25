@@ -92,9 +92,15 @@ internal sealed class QueryStages
 
         var order = Order(Current, keys);
 
-        // Equal rows of a distinct result are one, so only what it selects can order it.
+        // Equal rows of a distinct result are one, so only what it selects can order it. The keys that chose an
+        // earlier page say nothing of the result where it has keys of its own.
         if (selection.Distinct)
         {
+            if (Current.OrderBy.Count > 0)
+            {
+                order = [.. Current.OrderBy];
+            }
+
             order.RemoveAll(x => SourceOrder.Any(source => ReferenceEquals(source, x)));
         }
 

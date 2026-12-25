@@ -11,6 +11,20 @@ public sealed class LetConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_distinct_result_over_a_page_has_its_own_order(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.OwnersOfTheFirstOrders().ToListAsync();
+
+        await Assert.That(string.Join(",", rows.Select(x => x.Owner))).IsEqualTo("2,1");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_value_is_used_in_every_later_clause(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
