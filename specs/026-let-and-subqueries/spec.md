@@ -87,6 +87,12 @@ query categories_with_products() {
 - **FR-029**: The collection of a row that a `left join` may not have found is written `x?.collection`, as a source too. It is
   empty where there is no row.
 
+### Limits of nesting
+
+- **FR-038**: Queries in parentheses and aggregates nest at most 8 deep, in the text or through the names `let` gives; a `let`
+  is made of another at most 32 deep; clauses follow a page at most 32 times; with what it names, an expression is at most 512
+  levels deep and a query at most 4096 parts. Over a limit, the build fails (ORM001).
+
 ### Aggregates and `distinct`
 
 - **FR-030**: Over a collection of the row or a query in parentheses: `Any(x => …)?`, `All(x => …)`, `Count(x => …)?`,
