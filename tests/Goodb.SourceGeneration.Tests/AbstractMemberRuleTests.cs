@@ -61,4 +61,28 @@ public sealed class AbstractMemberRuleTests
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM155 ");
     }
+
+    [Test]
+    [Arguments("m: Missing;")]
+    [Arguments("m: Missing?;")]
+    [Arguments("m: Set<Missing>;")]
+    public async Task A_missing_target_is_told_once_where_it_is_written(string member)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; abstract entity A {{ {member} }} abstract entity B extending A {{ }} "
+                + "entity E extending B { @primary id: Int; } entity F extending A { @primary id: Int; }"
+        );
+
+        await Assert.That(diagnostics.Single()).StartsWith("ORM002 ");
+    }
+
+    [Test]
+    public async Task A_missing_target_written_twice_is_told_twice()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; entity E { @primary id: Int; m: Missing; } entity F { @primary id: Int; m: Missing; }"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(2);
+    }
 }
