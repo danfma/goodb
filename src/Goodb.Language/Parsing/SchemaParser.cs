@@ -268,6 +268,7 @@ internal sealed class SchemaParser
         );
 
         _entitiesByName[name] = model;
+        _waiting.AddRange(members.Reports.Select(x => new WaitingReport(model, x)));
 
         return model;
     }
@@ -372,15 +373,11 @@ internal sealed class SchemaParser
             members.Constraints.Add(removed.Constraint!);
         }
 
-        _waiting.Add(
-            new WaitingReport(
-                entity,
-                takes =>
-                    ReportRemoved(
-                        removed.Location,
-                        keyword,
-                        NewPlaceOf(entity, keyword, removed.HeldTo(takes))
-                    )
+        members.Reports.Add(takes =>
+            ReportRemoved(
+                removed.Location,
+                keyword,
+                NewPlaceOf(entity, keyword, removed.HeldTo(takes))
             )
         );
     }
@@ -389,8 +386,7 @@ internal sealed class SchemaParser
     {
         foreach (var waiting in _waiting)
         {
-            var entity = _entitiesByName[waiting.Entity];
-            waiting.Report(x => _takesOverEntity(x, entity, entities));
+            waiting.Report(x => _takesOverEntity(x, waiting.Entity, entities));
         }
     }
 
@@ -628,6 +624,7 @@ internal sealed class SchemaParser
         var isReference = !TypeMap.TryMap(valueType, out _) && !char.IsLower(typeName[0]);
 
         var block = EndMember(
+            members,
             entity,
             name,
             _tokens.TextFrom(typeToken),
@@ -711,6 +708,7 @@ internal sealed class SchemaParser
 
     // The ';' of a member, or what stood there before annotations: a block, or the modifiers removed in 012.
     private RemovedBlock EndMember(
+        EntityMembers members,
         string entity,
         string name,
         string type,
@@ -746,21 +744,17 @@ internal sealed class SchemaParser
         {
             var held = HeldTo(block, name, valueType);
 
-            _waiting.Add(
-                new WaitingReport(
-                    entity,
-                    takes =>
-                        ReportRemoved(
-                            location,
-                            removed,
-                            NewMemberText(
-                                entity,
-                                $"{name}: {type};",
-                                annotations,
-                                held.HeldTo(takes),
-                                isReference: valueType is null
-                            )
-                        )
+            members.Reports.Add(takes =>
+                ReportRemoved(
+                    location,
+                    removed,
+                    NewMemberText(
+                        entity,
+                        $"{name}: {type};",
+                        annotations,
+                        held.HeldTo(takes),
+                        isReference: valueType is null
+                    )
                 )
             );
         }
@@ -1102,7 +1096,7 @@ internal sealed class SchemaParser
 
     // The report of an old form in an entity, given whether the entity takes a statement about its members.
     private sealed record WaitingReport(
-        string Entity,
+        EntityModel Entity,
         System.Action<System.Func<ConstraintModel, bool>> Report
     );
 
@@ -1114,5 +1108,8 @@ internal sealed class SchemaParser
         public List<ReferenceModel> References { get; } = [];
 
         public List<ConstraintModel> Constraints { get; } = [];
+
+        // The reports of its old forms, which wait for the entity to be whole.
+        public List<System.Action<System.Func<ConstraintModel, bool>>> Reports { get; } = [];
     }
 }

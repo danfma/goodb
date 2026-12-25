@@ -183,7 +183,8 @@ internal static class SchemaValidator
 
     /// <summary>
     /// Whether the entity takes a constraint about its members: the rules of an entity find nothing with it that they
-    /// do not find without it.
+    /// do not find without it. It is judged against what is written before it, so of two that exclude each other the
+    /// first is taken. An abstract entity is held to the rules of a table too, as those that extend it will be.
     /// </summary>
     public static bool TakesOverEntity(
         ConstraintModel constraint,
@@ -193,20 +194,29 @@ internal static class SchemaValidator
     {
         var keyTypes = EntityColumns.KeyTypes(entities);
 
-        var without = entity with
+        var upToIt = entity with
+        {
+            Constraints = new EquatableArray<ConstraintModel>([
+                .. entity.Constraints.Where(x =>
+                    x.Location.TextSpan.Start <= constraint.Location.TextSpan.Start
+                ),
+            ]),
+        };
+
+        var without = upToIt with
         {
             Properties = new EquatableArray<PropertyModel>([
-                .. entity.Properties.Select(x =>
+                .. upToIt.Properties.Select(x =>
                     x with
                     {
                         Constraints = Without(x.Constraints, constraint),
                     }
                 ),
             ]),
-            Constraints = Without(entity.Constraints, constraint),
+            Constraints = Without(upToIt.Constraints, constraint),
         };
 
-        return !OfEntity(entity, keyTypes).Except(OfEntity(without, keyTypes)).Any();
+        return !OfEntity(upToIt, keyTypes).Except(OfEntity(without, keyTypes)).Any();
     }
 
     private static EquatableArray<ConstraintModel> Without(
@@ -220,7 +230,7 @@ internal static class SchemaValidator
     ) =>
         ConstraintProblems(entity, keyTypes)
             .Concat(FilledMemberRules.Problems(entity))
-            .Concat(entity.IsAbstract ? [] : TableShapeRules.Problems(entity));
+            .Concat(TableShapeRules.Problems(entity));
 
     // What is wrong with the values written in a constraint of a member, and with what their texts say.
     private static IEnumerable<DiagnosticInfo> ArgumentProblems(
