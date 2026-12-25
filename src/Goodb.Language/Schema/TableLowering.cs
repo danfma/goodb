@@ -16,16 +16,11 @@ internal static class TableLowering
     /// table-level constraints and the foreign keys. Shared by the binding's CreateTable DDL and the schema-snapshot emitter so
     /// a migration-rendered table is identical to a from-scratch one (SC-002, parity by construction).
     /// </summary>
-    /// <remarks>
-    /// <paramref name="keyTypes"/> is <see cref="EntityColumns.KeyTypes"/> of the <paramref name="declared"/> entities,
-    /// which the caller computes once for all the tables of them.
-    /// </remarks>
     public static CreateTableStatement BuildCreateTable(
         EntityModel entity,
         string schema,
         NamingConvention convention,
-        IReadOnlyList<EntityModel> declared,
-        IReadOnlyDictionary<string, string> keyTypes
+        ReferenceTargets targets
     )
     {
         var tableRef = EntityTables.Of(entity, schema, convention);
@@ -36,7 +31,7 @@ internal static class TableLowering
             ddlColumns.Add(
                 new ColumnDef(
                     EntityColumns.ForeignKeyColumn(reference, convention),
-                    GoodbType.From(EntityColumns.ForeignKeyDslType(reference, keyTypes)),
+                    GoodbType.From(EntityColumns.ForeignKeyDslType(reference, targets.KeyTypes)),
                     reference.IsRequired,
                     false,
                     Member: reference.Name
@@ -50,10 +45,10 @@ internal static class TableLowering
                 ddlColumns,
                 BuildTableConstraints(
                     entity,
-                    EntityColumns.ConstraintMembers(entity, keyTypes, convention),
+                    EntityColumns.ConstraintMembers(entity, targets.KeyTypes, convention),
                     convention
                 ),
-                ForeignKeys.Of(entity, declared, schema, convention)
+                ForeignKeys.Of(entity, targets.Entities, schema, convention)
             )
         );
     }

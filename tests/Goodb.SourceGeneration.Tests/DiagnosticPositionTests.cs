@@ -45,7 +45,11 @@ public sealed class DiagnosticPositionTests
         "mutation m() { insert Product p { p.name = \"a\", p.price = 1, p.id = 1, p.colour = 2 } }",
         "colour"
     )]
-    [Arguments("ORM026", "mutation m() { insert Product p { p.id = 1, p.name = \"a\" } }", "m")]
+    [Arguments(
+        "ORM026",
+        "mutation m() { insert Product p { p.id = 1, p.name = \"a\" } }",
+        "Product"
+    )]
     [Arguments(
         "ORM028",
         "mutation m() { insert Product p { p.id = 1, p.name = \"a\", p.name = \"b\", p.price = 1 } }",
@@ -102,7 +106,13 @@ public sealed class DiagnosticPositionTests
         84,
         2
     )]
-    [Arguments("ORM026", "mutation m() { insert Product p { p.id = 1, p.name = \"a\" } }", 10, 1)]
+    [Arguments("ORM026", "mutation m() { insert Product p { p.id = 1, p.name = \"a\" } }", 23, 7)]
+    [Arguments(
+        "ORM026",
+        "mutation m() { with x = (insert Product p { p.id = 1, p.name = \"a\" } returning p.id) delete Product q where q.id == x }",
+        33,
+        7
+    )]
     [Arguments(
         "ORM028",
         "mutation m() { insert Product p { p.id = 1, p.name = \"a\", p.name = \"b\", p.price = 1 } }",

@@ -152,10 +152,7 @@ internal static class MutationPlanner
             // Bound after the values of the insert, which the statement writes first.
             var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
 
-            var omitted =
-                command.Kind == CommandKind.Insert
-                    ? InsertOmissions.Of(command, root.Model, entities.PositionsOf(root))
-                    : InsertOmissions.None;
+            var omitted = InsertOmissions.Of(command, root.Model, entities.PositionsOf(root));
 
             var positions = SchemaFill
                 .OfPositions(omitted, root, entities, convention, assignments)

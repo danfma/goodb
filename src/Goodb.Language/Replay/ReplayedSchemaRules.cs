@@ -245,8 +245,7 @@ internal sealed class ReplayedSchemaRules
             entity.Model,
             _database.SchemaOf(entity.Module),
             _database.Convention,
-            declared,
-            EntityColumns.KeyTypes(declared)
+            ReferenceTargets.Of(declared)
         );
     }
 

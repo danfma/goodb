@@ -39,6 +39,7 @@ internal sealed record ModuleShape(
     public static ModuleShape Of(SchemaModel module, NamingConvention convention)
     {
         var schema = EntityTables.SchemaOf(module, convention);
+        var targets = ReferenceTargets.Of(module.Entities);
 
         return new ModuleShape(
             module.ModuleName,
@@ -48,7 +49,7 @@ internal sealed record ModuleShape(
                 .. module
                     .Entities.Where(x => !x.IsTemplate)
                     .Select(x =>
-                        EntityShapes.Of(x, module.ModuleName, schema, module.Entities, convention)
+                        EntityShapes.Of(x, module.ModuleName, schema, targets, convention)
                     ),
             ]
         );

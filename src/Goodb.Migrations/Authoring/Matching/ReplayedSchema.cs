@@ -56,7 +56,13 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             ]),
         };
 
-        return EntityShapes.Of(model, kept.Module, moduleSchema, declared, convention);
+        return EntityShapes.Of(
+            model,
+            kept.Module,
+            moduleSchema,
+            ReferenceTargets.Of(declared),
+            convention
+        );
     }
 
     // A target that has no key of one member at this point is given that of the kept column, so that the reference is

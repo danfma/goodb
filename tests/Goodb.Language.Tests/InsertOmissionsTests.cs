@@ -39,10 +39,32 @@ public sealed class InsertOmissionsTests
         }
 
         mutation add(list: Int) { insert Track t { t.playlist = list } }
+
+        mutation rename(id: Int) { update Track t where t.id == id set { t.title = "a" } }
         """;
 
     [Test]
     public async Task Each_member_left_out_is_of_the_one_that_fills_it()
+    {
+        var omitted = Of("add");
+
+        await Assert.That(omitted.ByDatabase.Select(x => x.Name)).IsEquivalentTo(["id"]);
+
+        await Assert
+            .That(omitted.BySchema.Select(x => x.Name))
+            .IsEquivalentTo(["plays", "version"]);
+
+        await Assert.That(omitted.ByPosition.Select(x => x.Member.Name)).IsEquivalentTo(["rank"]);
+        await Assert.That(omitted.ByNobody).IsEquivalentTo(["title", "album"]);
+    }
+
+    [Test]
+    public async Task An_update_leaves_nothing_out()
+    {
+        await Assert.That(Of("rename")).IsEqualTo(InsertOmissions.None);
+    }
+
+    private static InsertOmissions Of(string mutation)
     {
         var file = ProjectCheck
             .Run(
@@ -53,19 +75,10 @@ public sealed class InsertOmissionsTests
 
         var entity = file.Schema.Entities.Single(x => x.Name == "Track");
 
-        var omitted = InsertOmissions.Of(
-            file.Units.Commands.Single(),
+        return InsertOmissions.Of(
+            file.Units.Commands.Single(x => x.Name == mutation),
             entity,
             ListPosition.ByElement(file.Schema.Entities)["Track"]
         );
-
-        await Assert.That(omitted.ByDatabase.Select(x => x.Name)).IsEquivalentTo(["id"]);
-
-        await Assert
-            .That(omitted.BySchema.Select(x => x.Name))
-            .IsEquivalentTo(["plays", "version"]);
-
-        await Assert.That(omitted.ByPosition.Select(x => x.Member.Name)).IsEquivalentTo(["rank"]);
-        await Assert.That(omitted.ByNobody).IsEquivalentTo(["title", "album"]);
     }
 }

@@ -24,12 +24,12 @@ internal static class AssignmentListValidator
             return [];
         }
 
-        // The command of a 'with' binding has no name of its own: its entity stands for it.
-        var named = command.NameLocation ?? command.RootLocation!;
-
         if (command.Assignments.Count == 0)
         {
             var block = command.Kind == CommandKind.Insert ? "insert" : "set";
+
+            // The command of a 'with' binding has no name of its own: its entity stands for it.
+            var named = command.NameLocation ?? command.RootLocation!;
 
             return [Report(DiagnosticDescriptors.NothingAssigned, named, command.Name, block)];
         }
@@ -46,14 +46,16 @@ internal static class AssignmentListValidator
                 )
             );
 
-        var missing =
-            command.Kind == CommandKind.Insert
-                ? InsertOmissions
-                    .Of(command, entity, positions)
-                    .ByNobody.Select(x =>
-                        Report(DiagnosticDescriptors.MissingRequiredMember, named, entity.Name, x)
-                    )
-                : [];
+        var missing = InsertOmissions
+            .Of(command, entity, positions)
+            .ByNobody.Select(x =>
+                Report(
+                    DiagnosticDescriptors.MissingRequiredMember,
+                    command.RootLocation!,
+                    entity.Name,
+                    x
+                )
+            );
 
         return [.. repeated, .. missing];
     }

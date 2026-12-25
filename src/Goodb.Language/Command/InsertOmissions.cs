@@ -13,7 +13,7 @@ internal sealed record PositionedMember(PropertyModel Member, ListPosition Posit
 /// <summary>What an insert leaves out, by who fills it.</summary>
 /// <param name="ByDatabase">The members that the database fills (<c>@generated</c>), as declared.</param>
 /// <param name="BySchema">
-/// The members that the statement writes as the schema says (<c>@default</c>, <c>@concurrency</c>), as declared.
+/// The members that the schema gives a value (<c>@default</c>, <c>@concurrency</c>), as declared.
 /// </param>
 /// <param name="ByPosition">The members that the statement computes a position for.</param>
 /// <param name="ByNobody">
@@ -29,7 +29,8 @@ internal sealed record InsertOmissions(
     /// <summary>What a command that is no insert leaves out.</summary>
     public static InsertOmissions None { get; } = new([], [], [], []);
 
-    /// <param name="command">The insert.</param>
+    /// <summary>What a command leaves out: nothing, unless it is an insert.</summary>
+    /// <param name="command">The command.</param>
     /// <param name="entity">The entity it writes.</param>
     /// <param name="positions">The members of the entity that a list keeps the position of its elements in.</param>
     public static InsertOmissions Of(
@@ -38,6 +39,11 @@ internal sealed record InsertOmissions(
         IReadOnlyList<ListPosition> positions
     )
     {
+        if (command.Kind != CommandKind.Insert)
+        {
+            return None;
+        }
+
         var assigned = new HashSet<string>(
             command.Assignments.Select(x => x.Column),
             System.StringComparer.Ordinal
@@ -45,15 +51,13 @@ internal sealed record InsertOmissions(
 
         var left = entity.Properties.Where(x => !assigned.Contains(x.Name)).ToList();
 
-        var positioned = positions
-            .Where(x => !assigned.Contains(x.Member))
-            .Join(
-                entity.Properties,
-                x => x.Member,
-                x => x.Name,
-                (position, member) => new PositionedMember(member, position)
-            )
-            .ToList();
+        var positioned = (
+            from position in positions
+            where !assigned.Contains(position.Member)
+            let member = entity.Properties.FirstOrDefault(x => x.Name == position.Member)
+            where member is not null
+            select new PositionedMember(member, position)
+        ).ToList();
 
         var unfilled = left.Where(x => !x.IsNullable && x.Fill == MemberFill.None)
             .Select(x => x.Name)
