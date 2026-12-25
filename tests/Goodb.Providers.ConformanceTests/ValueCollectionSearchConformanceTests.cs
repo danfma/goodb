@@ -105,7 +105,8 @@ public sealed class ValueCollectionSearchConformanceTests
     [Test]
     public async Task Postgres_serves_a_search_from_a_gin_index()
     {
-        await using var harness = await Seeded("postgres");
+        // Over updated rows, a new index is not read while an older transaction of the server runs, so the table is empty.
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
         await harness.ExecuteAsync("CREATE INDEX crate_tags ON stash.crate USING gin (tags)");
         await harness.ExecuteAsync("CREATE INDEX crate_titles ON stash.crate USING gin (titles)");
 
