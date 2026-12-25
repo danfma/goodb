@@ -1,0 +1,233 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>A name that C# cannot take where the generator writes it is a build error at the line that declares it.</summary>
+public sealed class GeneratedNameTests
+{
+    private const string Schema = """
+        module app;
+
+        entity A { id: Int { constraint primary; } name: String; }
+        """;
+
+    [Test]
+    [Arguments("query q() { from A a select {\n a_b = a.id, aB = a.name } }", "ORM028", "'a_b'")]
+    [Arguments("query q() { from A a select {\n x = a.id, x = a.name } }", "ORM028", "'x'")]
+    [Arguments("query q() { from A a select {\n a.name, a.name } }", "ORM028", "'name'")]
+    [Arguments("query q() { from A a select a {\n name name } }", "ORM028", "'name'")]
+    [Arguments(
+        "mutation u() { delete A a where a.id == id returning {\n a.name, a.name } }",
+        "ORM028",
+        "'name'"
+    )]
+    [Arguments("query q() { from A a select {\n equals = a.id } }", "ORM115", "'equals'")]
+    [Arguments("query q() { from A a select {\n to_string = a.id } }", "ORM115", "'to_string'")]
+    [Arguments(
+        "query q() { from A a select {\n get_hash_code = a.id } }",
+        "ORM115",
+        "'get_hash_code'"
+    )]
+    [Arguments("query q() { from A a select {\n get_type = a.id } }", "ORM115", "'get_type'")]
+    [Arguments(
+        "query q() { from A a select {\n equality_contract = a.id } }",
+        "ORM115",
+        "'equality_contract'"
+    )]
+    [Arguments(
+        "query q() { from A a select {\n print_members = a.id } }",
+        "ORM115",
+        "'print_members'"
+    )]
+    [Arguments("query q() { from A a select {\n deconstruct = a.id } }", "ORM115", "'deconstruct'")]
+    [Arguments(
+        "query q() { from A a select {\n reference_equals = a.id } }",
+        "ORM115",
+        "'reference_equals'"
+    )]
+    [Arguments(
+        "query q() { from A a select {\n memberwise_clone = a.id } }",
+        "ORM115",
+        "'memberwise_clone'"
+    )]
+    [Arguments("query q() { from A a select {\n clone = a.id } }", "ORM115", "'clone'")]
+    [Arguments("query q() { from A a select {\n q_result = a.id } }", "ORM115", "'q_result'")]
+    [Arguments("query q() { from A a select {\n _ = a.id } }", "ORM115", "'_'")]
+    [Arguments("query q() { from A a select {\n _1 = a.id } }", "ORM115", "'_1'")]
+    public async Task Result_member_that_C_sharp_cannot_take_is_refused(
+        string unit,
+        string id,
+        string named
+    )
+    {
+        var goql = $"{Schema}\n{unit}".Replace(
+            "mutation u()",
+            "mutation u(id: Int)",
+            StringComparison.Ordinal
+        );
+
+        await AssertRefused(goql, id, named, Lines(Schema) + 2);
+    }
+
+    [Test]
+    [Arguments("equals", "ORM115")]
+    [Arguments("to_string", "ORM115")]
+    [Arguments("get_hash_code", "ORM115")]
+    [Arguments("get_type", "ORM115")]
+    [Arguments("clone", "ORM115")]
+    [Arguments("deconstruct", "ORM115")]
+    [Arguments("_", "ORM115")]
+    [Arguments("a", "ORM115")]
+    public async Task Entity_member_that_C_sharp_cannot_take_is_refused(string member, string id)
+    {
+        var goql =
+            $"module app;\nentity A {{ id: Int {{ constraint primary; }}\n {member}: String; }}\n"
+            + "query q() { from A a select a }";
+
+        var diagnostic = await AssertRefused(goql, id, $"'{member}'", 3);
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .Contains($"annotation column(\"{member}\")");
+    }
+
+    [Test]
+    [Arguments(
+        "entity Status { id: Int { constraint primary; }\n status: String; }",
+        "ORM115",
+        "'status'"
+    )]
+    [Arguments(
+        "entity A { id: Int { constraint primary; } a_b: String;\n aB: String; }",
+        "ORM028",
+        "'aB'"
+    )]
+    [Arguments(
+        "entity O { id: Int { constraint primary; } }\nentity A { id: Int { constraint primary; } owner: O; owner_id: Int; }",
+        "ORM028",
+        "'owner_id'"
+    )]
+    [Arguments(
+        "entity O { id: Int { constraint primary; } }\nentity A { id: Int { constraint primary; } ownerId: Int; owner: O; }",
+        "ORM028",
+        "'owner'"
+    )]
+    [Arguments(
+        "entity O { id: Int { constraint primary; } }  entity A { id: Int { constraint primary; }\n equals: O; }",
+        "ORM115",
+        "'equals'"
+    )]
+    [Arguments(
+        "abstract entity B {\n clone: Int; }\nentity A extending B { id: Int { constraint primary; } }",
+        "ORM115",
+        "'clone'"
+    )]
+    public async Task Entity_whose_members_cannot_be_written_is_refused(
+        string entities,
+        string id,
+        string named
+    )
+    {
+        await AssertRefused($"module app;\n{entities}", id, named, 3);
+    }
+
+    [Test]
+    public async Task Member_renamed_with_its_column_kept_compiles()
+    {
+        const string goql = """
+            module app;
+            entity Status {
+              id: Int { constraint primary; }
+              label: String { annotation column("status"); }
+              same: String { annotation column("equals"); }
+            }
+            query q() { from Status s select { is_equal = s.same, label = s.label } }
+            query shaped() { from Status s select s { label same } }
+            """;
+
+        await Assert.That(Diagnostics(goql)).IsEmpty();
+        await Assert.That(GeneratedCodeCompilation.Errors(goql, "")).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("query q() { from A a select a }\nquery q() { from A a select a }", "ORM057")]
+    [Arguments("query q() { from A a select a }\nquery Q() { from A a select a }", "ORM057")]
+    [Arguments("query a_b() { from A a select a }\nquery aB() { from A a select a }", "ORM057")]
+    [Arguments(
+        "mutation m() { insert A a { a.id = 1 a.name = \"a\" } }\nmutation m() { insert A a { a.id = 1 a.name = \"a\" } }",
+        "ORM057"
+    )]
+    [Arguments(
+        "query q() { from A a select a }\nmutation q() { insert A a { a.id = 1 a.name = \"a\" } }",
+        "ORM057"
+    )]
+    [Arguments("\nquery _() { from A a select a }", "ORM115")]
+    [Arguments("\nmutation _() { insert A a { a.id = 1 a.name = \"a\" } }", "ORM115")]
+    [Arguments("group g {\n query _() { from A a select a } }", "ORM115")]
+    [Arguments("\nquery app_queries() { from A a select a }", "ORM115")]
+    public async Task Unit_name_that_C_sharp_cannot_take_is_refused(string units, string id)
+    {
+        var diagnostic = Diagnostics($"{Schema}\n{units}");
+
+        await Assert.That(diagnostic.Select(x => x.Id)).IsEquivalentTo([id]);
+
+        await Assert
+            .That(diagnostic[0].Location.GetLineSpan().StartLinePosition.Line)
+            .IsEqualTo(Lines(Schema) + 1);
+
+        await Assert
+            .That(diagnostic[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains("rename");
+    }
+
+    [Test]
+    public async Task Units_of_one_name_in_two_files_are_refused()
+    {
+        const string unit = "query q() { from A a select a }";
+
+        var diagnostics = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText("schema/app.goql", $"{Schema}\n{unit}"),
+                new TestAdditionalText("schema/more.goql", $"module app;\n{unit}")
+            )
+            .RunGenerators(CSharpCompilation.Create("Test"), CancellationToken.None)
+            .GetRunResult()
+            .Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).Contains("ORM057");
+    }
+
+    private static int Lines(string text) => text.Split('\n').Length;
+
+    private static async Task<Diagnostic> AssertRefused(
+        string goql,
+        string id,
+        string named,
+        int line
+    )
+    {
+        var diagnostics = Diagnostics(goql);
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+        await Assert.That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture)).Contains(named);
+
+        await Assert
+            .That(diagnostics[0].Location.GetLineSpan().StartLinePosition.Line + 1)
+            .IsEqualTo(line);
+
+        return diagnostics[0];
+    }
+
+    private static ImmutableArray<Diagnostic> Diagnostics(string goql) =>
+        GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", goql))
+            .RunGenerators(CSharpCompilation.Create("Test"), CancellationToken.None)
+            .GetRunResult()
+            .Diagnostics;
+}

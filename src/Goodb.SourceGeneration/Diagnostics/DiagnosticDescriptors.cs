@@ -164,11 +164,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A free-composition select declares the same member name twice (009 US2, FR-010).</summary>
-    public static readonly DiagnosticDescriptor DuplicateCompositionMember = new(
+    /// <summary>Two members of a generated type have one C# name.</summary>
+    public static readonly DiagnosticDescriptor DuplicateMemberName = new(
         id: "ORM028",
         title: "Duplicate member",
-        messageFormat: "Query '{0}' selects the member '{1}' more than once",
+        messageFormat: "{0} is declared twice as '{3}' in C#, by '{1}' and '{2}'; {4}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -460,8 +460,8 @@ internal static class DiagnosticDescriptors
     /// <summary>Two units of a group have the same C# name.</summary>
     public static readonly DiagnosticDescriptor DuplicateGroupUnit = new(
         id: "ORM057",
-        title: "Two units of one name in a group",
-        messageFormat: "Group '{0}' declares '{1}' more than once, counting all its files",
+        title: "Two units of one name",
+        messageFormat: "Group '{0}' declares '{1}' more than once, counting all its files; rename one of them",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -572,6 +572,26 @@ internal static class DiagnosticDescriptors
         id: "ORM095",
         title: "Missing module declaration",
         messageFormat: "A GoodbQL file declares its module first; add 'module <name>;' at the top of the file",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member or a unit has a name that the generated C# cannot use.</summary>
+    public static readonly DiagnosticDescriptor UnusableName = new(
+        id: "ORM115",
+        title: "Name that C# cannot take",
+        messageFormat: "'{0}' cannot be the name of {1}: {2}; {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two units outside any group have one C# name.</summary>
+    public static readonly DiagnosticDescriptor DuplicateUnit = new(
+        id: "ORM057",
+        title: "Two units of one name",
+        messageFormat: "The units '{0}' and '{1}' are both '{2}' in C#; rename one of them",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -22,7 +22,13 @@ internal sealed record NamespaceUnits(
 )
 {
     /// <summary>The class that declares the properties of the session: <c>{Module}Groups</c>.</summary>
-    public string DeclaringClass => Namespace.Substring(Namespace.LastIndexOf('.') + 1) + "Groups";
+    public string DeclaringClass => Module + "Groups";
+
+    private string Module => Namespace.Substring(Namespace.LastIndexOf('.') + 1);
+
+    /// <summary>The class that holds a unit outside any group: <c>{Module}Queries</c> or <c>{Module}Commands</c>.</summary>
+    public string ClassOf(UnitDeclaration unit) =>
+        Module + (unit.IsMutation ? "Commands" : "Queries");
 
     /// <summary>The groups, in ordinal order, each with its units from every file.</summary>
     public IEnumerable<IGrouping<string, PlacedUnit>> Groups =>

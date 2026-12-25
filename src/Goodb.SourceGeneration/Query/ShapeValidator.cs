@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis;
@@ -19,24 +20,43 @@ internal sealed class ShapeValidator(
 )
 {
     /// <summary>Validates the shape of <paramref name="entity"/>; returns whether it can be planned.</summary>
-    public bool Validate(EquatableArray<ShapeNode> nodes, CatalogEntity entity) =>
-        Validate(nodes, entity, isElement: false);
+    /// <param name="nodes">The members of the shape.</param>
+    /// <param name="entity">The entity they are read from.</param>
+    /// <param name="recordType">The record that holds them.</param>
+    public bool Validate(
+        EquatableArray<ShapeNode> nodes,
+        CatalogEntity entity,
+        string recordType
+    ) => Validate(nodes, entity, recordType, isElement: false);
 
-    private bool Validate(EquatableArray<ShapeNode> nodes, CatalogEntity entity, bool isElement)
+    private bool Validate(
+        EquatableArray<ShapeNode> nodes,
+        CatalogEntity entity,
+        string recordType,
+        bool isElement
+    )
     {
-        var isValid = true;
-        var names = new HashSet<string>(System.StringComparer.Ordinal);
+        var clashes = GeneratedName
+            .Check(
+                new GeneratedType(recordType, $"a member of the shape of query '{queryName}'"),
+                nodes.Select(x => new DeclaredMember(
+                    x.Name,
+                    Naming.ToPascalCase(x.Name),
+                    x.Location,
+                    "select it once"
+                )),
+                areEntityMembers: true
+            )
+            .ToList();
+
+        diagnostics.AddRange(clashes);
+
+        var isValid = clashes.Count == 0;
 
         foreach (var node in nodes)
         {
-            if (!names.Add(node.Name))
-            {
-                isValid = Report(DiagnosticDescriptors.DuplicateCompositionMember, node.Name);
-                continue;
-            }
-
             isValid &= node.IsRef
-                ? ValidateReference(node, entity, isElement)
+                ? ValidateReference(node, entity, recordType, isElement)
                 : entity.Model.Properties.Any(x => x.Name == node.Name)
                     || ReportUnknown(node, entity.Model);
         }
@@ -44,8 +64,15 @@ internal sealed class ShapeValidator(
         return isValid;
     }
 
-    private bool ValidateReference(ShapeNode node, CatalogEntity entity, bool isElement)
+    private bool ValidateReference(
+        ShapeNode node,
+        CatalogEntity entity,
+        string recordType,
+        bool isElement
+    )
     {
+        var nestedType = recordType + Naming.ToPascalCase(node.Name);
+
         var reference = entity.Model.References.FirstOrDefault(x => x.Name == node.Name);
 
         if (reference is null || entities.Target(entity, reference) is not { } target)
@@ -55,7 +82,7 @@ internal sealed class ShapeValidator(
 
         if (reference.Kind == ReferenceKind.Ref)
         {
-            return Validate(node.Children, target, isElement);
+            return Validate(node.Children, target, nestedType, isElement);
         }
 
         if (isElement)
@@ -73,7 +100,7 @@ internal sealed class ShapeValidator(
                 target.Model.Name,
                 entity.Model.Name
             ),
-            1 => Validate(node.Children, target, isElement: true),
+            1 => Validate(node.Children, target, nestedType, isElement: true),
             _ => Report(
                 DiagnosticDescriptors.AmbiguousCollectionBacklink,
                 node.Name,

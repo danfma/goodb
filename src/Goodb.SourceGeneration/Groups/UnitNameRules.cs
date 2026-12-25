@@ -8,10 +8,10 @@ using Microsoft.CodeAnalysis;
 namespace Goodb.SourceGeneration.Groups;
 
 /// <summary>
-/// The names that groups may not take (022 FR-010). The C# compiler refuses most of these too, but in terms of
-/// the generated code.
+/// The names that units and groups may not take (022 FR-010), over all the files of a namespace. The C# compiler
+/// refuses most of these too, but in terms of the generated code.
 /// </summary>
-internal static class GroupNameRules
+internal static class UnitNameRules
 {
     // What `session.<name>` already means; a test holds this against ISession.
     private static readonly HashSet<string> SessionMembers = new(System.StringComparer.Ordinal)
@@ -42,7 +42,42 @@ internal static class GroupNameRules
     };
 
     public static IEnumerable<DiagnosticInfo> Check(NamespaceUnits scope) =>
-        scope.Groups.SelectMany(x => CheckGroup(scope, x.ToList()));
+        scope
+            .Units.Where(x => !HasMethodName(x))
+            .Select(ReportNoName)
+            .Concat(CheckSessionUnits(scope))
+            .Concat(scope.Groups.SelectMany(x => CheckGroup(scope, x.ToList())));
+
+    // The units outside any group are all extension methods of the session, queries and mutations alike.
+    private static IEnumerable<DiagnosticInfo> CheckSessionUnits(NamespaceUnits scope)
+    {
+        var units = scope.Units.Where(x => x.Unit.Group is null && HasMethodName(x)).ToList();
+
+        return units
+            .Where(x => MethodName(x) == scope.ClassOf(x.Unit))
+            .Select(x =>
+                ReportUnusable(
+                    x,
+                    $"a member cannot have the name of '{scope.ClassOf(x.Unit)}', the class that holds it"
+                )
+            )
+            .Concat(
+                units
+                    .GroupBy(MethodName, System.StringComparer.Ordinal)
+                    .SelectMany(x =>
+                        x.Skip(1)
+                            .Select(unit =>
+                                Report(
+                                    DiagnosticDescriptors.DuplicateUnit,
+                                    unit,
+                                    x.First().Unit.Name,
+                                    unit.Unit.Name,
+                                    x.Key
+                                )
+                            )
+                    )
+            );
+    }
 
     private static IEnumerable<DiagnosticInfo> CheckGroup(
         NamespaceUnits scope,
@@ -50,11 +85,11 @@ internal static class GroupNameRules
     )
     {
         var group = units[0].Unit.Group!.Value;
-        var filePath = units[0].FilePath;
+        var first = units[0];
 
         return CheckLooseUnits(scope, group)
-            .Concat(CheckTypeNames(scope, group, filePath))
-            .Concat(CheckSessionMembers(group, filePath))
+            .Concat(CheckTypeNames(scope, group, first))
+            .Concat(CheckSessionMembers(group, first))
             .Concat(CheckReservedUnitNames(group, units))
             .Concat(CheckDuplicateUnits(group, units));
     }
@@ -68,14 +103,12 @@ internal static class GroupNameRules
                 x.Unit.Group is null && Naming.ToPascalCase(x.Unit.Name) == group.PropertyName
             )
             .Take(1)
-            .Select(x =>
-                Report(DiagnosticDescriptors.GroupNamedLikeUnit, x.FilePath, group, x.Unit.Name)
-            );
+            .Select(x => Report(DiagnosticDescriptors.GroupNamedLikeUnit, x, group, x.Unit.Name));
 
     private static IEnumerable<DiagnosticInfo> CheckTypeNames(
         NamespaceUnits scope,
         GroupName group,
-        string filePath
+        PlacedUnit first
     )
     {
         var takenByEntity = new[] { group.TypeName, scope.DeclaringClass }.FirstOrDefault(
@@ -89,17 +122,25 @@ internal static class GroupNameRules
 
         if (taken is not null)
         {
-            yield return Report(DiagnosticDescriptors.GroupTypeNameTaken, filePath, group, taken);
+            yield return AtFile(
+                DiagnosticDescriptors.GroupTypeNameTaken,
+                first.FilePath,
+                group,
+                taken
+            );
         }
     }
 
-    private static IEnumerable<DiagnosticInfo> CheckSessionMembers(GroupName group, string filePath)
+    private static IEnumerable<DiagnosticInfo> CheckSessionMembers(
+        GroupName group,
+        PlacedUnit first
+    )
     {
         if (SessionMembers.Contains(group.PropertyName))
         {
-            yield return Report(
+            yield return AtFile(
                 DiagnosticDescriptors.GroupHidesSessionMember,
-                filePath,
+                first.FilePath,
                 group,
                 group.PropertyName
             );
@@ -116,7 +157,7 @@ internal static class GroupNameRules
             .Select(x =>
                 Report(
                     DiagnosticDescriptors.ReservedUnitName,
-                    x.Placed.FilePath,
+                    x.Placed,
                     x.Placed.Unit.Name,
                     group,
                     x.MethodName
@@ -133,16 +174,41 @@ internal static class GroupNameRules
             .SelectMany(x =>
                 x.Skip(1)
                     .Select(unit =>
-                        Report(
-                            DiagnosticDescriptors.DuplicateGroupUnit,
-                            unit.FilePath,
-                            group,
-                            x.Key
-                        )
+                        Report(DiagnosticDescriptors.DuplicateGroupUnit, unit, group, x.Key)
                     )
             );
 
+    private static string MethodName(PlacedUnit placed) => Naming.ToPascalCase(placed.Unit.Name);
+
+    private static bool HasMethodName(PlacedUnit placed) =>
+        GeneratedName.IsIdentifier(MethodName(placed));
+
+    private static DiagnosticInfo ReportNoName(PlacedUnit placed) =>
+        ReportUnusable(placed, "it leaves no C# name");
+
+    private static DiagnosticInfo ReportUnusable(PlacedUnit placed, string problem) =>
+        Report(
+            DiagnosticDescriptors.UnusableName,
+            placed,
+            placed.Unit.Name,
+            placed.Unit.IsMutation ? "a mutation" : "a query",
+            problem,
+            "rename it"
+        );
+
     private static DiagnosticInfo Report(
+        DiagnosticDescriptor descriptor,
+        PlacedUnit placed,
+        params string[] args
+    ) =>
+        new(
+            descriptor,
+            placed.Unit.NameLocation ?? new LocationInfo(placed.FilePath, default, default),
+            new EquatableArray<string>(args)
+        );
+
+    // For what is wrong with the name of a group, which every one of its units carries.
+    private static DiagnosticInfo AtFile(
         DiagnosticDescriptor descriptor,
         string filePath,
         params string[] args

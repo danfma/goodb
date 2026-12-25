@@ -38,6 +38,12 @@ internal static class QueryEmitter
 
         foreach (var query in file.Queries)
         {
+            // Its name is reported with the names of the other units; there is no method to write for it.
+            if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(query.Name)))
+            {
+                continue;
+            }
+
             if (entities.Find(query.RootEntity, file.ModuleName) is not { } root)
             {
                 diagnostics.Add(entities.Unresolved(query.Name, file.FilePath, query.RootEntity));
@@ -143,7 +149,7 @@ internal static class QueryEmitter
 
         foreach (var field in query.ProjectionFields)
         {
-            Column(field);
+            Column(field.Name);
         }
 
         void ReportUnsupported(DiagnosticInfo? unsupported)
@@ -261,7 +267,8 @@ internal static class QueryEmitter
         {
             ok &= new ShapeValidator(query.Name, filePath, entities, diagnostics).Validate(
                 query.Shape!.Nodes,
-                root
+                root,
+                GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name))
             );
         }
 
@@ -286,24 +293,16 @@ internal static class QueryEmitter
             ok = false;
         }
 
+        foreach (var problem in ResultMemberProblems(query))
+        {
+            diagnostics.Add(problem);
+            ok = false;
+        }
+
         if (query.IsComposed)
         {
-            var seenMembers = new HashSet<string>(System.StringComparer.Ordinal);
             foreach (var member in query.Composition!.Members)
             {
-                if (!seenMembers.Add(member.Name))
-                {
-                    diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.DuplicateCompositionMember,
-                            filePath,
-                            query.Name,
-                            member.Name
-                        )
-                    );
-                    ok = false;
-                }
-
                 var cur = root;
                 var navOk = true;
                 for (var i = 0; i < member.Path.Count - 1; i++)
@@ -351,6 +350,32 @@ internal static class QueryEmitter
         }
 
         return ok;
+    }
+
+    // The members of the record a composition or a projection returns; ShapeValidator has those of a shape.
+    private static IEnumerable<DiagnosticInfo> ResultMemberProblems(QueryModel query)
+    {
+        var resultType = GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
+        var type = new GeneratedType(resultType, $"a result member of query '{query.Name}'");
+
+        if (!query.IsComposed)
+        {
+            return GeneratedName.Check(
+                type,
+                query.ProjectionFields.Select(x => SelectedMembers.Declared(x, "the query")),
+                areEntityMembers: true
+            );
+        }
+
+        return GeneratedName.Check(
+            type,
+            query.Composition!.Members.Select(x => new DeclaredMember(
+                x.Name,
+                Naming.ToPascalCase(x.Name),
+                x.Location,
+                "write another name before '='"
+            ))
+        );
     }
 
     private static string EmitMethod(
@@ -533,7 +558,7 @@ internal static class QueryEmitter
     )
     {
         var colNames = query.IsProjection
-            ? query.ProjectionFields.Select(f => ColByName(entity, f, convention)).ToList()
+            ? query.ProjectionFields.Select(f => ColByName(entity, f.Name, convention)).ToList()
             : EntityColumns.SelectColumnNames(entity, convention);
         var tableName = NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
 
@@ -769,7 +794,7 @@ internal static class QueryEmitter
     )
     {
         var columns = query.IsProjection
-            ? query.ProjectionFields.Select(f => ColByName(entity, f, convention)).ToList()
+            ? query.ProjectionFields.Select(f => ColByName(entity, f.Name, convention)).ToList()
             : EntityColumns.SelectColumnNames(entity, convention);
 
         var where = new List<SqlCondition>(query.Filters.Count);
@@ -833,7 +858,7 @@ internal static class QueryEmitter
         var where = BuildFilters(query, root, convention, entities, joins, parameterOrder);
 
         var itemCols = query.IsProjection
-            ? query.ProjectionFields.Select(f => ColByName(entity, f, convention)).ToList()
+            ? query.ProjectionFields.Select(f => ColByName(entity, f.Name, convention)).ToList()
             : EntityColumns.SelectColumnNames(entity, convention);
         var items = itemCols.Select(c => new ExpressionItem(new ColumnExpr(rootAlias, c))).ToList();
 
@@ -1153,8 +1178,9 @@ internal static class QueryEmitter
         EntityModel entity
     )
     {
-        var fields = query.ProjectionFields.Select(field =>
+        var fields = query.ProjectionFields.Select(selected =>
         {
+            var field = selected.Name;
             var property = entity.Properties.First(p => p.Name == field);
             var clr = property.IsNullable ? property.ClrType + "?" : property.ClrType;
             return $"{clr} {Naming.ToPascalCase(field)}";
@@ -1171,7 +1197,7 @@ internal static class QueryEmitter
         var args = query.ProjectionFields.Select(
             (field, i) =>
             {
-                var property = entity.Properties.First(p => p.Name == field);
+                var property = entity.Properties.First(p => p.Name == field.Name);
 
                 var read = ValueConversion.Read(
                     property.DslType,
