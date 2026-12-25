@@ -176,9 +176,6 @@ internal sealed class ShapeValidator(
             );
     }
 
-    private static bool IsProperty(string name, EntityModel entity) =>
-        entity.Properties.Any(x => x.Name == name);
-
     private bool CanStandAlone(ShapeNode node, ReferenceModel collection, CatalogEntity element)
     {
         if (
@@ -224,4 +221,7 @@ internal sealed class ShapeValidator(
 
         return false;
     }
+
+    private static bool IsProperty(string name, EntityModel entity) =>
+        entity.Properties.Any(x => x.Name == name);
 }
