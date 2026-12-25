@@ -22,10 +22,17 @@ internal static class LiteralTypes
         return fits ? type : null;
     }
 
-    // What a value is bound from says which text is one: a DateTime needs an offset, a LocalDateTime must have none.
+    // A DateTime has to say which instant it is and a LocalDateTime must not.
     private static bool IsMomentOrUuid(string text, GoodbType type) =>
-        (type.IsTemporal || type.Name == "Uuid")
-        && LiteralValue.OfText(type.Name, text) is not null;
+        type.Name switch
+        {
+            "Uuid" => UuidLiteral.TryParse(text, out _),
+            "DateTime" => InstantLiteral.TryParse(text, out _),
+            "LocalDateTime" => LocalDateTimeLiteral.TryParse(text, out _),
+            "Date" => DateLiteral.TryParse(text, out _),
+            "Time" => TimeLiteral.TryParse(text, out _),
+            _ => false,
+        };
 
     public static GoodbType? OfNumber(string text, GoodbType? expected)
     {

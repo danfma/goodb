@@ -3,7 +3,6 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Annotations;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -1126,7 +1125,7 @@ internal sealed partial class UnitParser
     // The generated method declares its own names with this prefix, in the scope of these.
     private void RefuseReservedName(Token name)
     {
-        if (name.Text.StartsWith(MethodScope.ReservedPrefix, System.StringComparison.Ordinal))
+        if (name.Text.StartsWith(ReservedNames.Prefix, System.StringComparison.Ordinal))
         {
             _diagnostics.Add(Located(DiagnosticDescriptors.ReservedPrefixName, name, name.Text));
         }
@@ -2250,7 +2249,7 @@ internal sealed partial class UnitParser
         );
 
     private DiagnosticInfo Located(
-        Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
+        DiagnosticDescriptor descriptor,
         Token token,
         params string[] args
     ) => new(descriptor, LocationOf(token), new EquatableArray<string>(args));

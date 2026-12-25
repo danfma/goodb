@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -84,7 +84,7 @@ internal static class TableShapeRules
             ]);
 
         return names
-            .Where(x => x.NameOverride?.Any(c => SyntaxFacts.IsNewLine(c)) == true)
+            .Where(x => x.NameOverride?.Any(c => CSharpLexicalRules.IsNewLine(c)) == true)
             .Select(x => Invalid(x.Location, "a database name cannot hold a line break"));
     }
 

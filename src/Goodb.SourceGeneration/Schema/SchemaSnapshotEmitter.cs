@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Schema;
 /// Emits the current model as a dialect-neutral <c>SchemaSnapshot</c> (Feature 014), registered into
 /// <c>SchemaSnapshotRegistry</c> from a <c>[ModuleInitializer]</c> — the same reflection-free pattern as
 /// entity bindings. The snapshot is projected from the very same <see cref="CreateTableStatement"/> IR
-/// the bindings render their CREATE TABLE from (<see cref="EntityBindingEmitter.BuildCreateTable"/>), so
+/// the bindings render their CREATE TABLE from (<see cref="TableLowering.BuildCreateTable"/>), so
 /// the migration tool's view of the schema matches the generated DDL by construction (SC-002).
 /// One snapshot is emitted per assembly across all modules.
 /// </summary>

@@ -64,15 +64,7 @@ internal static class RelationNameRules
         return schema
             .Entities.Where(x => !x.IsAbstract)
             .SelectMany(x =>
-                Named(
-                    x,
-                    EntityBindingEmitter.BuildCreateTable(
-                        x,
-                        schemaName,
-                        convention,
-                        schema.Entities
-                    )
-                )
+                Named(x, TableLowering.BuildCreateTable(x, schemaName, convention, schema.Entities))
             );
     }
 

@@ -1,10 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
-using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Command;
 

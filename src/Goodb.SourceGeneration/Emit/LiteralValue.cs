@@ -3,7 +3,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace Goodb.SourceGeneration.Expressions;
+namespace Goodb.SourceGeneration.Emit;
 
 /// <summary>
 /// A literal of a unit, as the C# value of its type that the generated code binds, so that it reaches each database as a

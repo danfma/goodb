@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The front end of GoodbQL without Roslyn: lexer, parsers, model, validation, naming and SQL renderers. These sources
+       are also compiled into Goodb.SourceGeneration, which refers to no other assembly (specs/031). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Becomes a package when a packed one refers to it. -->
+    <IsPackable>false</IsPackable>
+    <!-- Each asks for an overload that netstandard2.0, where the generator compiles these sources, does not have. -->
+    <NoWarn>$(NoWarn);CA1845;CA1846;CA1847;CA1865</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Goodb.Language.Tests" />
+  </ItemGroup>
+</Project>

@@ -3,7 +3,6 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
-using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Expressions;
 

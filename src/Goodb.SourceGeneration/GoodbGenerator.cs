@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
+using Goodb.SourceGeneration.Reporting;
 using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis;
 
@@ -89,7 +90,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         var declaredSchemas = files
             .WithTrackingName(TrackingNames.LoadDslFiles)
             .Combine(config.Select(static (x, _) => x.Naming))
-            .Select(static (pair, _) => BuildSchema(pair.Left, pair.Right))
+            .Select(
+                static (pair, _) => SchemaReader.Read(pair.Left.Path, pair.Left.Text, pair.Right)
+            )
             .WithTrackingName(TrackingNames.ParseSchema);
 
         context.RegisterSourceOutput(
@@ -242,7 +245,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         }
 
                         tables.Add(
-                            EntityBindingEmitter.BuildCreateTable(
+                            TableLowering.BuildCreateTable(
                                 entity,
                                 schemaName,
                                 generatorConfig.Naming,
@@ -441,21 +444,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         });
 
         return SourceFile.SharedStems(units.Concat(types));
-    }
-
-    private static SchemaModel BuildSchema(DslFile file, NamingConvention convention)
-    {
-        var parse = SchemaParser.Parse(file.Path, file.Text);
-        var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
-        diagnostics.AddRange(SchemaValidator.Validate(parse.Entities, convention));
-
-        return new SchemaModel(
-            parse.ModuleName,
-            file.Path,
-            new EquatableArray<EntityModel>([.. parse.Entities]),
-            new EquatableArray<DiagnosticInfo>([.. diagnostics]),
-            parse.ModuleSchema
-        );
     }
 
     // 003: one unified pass per .goql produces both reads and writes; we project to QueryFile/CommandFile so

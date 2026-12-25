@@ -3,7 +3,6 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
-using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -78,7 +77,7 @@ internal static class SchemaValidator
     {
         var problem =
             !GeneratedName.CanNameType(entity.Name) ? "C# keeps that word for itself"
-            : EntityEmitter.HasIdentity(entity) && entity.Name is "Equals" or "GetHashCode"
+            : EntityColumns.HasIdentity(entity) && entity.Name is "Equals" or "GetHashCode"
                 ? "its class declares a method of that name"
             : null;
 

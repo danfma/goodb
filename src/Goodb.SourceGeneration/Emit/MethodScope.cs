@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Parsing;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
@@ -11,7 +12,7 @@ namespace Goodb.SourceGeneration.Emit;
 /// </summary>
 internal static class MethodScope
 {
-    public const string ReservedPrefix = "__";
+    public const string ReservedPrefix = ReservedNames.Prefix;
     public const string Query = ReservedPrefix + "query";
     public const string Statement = ReservedPrefix + "statement";
     public const string Command = ReservedPrefix + "command";

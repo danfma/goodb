@@ -5,7 +5,6 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
-using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Schema;
 

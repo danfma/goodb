@@ -15,6 +15,14 @@
     <PackageReference Include="Verify.TUnit" />
   </ItemGroup>
 
+  <!-- Held against SyntaxFacts, which the library it is part of does without. -->
+  <ItemGroup>
+    <Compile
+      Include="../../src/Goodb.Language/Emit/CSharpLexicalRules.cs"
+      Link="CSharpLexicalRules.cs"
+    />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj" />
     <!-- Generated code is compiled against it, so that a test can see the C# errors it produces. -->

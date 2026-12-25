@@ -1,5 +1,4 @@
 using Goodb.SourceGeneration.Diagnostics;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Parsing;
 

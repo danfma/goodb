@@ -8,7 +8,6 @@ using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
-using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Command;
 
@@ -1039,7 +1038,7 @@ internal static class CommandEmitter
     }
 
     private static DiagnosticInfo Diag(
-        Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
+        DiagnosticDescriptor descriptor,
         string filePath,
         params string[] args
     ) =>
