@@ -35,6 +35,9 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     /// </summary>
     protected abstract string? AddIfAbsent(string table, string constraint, string addition);
 
+    /// <summary><see langword="null"/> for a dialect that renames no constraint.</summary>
+    protected virtual string? RenderRenameConstraint(RenameConstraintOperation rename) => null;
+
     protected string TypeName(string dslType) =>
         TypeMap.TryGetValue(dslType, out var sql) ? sql : TypeMap["String"];
 
@@ -54,6 +57,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 $"ALTER TABLE {QualifyTable(op.Schema, op.Table)} DROP COLUMN {Quote(op.Column)}",
             DropConstraintOperation op =>
                 $"ALTER TABLE {QualifyTable(op.Schema, op.Table)} DROP CONSTRAINT {Quote(op.ConstraintName)}",
+            RenameConstraintOperation op => RenderRenameConstraint(op),
             _ => null,
         };
 

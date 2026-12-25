@@ -17,6 +17,7 @@ namespace Goodb.Abstractions.Migrations;
 [JsonDerivedType(typeof(DropColumnOperation), "dropColumn")]
 [JsonDerivedType(typeof(AddConstraintOperation), "addConstraint")]
 [JsonDerivedType(typeof(DropConstraintOperation), "dropConstraint")]
+[JsonDerivedType(typeof(RenameConstraintOperation), "renameConstraint")]
 public abstract record MigrationOperation
 {
     private protected MigrationOperation() { }
@@ -79,6 +80,20 @@ public sealed record DropConstraintOperation(string? Schema, string Table, strin
 {
     /// <inheritdoc />
     public override bool IsDestructive => true;
+}
+
+/// <summary>
+/// Give a table-level constraint another name. It keeps what it has checked, so nothing is lost.
+/// </summary>
+public sealed record RenameConstraintOperation(
+    string? Schema,
+    string Table,
+    string ConstraintName,
+    string NewName
+) : MigrationOperation
+{
+    /// <inheritdoc />
+    public override bool IsDestructive => false;
 }
 
 /// <summary>

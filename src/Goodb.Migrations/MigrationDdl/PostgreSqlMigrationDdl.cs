@@ -19,12 +19,29 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
         schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
 
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
-        "DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "
+        When("NOT EXISTS", table, constraint, addition);
+
+    // A database that schema creation gave the shortened name has nothing under the old one. PostgreSQL cuts the old
+    // name here as it did when it created the constraint.
+    protected override string? RenderRenameConstraint(RenameConstraintOperation rename)
+    {
+        var table = QualifyTable(rename.Schema, rename.Table);
+
+        return When(
+            "EXISTS",
+            table,
+            rename.ConstraintName,
+            $"ALTER TABLE {table} RENAME CONSTRAINT {Quote(rename.ConstraintName)} TO {Quote(rename.NewName)}"
+        );
+    }
+
+    private static string When(string test, string table, string constraint, string statement) =>
+        $"DO $goodb$ BEGIN IF {test} (SELECT 1 FROM pg_constraint WHERE conname = "
         + Literal(constraint)
         + " AND conrelid = "
         + Literal(table)
         + "::regclass) THEN "
-        + addition
+        + statement
         + "; END IF; END $goodb$";
 
     protected override string RenderRegexConstraint(ConstraintSnapshot constraint) =>
