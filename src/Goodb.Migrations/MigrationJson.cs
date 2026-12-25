@@ -20,9 +20,19 @@ namespace Goodb.Migrations;
 [JsonSerializable(typeof(MigrationOperation))]
 internal sealed partial class MigrationJsonContext : JsonSerializerContext
 {
-    /// <summary>Pretty options for the on-disk artifact (human-reviewable in PRs).</summary>
+    /// <summary>
+    /// Pretty options for the on-disk artifact (human-reviewable in PRs). A file that lacks a member, or has a null
+    /// where the model takes none, is refused.
+    /// </summary>
     public static MigrationJsonContext Pretty { get; } =
-        new(new JsonSerializerOptions { WriteIndented = true });
+        new(
+            new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                RespectNullableAnnotations = true,
+                RespectRequiredConstructorParameters = true,
+            }
+        );
 
     /// <summary>Compact, stable options used only to compute the content hash (determinism).</summary>
     public static MigrationJsonContext Canonical { get; } =

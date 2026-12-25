@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ConsoleAppFramework;
@@ -23,14 +22,6 @@ internal sealed class ReportFailures(ConsoleAppFilter next) : ConsoleAppFilter(n
         {
             await Console.Error.WriteLineAsync(exception.Message);
             Environment.ExitCode = exception.ExitCode;
-        }
-        catch (JsonException exception)
-        {
-            await Console.Error.WriteLineAsync(
-                "A migration file cannot be read: " + exception.Message
-            );
-
-            Environment.ExitCode = 1;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
