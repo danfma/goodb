@@ -31,4 +31,7 @@
   <ItemGroup>
     <AdditionalFiles Include="schema/*.goql" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Artifacts/**/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

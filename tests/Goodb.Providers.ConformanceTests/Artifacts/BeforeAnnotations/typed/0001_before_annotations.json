@@ -1,0 +1,1397 @@
+{
+  "SchemaVersion": 1,
+  "Id": "0001",
+  "Name": "before_annotations",
+  "ParentHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "ContentHash": "sha256:dd03809a2a1f5d9ee19e51edfe7ed12fb16c9a480ef609deaa03659437334641",
+  "IsDestructive": false,
+  "Operations": [
+    {
+      "op": "createSchema",
+      "Schema": "typed",
+      "IsDestructive": false
+    },
+    {
+      "op": "createTable",
+      "Table": {
+        "Schema": "typed",
+        "Name": "dawn",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "at_least",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_at_least",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day_at_least",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day_at_most",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "above",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_above",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day_above",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day_below",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "dawn_at_least_min",
+            "Columns": [
+              "at_least"
+            ],
+            "CheckSql": "\u0022at_least\u0022 \u003E= TIMESTAMP WITH TIME ZONE \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_wall_at_least_min",
+            "Columns": [
+              "wall_at_least"
+            ],
+            "CheckSql": "\u0022wall_at_least\u0022 \u003E= TIMESTAMP \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_day_at_least_min",
+            "Columns": [
+              "day_at_least"
+            ],
+            "CheckSql": "\u0022day_at_least\u0022 \u003E= DATE \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_day_at_most_max",
+            "Columns": [
+              "day_at_most"
+            ],
+            "CheckSql": "\u0022day_at_most\u0022 \u003C= DATE \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_above_minx",
+            "Columns": [
+              "above"
+            ],
+            "CheckSql": "\u0022above\u0022 \u003E TIMESTAMP WITH TIME ZONE \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_wall_above_minx",
+            "Columns": [
+              "wall_above"
+            ],
+            "CheckSql": "\u0022wall_above\u0022 \u003E TIMESTAMP \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_day_above_minx",
+            "Columns": [
+              "day_above"
+            ],
+            "CheckSql": "\u0022day_above\u0022 \u003E DATE \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_day_below_maxx",
+            "Columns": [
+              "day_below"
+            ],
+            "CheckSql": "\u0022day_below\u0022 \u003C DATE \u0027infinity\u0027"
+          }
+        ]
+      },
+      "IsDestructive": false
+    },
+    {
+      "op": "createTable",
+      "Table": {
+        "Schema": "typed",
+        "Name": "device",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Uuid",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "model",
+            "DslType": "Uuid",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "device_model_oneof",
+            "Columns": [
+              "model"
+            ],
+            "CheckSql": "\u0022model\u0022 IN (\u00270000000A-0000-0000-0000-00000000000B\u0027, \u00270000000C-0000-0000-0000-00000000000D\u0027)"
+          },
+          {
+            "Kind": "Check",
+            "Name": "device_check",
+            "Columns": [],
+            "CheckSql": "\u0022model\u0022 \u003C\u003E \u00270000000C-0000-0000-0000-00000000000D\u0027"
+          }
+        ]
+      },
+      "IsDestructive": false
+    },
+    {
+      "op": "createTable",
+      "Table": {
+        "Schema": "typed",
+        "Name": "gauge",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "level",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "ratio",
+            "DslType": "Double",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "balance",
+            "DslType": "Decimal",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "pick",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "gauge_level_range",
+            "Columns": [
+              "level"
+            ],
+            "CheckSql": "\u0022level\u0022 \u003E= -5 AND \u0022level\u0022 \u003C= -1"
+          },
+          {
+            "Kind": "Check",
+            "Name": "gauge_ratio_minx",
+            "Columns": [
+              "ratio"
+            ],
+            "CheckSql": "\u0022ratio\u0022 \u003E -0.5"
+          },
+          {
+            "Kind": "Check",
+            "Name": "gauge_balance_max",
+            "Columns": [
+              "balance"
+            ],
+            "CheckSql": "\u0022balance\u0022 \u003C= -1.25"
+          },
+          {
+            "Kind": "Check",
+            "Name": "gauge_pick_oneof",
+            "Columns": [
+              "pick"
+            ],
+            "CheckSql": "\u0022pick\u0022 IN (-1, -2)"
+          }
+        ]
+      },
+      "IsDestructive": false
+    },
+    {
+      "op": "createTable",
+      "Table": {
+        "Schema": "typed",
+        "Name": "horizon",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "at_most",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_at_most",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "below",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_below",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "checked",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_chosen",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "horizon_at_most_max",
+            "Columns": [
+              "at_most"
+            ],
+            "CheckSql": "\u0022at_most\u0022 \u003C= TIMESTAMP WITH TIME ZONE \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_wall_at_most_max",
+            "Columns": [
+              "wall_at_most"
+            ],
+            "CheckSql": "\u0022wall_at_most\u0022 \u003C= TIMESTAMP \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_below_maxx",
+            "Columns": [
+              "below"
+            ],
+            "CheckSql": "\u0022below\u0022 \u003C TIMESTAMP WITH TIME ZONE \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_wall_below_maxx",
+            "Columns": [
+              "wall_below"
+            ],
+            "CheckSql": "\u0022wall_below\u0022 \u003C TIMESTAMP \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_checked_check",
+            "Columns": [
+              "checked"
+            ],
+            "CheckSql": "\u0022checked\u0022 \u003E= TIMESTAMP WITH TIME ZONE \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_wall_chosen_oneof",
+            "Columns": [
+              "wall_chosen"
+            ],
+            "CheckSql": "\u0022wall_chosen\u0022 IN (TIMESTAMP \u0027infinity\u0027)"
+          }
+        ]
+      },
+      "IsDestructive": false
+    },
+    {
+      "op": "createTable",
+      "Table": {
+        "Schema": "typed",
+        "Name": "sample",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Uuid",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "text",
+            "DslType": "String",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "letter",
+            "DslType": "Char",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "tiny",
+            "DslType": "Byte",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "small",
+            "DslType": "Short",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "whole",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "big",
+            "DslType": "Long",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "single",
+            "DslType": "Float",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wide",
+            "DslType": "Double",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "price",
+            "DslType": "Decimal",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "code",
+            "DslType": "Uuid",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "at",
+            "DslType": "DateTime",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall",
+            "DslType": "LocalDateTime",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day",
+            "DslType": "Date",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "hour",
+            "DslType": "Time",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "doc",
+            "DslType": "Json",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "raw",
+            "DslType": "JsonText",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": []
+      },
+      "IsDestructive": false
+    },
+    {
+      "op": "createTable",
+      "Table": {
+        "Schema": "typed",
+        "Name": "shift",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "at_most",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "below",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "above",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "chosen",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "shift_at_most_max",
+            "Columns": [
+              "at_most"
+            ],
+            "CheckSql": "\u0022at_most\u0022 \u003C= TIME \u002723:59:59.999999\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "shift_below_maxx",
+            "Columns": [
+              "below"
+            ],
+            "CheckSql": "\u0022below\u0022 \u003C TIME \u002723:59:59.999999\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "shift_above_minx",
+            "Columns": [
+              "above"
+            ],
+            "CheckSql": "\u0022above\u0022 \u003E TIME \u002710:00:00.500000\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "shift_chosen_oneof",
+            "Columns": [
+              "chosen"
+            ],
+            "CheckSql": "\u0022chosen\u0022 IN (TIME \u002711:30:00.250000\u0027, TIME \u002712:00:00\u0027)"
+          }
+        ]
+      },
+      "IsDestructive": false
+    },
+    {
+      "op": "createTable",
+      "Table": {
+        "Schema": "typed",
+        "Name": "term",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "starts",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "inside",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "opens",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "hour",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "noon",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "term_starts_min",
+            "Columns": [
+              "starts"
+            ],
+            "CheckSql": "\u0022starts\u0022 \u003E= DATE \u00272024-01-01\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_starts_max",
+            "Columns": [
+              "starts"
+            ],
+            "CheckSql": "\u0022starts\u0022 \u003C= DATE \u00272030-12-31\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_inside_minx",
+            "Columns": [
+              "inside"
+            ],
+            "CheckSql": "\u0022inside\u0022 \u003E DATE \u00272024-01-01\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_inside_maxx",
+            "Columns": [
+              "inside"
+            ],
+            "CheckSql": "\u0022inside\u0022 \u003C DATE \u00272030-12-31\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_opens_range",
+            "Columns": [
+              "opens"
+            ],
+            "CheckSql": "\u0022opens\u0022 \u003E= TIME \u002708:00:00\u0027 AND \u0022opens\u0022 \u003C= TIME \u002718:00:00.500000\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_day_oneof",
+            "Columns": [
+              "day"
+            ],
+            "CheckSql": "\u0022day\u0022 IN (DATE \u00272024-01-02\u0027, DATE \u00272024-01-03\u0027)"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_hour_oneof",
+            "Columns": [
+              "hour"
+            ],
+            "CheckSql": "\u0022hour\u0022 IN (TIME \u002710:00:00\u0027, TIME \u002711:30:00.250000\u0027)"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_noon_check",
+            "Columns": [
+              "noon"
+            ],
+            "CheckSql": "\u0022noon\u0022 = TIME \u002712:00:00\u0027"
+          }
+        ]
+      },
+      "IsDestructive": false
+    }
+  ],
+  "PostSnapshot": {
+    "SchemaVersion": 1,
+    "Schemas": [
+      "typed"
+    ],
+    "Tables": [
+      {
+        "Schema": "typed",
+        "Name": "dawn",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "at_least",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_at_least",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day_at_least",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day_at_most",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "above",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_above",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day_above",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day_below",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "dawn_at_least_min",
+            "Columns": [
+              "at_least"
+            ],
+            "CheckSql": "\u0022at_least\u0022 \u003E= TIMESTAMP WITH TIME ZONE \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_wall_at_least_min",
+            "Columns": [
+              "wall_at_least"
+            ],
+            "CheckSql": "\u0022wall_at_least\u0022 \u003E= TIMESTAMP \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_day_at_least_min",
+            "Columns": [
+              "day_at_least"
+            ],
+            "CheckSql": "\u0022day_at_least\u0022 \u003E= DATE \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_day_at_most_max",
+            "Columns": [
+              "day_at_most"
+            ],
+            "CheckSql": "\u0022day_at_most\u0022 \u003C= DATE \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_above_minx",
+            "Columns": [
+              "above"
+            ],
+            "CheckSql": "\u0022above\u0022 \u003E TIMESTAMP WITH TIME ZONE \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_wall_above_minx",
+            "Columns": [
+              "wall_above"
+            ],
+            "CheckSql": "\u0022wall_above\u0022 \u003E TIMESTAMP \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_day_above_minx",
+            "Columns": [
+              "day_above"
+            ],
+            "CheckSql": "\u0022day_above\u0022 \u003E DATE \u0027-infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "dawn_day_below_maxx",
+            "Columns": [
+              "day_below"
+            ],
+            "CheckSql": "\u0022day_below\u0022 \u003C DATE \u0027infinity\u0027"
+          }
+        ]
+      },
+      {
+        "Schema": "typed",
+        "Name": "device",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Uuid",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "model",
+            "DslType": "Uuid",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "device_model_oneof",
+            "Columns": [
+              "model"
+            ],
+            "CheckSql": "\u0022model\u0022 IN (\u00270000000A-0000-0000-0000-00000000000B\u0027, \u00270000000C-0000-0000-0000-00000000000D\u0027)"
+          },
+          {
+            "Kind": "Check",
+            "Name": "device_check",
+            "Columns": [],
+            "CheckSql": "\u0022model\u0022 \u003C\u003E \u00270000000C-0000-0000-0000-00000000000D\u0027"
+          }
+        ]
+      },
+      {
+        "Schema": "typed",
+        "Name": "gauge",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "level",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "ratio",
+            "DslType": "Double",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "balance",
+            "DslType": "Decimal",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "pick",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "gauge_level_range",
+            "Columns": [
+              "level"
+            ],
+            "CheckSql": "\u0022level\u0022 \u003E= -5 AND \u0022level\u0022 \u003C= -1"
+          },
+          {
+            "Kind": "Check",
+            "Name": "gauge_ratio_minx",
+            "Columns": [
+              "ratio"
+            ],
+            "CheckSql": "\u0022ratio\u0022 \u003E -0.5"
+          },
+          {
+            "Kind": "Check",
+            "Name": "gauge_balance_max",
+            "Columns": [
+              "balance"
+            ],
+            "CheckSql": "\u0022balance\u0022 \u003C= -1.25"
+          },
+          {
+            "Kind": "Check",
+            "Name": "gauge_pick_oneof",
+            "Columns": [
+              "pick"
+            ],
+            "CheckSql": "\u0022pick\u0022 IN (-1, -2)"
+          }
+        ]
+      },
+      {
+        "Schema": "typed",
+        "Name": "horizon",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "at_most",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_at_most",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "below",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_below",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "checked",
+            "DslType": "DateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall_chosen",
+            "DslType": "LocalDateTime",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "horizon_at_most_max",
+            "Columns": [
+              "at_most"
+            ],
+            "CheckSql": "\u0022at_most\u0022 \u003C= TIMESTAMP WITH TIME ZONE \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_wall_at_most_max",
+            "Columns": [
+              "wall_at_most"
+            ],
+            "CheckSql": "\u0022wall_at_most\u0022 \u003C= TIMESTAMP \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_below_maxx",
+            "Columns": [
+              "below"
+            ],
+            "CheckSql": "\u0022below\u0022 \u003C TIMESTAMP WITH TIME ZONE \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_wall_below_maxx",
+            "Columns": [
+              "wall_below"
+            ],
+            "CheckSql": "\u0022wall_below\u0022 \u003C TIMESTAMP \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_checked_check",
+            "Columns": [
+              "checked"
+            ],
+            "CheckSql": "\u0022checked\u0022 \u003E= TIMESTAMP WITH TIME ZONE \u0027infinity\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "horizon_wall_chosen_oneof",
+            "Columns": [
+              "wall_chosen"
+            ],
+            "CheckSql": "\u0022wall_chosen\u0022 IN (TIMESTAMP \u0027infinity\u0027)"
+          }
+        ]
+      },
+      {
+        "Schema": "typed",
+        "Name": "sample",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Uuid",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "text",
+            "DslType": "String",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "letter",
+            "DslType": "Char",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "tiny",
+            "DslType": "Byte",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "small",
+            "DslType": "Short",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "whole",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "big",
+            "DslType": "Long",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "single",
+            "DslType": "Float",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wide",
+            "DslType": "Double",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "price",
+            "DslType": "Decimal",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "code",
+            "DslType": "Uuid",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "at",
+            "DslType": "DateTime",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "wall",
+            "DslType": "LocalDateTime",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day",
+            "DslType": "Date",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "hour",
+            "DslType": "Time",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "doc",
+            "DslType": "Json",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "raw",
+            "DslType": "JsonText",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": []
+      },
+      {
+        "Schema": "typed",
+        "Name": "shift",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "at_most",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "below",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "above",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "chosen",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "shift_at_most_max",
+            "Columns": [
+              "at_most"
+            ],
+            "CheckSql": "\u0022at_most\u0022 \u003C= TIME \u002723:59:59.999999\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "shift_below_maxx",
+            "Columns": [
+              "below"
+            ],
+            "CheckSql": "\u0022below\u0022 \u003C TIME \u002723:59:59.999999\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "shift_above_minx",
+            "Columns": [
+              "above"
+            ],
+            "CheckSql": "\u0022above\u0022 \u003E TIME \u002710:00:00.500000\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "shift_chosen_oneof",
+            "Columns": [
+              "chosen"
+            ],
+            "CheckSql": "\u0022chosen\u0022 IN (TIME \u002711:30:00.250000\u0027, TIME \u002712:00:00\u0027)"
+          }
+        ]
+      },
+      {
+        "Schema": "typed",
+        "Name": "term",
+        "Columns": [
+          {
+            "Name": "id",
+            "DslType": "Int",
+            "NotNull": true,
+            "PrimaryKey": true,
+            "Default": null
+          },
+          {
+            "Name": "starts",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "inside",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "opens",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "day",
+            "DslType": "Date",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "hour",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          },
+          {
+            "Name": "noon",
+            "DslType": "Time",
+            "NotNull": false,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "term_starts_min",
+            "Columns": [
+              "starts"
+            ],
+            "CheckSql": "\u0022starts\u0022 \u003E= DATE \u00272024-01-01\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_starts_max",
+            "Columns": [
+              "starts"
+            ],
+            "CheckSql": "\u0022starts\u0022 \u003C= DATE \u00272030-12-31\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_inside_minx",
+            "Columns": [
+              "inside"
+            ],
+            "CheckSql": "\u0022inside\u0022 \u003E DATE \u00272024-01-01\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_inside_maxx",
+            "Columns": [
+              "inside"
+            ],
+            "CheckSql": "\u0022inside\u0022 \u003C DATE \u00272030-12-31\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_opens_range",
+            "Columns": [
+              "opens"
+            ],
+            "CheckSql": "\u0022opens\u0022 \u003E= TIME \u002708:00:00\u0027 AND \u0022opens\u0022 \u003C= TIME \u002718:00:00.500000\u0027"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_day_oneof",
+            "Columns": [
+              "day"
+            ],
+            "CheckSql": "\u0022day\u0022 IN (DATE \u00272024-01-02\u0027, DATE \u00272024-01-03\u0027)"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_hour_oneof",
+            "Columns": [
+              "hour"
+            ],
+            "CheckSql": "\u0022hour\u0022 IN (TIME \u002710:00:00\u0027, TIME \u002711:30:00.250000\u0027)"
+          },
+          {
+            "Kind": "Check",
+            "Name": "term_noon_check",
+            "Columns": [
+              "noon"
+            ],
+            "CheckSql": "\u0022noon\u0022 = TIME \u002712:00:00\u0027"
+          }
+        ]
+      }
+    ]
+  }
+}
