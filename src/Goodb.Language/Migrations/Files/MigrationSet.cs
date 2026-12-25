@@ -262,10 +262,10 @@ internal sealed record MigrationSet(
             {
                 diagnostics.Add(
                     Report(
-                        DiagnosticDescriptors.RepeatedMigrationName,
+                        DiagnosticDescriptors.UnusableMigrationName,
                         file,
-                        first.FileName.Label,
-                        file.FileName.Label
+                        $"{first.FileName.Label} and {file.FileName.Label} have one name. Rename the one that is not "
+                            + "applied."
                     )
                 );
             }

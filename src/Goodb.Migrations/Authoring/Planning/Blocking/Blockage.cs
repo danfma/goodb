@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+using Goodb.SourceGeneration.Replay;
+
+namespace Goodb.Migrations.Authoring.Planning.Blocking;
+
+/// <summary>What <c>create</c> leaves for later, each with what a person has to write first.</summary>
+internal sealed class Blockage
+{
+    private readonly Dictionary<QualifiedEntityName, List<string>> _entities = [];
+    private readonly Dictionary<string, List<string>> _modules = [];
+    private readonly HashSet<string> _unmovedModules = [];
+
+    /// <summary>The comments of each blocked entity.</summary>
+    public IReadOnlyDictionary<QualifiedEntityName, List<string>> Entities => _entities;
+
+    /// <summary>The comments of each module that waits without an entity to say it at.</summary>
+    public IReadOnlyDictionary<string, List<string>> Modules => _modules;
+
+    /// <summary>The modules whose database schema is not changed yet.</summary>
+    public IReadOnlySet<string> UnmovedModules => _unmovedModules;
+
+    public bool Holds(QualifiedEntityName entity) => _entities.ContainsKey(entity);
+
+    public void Block(QualifiedEntityName entity, string comment) =>
+        Add(_entities, entity, comment);
+
+    public void LeaveInPlace(string module) => _unmovedModules.Add(module);
+
+    public void BlockModule(string module, string comment) => Add(_modules, module, comment);
+
+    private static void Add<TKey>(Dictionary<TKey, List<string>> reasons, TKey key, string comment)
+        where TKey : notnull
+    {
+        if (!reasons.TryGetValue(key, out var comments))
+        {
+            comments = [];
+            reasons[key] = comments;
+        }
+
+        if (!comments.Contains(comment))
+        {
+            comments.Add(comment);
+        }
+    }
+}
