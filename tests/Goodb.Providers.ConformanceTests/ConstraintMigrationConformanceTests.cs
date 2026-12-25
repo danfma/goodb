@@ -41,7 +41,7 @@ public sealed class ConstraintMigrationConformanceTests
     [Test]
     public async Task A_check_that_changes_its_expression_is_replaced()
     {
-        await using var database = await MigratedDatabase.StartAsync();
+        await using var database = await MigratedDatabase.CreateAsync();
         database.Capture(Checked("\"age\" < 100"));
         await database.ApplyAsync();
 
