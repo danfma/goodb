@@ -46,17 +46,43 @@ public sealed class ReusedColumnDiffTests
         await Assert.That(diff.Operations.Single()).IsTypeOf<DropColumnOperation>();
     }
 
-    // The snapshot cannot tell a rename that keeps the column from another member that takes it.
+    // @column keeps the column of a renamed member, whose new name no column held.
     [Test]
-    public async Task A_new_member_under_the_column_of_one_that_left_is_reported()
+    public async Task A_member_renamed_with_the_column_it_had_is_not_reported()
     {
         var diff = SchemaDiffer.Diff(
             Article(Held("title", "title")),
             Article(Held("title", "headline"))
         );
 
-        await Assert.That(diff.Operations).IsEmpty();
+        await Assert.That(diff.IsEmpty).IsTrue();
+        await Assert.That(diff.Unsupported).IsEmpty();
+    }
+
+    // Also what a rename looks like when it wrote no migration and the earlier name is then given to a new member.
+    [Test]
+    public async Task A_new_member_under_the_column_of_one_that_moved_is_reported()
+    {
+        var diff = SchemaDiffer.Diff(
+            Article(Held("title", "title")),
+            Article(Held("title", "headline"), Held("full_title", "title"))
+        );
+
         await Assert.That(diff.Unsupported.Single().Description).Contains("member 'headline'");
+        await Assert.That(diff.Operations.Single()).IsTypeOf<AddColumnOperation>();
+    }
+
+    // What the guide says is not seen: both were renamed before, which wrote no migration.
+    [Test]
+    public async Task Two_renamed_members_that_exchange_their_columns_are_not_seen()
+    {
+        var diff = SchemaDiffer.Diff(
+            Article(Held("first", "writer"), Held("second", "editor")),
+            Article(Held("first", "reviewer"), Held("second", "author"))
+        );
+
+        await Assert.That(diff.IsEmpty).IsTrue();
+        await Assert.That(diff.Unsupported).IsEmpty();
     }
 
     [Test]
@@ -102,7 +128,7 @@ public sealed class ReusedColumnDiffTests
     {
         var diff = SchemaDiffer.Diff(
             Article(Held("first", "writer")),
-            Article(Held("first", "title") with { DslType = "String" })
+            Article(Held("first", "editor") with { DslType = "String" }, Held("author", "writer"))
         );
 
         await Assert.That(diff.Unsupported.Count).IsEqualTo(2);
@@ -176,6 +202,18 @@ public sealed class ReusedColumnDiffTests
 
         await Assert.That(diff.IsEmpty).IsTrue();
         await Assert.That(diff.Unsupported).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_new_entity_under_the_table_of_one_that_moved_is_reported()
+    {
+        var diff = SchemaDiffer.Diff(
+            Tables(Of("first", "desk.Inbox")),
+            Tables(Of("first", "desk.Incoming"), Of("second", "desk.Inbox"))
+        );
+
+        await Assert.That(diff.Unsupported.Single().Description).Contains("Table 'first'");
+        await Assert.That(diff.Operations.Single()).IsTypeOf<CreateTableOperation>();
     }
 
     [Test]

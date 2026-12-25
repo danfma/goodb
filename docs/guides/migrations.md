@@ -172,7 +172,7 @@ the database, and says `Drift: not checked`. `UpToDate` then means that every mi
 
 A migration changes columns, not members. When a column stays and the member that it holds is another one, no statement
 is needed, and what the rows hold is read as something else: two references that exchange their column names, or a member
-that is given the column name of a member that left. `create` lists each such column as a change that it cannot generate,
+that moves from its own column to that of another. `create` lists each such column as a change that it cannot generate,
 with both members, and `status` shows it as drift:
 
 ```text
@@ -180,25 +180,27 @@ with both members, and `status` shows it as drift:
 ```
 
 - If the data has to follow the members, move it with your own SQL, or undo the change of the column names.
-- A member renamed with the column it had (`@column("…")`) is listed too: the recorded schema cannot tell it
-  from another member that takes the column. The database needs no change.
+- A member renamed with the column it had (`@column("…")`) is not listed: the old name is gone, and no column held the new
+  one. A new member that takes the column of one that left looks the same, so it is not listed either.
 - As with every change that cannot be generated, a migration is created only when there is something else to write, and
   records the new members then. Until that, `status` answers `Drift` and `create` fails with the same list.
 
-Everyone who works on one `migrations` folder updates the tool together: an earlier version does not know the recorded
-members and entities, and reports a migration that holds them as edited after creation.
-
-Tables are compared the same way. Two entities that exchange their table names, and an entity that is given the table
-of an entity that left, are listed, unless the new entity had no table before:
+Tables are compared the same way: two entities that exchange their table names, and an entity that takes the table of
+another one, are listed, and an entity renamed with the table it had (`@table("…")`) is not:
 
 ```text
-! unsupported (handle manually): Table 'first_list' held entity 'planner.Inbox' and now holds entity 'planner.Archive', …
+! unsupported (handle manually): Table 'first_list' held entity 'planner.Inbox' and now holds entity 'planner.Archive': …
 ```
 
-An entity renamed with the table it had (`@table("…")`) is not listed. Neither is a new name, renamed or not, that is
-given the table of an entity that left: it cannot be told from a rename.
-A rename that keeps the table writes no migration, so the recorded schema keeps the earlier name until the next one that
-`create` writes: an entity that is renamed and only afterwards moved to the table of another is not listed either.
+A rename that keeps the name in the database writes no migration, so the recorded schema keeps the earlier name until the
+next one that `create` writes. Until then:
+
+- two names that were both renamed and afterwards exchanged are not listed, and neither is one that was renamed and
+  afterwards takes the place of one that left;
+- a new member or entity that takes the earlier name makes the renamed one be listed, with nothing to move.
+
+Everyone who works on one `migrations` folder updates the tool together: an earlier version does not know the recorded
+members and entities, and reports a migration that holds them as edited after creation.
 
 `create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
 not record the members or the entities. They are recorded by the next migration that `create` writes.

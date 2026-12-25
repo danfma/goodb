@@ -31,6 +31,21 @@ public sealed class DefaultMigrationTests
         await Assert.That(Render(DialectId.Sqlite, diff.Operations.Single())).IsNull();
     }
 
+    // The first migration after the members began to be recorded, and a rename that keeps the column.
+    [Test]
+    [Arguments(null, "state")]
+    [Arguments("state", "status")]
+    public async Task A_default_that_changes_together_with_the_recorded_member_is_only_the_operation(
+        string? before,
+        string? after
+    )
+    {
+        var diff = SchemaDiffer.Diff(Held(before, "'a'"), Held(after, "'b'"));
+
+        await Assert.That(diff.Unsupported).IsEmpty();
+        await Assert.That(diff.Operations.Single()).IsTypeOf<SetDefaultOperation>();
+    }
+
     [Test]
     public async Task A_changed_type_with_a_default_is_only_reported()
     {
@@ -93,6 +108,11 @@ public sealed class DefaultMigrationTests
 
     private static SchemaSnapshot Snapshot(string? value) =>
         Fixtures.Snapshot(Fixtures.Table("app", "t", [Fixtures.Col("c", def: value)]));
+
+    private static SchemaSnapshot Held(string? member, string value) =>
+        Fixtures.Snapshot(
+            Fixtures.Table("app", "t", [Fixtures.Col("c", def: value) with { Member = member }])
+        );
 
     private static string? Render(DialectId dialect, MigrationOperation operation) =>
         MigrationDdlRenderers.For(dialect).Render(operation);

@@ -78,7 +78,7 @@ public static class SchemaDiffer
             ops.Add(new CreateTableOperation(t));
         }
 
-        unsupported.AddRange(PassedTables(before, changes));
+        unsupported.AddRange(PassedTables(before, after, changes));
 
         // Altered tables present in both: column + constraint diffs.
         foreach (var change in changes)
@@ -89,31 +89,63 @@ public static class SchemaDiffer
         return new SchemaDiff(ops, unsupported);
     }
 
-    // A table that passes to an entity that had another one keeps its rows, which are then read as that entity. A name
-    // that no table had is a rename, or cannot be told from one. A snapshot without entities says nothing.
+    // A table that passes to another entity keeps its rows, which are then read as that entity.
     private static IEnumerable<UnsupportedChange> PassedTables(
         SchemaSnapshot before,
+        SchemaSnapshot after,
         IReadOnlyList<TableChange> changes
     )
     {
-        var heldBefore = new HashSet<string>(
-            before.Tables.Select(t => t.Entity).OfType<string>(),
-            StringComparer.Ordinal
-        );
+        var entitiesBefore = Names(before.Tables.Select(t => t.Entity));
+        var entitiesAfter = Names(after.Tables.Select(t => t.Entity));
 
         return changes
-            .Where(x =>
-                x.Before.Entity is { } old
-                && x.After.Entity is { } now
-                && old != now
-                && heldBefore.Contains(now)
-            )
+            .Where(x => PassedOn(x.Before.Entity, x.After.Entity, entitiesBefore, entitiesAfter))
             .Select(x => new UnsupportedChange(
                 $"Table '{x.After.Name}' held entity '{x.Before.Entity}' and now holds entity "
-                    + $"'{x.After.Entity}', which had another table: the rows of '{x.Before.Entity}' would be "
-                    + $"read as '{x.After.Entity}'. Move the data by hand, or undo the change of the table names."
+                    + $"'{x.After.Entity}': the rows of '{x.Before.Entity}' would be read as '{x.After.Entity}'. "
+                    + $"If '{x.After.Entity}' is '{x.Before.Entity}' renamed, the database needs no change; otherwise "
+                    + "move the data by hand, or undo the change of the table names."
             ));
     }
+
+    // A column that passes to another member keeps what it holds, which is then read as something else.
+    private static IEnumerable<UnsupportedChange> PassedColumns(
+        TableSnapshot before,
+        TableSnapshot after
+    )
+    {
+        var membersBefore = Names(before.Columns.Select(c => c.Member));
+        var membersAfter = Names(after.Columns.Select(c => c.Member));
+        var columnsBefore = Index(before.Columns, c => c.Name);
+
+        return after
+            .Columns.Where(c => columnsBefore.ContainsKey(c.Name))
+            .Select(c => (Before: columnsBefore[c.Name], After: c))
+            .Where(x => PassedOn(x.Before.Member, x.After.Member, membersBefore, membersAfter))
+            .Select(x => new UnsupportedChange(
+                $"Column '{after.Name}.{x.After.Name}' held member '{x.Before.Member}' and now holds member "
+                    + $"'{x.After.Member}': what its rows hold would be read as '{x.After.Member}'. "
+                    + $"If '{x.After.Member}' is '{x.Before.Member}' renamed, the database needs no change; otherwise "
+                    + "move the data by hand, or undo the change of the column names."
+            ));
+    }
+
+    // Whether what a table or a column held gave its place to another. A name that is gone, in favour of one that was
+    // not there, is a rename, or cannot be told from one. A snapshot without the names says nothing.
+    private static bool PassedOn(
+        string? old,
+        string? now,
+        HashSet<string> namesBefore,
+        HashSet<string> namesAfter
+    ) =>
+        old is not null
+        && now is not null
+        && old != now
+        && (namesBefore.Contains(now) || namesAfter.Contains(old));
+
+    private static HashSet<string> Names(IEnumerable<string?> names) =>
+        new(names.OfType<string>(), StringComparer.Ordinal);
 
     // Removed and changed constraints (destructive) go before the columns: PostgreSQL drops a constraint together
     // with its column, and then has none to drop. Foreign keys are dropped before anything else.
@@ -327,19 +359,14 @@ public static class SchemaDiffer
             );
         }
 
+        unsupported.AddRange(PassedColumns(before, after));
+
         // A changed default destroys nothing. Other changes → unsupported (no safe data-preserving alter in the
         // prototype).
         foreach (var c in after.Columns.Where(c => beforeCols.ContainsKey(c.Name)))
         {
-            var held = beforeCols[c.Name];
-
-            if (PassedOn(after, held, c) is { } passedOn)
-            {
-                unsupported.Add(passedOn);
-            }
-
             // Whether it is the key is compared with the constraints, and whose it is was compared above.
-            var old = held with
+            var old = beforeCols[c.Name] with
             {
                 PrimaryKey = c.PrimaryKey,
                 Member = c.Member,
@@ -379,27 +406,6 @@ public static class SchemaDiffer
                 }
             );
         }
-    }
-
-    // A column that passes to another member keeps what it holds, which is then read as something else. A rename
-    // that keeps the column looks the same, so it is for a person to tell. A snapshot without members says nothing.
-    private static UnsupportedChange? PassedOn(
-        TableSnapshot table,
-        ColumnSnapshot before,
-        ColumnSnapshot after
-    )
-    {
-        if (before.Member is null || after.Member is null || before.Member == after.Member)
-        {
-            return null;
-        }
-
-        return new UnsupportedChange(
-            $"Column '{table.Name}.{after.Name}' held member '{before.Member}' and now holds member "
-                + $"'{after.Member}': what its rows hold would be read as '{after.Member}'. "
-                + $"If '{after.Member}' is '{before.Member}' renamed, the database needs no change; "
-                + "otherwise move the data by hand."
-        );
     }
 
     // Structural equality: ConstraintSnapshot carries a list (Columns), so the record's reference-based
