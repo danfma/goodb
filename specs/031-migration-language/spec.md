@@ -234,7 +234,7 @@ The language says entities and members, with the annotations of the schema.
 a table name is not visible in every statement. `migration script` shows the SQL.
 
 ```goodbql
-module app;
+create module app;
 
 create entity Customer {
   @primary id: Int;
@@ -258,7 +258,8 @@ that is already in a database then makes the migration fail instead of being ado
 
 ### Modules and schemas
 
-A `module x;` line sets the module of the names that follow, as in a schema file; `create module x;` sets it too. It may be
+A `module x;` line sets the module of the names that follow, as in a schema file; `create module x;` sets it too. It creates
+nothing: a module has to be created before anything is created in it (`ORM236`). The line may be
 left out while the replayed schema has one module; `create` always writes it, so that a second module arriving through a rebase makes nothing
 ambiguous. A name may also be written `app.Customer`.
 
@@ -551,7 +552,7 @@ A migration says them as the schema does (029), and that is their **neutral form
 written and the type of the member, or `std::now()`. No SQL is in the file or in the replayed schema.
 
 ```goodbql
-module app;
+create module app;
 
 create entity Order {
   @primary @generated id: Long;
