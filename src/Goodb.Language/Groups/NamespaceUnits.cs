@@ -14,7 +14,10 @@ internal sealed record PlacedUnit(UnitDeclaration Unit, string FilePath);
 /// their names meet in the same C# scope.
 /// </summary>
 /// <param name="Namespace">The generated namespace.</param>
-/// <param name="Units">The units, in file order.</param>
+/// <param name="Units">
+/// The units: those of whole files in file order, then those of broken ones, so that a rule that reports at the first of
+/// several reports where a build, which counts no broken file, does.
+/// </param>
 /// <param name="Entities">The entity types in the namespace, each with where it is named.</param>
 internal sealed record NamespaceUnits(
     string Namespace,
@@ -63,7 +66,8 @@ internal sealed record NamespaceUnits(
             .ToLookup(x => x.Namespace, System.StringComparer.Ordinal);
 
         return files
-            .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
+            .OrderBy(x => x.IsOfABrokenFile)
+            .ThenBy(x => x.FilePath, System.StringComparer.Ordinal)
             .GroupBy(
                 x => config.NamespaceOf(x.FilePath, x.ModuleName),
                 System.StringComparer.Ordinal

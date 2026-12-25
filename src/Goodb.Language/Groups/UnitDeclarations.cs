@@ -27,10 +27,14 @@ internal sealed record UnitDeclaration(
 /// <param name="ModuleName">The declared module.</param>
 /// <param name="FilePath">The file.</param>
 /// <param name="Units">Its units, queries first.</param>
+/// <param name="IsOfABrokenFile">
+/// Whether the file has something the parser refuses, so that a build takes none of its names.
+/// </param>
 internal sealed record UnitDeclarations(
     string ModuleName,
     string FilePath,
-    EquatableArray<UnitDeclaration> Units
+    EquatableArray<UnitDeclaration> Units,
+    bool IsOfABrokenFile = false
 )
 {
     public static UnitDeclarations Of(string filePath, UnitParseResult parse)
@@ -59,7 +63,8 @@ internal sealed record UnitDeclarations(
         return new UnitDeclarations(
             parse.ModuleName,
             filePath,
-            new EquatableArray<UnitDeclaration>(units)
+            new EquatableArray<UnitDeclaration>(units),
+            parse.Diagnostics.Count > 0
         );
     }
 }

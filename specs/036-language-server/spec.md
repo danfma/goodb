@@ -52,7 +52,8 @@ everything about the files of a project. The server, completion, hover, definiti
   units. In the same way, the entry says nothing of a unit that reaches an entity that lacks members (035) and judges the
   others, where the generator, which writes one class for the queries of a file and one for its mutations, says nothing of
   any of them. For a project without either, the entry and the generator give the same diagnostics; with them, the entry
-  gives at least those of the generator.
+  gives at least those of the generator. For that, a rule of names that reports at one of several units takes those of
+  whole files before those of broken ones, since the generator takes no name from a broken file.
 
 The shape of the entry:
 
