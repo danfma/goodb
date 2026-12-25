@@ -20,7 +20,10 @@ internal static class CollectionRules
             .GroupBy(x => x.Name, System.StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.First(), System.StringComparer.Ordinal);
 
-        return entities.SelectMany(x => Of(x, elements)).Distinct();
+        return entities
+            .SelectMany(x => Of(x, elements))
+            .Concat(ListPositionRules.Uncomputable(entities))
+            .Distinct();
     }
 
     /// <summary>
@@ -38,7 +41,7 @@ internal static class CollectionRules
         collection.Kind switch
         {
             // The key of the element ends the order, so it has to be one that can be written.
-            ReferenceKind.List => collection.Order is not null
+            ReferenceKind.List => (collection.Order ?? (object?)collection.Index) is not null
                 && !OrderProblems(collection, element).Any()
                 && EntityColumns
                     .KeyMemberNames(element)
@@ -142,7 +145,12 @@ internal static class CollectionRules
         EntityModel element
     )
     {
-        if (collection.Order is not { } order)
+        foreach (var problem in ListPositionRules.Problems(collection, element))
+        {
+            yield return problem;
+        }
+
+        if (collection.Order is null && collection.Index is null)
         {
             // One that was written and refused is reported once, not as missing too.
             if (collection.IsOptionRefused)
@@ -169,6 +177,12 @@ internal static class CollectionRules
                 collection.Name,
                 element.Name
             );
+        }
+
+        // The member of 'index:' has its own rules, and an 'order:' beside it is refused whole.
+        if (collection.Index is not null || collection.Order is not { } order)
+        {
+            yield break;
         }
 
         var named = new HashSet<string>(System.StringComparer.Ordinal);

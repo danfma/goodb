@@ -13,7 +13,8 @@ internal static class FilledDocumentation
     /// <summary>The documentation line, or null when nothing is implicit.</summary>
     public static string? Of(
         CommandModel mutation,
-        System.Func<CommandModel, CatalogEntity> entityOf
+        System.Func<CommandModel, CatalogEntity> entityOf,
+        System.Func<CatalogEntity, IReadOnlyList<ListPosition>> positionsOf
     )
     {
         var commands = mutation.Bindings.Select(x => x.Command).Append(mutation).ToList();
@@ -45,6 +46,13 @@ internal static class FilledDocumentation
                 schema.AddRange(
                     left.Where(x => x.Fill is MemberFill.Version or MemberFill.Default)
                         .Select(x => Name(entity, x) + " = " + Value(x))
+                );
+
+                schema.AddRange(
+                    from position in positionsOf(entityOf(command))
+                    where command.Assignments.All(a => a.Column != position.Member)
+                    let member = entity.Properties.First(x => x.Name == position.Member)
+                    select Name(entity, member) + " = next in " + position.Owner.Name
                 );
 
                 if (command.Conflict is { IsIgnore: false })

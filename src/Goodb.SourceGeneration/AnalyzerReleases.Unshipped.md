@@ -118,3 +118,8 @@ ORM301  | GoodbQL | Error    | Owner that is no reference back
 ORM302  | GoodbQL | Error    | Set of an element without a key
 ORM303  | GoodbQL | Error    | Shape of a Set without its key
 ORM304  | GoodbQL | Error    | Member that cannot stand for the elements
+ORM310  | GoodbQL | Error    | List with an index and an order
+ORM311  | GoodbQL | Error    | Member that cannot keep the position
+ORM312  | GoodbQL | Error    | Invalid start of a list
+ORM313  | GoodbQL | Error    | Position that no insert could compute
+ORM314  | GoodbQL | Error    | Conflict on a position left out

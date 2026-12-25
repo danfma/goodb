@@ -130,7 +130,8 @@ internal static class CommandEmitter
 
             var documentation = FilledDocumentation.Of(
                 command,
-                x => entities.Find(x.RootEntity, file.ModuleName)!
+                x => entities.Find(x.RootEntity, file.ModuleName)!,
+                entities.PositionsOf
             );
 
             var documented = documentation is null ? method : documentation + "\n" + method;
@@ -288,7 +289,12 @@ internal static class CommandEmitter
 
         if (command.Conflict is { } conflict)
         {
-            var problems = new ConflictClauseValidator(command, conflict, root).Problems();
+            var problems = new ConflictClauseValidator(
+                command,
+                conflict,
+                root,
+                entities.PositionsOf(root)
+            ).Problems();
             diagnostics.AddRange(problems);
 
             // The values of the 'update' block are assigned as those of an 'update' are.
@@ -307,7 +313,12 @@ internal static class CommandEmitter
         diagnostics.AddRange(overruled);
         ok &= overruled.Count == 0;
 
-        var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
+        var incomplete = AssignmentListValidator.Problems(
+            command,
+            entity,
+            entities.PositionsOf(root),
+            filePath
+        );
         diagnostics.AddRange(incomplete);
 
         if (incomplete.Count > 0)
@@ -470,6 +481,7 @@ internal static class CommandEmitter
             CommandKind.Insert => EmitInsert(
                 command,
                 root,
+                entities,
                 convention,
                 statements[command],
                 out projection
@@ -477,6 +489,7 @@ internal static class CommandEmitter
             CommandKind.Update or CommandKind.Delete => EmitWrite(
                 command,
                 root,
+                entities,
                 convention,
                 statements[command],
                 out projection
@@ -542,6 +555,7 @@ internal static class CommandEmitter
     private static SqlStatement BuildStatement(
         CommandModel cmd,
         CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         ReturningShape? shape,
         Translated translated
@@ -558,6 +572,9 @@ internal static class CommandEmitter
 
             var written = translated
                 .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
+                .Concat(
+                    SchemaFill.OfPositions(cmd, root, entities, convention, translated.Assignments)
+                )
                 .ToList();
 
             return new InsertStatement(
@@ -770,7 +787,14 @@ internal static class CommandEmitter
                 );
             }
 
-            var bstmt = BuildStatement(bcmd, bentry, convention, bshape, statements[bcmd]);
+            var bstmt = BuildStatement(
+                bcmd,
+                bentry,
+                entities,
+                convention,
+                bshape,
+                statements[bcmd]
+            );
 
             string bclr = "int";
             string? bmat = null;
@@ -802,6 +826,7 @@ internal static class CommandEmitter
         var tstmt = BuildStatement(
             terminal,
             terminalEntry,
+            entities,
             convention,
             terminalShape,
             statements[terminal]
@@ -832,6 +857,7 @@ internal static class CommandEmitter
     private static string EmitInsert(
         CommandModel command,
         CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         Translated translated,
         out string? projection
@@ -842,7 +868,7 @@ internal static class CommandEmitter
             command.Returning
             ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
-        var statement = BuildStatement(command, root, convention, shape, translated);
+        var statement = BuildStatement(command, root, entities, convention, shape, translated);
 
         return EmitShapedMethod(command, root, shape, statement, translated.Binds, out projection);
     }
@@ -852,6 +878,7 @@ internal static class CommandEmitter
     private static string EmitWrite(
         CommandModel command,
         CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         Translated translated,
         out string? projection
@@ -859,7 +886,14 @@ internal static class CommandEmitter
     {
         projection = null;
 
-        var statement = BuildStatement(command, root, convention, command.Returning, translated);
+        var statement = BuildStatement(
+            command,
+            root,
+            entities,
+            convention,
+            command.Returning,
+            translated
+        );
 
         return command.Returning is { } shape
             ? EmitShapedMethod(command, root, shape, statement, translated.Binds, out projection)

@@ -991,7 +991,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ListWithoutOrder = new(
         id: "ORM175",
         title: "List without an order",
-        messageFormat: "'{0}' is a List, which has an order: write '{0}: List<{1}>(order: {2})', naming members of '{1}'; a Set has no order",
+        messageFormat: "'{0}' is a List, which has an order: write '{0}: List<{1}>(order: {2})', naming members of '{1}', or 'index: member' for a member that keeps the positions; a Set has no order",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1102,6 +1102,56 @@ internal static class DiagnosticDescriptors
         id: "ORM304",
         title: "Member that cannot stand for the elements",
         messageFormat: "Query '{0}' cannot take '{1}' for the elements of '{2}': {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>List</c> with both <c>index:</c> and <c>order:</c> (034 FR-018).</summary>
+    public static readonly DiagnosticDescriptor ListWithOrderAndIndex = new(
+        id: "ORM310",
+        title: "List with an index and an order",
+        messageFormat: "'{0}' has both 'index:' and 'order:'; a List is ordered by one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member that cannot keep the position of the elements (034 FR-019).</summary>
+    public static readonly DiagnosticDescriptor UnusableIndexMember = new(
+        id: "ORM311",
+        title: "Member that cannot keep the position",
+        messageFormat: "'{0}' cannot keep its positions in '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>start:</c> that the member cannot hold, or without <c>index:</c> (034 FR-020).</summary>
+    public static readonly DiagnosticDescriptor UnusableStart = new(
+        id: "ORM312",
+        title: "Invalid start of a list",
+        messageFormat: "'{0}' cannot start at {1}: {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A position that an insert could not compute (034 FR-022).</summary>
+    public static readonly DiagnosticDescriptor UncomputablePosition = new(
+        id: "ORM313",
+        title: "Position that no insert could compute",
+        messageFormat: "An insert of '{0}' could not tell which '{1}' to write: {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>on conflict</c> over a position that the insert leaves out (034 FR-024).</summary>
+    public static readonly DiagnosticDescriptor ConflictOverNextPosition = new(
+        id: "ORM314",
+        title: "Conflict on a position left out",
+        messageFormat: "Mutation '{0}' leaves out '{1}', which is then a position that no element of its owner has, so it cannot be a conflict target; assign it or name another key",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

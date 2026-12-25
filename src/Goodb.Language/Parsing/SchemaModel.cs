@@ -191,6 +191,12 @@ internal sealed record ReferenceModel(
     /// <summary>The <c>order:</c> of a <c>List</c>; null without one.</summary>
     public CollectionOrder? Order { get; init; }
 
+    /// <summary>The <c>index:</c> of a <c>List</c>; null without one.</summary>
+    public CollectionIndex? Index { get; init; }
+
+    /// <summary>The <c>start:</c> beside an <c>index:</c>; null without one.</summary>
+    public CollectionStart? Start { get; init; }
+
     /// <summary>The <c>key:</c> of a collection; null without one.</summary>
     public CollectionKey? Key { get; init; }
 
@@ -210,6 +216,16 @@ internal sealed record CollectionOrder(EquatableArray<OrderMember> Members, Loca
 /// <param name="Name">The member of the element.</param>
 /// <param name="Descending">Whether <c>desc</c> follows it.</param>
 internal sealed record OrderMember(string Name, bool Descending);
+
+/// <summary>The member that keeps the position of the elements of a <c>List</c>.</summary>
+/// <param name="Member">The member of the element.</param>
+/// <param name="Location">Where the option stands.</param>
+internal sealed record CollectionIndex(string Member, LocationInfo Location);
+
+/// <summary>The first position of a list, as written: a whole number, with its sign.</summary>
+/// <param name="Constant">The digits.</param>
+/// <param name="Location">Where the option stands.</param>
+internal sealed record CollectionStart(string Constant, LocationInfo Location);
 
 /// <summary>The key of a collection.</summary>
 /// <param name="Member">The member of the element.</param>

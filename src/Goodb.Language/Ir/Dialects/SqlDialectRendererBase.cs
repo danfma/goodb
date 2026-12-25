@@ -156,8 +156,20 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             NativeValue n => NativeFunc(n.Func),
             FilledValue f => RenderFilled(f.Literal),
             ComputedValue c => RenderExpr(c.Expr),
+            NextPositionValue n => RenderNextPosition(n),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
+
+    private string RenderNextPosition(NextPositionValue next) =>
+        "COALESCE((SELECT max("
+        + Quote(next.Column)
+        + ") + 1 FROM "
+        + QualifyTable(next.Table)
+        + " WHERE "
+        + RenderExpr(next.OfOwner)
+        + "), "
+        + next.Start.ToString(CultureInfo.InvariantCulture)
+        + ")";
 
     private string RenderInsert(InsertStatement insert)
     {

@@ -7,6 +7,8 @@ namespace Goodb.SourceGeneration.Parsing.Collections;
 internal static class CollectionOptions
 {
     public const string Order = "order";
+    public const string Index = "index";
+    public const string Start = "start";
     public const string Key = "key";
     public const string Owner = "owner";
 
@@ -26,6 +28,28 @@ internal static class CollectionOptions
             "a member, or a list of them in brackets, each optionally followed by 'desc'",
             x => x.Values.Count > 0 && x.Values.All(v => v.IsName),
             (declared, x) => declared with { Order = OrderOf(x) }
+        ),
+        new(
+            Index,
+            [ReferenceKind.List],
+            "one member of the element",
+            IsOneMember,
+            (declared, x) =>
+                declared with
+                {
+                    Index = new CollectionIndex(x.Values[0].Text, x.Location),
+                }
+        ),
+        new(
+            Start,
+            [ReferenceKind.List],
+            "a whole constant",
+            IsOneWholeNumber,
+            (declared, x) =>
+                declared with
+                {
+                    Start = new CollectionStart(x.Values[0].Text, x.Location),
+                }
         ),
         new(
             Key,
@@ -140,7 +164,7 @@ internal static class CollectionOptions
             return $"'{option.Name}' is written twice";
         }
 
-        if (option.Values.Any(x => x.Kind == TokenKind.String))
+        if (option.Name != Start && option.Values.Any(x => x.Kind == TokenKind.String))
         {
             return "a member is named without quotes";
         }
@@ -150,6 +174,12 @@ internal static class CollectionOptions
 
     private static bool IsOneMember(WrittenOption option) =>
         !option.IsBracketed && option.Values[0] is { IsName: true, IsDescending: false };
+
+    // Whether it fits the type of the member is for the rules of the schema, which know that type.
+    private static bool IsOneWholeNumber(WrittenOption option) =>
+        !option.IsBracketed
+        && option.Values[0] is { Kind: TokenKind.Number, IsDescending: false } value
+        && value.Text.TrimStart('-').All(x => x is >= '0' and <= '9');
 
     private static CollectionOrder OrderOf(WrittenOption option) =>
         new(

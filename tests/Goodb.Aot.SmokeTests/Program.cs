@@ -95,7 +95,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             await Appointments(session),
             "09:00Unspecified/- 09:00Unspecified/- 09:00Unspecified/-"
         )
-        && Matches(provider, "basket", await Basket(session), "2,3,1 100/9.5 b c")
+        && Matches(provider, "basket", await Basket(session), "next:4 2,3,1,4 100/9.5 b c")
         && Matches(
             provider,
             "shares",
@@ -318,7 +318,7 @@ static async Task<string> Shares(ISession session)
 static async Task<string> Basket(ISession session)
 {
     var basket = Random.Shared.Next();
-    var line = Random.Shared.Next(int.MaxValue - 3);
+    var line = Random.Shared.Next(int.MaxValue - 4);
     var due = new DateOnly(2024, 1, 1);
 
     await session.CreateBasket(basket);
@@ -327,6 +327,8 @@ static async Task<string> Basket(ISession session)
     await session.CreateBasketLine(line + 2, basket, "c", 3, due.AddDays(2), 10m);
 
     var read = new StringBuilder();
+    var next = await session.AddBasketLine(line + 3, basket, "d", due.AddDays(3), 1m);
+    read.Append(CultureInfo.InvariantCulture, $"next:{next} ");
 
     await foreach (var row in session.BasketContents(basket))
     {

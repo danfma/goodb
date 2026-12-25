@@ -57,6 +57,13 @@ internal sealed record FilledValue(string Literal) : SqlValue;
 /// <summary>A value the database computes (025).</summary>
 internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
 
+/// <summary>
+/// The position after the highest of the rows of <paramref name="Table"/> that meet <paramref name="OfOwner"/>, or
+/// <paramref name="Start"/> without one (034). It is computed by the statement that inserts the row.
+/// </summary>
+internal sealed record NextPositionValue(TableRef Table, string Column, SqlExpr OfOwner, long Start)
+    : SqlValue;
+
 /// <summary>An inline native function call (e.g. <c>now</c>) the dialect spells out.</summary>
 internal sealed record NativeValue(string Func) : SqlValue;
 

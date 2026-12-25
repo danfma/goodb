@@ -1,0 +1,247 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>A <c>List</c> with <c>index:</c> (034): what orders it, and what an insert writes in the member.</summary>
+public sealed class ListPositionTests
+{
+    private const string Read = "query read() { from o in Owner select o { lines: { text } } }";
+
+    private const string Add =
+        "mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = \"a\" l.small = 1 } }";
+
+    [Test]
+    public async Task A_list_is_ordered_by_its_index_and_then_by_the_key()
+    {
+        var generated = Filled.Generated(Schema("lines: List<Line>(index: position);"), Read);
+
+        await Assert
+            .That(Filled.Diagnostics(Schema("lines: List<Line>(index: position);"), Read))
+            .IsEmpty();
+        await Assert
+            .That(generated)
+            .Contains("ORDER BY \"lines\".\"position\" ASC, \"lines\".\"id\" ASC");
+    }
+
+    [Test]
+    [Arguments("index: position", ", 0)")]
+    [Arguments("index: position, start: 1", ", 1)")]
+    [Arguments("index: position, start: -5", ", -5)")]
+    public async Task An_insert_computes_the_position_in_its_statement(string options, string start)
+    {
+        var schema = Schema($"lines: List<Line>({options});");
+        var generated = Filled.Generated(schema, Add);
+
+        await Assert.That(Filled.Diagnostics(schema, Add)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(schema, Add)).IsEmpty();
+        await Assert.That(generated).Contains("COALESCE((SELECT max(");
+        await Assert.That(generated).Contains(start);
+        await Assert.That(generated).Contains("<c>position</c> = next in owner");
+    }
+
+    [Test]
+    public async Task An_insert_that_assigns_the_position_computes_nothing()
+    {
+        const string Assigning =
+            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = \"a\" l.small = 1 l.position = 3 } }";
+
+        var schema = Schema("lines: List<Line>(index: position);");
+
+        await Assert.That(Filled.Diagnostics(schema, Assigning)).IsEmpty();
+        await Assert.That(Filled.Generated(schema, Assigning)).DoesNotContain("max(");
+    }
+
+    [Test]
+    public async Task A_member_without_a_list_is_still_required()
+    {
+        var diagnostics = Filled.Diagnostics(Schema("lines: Bag<Line>;"), Add);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM026 ");
+    }
+
+    [Test]
+    [Arguments("lines: List<Line>(index: position, order: text);", "ORM310 ", "one of them")]
+    [Arguments("lines: List<Line>(index: missing);", "ORM311 ", "no member 'missing'")]
+    [Arguments("lines: List<Line>(index: owner);", "ORM311 ", "is a reference")]
+    [Arguments("lines: List<Line>(index: text);", "ORM311 ", "String")]
+    [Arguments("lines: List<Line>(index: optional);", "ORM311 ", "optional")]
+    [Arguments("lines: List<Line>(index: defaulted);", "ORM311 ", "@default")]
+    [Arguments("lines: List<Line>(index: versioned);", "ORM311 ", "@concurrency")]
+    [Arguments("lines: List<Line>(index: id);", "ORM311 ", "primary key")]
+    [Arguments("lines: List<Line>(index: small, start: 40000);", "ORM312 ", "Short")]
+    [Arguments("lines: List<Line>(index: position, start: 3000000000);", "ORM312 ", "Int")]
+    [Arguments("lines: List<Line>(order: text, start: 1);", "ORM312 ", "index:")]
+    [Arguments("lines: List<Line>(index: position, start: 1.5);", "ORM300 ", "whole")]
+    [Arguments("lines: List<Line>(index: position, start: id);", "ORM300 ", "whole")]
+    [Arguments("lines: List<Line>(index: [position, small]);", "ORM300 ", "one member")]
+    [Arguments("lines: Bag<Line>(index: position);", "ORM300 ", "owner")]
+    public async Task What_cannot_be_an_index_is_refused_once(
+        string member,
+        string number,
+        string says
+    )
+    {
+        var diagnostics = Filled.Diagnostics(Schema(member), Read);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith(number);
+        await Assert.That(diagnostics[0]).Contains(says);
+    }
+
+    [Test]
+    public async Task A_generated_key_cannot_be_the_index()
+    {
+        const string Schema = """
+            module app;
+            entity Owner { @primary id: Long; lines: List<Line>(index: id); }
+            entity Line { @primary @generated id: Long; owner: Owner; text: String; }
+            """;
+
+        var diagnostics = Filled.Diagnostics(Schema, Read);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM311 ");
+        await Assert.That(diagnostics[0]).Contains("@generated");
+    }
+
+    [Test]
+    [Arguments("", "it has none")]
+    [Arguments("left: Owner; right: Owner;", "left, right")]
+    public async Task A_list_that_does_not_say_whose_elements_it_holds_is_refused(
+        string references,
+        string says
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            $$"""
+            module app;
+            entity Owner { @primary id: Long; lines: List<Line>(index: position); }
+            entity Line { @primary id: Long; position: Int; {{references}} }
+            """
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM313 ");
+        await Assert.That(diagnostics[0]).Contains(says);
+    }
+
+    [Test]
+    [Arguments(
+        "one: List<Line>(index: position, owner: left); two: List<Line>(index: position, owner: right);",
+        ""
+    )]
+    [Arguments(
+        "one: List<Line>(index: position, owner: left); two: List<Line>(index: position, owner: left, start: 1);",
+        ""
+    )]
+    [Arguments(
+        "one: List<Line>(index: position, owner: left);",
+        "entity Other { @primary id: Long; two: List<Line>(index: position); }"
+    )]
+    public async Task Two_lists_that_fill_one_member_differently_are_refused(
+        string members,
+        string other
+    )
+    {
+        var reference = other.Length > 0 ? "other: Other;" : "";
+
+        var diagnostics = Filled.Diagnostics(
+            $$"""
+            module app;
+            entity Owner { @primary id: Long; {{members}} }
+            {{other}}
+            entity Line { @primary id: Long; position: Int; left: Owner; right: Owner; {{reference}} }
+            """
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM313 ");
+    }
+
+    [Test]
+    public async Task Two_lists_that_fill_one_member_alike_are_allowed()
+    {
+        var schema = Schema(
+            "lines: List<Line>(index: position); again: List<Line>(index: position, start: 0);"
+        );
+
+        await Assert.That(Filled.Diagnostics(schema, Add)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(schema, Add)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("ignore")]
+    [Arguments("update { l.text = \"b\" }")]
+    public async Task A_conflict_on_a_position_left_out_is_refused(string action)
+    {
+        var units =
+            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = \"a\" l.small = 1 } "
+            + $"on conflict (l.owner, l.position) {action} }}";
+
+        var diagnostics = Filled.Diagnostics(
+            Schema("lines: List<Line>(index: position);", "@unique(owner, position)"),
+            units
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM314 ");
+    }
+
+    [Test]
+    [Arguments("missing")]
+    [Arguments("owner")]
+    [Arguments("text")]
+    [Arguments("optional")]
+    public async Task A_refused_index_beside_an_insert_does_not_stop_the_generator(string member)
+    {
+        var diagnostics = Filled.DiagnosticsOfTwoFiles(
+            Schema($"lines: List<Line>(index: {member});"),
+            // Complete, so that it reaches the statement.
+            Add.Replace("l.small = 1", "l.small = 1 l.position = 1")
+        );
+
+        await Assert
+            .That(diagnostics)
+            .DoesNotContain(x => x.StartsWith("CS", System.StringComparison.Ordinal));
+        await Assert
+            .That(diagnostics)
+            .Contains(x => x.StartsWith("ORM311 ", System.StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task An_owner_written_with_the_clock_of_the_database_is_compared_with_it()
+    {
+        const string Schema = """
+            module app;
+            entity Day { @primary at: DateTime; lines: List<Line>(index: position); }
+            entity Line { @primary id: Long; day: Day; position: Int; }
+            """;
+
+        const string Units =
+            "mutation add(id: Long) { insert Line l { l.id = id l.day = std::now() } }";
+
+        await Assert.That(Filled.Diagnostics(Schema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Schema, Units)).IsEmpty();
+        await Assert.That(Filled.Generated(Schema, Units)).Contains("= (now())");
+    }
+
+    private static string Schema(string member, string annotation = "") =>
+        $$"""
+            module app;
+            entity Owner { @primary id: Long; {{member}} }
+            {{annotation}}
+            entity Line {
+              @primary id: Long;
+              owner: Owner;
+              text: String;
+              position: Int;
+              small: Short;
+              optional: Int?;
+              @default(1) defaulted: Int;
+              @concurrency versioned: Int;
+            }
+            """;
+}

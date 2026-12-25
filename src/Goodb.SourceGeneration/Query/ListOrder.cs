@@ -24,7 +24,10 @@ internal sealed class ListOrder(
     /// </summary>
     public IReadOnlyList<SqlOrderExpr> Of(ReferenceModel list)
     {
-        var members = list.Order!.Members;
+        // 'index:' is the order by its member, ascending.
+        IReadOnlyList<OrderMember> members = list.Index is { } index
+            ? [new OrderMember(index.Member, Descending: false)]
+            : [.. list.Order!.Members];
 
         var declared = members.Select(x => Term(x.Name, x.Descending));
 
