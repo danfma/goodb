@@ -38,8 +38,9 @@ The packages are **not published**. This feature makes them; publishing them is 
   through a class library of the application. NuGet's default `PrivateAssets` is `contentfiles;analyzers;build`,
   which keeps analyzers and build files from whoever refers to the package
   ([Controlling dependency assets](https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files#controlling-dependency-assets)),
-  and `dotnet pack` writes that as `exclude="Build,Analyzers"` on a dependency. So each edge on the way from a
-  provider to the generator sets `PrivateAssets="none"`, and the proof of FR-008 reads it in the packages.
+  and `dotnet pack` writes that as `exclude="Build,Analyzers"` on a dependency. So `src/Directory.Build.props` sets
+  `PrivateAssets="none"` for every reference between projects of `src`, and the proof of FR-008 reads the edges on the
+  way to the generator in the packages themselves.
   **Observed** with SDK 10.0.405: without it, the application still imports `buildTransitive/` and still runs the
   generator. That is more lenient than what the documentation says, and nothing here relies on it.
 - **FR-003** Every `.goql` file of the project folder, outside of `bin`, `obj` and folders that start with a dot,

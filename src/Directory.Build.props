@@ -19,6 +19,14 @@
     >
   </PropertyGroup>
 
+  <!-- Every reference between the packages hands over all it has, analyzers and build files included, or a package on
+       the way to the generator tells NuGet to keep them from the application (specs/032-packages, FR-002). -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <PrivateAssets>none</PrivateAssets>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)PACKAGE.md" Pack="true" PackagePath="README.md" />
   </ItemGroup>
