@@ -209,6 +209,35 @@ public sealed class NestingLimitTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // The compiler overflows its stack on a qualified name of twenty thousand parts in the generated code.
+    [Test]
+    [Arguments(34)]
+    [Arguments(20_000)]
+    public async Task A_type_name_of_into_too_long_is_reported(int parts)
+    {
+        var result = Run(Into(parts));
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+        await Assert.That(result.GeneratedTrees.Any(x => x.ToString().Contains("a.a.a."))).IsFalse();
+    }
+
+    // As long as a member path, which is the alias and 32 members.
+    [Test]
+    public async Task A_type_name_of_into_within_the_limit_builds()
+    {
+        var result = Run(Into(33));
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(result.GeneratedTrees.Any(x => x.ToString().Contains("a.a.a."))).IsTrue();
+    }
+
+    private static string Into(int parts) =>
+        Schema
+        + "query q() { from x in A select { id = x.id } into "
+        + string.Join(".", Enumerable.Repeat("a", parts))
+        + " }";
+
     private static string Repeated(string text, int count) =>
         string.Concat(Enumerable.Repeat(text, count));
 
