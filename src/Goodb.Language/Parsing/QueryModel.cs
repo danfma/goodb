@@ -81,7 +81,7 @@ internal sealed record QueryModel(
         || Body.Select.Distinct
         || Body.Clauses.Any(x => x is LetClause or JoinClause)
         || IsFilteredAfterPage
-        || Body.Expressions.Any(x => x.Navigates || x.ReadsCollection);
+        || Body.Written.Any(x => x.Navigates || x.ReadsCollection);
 
     private bool IsFilteredAfterPage =>
         Body

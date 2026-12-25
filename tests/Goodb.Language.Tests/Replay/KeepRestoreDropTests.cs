@@ -40,7 +40,7 @@ public sealed class KeepRestoreDropTests
 
         await Assert.That(column.Column).IsEqualTo("mail");
         await Assert.That(column.Type).IsEqualTo("String");
-        await Assert.That(column.Unique).IsEqualTo("customer_mail_key");
+        await Assert.That(column.Uniques.Single()).IsEqualTo("customer_mail_key");
         await Assert.That(column.Target).IsNull();
         await Assert.That(column.Since).IsEqualTo("0002_m2");
         await Assert.That(Replayed.Sql(state)).DoesNotContain("mail");
@@ -79,7 +79,7 @@ public sealed class KeepRestoreDropTests
 
         await Assert.That(sql).DoesNotContain("phone");
         await Assert.That(sql).Contains("kept_one");
-        await Assert.That(state.Columns.Single().Unique).IsNull();
+        await Assert.That(state.Columns.Single().Uniques).IsEmpty();
     }
 
     [Test]

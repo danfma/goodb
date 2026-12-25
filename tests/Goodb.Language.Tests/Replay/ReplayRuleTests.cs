@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.SourceGeneration.Replay;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -287,6 +288,54 @@ public sealed class ReplayRuleTests
     }
 
     [Test]
+    public async Task Gives_a_step_for_each_change_of_an_alter_entity_with_the_states_around_it()
+    {
+        var result = Replayed.Run(
+            Module + "create entity Item { @primary id: Int; a: Int; b: Int; }",
+            "alter @table(\"things\") entity Item { rename a to c; alter c: Long; keep b; }\nalter entity Item;"
+        );
+
+        var steps = result.Steps.Skip(2).ToList();
+
+        await Assert
+            .That(string.Join(",", steps.Select(x => x.GetType().Name)))
+            .IsEqualTo("TableStep,MemberStep,MemberStep,MemberStep");
+
+        await Assert
+            .That(string.Join(",", steps.OfType<MemberStep>().Select(x => x.Change.GetType().Name)))
+            .IsEqualTo("RenameMember,AlterMember,KeepMember");
+
+        await Assert
+            .That(string.Join(" | ", steps.Select(x => $"{Told(x.Before)} > {Told(x.After)}")))
+            .IsEqualTo(
+                "item id:Int a:Int b:Int > things id:Int a:Int b:Int"
+                    + " | things id:Int a:Int b:Int > things id:Int c:Int b:Int"
+                    + " | things id:Int c:Int b:Int > things id:Int c:Long b:Int"
+                    + " | things id:Int c:Long b:Int > things id:Int c:Long"
+            );
+    }
+
+    [Test]
+    public async Task Gives_a_declare_one_step_and_none_to_a_refused_alter()
+    {
+        var declared = Replayed.Run(
+            Module + "create entity Item { @primary id: Int; }",
+            "declare { alter entity Item { add a: Int; add b: Int; } } run { }"
+        );
+
+        await Assert
+            .That(string.Join(",", declared.Steps.Skip(2).Select(x => x.GetType().Name)))
+            .IsEqualTo("StatementStep");
+
+        var refused = Replayed.Run(
+            Module + "create entity Item { @primary id: Int; }",
+            "alter entity Item { add a: Int; drop nothing; }"
+        );
+
+        await Assert.That(refused.Steps.Count).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task Does_not_replay_a_set_that_holds_a_file_that_is_not_valid()
     {
         var result = Replayed.Run(Module + "create entity Item { @primary id: Int; }", "nonsense;");
@@ -294,5 +343,17 @@ public sealed class ReplayRuleTests
         await Assert.That(Replayed.Said(result)).StartsWith("ORM230 0002(1,1): ");
         await Assert.That(result.Steps).IsEmpty();
         await Assert.That(result.Final.Modules).IsEmpty();
+    }
+
+    private static string Told(SchemaState state)
+    {
+        var entity = state.Modules.Single().Entities.Single();
+
+        return string.Join(
+            " ",
+            entity
+                .Properties.Select(x => $"{x.Name}:{x.DslType}")
+                .Prepend(entity.NameOverride ?? "item")
+        );
     }
 }

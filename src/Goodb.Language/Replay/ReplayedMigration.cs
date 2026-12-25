@@ -39,12 +39,6 @@ internal sealed class ReplayedMigration
 
     public IReadOnlyList<DiagnosticInfo> Diagnostics => _diagnostics;
 
-    /// <summary>
-    /// The entity that a reference has to reach at the end, where a move to another module could make its name mean
-    /// another one.
-    /// </summary>
-    public Dictionary<(ReplayedEntity Owner, string Member), ReplayedEntity> Bindings { get; } = [];
-
     /// <summary>The values for existing rows of the references, whose type is that of the key at the end.</summary>
     public Dictionary<(ReplayedEntity Owner, string Member), MemberDefault> ReferenceFills { get; }
 
@@ -58,6 +52,17 @@ internal sealed class ReplayedMigration
         );
 
     public void Report(DiagnosticInfo diagnostic) => _diagnostics.Add(diagnostic);
+
+    /// <summary>Reports each problem at that place, and says whether there was one.</summary>
+    public bool RefuseForEach(IReadOnlyList<DiagnosticInfo> problems, LocationInfo location)
+    {
+        foreach (var problem in problems)
+        {
+            Report(problem with { Location = location });
+        }
+
+        return problems.Count > 0;
+    }
 
     public Trace Trace(LocationInfo location, string happened) =>
         new(Label, location.LineSpan.Start.Line + 1, happened);
@@ -154,8 +159,8 @@ internal sealed class ReplayedMigration
     }
 
     /// <summary>
-    /// The entity that a reference reaches: one that its module declares, live or kept, and the one it reached before a
-    /// move. None, and why in <paramref name="problem"/>.
+    /// The entity that a reference means, wherever it is now. None, and why in <paramref name="problem"/>, while no
+    /// entity of the name it is written with has shown up.
     /// </summary>
     public ReplayedEntity? Reached(
         ReplayedEntity owner,
@@ -163,26 +168,13 @@ internal sealed class ReplayedMigration
         out string problem
     )
     {
-        problem = string.Empty;
-
-        if (!owner.Module.Entities.TryGetValue(reference.TargetEntity, out var target))
-        {
-            problem =
-                $"{owner.Name}.{reference.Name} refers to {reference.TargetEntity}, which is not in module "
-                + $"'{owner.Module.Name}'.";
-
-            return null;
-        }
-
-        if (Bindings.TryGetValue((owner, reference.Name), out var bound) && bound != target)
-        {
-            problem =
-                $"{owner.Name}.{reference.Name} referred to {bound.QualifiedName}, and its name now means another "
-                + $"entity of module '{owner.Module.Name}'; drop or keep the member first.";
-
-            return null;
-        }
+        var target = Database.References.TargetOf(owner, reference.Name);
+        problem = target is null ? NotInModule(owner, reference) : string.Empty;
 
         return target;
     }
+
+    public static string NotInModule(ReplayedEntity owner, ReferenceModel reference) =>
+        $"{owner.Name}.{reference.Name} refers to {reference.TargetEntity}, which is not in module "
+        + $"'{owner.Module.Name}'.";
 }

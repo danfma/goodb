@@ -49,12 +49,20 @@ internal sealed class TableIndex
         _keys.Remove(entity);
     }
 
-    /// <summary>An entity in <paramref name="table"/> on either database, other than that one.</summary>
-    public ReplayedEntity? Holding(TableRef table, ReplayedEntity? other = null) =>
-        TableKeys
-            .Of(table)
-            .SelectMany(x =>
+    /// <summary>Those in <paramref name="table"/> on either database, other than that one.</summary>
+    public IEnumerable<ReplayedEntity> Holding(TableRef table, ReplayedEntity? other = null) =>
+        HoldersOf(TableKeys.Of(table), other);
+
+    /// <summary>Those that share the table of an entity that is in the index.</summary>
+    public IEnumerable<ReplayedEntity> Sharing(ReplayedEntity entity) =>
+        _keys.TryGetValue(entity, out var keys) ? HoldersOf(keys, entity) : [];
+
+    private IEnumerable<ReplayedEntity> HoldersOf(
+        IEnumerable<string> keys,
+        ReplayedEntity? other
+    ) =>
+        keys.SelectMany(x =>
                 _holders.TryGetValue(x, out var found) ? found : Enumerable.Empty<ReplayedEntity>()
             )
-            .FirstOrDefault(x => x != other);
+            .Where(x => x != other);
 }

@@ -13,8 +13,10 @@ query user_by_email(email: String, limit: optional Int) {
   where u.email == email && u.name.contains("a")
 # ^ keyword
 #       ^ variable
-#         ^ variable
+#         ^ property
 #               ^ operator
+#                  ^ variable
+#                             ^ property
 #                                  ^ function
 #                                           ^ string
   take limit
@@ -23,7 +25,7 @@ query user_by_email(email: String, limit: optional Int) {
   select u { id, label = u.name } into app.UserRow
 # ^ keyword
 #        ^ variable
-#            ^ variable
+#            ^ property
 #                ^ property
 #                                 ^ keyword
 #                                      ^ type
@@ -46,7 +48,7 @@ group users {
 #                        ^ type
 #                             ^ variable
 #                                 ^ keyword
-#                                           ^ variable
+#                                           ^ property
     update User u where u.id == id set { u.name = "x" }
 #   ^ keyword
 #          ^ type
@@ -58,4 +60,40 @@ group users {
 #                  ^ variable
 #                                 ^ function.builtin
   }
+}
+
+query members(minimum: Int) {
+  from a in Article
+  join w in Writer on a.writer_id == w.id
+#      ^ variable
+#           ^ type
+#                       ^ property
+  let score = a.words * 2
+#     ^ variable
+#               ^ property
+  where w?.address.city == "x" && score > minimum
+#          ^ property
+#                  ^ property
+#                                 ^ variable
+  select a { title, points = score, tags: label, ids: writer.id, writer: { name } }
+#        ^ variable
+#            ^ property
+#                   ^ property
+#                            ^ variable
+#                                   ^ property
+#                                         ^ property
+#                                                     ^ property
+#                                                            ^ property
+#                                                                          ^ property
+}
+
+mutation change(name: String) {
+  update User u where u.id == 1 set { overwrite u.name = name name = name }
+#        ^ type
+#                       ^ property
+#                                     ^ keyword
+#                                               ^ variable
+#                                                 ^ property
+#                                                      ^ operator
+#                                                             ^ property
 }

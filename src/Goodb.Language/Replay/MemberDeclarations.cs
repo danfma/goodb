@@ -29,21 +29,26 @@ internal static class MemberDeclarations
                 convention
             );
 
+    /// <summary>The column of every member, value or reference.</summary>
+    public static IEnumerable<(string Member, string Column)> ColumnsByMember(
+        this EntityModel entity,
+        NamingConvention convention
+    ) =>
+        entity
+            .Properties.Select(x => (x.Name, EntityColumns.ValueColumn(x, convention)))
+            .Concat(
+                entity.References.Select(x =>
+                    (x.Name, EntityColumns.ForeignKeyColumn(x, convention))
+                )
+            );
+
     /// <summary>The member whose column is that one on either database, if any.</summary>
     public static string? MemberOfColumn(
         this EntityModel entity,
         string column,
         NamingConvention convention
     ) =>
-        entity
-            .Properties.Select(x => (x.Name, Column: EntityColumns.ValueColumn(x, convention)))
-            .Concat(
-                entity.References.Select(x =>
-                    (x.Name, Column: EntityColumns.ForeignKeyColumn(x, convention))
-                )
-            )
-            .FirstOrDefault(x => IsSameName(x.Column, column))
-            .Name;
+        entity.ColumnsByMember(convention).FirstOrDefault(x => IsSameName(x.Column, column)).Member;
 
     public static bool IsSameName(string one, string other) =>
         SqliteNameComparer.Instance.Equals(

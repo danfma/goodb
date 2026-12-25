@@ -29,15 +29,29 @@ internal sealed class RelationNames
     /// <summary>
     /// Takes names that no table that is created holds, as those of a kept table, each as a thing of its own.
     /// </summary>
-    public void Reserve(int owner, TableRef table, string name, bool isIndex, string description)
+    /// <returns>What another thing has of them, as <see cref="Add"/> says it.</returns>
+    public IReadOnlyList<DiagnosticInfo> Reserve(
+        int owner,
+        TableRef table,
+        string name,
+        bool isIndex,
+        NameCoverage coverage,
+        string description
+    )
     {
         var scope = isIndex ? RelationScope.TableAndSchema : RelationScope.Table;
 
-        var definition = $"reserved {table.Schema}.{table.Name} {name}";
-
-        // Nothing is said of it: the name was there first.
-        _ = Take(new Relation(owner, name, definition, description, scope, null, table)).ToList();
+        return Reserve(owner, table, name, scope, coverage, description);
     }
+
+    /// <summary>
+    /// Takes the name of a table that is not created, which its constraints may have, as with one that is.
+    /// </summary>
+    public IReadOnlyList<DiagnosticInfo> ReserveTable(
+        int owner,
+        TableRef table,
+        string description
+    ) => Reserve(owner, table, table.Name, RelationScope.Schema, NameCoverage.Table, description);
 
     /// <summary>Gives back what <paramref name="owner"/> has taken.</summary>
     public void Remove(int owner)
@@ -58,6 +72,20 @@ internal sealed class RelationNames
         }
 
         _byOwner.Remove(owner);
+    }
+
+    private List<DiagnosticInfo> Reserve(
+        int owner,
+        TableRef table,
+        string name,
+        RelationScope scope,
+        NameCoverage coverage,
+        string description
+    )
+    {
+        var definition = $"reserved {table.Schema}.{table.Name} {name} {coverage}";
+
+        return [.. Take(new Relation(owner, name, definition, description, scope, null, table))];
     }
 
     private IEnumerable<DiagnosticInfo> Take(Relation relation)

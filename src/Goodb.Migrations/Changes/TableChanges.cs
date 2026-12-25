@@ -28,6 +28,8 @@ internal sealed class CreateTable : DatabaseChange
     }
 
     public CreateTableStatement Table { get; }
+
+    public override IEnumerable<string> Schemas => Table.Table.Schema is { } schema ? [schema] : [];
 }
 
 internal sealed class DropTable : DatabaseChange
@@ -43,6 +45,8 @@ internal sealed class DropTable : DatabaseChange
 
     public override string Deletes =>
         $"table {(Table.Schema is null ? "" : $"\"{Table.Schema}\".")}\"{Table.Name}\"";
+
+    public override IEnumerable<string> Schemas => Table.Schema is { } schema ? [schema] : [];
 }
 
 /// <summary>Moves a table, with all it holds, to another database schema.</summary>
@@ -65,6 +69,9 @@ internal sealed class MoveTable : DatabaseChange
     public TableRef Table { get; }
 
     public string Schema { get; }
+
+    public override IEnumerable<string> Schemas =>
+        Table.Schema is { } from ? [from, Schema] : [Schema];
 }
 
 /// <summary>
@@ -90,4 +97,6 @@ internal sealed class RenameTable : DatabaseChange
     public TableRef Table { get; }
 
     public string Name { get; }
+
+    public override IEnumerable<string> Schemas => Table.Schema is { } schema ? [schema] : [];
 }

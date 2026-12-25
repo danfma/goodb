@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -9,12 +10,16 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.Migrations.Applying;
 
 /// <summary>
-/// The table <c>goodb_migration_history</c> of a database (031). Reading it takes no lock and creates nothing; who
-/// writes to it holds the lock of the database, and gives the session and the transaction.
+/// The table <c>migration_history</c> of a database, in a schema of its own and always named with it (031). Reading it
+/// takes no lock and creates nothing; who writes to it holds the lock of the database, and gives the session and the
+/// transaction.
 /// </summary>
 internal sealed class HistoryTable
 {
-    public const string Name = "goodb_migration_history";
+    public const string Name = "migration_history";
+
+    // The table of earlier versions, which was in whatever schema the search path gave.
+    private const string OlderName = "goodb_migration_history";
 
     private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
 
@@ -29,62 +34,92 @@ internal sealed class HistoryTable
         ("sql", GoodbType.From("String"), false, null),
     ];
 
+    // Every schema but a temporary one of another session, which cannot be read.
+    private const string OlderTables =
+        "FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+        + $"WHERE c.relname = '{OlderName}' AND c.relkind IN ('r', 'p') AND c.relpersistence <> 't'";
+
+    private readonly HistorySchema _schema;
+
     private readonly TableRef _table;
 
-    private HistoryTable(TableRef table) => _table = table;
+    public HistoryTable(HistorySchema schema)
+    {
+        _schema = schema;
+        _table = new TableRef(schema, Name);
+    }
 
-    private string Qualified => Renderer.QualifyTable(_table);
-
-    /// <summary>The statement that creates the table if it is not there.</summary>
-    public string Creation =>
-        Renderer.Render(
-            new CreateTableStatement(
-                _table,
-                [
-                    .. Columns.Select(x => new ColumnDef(
-                        x.Name,
-                        x.Type,
-                        NotNull: true,
-                        x.IsKey,
-                        x.Default
-                    )),
-                ]
-            )
-        );
-
-    /// <summary>The table of the schema that the search path of whoever runs a script gives.</summary>
-    public static HistoryTable Unqualified { get; } = new(new TableRef(null, Name));
+    public string Qualified => Renderer.QualifyTable(_table);
 
     /// <summary>
-    /// The table of the current schema of the session, named with it, so that a <c>sql</c> block that changes the
-    /// search path does not move it.
+    /// The statement that creates the schema and the table where they are not there. It asks first: PostgreSQL wants the
+    /// right to create before it looks whether there is anything to create.
     /// </summary>
-    public static async ValueTask<HistoryTable> OfAsync(
-        IDbSession session,
-        CancellationToken cancellationToken
-    )
+    public string Creation
     {
-        if (session.Dialect != DialectId.PostgreSql)
+        get
         {
-            throw new InvalidOperationException(
-                $"Migrations are applied to PostgreSQL only; this is {session.Dialect}."
+            var table = Renderer.Render(
+                new CreateTableStatement(
+                    _table,
+                    [
+                        .. Columns.Select(x => new ColumnDef(
+                            x.Name,
+                            x.Type,
+                            NotNull: true,
+                            x.IsKey,
+                            x.Default
+                        )),
+                    ]
+                )
+            );
+
+            var schema = CatalogLookups.Literal(_schema);
+
+            return CatalogLookups.Block(
+                $"BEGIN IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = {schema}) "
+                    + $"THEN CREATE SCHEMA {Renderer.Quote(_schema)}; END IF; "
+                    + "IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n "
+                    + $"ON n.oid = c.relnamespace WHERE n.nspname = {schema} AND c.relname = '{Name}') "
+                    + $"THEN {table}; END IF; END"
             );
         }
-
-        var schemas = await ReadAsync(
-                session,
-                new PreparedStatement("SELECT coalesce(current_schema(), '')::text"),
-                static x => x.GetValue<string>(0),
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-
-        return schemas[0].Length > 0
-            ? new HistoryTable(new TableRef(schemas[0], Name))
-            : throw new InvalidOperationException(
-                "The search path of the connection names no schema for the history of migrations."
-            );
     }
+
+    /// <summary>
+    /// What a script refuses with, as <c>apply</c> does: a history of an earlier version that has rows, in any schema,
+    /// whose migrations would otherwise run again.
+    /// </summary>
+    public static string RefusalOfAnOlderHistory
+    {
+        get
+        {
+            var message = string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                DiagnosticDescriptors.OlderMigrationHistory.MessageFormat.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture
+                ),
+                "%.goodb_migration_history"
+            );
+
+            return CatalogLookups.Block(
+                "DECLARE older record; has_rows boolean; BEGIN "
+                    + $"FOR older IN SELECT n.nspname {OlderTables} LOOP "
+                    + "EXECUTE pg_catalog.format("
+                    + $"'SELECT EXISTS (SELECT 1 FROM %I.{OlderName})', older.nspname) INTO has_rows; "
+                    + "IF has_rows THEN RAISE EXCEPTION "
+                    + $"{CatalogLookups.Literal("ORM246 " + message)}, older.nspname; END IF; END LOOP; END"
+            );
+        }
+    }
+
+    /// <exception cref="InvalidOperationException">The session is not of PostgreSQL.</exception>
+    public static HistoryTable Of(IDbSession session, HistorySchema schema) =>
+        session.Dialect == DialectId.PostgreSql
+            ? new HistoryTable(schema)
+            : throw new InvalidOperationException(
+                $"Migrations are applied to PostgreSQL only; this is {session.Dialect}."
+            );
 
     public async ValueTask<HistoryReading> ReadAsync(
         IDbSession session,
@@ -94,25 +129,34 @@ internal sealed class HistoryTable
         var columns = await ReadAsync(
                 session,
                 new PreparedStatement(
-                    "SELECT attname::text FROM pg_attribute WHERE attrelid = to_regclass($1) AND attnum > 0 "
-                        + "AND NOT attisdropped",
-                    x => x.Write(1, Qualified)
+                    "SELECT a.attname::text FROM pg_catalog.pg_attribute a "
+                        + "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
+                        + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                        + $"WHERE n.nspname = $1 AND c.relname = '{Name}' AND a.attnum > 0 AND NOT a.attisdropped",
+                    x => x.Write(1, _schema.Name)
                 ),
                 static x => x.GetValue<string>(0),
                 cancellationToken
             )
             .ConfigureAwait(false);
 
-        if (columns.Count == 0)
+        var isThere = columns.Count > 0;
+
+        var older =
+            isThere && Columns.Any(x => !columns.Contains(x.Name))
+                ? Qualified
+                : await OlderWithRowsAsync(session, cancellationToken).ConfigureAwait(false);
+
+        if (older is not null)
         {
-            return new HistoryReading(IsThere: false, [], null);
+            var refusal = MigrationRefusal.Of(DiagnosticDescriptors.OlderMigrationHistory, older);
+
+            return new HistoryReading(isThere, [], refusal);
         }
 
-        if (Columns.Any(x => !columns.Contains(x.Name)))
+        if (!isThere)
         {
-            var older = MigrationRefusal.Of(DiagnosticDescriptors.OlderMigrationHistory, Name);
-
-            return new HistoryReading(IsThere: true, [], older);
+            return new HistoryReading(IsThere: false, [], null);
         }
 
         var records = await ReadAsync(
@@ -211,6 +255,49 @@ internal sealed class HistoryTable
         ?? throw new InvalidOperationException(
             $"{Name} holds '{written}', which Goodb did not write."
         );
+
+    // An earlier table with rows, as 'schema.table', or null. One that may not be read is taken to have them.
+    private static async ValueTask<string?> OlderWithRowsAsync(
+        IDbSession session,
+        CancellationToken cancellationToken
+    )
+    {
+        var found = await ReadAsync(
+                session,
+                new PreparedStatement(
+                    "SELECT n.nspname::text, pg_catalog.has_schema_privilege(n.oid, 'USAGE') "
+                        + $"AND pg_catalog.has_table_privilege(c.oid, 'SELECT') {OlderTables} ORDER BY 1"
+                ),
+                static x => (Schema: x.GetValue<string>(0), IsReadable: x.GetValue<bool>(1)),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        foreach (var (schema, isReadable) in found)
+        {
+            var table = $"{Renderer.Quote(schema)}.{OlderName}";
+
+            if (!isReadable)
+            {
+                return table;
+            }
+
+            var hasRows = await ReadAsync(
+                    session,
+                    new PreparedStatement($"SELECT EXISTS (SELECT 1 FROM {table})"),
+                    static x => x.GetValue<bool>(0),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (hasRows[0])
+            {
+                return table;
+            }
+        }
+
+        return null;
+    }
 
     private static async ValueTask<List<TRow>> ReadAsync<TRow>(
         IDbSession session,

@@ -430,6 +430,12 @@ from something else; they differ in what they can say about it.
 
 A `rename` of a member to a name that exists, or has a kept column, is `ORM236`.
 
+**A reference means an entity, not a name.** The name in a member's type is read by the statement that declares the member,
+or, when the module has no entity of that name yet, when one first shows up there. From then on the reference stays with
+that entity through every rename and move, its own and the target's, and at the end of the file the two have to be in one
+module (`ORM236`). An `alter` that restates a reference reads the name again when the module has an entity of it. Without
+one, the member stays with its target if that is the name the target has now; the name it had before a `rename` is refused.
+
 ### Keep, restore, drop
 
 `create` writes `keep` for a member, entity or module that left the schema.
@@ -460,9 +466,16 @@ target it referred to, and no foreign key. Nothing later looks for that key, rem
 `create` does not take it for one that is there. Nothing about it is stored elsewhere: it follows from the files.
 
 - A widening of the type of the target's key does **not** alter a kept column: it no longer refers to it. `restore` does.
-- A rename of the target is followed. Once the target is dropped, the kept column remembers only that it is gone: a new
-  entity of the same name is not taken for it.
+- A rename or a move of the target is followed. Once the target is dropped, the kept column remembers only that it is
+  gone: a new entity of the same name is not taken for it.
 - A kept entity takes `alter entity E { drop x; }` and `remove constraint "…"`, and no other change.
+- What is kept is held to the rules of a schema when it is kept, since nothing reads it again (what is wrong is said
+  where it would be for a live entity, at the last statement that touched it): a kept
+  entity as a whole (a constraint that names a member it does not have, a column name that PostgreSQL reserves, a member
+  whose type is none), a kept member as it is declared.
+- A kept table, column or name is taken: no other table, live or kept, is that table at any point (`ORM236`), two members
+  of an entity are not on a column that one of them keeps (`ORM236`), and no other constraint has a kept name (`ORM032`).
+  Every `unique` over a kept member alone stays, however many it has.
 
 `restore` brings a kept thing back, with its data. A required member comes back with `= value` for the rows written
 meanwhile, which may hold `NULL` (or the default, when the column has one):
@@ -484,7 +497,12 @@ to deleted, so:
 - the column takes the type of the target's key of that moment, by the rules of `alter` (a widening runs, any other type is
   written with `declare`);
 - a `restore` whose target is not in the schema at the end of the file is `ORM236`. If the target was **dropped**, a member
-  is restored with another type, or dropped; for `restore entity E`, write `alter entity E { drop x; }` above it.
+  is restored with a value type, or dropped: the values in its column are keys of rows that are gone, and are not attached
+  to those of another entity. For `restore entity E`, write `alter entity E { drop x; }` above it;
+- a kept reference is restored to **its own target**, under the name that the target has now: after
+  `keep customer; rename entity Customer to Client;`, `restore customer: Client?;` is taken, and `restore customer: Customer?;`
+  is `ORM236`, saying that the reference is of `Client`, whether or not a new `Customer` was created. In a
+  [`declare`](#declare) both are taken, as a change of key is: its `run` is what gives the column the keys of another entity.
 
 `add` of a member that has the name or column of a kept one is error `ORM236`, which says to write `restore`, or `drop` and
 then `add`. Silently adopting old data is the wrong default, and so is silently deleting it.
@@ -637,6 +655,9 @@ sql(postgres) {
   DO $$ BEGIN RAISE NOTICE '}'; END $$;   -- braces and quotes inside a dollar quote do not count
 }
 ```
+
+A `$1` that asks the sender for a value (outside texts, comments, routines and `PREPARE`) is sent with no value, so that
+the server refuses it (`42P02`, or `08P01` where it inferred a type for it), and `ORM251` says why: the parameter that keeps the driver from rewriting a statement never stands for it.
 
 PostgreSQL bodies are read with `standard_conforming_strings` on; `apply` and `script` set it. An unterminated string,
 comment or dollar quote is `ORM238` at the line where it starts.
@@ -862,7 +883,7 @@ Two migrations with the **same name** from two branches are either one path (Git
 
 ## History of a database
 
-`goodb_migration_history`:
+`"goodb"."migration_history"`:
 
 | Column | |
 | --- | --- |
@@ -873,16 +894,39 @@ Two migrations with the **same name** from two branches are either one path (Git
 | `how` | `apply`, `script`, `baseline` or `marked` |
 | `sql` | The SQL that ran, as sent (empty for `baseline` and `marked`) |
 
-**The lock of `apply`.** One run holds one advisory lock of a **session** from before it reads the history until it ends,
-on a session that begins no transaction; the key is the one the providers lock a schema change with. It is asked for
-again and again (`pg_try_advisory_lock`), not waited for: a statement that waits holds a snapshot, which
-`CREATE INDEX CONCURRENTLY` in the run that holds the lock waits for (measured: a second `apply` that polls lets it
-end). A second `apply` waits for the first and then finds nothing to do.
+**A schema of its own.** The history is in the schema `goodb`, and every statement names it with that schema, those of a
+script too: no search path, role or module decides where it is. (Under the default path `"$user", public`, a role named
+as a module changes its current schema with the first migration that creates it, and a history looked for there would be
+missed, and every migration run again.) The name of the schema is a parameter of the library, `goodb` when not given, for
+two applications in one database; the tool gets an option for it. A name of more than 63 bytes or that starts with `pg_`
+is refused. The schema and the table are created only where they are not there, since PostgreSQL asks for the right to
+create before it looks: a role that may only read and write the history can apply.
+
+No module and no entity may have its tables in the schema of the history (`ORM236`). A build refuses `goodb`, the default;
+with another name, `apply` and `script` refuse, before anything runs, the migrations whose statements name it. A `sql`
+block is not read.
+
+**A history of an earlier version** was `goodb_migration_history`, in whatever schema the search path gave. Such a table
+with rows, in **any** schema of the database, is `ORM246`, for `apply` and in a script; so is one that the role may not
+read. An empty one is left alone. SQLite, which has no schemas, keeps the name `goodb_migration_history`.
+
+**The lock of `apply`.** One run holds one advisory lock of a **session** from before it reads the history until it ends;
+the key is the one the providers lock a schema change with. It is asked for again and again (`pg_try_advisory_lock`), not
+waited for: a statement that waits holds a snapshot, which `CREATE INDEX CONCURRENTLY` in the run that holds the lock
+waits for (measured: a second `apply` that polls lets it end). A second `apply` waits for the first and then finds nothing
+to do.
+
+**The session that holds the lock runs the migrations**, so that losing the lock with it (`idle_session_timeout`, a proxy,
+an administrator) is losing the run, and `apply` needs one connection only. Before each migration the session is made as
+one that has run nothing: `SET SESSION AUTHORIZATION DEFAULT`, `RESET ROLE`, `RESET ALL`, `CLOSE ALL`, `UNLISTEN *`,
+`DISCARD PLANS`, `DISCARD TEMPORARY`, `DISCARD SEQUENCES` and `DEALLOCATE` of what `PREPARE` made: `DISCARD ALL` would
+give the lock up. A `sql` block may give it up itself (`pg_advisory_unlock_all`), so before each migration `apply` looks
+that it is still held, and stops with `ORM251` when it is not; without a transaction it looks after each statement too,
+and leaves the file there, unrecorded. An advisory lock of its own that a `sql` block takes is
+held until the run ends.
 
 In the transaction of a migration its **record goes first**, so that whoever records the same name meanwhile, a script
-for one, fails before changing anything. The table is that of the current schema of the connection, and `apply` names it
-with that schema, so that a `sql` block that sets `search_path` does not move it. Its `position` is one more than the
-largest there is.
+for one, fails before changing anything. Its `position` is one more than the largest there is.
 
 The number is never stored: a developer who applied `0002_add_email` and then rebased does not run it again as `0003`.
 
@@ -917,10 +961,17 @@ nothing applied. So it answers while an `apply` runs, reporting what is committe
 without the lock when the history table is there; without one it creates it, and waits for the lock.)
 
 A migration that fails is named: file, line, the SQL, the message of the database, and what was applied before it
-(`ORM244` for rows that refuse, `ORM251` otherwise). Without a transaction, also which statements of that file ran.
+(`ORM244` for rows that refuse, `ORM251` otherwise). Without a transaction, also which statements of that file ran; a
+cancellation says the same.
 "Rows that refuse" are the failures of the statements the tool writes for a required column, a `unique`, a `check` or a
 foreign key, which come with the query that finds them; a failure of the same SQLSTATE in a `sql` block is `ORM251`. A
-failure at the commit (a deferred constraint of a `sql` block, a lost connection) names the migration and no statement.
+failure at the commit (a deferred constraint of a `sql` block) names the migration and no statement.
+
+**When the answer of a commit is lost** (or that of the record without a transaction), the migration may have been
+applied. `apply` looks for its record with a new connection. There: it is applied, and the run ends (with `ORM251` when
+others are pending, to be run again). Not there: `ORM251` says that **it is not known**, since the server may still be
+writing it. A commit that has begun is not cancelled. Without a transaction, the message also lists the statements that
+ran, and one whose answer was lost is said to have perhaps taken effect.
 
 The client gives each statement the time limit of its connection (`Command Timeout`, 30 seconds by default in Npgsql),
 which a large index or table needs raised.
@@ -931,25 +982,34 @@ which a large index or table needs raised.
 
 ### `script`
 
-For those who apply with another tool. `status` then works. The script creates the history table if it is not there, and has
-one block per migration:
+For those who apply with another tool. `status` then works. The script takes the lock of the database for its run, so that
+it does not run beside an `apply` or another script; it creates the schema and the table of the history where they are not
+there, and has one block per migration:
 
 ```sql
 -- 0002_add_email  sha256:b41c…
+SET SESSION AUTHORIZATION DEFAULT;  -- and the rest of what makes a clean session
 BEGIN;
-DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM "goodb_migration_history" WHERE "name" = 'create_shop')
+DO $goodb$ … refuse a history of an earlier version with rows … $goodb$;
+DO $goodb$ … refuse when the lock of the database is not held … $goodb$;
+DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM "goodb"."migration_history" WHERE "name" = 'create_shop')
   THEN RAISE EXCEPTION 'create_shop has to be applied first'; END IF; END $goodb$;
-INSERT INTO "goodb_migration_history" (…) VALUES ('add_email', 'sha256:b41c…', …, 'script', '…');
+INSERT INTO "goodb"."migration_history" (…) VALUES ('add_email', 'sha256:b41c…', …, 'script', '…');
 ALTER TABLE "app"."customer" ADD COLUMN "email" text;
 COMMIT;
 ```
 
 The guard and the insert come **first**. Without the migration before it, or run a second time, the block fails at once, the
-transaction is aborted and nothing else in it takes effect, even in a tool that goes on after an error. The script starts
-with `SET standard_conforming_strings = on`. Where it holds `sql` blocks it also remembers the `search_path` and sets it
-back after each such block, as `apply` gives each migration a session of its own.
+transaction is aborted and nothing else in it takes effect, even in a tool that goes on after an error. Each block begins
+as a session of its own, as `apply` gives it, with `standard_conforming_strings` on: a role, a time zone or a temporary
+table of one migration is not there for the next. So a role that the script has to run as is one of the connection
+(`PGOPTIONS="-c role=…"`), not a `SET ROLE` before it. It waits for the lock with `statement_timeout` off. The script waits for the lock in a `DO` that commits between two
+asks, which a tool that sends the whole file in one transaction refuses when another holds the lock.
 
-**Without a transaction nothing can stop the statements that follow an error.** Such a block has its guard, which reports,
+A block without a transaction also guards **its own name**, which a record that comes last cannot: run a second time with
+`ON_ERROR_STOP=1`, it stops before its statements.
+
+**Without a transaction nothing can stop the statements that follow an error.** Such a block has its guards, which report,
 but a tool that goes on runs the statements below it, and its insert. The script says so above the block: run it with
 `psql -v ON_ERROR_STOP=1`.
 
@@ -1041,13 +1101,16 @@ data and `sql` statements in those files did not run. A `unique` that the databa
 PostgreSQL SQL therefore looks a constraint up **by name, and a primary key, `unique` or foreign key also by kind and
 columns** (as the key is today). A `check` has only its name: rename it once, with
 `sql(postgres) { ALTER TABLE … RENAME CONSTRAINT … }`, to the name the files derive. Two `unique`
-constraints over the same columns, left by an earlier version, are both removed when the files have none left, except one a
-foreign key depends on. When the files remove one of two, the kept one is renamed only if the other name is not there;
+constraints over the same columns, left by an earlier version, are both removed when the files have none left. One that a
+foreign key depends on makes the removal fail (`2BP01`), under whatever name: the files never record as removed a rule
+that is in force. A constraint is found by columns when it is over exactly as many as asked for, each name cut at 63
+bytes as PostgreSQL cuts it. When the files remove one of two, the kept one is renamed only if the other name is not there;
 otherwise only the removed one is dropped.
 
 **What the lookup does not forgive.** A `check`, a `unique` or a key that the files rename or remove, and that the
 database holds under no name and no columns that find it, makes the statement fail (`ORM251`): a rule that was meant to
-go is not left behind in silence. A foreign key that `keep` removes, and `remove constraint "…"`, are "if it is there".
+go is not left behind in silence. A foreign key that `keep` removes, and `remove constraint "…"`, are "if it is there", also when the table that the key
+referred to is gone.
 
 **What PostgreSQL does not rename**, and nothing here does: the sequence behind a `@generated` column and an index made
 by hand keep their names when the table is renamed.
@@ -1090,7 +1153,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM243` | No SQL for this database | tool | `0005_key: 'declare' has nothing to run on sqlite.` `0006_back(3): 'restore coupon' rebuilds "app.order", which a script cannot do.` |
 | `ORM244` | Existing rows refuse | tool | `0003_x was not applied: "app"."customer" has rows with no "phone". SELECT * FROM … WHERE "phone" IS NULL;` `0006_back was not applied: "app"."order" has rows whose "coupon_id" matches no row of "app"."coupon". SELECT child.* FROM …` |
 | `ORM245` | `drop` without `--allow-destructive` | tool | `0004_x drops column "fax". Run again with --allow-destructive.` |
-| `ORM246` | History of an older shape | tool | `goodb_migration_history is that of an earlier version. Drop it and run 'migration baseline'.` |
+| `ORM246` | History of an older shape | tool | `"public".goodb_migration_history is that of an earlier version. Drop it and run 'migration baseline'.` |
 | `ORM247` | `without transaction` rules | yes | `0007_idx.goqm(3): one statement in each sql block of a migration without a transaction.` |
 | `ORM248` | Newer language | yes | `These migrations need goodb-migrations 2; this is 1. Update Goodb.` |
 | `ORM249` | SQLite: a rebuild or a drop would lose or break something | tool | `"app.customer" has a column "legacy_ref" that no migration declares; rebuilding would lose it.` |
@@ -1310,7 +1373,7 @@ stop it, and stays, with its numbers, until a `drop coupon;`.
 | Baseline and `PostgreSqlCatalog` | **Stay**, extended (`--through`, SQLite) |
 | Foreign-key orphan message | **Stays**, one case of `ORM244` |
 | `MigrationArtifact`, `MigrationJson`, `MigrationChain` (parent hash, post snapshot) | **Removed**, no converter |
-| `goodb_migration_history` | New shape |
+| `goodb_migration_history` | `"goodb"."migration_history"`, of a new shape |
 | `IMigrationStore` (nothing implements it) and `MigrationRecord` (the history reads it) in `Abstractions` | Removed |
 | `SchemaSnapshot` in generated code | **Stays**, and gains the text of the `.goql` files and the naming convention, so that the compiled project can be compared with the replay |
 
@@ -1623,8 +1686,13 @@ too, so that "everything was kept" can be compared.
 
 **Internal types**: `MigrationReplay.Run(IReadOnlyList<MigrationFile> files, NamingConvention convention)` returns
 `ReplayResult(SchemaState Final, IReadOnlyList<ReplayStep> Steps, IReadOnlyList<DiagnosticInfo> Diagnostics)`;
-`ReplayStep(MigrationFile File, ChangeStatement Statement, SchemaState Before, SchemaState After)`, which G turns into
-operations; `SchemaState(IReadOnlyList<SchemaModel> Modules, IReadOnlyList<KeptColumn> Columns, IReadOnlyList<KeptEntity> Entities, IReadOnlyList<KeptModule> KeptModules)`; `KeptModule(string Name, string? Schema, string Since)`;
+`abstract record ReplayStep(MigrationFile File, ChangeStatement Statement, SchemaState Before, SchemaState After)`, which
+G turns into operations. An `alter entity` gives one step for each thing it does, in order, each with the states around it:
+`TableStep` for its `@table`, then a `MemberStep` with its `Change` for each change of the block (the steps of one block
+share their `Statement`). Every other statement is one `StatementStep`; so is a `declare`, and `module x;` is none. A
+refused statement gives none. The state between two changes of a block need not lower: two members that exchange their
+columns share one until the second change, so what spans changes (that exchange, a `rename` with its `alter`, a `remove`
+and an `add` of one constraint) is read from the state before the first and after the last; `SchemaState(IReadOnlyList<SchemaModel> Modules, IReadOnlyList<KeptColumn> Columns, IReadOnlyList<KeptEntity> Entities, IReadOnlyList<KeptModule> KeptModules)`; `KeptModule(string Name, string? Schema, string Since)`;
 `KeptColumn` (module, entity, member, column, type, `MemberDefault?` and whether it is a `@concurrency` member, which give
 the default that stays; `KeptTarget?`; the name of the `unique` over it alone, if one stays; the migration that kept it);
 `KeptTarget(string? Entity, string Name)`, absent for a value member, its `Entity` absent once the target was dropped and its `Name`, without
@@ -1640,7 +1708,8 @@ the state is lowered, so that `alter @schema(…) module`, `remove @schema` and 
 move. The statement of a `ReplayStep` names its module and entity in full: which `module x;` was in force is not for G to
 find again. It validates with `ReplayedSchemaRules`.
 Those rules were written for one schema file: each diagnostic keeps its code and is **moved to the last statement that
-touched the entity it is about** (a replayed module comes from many files), and the names of kept things count: a new
+touched the entity it is about**, or a target of it when the rule is about the target (a replayed module comes from many
+files), and the names of kept things count: a new
 constraint under the name of a kept `unique`, or of a constraint of a kept table, is `ORM032`. It lowers with
 `DatabaseLowering`, at each data statement (L) and at the end; `drop entity` is
 checked at its statement. The hash is SHA-256 of the UTF-8 of the text without a byte order mark and with LF, written

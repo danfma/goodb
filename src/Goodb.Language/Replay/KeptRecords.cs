@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Goodb.SourceGeneration.Ir;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -14,8 +13,6 @@ internal sealed class KeptRecords
 {
     // The entities with something kept, the only ones that can refer to another through a column.
     private readonly HashSet<ReplayedEntity> _keepers = [];
-
-    private readonly TableIndex _tables = new();
 
     public ImmutableSortedDictionary<int, KeptColumn> Columns { get; private set; } =
         ImmutableSortedDictionary<int, KeptColumn>.Empty;
@@ -50,8 +47,18 @@ internal sealed class KeptRecords
         _keepers.Add(entity);
     }
 
-    public void Change(ReplayedEntity entity, KeptColumn column) =>
-        Columns = Columns.SetItem(entity.KeptMembers[column.Member], column);
+    public void Change(ReplayedEntity entity, KeptColumn column)
+    {
+        if (entity.KeptMembers.TryGetValue(column.Member, out var order))
+        {
+            Columns = Columns.SetItem(order, column);
+        }
+        else if (entity.Kept is { } kept)
+        {
+            kept.References[kept.References.FindIndex(x => x.Member == column.Member)] = column;
+            Record(entity);
+        }
+    }
 
     public void Remove(ReplayedEntity entity, string member)
     {
@@ -69,11 +76,10 @@ internal sealed class KeptRecords
         }
     }
 
-    /// <summary>Records a kept entity as it is now, in the table it has now.</summary>
-    public void Place(ReplayedEntity entity, TableRef table)
+    /// <summary>Records a kept entity as it is now.</summary>
+    public void Place(ReplayedEntity entity)
     {
         _keepers.Add(entity);
-        _tables.Set(entity, table);
         Record(entity);
     }
 
@@ -86,7 +92,6 @@ internal sealed class KeptRecords
         }
 
         Entities = Entities.Remove(kept.Order);
-        _tables.Remove(entity);
     }
 
     /// <summary>Takes away all that was kept of an entity that is dropped.</summary>
@@ -101,9 +106,6 @@ internal sealed class KeptRecords
 
         _keepers.Remove(entity);
     }
-
-    public ReplayedEntity? Holding(TableRef table, ReplayedEntity? other) =>
-        _tables.Holding(table, other);
 
     /// <summary>After a rename or a move, the kept columns of the entity say where they are.</summary>
     public void Relocate(ReplayedEntity entity)

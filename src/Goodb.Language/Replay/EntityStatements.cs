@@ -58,15 +58,7 @@ internal static class EntityStatements
 
         var database = migration.Database;
         var old = entity.QualifiedName;
-        var oldName = entity.Name;
-
-        if (module != entity.Module)
-        {
-            Bind(migration, entity);
-        }
-
         database.Move(entity, module, statement.To.Name, database.Touch(statement.Location));
-        FollowMovedReferrers(migration, entity, oldName);
         database.Gone[old] = migration.Trace(statement.Location, "renamed");
         entity.Named = migration.Trace(statement.Location, "named");
 
@@ -96,10 +88,21 @@ internal static class EntityStatements
         }
 
         var database = migration.Database;
-        database.Keep(entity, columns, migration.Label, database.Touch(statement.Location));
-        Unbind(migration, entity);
 
-        return true;
+        if (
+            RefuseSharedColumn(migration, entity, statement.Name.Location)
+            || migration.RefuseForEach(
+                DeclarationRules.ProblemsOfKept(database, entity),
+                entity.Touched.Location!
+            )
+        )
+        {
+            return false;
+        }
+
+        database.Keep(entity, columns, migration.Label, database.Touch(statement.Location));
+
+        return !RefuseKeptTable(migration, entity, statement.Name.Location);
     }
 
     public static bool Restore(ReplayedMigration migration, RestoreDeclaration statement)
@@ -121,28 +124,16 @@ internal static class EntityStatements
 
         if (
             migration.LiveModule(entity.Module.Name, statement.Name.Location) is null
-            || RefuseKeptTable(migration, entity, statement.Name.Location)
             || RefuseDroppedTarget(migration, entity, kept.References, statement)
         )
         {
             return false;
         }
 
-        foreach (var column in kept.References)
-        {
-            if (
-                Find(migration.Database, QualifiedEntityName.Parse(column.Target!.Entity!)) is
-                { } target
-            )
-            {
-                migration.Bindings[(entity, column.Member)] = target;
-            }
-        }
-
         var database = migration.Database;
         database.Restore(entity, database.Touch(statement.Location));
 
-        return true;
+        return !RefuseKeptTable(migration, entity, statement.Name.Location);
     }
 
     public static bool Drop(ReplayedMigration migration, DropDeclaration statement)
@@ -165,32 +156,69 @@ internal static class EntityStatements
         var database = migration.Database;
         database.Gone[entity.QualifiedName] = migration.Trace(statement.Location, "dropped");
         database.Drop(entity);
-        Unbind(migration, entity);
 
         return true;
     }
 
-    /// <summary>Whether a change has put the table of a live entity where a kept one is, which it says.</summary>
+    /// <summary>
+    /// Whether a change has put the table of an entity where another one is, of which one is kept, which it says.
+    /// </summary>
     public static bool RefuseKeptTable(
         ReplayedMigration migration,
         ReplayedEntity entity,
         LocationInfo location
     )
     {
-        var database = migration.Database;
-
-        if (database.KeptHolding(database.TableOf(entity), entity) is not { } kept)
+        if (migration.Database.SharingAKeptTable(entity) is not { } other)
         {
             return false;
         }
 
-        migration.Refuse(location, SharesTableOf(entity.Name, kept));
+        var (moved, kept) = other.IsKept ? (entity, other) : (other, entity);
+        migration.Refuse(location, SharesTableOf(moved.Name, kept));
 
         return true;
     }
 
     private static string SharesTableOf(string entity, ReplayedEntity kept) =>
         $"'{entity}' would have the table of the kept entity '{kept.Name}'.";
+
+    // Two members on one column are let be between two changes of a live entity, but not into its keeping.
+    private static bool RefuseSharedColumn(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        LocationInfo location
+    )
+    {
+        var convention = migration.Database.Convention;
+        var members = entity.Model.ColumnsByMember(convention).ToList();
+
+        var columns = migration
+            .Database.ColumnsOf(entity)
+            .Select(x => (x.Member, x.Column))
+            .Concat(members);
+
+        var seen = new List<(string Member, string Column)>();
+
+        foreach (var (member, column) in columns)
+        {
+            var holder = seen.FirstOrDefault(x => MemberDeclarations.IsSameName(x.Column, column));
+
+            if (holder.Member is not null)
+            {
+                migration.Refuse(
+                    location,
+                    $"The column '{column}' of {entity.Name}.{member} is that of '{holder.Member}' at this point."
+                );
+
+                return true;
+            }
+
+            seen.Add((member, column));
+        }
+
+        return false;
+    }
 
     private static bool IsFree(
         ReplayedMigration migration,
@@ -267,99 +295,13 @@ internal static class EntityStatements
             _ => throw new System.NotSupportedException(member.GetType().Name),
         };
 
-    // Before an entity changes module: its references, and those to it, must go on meaning what they do.
-    private static void Bind(ReplayedMigration migration, ReplayedEntity entity)
-    {
-        var module = entity.Module;
-
-        foreach (var reference in entity.Model.References)
-        {
-            if (module.Entities.TryGetValue(reference.TargetEntity, out var target))
-            {
-                migration.Bindings[(entity, reference.Name)] = target;
-            }
-        }
-
-        foreach (var referrer in migration.Database.Referrers(module, entity.Name))
-        {
-            foreach (var reference in referrer.Model.References)
-            {
-                if (!referrer.IsKept && reference.TargetEntity == entity.Name)
-                {
-                    migration.Bindings[(referrer, reference.Name)] = entity;
-                }
-            }
-        }
-    }
-
-    // Those that an earlier move took to another module still mean it, under its new name.
-    private static void FollowMovedReferrers(
-        ReplayedMigration migration,
-        ReplayedEntity entity,
-        string oldName
-    )
-    {
-        var bound = migration
-            .Bindings.Where(x => x.Value == entity)
-            .Select(x => x.Key)
-            .OrderBy(x => x.Owner.Id)
-            .ToList();
-
-        foreach (var (owner, member) in bound)
-        {
-            var references = owner.Model.References;
-
-            if (!references.Any(x => x.Name == member && x.TargetEntity == oldName))
-            {
-                continue;
-            }
-
-            var model = owner.Model with
-            {
-                References = new EquatableArray<ReferenceModel>([
-                    .. references.Select(x =>
-                        x.Name == member ? x with { TargetEntity = entity.Name } : x
-                    ),
-                ]),
-            };
-
-            migration.Database.Replace(owner, model, owner.Touched);
-        }
-    }
-
-    private static void Unbind(ReplayedMigration migration, ReplayedEntity owner)
-    {
-        foreach (var reference in owner.Model.References)
-        {
-            migration.Bindings.Remove((owner, reference.Name));
-        }
-    }
-
     // A live member of another entity that refers to this one, as 'Order.coupon'.
-    private static string? Referring(ReplayedMigration migration, ReplayedEntity entity)
-    {
-        var moved = migration
-            .Bindings.Where(x => x.Value == entity)
-            .Select(x => x.Key.Owner)
-            .OrderBy(x => x.Id);
-
-        bool Reaches(ReplayedEntity owner, ReferenceModel reference) =>
-            migration.Bindings.TryGetValue((owner, reference.Name), out var bound)
-                ? bound == entity
-                : owner.Module == entity.Module && reference.TargetEntity == entity.Name;
-
-        return migration
-            .Database.Referrers(entity.Module, entity.Name)
-            .Concat(moved)
-            .Where(x => x != entity && !x.IsKept && !x.IsDropped)
-            .SelectMany(
-                x => x.Model.References,
-                (owner, reference) => (Owner: owner, Reference: reference)
-            )
-            .Where(x => Reaches(x.Owner, x.Reference))
-            .Select(x => $"{x.Owner.Name}.{x.Reference.Name}")
+    private static string? Referring(ReplayedMigration migration, ReplayedEntity entity) =>
+        migration
+            .Database.References.Of(entity)
+            .Where(x => x.Owner != entity && !x.Owner.IsKept)
+            .Select(x => $"{x.Owner.Name}.{x.Member}")
             .FirstOrDefault();
-    }
 
     // A kept reference whose target was dropped cannot come back.
     private static bool RefuseDroppedTarget(
@@ -382,10 +324,4 @@ internal static class EntityStatements
 
         return true;
     }
-
-    private static ReplayedEntity? Find(ReplayedDatabase database, QualifiedEntityName name) =>
-        database.Module(name.Module) is { } module
-        && module.Entities.TryGetValue(name.Entity, out var entity)
-            ? entity
-            : null;
 }
