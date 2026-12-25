@@ -299,8 +299,8 @@ The result is a tree of immutable records: `Writer` is a nested record, nullable
 `IReadOnlyList`, empty when there are no elements. Every value reads exactly as it does through the entity.
 
 - The elements of a collection come in no particular order.
-- A shape is nested at most 32 deep, and a member path such as `a.writer.name` has at most 32 members after the alias
-  (`ORM001`).
+- A shape is nested at most 32 deep, a member path such as `a.writer.name` has at most 32 members after the alias, and
+  the type name after `into` has at most 32 parts after the first (`ORM001`).
 - An element can select references at any depth, but not another collection (`ORM037`).
 - The collection's entity needs one reference back to the owner, such as `Tag.article`: without any (`ORM038`) or with several
   (`ORM039`), its elements cannot be told.

@@ -740,6 +740,7 @@ internal sealed partial class UnitParser
         }
 
         var sb = new System.Text.StringBuilder(Current.Text);
+        var members = 0;
         _pos++;
         while (Current.Kind == TokenKind.Dot)
         {
@@ -747,6 +748,16 @@ internal sealed partial class UnitParser
             if (Current.Kind != TokenKind.Identifier)
             {
                 Error("expected an identifier after '.' in the type name");
+                return null;
+            }
+
+            // The C# compiler recurses over a qualified name, so a type name is limited as a member path is.
+            if (++members > ExpressionParser.MaxPathMembers)
+            {
+                Error(
+                    $"a type name has at most {ExpressionParser.MaxPathMembers} parts after the first"
+                );
+
                 return null;
             }
 
