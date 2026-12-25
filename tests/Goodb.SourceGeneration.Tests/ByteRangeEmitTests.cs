@@ -27,6 +27,7 @@ public sealed class ByteRangeEmitTests
                 "tiny" = CAST((CAST("tiny" AS integer) + CAST($1 AS integer) - 128) * 256 AS smallint) / 256 + 128
                 """
             );
+
         await Assert
             .That(generated)
             .Contains(

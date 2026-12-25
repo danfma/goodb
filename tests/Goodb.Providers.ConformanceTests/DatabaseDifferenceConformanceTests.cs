@@ -50,6 +50,7 @@ public sealed class DatabaseDifferenceConformanceTests
         await Assert
             .That(async () => await refusing.AddReading(1, "a\0b", 0f, 0d, 0m))
             .Throws<PostgresException>();
+
         await storing.AddReading(1, "a\0b", 0f, 0d, 0m);
 
         await Assert.That((await Single(storing)).Text).IsEqualTo("a\0b");
@@ -68,6 +69,7 @@ public sealed class DatabaseDifferenceConformanceTests
         await Assert
             .That(async () => await refusing.AddReading(1, Unpaired, 0f, 0d, 0m))
             .Throws<EncoderFallbackException>();
+
         await replacing.AddReading(1, Unpaired, 0f, 0d, 0m);
 
         await Assert.That((await Single(replacing)).Text).IsEqualTo("a\ufffdb");

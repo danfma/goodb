@@ -117,6 +117,7 @@ public sealed class ReturningNoRowConformanceTests
             await Assert
                 .That(async () => await session.CopyBumped(1, 9, 2))
                 .Throws<InvalidOperationException>();
+
             await Assert
                 .That(async () => await transaction.CommitAsync())
                 .Throws<InvalidOperationException>();
@@ -168,9 +169,11 @@ public sealed class ReturningNoRowConformanceTests
             await Assert
                 .That(async () => await session.PageOfTallies(-1).ToListAsync())
                 .Throws<ArgumentOutOfRangeException>();
+
             await Assert
                 .That(async () => await session.AddAndStamp(2, DateTime.UtcNow))
                 .Throws<ArgumentException>();
+
             await transaction.CommitAsync();
         }
 
@@ -197,6 +200,7 @@ public sealed class ReturningNoRowConformanceTests
                 CREATE TRIGGER skip_nine BEFORE INSERT ON "tally.tally" WHEN NEW.id = 9 BEGIN SELECT RAISE(IGNORE); END
                 """
         );
+
         await using var session = await harness.Factory.OpenSessionAsync();
 
         await using (var transaction = await session.BeginTransactionAsync())
@@ -206,6 +210,7 @@ public sealed class ReturningNoRowConformanceTests
             await Assert
                 .That(async () => await session.AddTally(9, 9))
                 .Throws<InvalidOperationException>();
+
             await transaction.CommitAsync();
         }
 

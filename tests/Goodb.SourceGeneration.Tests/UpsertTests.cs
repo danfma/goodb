@@ -253,6 +253,7 @@ public sealed class UpsertTests
             "mutation m(@id: Int) { insert Owner excluded { excluded.id = @id excluded.name = \"a\" } on conflict (excluded.id)";
 
         await Assert.That(Run($"{unit} ignore }}")).IsEmpty();
+
         await Assert
             .That(Run($"{unit} update {{ excluded.name = \"b\" }} }}").Single())
             .StartsWith("ORM093 ");

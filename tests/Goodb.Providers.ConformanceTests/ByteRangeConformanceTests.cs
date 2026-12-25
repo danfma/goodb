@@ -87,6 +87,7 @@ public sealed class ByteRangeConformanceTests
         await Assert
             .That(await harness.RowsAsync("SELECT n FROM \"gauge.gauge\""))
             .IsEquivalentTo(["400"]);
+
         await Assert.ThrowsAsync<OverflowException>(async () =>
             await session.Gauges().ToListAsync()
         );
