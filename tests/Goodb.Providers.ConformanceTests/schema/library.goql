@@ -102,6 +102,27 @@ query subtitles_ending_empty() {
   select b
 }
 
+query titles_ending_with_subtitle() {
+  from b in Book
+  where b.title.EndsWith(b.subtitle)
+  order by b.id
+  select b
+}
+
+query titles_not_ending_with_subtitle() {
+  from b in Book
+  where !b.title.EndsWith(b.subtitle)
+  order by b.id
+  select b
+}
+
+query subtitles_not_ending(x: String) {
+  from b in Book
+  where !b.subtitle.EndsWith(x)
+  order by b.id
+  select b
+}
+
 query titles_holding_author() {
   from b in Book
   where b.title.Contains(b.author.name) || b.title.StartsWith(b.initial) && b.title.EndsWith("!")

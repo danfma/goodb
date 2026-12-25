@@ -14,7 +14,7 @@ mutation add_phrase(id: Int, text: String) {
   }
 }
 
-# The SQLite text of EndsWith writes its operands twice, and these statements are assembled at run time.
+# EndsWith in statements that are assembled at run time.
 query phrases_ending(whole: String, id: optional Int) {
   from p in Phrase
   where whole.EndsWith(p.text)
@@ -493,7 +493,7 @@ mutation probe_converted(id: Int, x: Float) {
   returning p.hits
 }
 
-# D4: SQLite writes the operands of EndsWith, and of a narrowed comparison, twice.
+# D4: EndsWith and a narrowed comparison (SQLite writes the latter twice) beside each other.
 mutation probe_bound_twice(id: Int, whole: String, x: Decimal, otherwise: Int) {
   insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
   on conflict (p.id) update {
@@ -535,4 +535,39 @@ mutation probe_picked(id: Int, x: String) {
   insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
   on conflict (p.id) update { p.hits = (p.d > 0 ? p.text : p.text) == x ? 1 : 2 }
   returning p.hits
+}
+
+# A suffix nested in the argument, or in the text, of a suffix: written once, 12 levels are a short statement.
+entity Counted {
+  @primary id: Int;
+  text: String;
+  n: Int;
+  price: Decimal;
+}
+
+mutation add_counted(id: Int, text: String, n: Int, price: Decimal) {
+  insert Counted p {
+    p.id = id
+    p.text = text
+    p.n = n
+    p.price = price
+  }
+}
+
+query nested_endings(other: String) {
+  from p in Counted
+  order by p.id
+  select {
+    id = p.id,
+    in_argument = p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(p.text.EndsWith(other) ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z") ? "c" : "z"),
+    in_text = (((((((((((p.text.EndsWith(other) ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c") ? p.text : "z").EndsWith("c")
+  }
+}
+
+# A whole number compared with a Decimal that holds another such comparison.
+query nested_counts() {
+  from p in Counted
+  where p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == (p.n == p.price ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0) ? p.price : 0)
+  order by p.id
+  select p
 }

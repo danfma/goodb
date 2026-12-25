@@ -116,12 +116,12 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         return (WholeColumn(left), WholeColumn(right)) switch
         {
-            ({ } column, null) => Narrowed(
+            ({ } column, null) when IsFlat(right) => Narrowed(
                 column,
                 " = " + AsWhole(RenderExpr(right, numbered)),
                 exact
             ),
-            (null, { } column) => Narrowed(
+            (null, { } column) when IsFlat(left) => Narrowed(
                 column,
                 " = " + AsWhole(RenderExpr(left, numbered)),
                 exact
@@ -129,6 +129,22 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             _ => exact,
         };
     }
+
+    // Narrowing writes the other side a second time. A side that can hold a condition, and so another comparison that
+    // narrows, would double with every level, and is compared without narrowing.
+    private static bool IsFlat(SqlExpr side) =>
+        side switch
+        {
+            ColumnExpr or ParamExpr or LiteralExpr or OneExpr => true,
+            GroupExpr group => IsFlat(group.Inner),
+            ComparedWholeExpr whole => IsFlat(whole.Operand),
+            CastExpr cast => IsFlat(cast.Operand),
+            FitExpr fit => IsFlat(fit.Operand),
+            NegateExpr negation => IsFlat(negation.Operand),
+            ArithmeticExpr sum => IsFlat(sum.Left) && IsFlat(sum.Right),
+            CoalesceExpr coalesce => IsFlat(coalesce.Value) && IsFlat(coalesce.Fallback),
+            _ => false,
+        };
 
     protected override string RenderMembership(InListExpr membership, bool numbered)
     {
@@ -199,16 +215,15 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         {
             TextFunction.Contains => "(instr(" + text + ", " + argument + ") > 0)",
             TextFunction.StartsWith => "(instr(" + text + ", " + argument + ") = 1)",
-            // A start before the text takes less than the argument is long, so it never matches.
-            TextFunction.EndsWith => "(substr("
-                + text
-                + ", length("
-                + text
-                + ") - length("
-                + argument
-                + ") + 1) = "
-                + argument
-                + ")",
+            // SQLite cannot read a text backwards. The subquery names the text and the argument, so that each is
+            // written once, however deep they are nested. A start before the text takes less than the argument is
+            // long, so it never matches.
+            TextFunction.EndsWith =>
+                "(SELECT substr(\"v\", length(\"v\") - length(\"s\") + 1) = \"s\" FROM (SELECT "
+                    + text
+                    + " AS \"v\", "
+                    + argument
+                    + " AS \"s\") AS \"__end\")",
             TextFunction.ToLower => "lower(" + text + ")",
             TextFunction.ToUpper => "upper(" + text + ")",
             TextFunction.Trim => "trim(" + text + ", " + WhiteSpace + ")",

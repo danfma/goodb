@@ -141,13 +141,13 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         {
             TextFunction.Contains => "(strpos(" + text + ", " + argument + ") > 0)",
             TextFunction.StartsWith => "starts_with(" + text + ", " + argument + ")",
-            TextFunction.EndsWith => "(right("
+            // A suffix is a prefix of the text read backwards. 'right' would write the argument twice, which doubles
+            // the statement with every level it is nested in.
+            TextFunction.EndsWith => "starts_with(reverse("
                 + text
-                + ", length("
+                + "), reverse("
                 + argument
-                + ")) = "
-                + argument
-                + ")",
+                + "))",
             TextFunction.ToLower => "lower(" + text + ")",
             TextFunction.ToUpper => "upper(" + text + ")",
             TextFunction.Trim => "btrim(" + text + ", " + WhiteSpace + ")",
