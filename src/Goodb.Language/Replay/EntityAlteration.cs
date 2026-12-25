@@ -303,6 +303,17 @@ internal sealed class EntityAlteration
             );
         }
 
+        if (
+            Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
+            && _migration.RefuseForEach(
+                DeclarationRules.ProblemsOfKept(Model, property, Database.Convention),
+                _entity.Touched.Location!
+            )
+        )
+        {
+            return false;
+        }
+
         if (KeptColumns.Of(_migration, _entity, name, location) is not { } column)
         {
             return false;

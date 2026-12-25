@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Goodb.Language.Tests.Replay.Model;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 using TUnit.Assertions;
@@ -33,19 +34,25 @@ public sealed class TotalReplayTests
         var accepted = 0;
         var refused = 0;
 
-        for (var set = part * 25; set < (part + 1) * 25; set++)
+        for (var set = part * 75; set < (part + 1) * 75; set++)
         {
             var random = new RandomMigrations(set);
             var files = new List<MigrationFile> { File(1, "create module m; create module n;") };
+            var written = new List<string>();
+            var model = new SchemaByIdentity();
+            model.Apply(files[0]);
 
             for (var attempt = 0; attempt < 120; attempt++)
             {
-                var text = random.Migration();
+                var text = random.Migration(model);
                 var file = File(files.Count + 1, text);
+                var result = Answer([.. files, file], set, text);
 
-                if (Answer([.. files, file], set, text).Diagnostics.Count == 0)
+                if (result.Diagnostics.Count == 0)
                 {
                     files.Add(file);
+                    written.Add(text);
+                    Compare(model, file, result, set, written);
                     accepted++;
                 }
                 else
@@ -117,6 +124,42 @@ public sealed class TotalReplayTests
         foreach (var (shape, elapsed) in shapes)
         {
             await Assert.That(elapsed).IsLessThan(TimeSpan.FromSeconds(20)).Because(shape);
+        }
+    }
+
+    private static void Compare(
+        SchemaByIdentity model,
+        MigrationFile file,
+        ReplayResult result,
+        int seed,
+        List<string> written
+    )
+    {
+        var differences = Differences(model, file, result);
+
+        if (differences.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Seed {seed}:\n{string.Join("\n", differences)}\nafter\n{string.Join("\n---\n", written)}"
+            );
+        }
+    }
+
+    private static IReadOnlyList<string> Differences(
+        SchemaByIdentity model,
+        MigrationFile file,
+        ReplayResult result
+    )
+    {
+        try
+        {
+            model.Apply(file);
+
+            return Agreement.Differences(model, result.Final);
+        }
+        catch (InvalidOperationException error)
+        {
+            return [$"the model cannot follow what was accepted: {error}"];
         }
     }
 

@@ -53,6 +53,17 @@ internal sealed class ReplayedMigration
 
     public void Report(DiagnosticInfo diagnostic) => _diagnostics.Add(diagnostic);
 
+    /// <summary>Reports each problem at that place, and says whether there was one.</summary>
+    public bool RefuseForEach(IReadOnlyList<DiagnosticInfo> problems, LocationInfo location)
+    {
+        foreach (var problem in problems)
+        {
+            Report(problem with { Location = location });
+        }
+
+        return problems.Count > 0;
+    }
+
     public Trace Trace(LocationInfo location, string happened) =>
         new(Label, location.LineSpan.Start.Line + 1, happened);
 
