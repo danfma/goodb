@@ -84,32 +84,9 @@ internal sealed class UnitParser
 
         while (Current.Kind != TokenKind.EndOfFile)
         {
-            if (IsKeyword("query"))
+            if (IsKeyword("group"))
             {
-                var query = ParseQuery();
-                if (query is not null)
-                {
-                    queries.Add(query);
-                }
-            }
-            else if (IsKeyword("mutation"))
-            {
-                var command = ParseMutation();
-                if (command is not null)
-                {
-                    commands.Add(command);
-                }
-            }
-            else if (IsKeyword("command"))
-            {
-                // Removed 002 form (FR-015): name the construct + replacement, then recover. Consume the
-                // 'command' keyword FIRST (parity with ParseQuery/ParseMutation) — otherwise RecoverToUnitEnd
-                // sees 'command' as a unit boundary and returns without advancing, spinning this loop forever.
-                Removed(
-                    "'command' was removed; write 'mutation name(...) { insert|update|delete … }' instead"
-                );
-                _pos++;
-                RecoverToUnitEnd();
+                ParseGroup(queries, commands);
             }
             else if (IsKeyword("entity") || IsKeyword("abstract") || IsKeyword("scalar"))
             {
@@ -119,12 +96,102 @@ internal sealed class UnitParser
             }
             else
             {
-                Error($"unexpected '{Describe(Current)}'; expected 'query' or 'mutation'");
-                RecoverToUnitEnd();
+                ParseUnit(queries, commands);
             }
         }
 
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
+    }
+
+    // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).
+    private void ParseGroup(List<QueryModel> queries, List<CommandModel> commands)
+    {
+        _pos++; // 'group'
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error("expected a group name after 'group'");
+            RecoverToUnitEnd();
+            return;
+        }
+
+        var authored = Current.Text;
+
+        if (!GroupName.IsSnakeCase(authored))
+        {
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.GroupNameNotSnakeCase, Current, authored)
+            );
+        }
+
+        _pos++;
+
+        if (!Expect(TokenKind.LeftBrace, "'{' to open the group"))
+        {
+            RecoverToUnitEnd();
+            return;
+        }
+
+        var group = GroupName.From(authored);
+        var groupQueries = new List<QueryModel>();
+        var groupCommands = new List<CommandModel>();
+
+        while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
+        {
+            if (IsKeyword("group"))
+            {
+                _diagnostics.Add(Located(DiagnosticDescriptors.NestedGroup, Current, authored));
+                _pos++; // consumed first: recovery stops at a unit keyword, 'group' included
+                RecoverToUnitEnd();
+            }
+            else
+            {
+                ParseUnit(groupQueries, groupCommands);
+            }
+        }
+
+        Expect(TokenKind.RightBrace, "'}' to close the group");
+        queries.AddRange(groupQueries.Select(x => x with { Group = group }));
+        commands.AddRange(groupCommands.Select(x => x with { Group = group }));
+    }
+
+    private void ParseUnit(List<QueryModel> queries, List<CommandModel> commands)
+    {
+        if (IsKeyword("query"))
+        {
+            var query = ParseQuery();
+
+            if (query is not null)
+            {
+                queries.Add(query);
+            }
+        }
+        else if (IsKeyword("mutation"))
+        {
+            var command = ParseMutation();
+
+            if (command is not null)
+            {
+                commands.Add(command);
+            }
+        }
+        else if (IsKeyword("command"))
+        {
+            // Removed 002 form (FR-015): name the construct + replacement, then recover. Consume the
+            // 'command' keyword FIRST (parity with ParseQuery/ParseMutation) — otherwise RecoverToUnitEnd
+            // sees 'command' as a unit boundary and returns without advancing, spinning this loop forever.
+            Removed(
+                "'command' was removed; write 'mutation name(...) { insert|update|delete … }' instead"
+            );
+
+            _pos++;
+            RecoverToUnitEnd();
+        }
+        else
+        {
+            Error($"unexpected '{Describe(Current)}'; expected 'query' or 'mutation'");
+            RecoverToUnitEnd();
+        }
     }
 
     // query := 'query' snake_name '(' params? ')' '{' from where? (order by)* select '}'
@@ -1609,7 +1676,12 @@ internal sealed class UnitParser
             }
             else if (
                 depth == 0
-                && (IsKeyword("query") || IsKeyword("mutation") || IsKeyword("command"))
+                && (
+                    IsKeyword("query")
+                    || IsKeyword("mutation")
+                    || IsKeyword("command")
+                    || IsKeyword("group")
+                )
             )
             {
                 return;

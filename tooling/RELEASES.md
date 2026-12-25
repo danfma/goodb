@@ -7,6 +7,10 @@
 - Tree-sitter, TextMate and the Zed queries read `@` parameters, `from x in Source`, `when`, `skip`, `take`, `ascending`,
   `descending`, `!`, `is null`, `in`, `not in` and list literals.
 
+### Grammar — unit groups
+
+- `group name { … }` is highlighted: `group` as a keyword and the name after it. Elsewhere `group` stays an ordinary identifier.
+
 ### Grammar — verified end to end with the tree-sitter CLI
 
 - The Tree-sitter grammar (`grammar.js`) now **generates cleanly** with `tree-sitter generate`

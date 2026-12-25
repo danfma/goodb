@@ -52,7 +52,7 @@ public sealed class ClauseSpellingTests
         "DELETE FROM \"app\".\"article\" WHERE \"title\" = $1 AND \"words\" = $2"
     )]
     [Arguments(
-        "mutation m(@title: String, @words: Int) { update Article a where a.title == @title where a.words == @words set { a.done = @words } }",
+        "mutation m(@title: String, @words: Int) { update Article a where a.title == @title where a.words == @words set { a.order = @words } }",
         "WHERE \"title\" = $2 AND \"words\" = $3"
     )]
     public async Task Repeated_where_clauses_of_a_write_are_all_applied(string unit, string sql)

@@ -160,6 +160,8 @@ internal static class SchemaValidator
                     DiagnosticDescriptors.NotALocalDateTime,
                 "Decimal" when !DecimalLiteral.TryParse(argument.Value, out _) =>
                     DiagnosticDescriptors.NotADecimal,
+                "Uuid" when !UuidLiteral.TryParse(argument.Value, out _) =>
+                    DiagnosticDescriptors.LiteralOfAnotherType,
                 _ => null,
             };
 
@@ -169,7 +171,17 @@ internal static class SchemaValidator
                     new DiagnosticInfo(
                         descriptor,
                         constraint.Location,
-                        new EquatableArray<string>([argument.Value, member.Name])
+                        new EquatableArray<string>(
+                            descriptor == DiagnosticDescriptors.LiteralOfAnotherType
+                                ?
+                                [
+                                    argument.Value,
+                                    member.DslType,
+                                    member.Name,
+                                    "write a Uuid in quotes",
+                                ]
+                                : [argument.Value, member.Name]
+                        )
                     )
                 );
             }

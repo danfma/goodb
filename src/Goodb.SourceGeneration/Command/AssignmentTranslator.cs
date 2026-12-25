@@ -5,7 +5,6 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Command;
 
@@ -83,7 +82,11 @@ internal sealed class AssignmentTranslator(
                 );
             case CommandValueKind.StringLiteral:
             case CommandValueKind.NumberLiteral:
-                return new ParamValue(scope.Add(Literal(value, target.Type)), target.CastType);
+                // The validator has refused a literal that is not of the type.
+                return new ParamValue(
+                    scope.Add(LiteralValue.ToCSharp(target.Type, value)!),
+                    target.CastType
+                );
             default:
                 return new NativeValue(value.Text);
         }
@@ -253,37 +256,6 @@ internal sealed class AssignmentTranslator(
             ),
             _ => throw new System.NotSupportedException($"'{value.Text}' is not a value to add"),
         };
-    }
-
-    // A literal is converted to the type of its column at build time, so that it is bound like any other value of
-    // that type: a DateTime goes in UTC, a LocalDateTime as written, and a Decimal is never a double.
-    private static string Literal(CommandValue value, string valueType)
-    {
-        var invariant = System.Globalization.CultureInfo.InvariantCulture;
-
-        if (valueType == "DateTime" && InstantLiteral.TryParse(value.Text, out var ticks))
-        {
-            return $"new global::System.DateTime({ticks.ToString(invariant)}L, global::System.DateTimeKind.Utc)";
-        }
-
-        if (
-            valueType == "LocalDateTime"
-            && LocalDateTimeLiteral.TryParse(value.Text, out var local)
-        )
-        {
-            var clock = $"new global::System.DateTime({local.ToString(invariant)}L)";
-
-            return ValueConversion.Bind(valueType, clock);
-        }
-
-        if (valueType == "Decimal" && DecimalLiteral.TryParse(value.Text, out var number))
-        {
-            return number.ToString(invariant) + "m";
-        }
-
-        return value.Kind == CommandValueKind.StringLiteral
-            ? SymbolDisplay.FormatLiteral(value.Text, quote: true)
-            : value.Text;
     }
 
     /// <summary>The column an assignment writes, and what its values have to be.</summary>

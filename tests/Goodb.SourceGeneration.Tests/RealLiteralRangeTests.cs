@@ -24,19 +24,28 @@ public sealed class RealLiteralRangeTests
     [Arguments("query q() { from r in Reading where r.single > -# select r }", true)]
     [Arguments("query q() { from r in Reading where r.single in [1.5, #] select r }", true)]
     [Arguments("mutation q() { delete Reading r where r.single == # }", true)]
-    [Arguments("mutation q() { insert Reading r { r.id = 1 r.single = # r.ratio = 1 } }", true)]
+    [Arguments(
+        "mutation q() { insert Reading r { r.id = 1 r.single = # r.ratio = 1 } }",
+        true,
+        "ORM058"
+    )]
     [Arguments("query q() { from r in Reading where r.ratio < # select r }", false)]
     [Arguments("query q() { from r in Reading where r.ratio not in [-#] select r }", false)]
-    [Arguments("mutation q() { update Reading r where r.id == 1 set { r.ratio = # } }", false)]
+    [Arguments(
+        "mutation q() { update Reading r where r.id == 1 set { r.ratio = # } }",
+        false,
+        "ORM058"
+    )]
     public async Task A_literal_beyond_the_range_of_its_type_is_a_build_error(
         string unit,
-        bool isFloat
+        bool isFloat,
+        string expected = "ORM065"
     )
     {
         var source = Schema + unit.Replace("#", isFloat ? BeyondFloat : BeyondDouble);
 
         await Assert.That(CompileErrors(source)).IsEmpty();
-        await Assert.That(Diagnostics(source)).Contains("ORM065");
+        await Assert.That(Diagnostics(source)).Contains(expected);
     }
 
     [Test]

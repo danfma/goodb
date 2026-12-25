@@ -43,6 +43,7 @@ internal enum CommandKind
 /// <param name="Returning">Optional explicit result shape (003 FR-017); <see langword="null"/> ⇒ default inference.</param>
 /// <param name="Bindings">Preceding <c>with name = (command)</c> bindings (003 FR-021/FR-022); this model is
 /// the terminal command. Empty for a plain single-command mutation.</param>
+/// <param name="Group">The 022 group that holds the mutation, or null.</param>
 internal sealed record CommandModel(
     string Name,
     CommandKind Kind,
@@ -52,7 +53,8 @@ internal sealed record CommandModel(
     EquatableArray<Assignment> Assignments,
     EquatableArray<WhereClause> Filters = default,
     ReturningShape? Returning = null,
-    EquatableArray<WithBinding> Bindings = default
+    EquatableArray<WithBinding> Bindings = default,
+    GroupName? Group = null
 );
 
 /// <summary>A <c>with name = (command)</c> binding: the bound command runs as its own SQL statement and its

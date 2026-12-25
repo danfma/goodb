@@ -60,8 +60,8 @@ public sealed class ArithmeticDiagnosticsTests
     }
 
     [Test]
-    [Arguments("a.words = -3000000000", "is not a value of type Int")]
-    [Arguments("a.words = -1.5", "is not a value of type Int")]
+    [Arguments("a.words = -3000000000", "cannot be a value of the Int")]
+    [Arguments("a.words = -1.5", "cannot be a value of the Int")]
     public async Task A_negative_literal_out_of_range_is_refused(string assignment, string message)
     {
         var diagnostics = Update(assignment);
@@ -113,11 +113,15 @@ public sealed class ArithmeticDiagnosticsTests
 
     [Test]
     [Arguments("a.words += 1")]
-    [Arguments("a.words = @words + 1")]
+    [Arguments("a.words = a.words + 1")]
     public async Task An_insert_has_no_row_to_read(string assignment)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"mutation m(@words: Int) {{ insert Article a {{ {assignment} a.words = a.words + 1 }} }}"
+            $$"""
+            mutation m(@id: Uuid, @words: Int, @at: DateTime) {
+              insert Article a { a.id = @id a.title = "t" a.price = 1 a.done = true a.created = @at a.order = 1 a.writer = @id {{assignment}} }
+            }
+            """
         );
 
         await Assert

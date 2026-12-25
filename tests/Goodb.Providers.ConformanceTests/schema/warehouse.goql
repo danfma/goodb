@@ -36,16 +36,16 @@ query bin_by_id(@id: Int) {
 }
 
 # The computed values of an insert come from the parameters.
-mutation add_computed_bin(@id: Int, @count: Int, @price: Decimal) {
+mutation add_computed_bin(@id: Int, @count: Int, @price: Decimal, @small: Short, @tiny: Byte, @weight: Float) {
   insert Bin b {
     b.id = @id
     b.name = "computed"
     b.stock = @count * 2 + 1
-    b.small = @id
-    b.tiny = @id
+    b.small = @small
+    b.tiny = @tiny
     b.big = @count * 3000000000
     b.ratio = @count / 4
-    b.weight = @count
+    b.weight = @weight
     b.price = @price * @count
     b.discount = -@price
   }

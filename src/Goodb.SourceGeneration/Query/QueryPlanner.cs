@@ -82,7 +82,7 @@ internal sealed class QueryPlanner(
 
         var shape = query.IsShaped
             ? new ShapePlanner(convention, entities).Plan(
-                Naming.ToPascalCase(query.Name) + "Result",
+                GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name)),
                 query,
                 root
             )
@@ -288,6 +288,11 @@ internal sealed class QueryPlanner(
             {
                 Report(DiagnosticDescriptors.UnknownQueryColumn, field, entity.Name);
             }
+        }
+
+        if (query.IntoType is not null && !query.IsComposed)
+        {
+            Report(DiagnosticDescriptors.IntoWithoutComposition);
         }
 
         if (query.IsShaped)

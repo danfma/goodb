@@ -31,9 +31,8 @@ internal static class QueryEmitter
     )
     {
         var diagnostics = new List<DiagnosticInfo>();
-        var bodies = new List<(string Receiver, string Body)>();
+        var units = new List<EmittedUnit>();
         var projections = new List<string>();
-        var helpers = new List<string>();
 
         foreach (var query in file.Queries)
         {
@@ -59,7 +58,7 @@ internal static class QueryEmitter
 
             var receiver = Naming.SessionReceiver(query.Parameters.Select(x => x.Name));
 
-            var body = EmitMethod(
+            var method = EmitMethod(
                 query,
                 plan,
                 root,
@@ -67,23 +66,18 @@ internal static class QueryEmitter
                 entities,
                 receiver,
                 out var projection,
-                out var queryHelpers
+                out var helpers
             );
 
-            bodies.Add((receiver, body));
+            units.Add(new EmittedUnit(query.Group, receiver, method, helpers));
 
             if (projection is not null)
             {
                 projections.Add(projection);
             }
-
-            if (queryHelpers is not null)
-            {
-                helpers.Add(queryHelpers);
-            }
         }
 
-        if (bodies.Count == 0)
+        if (units.Count == 0)
         {
             return (null, diagnostics);
         }
@@ -95,22 +89,9 @@ internal static class QueryEmitter
             .Line("#nullable enable")
             .Line()
             .Line($"namespace {@namespace};")
-            .Line()
-            .Open($"public static partial class {className}");
+            .Line();
 
-        ExtensionBlocks.Write(writer, bodies);
-
-        // Collection readers (018) are plain static methods on the query class — in
-        // scope for the materializer lambdas, but outside the extension block.
-        foreach (var helper in helpers)
-        {
-            foreach (var line in helper.Split('\n'))
-            {
-                writer.Line(line);
-            }
-        }
-
-        writer.Close().Line(); // close the class
+        UnitWriter.Write(writer, className, units);
 
         foreach (var projection in projections)
         {
@@ -143,7 +124,7 @@ internal static class QueryEmitter
         if (query.IsShaped)
         {
             // 009 US1: an EdgeQL-style root-object shape → a nested immutable record tree.
-            resultType = methodName + "Result";
+            resultType = GroupName.ResultTypeName(query.Group, methodName);
             projection = string.Join("\n", shape!.Records);
             materializer = shape.Materializer;
             helpers =
@@ -165,7 +146,7 @@ internal static class QueryEmitter
             }
             else
             {
-                resultType = methodName + "Result";
+                resultType = GroupName.ResultTypeName(query.Group, methodName);
                 projection = BuildCompositionRecord(resultType, plan.Composition);
             }
 
@@ -173,7 +154,7 @@ internal static class QueryEmitter
         }
         else if (query.IsProjection)
         {
-            resultType = methodName + "Result";
+            resultType = GroupName.ResultTypeName(query.Group, methodName);
             projection = BuildProjectionRecord(resultType, query, entity);
             materializer = BuildProjectionMaterializer(resultType, query, entity);
         }
@@ -199,6 +180,13 @@ internal static class QueryEmitter
         // Inside the extension block the receiver `session` is implicit — no `this` parameter.
         var writer = new SourceWriter().Open(
             $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
+        );
+
+        UnitWriter.WriteGroupSession(
+            writer,
+            query.Group,
+            receiver,
+            PreparedStatementWriter.IsConditional(plan.Statement)
         );
 
         foreach (var bounded in plan.NonNegative)

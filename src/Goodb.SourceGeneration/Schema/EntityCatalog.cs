@@ -10,7 +10,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="Model">The declaration.</param>
 /// <param name="Module">The module that declares it.</param>
 /// <param name="Schema">The database schema of that module.</param>
-/// <param name="ClrName">How generated code names its type: qualified when another module uses the same name.</param>
+/// <param name="ClrName">
+/// How the generated units name its type: in full when it is in another namespace than theirs, or when another module
+/// uses the same name.
+/// </param>
 internal sealed record CatalogEntity(
     EntityModel Model,
     string Module,
@@ -30,7 +33,8 @@ internal sealed record CatalogEntity(
 
 /// <summary>
 /// The entities of every module. A name means the entity of the module that uses it; only when that module has
-/// none does it mean the one other entity of that name.
+/// none does it mean the one other entity of that name. An abstract entity has no table, so no unit means it by a
+/// name; it only types the key of a reference of its own module.
 /// </summary>
 internal sealed class EntityCatalog
 {
@@ -38,7 +42,15 @@ internal sealed class EntityCatalog
         System.StringComparer.Ordinal
     );
 
-    public EntityCatalog(IEnumerable<SchemaModel> schemas, GeneratorConfig config)
+    private readonly Dictionary<(string Module, string Name), CatalogEntity> _abstractEntities =
+        new();
+
+    /// <summary>The catalog as the units of <paramref name="unitNamespace"/> see it.</summary>
+    public EntityCatalog(
+        IEnumerable<SchemaModel> schemas,
+        GeneratorConfig config,
+        string unitNamespace
+    )
     {
         var declarations = schemas
             .SelectMany(x => x.Entities, (schema, entity) => (Schema: schema, Entity: entity))
@@ -46,15 +58,39 @@ internal sealed class EntityCatalog
 
         var homonyms = new HashSet<string>(
             declarations
+                .Where(x => !x.Entity.IsAbstract)
                 .GroupBy(x => x.Entity.Name, System.StringComparer.Ordinal)
                 .Where(x => x.Select(d => d.Schema.ModuleName).Distinct().Count() > 1)
                 .Select(x => x.Key),
             System.StringComparer.Ordinal
         );
 
+        var namespaces = declarations
+            .Select(x => x.Schema)
+            .Distinct()
+            .ToDictionary(
+                x => x,
+                x =>
+                    Naming.ComputeNamespace(
+                        config.RootNamespace,
+                        config.ProjectDir,
+                        x.FilePath,
+                        x.ModuleName
+                    )
+            );
+
         foreach (var (schema, entity) in declarations)
         {
-            Add(schema, entity, homonyms.Contains(entity.Name), config);
+            var @namespace = namespaces[schema];
+
+            var isInScope = @namespace == unitNamespace && !homonyms.Contains(entity.Name);
+
+            Add(
+                schema,
+                entity,
+                isInScope ? entity.Name : $"global::{@namespace}.{entity.Name}",
+                config.Naming
+            );
         }
     }
 
@@ -73,7 +109,9 @@ internal sealed class EntityCatalog
 
     /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>
-        Find(reference.TargetEntity, owner.Module);
+        _abstractEntities.TryGetValue((owner.Module, reference.TargetEntity), out var template)
+            ? template
+            : Find(reference.TargetEntity, owner.Module);
 
     /// <summary>Reports why <see cref="Find"/> found nothing for a unit (ORM010 or ORM043).</summary>
     public DiagnosticInfo Unresolved(string unitName, string filePath, string name)
@@ -93,31 +131,33 @@ internal sealed class EntityCatalog
             );
     }
 
-    private void Add(SchemaModel schema, EntityModel entity, bool isHomonym, GeneratorConfig config)
+    private void Add(
+        SchemaModel schema,
+        EntityModel entity,
+        string clrName,
+        NamingConvention convention
+    )
     {
+        var catalogued = new CatalogEntity(
+            entity,
+            schema.ModuleName,
+            NamingConventions.Resolve(schema.ModuleName, null, convention),
+            clrName
+        );
+
+        if (entity.IsAbstract)
+        {
+            _abstractEntities[(schema.ModuleName, entity.Name)] = catalogued;
+
+            return;
+        }
+
         if (!_entities.TryGetValue(entity.Name, out var byModule))
         {
             byModule = new SortedDictionary<string, CatalogEntity>(System.StringComparer.Ordinal);
             _entities[entity.Name] = byModule;
         }
 
-        var clrName = isHomonym
-            ? "global::"
-                + Naming.ComputeNamespace(
-                    config.RootNamespace,
-                    config.ProjectDir,
-                    schema.FilePath,
-                    schema.ModuleName
-                )
-                + "."
-                + entity.Name
-            : entity.Name;
-
-        byModule[schema.ModuleName] = new CatalogEntity(
-            entity,
-            schema.ModuleName,
-            NamingConventions.Resolve(schema.ModuleName, null, config.Naming),
-            clrName
-        );
+        byModule[schema.ModuleName] = catalogued;
     }
 }

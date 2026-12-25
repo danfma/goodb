@@ -21,6 +21,10 @@ Two modules may declare entities of the same name. A name then means the entity 
 
 ## Entity
 
+A module declares an entity once, over all its files (`ORM013`); an `abstract entity` is the exception, since every file
+that extends it declares it. SQLite has no schemas, so there a table is named `{module}_{entity}`: two entities that come
+to the same name, such as `C` of module `a_b` and `B_C` of module `a`, are `ORM013` too.
+
 ```dql
 entity User {
   id: uuid primary;
@@ -84,6 +88,8 @@ shapes and collections.
   `DateTime.SpecifyKind(value, DateTimeKind.Utc)` or `DateTimeKind.Local`.
 - **Reading.** Every value comes back with `Kind = Utc`.
 - **Precision.** Microseconds: finer digits are cut off, on both databases.
+  The last microsecond of year 9999 stands for `DateTime.MaxValue`, which PostgreSQL holds as `infinity`; a bound of a
+  constraint that is cut to it means the same, for `DateTime` and `LocalDateTime`.
 - **Literals** say their offset, such as `"2024-01-31T13:45:00Z"` or `"2024-01-31T10:45:00-03:00"`, in an assignment and in a
   constraint. Anything else is a build error (`ORM046`).
 - **Storage.** `timestamptz` on PostgreSQL. On SQLite, `TEXT` in the fixed format `yyyy-MM-dd HH:mm:ss.ffffff` (UTC, no
@@ -163,6 +169,38 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
   index, a `check` with a bound may accept or reject the wrong values, and `1` and `1.0` can be told apart by `unique` if
   another tool wrote them. `EnsureCreated` does not change a table that exists. To get the new definition, create the table
   again and copy its rows, with the collation registered on the connection that does it.
+
+## Assigned Values
+
+What a mutation assigns to a member is checked when the project is built, and a literal is turned into a C# value of the
+member's type, so both databases receive the same thing:
+
+| Member | Literal |
+| --- | --- |
+| `String` | `"text"` |
+| `Char` | `"x"`, one character |
+| `Byte`, `Short`, `Int`, `Long` | `42`, within the range of the type |
+| `Float`, `Double` | `1.5` |
+| `Decimal` | `1.5`, or `"-1.5"` in quotes |
+| `Uuid` | `"0f8fad5b-d9cb-469f-a165-70867728950e"` |
+| `DateTime` | `"2024-01-31T13:45:00Z"`, with its offset |
+| `LocalDateTime` | `"2024-01-31T13:45:00"`, without one |
+| `Date` | `"2024-01-31"` |
+| `Time` | `"13:45:00"`, cut to the microsecond |
+| `Json`, `JsonText` | A JSON document in quotes; a literal cannot hold `"`, so only numbers, words, arrays and `{}` |
+
+A `Uuid` literal in a constraint is checked too, and written in the form SQLite stores a key in (upper case), which is what
+a `Guid` parameter is bound as. A constraint that already had one is replaced by the next `migration create`. On SQLite, a key
+that another tool stored in lower case is still another text.
+
+`std::now()` is an instant: it goes into a `DateTime`, or into a `String` as the text each database writes it. On any other
+member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
+
+A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal,
+and neither has a negative number other than a `Decimal`: pass a parameter.
+
+A parameter has the type of the member. The one exception is a narrower number of the same family, which loses nothing:
+`Byte`, `Short` and `Int` go into the larger integers, and `Float` into `Double`. Anything else is `ORM058`.
 
 ## Primary Keys And Concurrency
 

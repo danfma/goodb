@@ -1,0 +1,105 @@
+module typed;
+
+scalar Money extending Decimal { }
+scalar TicketCode extending Uuid { }
+
+entity Sample {
+  id: Uuid { constraint primary; }
+  text: String;
+  letter: Char;
+  tiny: Byte;
+  small: Short;
+  whole: Int;
+  big: Long;
+  single: Float;
+  wide: Double;
+  price: Money;
+  code: TicketCode;
+  at: DateTime;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  doc: Json;
+  raw: JsonText;
+}
+
+mutation insert_literal_sample() {
+  insert Sample s {
+    s.id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    s.text = "plain \\ text"
+    s.letter = "x"
+    s.tiny = 255
+    s.small = 32767
+    s.whole = 2147483647
+    s.big = 9223372036854775807
+    s.single = 1.5
+    s.wide = .25
+    s.price = 1.25
+    s.code = "{11111111-2222-3333-4444-555555555555}"
+    s.at = "2024-01-01T10:00:00-03:00"
+    s.wall = "2024-01-01T10:00:00.1234567"
+    s.day = "2024-01-02"
+    s.hour = "23:59:59.9999999"
+    s.doc = "[1, {}, true, null]"
+    s.raw = "[ 1 ]"
+  }
+}
+
+query sample_by_id(@id: Uuid) {
+  from s in Sample
+  where s.id == @id
+  select s
+}
+
+# The constraints write the keys in lower case, which a parameter is not sent in on SQLite.
+entity Device {
+  id: Uuid { constraint primary; }
+  model: Uuid {
+    constraint one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d");
+  }
+  constraint check (model != "0000000c-0000-0000-0000-00000000000d");
+}
+
+mutation insert_literal_device() {
+  insert Device d {
+    d.id = "dddddddd-0000-0000-0000-000000000001"
+    d.model = "0000000a-0000-0000-0000-00000000000b"
+  }
+}
+
+mutation insert_device(@id: Uuid, @model: Uuid) { insert Device d { d.id = @id d.model = @model } }
+
+query device_by_id(@id: Uuid) {
+  from d in Device
+  where d.id == @id
+  select d
+}
+
+query devices_by_model(@model: Uuid) {
+  from d in Device
+  where d.model == @model
+  select d
+}
+
+# Bounds that are cut to the last microsecond of year 9999, which stands for DateTime.MaxValue.
+entity Horizon {
+  id: Int { constraint primary; }
+  at_most: DateTime? { constraint max("9999-12-31T23:59:59.9999999Z"); }
+  wall_at_most: LocalDateTime? { constraint max("9999-12-31T23:59:59.9999999"); }
+  below: DateTime? { constraint max_exclusive("9999-12-31T23:59:59.999999Z"); }
+  wall_below: LocalDateTime? { constraint max_exclusive("9999-12-31T23:59:59.999999"); }
+  checked: DateTime? { constraint check (checked >= "9999-12-31T23:59:59.999999Z"); }
+  wall_chosen: LocalDateTime? { constraint one_of("9999-12-31T23:59:59.999999"); }
+}
+
+mutation insert_at_most(@id: Int, @at: DateTime, @wall: LocalDateTime) {
+  insert Horizon h { h.id = @id h.at_most = @at h.wall_at_most = @wall }
+}
+
+mutation insert_below(@id: Int, @at: DateTime, @wall: LocalDateTime) {
+  insert Horizon h { h.id = @id h.below = @at h.wall_below = @wall }
+}
+
+mutation insert_checked(@id: Int, @at: DateTime, @wall: LocalDateTime) {
+  insert Horizon h { h.id = @id h.checked = @at h.wall_chosen = @wall }
+}

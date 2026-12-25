@@ -109,7 +109,12 @@ internal sealed class SchemaParser
             {
                 ParseScalar();
             }
-            else if (IsKeyword("query") || IsKeyword("mutation") || IsKeyword("command"))
+            else if (
+                IsKeyword("query")
+                || IsKeyword("mutation")
+                || IsKeyword("command")
+                || IsKeyword("group")
+            )
             {
                 // Units (queries/mutations) share the unified .goql file; they are owned by the UnitParser.
                 // Skip their balanced { … } body here so a single file can hold both schema and units.

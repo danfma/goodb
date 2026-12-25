@@ -86,3 +86,17 @@ mutation change_in_place(@id: Int, @n: Int) {
     b.price = -b.price / @n
   }
 }
+
+# 022: a group of units. `group` is a keyword only where a declaration starts.
+group old_entries {
+  query by_id(@group: Int) {
+    from Entry group
+    where group.id == @group
+    select group
+  }
+
+  mutation remove(@id: Int) {
+    delete Entry e
+    where e.id == @id
+  }
+}

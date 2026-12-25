@@ -124,6 +124,20 @@ internal static class CheckDefinition
                 _ => null,
             };
 
+            if (expected?.Name == "Uuid" && member is not null)
+            {
+                Report(
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                    literal.Location,
+                    literal.Text,
+                    expected.Value.Name,
+                    member.Name,
+                    "write a Uuid in quotes"
+                );
+
+                return;
+            }
+
             if (descriptor is null || member is null)
             {
                 base.Refused(literal, expected, member);
@@ -161,6 +175,12 @@ internal static class CheckDefinition
             )
             {
                 return new WallClockExpr(clock);
+            }
+
+            // SQLite stores a key in upper case; PostgreSQL reads any case.
+            if (type.Name == "Uuid" && UuidLiteral.TryParse(literal.Text, out var id))
+            {
+                return new LiteralExpr(literal.Kind, id.ToString("D").ToUpperInvariant());
             }
 
             // A Decimal that loses digits as a number is quoted, its sign included.

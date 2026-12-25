@@ -22,6 +22,15 @@ session.UsersByEmail("ada@example.com")
 
 Likewise, `create_user` becomes `CreateUser`.
 
+A [group](queries-and-mutations.md#groups) name is snake_case too. `group old_products` in module `shop` becomes:
+
+| Generated | Name |
+| --- | --- |
+| The property of the session | `session.OldProducts` |
+| The `readonly struct` that holds the units | `OldProductsGroup` |
+| The class that declares the property | `ShopGroups` |
+| A result type of its unit `by_name` | `OldProductsByNameResult` |
+
 ## Entities And Members
 
 Entities are authored as PascalCase:

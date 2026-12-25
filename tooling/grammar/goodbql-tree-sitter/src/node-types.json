@@ -381,6 +381,36 @@
     }
   },
   {
+    "type": "group_definition",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "mutation_definition",
+          "named": true
+        },
+        {
+          "type": "query_definition",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "insert_statement",
     "named": true,
     "fields": {},
@@ -986,6 +1016,10 @@
           "named": true
         },
         {
+          "type": "group_definition",
+          "named": true
+        },
+        {
           "type": "module_declaration",
           "named": true
         },
@@ -1344,6 +1378,10 @@
   },
   {
     "type": "from",
+    "named": false
+  },
+  {
+    "type": "group",
     "named": false
   },
   {

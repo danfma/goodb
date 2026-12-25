@@ -45,7 +45,9 @@ public sealed class ParameterSyntaxTests
     [Test]
     [Arguments("query q() { from a in Article where a.title == @ghost select a }")]
     [Arguments("mutation m() { delete Article a where a.title == @ghost }")]
-    [Arguments("mutation m() { insert Tag t { t.label = @ghost } }")]
+    [Arguments(
+        "mutation m(@id: Uuid) { insert Tag t { t.id = @id t.article = @id t.label = @ghost } }"
+    )]
     public async Task An_undeclared_parameter_is_named_where_it_is_used(string unit)
     {
         var diagnostics = UnitRun.Diagnostics(unit);

@@ -32,7 +32,8 @@ internal static class LiteralTypes
         {
             "DateTime" => InstantLiteral.TryParse(text, out _),
             "LocalDateTime" => LocalDateTimeLiteral.TryParse(text, out _),
-            _ => type.IsTemporal || type.Name == "Uuid",
+            "Uuid" => UuidLiteral.TryParse(text, out _),
+            _ => type.IsTemporal,
         };
 
     public static GoodbType? OfNumber(string text, GoodbType? expected)

@@ -190,3 +190,24 @@ query items_matching(@part: String) {
     kind = i.quantity > 0 ? "some" : "none"
   }
 }
+
+# Units of a group (022): a struct that holds the session, with a static query, a dynamic one and a mutation.
+group items {
+  mutation rename(@id: Uuid, @name: String) {
+    update Item i
+    where i.id == @id
+    set { i.name = @name }
+  }
+
+  query by_id(@id: Uuid) {
+    from i in Item
+    where i.id == @id
+    select i
+  }
+
+  query named(@name: optional String) {
+    from i in Item
+    where i.name == @name when @name
+    select i
+  }
+}

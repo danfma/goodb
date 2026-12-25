@@ -31,12 +31,7 @@ internal static class PreparedStatementWriter
         string session
     )
     {
-        var isConditional = DialectRenderers
-            .All[0]
-            .Compose(statement, placeholders: true)
-            .Any(x => x.Guards.Count > 0);
-
-        if (isConditional)
+        if (IsConditional(statement))
         {
             WriteComposed(writer, variable, statement, binds, session);
         }
@@ -45,6 +40,10 @@ internal static class PreparedStatementWriter
             WriteFixed(writer, variable, statement, binds, session);
         }
     }
+
+    /// <summary>Whether the text depends on the parameters, so the generated code composes it.</summary>
+    public static bool IsConditional(SqlStatement statement) =>
+        DialectRenderers.All[0].Compose(statement, placeholders: true).Any(x => x.Guards.Count > 0);
 
     private static void WriteFixed(
         SourceWriter writer,

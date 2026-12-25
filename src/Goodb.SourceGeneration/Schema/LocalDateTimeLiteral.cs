@@ -33,8 +33,5 @@ internal static class LocalDateTimeLiteral
     }
 
     /// <summary>The literal in a constraint. It is standard SQL, which PostgreSQL reads as written; the SQLite renderers drop the type.</summary>
-    public static string Sql(long ticks) =>
-        "TIMESTAMP '"
-        + new DateTime(ticks).ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)
-        + "'";
+    public static string Sql(long ticks) => $"TIMESTAMP '{StoredMoment.Text(ticks)}'";
 }

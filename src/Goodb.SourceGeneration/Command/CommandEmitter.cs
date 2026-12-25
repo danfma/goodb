@@ -32,7 +32,7 @@ internal static class CommandEmitter
     )
     {
         var diagnostics = new List<DiagnosticInfo>();
-        var bodies = new List<(string Receiver, string Body)>();
+        var units = new List<EmittedUnit>();
         var projections = new List<string>();
 
         foreach (var command in file.Commands)
@@ -95,7 +95,7 @@ internal static class CommandEmitter
                 continue;
             }
 
-            var body = EmitMethod(
+            var method = EmitMethod(
                 command,
                 root,
                 file.ModuleName,
@@ -105,7 +105,7 @@ internal static class CommandEmitter
                 out var projection
             );
 
-            bodies.Add((Receiver(command), body));
+            units.Add(new EmittedUnit(command.Group, Receiver(command), method, Helpers: null));
 
             if (projection is not null)
             {
@@ -113,7 +113,7 @@ internal static class CommandEmitter
             }
         }
 
-        if (bodies.Count == 0)
+        if (units.Count == 0)
         {
             return (null, diagnostics);
         }
@@ -125,12 +125,9 @@ internal static class CommandEmitter
             .Line("#nullable enable")
             .Line()
             .Line($"namespace {@namespace};")
-            .Line()
-            .Open($"public static partial class {className}");
+            .Line();
 
-        ExtensionBlocks.Write(writer, bodies);
-
-        writer.Close().Line();
+        UnitWriter.Write(writer, className, units);
 
         foreach (var projection in projections)
         {
@@ -298,19 +295,23 @@ internal static class CommandEmitter
         // A reference to an entity that does not exist is the schema's ORM002: there is no key to write.
         if (
             command.Assignments.Any(x =>
-                singleRefs.Contains(x.Column) && AssignedType(x.Column, root, entities) is null
+                singleRefs.Contains(x.Column)
+                && AssignedValueValidator.TypeOf(x.Column, root, entities) is null
             )
         )
         {
             ok = false;
         }
 
-        if (!ValidateLiterals(command, root, entities, filePath, diagnostics))
+        if (!new AssignedValueValidator(command, root, entities, filePath, diagnostics).Validate())
         {
             ok = false;
         }
 
-        if (!ValidateDateTimeTypes(command, root, entities, filePath, diagnostics))
+        var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
+        diagnostics.AddRange(incomplete);
+
+        if (incomplete.Count > 0)
         {
             ok = false;
         }
@@ -337,196 +338,6 @@ internal static class CommandEmitter
 
         return ok;
     }
-
-    // The values of '+=' and '-=' are not written as they are; the translator types them with their operator.
-    private static IEnumerable<Assignment> Replacements(CommandModel command) =>
-        command.Assignments.Where(x => x.Operator == AssignmentOperator.Replace);
-
-    // What an assignment writes into a date and time is of its type: std::now() is an instant.
-    private static bool ValidateDateTimeTypes(
-        CommandModel command,
-        CatalogEntity root,
-        EntityCatalog entities,
-        string filePath,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        var problems = new List<DiagnosticInfo>();
-
-        foreach (var assignment in Replacements(command))
-        {
-            if (AssignedType(assignment.Column, root, entities) is not { } assigned)
-            {
-                continue;
-            }
-
-            var value = assignment.Value;
-
-            if (value.Kind == CommandValueKind.NativeCall)
-            {
-                if (value.Text == "now" && assigned == "LocalDateTime")
-                {
-                    problems.Add(
-                        Diag(
-                            DiagnosticDescriptors.NowIsNotLocal,
-                            filePath,
-                            command.Name,
-                            assignment.Column
-                        )
-                    );
-                }
-            }
-            else if (
-                value.Kind == CommandValueKind.Parameter
-                && ValueComparison.CheckParameter(
-                    command.Name,
-                    filePath,
-                    assignment.Column,
-                    assigned,
-                    command.Parameters.FirstOrDefault(x => x.Name == value.Text)
-                )
-                    is { } mixed
-            )
-            {
-                problems.Add(mixed);
-            }
-        }
-
-        diagnostics.AddRange(problems);
-
-        return problems.Count == 0;
-    }
-
-    // A literal assigned to a date and time, a Decimal or a real number, a member's own or the key a reference holds, has to
-    // be one.
-    private static bool ValidateLiterals(
-        CommandModel command,
-        CatalogEntity root,
-        EntityCatalog entities,
-        string filePath,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        var ok = true;
-
-        foreach (var assignment in Replacements(command))
-        {
-            if (
-                assignment.Value.Kind
-                is not (CommandValueKind.StringLiteral or CommandValueKind.NumberLiteral)
-            )
-            {
-                continue;
-            }
-
-            if (
-                FindLiteralProblem(
-                    assignment,
-                    AssignedType(assignment.Column, root, entities),
-                    filePath
-                ) is
-                { } problem
-            )
-            {
-                diagnostics.Add(problem);
-                ok = false;
-            }
-        }
-
-        return ok;
-    }
-
-    private static DiagnosticInfo? FindLiteralProblem(
-        Assignment assignment,
-        string? type,
-        string filePath
-    )
-    {
-        var text = assignment.Value.Text;
-
-        return type switch
-        {
-            "LocalDateTime" when !IsLocalDateTime(assignment.Value) => Diag(
-                DiagnosticDescriptors.NotALocalDateTime,
-                filePath,
-                assignment.Value.Text,
-                assignment.Column
-            ),
-            "DateTime" when !IsInstant(assignment.Value) => Diag(
-                DiagnosticDescriptors.NotAnInstant,
-                filePath,
-                text,
-                assignment.Column
-            ),
-            "Decimal" when !DecimalLiteral.TryParse(text, out _) => Diag(
-                DiagnosticDescriptors.NotADecimal,
-                filePath,
-                text,
-                assignment.Column
-            ),
-            "Float"
-            or "Double"
-                when assignment.Value.Kind == CommandValueKind.NumberLiteral
-                    && !RealLiteral.IsInRange(text, type) => Diag(
-                DiagnosticDescriptors.InvalidOperand,
-                filePath,
-                $"{text} is not a value of type {type}"
-            ),
-            // SQLite would store a negative number that the member cannot read back.
-            "Byte"
-            or "Short"
-            or "Int"
-            or "Long"
-                when assignment.Value.Kind == CommandValueKind.NumberLiteral
-                    && text.StartsWith("-", System.StringComparison.Ordinal)
-                    && !IsNegativeInteger(text, type) => Diag(
-                DiagnosticDescriptors.InvalidOperand,
-                filePath,
-                $"{text} is not a value of type {type}"
-            ),
-            _ => null,
-        };
-    }
-
-    private static bool IsNegativeInteger(string text, string type)
-    {
-        const System.Globalization.NumberStyles style = System
-            .Globalization
-            .NumberStyles
-            .AllowLeadingSign;
-
-        var invariant = System.Globalization.CultureInfo.InvariantCulture;
-
-        return type switch
-        {
-            "Short" => short.TryParse(text, style, invariant, out _),
-            "Int" => int.TryParse(text, style, invariant, out _),
-            "Long" => long.TryParse(text, style, invariant, out _),
-            _ => false,
-        };
-    }
-
-    // The type of what an assignment writes; null when the target is neither a member nor a single reference.
-    private static string? AssignedType(string name, CatalogEntity root, EntityCatalog entities)
-    {
-        if (root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
-        {
-            return property.DslType;
-        }
-
-        var reference = root.Model.References.FirstOrDefault(x =>
-            x.Kind == ReferenceKind.Ref && x.Name == name
-        );
-
-        return reference is null ? null : entities.Target(root, reference)?.KeyType;
-    }
-
-    private static bool IsInstant(CommandValue value) =>
-        value.Kind == CommandValueKind.StringLiteral && InstantLiteral.TryParse(value.Text, out _);
-
-    private static bool IsLocalDateTime(CommandValue value) =>
-        value.Kind == CommandValueKind.StringLiteral
-        && LocalDateTimeLiteral.TryParse(value.Text, out _);
 
     private static string EmitMethod(
         CommandModel command,
@@ -572,7 +383,7 @@ internal static class CommandEmitter
     private static (string Clr, string Materializer, string? Projection) ShapeResult(
         ReturningShape shape,
         CatalogEntity root,
-        string methodName
+        string projectionName
     )
     {
         var entity = root.Model;
@@ -588,7 +399,7 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Projection)
         {
-            var resultType = methodName + "Result";
+            var resultType = projectionName;
             var members = shape.Members.ToArray();
             var fields = members.Select(m =>
             {
@@ -724,7 +535,12 @@ internal static class CommandEmitter
         string? terminalMat = null;
         if (!terminalIsCount)
         {
-            var (clr, mat, proj) = ShapeResult(terminalShape!, terminalEntry, methodName);
+            var (clr, mat, proj) = ShapeResult(
+                terminalShape!,
+                terminalEntry,
+                ResultTypeName(terminal)
+            );
+
             terminalClr = clr;
             terminalMat = mat;
             projection = proj;
@@ -775,7 +591,12 @@ internal static class CommandEmitter
             string? bmat = null;
             if (!bIsCount)
             {
-                var (clr, mat, _) = ShapeResult(bshape!, bentry, methodName + "_" + binding.Name);
+                var (clr, mat, _) = ShapeResult(
+                    bshape!,
+                    bentry,
+                    methodName + "_" + binding.Name + "Result"
+                );
+
                 bclr = clr;
                 bmat = mat;
             }
@@ -918,7 +739,7 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Projection)
         {
-            var resultType = Naming.ToPascalCase(command.Name) + "Result";
+            var resultType = ResultTypeName(command);
             var members = shape.Members.ToArray();
             var recordFields = members.Select(m =>
             {
@@ -1023,6 +844,9 @@ internal static class CommandEmitter
                     .Select(x => x.Name)
             );
 
+    private static string ResultTypeName(CommandModel command) =>
+        GroupName.ResultTypeName(command.Group, Naming.ToPascalCase(command.Name));
+
     private static SourceWriter OpenMethod(CommandModel command, string returnType)
     {
         // 003: the authored snake_case unit name becomes a PascalCase C# method.
@@ -1034,9 +858,19 @@ internal static class CommandEmitter
         );
 
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
-        return new SourceWriter().Open(
+
+        var writer = new SourceWriter().Open(
             $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
         );
+
+        UnitWriter.WriteGroupSession(
+            writer,
+            command.Group,
+            Receiver(command),
+            isReadByLocalFunction: false
+        );
+
+        return writer;
     }
 
     private static void EmitStatement(

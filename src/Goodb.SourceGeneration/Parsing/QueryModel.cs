@@ -34,6 +34,7 @@ internal sealed record QueryFile(
 /// <param name="Shape">The 009 root-object select shape, or null for full-entity / flat-projection selects.</param>
 /// <param name="Composition">The 009 free-composition select, or null.</param>
 /// <param name="IntoType">The 009 US3 <c>into</c> target — a user-owned record type name to materialize into, or null.</param>
+/// <param name="Group">The 022 group that holds the query, or null.</param>
 internal sealed record QueryModel(
     string Name,
     string RootEntity,
@@ -46,7 +47,8 @@ internal sealed record QueryModel(
     PageBound? Take,
     SelectShape? Shape = null,
     FreeComposition? Composition = null,
-    string? IntoType = null
+    string? IntoType = null,
+    GroupName? Group = null
 )
 {
     /// <summary>Whether the result is a flat projection (vs a full entity).</summary>
