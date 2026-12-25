@@ -19,6 +19,18 @@ internal sealed record CommandFile(
 {
     /// <summary>Whether the file is free of error-severity diagnostics and safe to emit.</summary>
     public bool IsValid => Diagnostics.Count == 0;
+
+    /// <summary>
+    /// The mutations of a file as it was parsed. What is wrong with its text is said once, by its queries'
+    /// <see cref="QueryFile"/>.
+    /// </summary>
+    public static CommandFile Of(string filePath, UnitParseResult parse) =>
+        new(
+            parse.ModuleName,
+            filePath,
+            new EquatableArray<CommandModel>([.. parse.Commands]),
+            new EquatableArray<DiagnosticInfo>([])
+        );
 }
 
 /// <summary>The kind of write command (FR-002).</summary>

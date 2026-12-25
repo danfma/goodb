@@ -31,30 +31,26 @@ internal sealed record UnitDeclarations(
     EquatableArray<UnitDeclaration> Units
 )
 {
-    /// <summary>A file with a syntax error emits no unit, so it declares none.</summary>
     public static UnitDeclarations Of(string filePath, UnitParseResult parse)
     {
-        var units =
-            parse.Diagnostics.Count > 0
-                ? []
-                : parse
-                    .Queries.Select(x => new UnitDeclaration(
-                        x.Group,
-                        x.Name,
-                        IsMutation: false,
-                        x.NameLocation,
-                        new EquatableArray<string>([.. ResultRecords.Of(x)])
-                    ))
-                    .Concat(
-                        parse.Commands.Select(x => new UnitDeclaration(
-                            x.Group,
-                            x.Name,
-                            IsMutation: true,
-                            x.NameLocation,
-                            new EquatableArray<string>([.. ResultRecords.Of(x)])
-                        ))
-                    )
-                    .ToArray();
+        var units = parse
+            .Queries.Select(x => new UnitDeclaration(
+                x.Group,
+                x.Name,
+                IsMutation: false,
+                x.NameLocation,
+                new EquatableArray<string>([.. ResultRecords.Of(x)])
+            ))
+            .Concat(
+                parse.Commands.Select(x => new UnitDeclaration(
+                    x.Group,
+                    x.Name,
+                    IsMutation: true,
+                    x.NameLocation,
+                    new EquatableArray<string>([.. ResultRecords.Of(x)])
+                ))
+            )
+            .ToArray();
 
         return new UnitDeclarations(
             parse.ModuleName,

@@ -14,6 +14,18 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class EntityDeclarations
 {
+    /// <summary>What the declarations of every file say wrong together.</summary>
+    public static IEnumerable<DiagnosticInfo> Clashes(
+        IReadOnlyList<SchemaModel> schemas,
+        GeneratorConfig config
+    ) =>
+        Repeated(schemas)
+            .Concat(DisagreeingOnSchema(schemas))
+            .Concat(SharingATable(schemas, config.Naming))
+            .Concat(DifferingInCaseAlone(schemas, config.Naming))
+            .Concat(RelationNameRules.Problems(schemas, config.Naming))
+            .Concat(SharingAType(schemas, config));
+
     /// <summary>ORM013 for each entity a module declares more than once, naming the files.</summary>
     public static IEnumerable<DiagnosticInfo> Repeated(IEnumerable<SchemaModel> schemas) =>
         Concrete(schemas)

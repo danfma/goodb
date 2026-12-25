@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
@@ -36,6 +37,10 @@ internal sealed record NamespaceUnits(
             .Where(x => x.Unit.Group is not null)
             .GroupBy(x => x.Unit.Group!.Value.PropertyName, System.StringComparer.Ordinal)
             .OrderBy(x => x.Key, System.StringComparer.Ordinal);
+
+    /// <summary>What is wrong with the names that meet in the namespace.</summary>
+    public IEnumerable<DiagnosticInfo> Problems() =>
+        UnitNameRules.Check(this).Concat(NamespaceTypeRules.Check(this));
 
     public static IEnumerable<NamespaceUnits> Of(
         IEnumerable<UnitDeclarations> files,
