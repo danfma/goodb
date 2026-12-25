@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
@@ -256,7 +257,10 @@ internal static class PreparedStatementWriter
     }
 
     // The method of the parameter writer that binds it.
-    private static string Method(SqlBind bind) => bind.IsList ? "WriteList" : "Write";
+    private static string Method(SqlBind bind) =>
+        ValueCollectionType.Of(bind.Type.Name) is { IsMap: false } ? "WriteArray"
+        : bind.IsList ? "WriteList"
+        : "Write";
 
     // Text and bind numbers alternate between the markers.
     private static List<int> Placeholders(string text) =>

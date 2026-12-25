@@ -24,4 +24,14 @@ public interface IParameterWriter
     /// <param name="index">One-based positional parameter index.</param>
     /// <param name="values">The values; may be empty.</param>
     void WriteList<T>(int index, System.Collections.Generic.IReadOnlyList<T> values);
+
+    /// <summary>
+    /// Binds the values of a collection (037) as the one parameter <paramref name="index"/>, in the form its column
+    /// has: an array on PostgreSQL, a JSON array on SQLite. A <c>Map</c> is bound as the JSON text that
+    /// <see cref="Mapping.ValueCollectionJson.Map"/> writes.
+    /// </summary>
+    /// <typeparam name="T">The CLR type of the values.</typeparam>
+    /// <param name="index">One-based positional parameter index.</param>
+    /// <param name="values">The values, none of them null; may be empty.</param>
+    void WriteArray<T>(int index, System.Collections.Generic.IReadOnlyCollection<T> values);
 }

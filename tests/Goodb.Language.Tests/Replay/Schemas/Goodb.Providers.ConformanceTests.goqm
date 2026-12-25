@@ -850,3 +850,4 @@ create entity Crate {
   log: Map<DateTime, LocalDateTime>;
 }
 create entity Note { @primary id: Long; crate: Crate?; }
+create entity Counter { @primary id: Long; @concurrency version: Int; tags: Set<String>; }

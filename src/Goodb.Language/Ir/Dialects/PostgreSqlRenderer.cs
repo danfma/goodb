@@ -90,8 +90,42 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         {
             "Json" => "::jsonb",
             "JsonText" => "::json",
+            _ when ValueCollectionType.Of(dslType) is not null => "::"
+                + TypeName(GoodbType.From(dslType)),
             _ => string.Empty,
         };
+
+    // Each is one expression over the stored column, which an update that waited for another computes again from the
+    // row that the other left, so neither loses the items of the other.
+    protected override string RenderCollectionChange(
+        CollectionChangeExpr change,
+        string column,
+        string operand,
+        string value
+    ) =>
+        change.Operation switch
+        {
+            CollectionOperation.Union => column
+                + " || "
+                + Unnested(operand, "NOT (\"__e\" = ANY(" + column + "))"),
+            CollectionOperation.Concat => column + " || " + operand,
+            CollectionOperation.Except => Unnested(column, "NOT (\"__e\" = ANY(" + operand + "))"),
+            CollectionOperation.Put => column
+                + " || jsonb_build_object("
+                + operand
+                + "::text, "
+                + value
+                + "::jsonb)",
+            _ => column + " - " + operand + "::text",
+        };
+
+    // The items of an array that meet the condition, in their order.
+    private static string Unnested(string array, string condition) =>
+        "ARRAY(SELECT \"__e\" FROM unnest("
+        + array
+        + ") WITH ORDINALITY AS \"__u\"(\"__e\", \"__n\") WHERE "
+        + condition
+        + " ORDER BY \"__n\")";
 
     // A timestamptz is written in the time zone of the session, so the instants are first made the time of UTC.
     protected override string RenderCollectionText(string sql, GoodbType type) =>

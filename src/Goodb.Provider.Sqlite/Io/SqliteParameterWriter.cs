@@ -32,6 +32,9 @@ internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters
     public void WriteList<T>(int index, IReadOnlyList<T> values) =>
         Write(index, SqliteListText.From(values));
 
+    public void WriteArray<T>(int index, IReadOnlyCollection<T> values) =>
+        Write(index, ValueCollectionJson.Array(values));
+
     // PostgreSQL and the literals of the constraints stop at the microsecond; a seventh digit would order the text
     // after the value it equals there.
     private static TimeOnly ToMicrosecond(TimeOnly time) =>

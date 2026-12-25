@@ -22,6 +22,19 @@ internal sealed record ParameterInput(string Name, bool ReadsValue) : SqlInput;
 /// <param name="Name">The name of the binding.</param>
 internal sealed record BindingInput(string Name) : SqlInput;
 
+/// <summary>The one value that <c>+=</c> or <c>-=</c> gives a collection, bound as a collection of one (037).</summary>
+internal sealed record ElementInput(SqlInput Value) : SqlInput;
+
+/// <summary>The key of an item of a <c>Map</c>, bound as the text that names it.</summary>
+/// <param name="Value">The key.</param>
+/// <param name="Type">Its type.</param>
+internal sealed record MapKeyInput(SqlInput Value, GoodbType Type) : SqlInput;
+
+/// <summary>The value of an item of a <c>Map</c>, bound as its JSON.</summary>
+/// <param name="Value">The value.</param>
+/// <param name="Type">Its type.</param>
+internal sealed record MapValueInput(SqlInput Value, GoodbType Type) : SqlInput;
+
 /// <summary>A constant of the unit, read at build time. Its type is that of the <see cref="SqlBind"/> that holds it.</summary>
 internal abstract record ConstantInput : SqlInput
 {

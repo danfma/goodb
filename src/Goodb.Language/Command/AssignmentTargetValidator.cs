@@ -51,6 +51,7 @@ internal sealed class AssignmentTargetValidator(
         if (
             assignment.Value.Kind == CommandValueKind.Parameter
             && command.Parameters.Any(x => x.Name == assignment.Value.Text && x.IsList)
+            && !IsValueCollection(assignment.Column)
         )
         {
             yield return Report(
@@ -63,6 +64,9 @@ internal sealed class AssignmentTargetValidator(
 
     private bool IsSingleReference(string name) =>
         _entity.References.Any(x => x.Kind == ReferenceKind.Ref && x.Name == name);
+
+    private bool IsValueCollection(string name) =>
+        _entity.Properties.Any(x => x.Name == name && x.IsValueCollection);
 
     private static DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,

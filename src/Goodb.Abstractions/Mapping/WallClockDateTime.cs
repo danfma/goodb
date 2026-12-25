@@ -49,6 +49,47 @@ public readonly record struct WallClockDateTime
         return wallClocks;
     }
 
+    /// <summary>As <see cref="From(DateTime)"/>, for every value of a collection of values.</summary>
+    /// <param name="values">Values without a kind.</param>
+    /// <returns>The wall-clock times, in their order.</returns>
+    public static WallClockDateTime[] FromElements(IReadOnlyCollection<DateTime> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        return [.. values.Select(From)];
+    }
+
+    /// <summary>As <see cref="FromElements"/>, once each: two values of one microsecond are one.</summary>
+    /// <param name="values">Values without a kind.</param>
+    /// <returns>The distinct wall-clock times, in the order first met.</returns>
+    public static WallClockDateTime[] FromSet(IReadOnlyCollection<DateTime> values) =>
+        [.. FromElements(values).Distinct()];
+
+    /// <summary>As <see cref="From(DateTime)"/>, for every key of a map.</summary>
+    /// <param name="entries">A map with keys without a kind.</param>
+    /// <returns>The map with wall-clock keys.</returns>
+    public static Dictionary<WallClockDateTime, TValue> FromKeys<TValue>(
+        IReadOnlyDictionary<DateTime, TValue> entries
+    )
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        return entries.ToDictionary(x => From(x.Key), x => x.Value);
+    }
+
+    /// <summary>As <see cref="From(DateTime)"/>, for every value of a map.</summary>
+    /// <param name="entries">A map with values without a kind.</param>
+    /// <returns>The map with wall-clock values.</returns>
+    public static Dictionary<TKey, WallClockDateTime> FromValues<TKey>(
+        IReadOnlyDictionary<TKey, DateTime> entries
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        return entries.ToDictionary(x => x.Key, x => From(x.Value));
+    }
+
     /// <summary>The wall-clock time a database holds, whatever kind the driver gave it.</summary>
     /// <param name="value">A value read by a driver.</param>
     /// <returns>The wall-clock time.</returns>
