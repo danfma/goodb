@@ -299,6 +299,10 @@ internal static class SchemaValidator
                     DiagnosticDescriptors.NotADecimal,
                 "Uuid" when !UuidLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.LiteralOfAnotherType,
+                "Date" when !ClockLiteral.TryParseDate(text, out _) =>
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                "Time" when !ClockLiteral.TryParseTime(text, out _) =>
+                    DiagnosticDescriptors.LiteralOfAnotherType,
                 _ => null,
             };
 
@@ -310,7 +314,7 @@ internal static class SchemaValidator
                         constraint.Location,
                         new EquatableArray<string>(
                             descriptor == DiagnosticDescriptors.LiteralOfAnotherType
-                                ? [text, target.DslType, target.Name, "write a Uuid in quotes"]
+                                ? [text, target.DslType, target.Name, HowToWrite(target.DslType)]
                                 : [text, target.Name]
                         )
                     )
@@ -318,6 +322,14 @@ internal static class SchemaValidator
             }
         }
     }
+
+    private static string HowToWrite(string dslType) =>
+        dslType switch
+        {
+            "Date" => "write a Date as \"yyyy-MM-dd\"",
+            "Time" => "write a Time as \"HH:mm:ss\"",
+            _ => "write a Uuid in quotes",
+        };
 
     // Whether the operator next to an operand, past any parentheses, compares by order.
     private static bool IsOrdering(EquatableArray<CheckToken> tokens, int operand, int step)

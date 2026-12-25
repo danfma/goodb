@@ -15,8 +15,6 @@ internal static class LiteralValue
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
-    private static readonly string[] TimeFormats = ["HH:mm", "HH:mm:ss", "HH:mm:ss.FFFFFFF"];
-
     /// <summary>The C# expression, or null when the literal is not a value of <paramref name="dslType"/>.</summary>
     public static string? ToCSharp(string dslType, CommandValue literal)
     {
@@ -94,19 +92,12 @@ internal static class LiteralValue
             : null;
 
     private static string? OfDate(string text) =>
-        DateTime.TryParseExact(text, "yyyy-MM-dd", Invariant, DateTimeStyles.None, out var date)
+        ClockLiteral.TryParseDate(text, out var date)
             ? $"new global::System.DateOnly({date.Year.ToString(Invariant)}, {date.Month.ToString(Invariant)}, {date.Day.ToString(Invariant)})"
             : null;
 
-    // Cut to the microsecond, which is what both databases hold.
     private static string? OfTime(string text) =>
-        DateTime.TryParseExact(
-            text,
-            TimeFormats,
-            Invariant,
-            DateTimeStyles.NoCurrentDateDefault,
-            out var time
-        )
-            ? $"new global::System.TimeOnly({(time.TimeOfDay.Ticks - (time.TimeOfDay.Ticks % 10)).ToString(Invariant)}L)"
+        ClockLiteral.TryParseTime(text, out var ticks)
+            ? $"new global::System.TimeOnly({ticks.ToString(Invariant)}L)"
             : null;
 }

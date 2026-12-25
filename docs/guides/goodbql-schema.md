@@ -111,6 +111,11 @@ A text with a `T` or an offset was not written by Goodb from a `DateTime` parame
 - **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression, so the next
   `migration create` replaces that constraint. A table that already exists keeps the old one until then.
 
+## Date And Time
+
+A bound or a value of a constraint on a `Date` is written `"yyyy-MM-dd"`, and on a `Time` `"HH:mm"`, `"HH:mm:ss"` or with a
+fraction of a second, which is cut to the microsecond. Anything else is a build error (`ORM058`).
+
 ## LocalDateTime
 
 A `LocalDateTime` is **what a clock on the wall shows**, without a zone: an appointment at 09:00 stays at 09:00, wherever it

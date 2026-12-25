@@ -115,6 +115,19 @@ public sealed class ConstraintDiagnosticsTests
     }
 
     [Test]
+    [Arguments("Date", "min(\"tomorrow\")")]
+    [Arguments("Date", "max(5)")]
+    [Arguments("Time", "range(\"08:00\", \"25:00\")")]
+    public async Task A_bound_that_is_no_date_or_time_is_refused(string type, string constraint)
+    {
+        var ids = DiagnosticIds(
+            $$"""module d; entity E { id: Int { constraint primary; } at: {{type}} { constraint {{constraint}}; } }"""
+        );
+
+        await Assert.That(ids).Contains("ORM058");
+    }
+
+    [Test]
     public async Task Removed_modifier_reports_ORM035()
     {
         var ids = DiagnosticIds("module d;\nentity E { id: Uuid primary; }");

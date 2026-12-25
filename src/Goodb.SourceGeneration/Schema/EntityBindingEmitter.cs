@@ -389,7 +389,7 @@ internal static class EntityBindingEmitter
                     break;
                 case CheckTokenKind.String:
                     parts.Add(
-                        member is { DslType: "DateTime" or "LocalDateTime" or "Uuid" }
+                        member is { DslType: "DateTime" or "LocalDateTime" or "Uuid" or "Date" or "Time" }
                             ? Literal(t.Text, member)
                             : Quoted(t.Text)
                     );
@@ -411,7 +411,8 @@ internal static class EntityBindingEmitter
         foreach (var a in c.Args)
         {
             parts.Add(
-                member.DslType is "DateTime" or "LocalDateTime" or "Uuid" ? Literal(a.Value, member)
+                member.DslType is "DateTime" or "LocalDateTime" or "Uuid" or "Date" or "Time"
+                    ? Literal(a.Value, member)
                 : a.IsString ? Quoted(a.Value)
                 : Literal(a.Value, member)
             );
@@ -430,6 +431,12 @@ internal static class EntityBindingEmitter
             "LocalDateTime" when LocalDateTimeLiteral.TryParse(value, out var ticks) =>
                 LocalDateTimeLiteral.Sql(ticks),
             "Decimal" => DecimalLiteral.Sql(value),
+            "Date" when ClockLiteral.TryParseDate(value, out var date) => ClockLiteral.DateSql(
+                date
+            ),
+            "Time" when ClockLiteral.TryParseTime(value, out var ticks) => ClockLiteral.TimeSql(
+                ticks
+            ),
             "Uuid" when UuidLiteral.TryParse(value, out var id) => UuidLiteral.Sql(id),
             _ => value,
         };
