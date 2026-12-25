@@ -29,14 +29,20 @@ internal sealed class RelationNames
     /// <summary>
     /// Takes names that no table that is created holds, as those of a kept table, each as a thing of its own.
     /// </summary>
-    public void Reserve(int owner, TableRef table, string name, bool isIndex, string description)
+    /// <returns>What another thing has of them, as <see cref="Add"/> says it.</returns>
+    public IReadOnlyList<DiagnosticInfo> Reserve(
+        int owner,
+        TableRef table,
+        string name,
+        bool isIndex,
+        string description
+    )
     {
         var scope = isIndex ? RelationScope.TableAndSchema : RelationScope.Table;
 
         var definition = $"reserved {table.Schema}.{table.Name} {name}";
 
-        // Nothing is said of it: the name was there first.
-        _ = Take(new Relation(owner, name, definition, description, scope, null, table)).ToList();
+        return [.. Take(new Relation(owner, name, definition, description, scope, null, table))];
     }
 
     /// <summary>Gives back what <paramref name="owner"/> has taken.</summary>

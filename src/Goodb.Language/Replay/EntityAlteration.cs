@@ -174,7 +174,15 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        _migration.Bindings.Remove((_entity, name));
+        // A name that an entity of the module has is read anew; without one, the member means what it did.
+        if (
+            change.Member.Parsed is ReferenceMember { Reference: var written }
+            && _entity.Module.Entities.ContainsKey(written.TargetEntity)
+        )
+        {
+            Database.References.Release(_entity, name);
+        }
+
         _migration.ReferenceFills.Remove((_entity, name));
         Replace(model, location);
         ExistingRowFills.Apply(_migration, _entity, change.Member);
@@ -196,17 +204,17 @@ internal sealed class EntityAlteration
                 : RefuseMissing(name, location);
         }
 
+        var target = kept.Target?.Entity is { } qualified
+            ? Database.Find(QualifiedEntityName.Parse(qualified))
+            : null;
+
         if (
             change.Member.Parsed is ReferenceMember { Reference: var reference }
-            && kept.Target is { Entity: null, Name: var dropped }
-            && dropped == reference.TargetEntity
+            && kept.Target is not null
+            && RefuseAnotherTarget(kept, target, reference.TargetEntity, location)
         )
         {
-            return Refuse(
-                location,
-                $"{_entity.Name}.{name} referred to a {dropped} that was dropped, and a new one is not it: restore "
-                    + "the member with another type, or drop it."
-            );
+            return false;
         }
 
         var model = Model.With(change.Member.Parsed);
@@ -227,6 +235,12 @@ internal sealed class EntityAlteration
 
         Database.RemoveColumn(_entity, name, Database.Touch(location));
         Replace(model, location);
+
+        if (target is not null && change.Member.Parsed is ReferenceMember)
+        {
+            Database.References.Bind(_entity, name, target);
+        }
+
         _entity.Traces[name] = _migration.Trace(location, "restored");
         ExistingRowFills.Apply(_migration, _entity, change.Member);
 
@@ -262,7 +276,7 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        Rekey(_migration.Bindings, from, to);
+        Database.References.Rename(_entity, from, to);
         Rekey(_migration.ReferenceFills, from, to);
         Replace(model, location);
         _entity.Traces[from] = _migration.Trace(location, "renamed");
@@ -294,7 +308,14 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        _migration.Bindings.Remove((_entity, name));
+        if (Without(name).MemberOfColumn(column.Column, Database.Convention) is { } holder)
+        {
+            return Refuse(
+                location,
+                $"The column '{column.Column}' of {_entity.Name}.{name} is that of '{holder}' at this point."
+            );
+        }
+
         _migration.ReferenceFills.Remove((_entity, name));
         Database.AddColumn(_entity, column, Database.Touch(location));
         Replace(Without(name), location);
@@ -324,7 +345,6 @@ internal sealed class EntityAlteration
         }
         else
         {
-            _migration.Bindings.Remove((_entity, name));
             _migration.ReferenceFills.Remove((_entity, name));
             Database.DropKeptReference(_entity, name);
             Replace(Without(name), location);
@@ -368,6 +388,43 @@ internal sealed class EntityAlteration
             $"The column '{column}' of {_entity.Name}.{member} is kept, for '{kept.Member}', since {kept.Since}; "
                 + $"write 'restore', or 'drop {kept.Member};' first."
         );
+
+        return true;
+    }
+
+    // The rows of a kept reference are those of its target, and of no other entity, whatever the name is.
+    private bool RefuseAnotherTarget(
+        KeptColumn kept,
+        ReplayedEntity? target,
+        string written,
+        LocationInfo location
+    )
+    {
+        var member = $"{_entity.Name}.{kept.Member}";
+
+        if (target is null)
+        {
+            return Refused(
+                location,
+                $"{member} referred to a {kept.Target!.Name} that was dropped, and no other entity is it: restore "
+                    + "the member with a value type, or drop it."
+            );
+        }
+
+        var isNamedByAnother =
+            _entity.Module.Entities.TryGetValue(written, out var named) && named != target;
+
+        return (written != target.Name || isNamedByAnother)
+            && Refused(
+                location,
+                $"{member} is a kept reference to {target.QualifiedName}, which '{written}' is not; write "
+                    + $"'restore {kept.Member}: {target.Name}…;', or drop the member."
+            );
+    }
+
+    private bool Refused(LocationInfo location, string problem)
+    {
+        Refuse(location, problem);
 
         return true;
     }

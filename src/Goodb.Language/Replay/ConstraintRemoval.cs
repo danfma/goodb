@@ -54,11 +54,7 @@ internal sealed class ConstraintRemoval
 
         if (names.Count > 1)
         {
-            return Refuse(
-                change.Location,
-                $"{_entity.Name} has two '@unique({string.Join(", ", members)})', \"{string.Join("\" and \"", names)}\"; "
-                    + "say which with 'name:'."
-            );
+            return RefuseTwo(change, members, names);
         }
 
         if (names.Count == 1)
@@ -68,23 +64,26 @@ internal sealed class ConstraintRemoval
             return true;
         }
 
-        // The one that a kept column keeps.
-        if (
-            members.Count == 1
-            && Database.Column(_entity, members[0]) is { Unique: { } unique } column
-            && (change.Name is null || change.Name == unique)
-        )
+        // Those that a kept column keeps.
+        if (members.Count == 1 && Database.Column(_entity, members[0]) is { } column)
         {
-            Database.ChangeColumn(
-                _entity,
-                column with
-                {
-                    Unique = null,
-                },
-                Database.Touch(change.Location)
-            );
+            var found = column.Uniques.Where(x => change.Name is null || change.Name == x).ToList();
 
-            return true;
+            if (found.Count > 1)
+            {
+                return RefuseTwo(change, members, found);
+            }
+
+            if (found.Count == 1)
+            {
+                Database.ChangeColumn(
+                    _entity,
+                    Without(column, found[0]),
+                    Database.Touch(change.Location)
+                );
+
+                return true;
+            }
         }
 
         return Refuse(
@@ -93,6 +92,13 @@ internal sealed class ConstraintRemoval
                 + (change.Name is null ? "." : $" named \"{change.Name}\".")
         );
     }
+
+    private bool RefuseTwo(RemoveUnique change, List<string> members, List<string> names) =>
+        Refuse(
+            change.Location,
+            $"{_entity.Name} has two '@unique({string.Join(", ", members)})', \"{string.Join("\" and \"", names)}\"; "
+                + "say which with 'name:'."
+        );
 
     private bool Remove(RemovePrimary change)
     {
@@ -160,18 +166,11 @@ internal sealed class ConstraintRemoval
 
         foreach (var column in Database.ColumnsOf(_entity).ToList())
         {
-            if (
-                column.Unique is { } unique
-                && MemberDeclarations.IsSameName(unique, name)
-                && _entity.KeptMembers.ContainsKey(column.Member)
-            )
+            if (column.Uniques.Any(x => MemberDeclarations.IsSameName(x, name)))
             {
                 Database.ChangeColumn(
                     _entity,
-                    column with
-                    {
-                        Unique = null,
-                    },
+                    Without(column, name),
                     Database.Touch(change.Location)
                 );
             }
@@ -209,6 +208,14 @@ internal sealed class ConstraintRemoval
             .Named(Model, Database.Convention)
             .FirstOrDefault(x => MemberDeclarations.IsSameName(x.Name, name))
             .Member;
+
+    private static KeptColumn Without(KeptColumn column, string unique) =>
+        column with
+        {
+            Uniques = new EquatableArray<string>([
+                .. column.Uniques.Where(x => !MemberDeclarations.IsSameName(x, unique)),
+            ]),
+        };
 
     private bool Refuse(LocationInfo location, string problem)
     {
