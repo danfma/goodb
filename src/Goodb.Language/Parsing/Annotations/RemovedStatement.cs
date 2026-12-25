@@ -27,6 +27,37 @@ internal sealed record RemovedStatement(
     /// <summary>Whether no annotation has the name, so that none says what this said.</summary>
     public bool HasNoAnnotation => AnnotationCatalog.Find(Name) is null;
 
+    /// <summary>Whether it declares what is judged by the members of the entity: a check, or a key that names them.</summary>
+    public bool IsAboutTheEntity =>
+        Constraint
+            is { Kind: ConstraintKind.Check }
+                or { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: > 0 };
+
+    /// <summary>What the annotation declares: a key is written without the values that the old form had.</summary>
+    public ConstraintModel? AsAnnotation =>
+        Constraint is { Kind: ConstraintKind.Primary or ConstraintKind.Unique }
+            ? Constraint with
+            {
+                Args = new EquatableArray<ConstraintArg>([]),
+            }
+            : Constraint;
+
+    /// <summary>The statement with no annotation written for it.</summary>
+    public RemovedStatement Refused(string reason) =>
+        this with
+        {
+            NewText = string.Empty,
+            Refusal = reason,
+        };
+
+    /// <summary>
+    /// The statement as it is, or refused when it is about the entity and <paramref name="takes"/> does not take it.
+    /// </summary>
+    public RemovedStatement HeldTo(System.Func<ConstraintModel, bool> takes) =>
+        Refusal is null && IsAboutTheEntity && !takes(AsAnnotation!)
+            ? Refused($"as '@{Name}' does not take what was said here")
+            : this;
+
     /// <summary>Whether the next tokens are such a statement, and not a member called <c>constraint</c>.</summary>
     public static bool StartsAt(TokenStream tokens) =>
         (tokens.IsKeyword("constraint") || tokens.IsKeyword("annotation"))

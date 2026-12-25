@@ -342,11 +342,14 @@ public sealed class SubqueryDiagnosticsTests
     [Arguments(
         "from n in Note select { l = (from p in n.parts select distinct p { note: { raw } }) }"
     )]
+    [Arguments("from n in Note select { l = (from p in n.parts select distinct p { maybe }) }")]
+    [Arguments("from n in Note select { l = (from p in n.parts select distinct p { doc }) }")]
     public async Task A_distinct_list_of_a_shape_with_a_json_text_is_refused(string body)
     {
         var diagnostics = UnitRun.Diagnostics(
             "entity Note { @primary id: Uuid; raw: JsonText; parts: Set<Part>; } "
-                + "entity Part { @primary id: Uuid; note: Note; raw: JsonText; }\n"
+                + "scalar Document extending JsonText; "
+                + "entity Part { @primary id: Uuid; note: Note; raw: JsonText; maybe: JsonText?; doc: Document; }\n"
                 + $"query q() {{ {body} }}"
         );
 

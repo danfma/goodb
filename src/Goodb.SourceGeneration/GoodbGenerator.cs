@@ -165,6 +165,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
 
+                foreach (
+                    var problem in ColumnNameRules.Problems(schema.Entities, generatorConfig.Naming)
+                )
+                {
+                    productionContext.ReportDiagnostic(problem.ToDiagnostic());
+                }
+
                 // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
                 // no type and no table.
                 foreach (
@@ -174,17 +181,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
                 )
                 {
-                    foreach (
-                        var problem in ColumnNameRules
-                            .FindColumnCollisions(entity, generatorConfig.Naming)
-                            .Concat(
-                                ColumnNameRules.FindSystemColumns(entity, generatorConfig.Naming)
-                            )
-                    )
-                    {
-                        productionContext.ReportDiagnostic(problem.ToDiagnostic());
-                    }
-
                     productionContext.AddSource(
                         SourceFile
                             .Entity(@namespace, entity.Name, schema.FilePath)

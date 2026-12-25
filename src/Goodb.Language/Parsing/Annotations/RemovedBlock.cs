@@ -13,7 +13,7 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
     /// </summary>
     public IEnumerable<ConstraintModel> Constraints() =>
         Statements
-            .Select(x => x.Constraint)
+            .Select(x => x.AsAnnotation)
             .OfType<ConstraintModel>()
             .Where(x => ConstraintShape.Expected(x) is null);
 
@@ -26,31 +26,22 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
             .. Statements.Select(x =>
                 x.Refusal is null
                 && !IsKeyOfTheEntity(x)
-                && x.Constraint is { } constraint
-                && !takes(AsAnnotation(constraint), member)
-                    ? x with
-                    {
-                        NewText = string.Empty,
-                        Refusal = $"as the type '{member.DslType}' does not take '@{x.Name}' so",
-                    }
+                && x.AsAnnotation is { } constraint
+                && !takes(constraint, member)
+                    ? x.Refused($"as the type '{member.DslType}' does not take '@{x.Name}' so")
                     : x
             ),
         ]);
+
+    /// <summary>The block with no annotation written for what the entity does not take.</summary>
+    public RemovedBlock HeldTo(System.Func<ConstraintModel, bool> takes) =>
+        new([.. Statements.Select(x => x.HeldTo(takes))]);
 
     /// <summary>The statements that belong to the entity: a key with <c>on (…)</c>.</summary>
     public IReadOnlyList<RemovedStatement> OfTheEntity() => [.. Statements.Where(IsKeyOfTheEntity)];
 
     /// <summary>The statements that stay with the member.</summary>
     public RemovedBlock OfTheMember() => new([.. Statements.Where(x => !IsKeyOfTheEntity(x))]);
-
-    // The annotation of a key is written without the values that the old form had.
-    private static ConstraintModel AsAnnotation(ConstraintModel constraint) =>
-        constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
-            ? constraint with
-            {
-                Args = new EquatableArray<ConstraintArg>([]),
-            }
-            : constraint;
 
     private static bool IsKeyOfTheEntity(RemovedStatement statement) =>
         statement.Constraint

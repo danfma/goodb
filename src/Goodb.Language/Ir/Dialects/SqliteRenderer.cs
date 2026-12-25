@@ -52,7 +52,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // SQLite cannot add a constraint to a table that exists.
     protected override bool DeclaresForeignKeysInTable => true;
 
-    public override string Quote(string identifier) => "\"" + identifier + "\"";
+    public override string Quote(string identifier) =>
+        "\"" + identifier.Replace("\"", "\"\"") + "\"";
 
     // Only 'INTEGER PRIMARY KEY' on the column is numbered, and AUTOINCREMENT keeps the key of a deleted row from
     // being given again, as PostgreSQL does.

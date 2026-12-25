@@ -1207,6 +1207,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A migration that a database has was changed since (031).</summary>
+    public static readonly DiagnosticDescriptor AppliedMigrationChanged = new(
+        id: "ORM240",
+        title: "Applied migration changed",
+        messageFormat: "{0} was applied with another content. Restore the file; write a new migration for the change.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A database has a migration that no file has (031).</summary>
+    public static readonly DiagnosticDescriptor AppliedMigrationWithoutFile = new(
+        id: "ORM241",
+        title: "Applied migration without a file",
+        messageFormat: "The database has '{0}', which no file has: {1}.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The rows that are there refuse a migration (031).</summary>
+    public static readonly DiagnosticDescriptor ExistingRowsRefuse = new(
+        id: "ORM244",
+        title: "Existing rows refuse",
+        messageFormat: "{0} was not applied: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A migration deletes, and was not allowed to (031).</summary>
+    public static readonly DiagnosticDescriptor DestructiveMigration = new(
+        id: "ORM245",
+        title: "Destructive migration",
+        messageFormat: "{0} drops {1}. Run again with --allow-destructive.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The history of migrations is that of an earlier version (031).</summary>
+    public static readonly DiagnosticDescriptor OlderMigrationHistory = new(
+        id: "ORM246",
+        title: "History of an older shape",
+        messageFormat: "{0} is that of an earlier version. Drop it and run 'migration baseline'.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A migration <c>without transaction</c> holds what only a transaction could keep whole.</summary>
     public static readonly DiagnosticDescriptor InvalidWithoutTransaction = new(
         id: "ORM247",
@@ -1222,6 +1272,16 @@ internal static class DiagnosticDescriptors
         id: "ORM248",
         title: "Migrations of a newer language",
         messageFormat: "These migrations need goodb-migrations {0}; this is {1}. Update Goodb.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A statement of a migration failed when applied (031).</summary>
+    public static readonly DiagnosticDescriptor FailedMigrationStatement = new(
+        id: "ORM251",
+        title: "Statement failed when applied",
+        messageFormat: "{0} was not applied: {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

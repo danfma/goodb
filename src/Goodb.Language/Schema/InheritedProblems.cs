@@ -24,10 +24,24 @@ internal static class InheritedProblems
     public static IEnumerable<DiagnosticInfo> ToldOnce(
         IEnumerable<EntityModel> entities,
         Func<EntityModel, IEnumerable<DiagnosticInfo>> rules
+    ) => ToldOnce(entities, rules, x => rules(x with { Name = string.Empty }));
+
+    /// <summary>
+    /// The same, for rules that judge the name of the entity, which cannot be taken from it to tell the reasons.
+    /// </summary>
+    /// <param name="entities">The entities to judge.</param>
+    /// <param name="rules">What is wrong with one entity.</param>
+    /// <param name="reasons">
+    /// The problems of <paramref name="rules"/> in the same order, without what only names the entity.
+    /// </param>
+    public static IEnumerable<DiagnosticInfo> ToldOnce(
+        IEnumerable<EntityModel> entities,
+        Func<EntityModel, IEnumerable<DiagnosticInfo>> rules,
+        Func<EntityModel, IEnumerable<DiagnosticInfo>> reasons
     ) =>
         entities
             .OrderByDescending(x => x.IsAbstract)
-            .SelectMany(x => WithReasons(x, rules))
+            .SelectMany(x => WithReasons(x, rules, reasons))
             .GroupBy(x => x.Reason)
             .Select(x => x.First().Problem);
 
@@ -35,16 +49,14 @@ internal static class InheritedProblems
     // over an entity that has something wrong, and find the same problems in the same order.
     private static IEnumerable<(DiagnosticInfo Problem, DiagnosticInfo Reason)> WithReasons(
         EntityModel entity,
-        Func<EntityModel, IEnumerable<DiagnosticInfo>> rules
+        Func<EntityModel, IEnumerable<DiagnosticInfo>> rules,
+        Func<EntityModel, IEnumerable<DiagnosticInfo>> reasons
     )
     {
         var problems = rules(entity).ToList();
 
         return problems.Count == 0
             ? []
-            : problems.Zip(
-                rules(entity with { Name = string.Empty }),
-                (problem, reason) => (problem, reason)
-            );
+            : problems.Zip(reasons(entity), (problem, reason) => (problem, reason));
     }
 }

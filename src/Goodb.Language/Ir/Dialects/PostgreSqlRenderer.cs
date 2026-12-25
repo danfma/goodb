@@ -60,7 +60,8 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string RenderGenerated(ColumnDef column, ConstraintDef? key) =>
         (column.PrimaryKey ? " PRIMARY KEY" : string.Empty) + " GENERATED ALWAYS AS IDENTITY";
 
-    public override string Quote(string identifier) => "\"" + identifier + "\"";
+    public override string Quote(string identifier) =>
+        "\"" + identifier.Replace("\"", "\"\"") + "\"";
 
     protected override string RenderTableExists(TableExistsStatement exists)
     {

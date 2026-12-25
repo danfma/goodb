@@ -85,4 +85,49 @@ public sealed class AbstractMemberRuleTests
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);
     }
+
+    [Test]
+    [Arguments("to_string: Int;", "ORM115")]
+    [Arguments("a_b: Int; @column(\"other\") aB: Int;", "ORM028")]
+    [Arguments("xmin: Int;", "ORM116")]
+    [Arguments("v: Int; @column(\"v\") w: Int;", "ORM013")]
+    public async Task A_name_that_an_inherited_member_cannot_have_is_told_once(
+        string members,
+        string id
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; abstract entity A {{ {members} }} "
+                + "entity E extending A { @primary id: Int; } entity F extending A { @primary id: Int; }"
+        );
+
+        await Assert.That(diagnostics.Single()).StartsWith($"{id} ");
+    }
+
+    // Each entity has its own member here, so each is told.
+    [Test]
+    public async Task A_name_that_two_entities_write_is_told_twice()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; entity E { @primary id: Int; to_string: Int; } "
+                + "entity F { @primary id: Int; to_string: Int; }"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(2);
+    }
+
+    // The member is at fault only for the entity that has its name.
+    [Test]
+    public async Task An_inherited_member_named_as_one_of_the_entities_is_told()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; abstract entity A { e: Int; to_string: Int; } "
+                + "entity F extending A { @primary id: Int; } entity E extending A { @primary id: Int; }"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(2);
+        await Assert
+            .That(diagnostics.Count(x => x.Contains("the type that holds it")))
+            .IsEqualTo(1);
+    }
 }

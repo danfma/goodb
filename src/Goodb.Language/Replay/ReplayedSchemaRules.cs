@@ -133,8 +133,7 @@ internal sealed class ReplayedSchemaRules
         var problems = SchemaValidator
             .Validate([entity.Model, .. stubs], _database.Convention)
             .Except(SchemaValidator.Validate(stubs, _database.Convention))
-            .Concat(ColumnNameRules.FindSystemColumns(entity.Model, _database.Convention))
-            .Concat(ColumnNameRules.FindColumnCollisions(entity.Model, _database.Convention));
+            .Concat(ColumnNameRules.Problems([entity.Model], _database.Convention));
 
         var location = targets
             .Append(entity)

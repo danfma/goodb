@@ -207,4 +207,136 @@ public sealed class RemovedFormSuggestionTests
             .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
             .Contains(newText);
     }
+
+    // The members of the entity say what a statement about them takes, as the compiler would once it is written.
+    [Test]
+    [Arguments("a: Int; constraint check (a > \"x\");", "check")]
+    [Arguments("a: Int; constraint check (nope > 1);", "check")]
+    [Arguments("a: Int; constraint unique on (nope);", "unique")]
+    [Arguments("a: Int; constraint unique on (a, a);", "unique")]
+    [Arguments("a: Int; constraint primary on (a);", "primary")]
+    [Arguments("a: Int?; b: Int; constraint primary on (a, b);", "primary")]
+    [Arguments("a: Int { constraint check (a > \"x\"); }", "check")]
+    [Arguments("a: Int { constraint unique on (a, nope); }", "unique")]
+    public async Task What_the_entity_does_not_take_is_not_suggested(string members, string name)
+    {
+        var key = members.Contains('?') ? string.Empty : Id;
+
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {key} {members} }}");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain($"@{name}(");
+        await Assert.That(removed).Contains($"as '@{name}' does not take what was said here");
+    }
+
+    [Test]
+    [Arguments("a: Int; constraint check (a > 1);", "'@check(a > 1)' before 'entity E'")]
+    [Arguments("a: Int; o: F; constraint unique on (a, o);", "'@unique(a, o)' before 'entity E'")]
+    [Arguments("a: Int { constraint check (a > 1); }", "'@check(a > 1) a: Int;'")]
+    public async Task What_the_entity_takes_is_suggested(string members, string newText)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} {members} }} entity F {{ {Id} }}"
+        );
+
+        await Assert.That(diagnostics.Single()).Contains(newText);
+    }
+
+    // An entity that extends it would refuse the key.
+    [Test]
+    [Arguments("a: Int?; constraint primary on (a);", "primary")]
+    [Arguments("a: Int; constraint unique on (a, a);", "unique")]
+    public async Task What_an_abstract_entity_does_not_take_is_not_suggested(
+        string members,
+        string name
+    )
+    {
+        var diagnostics = Filled.Diagnostics($"module d; abstract entity A {{ {members} }}");
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .Contains($"as '@{name}' does not take what was said here");
+    }
+
+    [Test]
+    public async Task The_first_of_two_keys_is_suggested_and_the_second_is_not()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; entity E { a: Int; b: Int; "
+                + "constraint primary on (a); constraint primary on (b); }"
+        );
+
+        var removed = diagnostics
+            .Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal))
+            .ToList();
+
+        await Assert.That(removed.Count(x => x.Contains("'@primary(a)'"))).IsEqualTo(1);
+        await Assert.That(removed.Count(x => x.Contains("'@primary' does not take"))).IsEqualTo(1);
+    }
+
+    // The diagnostic of two keys names the first two alone, so a third adds nothing to it.
+    [Test]
+    public async Task A_third_key_is_not_suggested()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} a: Int; b: Int; "
+                + "constraint primary on (a, b); constraint primary on (id, a); }"
+        );
+
+        await Assert.That(diagnostics.Where(x => x.Contains("'@primary("))).IsEmpty();
+    }
+
+    // The statement is judged by the entity that holds it, also when another has its name.
+    [Test]
+    public async Task A_statement_is_judged_by_its_own_entity_among_two_of_a_name()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} a: Int; constraint check (nope > 1); }} entity E {{ {Id} }}"
+        );
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .DoesNotContain("@check(");
+    }
+
+    // The annotation of a key has no place for the values that the old form took.
+    [Test]
+    [Arguments("constraint unique(\"x\") on (a, b);", "'@unique(a, b)'", true)]
+    [Arguments("constraint primary(\"x\") on (a, b);", "'@primary(a, b)'", true)]
+    [Arguments("c: Int { constraint unique(\"x\") on (a, b); }", "'@unique(a, b)'", true)]
+    [Arguments("c: Int { constraint unique(\"x\") on (a, nope); }", "@unique(a, nope)", false)]
+    public async Task A_key_is_judged_as_its_annotation_is_written(
+        string statement,
+        string annotation,
+        bool isSuggested
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ a: Int; b: Int; {statement} }}"
+        );
+
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed.Contains(annotation)).IsEqualTo(isSuggested);
+    }
+
+    [Test]
+    [Arguments(
+        "c: Int { constraint primary(\"x\") on (a, b); constraint primary(\"y\") on (a, c); }"
+    )]
+    [Arguments("c: Int { constraint primary(\"x\") on (a, b); } constraint primary on (a, c);")]
+    public async Task The_first_of_two_keys_with_old_values_is_suggested_alone(string statements)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ a: Int; b: Int; {statements} }}"
+        );
+
+        var removed = string.Join(
+            "\n",
+            diagnostics.Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal))
+        );
+
+        await Assert.That(removed).Contains("'@primary(a, b)'");
+        await Assert.That(removed).DoesNotContain("@primary(a, c)");
+    }
 }

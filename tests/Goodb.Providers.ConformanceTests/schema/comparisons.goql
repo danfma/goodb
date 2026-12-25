@@ -1,10 +1,10 @@
 # Comparisons of a check that SQLite must answer as PostgreSQL does.
 module comparisons;
 
-# One value of the list has more digits than a double holds.
+# A bound with more digits than a double holds: as a double it would let 2 in.
 entity Tally {
   @primary id: Int;
-  @one_of(1, 2.0000000000000000001, 3) pick: Int;
+  @min(2.0000000000000000001) pick: Int;
 }
 
 # Two literals: this one holds for every row.

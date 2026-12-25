@@ -40,9 +40,7 @@ internal static class SchemaValidator
 
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
-            entities
-                .Where(x => !x.IsAbstract)
-                .SelectMany(x => EntityMemberNames.Problems(x, convention))
+            EntityMemberNames.Problems(entities.Where(x => !x.IsAbstract), convention)
         );
         diagnostics.AddRange(ReferencesToAbstract(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
@@ -177,6 +175,80 @@ internal static class SchemaValidator
     public static bool Takes(ConstraintModel constraint, PropertyModel member) =>
         AppliesTo(constraint.Kind, GoodbType.From(member.DslType))
         && !ArgumentProblems(constraint, member).Any();
+
+    /// <summary>
+    /// Whether the entity takes a constraint about its members: the rules of an entity find nothing with it that they
+    /// do not find without it. It is judged against what is written before it, so of two that exclude each other the
+    /// first is taken. An abstract entity is held to the rules of a table too, as those that extend it will be.
+    /// </summary>
+    public static bool TakesOverEntity(
+        ConstraintModel constraint,
+        EntityModel entity,
+        IReadOnlyList<EntityModel> entities
+    )
+    {
+        var keyTypes = EntityColumns.KeyTypes(entities);
+
+        var upToIt = entity with
+        {
+            Constraints = new EquatableArray<ConstraintModel>([
+                .. entity.Constraints.Where(x =>
+                    x.Location.TextSpan.Start <= constraint.Location.TextSpan.Start
+                ),
+            ]),
+        };
+
+        var without = upToIt with
+        {
+            Properties = new EquatableArray<PropertyModel>([
+                .. upToIt.Properties.Select(x =>
+                    x with
+                    {
+                        Constraints = Without(x.Constraints, constraint),
+                    }
+                ),
+            ]),
+            Constraints = Without(upToIt.Constraints, constraint),
+        };
+
+        // Of several keys the rules name the first two, so what another one adds to them cannot be seen.
+        if (constraint.Kind == ConstraintKind.Primary && HasKey(without))
+        {
+            return false;
+        }
+
+        // A key is judged as it would be written, whatever the entity holds of the old form. A check stays with the
+        // member or the entity that declares it.
+        var withIt =
+            constraint.Kind == ConstraintKind.Check
+                ? upToIt
+                : without with
+                {
+                    Constraints = new EquatableArray<ConstraintModel>([
+                        .. without.Constraints,
+                        constraint,
+                    ]),
+                };
+
+        return !OfEntity(withIt, keyTypes).Except(OfEntity(without, keyTypes)).Any();
+    }
+
+    private static bool HasKey(EntityModel entity) =>
+        entity.Properties.Any(x => x.IsPrimary)
+        || entity.Constraints.Any(x => x.Kind == ConstraintKind.Primary && x.Targets.Count > 0);
+
+    private static EquatableArray<ConstraintModel> Without(
+        IEnumerable<ConstraintModel> constraints,
+        ConstraintModel removed
+    ) => new([.. constraints.Where(x => x.Kind != removed.Kind || x.Location != removed.Location)]);
+
+    private static IEnumerable<DiagnosticInfo> OfEntity(
+        EntityModel entity,
+        IReadOnlyDictionary<string, string> keyTypes
+    ) =>
+        ConstraintProblems(entity, keyTypes)
+            .Concat(FilledMemberRules.Problems(entity))
+            .Concat(TableShapeRules.Problems(entity));
 
     // What is wrong with the values written in a constraint of a member, and with what their texts say.
     private static IEnumerable<DiagnosticInfo> ArgumentProblems(

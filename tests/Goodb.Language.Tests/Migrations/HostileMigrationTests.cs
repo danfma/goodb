@@ -74,7 +74,12 @@ public sealed class HostileMigrationTests
         var text = string.Concat(Enumerable.Repeat("@a(", 130_000));
         var watch = Stopwatch.StartNew();
 
-        SchemaParser.Parse("schema.goql", text, SchemaValidator.Takes);
+        SchemaParser.Parse(
+            "schema.goql",
+            text,
+            SchemaValidator.Takes,
+            SchemaValidator.TakesOverEntity
+        );
 
         await Assert.That(watch.Elapsed).IsLessThan(Budget);
     }
