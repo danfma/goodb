@@ -932,6 +932,8 @@ public class CreateTests
             var collection in new[]
             {
                 "List<Line>(order: [position desc, code])",
+                "List<Line>(index: position)",
+                "List<Line>(index: position, start: 1, owner: bill)",
                 "Map<String, Line>(key: code)",
                 "Bag<Line>(owner: bill)",
             }
