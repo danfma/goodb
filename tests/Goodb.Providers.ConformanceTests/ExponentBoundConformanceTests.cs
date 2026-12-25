@@ -22,18 +22,23 @@ public sealed class ExponentBoundConformanceTests
         await Assert
             .That(async () => await session.AddReading(3, -1501, 0, 0m, 0f))
             .ThrowsException();
+
         await Assert
             .That(async () => await session.AddReading(4, 1001, 0, 0m, 0f))
             .ThrowsException();
+
         await Assert
             .That(async () => await session.AddReading(5, 0, 1001, 0m, 0f))
             .ThrowsException();
+
         await Assert
             .That(async () => await session.AddReading(6, 0, 0, 150.01m, 0f))
             .ThrowsException();
+
         await Assert
             .That(async () => await session.AddReading(7, 0, 0, 0m, -0.003f))
             .ThrowsException();
+
         await Assert
             .That(async () => await session.AddReading(8, 0, 0, 0m, 100f))
             .ThrowsException();

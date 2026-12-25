@@ -54,8 +54,10 @@ public sealed class FailedSchemaCreationTests
 
             // An index takes the name of a table.
             await using var command = other.CreateCommand();
+
             command.CommandText =
                 "CREATE TABLE other (x integer); CREATE INDEX \"public.jotting\" ON other (x)";
+
             await command.ExecuteNonQueryAsync();
 
             await using var dataSource = GoodbSqlite.CreateDataSource(connectionString);

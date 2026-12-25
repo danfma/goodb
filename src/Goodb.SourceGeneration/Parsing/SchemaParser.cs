@@ -978,13 +978,17 @@ internal sealed class SchemaParser
                 continue;
             }
 
+            if (Current.IsNumber)
+            {
+                tokens.Add(new CheckToken(CheckTokenKind.Number, Current.Text));
+                _pos++;
+                continue;
+            }
+
             switch (Current.Kind)
             {
                 case TokenKind.Identifier:
                     tokens.Add(new CheckToken(CheckTokenKind.Identifier, Current.Text));
-                    break;
-                case TokenKind.Number or TokenKind.MalformedNumber or TokenKind.ExponentNumber:
-                    tokens.Add(new CheckToken(CheckTokenKind.Number, Current.Text));
                     break;
                 case TokenKind.String:
                     tokens.Add(new CheckToken(CheckTokenKind.String, Current.Text));

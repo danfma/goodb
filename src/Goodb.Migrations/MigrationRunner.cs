@@ -231,9 +231,7 @@ public static class MigrationRunner
         CancellationToken ct
     )
     {
-        var isThere =
-            db.Dialect == DialectId.PostgreSql
-            && await MigrationHistory.ExistsAsync(db, ct).ConfigureAwait(false);
+        var isThere = await MigrationHistory.ExistsAsync(db, ct).ConfigureAwait(false);
 
         return isThere
             ? await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false)

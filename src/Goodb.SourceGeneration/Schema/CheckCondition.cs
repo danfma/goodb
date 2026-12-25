@@ -289,7 +289,7 @@ internal sealed class CheckCondition
         public bool IsInteger =>
             Kind switch
             {
-                Kind.NumberLiteral => !Text.Contains("."),
+                Kind.NumberLiteral => Text.All(char.IsDigit),
                 Kind.Number or Kind.Member => DslType is "Byte" or "Short" or "Int" or "Long",
                 _ => false,
             };

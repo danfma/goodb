@@ -40,7 +40,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     protected override bool DeclaresForeignKeysInTable => true;
 
     // As the generator's SqliteRenderer.TableName.
-    private protected override string QualifyTable(TableName table) =>
+    private protected override string QualifyTable(QualifiedTableName table) =>
         table.Schema is null || table.IsExplicit
             ? Quote(table.Name)
             : Quote(table.Schema + "." + table.Name);
