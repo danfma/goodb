@@ -118,6 +118,13 @@ query order_payments(id: Int) {
   select o { payments: { id, at } }
 }
 
+# A set of the one member that is its key.
+query order_payment_ids(id: Int) {
+  from o in Order
+  where o.id == id
+  select o { payments: id }
+}
+
 # Wall-clock times: bound, read directly, absent and through a collection.
 entity Agenda {
   @primary id: Int;
@@ -311,9 +318,9 @@ query basket_contents(id: Int) {
   from b in Basket
   where b.id == id
   select b {
-    lines: { position },
+    lines: position,
     by_code: { price },
     by_position: { code },
-    by_due: { code }
+    by_due: code
   }
 }
