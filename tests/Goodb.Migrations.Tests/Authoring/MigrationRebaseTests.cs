@@ -295,15 +295,21 @@ public class MigrationRebaseTests
     public async Task A_line_of_mine_that_cannot_be_read_is_told_and_changes_nothing()
     {
         using var directory = Met();
+
         directory.Put(
             "migrations.lock",
-            Header + Line("add_nickname", Nickname).Replace(" 1\n", " 1 \n")
+            Header
+                + "<<<<<<< HEAD\n"
+                + Line("add_nickname", Nickname).Replace(" 1\n", " 1 \n")
+                + "=======\n>>>>>>> main\n"
         );
+
         var before = Snapshot(directory);
 
         var result = Rebase(directory).Onto(Theirs);
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM234"]);
+        await Assert.That(result.Diagnostics.Single().Location!.LineSpan.Start.Line).IsEqualTo(2);
         await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
     }
 

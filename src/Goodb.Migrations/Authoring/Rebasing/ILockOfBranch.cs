@@ -23,6 +23,9 @@ internal sealed record BranchLock
 /// <summary>Gives the lock that another branch has for a directory of migrations.</summary>
 internal interface ILockOfBranch
 {
-    /// <summary>The lock of <paramref name="branch"/>, or of the default branch when null.</summary>
-    BranchLock Read(BranchName? branch);
+    /// <summary>The lock of that branch.</summary>
+    BranchLock Read(BranchName branch);
+
+    /// <summary>The lock of the default branch.</summary>
+    BranchLock ReadDefault();
 }

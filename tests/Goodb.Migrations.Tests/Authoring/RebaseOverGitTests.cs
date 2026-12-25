@@ -106,7 +106,7 @@ public class RebaseOverGitTests
         repository.Run("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
         repository.Fails("merge", "-q", "main");
 
-        var result = repository.Rebase(branch: null);
+        var result = repository.RebaseOntoDefault();
 
         await Assert.That(result.IsRefused).IsFalse();
         await Assert.That(result.Renumbered.Single().To.Label).IsEqualTo("0003_davi");
@@ -123,16 +123,17 @@ public class RebaseOverGitTests
         await Assert.That(Problem(repository, "nowhere")).Contains("no branch or commit 'nowhere'");
         await Assert.That(Problem(repository, "without")).Contains("has no");
         await Assert.That(Problem(repository, "without")).Contains("fatal:");
-        await Assert.That(Problem(repository, branch: null)).Contains("default branch");
 
-        var absent = new GitLockOfBranch(repository.Migrations, "no-such-git").Read(
-            BranchName.From("main")
-        );
+        var unknown = new GitLockOfBranch(repository.Migrations).ReadDefault();
+        await Assert.That(unknown.Problem).Contains("default branch");
+
+        var absent = new GitLockOfBranch(repository.Migrations, "no-such-git").Read(Named("main"));
+
         await Assert.That(absent.Problem).Contains("Git could not be run");
 
         using var plain = new TemporaryDirectory();
         plain.Put("0001_one.goqm", "create module m;\n");
-        var outside = new GitLockOfBranch(plain.Migrations).Read(BranchName.From("main"));
+        var outside = new GitLockOfBranch(plain.Migrations).Read(Named("main"));
         await Assert.That(outside.Problem).Contains("not in a Git repository");
     }
 
@@ -176,10 +177,9 @@ public class RebaseOverGitTests
         }
     }
 
-    private static BranchName? Named(string? branch) =>
-        branch is null ? null : BranchName.From(branch);
+    private static BranchName Named(string branch) => BranchName.From(branch)!.Value;
 
-    private static string? Problem(GitRepository repository, string? branch) =>
+    private static string? Problem(GitRepository repository, string branch) =>
         new GitLockOfBranch(repository.Migrations).Read(Named(branch)).Problem;
 
     private static async Task MeetsAfterRebase(GitRepository repository)
@@ -262,10 +262,15 @@ public class RebaseOverGitTests
                 : result;
         }
 
-        public RebaseResult Rebase(string? branch) =>
+        public RebaseResult Rebase(string branch) =>
             new MigrationRebase(new MigrationDirectory(Migrations)).Onto(
                 new GitLockOfBranch(Migrations),
                 Named(branch)
+            );
+
+        public RebaseResult RebaseOntoDefault() =>
+            new MigrationRebase(new MigrationDirectory(Migrations)).Onto(
+                new GitLockOfBranch(Migrations)
             );
 
         public void Write(string name, string text)

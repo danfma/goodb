@@ -25,13 +25,12 @@ internal sealed class MigrationRebase
     /// <summary>Puts what <paramref name="otherLock"/> does not list after what it does.</summary>
     public RebaseResult Onto(string otherLock) => Make(PlanOnto(otherLock));
 
-    /// <summary>The same, with the lock that <paramref name="branches"/> gives.</summary>
-    public RebaseResult Onto(ILockOfBranch branches, BranchName? branch)
-    {
-        var read = branches.Read(branch);
+    /// <summary>The same, with the lock of the default branch.</summary>
+    public RebaseResult Onto(ILockOfBranch branches) => Onto(branches.ReadDefault());
 
-        return read.Text is { } text ? Onto(text) : RebaseResult.Refused(read.Problem);
-    }
+    /// <summary>The same, with the lock of that branch.</summary>
+    public RebaseResult Onto(ILockOfBranch branches, BranchName branch) =>
+        Onto(branches.Read(branch));
 
     /// <summary>Puts the migration of that name after all the others.</summary>
     public RebaseResult Move(MigrationName name) => Make(PlanMove(name));
@@ -142,6 +141,9 @@ internal sealed class MigrationRebase
 
     /// <summary>Makes one change of a plan.</summary>
     public void Make(DirectoryChange change) => change.ApplyTo(_directory);
+
+    private RebaseResult Onto(BranchLock read) =>
+        read.Text is { } text ? Onto(text) : RebaseResult.Refused(read.Problem);
 
     private RebaseResult Make(RebasePlan plan)
     {

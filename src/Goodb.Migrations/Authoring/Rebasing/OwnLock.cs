@@ -29,8 +29,8 @@ internal sealed class OwnLock
     public string? Text { get; }
 
     /// <summary>The first lines that it has, each once: more than one when a conflict is about them.</summary>
-    private IReadOnlyList<string> Headers =>
-        [.. Sides().SelectMany(x => x).Where(IsHeader).Distinct(StringComparer.Ordinal)];
+    private IReadOnlyList<LockLine> Headers =>
+        [.. Sides().SelectMany(x => x).Where(IsHeader).DistinctBy(x => x.Text)];
 
     /// <summary>The names that have a line.</summary>
     public IReadOnlyList<MigrationName> Names => [.. Entries().Select(x => x.Name).Distinct()];
@@ -56,8 +56,8 @@ internal sealed class OwnLock
 
         foreach (var side in Sides())
         {
-            var listed = side.SelectMany(x => Reading(x).Lock?.Entries.ToArray() ?? [])
-                .Select(x => x.Name)
+            var listed = side.Select(x => MigrationLock.ReadEntry(x).Entry?.Name)
+                .OfType<MigrationName>()
                 .Where(places.ContainsKey)
                 .ToList();
 
@@ -87,7 +87,7 @@ internal sealed class OwnLock
     /// the rest, the lock would lose the line, and with it the order that it gives.
     /// </summary>
     public IEnumerable<DiagnosticInfo> UnreadableLines() =>
-        Lines().SelectMany(x => Reading(x).Diagnostics);
+        Lines().Select(x => MigrationLock.ReadEntry(x).Problem).OfType<DiagnosticInfo>();
 
     /// <summary>
     /// The naming convention of its header, for a rebase that has no other lock to take it from; or why it has none.
@@ -107,9 +107,9 @@ internal sealed class OwnLock
             );
         }
 
-        var reading = MigrationLock.Read(_path, header);
+        var convention = MigrationLock.ConventionOf(header, out var problem);
 
-        return (reading.Lock?.Convention, [.. reading.Diagnostics]);
+        return (convention, problem is null ? [] : [problem]);
     }
 
     /// <summary>
@@ -120,18 +120,15 @@ internal sealed class OwnLock
     {
         var expected = MigrationLock.HeaderFor(convention);
 
-        if (Headers.FirstOrDefault(x => x != expected) is not { } differing)
+        if (Headers.FirstOrDefault(x => x.Text != expected) is not { } differing)
         {
             return [];
         }
 
-        var newer = MigrationLock
-            .Read(_path, differing)
-            .Diagnostics.Where(x => x.Descriptor == DiagnosticDescriptors.NewerMigrationLanguage)
-            .ToList();
+        MigrationLock.ConventionOf(differing, out var problem);
 
-        return newer.Count > 0
-            ? newer
+        return problem?.Descriptor == DiagnosticDescriptors.NewerMigrationLanguage
+            ? [problem]
             :
             [
                 Mismatch(
@@ -160,37 +157,35 @@ internal sealed class OwnLock
 
     // The lock as each side of its conflicts has it, without the markers and the common base; itself when there are
     // none.
-    private IReadOnlyList<IReadOnlyList<string>> Sides()
+    private IReadOnlyList<IReadOnlyList<LockLine>> Sides()
     {
-        var ours = new List<string>();
-        var theirs = new List<string>();
-        IReadOnlyList<List<string>> into = [ours, theirs];
+        var ours = new List<LockLine>();
+        var theirs = new List<LockLine>();
+        IReadOnlyList<List<LockLine>> into = [ours, theirs];
 
-        foreach (var line in (Text ?? string.Empty).TrimStart('\uFEFF').Split('\n'))
+        foreach (var line in MigrationLock.LinesOf(_path, Text ?? string.Empty))
         {
-            var text = line.TrimEnd('\r');
-
-            if (StartsMarker(text, "<<<<<<<"))
+            if (StartsMarker(line, "<<<<<<<"))
             {
                 into = [ours];
             }
-            else if (StartsMarker(text, "|||||||"))
+            else if (StartsMarker(line, "|||||||"))
             {
                 into = [];
             }
-            else if (StartsMarker(text, "======="))
+            else if (StartsMarker(line, "======="))
             {
                 into = [theirs];
             }
-            else if (StartsMarker(text, ">>>>>>>"))
+            else if (StartsMarker(line, ">>>>>>>"))
             {
                 into = [ours, theirs];
             }
-            else if (text.Length > 0)
+            else if (line.Text.Length > 0)
             {
                 foreach (var side in into)
                 {
-                    side.Add(text);
+                    side.Add(line);
                 }
             }
         }
@@ -199,20 +194,11 @@ internal sealed class OwnLock
     }
 
     // Ours first, then what only theirs has.
-    private IEnumerable<string> Lines() =>
-        Sides().SelectMany(x => x).Distinct(StringComparer.Ordinal).Where(x => !IsHeader(x));
+    private IEnumerable<LockLine> Lines() =>
+        Sides().SelectMany(x => x).DistinctBy(x => x.Text).Where(x => !IsHeader(x));
 
     private IEnumerable<LockEntry> Entries() =>
-        Lines().SelectMany(x => Reading(x).Lock?.Entries.ToArray() ?? []);
-
-    // A line as the only one of a lock, so that what is around it does not matter.
-    private MigrationLockReading Reading(string line) =>
-        MigrationLock.Read(
-            _path,
-            IsHeader(line)
-                ? line
-                : MigrationLock.HeaderFor(NamingConvention.SnakeCase) + "\n" + line
-        );
+        Lines().Select(x => MigrationLock.ReadEntry(x).Entry).OfType<LockEntry>();
 
     private DiagnosticInfo Mismatch(string message) =>
         new(
@@ -221,9 +207,9 @@ internal sealed class OwnLock
             new EquatableArray<string>([message])
         );
 
-    private static bool IsHeader(string line) =>
-        line.StartsWith(HeaderStart, StringComparison.Ordinal);
+    private static bool IsHeader(LockLine line) =>
+        line.Text.StartsWith(HeaderStart, StringComparison.Ordinal);
 
-    private static bool StartsMarker(string line, string marker) =>
-        line.StartsWith(marker, StringComparison.Ordinal);
+    private static bool StartsMarker(LockLine line, string marker) =>
+        line.Text.StartsWith(marker, StringComparison.Ordinal);
 }

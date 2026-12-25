@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -13,6 +14,15 @@ internal sealed class GitLockOfBranch : ILockOfBranch
 {
     private const string DefaultOfOrigin = "refs/remotes/origin/HEAD";
 
+    // What a hook of Git runs with, and would name another repository than the one of the directory.
+    private static readonly string[] VariablesOfARepository =
+    [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+    ];
+
     private readonly string _directory;
     private readonly string _git;
 
@@ -24,11 +34,15 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         _git = git;
     }
 
-    public BranchLock Read(BranchName? branch)
+    public BranchLock Read(BranchName branch) => ReadFromRepository(() => branch);
+
+    public BranchLock ReadDefault() => ReadFromRepository(DefaultBranch);
+
+    private BranchLock ReadFromRepository(Func<BranchName?> branch)
     {
         try
         {
-            return ReadFromRepository(branch);
+            return ReadFrom(branch);
         }
         catch (Win32Exception e)
         {
@@ -38,7 +52,7 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         }
     }
 
-    private BranchLock ReadFromRepository(BranchName? branch)
+    private BranchLock ReadFrom(Func<BranchName?> branch)
     {
         // Where the directory is in its repository, which need not be at the root of it.
         var prefix = Run("rev-parse", "--show-prefix");
@@ -51,7 +65,7 @@ internal sealed class GitLockOfBranch : ILockOfBranch
             );
         }
 
-        if ((branch ?? DefaultBranch()) is not { } name)
+        if (branch() is not { } name)
         {
             return BranchLock.Missing(
                 "The default branch of 'origin' is not known here. Name the branch with '--onto', or run "
@@ -72,7 +86,7 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         return shown.ExitCode == 0
             ? BranchLock.Of(shown.Output)
             : BranchLock.Missing(
-                $"'{name}' has no {path}, so it has no migrations to come after ({shown.Error.Trim()})."
+                $"'{name}' has no {path} that Git can read here, so there is nothing to come after ({shown.Error.Trim()})."
             );
     }
 
@@ -93,9 +107,10 @@ internal sealed class GitLockOfBranch : ILockOfBranch
             StandardErrorEncoding = Encoding.UTF8,
         };
 
-        // A hook of Git runs with these, and they would name another repository than the one of the directory.
-        start.Environment.Remove("GIT_DIR");
-        start.Environment.Remove("GIT_WORK_TREE");
+        foreach (var variable in VariablesOfARepository)
+        {
+            start.Environment.Remove(variable);
+        }
 
         // A partial clone would fetch what it lacks, and ask for a password that nobody is there to give.
         start.Environment["GIT_NO_LAZY_FETCH"] = "1";
