@@ -197,6 +197,17 @@ public sealed class ConstraintDiagnosticsTests
     }
 
     [Test]
+    public async Task A_value_of_one_of_of_more_than_one_character_is_refused_for_a_Char()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; entity E { @primary id: Int; @one_of(\"ab\") c: Char; }"
+        );
+
+        await Assert.That(diagnostics.Single()).StartsWith("ORM058 ");
+        await Assert.That(diagnostics.Single()).Contains("write one character in quotes");
+    }
+
+    [Test]
     public async Task Removed_modifier_reports_ORM105()
     {
         var ids = DiagnosticIds("module d;\nentity E { id: Uuid primary; }");

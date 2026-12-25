@@ -157,7 +157,8 @@ internal static class ConstraintArguments
     public static string HowToWrite(string dslType) =>
         dslType switch
         {
-            "String" or "Char" => "write it in quotes",
+            "String" => "write it in quotes",
+            "Char" => "write one character in quotes",
             "Bool" => "write true or false",
             "Json" or "JsonText" => JsonDocumentText.HowToWrite(dslType),
             "Uuid" => "write a Uuid in quotes",

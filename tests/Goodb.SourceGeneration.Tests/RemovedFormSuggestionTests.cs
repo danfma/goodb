@@ -241,4 +241,49 @@ public sealed class RemovedFormSuggestionTests
 
         await Assert.That(diagnostics.Single()).Contains(newText);
     }
+
+    // An entity that extends it would refuse the key.
+    [Test]
+    [Arguments("a: Int?; constraint primary on (a);", "primary")]
+    [Arguments("a: Int; constraint unique on (a, a);", "unique")]
+    public async Task What_an_abstract_entity_does_not_take_is_not_suggested(
+        string members,
+        string name
+    )
+    {
+        var diagnostics = Filled.Diagnostics($"module d; abstract entity A {{ {members} }}");
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .Contains($"as '@{name}' does not take what was said here");
+    }
+
+    [Test]
+    public async Task The_first_of_two_keys_is_suggested_and_the_second_is_not()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; entity E { a: Int; b: Int; "
+                + "constraint primary on (a); constraint primary on (b); }"
+        );
+
+        var removed = diagnostics
+            .Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal))
+            .ToList();
+
+        await Assert.That(removed.Count(x => x.Contains("'@primary(a)'"))).IsEqualTo(1);
+        await Assert.That(removed.Count(x => x.Contains("'@primary' does not take"))).IsEqualTo(1);
+    }
+
+    // The statement is judged by the entity that holds it, also when another has its name.
+    [Test]
+    public async Task A_statement_is_judged_by_its_own_entity_among_two_of_a_name()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} a: Int; constraint check (nope > 1); }} entity E {{ {Id} }}"
+        );
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .DoesNotContain("@check(");
+    }
 }
