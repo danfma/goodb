@@ -184,7 +184,7 @@ mutation import_order(id: Long, overwrite: Bool) {
 alias Cents = Long;
 alias Notes = Map<String, Note>;
 
-trait Priced extending Stamped { cents: Cents; }
 trait Stamped { stamped_at: DateTime?; }
+trait Priced extending Stamped { cents: Cents; }
 
 entity Invoice extending Priced { @primary id: Uuid; }
