@@ -358,3 +358,83 @@ query codes_of(minimum: Int) {
   order by codes.Count() descending, c.id
   select { name = c.name, codes = codes, coded = codes.Count(x => x is not null) }
 }
+
+# Names that meet in the statement
+
+query codes_that_differ() {
+  from c in Customer
+  let mine = (from o in c.orders where o.code is not null select o)
+  where mine.Any(x => mine.Any(y => y.code != x.code))
+  order by c.id
+  select c
+}
+
+query members_named_like_rows() {
+  from c in Customer
+  join p in Product on p.id == c.id
+  order by c.id
+  select {
+    c = (from o in c.orders order by o.id select o.id),
+    p = (from o in c.orders order by o.id select o.quantity)
+  }
+}
+
+query aliases_that_differ_in_case(least: Int) {
+  from o in Order
+  where o.customer.orders.Count() >= least && (from O in Order where O.quantity > o.quantity select O).Any()
+  order by o.id
+  select o
+}
+
+# A parameter inside a collection, in a command that a 'when' composes.
+query above(least: Int, id: optional Int) {
+  from c in Customer
+  where c.id >= id when id
+  order by c.id
+  select {
+    id = c.id,
+    plain = (from o in c.orders where o.quantity > least select o.id),
+    ordered = (from o in c.orders where o.quantity > least order by o.id select o.id),
+    count = c.orders.Count(o => o.quantity > least)
+  }
+}
+
+query value_over_a_join() {
+  from o in Order
+  let doubled = o.quantity * 2
+  join c in Customer on c.id == doubled
+  let next = c.id + 1
+  order by o.id
+  select { a = next, b = next, c = doubled }
+}
+
+query any_distinct(skip: Int) {
+  from c in Customer
+  order by c.id
+  select {
+    second = (from o in c.orders order by o.code skip skip take 1 select distinct o.code).Any()
+  }
+}
+
+entity Slot {
+  room: Int;
+  hour: Int;
+  label: String;
+  constraint primary on (room, hour);
+}
+
+mutation add_slot(room: Int, hour: Int, label: String) {
+  insert Slot s {
+    s.room = room
+    s.hour = hour
+    s.label = label
+  }
+}
+
+query customers_without_a_slot() {
+  from c in Customer
+  left join s in Slot on s.room == c.id && s.hour == 9
+  where s is null
+  order by c.id
+  select c
+}

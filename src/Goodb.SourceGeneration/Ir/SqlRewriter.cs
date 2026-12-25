@@ -98,16 +98,7 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
     private SqlJoinClause Rewrite(SqlJoinClause join, IReadOnlyCollection<string> own) =>
         join switch
         {
-            SqlJoin x => x with
-            {
-                Target = x.Target is BlockSource source
-                    ? source with
-                    {
-                        Block = Rewrite(source.Block, own),
-                    }
-                    : x.Target,
-                On = Rewrite(x.On, own),
-            },
+            SqlJoin x => x with { On = Rewrite(x.On, own) },
             ComputeJoin x => x with { Value = Rewrite(x.Value, own) },
             _ => throw new NotSupportedException($"Unknown join: {join.GetType().Name}"),
         };

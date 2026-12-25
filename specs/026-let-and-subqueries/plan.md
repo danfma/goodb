@@ -8,7 +8,7 @@ joins, collections, and a `PageSource` special case for the derived table of a p
 ```text
 SelectBlock : SqlStatement
   From      RowSource                 TableSource(table, alias?) | BlockSource(SelectBlock, alias, materialized)
-  Joins     [SqlJoinClause]           TableJoin(RowSource, kind, on) | ComputeJoin(alias, name, value)
+  Joins     [SqlJoinClause]           SqlJoin(TableSource, kind, on) | ComputeJoin(alias, name, value)
   Items     [SqlSelectItem]           ExpressionItem | CollectionItem
   Where     [SqlExpr]                 conjuncts; ConditionalExpr for `when`
   OrderBy   [SqlOrderExpr]
@@ -24,12 +24,14 @@ The present queries are cases of it, not paths next to it:
 | Query | Block |
 | --- | --- |
 | plain (`select p`, flat projection) | `TableSource` without alias, column items without alias: the same text as before |
-| navigated filter, shape, composition | `TableSource` with alias, `TableJoin`s for the to-one references |
+| navigated filter, shape, composition | `TableSource` with alias, `SqlJoin`s for the to-one references |
 | paged query with collections | a block whose `From` is a `BlockSource` holding the page: its `where`, `order by`, `skip`, `take`; `PageSource` is deleted |
 | collection of a shape (009/018) | `CollectionItem` over a block: from the child table, correlated by the backlink |
 
-`RowSource` renders in one place, so `FROM (SELECT …) "a"` of a page and of `take 3 where …` are the same code, as are the
-conditional fragments inside it.
+A `BlockSource` of the statement renders in one place, so `FROM (SELECT …) "a"` of a page and of `take 3 where …` are the same
+code, as are the conditional fragments inside it. The rows of a collection are written as fixed text by each dialect. A join
+reads a table only: joining a block is left to the features that need it. `ExistsExpr`, of the conditional commands, stays
+beside `ExistsBlockExpr`.
 
 ### Sealing a block
 
@@ -50,8 +52,8 @@ The planner keeps a `let` inline when it is read once or is trivial (a column, a
 
 - PostgreSQL: `CROSS JOIN LATERAL (SELECT <value> AS "x" OFFSET 0) "$x"`; `OFFSET 0` keeps the planner from flattening the
   subquery, which would compute the value once per use.
-- SQLite has no lateral: the renderer lowers the block into `WITH "__s" AS MATERIALIZED (SELECT …, <value> AS "$x.x" FROM … )
-  SELECT … FROM "__s" …`, sealing the inner part. Conditions that do not read the value stay inside, so the order of the clauses
+- SQLite has no lateral: the renderer lowers the block into `WITH "__step0" AS MATERIALIZED (SELECT …, <value> AS "$x.x" FROM … )
+  SELECT … FROM "__step0" …`, sealing the inner part. Conditions that do not read the value stay inside, so the order of the clauses
   holds.
 
 A collection `let` is a definition and is inlined at each use.
@@ -68,7 +70,8 @@ A collection `let` is a definition and is inlined at each use.
 
 ### Aliases
 
-SQL aliases are allocated once per statement: a join alias of an inner block never hides one of an outer block.
+The name written in the query is the SQL alias, unless an alias in scope where the source is, or a reference of the root
+(whose join is named after it), has it, in any case of letters: then it gets a suffix (`o#2`). Siblings may share a name.
 
 ## Front end
 

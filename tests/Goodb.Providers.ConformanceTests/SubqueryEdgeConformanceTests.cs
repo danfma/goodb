@@ -193,4 +193,132 @@ public sealed class SubqueryEdgeConformanceTests
             )
             .IsEqualTo("ada -,A,B 2|bob Z 1");
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_parameter_inside_a_collection_is_bound_in_a_composed_command(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.Above(3, id: 2).ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    rows.Select(x =>
+                        $"{x.Id} {string.Join(",", x.Plain)} {string.Join(",", x.Ordered)} {x.Count}"
+                    )
+                )
+            )
+            .IsEqualTo("2 4 4 1|3   0");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_value_is_computed_over_a_join_on_another_value(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.ValueOverAJoin().ToListAsync();
+
+        // Only order 1 has twice its quantity equal to the key of a customer.
+        await Assert
+            .That(string.Join("|", rows.Select(x => $"{x.A} {x.B} {x.C}")))
+            .IsEqualTo("3 3 2");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Any_of_a_page_of_distinct_values_counts_each_value_once(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        // Ada's codes are none, A, A and B: the third distinct one is B, and there is no fourth.
+        var third = await session.AnyDistinct(2).ToListAsync();
+        var fourth = await session.AnyDistinct(3).ToListAsync();
+
+        await Assert.That(third[0].Second).IsTrue();
+        await Assert.That(fourth[0].Second).IsFalse();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task No_row_of_a_key_of_two_members_is_told(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+        await session.AddSlot(1, 9, "taken");
+
+        var rows = await session.CustomersWithoutASlot().ToListAsync();
+
+        await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("2,3");
+    }
+}
+
+/// <summary>Names of the query that are the same alias in the statement (026).</summary>
+public sealed class SubqueryAliasConformanceTests
+{
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_named_query_read_inside_itself_keeps_its_two_rows_apart(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.CodesThatDiffer().ToListAsync();
+
+        // Only Ada has two codes.
+        await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("1");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_member_is_named_like_a_row(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.MembersNamedLikeRows().ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    rows.Select(x => $"{string.Join(",", x.C)} {string.Join(",", x.P)}")
+                )
+            )
+            .IsEqualTo("1,2,3,5 1,2,3,5|4 4");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Names_that_differ_in_case_only_are_two_rows(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.AliasesThatDifferInCase(2).ToListAsync();
+
+        await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("1,2,3");
+    }
 }

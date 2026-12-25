@@ -191,7 +191,7 @@ internal sealed class ClausePlanner(
             return;
         }
 
-        var alias = context.Alias(clause.Alias);
+        var alias = context.Alias(clause.Alias, scope.Aliases);
         var row = new RowSymbol(clause.Alias, alias, entity);
         scope.Declare(row);
         RefuseOptional(clause.On, "join");

@@ -70,7 +70,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var outer = scope.Enter();
         var joins = scope.Joins;
-        var alias = context.Alias(name);
+        var alias = context.Alias(name, scope.Aliases);
         scope.Declare(new RowSymbol(name, alias, entity));
 
         var stages = new QueryStages();
@@ -124,8 +124,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         {
             var operand = call.Method switch
             {
-                "Any" => Exists(rows, lambda, negated: false),
-                "All" => Exists(rows, lambda, negated: true),
+                "Any" => Exists(call, rows, lambda, negated: false),
+                "All" => Exists(call, rows, lambda, negated: true),
                 "Count" => CountRows(call, rows, lambda),
                 _ => Summary(call, rows, lambda),
             };
@@ -139,8 +139,19 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         }
     }
 
-    private Operand Exists(CollectionRows rows, LambdaExpression? lambda, bool negated)
+    private Operand? Exists(
+        CallExpression call,
+        CollectionRows rows,
+        LambdaExpression? lambda,
+        bool negated
+    )
     {
+        // Which values a page has depends on their being told apart, so it is made of the values first.
+        if (rows.IsDistinct && rows.Stages.Current.IsPaged)
+        {
+            return ExistsValue(call, rows, lambda);
+        }
+
         Filter(rows, lambda, negated);
 
         var block = rows.Stages.Assemble(
@@ -152,16 +163,30 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         return new Operand(new ExistsBlockExpr(Unordered(block), negated), GoodbType.Bool);
     }
 
+    private Operand? ExistsValue(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
+    {
+        if (lambda is not null)
+        {
+            return RefuseConditionOnDistinct(call);
+        }
+
+        if (Selected(call, rows) is not { } selected)
+        {
+            return null;
+        }
+
+        var block = Over(rows, selected, [], new OneExpr());
+
+        return new Operand(new ExistsBlockExpr(block, Negated: false), GoodbType.Bool);
+    }
+
     private Operand? CountRows(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
     {
         var selected = rows.IsDistinct ? Selected(call, rows) : null;
 
         if (rows.IsDistinct && lambda is not null)
         {
-            return Refuse(
-                call,
-                "a condition on distinct rows is written as a 'where' of the query in parentheses"
-            );
+            return RefuseConditionOnDistinct(call);
         }
 
         Filter(rows, lambda, negated: false);
@@ -329,12 +354,12 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         );
     }
 
-    // An aggregate of the values the rows are made of first.
+    // What is read of the values the rows are made of first.
     private SelectBlock Over(
         CollectionRows rows,
         IReadOnlyList<SqlSelectItem> items,
         IReadOnlyList<SqlJoin> joins,
-        AggregateExpr aggregate
+        SqlExpr read
     )
     {
         var values = rows.Stages.Assemble(
@@ -345,13 +370,16 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var source = rows.Stages.Current.IsPaged ? values : Unordered(values);
 
-        if (QueryStages.OrdersByWhatIsNotSelected(source))
-        {
-            context.Report(DiagnosticDescriptors.UnselectedDistinctKey);
-        }
+        context.CheckDistinct(source);
 
-        return new SelectBlock(new BlockSource(source, RowsName), [new ExpressionItem(aggregate)]);
+        return new SelectBlock(new BlockSource(source, RowsName), [new ExpressionItem(read)]);
     }
+
+    private Operand? RefuseConditionOnDistinct(CallExpression call) =>
+        Refuse(
+            call,
+            "a condition on distinct rows is written as a 'where' of the query in parentheses"
+        );
 
     // What a distinct query selects, which is what is told apart.
     private List<SqlSelectItem>? Selected(CallExpression call, CollectionRows rows)
@@ -365,7 +393,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (values is null)
         {
-            Refuse(call, "distinct rows are counted by the values they select");
+            Refuse(call, "distinct rows are told apart by the values they select");
 
             return null;
         }
@@ -439,6 +467,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 string.Empty
             );
 
+            return null;
+        }
+
+        if (!scope.CheckConditionalAccess(segments, row))
+        {
             return null;
         }
 

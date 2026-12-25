@@ -28,11 +28,16 @@ internal static class BlockSealer
     /// <param name="outer">The block around it; its own source is replaced.</param>
     /// <param name="name">The name of the rows, which is the alias of the row in both.</param>
     /// <param name="isMaterialized">Whether the rows are computed once.</param>
+    /// <param name="writesComputed">
+    /// Whether the source is the step that computes the values it is asked for, instead of a block that has them
+    /// among its joins, which computes each once.
+    /// </param>
     public static SelectBlock Seal(
         SelectBlock inner,
         SelectBlock outer,
         string name,
-        bool isMaterialized = false
+        bool isMaterialized = false,
+        bool writesComputed = false
     )
     {
         var source = inner;
@@ -48,7 +53,7 @@ internal static class BlockSealer
                 return column;
             }
 
-            var (exported, exportedAs) = Export(source, column, name);
+            var (exported, exportedAs) = Export(source, column, name, writesComputed);
             source = exported;
 
             return new ColumnExpr(name, exportedAs);
@@ -78,7 +83,8 @@ internal static class BlockSealer
     private static (SelectBlock Block, string Name) Export(
         SelectBlock block,
         ColumnExpr column,
-        string root
+        string root,
+        bool writesComputed
     )
     {
         var alias = column.Alias!;
@@ -89,7 +95,7 @@ internal static class BlockSealer
             return (block, name);
         }
 
-        var (read, value) = Read(block, column, root);
+        var (read, value) = Read(block, column, root, writesComputed);
 
         var item = new ExpressionItem(
             value,
@@ -103,12 +109,14 @@ internal static class BlockSealer
     private static (SelectBlock Block, SqlExpr Value) Read(
         SelectBlock block,
         ColumnExpr column,
-        string root
+        string root,
+        bool writesComputed
     )
     {
         var alias = column.Alias!;
+        var computed = block.Joins.OfType<ComputeJoin>().FirstOrDefault(x => x.Alias == alias);
 
-        if (block.Joins.OfType<ComputeJoin>().FirstOrDefault(x => x.Alias == alias) is { } computed)
+        if (writesComputed && computed is not null)
         {
             return (block, computed.Value);
         }
@@ -118,7 +126,7 @@ internal static class BlockSealer
             return (block, column);
         }
 
-        var (exported, name) = Export(source.Block, column, root);
+        var (exported, name) = Export(source.Block, column, root, writesComputed);
 
         return (block with { From = source with { Block = exported } }, new ColumnExpr(root, name));
     }

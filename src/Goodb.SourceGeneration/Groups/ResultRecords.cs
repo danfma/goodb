@@ -70,11 +70,7 @@ internal static class ResultRecords
         IReadOnlyDictionary<string, Expression> lets
     )
     {
-        var written =
-            value.Unwrapped is NameExpression { Segments.Count: 1 } name
-            && lets.TryGetValue(name.Segments[0].Text, out var defined)
-                ? defined.Unwrapped
-                : value.Unwrapped;
+        var written = Definition(value, lets);
 
         if (written is not SubqueryExpression { Query.Select: { Value: null } select } subquery)
         {
@@ -88,6 +84,17 @@ internal static class ResultRecords
             select.Shape is { } shape ? Nested(type, shape.Nodes, inner) : []
         );
     }
+
+    // A 'let' may name another one.
+    private static Expression Definition(
+        Expression value,
+        IReadOnlyDictionary<string, Expression> lets
+    ) =>
+        value.Unwrapped is NameExpression { Segments.Count: 1 } name
+        && lets.TryGetValue(name.Segments[0].Text, out var defined)
+        && !ReferenceEquals(defined, value)
+            ? Definition(defined, lets)
+            : value.Unwrapped;
 
     private static Dictionary<string, Expression> Lets(QueryBlockModel block) =>
         block

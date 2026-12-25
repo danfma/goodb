@@ -306,7 +306,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.
-    protected override IReadOnlyList<string> RenderCollection(CollectionItem collection)
+    protected override IReadOnlyList<string> RenderCollection(
+        CollectionItem collection,
+        bool numbered
+    )
     {
         var elements = ElementRows(collection);
         var order = AggregateOrder(elements?.Order ?? []);
@@ -314,7 +317,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         var columns = collection.Columns.Select(
             (x, i) =>
                 "json_group_array("
-                + (elements is null ? RenderExpr(x) : Quote(ElementName(i)) + order)
+                + (elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)) + order)
                 + ")"
         );
 
@@ -324,12 +327,12 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         if (elements is { } derived)
         {
-            sb.Append(" FROM (").Append(RenderBlock(derived.Rows)).Append(") \"__rows\"");
+            sb.Append(" FROM (").Append(RenderBlock(derived.Rows, numbered)).Append(") \"__rows\"");
         }
         else
         {
-            AppendSource(sb, collection.Rows);
-            AppendWhere(sb, collection.Rows.Where);
+            AppendSource(sb, collection.Rows, numbered);
+            AppendWhere(sb, collection.Rows.Where, numbered);
         }
 
         sb.Append(')');
@@ -342,76 +345,88 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // the order of the clauses.
     protected override SelectBlock Lower(SelectBlock block)
     {
-        var computed = block.Joins.OfType<ComputeJoin>().ToList();
+        var computed = new HashSet<string>(
+            block.Joins.OfType<ComputeJoin>().Select(x => x.Alias),
+            System.StringComparer.Ordinal
+        );
 
         if (computed.Count == 0)
         {
             return block;
         }
 
-        var later = new HashSet<string>(
-            computed.Select(x => x.Alias),
-            System.StringComparer.Ordinal
-        );
-        var first = computed.Where(x => !SqlRewriter.Reads(x.Value).Any(later.Contains)).ToList();
-        later.ExceptWith(first.Select(x => x.Alias));
-
-        var tables = new List<SqlJoin>();
-        var rest = new List<SqlJoinClause>();
-
-        foreach (var join in block.Joins)
-        {
-            if (
-                join is SqlJoin table
-                && !SqlRewriter
-                    .Reads(table.On)
-                    .Any(x => IsComputed(x, computed) || later.Contains(x))
-            )
-            {
-                tables.Add(table);
-            }
-            else if (join is SqlJoin dependent)
-            {
-                rest.Add(dependent);
-                later.Add(dependent.Target.Alias!);
-            }
-            else if (!first.Contains(join))
-            {
-                rest.Add(join);
-            }
-        }
+        var (inStep, after, later) = Split(block.Joins, computed);
 
         var applied = block
             .Where.Where(x =>
-                !SqlRewriter.Reads(x).Any(a => IsComputed(a, computed) || later.Contains(a))
+                !SqlRewriter.Reads(x).Any(a => computed.Contains(a) || later.Contains(a))
             )
             .ToList();
 
-        var step = new SelectBlock(block.From, [])
-        {
-            Joins = [.. tables, .. first],
-            Where = applied,
-        };
+        var step = new SelectBlock(block.From, []) { Joins = inStep, Where = applied };
 
         var root = block.From.Alias!;
 
-        var around = block with { Joins = rest, Where = [.. block.Where.Except(applied)] };
+        var around = block with { Joins = after, Where = [.. block.Where.Except(applied)] };
 
-        var lowered = BlockSealer.Seal(step, around, root, isMaterialized: true);
+        var lowered = BlockSealer.Seal(
+            step,
+            around,
+            root,
+            isMaterialized: true,
+            writesComputed: true
+        );
+
         var source = (BlockSource)lowered.From;
 
         // The values are now columns of the step, which has nothing left to compute. Those made of them are
         // computed by a step over it.
         var stepped = lowered with
         {
-            From = source with { Block = source.Block with { Joins = [.. tables] } },
+            From = source with
+            {
+                Block = source.Block with { Joins = [.. inStep.OfType<SqlJoin>()] },
+            },
         };
 
         return Lower(stepped);
     }
 
-    private static bool IsComputed(string alias, List<ComputeJoin> computed) =>
-        computed.Any(x => x.Alias == alias);
+    // The joins of the step, in their order and before the values they give it, and those that wait for one of the
+    // values of the step, directly or through another that waits. 'Later' are the aliases of the latter.
+    private static (
+        IReadOnlyList<SqlJoinClause> InStep,
+        IReadOnlyList<SqlJoinClause> After,
+        HashSet<string> Later
+    ) Split(IReadOnlyList<SqlJoinClause> joins, HashSet<string> computed)
+    {
+        var tables = new List<SqlJoinClause>();
+        var values = new List<SqlJoinClause>();
+        var rest = new List<SqlJoinClause>();
+        var later = new HashSet<string>(System.StringComparer.Ordinal);
+
+        foreach (var join in joins)
+        {
+            var (alias, read, kept) = join switch
+            {
+                SqlJoin x => (x.Target.Alias!, x.On, tables),
+                ComputeJoin x => (x.Alias, x.Value, values),
+                _ => throw new System.NotSupportedException($"Unknown join: {join.GetType().Name}"),
+            };
+
+            if (SqlRewriter.Reads(read).Any(x => computed.Contains(x) || later.Contains(x)))
+            {
+                later.Add(alias);
+                rest.Add(join);
+            }
+            else
+            {
+                kept.Add(join);
+            }
+        }
+
+        return ([.. tables, .. values], rest, later);
+    }
 
     protected override string RenderAggregate(AggregateExpr aggregate, string value) =>
         (aggregate.Function, aggregate.ValueType == GoodbType.Decimal) switch

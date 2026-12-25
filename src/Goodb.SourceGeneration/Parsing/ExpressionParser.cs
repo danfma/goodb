@@ -22,7 +22,8 @@ internal sealed class ExpressionParser(
     System.Func<string, string> decodeText,
     ICollection<string> parameterNames,
     bool inCheck,
-    System.Func<int, (QueryBlockModel? Query, int Position)>? parseSubquery = null
+    System.Func<int, (QueryBlockModel? Query, int Position)>? parseSubquery = null,
+    NamesInScope? names = null
 )
 {
     /// <summary>The index of the first token after what was parsed.</summary>
@@ -537,15 +538,13 @@ internal sealed class ExpressionParser(
     private Expression? ParseLambda()
     {
         var name = Current;
+        var taken = parameterNames.Contains(name.Text)
+            ? "a parameter of the unit has it"
+            : names?.TakenBecause(name.Text);
 
-        if (parameterNames.Contains(name.Text))
+        if (taken is not null)
         {
-            return Report(
-                DiagnosticDescriptors.UnusableName,
-                name,
-                name.Text,
-                "a parameter of the unit has it"
-            );
+            return Report(DiagnosticDescriptors.UnusableName, name, name.Text, taken);
         }
 
         var location = Take();
@@ -559,7 +558,10 @@ internal sealed class ExpressionParser(
             );
         }
 
+        var mark = names?.Mark ?? 0;
+        names?.Introduce(name.Text, NameOrigin.Lambda);
         var body = ParseChoice();
+        names?.ForgetSince(mark);
 
         return body is null ? null : new LambdaExpression(name.Text, body, location);
     }

@@ -189,10 +189,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             );
         }
 
-        if (QueryStages.OrdersByWhatIsNotSelected(statement))
-        {
-            context.Report(DiagnosticDescriptors.UnselectedDistinctKey);
-        }
+        context.CheckDistinct(statement);
     }
 
     private List<string> RootColumns() =>
