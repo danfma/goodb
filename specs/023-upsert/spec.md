@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: "Two sessions cannot safely insert or update today." The maintainer approved this syntax:
 
