@@ -179,17 +179,9 @@ internal sealed class QueryPlanner(PlanningContext context)
         return stages.Assemble(table, alias, selection);
     }
 
-    // Rows that are equal are one, so what orders them has to be a part of them.
     private void CheckKeysOfDistinct(SelectBlock statement)
     {
-        if (!statement.Distinct)
-        {
-            return;
-        }
-
-        var selected = statement.Items.OfType<ExpressionItem>().Select(x => x.Expr).ToList();
-
-        if (statement.Items.OfType<CollectionItem>().Any())
+        if (statement.Distinct && statement.Items.OfType<CollectionItem>().Any())
         {
             context.Report(
                 DiagnosticDescriptors.InvalidCollectionUse,
@@ -197,7 +189,7 @@ internal sealed class QueryPlanner(PlanningContext context)
             );
         }
 
-        if (statement.OrderBy.Any(x => !selected.Contains(x.Expr)))
+        if (QueryStages.OrdersByWhatIsNotSelected(statement))
         {
             context.Report(DiagnosticDescriptors.UnselectedDistinctKey);
         }

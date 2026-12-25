@@ -197,6 +197,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 new Selection(elements.Items, joins, []) { Distinct = select.Distinct }
             );
 
+            if (QueryStages.OrdersByWhatIsNotSelected(block))
+            {
+                context.Report(DiagnosticDescriptors.UnselectedDistinctKey);
+
+                return null;
+            }
+
             var collection = new CollectionItem(block, context.Alias(name));
             var readerMethod = MethodScope.CollectionReaderPrefix + type;
 
