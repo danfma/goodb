@@ -1,0 +1,19 @@
+# Constraints whose default names are the same: two checks of an entity, two of a member, and one key said twice.
+module twice;
+
+entity Booking {
+  id: Int { constraint primary; }
+  nights: Int {
+    constraint check (nights > 0);
+    constraint check (nights < 30);
+  }
+  guests: Int;
+  code: Int { constraint unique; }
+  constraint unique on (code);
+  constraint check (guests > 0);
+  constraint check (guests < 10);
+}
+
+mutation add_booking(id: Int, nights: Int, guests: Int, code: Int) {
+  insert Booking b { b.id = id b.nights = nights b.guests = guests b.code = code }
+}
