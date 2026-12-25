@@ -1636,6 +1636,9 @@ table of [What `create` writes](#what-create-writes) leaves open, as built:
 - **What cannot be written yet** (one column or one table for two things, a kept reference whose target was dropped) is a
   `todo;` under a comment that says what to write first. Nothing is written for that entity, for what refers to it while it
   is missing, or for what it still refers to. A later `create` writes the rest.
+- **Modules that move** are written so that one that leaves a database schema comes before the one that takes it. One
+  that cannot move stays, with its tables, for everything else that is written. Two entities whose names differ in case
+  alone are refused (`ORM131`), and two tables that do are one table, as on SQLite.
 - **`declare`** holds the changes of the members concerned, the constraints that name them, and, for a key, every live
   reference to it. Fills (`= todo`) are not written inside it.
 - **A constraint over rows that exist** has the warning unless it is looser than one that was there, only has another name,
