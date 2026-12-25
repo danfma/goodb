@@ -271,8 +271,13 @@ public sealed class NestingLimitTests
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+        // The snapshot holds the text of the file, as a string.
         await Assert
-            .That(result.GeneratedTrees.Any(x => x.ToString().Contains("a.a.a.")))
+            .That(
+                result
+                    .GeneratedTrees.Where(x => !x.FilePath.EndsWith("__GoodbSchemaSnapshot.g.cs", StringComparison.Ordinal))
+                    .Any(x => x.ToString().Contains("a.a.a."))
+            )
             .IsFalse();
     }
 

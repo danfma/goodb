@@ -302,7 +302,10 @@ public sealed class CollectionOrderTests
         var generated = Filled.Generated(schema, string.Empty);
         var start = generated.IndexOf("SchemaSnapshotRegistry", StringComparison.Ordinal);
 
-        return generated[start..];
+        // The text of the files, which the snapshot also carries, does differ.
+        var end = generated.IndexOf("Sources = new", start, StringComparison.Ordinal);
+
+        return generated[start..end];
     }
 
     private static string Schema(string member, string unique) =>
