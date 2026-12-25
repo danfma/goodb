@@ -997,6 +997,45 @@ public class CreateTests
         await Assert.That(text).DoesNotContain("alter @schema");
     }
 
+    // Modules move before any table is renamed, so a table that leaves later is still in the way of a kept one.
+    [Test]
+    public async Task A_module_with_a_kept_table_waits_for_a_table_that_is_renamed_after_it()
+    {
+        var text = Created(
+            [
+                "create @schema(\"s\") module m; create @schema(\"u\") module n; module m; create entity P { @primary id: Int; } module n; create entity P { @primary id: Int; } create entity R { @primary id: Int; }",
+                "module n; keep entity P;",
+            ],
+            "@schema(\"s\") module m; @table(\"q\") entity P { @primary id: Int; }",
+            "@schema(\"s\") module n; entity R { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("cannot move to the schema \"s\"");
+        await Assert.That(text).DoesNotContain("alter @schema(\"s\") module n;");
+        await Assert.That(text).Contains("alter @table(\"q\") entity P;");
+    }
+
+    [Test]
+    [Arguments("module m; keep entity P;")]
+    [Arguments("module m; keep entity P; module n; keep entity P;")]
+    public async Task Modules_that_exchange_their_schemas_with_kept_tables_of_one_name_replay(
+        string kept
+    )
+    {
+        // Created refuses what does not replay.
+        var text = Created(
+            [
+                "create @schema(\"s\") module m; create @schema(\"u\") module n; module m; create entity P { @primary id: Int; } create entity Q { @primary id: Int; } module n; create entity P { @primary id: Int; } create entity R { @primary id: Int; }",
+                kept,
+            ],
+            "@schema(\"u\") module m; entity Q { @primary id: Int; }",
+            "@schema(\"s\") module n; entity R { @primary id: Int; }"
+                + (kept.Contains("module n;") ? "" : " entity P { @primary id: Int; }")
+        );
+
+        await Assert.That(text.Length).IsGreaterThan(0);
+    }
+
     // An exchange is two statements that only make sense together: the replay takes them, and apply renames through a
     // name aside, so the rows stay with their entity (specs/031).
     [Test]
