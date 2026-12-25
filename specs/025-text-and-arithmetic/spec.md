@@ -11,7 +11,7 @@ member of the row.
 
 ## Context
 
-A unit could compare members, parameters and literals, and nothing else. Changing a value in place (`stock - @n`) needed a read and a write,
+A unit could compare members, parameters and literals, and nothing else. Changing a value in place (`stock - n`) needed a read and a write,
 and `order by` took only a member of the row.
 
 The language reads like C#, so types and precedence follow C#. NULL follows SQL, as it already does for comparisons (016). The statement is
@@ -90,7 +90,7 @@ fixed at build time, one text per dialect.
 
 - **FR-016**: The right side of an assignment is a value. A computed value MUST convert implicitly to the member, as in C#, and MUST NOT be
   able to be NULL when the member is required. A lone parameter, literal, `std::now()` or binding keeps the rules it had.
-- **FR-017**: `+=` and `-=` add to and subtract from the stored value of the member: `p.stock -= @n` is `p.stock = p.stock - @n`, with the
+- **FR-017**: `+=` and `-=` add to and subtract from the stored value of the member: `p.stock -= n` is `p.stock = p.stock - n`, with the
   right side only required to convert to the member (as C# compound assignment). `+=` also concatenates text.
 - **FR-018**: A computed value reads members of the row being changed, not through a reference. An `insert` has no row to read, so it takes
   neither members nor `+=`.
@@ -100,6 +100,19 @@ fixed at build time, one text per dialect.
 - **FR-019**: `order by` takes any sortable expression that reads at least one member, through references too.
 - **FR-020**: A key that can be NULL (an optional member, a member reached through an optional reference, or an expression with such an
   operand) sorts as FR-027 of 016 says: first ascending, last descending, on both levels of a paged query.
+
+### Names
+
+A parameter is written by its name alone (016 FR-010), so a calculation reads members only through their alias.
+
+- **FR-021**: `p.total = p.total + amount`, `select { total = p.price * p.quantity }` and `order by p.a + p.b` read every member through
+  its alias. A bare name is never taken for a member, not even when it could be nothing else: the error shows `p.total`.
+- **FR-022**: A calculation assigned to a member that uses a bare name equal to that member, and does not read the member through its
+  alias, is a build error (ORM072): in `p.total = total + amount`, write `p.total` for the member, or give the parameter another name.
+  `p.total = total`, `p.total = p.total + total` and `p.total += total` are valid. An `insert` reads no member, so there the parameter
+  needs another name.
+- **FR-023**: A comparison of an expression with itself (ORM070) and a condition of a `where` that reads no member (ORM071) are build
+  errors (016 FR-030). `s.Contains(s)`, `s.StartsWith(s)` and `s.EndsWith(s)` compare a value with itself too.
 
 ## Limits
 

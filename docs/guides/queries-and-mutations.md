@@ -3,14 +3,15 @@
 GoodbQL unit files use the `.goql` extension. They contain read `query` units and write `mutation` units.
 
 The grammar is a LINQ-style syntax with explicit aliases, alias-qualified members, brace-delimited blocks, and C#/TypeScript-style operators.
-Every parameter is written with `@`, where it is declared and where it is used.
+A parameter is written by its name alone, where it is declared and where it is used, as in a C# lambda or a LINQ query. `@` belongs to
+the annotations of the schema and is not used in a unit (`ORM060`).
 
 ## Query
 
 ```goql
-query users_by_email(@email: String) {
+query users_by_email(email: String) {
   from u in User
-  where u.email == @email
+  where u.email == email
   select u
 }
 ```
@@ -21,16 +22,54 @@ Query clause order is:
 from -> where* -> order by -> skip -> take -> select
 ```
 
-Members must be alias-qualified, such as `u.email`. A name introduced by `with` is not a parameter and takes no `@`.
+Members are always read through their alias, such as `u.email`. See [Names](#names).
+
+## Names
+
+A member has the alias of its entity in front (`p.name`), so a bare name in an expression is never a member. It is a parameter, a
+`with` binding, or a name that a clause introduces.
+
+```goql
+query search(name: optional String, ids: List<Int>, page: Int) {
+  from p in Product
+  where p.name == name when name
+  where p.id in ids
+  order by p.id
+  skip page take 20
+  select p
+}
+```
+
+- **One name, one thing.** A parameter and an alias, a parameter and a `with` binding, or a binding and an alias cannot share a name
+  (`ORM064`, naming both). An inner scope does not hide an outer name. The command in the parentheses of a `with` binding is a scope of
+  its own, which sees the parameters and the bindings before it, so two bindings may use the same alias inside their parentheses.
+- **Unknown names.** A bare name that is none of these is a build error that suggests the closest name in scope (`ORM012`), or
+  `p.name` when the entity in scope has that member (`ORM024`).
+- **Words of the language** such as `order`, `by`, `from`, `skip`, `take` or `when` can name a parameter: the position decides, as in
+  `skip skip take take` or `x.order = order`. `true`, `false`, `null` and `not` cannot (`ORM064`).
+
+### A forgotten alias
+
+`where id == id` would compare a parameter with itself and, in a `delete`, remove every row. It does not build:
+
+- a comparison of an expression with itself is an error everywhere, `p.id == p.id` and `s.Contains(s)` included (`ORM070`);
+- each condition joined by `&&` at the top of a `where` has to read a member, so `id == 1` and `all` alone are errors that suggest the
+  alias (`ORM071`). Inside `||` a condition without a member is valid, as in `all || p.owner == owner`;
+- in a calculation assigned to a member, a bare name equal to that member is an error when the calculation does not read the member
+  itself (`ORM072`): in `p.total = total + amount`, write `p.total` for the member, or give the parameter another name.
+  `p.total = total`, `p.total = p.total + total` and `p.total += total` are valid. In an `insert` no member can be read, so the
+  parameter needs another name.
+
+The conditions of a schema `check` name members without an alias and have no parameters; these rules do not apply to them.
 
 ## Order
 
 `order by` takes any sortable expression that reads at least one member, each key `ascending` (the default) or `descending`:
 
 ```goql
-query posts_by_weight(@bonus: Int) {
+query posts_by_weight(bonus: Int) {
   from p in Post
-  order by p.author.name, p.title.Length * 2 + @bonus descending, p.summary ?? p.title
+  order by p.author.name, p.title.Length * 2 + bonus descending, p.summary ?? p.title
   select p
 }
 ```
@@ -46,9 +85,9 @@ order cannot serve such a clause, and PostgreSQL sorts the rows instead. Where t
 ## Projection Query
 
 ```goql
-query user_contacts(@since: DateTime) {
+query user_contacts(since: DateTime) {
   from u in User
-  where u.created_at >= @since
+  where u.created_at >= since
   order by u.email ascending
   select {
     u.id
@@ -75,16 +114,16 @@ From the tightest to the loosest: `.member` and `.Method()`; `!` and unary `-`; 
 | `==` `!=` `<` `<=` `>` `>=` | Comparison of members, parameters and literals of compatible types. |
 | `a && b`, `a \|\| b`, `!(a)` | Logic. `!` applies to a boolean member, to a call that returns `Bool`, or to parentheses. |
 | `x is null`, `x is not null` | Whether a value is missing. `== null` is an error. |
-| `x in [1, 2]`, `x not in @ids` | Membership in a literal list or in a list parameter. |
+| `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
 | `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
 
 `where` may be repeated, and every clause applies:
 
 ```goql
-query posts_to_review(@author: String) {
+query posts_to_review(author: String) {
   from p in Post
   where p.status == "draft" || p.status == "review"
-  where p.author.email == @author && p.deleted_at is null
+  where p.author.email == author && p.deleted_at is null
   select p
 }
 ```
@@ -126,8 +165,8 @@ Both databases give the same digits. `+ - * %` are exact, and `/` is rounded to 
 that is stored or returned is rounded, only when it is longer, to the 28 significant digits a `decimal` holds. SQLite computes with
 functions the provider registers on every connection (`goodb_decimal_*`), so SQL run by another tool on the same file does not have them.
 
-A whole number compared with a `Decimal` is compared exactly, as in C#: `a.n == @x` with `@x = 1.0000000000000000001` is false for `n = 1`.
-A whole number compared with a `Float` or a `Double` is converted to it first, as in C#: `a.n == @x` with a `Float` `@x = 16777216` is
+A whole number compared with a `Decimal` is compared exactly, as in C#: `a.n == x` with `x = 1.0000000000000000001` is false for `n = 1`.
+A whole number compared with a `Float` or a `Double` is converted to it first, as in C#: `a.n == x` with a `Float` `x = 16777216` is
 true for `n = 16777217`. SQLite has no single precision, so the provider registers the function `goodb_single` for it; a `check` that
 compares an `Int` or a `Long` column with a `Float` uses it, and another tool writing to such a table needs it too.
 
@@ -170,17 +209,17 @@ condition takes `b`. `a ?? b` gives `a`, or `b` when `a` is missing; `a` must be
 A clause that depends on an `optional` parameter says so with `when`:
 
 ```goql
-query search_posts(@status: String, @author: optional String, @title: optional String) {
+query search_posts(status: String, author: optional String, title: optional String) {
   from p in Post
-  where p.status == @status
-  where p.author.email == @author when @author
-  where p.title == @title || p.status == @title when @title
+  where p.status == status
+  where p.author.email == author when author
+  where p.title == title || p.status == title when title
   select p
 }
 ```
 
 The clause is part of the command only when the caller supplied the value, and then as a whole. `when` takes one optional parameter, or
-several joined by `&&`. It asks whether the value was supplied: `when @flag` on an `optional Bool` also applies for `false`.
+several joined by `&&`. It asks whether the value was supplied: `when flag` on an `optional Bool` also applies for `false`.
 
 An optional parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM061`). The SQL is
 assembled from pieces fixed at build time.
@@ -188,11 +227,11 @@ assembled from pieces fixed at build time.
 ## Paging
 
 ```goql
-query user_page(@offset: Int, @size: Int) {
+query user_page(offset: Int, size: Int) {
   from u in User
   order by u.email
-  skip @offset
-  take @size
+  skip offset
+  take size
   select u
 }
 ```
@@ -209,9 +248,9 @@ rows are read.
 A shape selects an object with its relationships, in one round trip. Braces after a reference or a collection choose its members:
 
 ```goql
-query article_with_tags(@id: Uuid) {
+query article_with_tags(id: Uuid) {
   from a in Article
-  where a.id == @id
+  where a.id == id
   select a {
     title,
     writer: { name },
@@ -236,9 +275,9 @@ member is null for a row without one, so a record named in `into` has to declare
 A composition may build a type you declare, such as a record of your application layer:
 
 ```dql
-query article_feed(@id: Uuid) {
+query article_feed(id: Uuid) {
   from a in Article
-  where a.id == @id
+  where a.id == id
   select { headline = a.title, authorName = a.writer.name } into MyApp.ArticleFeedDto
 }
 ```
@@ -256,12 +295,12 @@ on the generated call.
 ## Mutation
 
 ```goql
-mutation create_user(@id: Uuid, @email: String, @created_at: DateTime, @version: Int) {
+mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int) {
   insert User u {
-    u.id = @id
-    u.email = @email
-    u.created_at = @created_at
-    u.version = @version
+    u.id = id
+    u.email = email
+    u.created_at = created_at
+    u.version = version
   }
 }
 ```
@@ -272,12 +311,12 @@ The right side may be computed. In `set`, it may read members of the row being c
 and subtract from the stored value:
 
 ```goql
-mutation take_stock(@id: Uuid, @n: Int) {
+mutation take_stock(id: Uuid, n: Int) {
   update Product p
-  where p.id == @id && p.stock >= @n
+  where p.id == id && p.stock >= n
   set {
-    p.stock -= @n
-    p.sold = p.sold + @n
+    p.stock -= n
+    p.sold = p.sold + n
   }
 }
 ```
@@ -289,9 +328,9 @@ missing stored value stays missing. An `insert` has no stored row, so it takes c
 The `where` of an `update` or `delete` takes the same predicates as a query, including references:
 
 ```goql
-mutation archive_posts_of(@email: String) {
+mutation archive_posts_of(email: String) {
   update Post p
-  where p.author.email == @email && p.status != "archived"
+  where p.author.email == email && p.status != "archived"
   set { p.status = "archived" }
 }
 ```
@@ -303,12 +342,12 @@ A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would 
 `returning` controls the result of a mutation:
 
 ```goql
-mutation create_user_id(@id: Uuid, @email: String, @created_at: DateTime, @version: Int) {
+mutation create_user_id(id: Uuid, email: String, created_at: DateTime, version: Int) {
   insert User u {
-    u.id = @id
-    u.email = @email
-    u.created_at = @created_at
-    u.version = @version
+    u.id = id
+    u.email = email
+    u.created_at = created_at
+    u.version = version
   }
   returning u.id
 }
@@ -324,16 +363,16 @@ mutation create_user_id(@id: Uuid, @email: String, @created_at: DateTime, @versi
 
 ```goql
 mutation create_user_with_post(
-  @uid: Uuid, @email: String, @created_at: DateTime, @version: Int, @pid: Uuid, @title: String) {
+  uid: Uuid, email: String, created_at: DateTime, version: Int, pid: Uuid, title: String) {
   with u = (insert User x {
-    x.id = @uid
-    x.email = @email
-    x.created_at = @created_at
-    x.version = @version
+    x.id = uid
+    x.email = email
+    x.created_at = created_at
+    x.version = version
   })
   insert Post p {
-    p.id = @pid
-    p.title = @title
+    p.id = pid
+    p.title = title
     p.status = "draft"
     p.author = u
   }
@@ -359,7 +398,7 @@ so `a.id` is not a value: write `returning x.id` in the binding.
 | Removed | Write instead |
 | --- | --- |
 | `from User u` | `from u in User` |
-| `email` (a parameter without prefix) | `@email` |
+| `@email` | `email` |
 | `asc`, `desc` | `ascending`, `descending` |
 | `orderby` | `order by` |
 | `limit`, `offset` | `take`, `skip` |

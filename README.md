@@ -57,18 +57,18 @@ Queries and mutations live in `.dql` files:
 ```dql
 module app;
 
-mutation create_user(@id: Uuid, @email: String, @created_at: DateTime, @version: Int) {
+mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int) {
   insert User u {
-    u.id = @id
-    u.email = @email
-    u.created_at = @created_at
-    u.version = @version
+    u.id = id
+    u.email = email
+    u.created_at = created_at
+    u.version = version
   }
 }
 
-query users_by_email(@email: String) {
+query users_by_email(email: String) {
   from u in User
-  where u.email == @email
+  where u.email == email
   select u
 }
 ```
