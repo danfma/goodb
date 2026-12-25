@@ -447,6 +447,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A unit outside any group is named like a member of the session, which C# binds first.</summary>
+    public static readonly DiagnosticDescriptor UnitHidesSessionMember = new(
+        id: "ORM055",
+        title: "Unit named like a member of the session",
+        messageFormat: "Unit '{0}' cannot be reached: the session already has a member '{1}'; rename it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A unit of a group has a name the group itself uses.</summary>
     public static readonly DiagnosticDescriptor ReservedUnitName = new(
         id: "ORM056",
