@@ -3,6 +3,7 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
+using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -104,10 +105,13 @@ public sealed class DisposeDuringCallConformanceTests
 
     // The transaction that was given up does not stay for the next statement to run in.
     [Test]
-    [Arguments(Waiting.Read)]
-    [Arguments(Waiting.Write)]
-    public async Task Rollback_refused_while_a_call_runs_is_made_when_that_call_ends(
-        Waiting waiting
+    [Arguments(Waiting.Read, false)]
+    [Arguments(Waiting.Write, false)]
+    [Arguments(Waiting.Read, true)]
+    [Arguments(Waiting.Write, true)]
+    public async Task Ending_refused_while_a_call_runs_rolls_back_when_that_call_ends(
+        Waiting waiting,
+        bool commit
     )
     {
         await using var scene = await Scene.CreateAsync();
@@ -116,7 +120,7 @@ public sealed class DisposeDuringCallConformanceTests
         var running = await scene.StartAsync(session, waiting);
 
         await Assert
-            .That(async () => await session.RollbackAsync().AsTask().WaitAsync(Patience))
+            .That(async () => await EndAsync(session, commit).WaitAsync(Patience))
             .Throws<NpgsqlOperationInProgressException>();
 
         await scene.ReleaseAsync();
@@ -124,6 +128,32 @@ public sealed class DisposeDuringCallConformanceTests
         await AssertQuantityAsync(scene, 1);
         await session.ExecuteAsync(SetQuantity(3));
         await AssertQuantityAsync(scene, 3);
+    }
+
+    // What a caller does who stops waiting: the time limit throws, and the two `await using` are left.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Caller_that_stops_waiting_leaves_no_connection_behind(bool inTransaction)
+    {
+        await using var scene = await Scene.CreateAsync();
+        await using var factory = GoodbPostgres.CreateSessionFactory(scene.ConnectionString);
+        await scene.HoldTableAsync();
+        var abandoned = new List<Task>();
+
+        await Assert
+            .That(async () => await GiveUpOnAQueryAsync(factory, inTransaction, abandoned))
+            .Throws<TimeoutException>();
+
+        await scene.ReleaseAsync();
+
+        // The query gets its row, and finds the session disposed when it asks for the next one.
+        await Assert
+            .That(async () => await abandoned.Single().WaitAsync(Patience))
+            .Throws<ObjectDisposedException>();
+
+        await using var next = await factory.OpenSessionAsync();
+        await Assert.That(await next.WidgetsByName("one").CountAsync()).IsEqualTo(1);
     }
 
     // The abandoned call keeps its own result, and whatever it would do next is refused.
@@ -141,6 +171,10 @@ public sealed class DisposeDuringCallConformanceTests
 
         await Assert
             .That(async () => await session.RollbackAsync())
+            .Throws<ObjectDisposedException>();
+
+        await Assert
+            .That(async () => await session.CommitAsync())
             .Throws<ObjectDisposedException>();
 
         await scene.ReleaseAsync();
@@ -225,6 +259,34 @@ public sealed class DisposeDuringCallConformanceTests
         await AssertQuantityAsync(scene, 9);
     }
 
+    private static async Task EndAsync(IDbSession session, bool commit)
+    {
+        if (commit)
+        {
+            await session.CommitAsync();
+        }
+        else
+        {
+            await session.RollbackAsync();
+        }
+    }
+
+    private static async Task GiveUpOnAQueryAsync(
+        ISessionFactory factory,
+        bool inTransaction,
+        List<Task> abandoned
+    )
+    {
+        await using var session = await factory.OpenSessionAsync();
+
+        await using var transaction = inTransaction ? await session.BeginTransactionAsync() : null;
+
+        var counting = session.WidgetsByName("one").CountAsync().AsTask();
+        abandoned.Add(counting);
+
+        await counting.WaitAsync(TimeSpan.FromSeconds(1));
+    }
+
     private static int Stored(Waiting waiting, bool inTransaction) =>
         waiting is Waiting.Write or Waiting.WriteThatReturnsRows && !inTransaction ? 9 : 1;
 
@@ -237,9 +299,7 @@ public sealed class DisposeDuringCallConformanceTests
             .That(async () => await session.ExecuteAsync(SetQuantity(2)))
             .Throws<ObjectDisposedException>();
 
-        await Assert
-            .That(async () => await session.CommitAsync())
-            .Throws<ObjectDisposedException>();
+        await Assert.That(async () => await session.BeginAsync()).Throws<ObjectDisposedException>();
     }
 
     private static async Task AssertConnectionIsBackAsync(Scene scene)
@@ -315,10 +375,7 @@ public sealed class DisposeDuringCallConformanceTests
             switch (waiting)
             {
                 case Waiting.Read:
-                    await HoldAsync(
-                        "BEGIN; LOCK TABLE catalog.widget IN ACCESS EXCLUSIVE MODE",
-                        "COMMIT"
-                    );
+                    await HoldTableAsync();
 
                     return await BlockedAsync(
                         ReadFirstRowAsync(session, "SELECT quantity FROM catalog.widget")
@@ -365,6 +422,9 @@ public sealed class DisposeDuringCallConformanceTests
                     return session.RollbackAsync().AsTask();
             }
         }
+
+        public Task HoldTableAsync() =>
+            HoldAsync("BEGIN; LOCK TABLE catalog.widget IN ACCESS EXCLUSIVE MODE", "COMMIT");
 
         public Task ReleaseAsync() => _release();
 

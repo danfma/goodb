@@ -83,9 +83,9 @@ open another session for work that runs at the same time.
   `CommitAsync` or a `BeginTransactionAsync` while a query is still being enumerated (the last one throws
   `InvalidOperationException`). A rollback called while a `CommitAsync` waits is refused too, and so is a second
   `CommitAsync` (with `InvalidOperationException`): the first commit goes on, and the transaction stays active until it
-  ends. Disposing the session does not give that commit up either: its connection goes back to the pool when the commit
-  ends. A commit or a rollback that is refused because a query is being enumerated is another matter: it discards the
-  transaction, which is rolled back, and the query cannot be read further.
+  ends. A commit or a rollback that is refused because a query or another statement is running or being enumerated is
+  another matter: it discards the transaction, which is rolled back (by the running call, when it ends, if one is
+  running), and a query cannot be read further.
 - **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
   PostgreSQL. While a call that writes outside a transaction, `BeginTransactionAsync` or `CommitAsync` has not ended,
   another call on the same session throws `InvalidOperationException`; only a rollback or disposing the session is taken.
@@ -98,6 +98,27 @@ open another session for work that runs at the same time.
   the further rows of a query that is still being enumerated: end the enumeration first. Parameter binders and row
   materializers can run while the session holds the connection: they must not wait for another thread that disposes or rolls
   back that same session.
+
+## Disposing While A Call Runs
+
+A caller that stops waiting for a call (`Task.WaitAsync` with a time limit, `Task.WhenAny`) and leaves its `await using`
+disposes a session that is still busy. The session is disposed at once and takes no further call, but the call itself
+goes on.
+
+- **PostgreSQL**: disposing neither throws nor waits, and cancels nothing. The running call keeps the connection and
+  gives it back to the pool when it ends. So a pool can be short of one connection for as long as that call takes: up to
+  the command timeout for a statement, and until the lock is free for a commit or for the schema lock that a migration
+  waits for. To end a call sooner, pass it a cancellation token and cancel that.
+  - What the call does is kept or not as if the session were still there. A commit goes on, and its result is the answer
+    of the database, also when closing the connection fails after it. A write outside a transaction commits on its own.
+    Work inside a transaction that was not committing is rolled back when the call ends.
+  - The abandoned call still returns or throws for whoever awaits it. A query gives the row it was waiting for, and throws
+    `ObjectDisposedException` when it is asked for the next one.
+  - Disposed between two rows of a query, when no call is running, the session closes there and then. The driver first
+    reads the rest of the answer, so this disposal can wait for the server.
+- **SQLite**: disposing gives up a write or a `BeginTransactionAsync` that waits for a lock, which then throws
+  `ObjectDisposedException`, and a commit that waits, which fails. It waits for a statement that is running, as described
+  above. No lock is left behind.
 
 ## After An Error
 
