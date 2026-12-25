@@ -36,14 +36,18 @@ public sealed class LetConformanceTests
         await StoreSeed.SeedAsync(session);
 
         var scaled = await session.DistinctScaledQuantities(2).ToListAsync();
+        var from = await session.DistinctScaledQuantitiesFrom(2, 3).ToListAsync();
+        var every = await session.DistinctScaledQuantitiesFrom(2, null).ToListAsync();
         var values = await session.DistinctOrderValues().ToListAsync();
         var codes = await session.DistinctOrderCodes().ToListAsync();
         var counts = await session.DistinctOrderCounts().ToListAsync();
         var largest = await session.LargestQuantitiesByOwner(2).ToListAsync();
 
         await Assert.That(string.Join(",", scaled.Select(x => x.Scaled))).IsEqualTo("10,8,6,4,2");
+        await Assert.That(string.Join(",", from.Select(x => x.Scaled))).IsEqualTo("10,8,6");
+        await Assert.That(string.Join(",", every.Select(x => x.Scaled))).IsEqualTo("10,8,6,4,2");
         await Assert
-            .That(values.Select(x => x.Value).SequenceEqual([0.50m, 0.90m, 10.10m, 40.40m, 400m]))
+            .That(values.Select(x => x.Value).SequenceEqual([1m, 3m, 101m, 202m, 1000m]))
             .IsTrue();
         await Assert.That(string.Join(",", codes.Select(x => x.Code))).IsEqualTo("-,A,B,Z");
         await Assert.That(string.Join(",", counts.Select(x => x.Count))).IsEqualTo("3,1,0");

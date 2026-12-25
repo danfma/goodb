@@ -844,8 +844,16 @@ query distinct_scaled_quantities(factor: Int) {
 
 query distinct_order_values() {
   from o in Order
-  order by o.total * o.quantity
-  select distinct { value = o.total * o.quantity }
+  order by o.total * 10
+  select distinct { value = o.total * 10 }
+}
+
+# The text of this one is composed at run time, where a parameter has another number each time it is written.
+query distinct_scaled_quantities_from(factor: Int, least: optional Int) {
+  from o in Order
+  where o.quantity >= least when least
+  order by o.quantity * factor descending
+  select distinct { scaled = (o.quantity * factor) }
 }
 
 query distinct_order_codes() {

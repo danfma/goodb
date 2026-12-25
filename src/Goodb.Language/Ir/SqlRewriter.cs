@@ -12,6 +12,9 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
 {
     private static readonly IReadOnlyCollection<string> None = [];
 
+    /// <summary>Whether the parentheses of the author are left out, for an expression that is compared and not written.</summary>
+    public bool DropsGroups { get; init; }
+
     /// <summary>The aliases of the columns an expression reads and does not define itself.</summary>
     public static IReadOnlyList<string> Reads(SqlExpr expr)
     {
@@ -53,7 +56,7 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             InExpr x => x with { Operand = Next(x.Operand), Items = [.. x.Items.Select(Next)] },
             InListExpr x => x with { Operand = Next(x.Operand) },
             ExistsExpr x => Exists(x, own),
-            GroupExpr g => g with { Inner = Next(g.Inner) },
+            GroupExpr g => DropsGroups ? Next(g.Inner) : g with { Inner = Next(g.Inner) },
             IsNullExpr n => n with { Operand = Next(n.Operand) },
             ArithmeticExpr a => a with { Left = Next(a.Left), Right = Next(a.Right) },
             NegateExpr n => n with { Operand = Next(n.Operand) },

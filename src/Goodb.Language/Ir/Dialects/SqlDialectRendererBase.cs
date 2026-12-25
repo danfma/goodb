@@ -367,7 +367,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         composer.Append(joins.ToString());
 
         ComposeWhere(composer, block.Where, numbered);
-        composer.Append(OrderByClause(block.OrderBy, numbered));
+        composer.Append(OrderByClause(block.OrderBy, numbered, block.Distinct ? block.Items : []));
         ComposePage(composer, block.Take, block.Skip, numbered);
     }
 
@@ -499,14 +499,40 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     protected string OrderByClause(IReadOnlyList<SqlOrderExpr> terms, bool numbered) =>
+        OrderByClause(terms, numbered, selected: []);
+
+    private string OrderByClause(
+        IReadOnlyList<SqlOrderExpr> terms,
+        bool numbered,
+        EquatableArray<SqlSelectItem> selected
+    ) =>
         terms.Count == 0
             ? string.Empty
-            : " ORDER BY " + string.Join(", ", terms.Select(x => RenderOrderTerm(x, numbered)));
+            : " ORDER BY "
+                + string.Join(", ", terms.Select(x => RenderOrderTerm(x, numbered, selected)));
 
-    private string RenderOrderTerm(SqlOrderExpr term, bool numbered) =>
-        RenderOperand(RenderKey(term.Expr, numbered), term.Type)
+    private string RenderOrderTerm(
+        SqlOrderExpr term,
+        bool numbered,
+        EquatableArray<SqlSelectItem> selected
+    ) =>
+        RenderOperand(PlaceOf(term.Expr, selected) ?? RenderKey(term.Expr, numbered), term.Type)
         + (term.Descending ? " DESC" : " ASC")
         + (term.CanBeNull ? NullPlacement(term.Descending) : string.Empty);
+
+    // PostgreSQL has to find a key of distinct rows among what they select. Written again, a computed one would have
+    // other numbers for its parameters where the text is composed at run time.
+    private static string? PlaceOf(SqlExpr key, EquatableArray<SqlSelectItem> selected)
+    {
+        if (key is ColumnExpr)
+        {
+            return null;
+        }
+
+        var index = selected.ToList().FindIndex(x => x is ExpressionItem item && item.Expr == key);
+
+        return index < 0 ? null : (index + 1).ToString(CultureInfo.InvariantCulture);
+    }
 
     // 'in []' is written as TRUE or FALSE, and PostgreSQL takes no bare constant as a key, in parentheses or not.
     private string RenderKey(SqlExpr key, bool numbered) =>

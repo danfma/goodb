@@ -121,27 +121,45 @@ internal sealed class QueryStages
     }
 
     // Equal rows of a distinct result are one, so only what it selects can order it. A key that chose an earlier page
-    // and is not selected says nothing of the result where it has keys of its own.
+    // and is not selected says nothing of the result where it has keys of its own. A key is written as it is selected.
     private List<SqlOrderExpr> OrderOfDistinct(List<SqlOrderExpr> order, Selection selection)
     {
-        var selected = SelectedValues(selection.Items);
+        var meaning = MeaningOfValues();
+        var selected = SelectedValues(selection.Items).ToLookup(x => Meaning(x, meaning));
         var hasOwnKeys = Current.OrderBy.Count > 0;
 
         return
         [
             .. order
                 .Where(x => !SourceOrder.Any(source => ReferenceEquals(source, x)))
-                .Select(x =>
-                    (Key: x, Value: selected.FirstOrDefault(value => IsKey(value, x.Expr)))
-                )
+                .Select(x => (Key: x, Value: selected[Meaning(x.Expr, meaning)].FirstOrDefault()))
                 .Where(x => x.Value is not null || !hasOwnKeys || Current.OrderBy.Contains(x.Key))
                 .Select(x => x.Value is null ? x.Key : x.Key with { Expr = x.Value }),
         ];
     }
 
-    // A computed Decimal is selected as it fits the type of C#, and the key has to be written as it is selected.
-    private static bool IsKey(SqlExpr selected, SqlExpr key) =>
-        selected == key || (selected is FitExpr fitted && fitted.Operand == key);
+    // Two ways to write one value are the same: with parentheses, by the name of a 'let', or as a computed Decimal is
+    // selected, fitted to the type of C#.
+    private static SqlExpr Meaning(SqlExpr value, SqlRewriter meaning) =>
+        meaning.Rewrite(value is FitExpr fitted ? fitted.Operand : value);
+
+    private SqlRewriter MeaningOfValues()
+    {
+        var computed = All.SelectMany(x => x.Steps)
+            .OfType<ComputeJoin>()
+            .ToDictionary(x => x.Alias, x => x.Value);
+
+        var meaning = default(SqlRewriter);
+
+        meaning = new SqlRewriter(x =>
+            computed.TryGetValue(x.Alias!, out var value) ? meaning!.Rewrite(value) : x
+        )
+        {
+            DropsGroups = true,
+        };
+
+        return meaning;
+    }
 
     private static List<SqlExpr> SelectedValues(IReadOnlyList<SqlSelectItem> items) =>
         [.. items.OfType<ExpressionItem>().Select(x => x.Expr)];

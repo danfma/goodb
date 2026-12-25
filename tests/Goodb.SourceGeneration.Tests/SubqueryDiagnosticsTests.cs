@@ -103,23 +103,26 @@ public sealed class SubqueryDiagnosticsTests
 
     // The key that chose the page breaks the ties of the new order where it is selected (FR-003).
     [Test]
-    [Arguments("a.words * 2")]
-    [Arguments("a.words * x")]
-    [Arguments("a.price * a.words")]
-    [Arguments("a.tags.Count()")]
+    [Arguments("a.words * 2", "a.words * 2")]
+    [Arguments("a.words * x", "a.words * x")]
+    [Arguments("a.words * x", "(a.words * (x))")]
+    [Arguments("a.price * a.words", "a.price * a.words")]
+    [Arguments("a.tags.Count()", "a.tags.Count()")]
+    [Arguments("w", "a.words * 3")]
+    [Arguments("a.words * 3", "w")]
     public async Task A_computed_key_of_an_earlier_page_stays_a_key_of_the_distinct_result(
-        string key
+        string key,
+        string selected
     )
     {
         var generated = UnitRun.Generated(
-            $"query q(x: Int) {{ from a in Article order by {key} take 4 order by a.title select distinct {{ a.title, v = {key} }} }}"
+            $"query q(x: Int) {{ from a in Article let w = a.words * 3 order by {key} take 4 order by a.title select distinct {{ a.title, v = {selected} }} }}"
         );
 
         var last = generated.LastIndexOf("ORDER BY ", System.StringComparison.Ordinal);
         var keys = generated[last..].Split('\n')[0];
 
-        await Assert.That(keys).Contains("\"title\"");
-        await Assert.That(keys).Contains(",");
+        await Assert.That(keys).Contains("\"title\" ASC, ");
     }
 
     [Test]
