@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
@@ -28,7 +30,15 @@ internal static class LockText
         return before + newLine + line + newLine;
     }
 
-    private static string Line(
+    /// <summary>The whole text of a lock: its header and those lines, in their order.</summary>
+    public static string Of(
+        NamingConvention convention,
+        IEnumerable<string> lines,
+        string newLine
+    ) => string.Concat(lines.Prepend(MigrationLock.HeaderFor(convention)).Select(x => x + newLine));
+
+    /// <summary>The line of one migration, without its end.</summary>
+    public static string Line(
         MigrationName name,
         MigrationHash hash,
         MigrationLanguageVersion version

@@ -33,16 +33,28 @@ internal sealed record ReplayedDirectory(
             return new ReplayedDirectory(set, SchemaState.Empty, diagnostics);
         }
 
-        var replay = MigrationReplay.Run(
-            [.. set.Files.Select(x => MigrationParser.Parse(x.Path, x.Text.TrimStart('\uFEFF')))],
+        var (state, problems) = Replay(
+            set.Files.Select(x => new MigrationDirectoryFile(x.Path, x.Text)),
             convention
         );
 
-        return new ReplayedDirectory(
-            set,
-            replay.Final,
-            [.. diagnostics, .. replay.Diagnostics, .. HistoryProblems(replay, convention)]
+        return new ReplayedDirectory(set, state, [.. diagnostics, .. problems]);
+    }
+
+    /// <summary>
+    /// The schema that those migrations give in that order, whatever their numbers are, and what is wrong with them.
+    /// </summary>
+    public static (SchemaState State, IReadOnlyList<DiagnosticInfo> Diagnostics) Replay(
+        IEnumerable<MigrationDirectoryFile> inOrder,
+        NamingConvention convention
+    )
+    {
+        var replay = MigrationReplay.Run(
+            [.. inOrder.Select(x => MigrationParser.Parse(x.Path, x.Text.TrimStart('\uFEFF')))],
+            convention
         );
+
+        return (replay.Final, [.. replay.Diagnostics, .. HistoryProblems(replay, convention)]);
     }
 
     // As the build does. A 'todo;' stops no statement from doing what it says, and the file that create writes may

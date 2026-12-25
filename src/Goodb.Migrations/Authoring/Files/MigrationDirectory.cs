@@ -62,6 +62,23 @@ internal sealed class MigrationDirectory
         return path;
     }
 
+    /// <summary>
+    /// Gives a migration another file name, in one step: an interruption leaves it under one of the two names.
+    /// </summary>
+    public void Rename(MigrationFileName from, MigrationFileName to)
+    {
+        var target = Path.Combine(_path, to.FileName);
+
+        if (File.Exists(target))
+        {
+            throw new IOException($"'{target}' is there already, so no file takes its name.");
+        }
+
+        // With 'overwrite' this is one rename. Without it, .NET makes a link and then removes the old name on Unix,
+        // and an interruption between the two would leave the migration twice.
+        File.Move(Path.Combine(_path, from.FileName), target, overwrite: true);
+    }
+
     /// <summary>Puts a new text in the place of the lock.</summary>
     public void WriteLock(string text) => Write(LockPath, text, overwrite: true);
 
