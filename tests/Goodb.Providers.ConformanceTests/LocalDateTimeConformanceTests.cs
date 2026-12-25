@@ -116,7 +116,7 @@ public sealed class LocalDateTimeConformanceTests
                 [
                     Text(copied.At),
                     await Describe(session.VisitsInOrder()),
-                    $"{dropped.Id}@{Text(dropped.At)}",
+                    $"{dropped!.Id}@{Text(dropped.At)}",
                 ];
             },
             "2024-01-01T09:00:00.0000000",

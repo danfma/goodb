@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Language — `returning` on `update` and `delete` (breaking)
+
+- The generated method returns a nullable result, and `null` means that no row matched; it used to throw. `returning` of one
+  optional member is now a build error (`ORM150`): write `returning { x.member }`.
+
 ### Grammar — upsert (023)
 
 - `on conflict (…) update { … }` and `on conflict (…) ignore` after an `insert` are read and highlighted.

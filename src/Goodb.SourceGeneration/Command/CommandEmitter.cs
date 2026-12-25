@@ -56,6 +56,12 @@ internal static class CommandEmitter
                 continue;
             }
 
+            if (UntellableReturning(command, root) is { } untellable)
+            {
+                diagnostics.Add(untellable);
+                continue;
+            }
+
             // Validate each `with` binding's command against its (possibly different) entity (FR-021/FR-022).
             var bindingsOk = true;
             foreach (var binding in command.Bindings)
@@ -446,6 +452,28 @@ internal static class CommandEmitter
         return ok;
     }
 
+    // The terminal command alone: the value of a binding is needed, so no row there is a failure and not null.
+    private static DiagnosticInfo? UntellableReturning(CommandModel command, CatalogEntity root)
+    {
+        if (
+            command.Kind == CommandKind.Insert
+            || command.Returning is not { Kind: ReturningKind.Scalar } returning
+        )
+        {
+            return null;
+        }
+
+        var member = returning.Members[0];
+
+        return root.Model.Properties.Any(x => x.Name == member.Name && x.IsNullable)
+            ? new DiagnosticInfo(
+                DiagnosticDescriptors.ReturningCannotTellNoRow,
+                member.Location,
+                new EquatableArray<string>([command.Name, command.Alias, member.Name])
+            )
+            : null;
+    }
+
     private static string EmitMethod(
         CommandModel command,
         CatalogEntity root,
@@ -609,9 +637,12 @@ internal static class CommandEmitter
                 convention
             );
 
-    // Whether the insert may write nothing and so return no row.
+    // Whether the command may write nothing and so return no row: an insert that ignores a conflict, or an update
+    // or a delete whose condition matches none.
     private static bool MayReturnNoRow(CommandModel command) =>
-        command.Conflict is { IsIgnore: true };
+        command.Kind == CommandKind.Insert
+            ? command.Conflict is { IsIgnore: true }
+            : command.Returning is not null;
 
     // Emits, inside an already-open method, one command as a uniquely-named PreparedStatement + its execution,
     // to a local (`with` binding or the terminal result). FR-022 sequence step.

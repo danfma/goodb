@@ -42,7 +42,7 @@ public sealed class ReferenceColumnTests
         await session.RemovePost(3);
         await session.AddAuthorAndPost(3, "Bioy", 4, "Morel");
 
-        await Assert.That($"{assigned.WriterId} {assigned.DeskId}").IsEqualTo("2 5");
+        await Assert.That($"{assigned!.WriterId} {assigned.DeskId}").IsEqualTo("2 5");
 
         var post = await session.PostById(1).ToListAsync();
         await Assert.That($"{post.Single().WriterId} {post.Single().DeskId}").IsEqualTo("1 ");

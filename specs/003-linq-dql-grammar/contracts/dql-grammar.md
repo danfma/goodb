@@ -83,7 +83,7 @@ Precedence: `!` > comparison > `&&` > `||`; parentheses group.
 | `select { … }` | distinct projection type |
 | `insert` | the entity's primary-key (id) value |
 | `update` / `delete` | affected-row count (`int`) |
-| `returning <expr>` / trailing read | overrides default; shape mirrors `select` (entity / projection / scalar) |
+| `returning <expr>` / trailing read | overrides default; shape mirrors `select` (entity / projection / scalar); nullable on `update` and `delete` |
 
 ## Identifier casing
 

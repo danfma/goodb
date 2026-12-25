@@ -283,7 +283,9 @@ addition, and that all `002` semantics still pass on the new front-end. Depends 
   names follow `002`'s existing snake_case-DQL → PascalCase-C# convention.
 - **FR-017**: A `mutation` MUST support shaping a richer result via (a) a **`returning <expr>` clause** whose
   expression mirrors `select` — `returning alias` (full entity), `returning { alias.f, … }` (projection),
-  `returning alias.field` (scalar); and/or (b) a **`with` block + single terminal `select`/return**: zero or
+  `returning alias.field` (scalar). On `update` and `delete` the result is nullable, and null means that no row matched; one
+  optional member there is a build error (ORM150). An `update` or `delete` in a `with` binding that matches no row is an error.
+  (Amended 2026-12-25: it first threw when no row matched.) And/or (b) a **`with` block + single terminal `select`/return**: zero or
   more `with name = (insert|update|delete|select …)` bindings followed by one terminal `select` that composes
   the unit result from the bound names. This **replaces** the earlier "multi-command sequence + trailing read"
   framing. The unit's result type is the terminal statement's shape (per FR-008). *(Returning shaping —

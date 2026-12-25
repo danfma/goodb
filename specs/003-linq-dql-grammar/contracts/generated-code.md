@@ -29,7 +29,7 @@ result type is identical for every combination.
 | `mutation m(...) { insert E u { … } returning { u.a, u.b } }` | `ValueTask<{M}Result>` — distinct projection |
 | `mutation m(...) { update E u where … set { … } }` | `ValueTask<int>` — affected-row count |
 | `mutation m(...) { delete E u where … }` | `ValueTask<int>` — affected-row count |
-| `mutation m(...) { update E u where … set { … } returning u }` | `ValueTask<E>` (or projection) per `returning` |
+| `mutation m(...) { update E u where … set { … } returning u }` | `ValueTask<E?>` (or nullable projection or member) per `returning`; null when no row matched |
 | multi-command (writes + trailing read/`returning`) | the trailing statement's shape |
 
 The result type is **fixed at build time**. Accessing a member absent from the result (entity field not in a

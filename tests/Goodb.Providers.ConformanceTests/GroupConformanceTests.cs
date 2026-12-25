@@ -38,7 +38,7 @@ public sealed class GroupConformanceTests
             return (IReadOnlyList<string>)
                 [
                     $"renamed {renamed}",
-                    $"restocked {restocked.Name} {restocked.Stock}",
+                    $"restocked {restocked!.Name} {restocked.Stock}",
                     "by id " + Named(byId),
                     "all " + Named(all),
                     "filtered " + Named(filtered),

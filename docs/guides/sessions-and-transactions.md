@@ -31,6 +31,10 @@ await transaction.CommitAsync();
 
 - Without `CommitAsync`, disposing the transaction or the session rolls everything back.
 - If a call fails inside the transaction, `CommitAsync` throws. Dispose the transaction and run the whole unit of work again.
+- A few calls throw without a statement having failed, and leave the transaction as it was, able to commit: a negative `skip`
+  or `take`; a date and time of the wrong kind passed to a mutation with a `with` block, which is checked before its first
+  statement; and an `insert` that a trigger of the database turns into nothing.
+- A `returning` that finds no row is not a failure: it gives `null` ([Returning](queries-and-mutations.md#returning)).
 - After the transaction ends, the session goes back to one commit per unit, and can begin another transaction.
 - The units of a [group](queries-and-mutations.md#groups) take part like any other: `session.Todos.Create(…)` and
   `transaction.Session.Todos.Create(…)` both run inside the transaction.

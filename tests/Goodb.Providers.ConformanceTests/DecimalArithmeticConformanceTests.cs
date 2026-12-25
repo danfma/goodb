@@ -18,7 +18,7 @@ public sealed class DecimalArithmeticConformanceTests
     public async Task A_product_keeps_its_digits(string price, string factor, string expected) =>
         await AssertSameOnBoth(
             price,
-            session => session.MultiplyPrice(1, Number(factor)).AsTask(),
+            async session => (await session.MultiplyPrice(1, Number(factor)))!.Value,
             expected
         );
 
@@ -36,7 +36,7 @@ public sealed class DecimalArithmeticConformanceTests
     public async Task A_quotient_has_twelve_places(string price, string divisor, string expected) =>
         await AssertSameOnBoth(
             price,
-            session => session.DividePrice(1, Number(divisor)).AsTask(),
+            async session => (await session.DividePrice(1, Number(divisor)))!.Value,
             expected
         );
 
@@ -52,14 +52,18 @@ public sealed class DecimalArithmeticConformanceTests
     ) =>
         await AssertSameOnBoth(
             price,
-            session => session.RemainderPrice(1, Number(divisor)).AsTask(),
+            async session => (await session.RemainderPrice(1, Number(divisor)))!.Value,
             expected
         );
 
     [Test]
     public async Task A_combination_of_operators_agrees() =>
         // -10 - 10/4 + 4*10 - (10+1)*2
-        await AssertSameOnBoth("10", session => session.CombinePrice(1, 4).AsTask(), "5.5");
+        await AssertSameOnBoth(
+            "10",
+            async session => (await session.CombinePrice(1, 4))!.Value,
+            "5.5"
+        );
 
     [Test]
     [Arguments("postgres")]

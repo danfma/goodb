@@ -20,8 +20,8 @@ public sealed class LedgerWriteConformanceTests
         await using var session = await harness.Factory.OpenSessionAsync();
         await session.OpenAccount(1, 3, 10);
 
-        var swapped = await session.SwapSides(1);
-        var added = await session.AddToSides(1, 100);
+        var swapped = (await session.SwapSides(1))!;
+        var added = (await session.AddToSides(1, 100))!;
 
         await Assert.That(swapped.Debit).IsEqualTo(10);
         await Assert.That(swapped.Credit).IsEqualTo(3);
