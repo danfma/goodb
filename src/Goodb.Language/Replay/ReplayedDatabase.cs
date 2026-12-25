@@ -39,7 +39,7 @@ internal sealed class ReplayedDatabase
     public IReadOnlyList<ReplayedModule> Modules => _modules;
 
     /// <summary>What the qualified name of an entity that no longer has it was last through.</summary>
-    public Dictionary<string, Trace> Gone { get; } = new(StringComparer.Ordinal);
+    public Dictionary<QualifiedEntityName, Trace> Gone { get; } = [];
 
     public ReplayedModule? Module(string name) =>
         _modulesByName.TryGetValue(name, out var module) ? module : null;
@@ -95,7 +95,7 @@ internal sealed class ReplayedDatabase
             return;
         }
 
-        var moved = new Dictionary<string, KeptTarget>(StringComparer.Ordinal);
+        var moved = new Dictionary<QualifiedEntityName, KeptTarget>();
 
         foreach (var entity in module.Entities.Values)
         {
@@ -307,7 +307,7 @@ internal sealed class ReplayedDatabase
     }
 
     private void Retarget(QualifiedEntityName from, KeptTarget to) =>
-        _kept.Retarget(new Dictionary<string, KeptTarget>(StringComparer.Ordinal) { [from] = to });
+        _kept.Retarget(new Dictionary<QualifiedEntityName, KeptTarget> { [from] = to });
 
     private static EntityModel Retargeted(EntityModel model, string from, string to) =>
         model with

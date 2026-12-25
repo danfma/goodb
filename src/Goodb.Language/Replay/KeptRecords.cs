@@ -135,7 +135,7 @@ internal sealed class KeptRecords
 
     // What kept columns referred to follows its target; once it is dropped they remember only its name. All that
     // move at once are given together, by their old qualified names, for one walk over what is kept.
-    public void Retarget(IReadOnlyDictionary<string, KeptTarget> moved)
+    public void Retarget(IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved)
     {
         foreach (var entity in _keepers.OrderBy(x => x.Id))
         {
@@ -145,14 +145,14 @@ internal sealed class KeptRecords
 
     private void RetargetColumnsOf(
         ReplayedEntity entity,
-        IReadOnlyDictionary<string, KeptTarget> moved
+        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
     )
     {
         foreach (var order in entity.KeptMembers.Values.ToList())
         {
             var column = Columns[order];
 
-            if (column.Target?.Entity is { } from && moved.TryGetValue(from, out var target))
+            if (Followed(column.Target, moved) is { } target)
             {
                 Columns = Columns.SetItem(order, column with { Target = target });
             }
@@ -169,7 +169,7 @@ internal sealed class KeptRecords
         {
             var reference = kept.References[i];
 
-            if (reference.Target?.Entity is { } from && moved.TryGetValue(from, out var target))
+            if (Followed(reference.Target, moved) is { } target)
             {
                 kept.References[i] = reference with { Target = target };
                 isChanged = true;
@@ -181,6 +181,16 @@ internal sealed class KeptRecords
             Record(entity);
         }
     }
+
+    // What a target became, when it is among those that moved.
+    private static KeptTarget? Followed(
+        KeptTarget? target,
+        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
+    ) =>
+        target?.Entity is { } name
+        && moved.TryGetValue(QualifiedEntityName.Parse(name), out var next)
+            ? next
+            : null;
 
     private void Record(ReplayedEntity entity) =>
         Entities = Entities.SetItem(
