@@ -24,15 +24,11 @@ public sealed class TwinSchemaConformanceTests
             await harness.ExecuteAsync($"INSERT INTO {table} (id, code) VALUES (1, 'a')");
 
             await Assert
-                .That(() =>
-                    harness.ExecuteAsync($"INSERT INTO {table} (id, code) VALUES (1, 'b')")
-                )
+                .That(() => harness.ExecuteAsync($"INSERT INTO {table} (id, code) VALUES (1, 'b')"))
                 .Throws<DbException>();
 
             await Assert
-                .That(() =>
-                    harness.ExecuteAsync($"INSERT INTO {table} (id, code) VALUES (2, 'a')")
-                )
+                .That(() => harness.ExecuteAsync($"INSERT INTO {table} (id, code) VALUES (2, 'a')"))
                 .Throws<DbException>();
         }
     }
