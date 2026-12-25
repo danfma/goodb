@@ -62,8 +62,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
             )
             .Collect()
-            .SelectMany(static (all, _) =>
-                all.GroupBy(x => x.Path, StringComparer.Ordinal).Select(x => x.First())
+            .SelectMany(
+                static (all, _) =>
+                    all.GroupBy(x => x.Path, StringComparer.Ordinal).Select(x => x.First())
             );
 
         var declaredSchemas = files

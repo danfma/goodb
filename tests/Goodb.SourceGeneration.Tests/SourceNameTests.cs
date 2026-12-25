@@ -68,7 +68,11 @@ public sealed class SourceNameTests
     [Arguments("entity B { @primary id: Int; }", "entity C { @primary id: Int; }")]
     public async Task One_path_with_two_contents_is_one_file_the_first(string first, string second)
     {
-        var result = Run(("s/a.goql", Schema), ("s/q.goql", Unit(first)), ("s/q.goql", Unit(second)));
+        var result = Run(
+            ("s/a.goql", Schema),
+            ("s/q.goql", Unit(first)),
+            ("s/q.goql", Unit(second))
+        );
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics).IsEmpty();

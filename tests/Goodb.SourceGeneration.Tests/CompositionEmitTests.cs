@@ -47,7 +47,7 @@ public sealed class CompositionEmitTests
     {
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", Schema),
-            new TestAdditionalText("schema/app.goql", Queries)
+            new TestAdditionalText("schema/units.goql", Queries)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         var sources = driver.GetRunResult().Results.SelectMany(r => r.GeneratedSources);

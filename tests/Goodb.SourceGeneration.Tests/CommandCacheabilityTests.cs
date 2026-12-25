@@ -22,7 +22,7 @@ public sealed class CommandCacheabilityTests
         var compilation = CSharpCompilation.Create("Tests");
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/catalog.goql", Schema),
-            new TestAdditionalText("schema/catalog.goql", Commands)
+            new TestAdditionalText("schema/units.goql", Commands)
         );
 
         driver = driver.RunGenerators(compilation);
@@ -50,7 +50,7 @@ public sealed class CommandCacheabilityTests
         {
             var driver = GeneratorTestHarness.CreateDriver(
                 new TestAdditionalText("schema/catalog.goql", Schema),
-                new TestAdditionalText("schema/catalog.goql", Commands)
+                new TestAdditionalText("schema/units.goql", Commands)
             );
             driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
             return string.Join(

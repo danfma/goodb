@@ -36,7 +36,7 @@ public sealed class CommandEmitTests
     {
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/catalog.goql", Schema),
-            new TestAdditionalText("schema/catalog.goql", Commands)
+            new TestAdditionalText("schema/units.goql", Commands)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         return string.Join(
@@ -84,7 +84,7 @@ public sealed class CommandEmitTests
     {
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/catalog.goql", Schema),
-            new TestAdditionalText("schema/catalog.goql", commands)
+            new TestAdditionalText("schema/units.goql", commands)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         return string.Join(
@@ -201,7 +201,7 @@ public sealed class CommandEmitTests
 
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", refSchema),
-            new TestAdditionalText("schema/app.goql", commands)
+            new TestAdditionalText("schema/units.goql", commands)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         var generated = string.Join(
@@ -239,7 +239,7 @@ public sealed class CommandEmitTests
 
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", refSchema),
-            new TestAdditionalText("schema/app.goql", commands)
+            new TestAdditionalText("schema/units.goql", commands)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         var generated = string.Join(

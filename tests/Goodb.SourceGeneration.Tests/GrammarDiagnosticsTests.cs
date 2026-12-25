@@ -24,7 +24,7 @@ public sealed class GrammarDiagnosticsTests
     {
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/catalog.goql", Schema),
-            new TestAdditionalText("schema/catalog.goql", units)
+            new TestAdditionalText("schema/units.goql", units)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         return driver

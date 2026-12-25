@@ -35,7 +35,7 @@ public sealed class DialectBoundaryTests
     {
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/catalog.goql", Schema),
-            new TestAdditionalText("schema/catalog.goql", Commands)
+            new TestAdditionalText("schema/units.goql", Commands)
         );
         driver = driver.RunGenerators(CSharpCompilation.Create("Tests"));
         return string.Join(
