@@ -79,7 +79,8 @@ open another session for work that runs at the same time.
   `CommitAsync` or a `BeginTransactionAsync` while a query is still being enumerated (the last one throws
   `InvalidOperationException`).
 - **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
-  PostgreSQL. While a call waits to commit, another one on the same session throws `InvalidOperationException`.
+  PostgreSQL. While a call waits to commit, another one on the same session throws `InvalidOperationException`; only a
+  rollback or disposing the session is taken, and gives the commit up.
 
 ## After An Error
 
@@ -94,21 +95,24 @@ open another session for work that runs at the same time.
 
 A SQLite database has one writer at a time, and in the default journal mode a writer can commit only when no one is reading.
 Goodb waits for both, for as long as `Default Timeout` in the connection string says (30 seconds unless given; `0` is no
-limit), and then throws `SqliteException` with error code 5.
+limit), and then throws `SqliteException` with error code 5. What follows is about a database in a file. A shared in-memory
+database locks table by table, and a write that finds its table being read is left to the driver, which does not look at
+the token.
 
 - A write outside a transaction runs between its own `BEGIN IMMEDIATE` and `COMMIT`. A mutation that returns a row, an
   `insert` included, gives it only after the commit, so a row you received is stored. When the call throws, nothing was
-  written.
+  written. Goodb tells a write by its first word (`INSERT`, `UPDATE`, `DELETE`, `REPLACE`), as in every statement it
+  generates; SQL of your own that begins with `WITH` or a comment is left to the driver.
 - `BeginTransactionAsync` issues `BEGIN IMMEDIATE`, so it takes the write lock at once. A second transaction waits there, even
   if it only means to read, and then reads what the first one committed. On PostgreSQL both begin without waiting.
-- A cancelled token ends the wait of a write, of `BeginTransactionAsync` and of `CommitAsync`; the last two can take about a
-  second to see it. A commit that is cancelled or times out rolls the transaction back.
+- A cancelled token ends the wait of a write, of `BeginTransactionAsync` and of `CommitAsync`. A commit that is cancelled
+  or times out rolls the transaction back.
 - A read that has to wait, because a writer is committing, does not look at the token until the lock is free or the timeout
   ends.
 
 Some waits cannot end, because the one holding the lock is waiting for you. Each of these throws after the timeout:
 
-- Writing through one session, or beginning a transaction on it, while another session's `await foreach` in the same code is
+- Writing through one session, or committing a transaction of it, while another session's `await foreach` in the same code is
   still open. Read the rows first (collect them in a list), then write.
 - Beginning a second transaction before the first one, in the same code, ended.
 

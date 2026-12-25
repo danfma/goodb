@@ -14,7 +14,8 @@ namespace Goodb.Provider.Sqlite;
 /// </summary>
 /// <remarks>
 /// The driver has a wait of its own, which blocks the thread, never looks at the token, and does not cover the
-/// commit that SQLite makes when a statement with <c>RETURNING</c> is reset.
+/// commit that SQLite makes when a statement with <c>RETURNING</c> is reset. So each attempt here goes to SQLite,
+/// which answers at once.
 /// </remarks>
 internal sealed class LockWait(SqliteConnection connection)
 {
@@ -27,49 +28,7 @@ internal sealed class LockWait(SqliteConnection connection)
     private bool Expired => _limit != TimeSpan.Zero && _waited >= _limit;
 
     /// <summary>Runs one SQL statement as soon as its lock is free.</summary>
-    public ValueTask ExecuteAsync(string sql, CancellationToken cancellationToken) =>
-        UntilFreeAsync(
-            () =>
-                SqliteException.ThrowExceptionForRC(
-                    raw.sqlite3_exec(connection.Handle, sql),
-                    connection.Handle
-                ),
-            cancellationToken
-        );
-
-    /// <summary>Begins a transaction of the driver, which takes the write lock, as soon as it is free.</summary>
-    public async ValueTask<SqliteTransaction> BeginTransactionAsync(
-        CancellationToken cancellationToken
-    )
-    {
-        SqliteTransaction? transaction = null;
-
-        await UntilFreeAsync(
-                () =>
-                    transaction = DrivenBriefly(() => connection.BeginTransaction(deferred: false)),
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-
-        return transaction!;
-    }
-
-    /// <summary>Commits a transaction of the driver as soon as no reader is in the way.</summary>
-    public ValueTask CommitAsync(
-        SqliteTransaction transaction,
-        CancellationToken cancellationToken
-    ) =>
-        UntilFreeAsync(
-            () =>
-                DrivenBriefly(() =>
-                {
-                    transaction.Commit();
-                    return transaction;
-                }),
-            cancellationToken
-        );
-
-    private async ValueTask UntilFreeAsync(Action attempt, CancellationToken cancellationToken)
+    public async ValueTask ExecuteAsync(string sql, CancellationToken cancellationToken)
     {
         for (var pause = 1; ; pause = Math.Min(pause * 2, LongestPauseInMilliseconds))
         {
@@ -81,7 +40,9 @@ internal sealed class LockWait(SqliteConnection connection)
 
             try
             {
-                attempt();
+                var code = raw.sqlite3_exec(connection.Handle, sql);
+                SqliteException.ThrowExceptionForRC(code, connection.Handle);
+
                 return;
             }
             catch (SqliteException exception) when (IsBusy(exception) && !Expired)
@@ -89,23 +50,6 @@ internal sealed class LockWait(SqliteConnection connection)
                 await Task.Delay(pause, cancellationToken).ConfigureAwait(false);
                 _waited += Stopwatch.GetElapsedTime(started);
             }
-        }
-    }
-
-    // The driver retries by itself for as long as the connection says; one second is the least it can be told, so
-    // that is how late a cancelled token can be seen here.
-    private TResult DrivenBriefly<TResult>(Func<TResult> call)
-    {
-        var timeout = connection.DefaultTimeout;
-        connection.DefaultTimeout = 1;
-
-        try
-        {
-            return call();
-        }
-        finally
-        {
-            connection.DefaultTimeout = timeout;
         }
     }
 

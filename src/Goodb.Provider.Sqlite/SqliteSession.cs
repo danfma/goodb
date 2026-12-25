@@ -9,10 +9,11 @@ using SQLitePCL;
 
 namespace Goodb.Provider.Sqlite;
 
-/// <summary>An <see cref="IDbSession"/> over a <see cref="SqliteConnection"/> and its active transaction, if any.</summary>
+/// <summary>An <see cref="IDbSession"/> over a <see cref="SqliteConnection"/> and its active transaction, if any.
+/// The transaction is not one of the driver, whose BEGIN and COMMIT block the thread while they wait.</summary>
 internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 {
-    private SqliteTransaction? _transaction;
+    private bool _inTransaction;
     private bool _isCommitting;
 
     public DialectId Dialect => DialectId.Sqlite;
@@ -22,14 +23,17 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfCommitting();
-        _transaction = await new LockWait(connection)
-            .BeginTransactionAsync(cancellationToken)
+
+        await new LockWait(connection)
+            .ExecuteAsync("BEGIN IMMEDIATE", cancellationToken)
             .ConfigureAwait(false);
+
+        _inTransaction = true;
     }
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is null)
+        if (!_inTransaction)
         {
             return;
         }
@@ -39,32 +43,40 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
         try
         {
+            ThrowIfRolledBackBySqlite();
+
             await new LockWait(connection)
-                .CommitAsync(_transaction, cancellationToken)
+                .ExecuteAsync("COMMIT", cancellationToken)
                 .ConfigureAwait(false);
+        }
+        catch (SqliteException exception) when (!_inTransaction)
+        {
+            throw new InvalidOperationException(
+                "The transaction was rolled back while its commit was waiting.",
+                exception
+            );
         }
         finally
         {
             _isCommitting = false;
-            await EndTransactionAsync().ConfigureAwait(false);
+            EndTransaction();
         }
     }
 
-    public async ValueTask RollbackAsync(CancellationToken cancellationToken = default)
+    // Not refused while a commit waits: with disposing the session, it is how a caller gives that commit up, which
+    // then fails.
+    public ValueTask RollbackAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is null)
+        if (!_inTransaction)
         {
-            return;
+            return ValueTask.CompletedTask;
         }
 
-        try
-        {
-            await _transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            await EndTransactionAsync().ConfigureAwait(false);
-        }
+        EndTransaction();
+
+        return cancellationToken.IsCancellationRequested
+            ? ValueTask.FromCanceled(cancellationToken)
+            : ValueTask.CompletedTask;
     }
 
     public async ValueTask<int> ExecuteAsync(
@@ -93,11 +105,9 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     {
         try
         {
-            await EndTransactionAsync().ConfigureAwait(false);
-
-            // The transaction of a write that is still waiting is not the driver's, and closing the connection
-            // would hand it to the pool with its lock.
-            RollBackUnlessSqliteDid();
+            // The transaction of a write that is still waiting counts too: closing the connection would hand it to
+            // the pool with its lock.
+            EndTransaction();
         }
         finally
         {
@@ -105,23 +115,32 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         }
     }
 
-    // The driver refuses a command that still points to a completed transaction, so the reference is dropped
-    // before the disposal; disposing an active transaction rolls it back.
-    private async ValueTask EndTransactionAsync()
+    private void EndTransaction()
     {
-        if (_transaction is not { } transaction)
-        {
-            return;
-        }
+        _inTransaction = false;
+        RollBackUnlessSqliteDid();
+    }
 
-        _transaction = null;
-        await transaction.DisposeAsync().ConfigureAwait(false);
+    // Some errors, and a conflict clause of ROLLBACK, end the transaction by themselves. A statement run after that
+    // would commit on its own.
+    private void ThrowIfRolledBackBySqlite()
+    {
+        if (
+            _inTransaction
+            && connection.State == ConnectionState.Open
+            && raw.sqlite3_get_autocommit(connection.Handle) != 0
+        )
+        {
+            throw new InvalidOperationException(
+                "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work again."
+            );
+        }
     }
 
     // SQLite would commit a write outside a transaction when its statement ends, and a statement with RETURNING
     // ends when it is reset, where nothing waits for the readers. So the write gets a transaction of its own.
     private bool CommitsOnItsOwn(PreparedStatement statement) =>
-        _transaction is null && IsWrite(statement.Sql);
+        !_inTransaction && IsWrite(statement.Sql);
 
     private async ValueTask<TResult> CommitWhenFreeAsync<TResult>(
         Func<ValueTask<TResult>> write,
@@ -198,7 +217,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     {
         var rows = StreamAsync(statement, materialize, cancellationToken);
 
-        if (_transaction is not null)
+        if (_inTransaction)
         {
             await foreach (var row in rows.ConfigureAwait(false))
             {
@@ -234,6 +253,16 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         }
     }
 
+    private SqliteCommand CreateCommand(PreparedStatement statement)
+    {
+        ThrowIfCommitting();
+        ThrowIfRolledBackBySqlite();
+        var command = connection.CreateCommand();
+        command.CommandText = statement.Sql;
+        statement.BindParameters?.Invoke(new SqliteParameterWriter(command.Parameters));
+        return command;
+    }
+
     private static async ValueTask<List<TRow>> ReadAllAsync<TRow>(IAsyncEnumerable<TRow> rows)
     {
         var all = new List<TRow>();
@@ -256,15 +285,5 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
             || text.StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase)
             || text.StartsWith("REPLACE", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private SqliteCommand CreateCommand(PreparedStatement statement)
-    {
-        ThrowIfCommitting();
-        var command = connection.CreateCommand();
-        command.CommandText = statement.Sql;
-        command.Transaction = _transaction;
-        statement.BindParameters?.Invoke(new SqliteParameterWriter(command.Parameters));
-        return command;
     }
 }
