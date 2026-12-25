@@ -138,6 +138,7 @@ public sealed class ClauseSpellingTests
         await Assert
             .That(diagnostics.Any(x => x.StartsWith("ORM020 ", System.StringComparison.Ordinal)))
             .IsFalse();
+
         await Assert.That(diagnostics).IsNotEmpty();
     }
 
