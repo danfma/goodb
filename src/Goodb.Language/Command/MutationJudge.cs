@@ -3,11 +3,9 @@ using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Expressions;
-using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Units;
 
 namespace Goodb.SourceGeneration.Command;
 
@@ -33,77 +31,55 @@ internal sealed record JudgedMutations(
 internal static class MutationJudge
 {
     /// <param name="file">The mutations of the file.</param>
-    /// <param name="schemas">The schemas of every file, each entity declared once.</param>
-    /// <param name="settings">The settings of the project.</param>
+    /// <param name="project">The entities of the project.</param>
     /// <param name="cancellationToken">Looked at before each unit.</param>
     public static JudgedMutations Judge(
         CommandFile file,
-        IEnumerable<SchemaModel> schemas,
-        ProjectSettings settings,
+        ProjectEntities project,
         CancellationToken cancellationToken = default
     )
     {
+        var settings = project.Settings;
+
         var entities = new EntityCatalog(
-            schemas,
-            settings,
+            project,
             settings.NamespaceOf(file.FilePath, file.ModuleName)
         );
 
-        var diagnostics = new List<DiagnosticInfo>();
-        var mutations = new List<PlannedMutation>();
-        var reachesLackingEntity = false;
+        var verdicts = UnitJudging.Judge(
+            file.Commands,
+            file.ModuleName,
+            entities,
+            // A plan of what is left of a unit would be of another statement than the one written.
+            x => new UnitSubject(
+                x.Name,
+                x.RootEntity,
+                x.RootLocation!,
+                x.Unfinished,
+                IsWhole: !x.WritesLessThanWritten
+            ),
+            (command, root, diagnostics) =>
+                Plan(command, root, file.ModuleName, entities, settings.Naming, diagnostics),
+            cancellationToken
+        );
 
-        foreach (var command in file.Commands)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var reachedBefore = entities.LackingEntitiesReached;
-            var found = new List<DiagnosticInfo>();
-            var plan = Judge(command, file.ModuleName, entities, settings.Naming, found);
-
-            // The alias is reported where it is declared, and nothing that follows from it is (035).
-            if (entities.LackingEntitiesReached > reachedBefore)
-            {
-                reachesLackingEntity = true;
-                continue;
-            }
-
-            diagnostics.AddRange(found.Where(x => !command.Unfinished.Explains(x)));
-
-            // A plan of what is left would be of another statement than the one written.
-            if (plan is not null && !command.WritesLessThanWritten)
-            {
-                mutations.Add(plan);
-            }
-        }
-
-        return new JudgedMutations(mutations, diagnostics, reachesLackingEntity);
+        return new JudgedMutations(
+            verdicts.Passed,
+            verdicts.Diagnostics,
+            verdicts.ReachesLackingEntity
+        );
     }
 
     // The plan of the mutation, or null after reporting why there is none.
-    private static PlannedMutation? Judge(
+    private static PlannedMutation? Plan(
         CommandModel command,
+        CatalogEntity root,
         string module,
         EntityCatalog entities,
         NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     )
     {
-        // Its name is reported with the names of the other units; there is no method to write for it.
-        if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(command.Name)))
-        {
-            return null;
-        }
-
-        if (entities.Find(command.RootEntity, module) is not { } root)
-        {
-            diagnostics.Add(
-                entities.Unresolved(command.Name, command.RootEntity, command.RootLocation!)
-            );
-
-            return null;
-        }
-
         if (!Validate(command, root, entities, diagnostics))
         {
             return null;

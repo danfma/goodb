@@ -61,6 +61,7 @@ internal static class ProjectCheck
         var files = Read(given, settings, cancellationToken);
         var schemas = files.Select(x => x.Schema).ToList();
         var declared = EntityDeclarations.FirstOfEach(schemas).ToList();
+        var entities = new ProjectEntities(declared, settings);
 
         List<DiagnosticInfo> diagnostics =
         [
@@ -73,7 +74,7 @@ internal static class ProjectCheck
                 return SchemaReader.ProblemsOf(x, settings.Naming);
             }),
             .. ProblemsOfNames(files, declared, settings),
-            .. files.SelectMany(x => ProblemsOfUnits(x, declared, settings, cancellationToken)),
+            .. files.SelectMany(x => ProblemsOfUnits(x, entities, cancellationToken)),
         ];
 
         var located = diagnostics.ToLookup(
@@ -150,8 +151,7 @@ internal static class ProjectCheck
 
     private static IEnumerable<DiagnosticInfo> ProblemsOfUnits(
         ParsedFile file,
-        IReadOnlyList<SchemaModel> declared,
-        ProjectSettings settings,
+        ProjectEntities entities,
         CancellationToken cancellationToken
     )
     {
@@ -160,10 +160,10 @@ internal static class ProjectCheck
         return
         [
             .. QueryJudge
-                .Judge(QueryFile.Of(file.Path, file.Units), declared, settings, cancellationToken)
+                .Judge(QueryFile.Of(file.Path, file.Units), entities, cancellationToken)
                 .Diagnostics,
             .. MutationJudge
-                .Judge(CommandFile.Of(file.Path, file.Units), declared, settings, cancellationToken)
+                .Judge(CommandFile.Of(file.Path, file.Units), entities, cancellationToken)
                 .Diagnostics,
         ];
     }
