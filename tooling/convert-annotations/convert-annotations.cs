@@ -175,7 +175,14 @@ internal sealed record Statement(
     string? SqlName,
     int Start,
     int End
-);
+)
+{
+    /// <summary>Where the expression of a check stands, comments included.</summary>
+    public (int Start, int End) ExpressionSpan { get; init; }
+
+    public bool Quotes(Token comment) =>
+        comment.Start >= ExpressionSpan.Start && comment.Start < ExpressionSpan.End;
+}
 
 /// <summary>The tokens of one GoodbQL text: the comments apart from the code.</summary>
 internal sealed class GoqlCode
@@ -238,15 +245,14 @@ internal sealed class GoqlCode
     public bool DeclaresEntity(string name) =>
         Enumerable.Range(0, _code.Count).Any(i => Is(i, "entity") && Is(i + 1, name));
 
-    public List<string> Comments(int start, int end) =>
-        [
-            .. _tokens
-                .Where(x => x.Kind == Lexeme.Comment && x.Start >= start && x.Start < end)
-                .Select(x => x.Value),
-        ];
-
-    public IEnumerable<Token> CommentsBetween(int start, int end) =>
-        _tokens.Where(x => x.Kind == Lexeme.Comment && x.Start > start && x.Start < end);
+    /// <summary>The comments in a range that no expression of the statements carries with it.</summary>
+    public IEnumerable<Token> Comments(int start, int end, IReadOnlyList<Statement> statements) =>
+        _tokens.Where(x =>
+            x.Kind == Lexeme.Comment
+            && x.Start >= start
+            && x.Start < end
+            && !statements.Any(s => s.Quotes(x))
+        );
 
     /// <summary>The comment that comes next after <paramref name="end"/>, if a comment is what comes next.</summary>
     public Token? CommentAfter(int end) =>
@@ -331,11 +337,19 @@ internal sealed class OldStatements(string text, GoqlCode code)
                     sqlName,
                     code[start].Start,
                     code[end].End
-                ),
+                )
+                {
+                    ExpressionSpan = SpanOf(expression, start + 3),
+                },
                 end + 1
             )
             : null;
     }
+
+    private (int Start, int End) SpanOf(string expression, int first) =>
+        expression.Length == 0
+            ? default
+            : (code[first].Start, code[first].Start + expression.Length);
 
     /// <summary>The names of <c>db(…)</c>, and where its <c>)</c> is, or -1 when it is not closed.</summary>
     public (List<string> Names, int Close) DatabaseNames(int db)
@@ -587,14 +601,15 @@ internal sealed class SourceEditor(string text, GoqlCode code)
         _edits.Add(new Edit(start, end, replacement));
 
     /// <summary>Takes a statement of an entity out, with the comments that are about it, which are returned.</summary>
-    public List<string> Remove(int start, int end, out string? trailing)
+    public List<string> Remove(Statement statement, out string? trailing)
     {
+        var (start, end) = (statement.Start, statement.End);
         var lineStart = LineStart(start);
         var lineEnd = LineEnd(end);
         var after = code.CommentAfter(end);
         var comment = after is not null && SameLine(end, after.Start) ? after : null;
         trailing = comment?.Value;
-        var inside = code.Comments(start, end);
+        var inside = code.Comments(start, end, [statement]).Select(x => x.Value).ToList();
         var alone =
             string.IsNullOrWhiteSpace(text[lineStart..start])
             && string.IsNullOrWhiteSpace(text[(comment?.End ?? end)..lineEnd]);
@@ -756,6 +771,33 @@ internal sealed class SourceEditor(string text, GoqlCode code)
     private bool SameLine(int from, int to) => !text[from..to].Contains('\n');
 }
 
+/// <summary>The value types of GoodbQL.</summary>
+internal static class ValueTypes
+{
+    private static readonly string[] Names =
+    [
+        "String",
+        "Char",
+        "Byte",
+        "Short",
+        "Int",
+        "Long",
+        "Float",
+        "Double",
+        "Decimal",
+        "Bool",
+        "Uuid",
+        "DateTime",
+        "LocalDateTime",
+        "Date",
+        "Time",
+        "Json",
+        "JsonText",
+    ];
+
+    public static bool Contains(GoqlCode code, int i) => Names.Any(x => code.Is(i, x));
+}
+
 /// <summary>Finds the old forms of one GoodbQL text and says what replaces them.</summary>
 internal sealed class GoqlDocument
 {
@@ -825,6 +867,13 @@ internal sealed class GoqlDocument
             else if (StartsMember(i))
             {
                 ConvertMember(i);
+            }
+            else if (IsEmptyBlockOfValueType(i))
+            {
+                _findings.Leave(
+                    _code[i].Start,
+                    $"'{_code[i].Value}: {_code[i + 2].Value} {{}}' outside an entity: if it is a member, end it in ';'"
+                );
             }
             else if (_old.StartsAt(i))
             {
@@ -904,9 +953,13 @@ internal sealed class GoqlDocument
             }
         }
 
-        var comments = _code.Comments(_code[open].Start, _code[close].End);
+        var comments = _code
+            .Comments(_code[open].Start, _code[close].End, statements)
+            .Select(x => x.Value)
+            .ToList();
         _editor.Replace(_code[scalar + 3].End, _code[close].End, ";");
         var multiline = !_inline && _text[_code[open].Start.._code[close].End].Contains('\n');
+
         _editor.Before(
             _code[scalar].Start,
             [.. comments, .. annotations],
@@ -1055,7 +1108,7 @@ internal sealed class GoqlDocument
 
         if (_annotations.Of(statement, targets: statement.Name != "check") is { } annotation)
         {
-            var comments = _editor.Remove(statement.Start, statement.End, out var trailing);
+            var comments = _editor.Remove(statement, out var trailing);
             annotations.AddRange(comments);
             annotations.Add(trailing is null ? annotation : $"{annotation} {trailing}");
         }
@@ -1073,6 +1126,19 @@ internal sealed class GoqlDocument
 
         return _code.Is(open, "{")
             && (_old.StartsAt(open + 1) || (_code.Is(open + 1, "}") && _code.IsInEntityBody(name)));
+    }
+
+    // Not converted, as other things are written so; said, as a member in a fragment is written so too.
+    private bool IsEmptyBlockOfValueType(int name)
+    {
+        if (!_code.Word(name) || !_code.Is(name + 1, ":") || !ValueTypes.Contains(_code, name + 2))
+        {
+            return false;
+        }
+
+        var open = _code.EndOfType(name + 2);
+
+        return _code.Is(open, "{") && _code.Is(open + 1, "}");
     }
 
     private void ConvertMember(int name)
@@ -1120,7 +1186,7 @@ internal sealed class GoqlDocument
 
         lines.AddRange(
             _code
-                .CommentsBetween(_code[name].Start, _code[close].End)
+                .Comments(_code[name].Start, _code[close].End, statements)
                 .Select(x => (x.Start, x.Value, true))
         );
         lines.Sort((a, b) => a.At.CompareTo(b.At));

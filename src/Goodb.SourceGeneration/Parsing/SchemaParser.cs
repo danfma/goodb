@@ -487,6 +487,7 @@ internal sealed class SchemaParser
             var location = _tokens.LocationOf(_tokens.Current);
             var block = ReadRemovedBlock();
             constraints.AddRange(block.Constraints());
+
             ReportRemoved(
                 location,
                 "{ … }",
@@ -681,6 +682,7 @@ internal sealed class SchemaParser
     {
         var staying = block.OfTheMember().Statements;
         var refused = staying.Where(x => isReference && x.Constraint is not null).ToList();
+
         var member =
             $"'{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))}{declaration}'";
         var moved = string.Join(" ", block.OfTheEntity().Select(x => x.NewText));
@@ -728,6 +730,7 @@ internal sealed class SchemaParser
 
         var targetToken = _tokens.Advance();
         _tokens.Expect(TokenKind.RightAngle, "'>' to close the collection type");
+
         DeclarationAnnotations.Read(
             _tokens,
             annotations,
