@@ -16,6 +16,11 @@ internal static class InheritedProblems
     /// abstract entity is judged first, so what it has wrong itself is told of it. Two entities that fail for different
     /// reasons are both told.
     /// </summary>
+    /// <param name="entities">The entities to judge.</param>
+    /// <param name="rules">
+    /// What is wrong with one entity. The name of the entity may change the text of a problem, never which problems are
+    /// found or their order; what tells two reasons apart has to be in the text besides that name.
+    /// </param>
     public static IEnumerable<DiagnosticInfo> ToldOnce(
         IEnumerable<EntityModel> entities,
         Func<EntityModel, IEnumerable<DiagnosticInfo>> rules
