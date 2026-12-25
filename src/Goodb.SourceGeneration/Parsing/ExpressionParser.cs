@@ -36,7 +36,7 @@ internal sealed class ExpressionParser(
 
     // A chain such as 'a && b && c' is one level of the tree per link. SQLite refuses a tree deeper than 1000, and what
     // is written around an expression adds levels of its own.
-    private const int MaxHeight = 512;
+    public const int MaxHeight = 512;
 
     /// <summary>The members after the alias in a path such as <c>a.writer.name</c>, each of which is a join.</summary>
     public const int MaxPathMembers = 32;

@@ -586,6 +586,20 @@ internal sealed partial class UnitParser
             Error($"query '{name}' is missing a 'select' clause");
         }
 
+        // What a name or a page nests is measured here, before anything recurses over it.
+        if (QueryLimits.Of(block.Value.Model, nameLocation) is var (location, message))
+        {
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.SyntaxError,
+                    location,
+                    new EquatableArray<string>([message])
+                )
+            );
+
+            return null;
+        }
+
         return new QueryModel(
             name,
             new EquatableArray<QueryParameter>([.. parameters]),

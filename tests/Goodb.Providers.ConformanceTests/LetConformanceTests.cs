@@ -72,4 +72,20 @@ public sealed class LetConformanceTests
 
         await Assert.That(string.Join(",", hers.Select(x => x.Id))).IsEqualTo("1,2,3");
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_query_at_the_limits_of_nesting_runs(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.AtTheLimits().ToListAsync();
+
+        await Assert
+            .That(string.Join(";", rows.Select(x => $"{x.Id}:{x.Last}")))
+            .IsEqualTo("1:2;2:3;3:4;4:5;5:6");
+    }
 }

@@ -362,6 +362,9 @@ A `List` is read in its order. An `order by` of the query goes first and the ord
 the same rows every time; `distinct` results are ordered only by what they select. A query in parentheses over a `Map` gives a
 list in no stated order: only a shape gives a dictionary.
 
+Queries in parentheses and aggregates nest at most 8 deep, a `let` is made of another at most 32 deep, and clauses follow a page
+at most 32 times.
+
 ## Aggregates
 
 `Any`, `All`, `Count`, `Sum`, `Average`, `Min` and `Max` take a collection of a row, a query in parentheses or a `let` of one, in

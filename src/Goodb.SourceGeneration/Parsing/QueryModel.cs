@@ -95,12 +95,12 @@ internal sealed record QueryBlockModel(
     LocationInfo Location
 )
 {
-    /// <summary>Every expression written in the block, outside the queries in parentheses inside them.</summary>
-    public IEnumerable<Expression> Expressions =>
-        Clauses
-            .SelectMany(x => x.Expressions)
-            .Concat(Select.Expressions)
-            .SelectMany(x => x.DescendantsAndSelf());
+    /// <summary>The expressions of the clauses and of the result, as they are written.</summary>
+    public IEnumerable<Expression> Written =>
+        Clauses.SelectMany(x => x.Expressions).Concat(Select.Expressions);
+
+    /// <summary>Those expressions and every part of them.</summary>
+    public IEnumerable<Expression> Expressions => Written.SelectMany(x => x.DescendantsAndSelf());
 }
 
 /// <summary>A clause between <c>from</c> and <c>select</c>.</summary>
