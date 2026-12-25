@@ -100,7 +100,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     {
         var reference = owner.Entity.Model.References.First(x => x.Name == node.Name);
         var target = entities.Target(owner.Entity, reference)!;
-        var type = recordType + Naming.ToPascalCase(node.Name);
+        var type = GroupName.NestedTypeName(recordType, node.Name);
 
         var alias = SourceAlias.Of(node.Name, owner.Alias, owner.IsRoot);
 

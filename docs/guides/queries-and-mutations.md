@@ -264,6 +264,10 @@ The build also refuses, at the line that writes it, a name that the database or 
 | `ORM028` | Two members of one result, shape, `returning` list or entity with one C# name, such as `a_b` and `aB` |
 | `ORM115` | A member or unit whose name leaves no C# name (`_`), is one a record already has (`equals`, `get_type`, `clone`), or is the name of the type that holds it |
 | `ORM116` | A column called `ctid`, `xmin`, `xmax`, `cmin`, `cmax` or `tableoid`, which PostgreSQL adds to every table |
+| `ORM131` | Two types of one namespace with one name: an entity, its `<Entity>Binding`, `<Module>Queries`, `<Module>Commands`, the struct of a group, and the records of results and shapes (`<Unit>Result`, and `<Unit>Result<Reference>` for a nested shape) |
+
+An entity is a class of its own name, so a name that C# keeps (`class`, `int`, `event`, `record`, `file`, `var` and the
+like) is `ORM115`, as are `Equals` and `GetHashCode` for an entity with a primary key.
 
 A parameter or a `with` binding may be a C# keyword or a name the generated code uses, but not one that starts with `__`
 (`ORM117`). The names of one unit differ from each other, since they share one scope: a parameter or binding with the

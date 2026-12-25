@@ -15,6 +15,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class EntityEmitter
 {
+    /// <summary>Whether the class is equal by its key, so that it declares <c>Equals</c> and <c>GetHashCode</c>.</summary>
+    public static bool HasIdentity(EntityModel entity) =>
+        entity.Properties.Count(x => x.IsPrimary) == 1;
+
     public static string Emit(
         string @namespace,
         EntityModel entity,
@@ -22,8 +26,7 @@ internal static class EntityEmitter
     )
     {
         var primaryKey = entity.Properties.FirstOrDefault(p => p.IsPrimary);
-        var hasSinglePrimaryKey =
-            primaryKey is not null && entity.Properties.Count(p => p.IsPrimary) == 1;
+        var hasSinglePrimaryKey = HasIdentity(entity);
 
         var declaration = hasSinglePrimaryKey
             ? $"public partial class {entity.Name} : global::System.IEquatable<{entity.Name}>"

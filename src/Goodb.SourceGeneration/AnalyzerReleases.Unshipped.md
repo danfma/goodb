@@ -61,3 +61,4 @@ ORM116  | GoodbQL | Error    | Column named like a system column of PostgreSQL
 ORM117  | GoodbQL | Error    | Name reserved for generated code
 ORM118  | GoodbQL | Error    | Wrong arguments of a constraint
 ORM130  | GoodbQL | Error    | Parameter or binding declared twice
+ORM131  | GoodbQL | Error    | Two generated types of one name

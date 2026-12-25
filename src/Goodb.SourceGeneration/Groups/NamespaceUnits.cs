@@ -14,11 +14,11 @@ internal sealed record PlacedUnit(UnitDeclaration Unit, string FilePath);
 /// </summary>
 /// <param name="Namespace">The generated namespace.</param>
 /// <param name="Units">The units, in file order.</param>
-/// <param name="Entities">The names of the entity types in the namespace.</param>
+/// <param name="Entities">The entity types in the namespace, each with the file that declares it.</param>
 internal sealed record NamespaceUnits(
     string Namespace,
     IReadOnlyList<PlacedUnit> Units,
-    ISet<string> Entities
+    IReadOnlyDictionary<string, string> Entities
 )
 {
     /// <summary>The class that declares the properties of the session: <c>{Module}Groups</c>.</summary>
@@ -49,9 +49,14 @@ internal sealed record NamespaceUnits(
         var entities = declaredEntities
             .SelectMany(
                 x => x.Names,
-                (file, name) => (Namespace: NamespaceOf(file.FilePath, file.ModuleName), name)
+                (file, name) =>
+                    (
+                        Namespace: NamespaceOf(file.FilePath, file.ModuleName),
+                        Name: name,
+                        file.FilePath
+                    )
             )
-            .ToLookup(x => x.Namespace, x => x.name, System.StringComparer.Ordinal);
+            .ToLookup(x => x.Namespace, System.StringComparer.Ordinal);
 
         return files
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
@@ -64,7 +69,14 @@ internal sealed record NamespaceUnits(
                         (file, unit) => new PlacedUnit(unit, file.FilePath)
                     ),
                 ],
-                new HashSet<string>(entities[x.Key], System.StringComparer.Ordinal)
+                // One declared twice is ORM013.
+                entities[x.Key]
+                    .GroupBy(e => e.Name, System.StringComparer.Ordinal)
+                    .ToDictionary(
+                        e => e.Key,
+                        e => e.Select(d => d.FilePath).OrderBy(p => p, System.StringComparer.Ordinal).First(),
+                        System.StringComparer.Ordinal
+                    )
             ));
     }
 }

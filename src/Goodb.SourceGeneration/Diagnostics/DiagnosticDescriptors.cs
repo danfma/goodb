@@ -677,6 +677,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Two of the types the build writes in one namespace have one name.</summary>
+    public static readonly DiagnosticDescriptor RepeatedTypeName = new(
+        id: "ORM131",
+        title: "Two generated types of one name",
+        messageFormat: "'{0}' is the name of two types of this namespace: {1} and {2}; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A reference or a collection targets an abstract entity, which has no table.</summary>
     public static readonly DiagnosticDescriptor AbstractReferenceTarget = new(
         id: "ORM096",
