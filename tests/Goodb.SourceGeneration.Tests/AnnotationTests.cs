@@ -313,14 +313,15 @@ public sealed class AnnotationTests
         await Assert.That(Message(diagnostics[0])).Contains(newText);
     }
 
+    // What it names is still checked, as for one written among the statements of the entity.
     [Test]
     public async Task A_key_of_several_members_in_the_block_of_one_is_of_the_entity()
     {
         var diagnostics = Run(
-            "module app;\nentity E { a: Int { constraint primary on (a, b); } b: Int; }"
+            "module app;\nentity E { a: Int { constraint unique on (a, nope); } b: Int; }"
         ).Diagnostics;
 
-        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM105"]);
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM105", "ORM031"]);
     }
 
     [Test]
