@@ -1,0 +1,34 @@
+# Comparisons of a check that SQLite must answer as PostgreSQL does.
+module comparisons;
+
+# One value of the list has more digits than a double holds.
+entity Tally {
+  id: Int { constraint primary; }
+  pick: Int { constraint one_of(1, 2.0000000000000000001, 3); }
+}
+
+# Two literals: this one holds for every row.
+entity Floor {
+  id: Int { constraint primary; }
+  constraint check (-99999999999999999999 < 1);
+}
+
+# Two literals: a fraction that no double holds, beside a whole number.
+entity Step {
+  id: Int { constraint primary; }
+  constraint check (1.0000000000000000001 > 1);
+}
+
+# Two literals: this one holds for no row.
+entity Ceiling {
+  id: Int { constraint primary; }
+  constraint check (99999999999999999999 > 100000000000000000000);
+}
+
+mutation add_tally(id: Int, pick: Int) { insert Tally t { t.id = id t.pick = pick } }
+
+mutation add_floor(id: Int) { insert Floor f { f.id = id } }
+
+mutation add_step(id: Int) { insert Step s { s.id = id } }
+
+mutation add_ceiling(id: Int) { insert Ceiling c { c.id = id } }

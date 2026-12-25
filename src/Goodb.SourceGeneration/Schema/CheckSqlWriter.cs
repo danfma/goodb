@@ -27,11 +27,8 @@ internal static class CheckSqlWriter
             LogicalExpr x => Write(x.Left)
                 + (x.Operator == LogicalOperator.And ? " AND " : " OR ")
                 + Write(x.Right),
-            ComparisonExpr x => Write(x.Left)
-                + " "
-                + SqlOperator.Of(x.Operator)
-                + " "
-                + Write(x.Right),
+            ComparisonExpr x when ComparesLongNumbers(x) => Comparison(x, AsExactNumber),
+            ComparisonExpr x => Comparison(x, Write),
             IsNullExpr x => Write(x.Operand) + (x.Negated ? " IS NOT NULL" : " IS NULL"),
             InExpr { Items.Count: 0 } x => x.Negated ? "TRUE" : "FALSE",
             InExpr x => Write(x.Operand)
@@ -57,6 +54,42 @@ internal static class CheckSqlWriter
             "Double" => " AS double precision)",
             _ => throw new System.NotSupportedException($"A check cannot compare as {type}."),
         };
+
+    private static string Comparison(
+        ComparisonExpr comparison,
+        System.Func<SqlExpr, string> side
+    ) =>
+        side(comparison.Left)
+        + " "
+        + SqlOperator.Of(comparison.Operator)
+        + " "
+        + side(comparison.Right);
+
+    // Two literals, one with more digits than a double holds, have no column to say how they compare: PostgreSQL
+    // compares two quoted ones as texts, and SQLite reads an unquoted one as a double. Where one of them is converted
+    // to a real number, both databases already compare doubles.
+    private static bool ComparesLongNumbers(ComparisonExpr comparison)
+    {
+        var sides = new[] { Unwrapped(comparison.Left), Unwrapped(comparison.Right) };
+        var literals = sides.Select(x =>
+            x is ComparedWholeExpr whole ? Unwrapped(whole.Operand) : x
+        );
+
+        return (comparison.Type == GoodbType.Decimal || comparison.Type.IsReal)
+            && !sides.Any(x => x is ComparedWholeExpr { To.IsReal: true })
+            && literals.All(x => x is LiteralExpr)
+            && literals.Cast<LiteralExpr>().Any(x => DecimalLiteral.Sql(x.Text) != x.Text);
+    }
+
+    private static SqlExpr Unwrapped(SqlExpr expression) =>
+        expression is GroupExpr group ? Unwrapped(group.Inner) : expression;
+
+    // Quoted, so that SQLite does not read the digits as a double first. A whole number converted to a Decimal is
+    // already written as one.
+    private static string AsExactNumber(SqlExpr side) =>
+        Unwrapped(side) is LiteralExpr literal
+            ? AsNumber("'" + literal.Text + "'", GoodbType.Decimal)
+            : Write(side);
 
     private static string Literal(LiteralExpr literal) =>
         literal.Kind switch

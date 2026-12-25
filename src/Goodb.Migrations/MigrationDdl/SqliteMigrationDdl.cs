@@ -33,7 +33,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 
     // As the generator's SqliteRenderer: a whole number compared as a Decimal or a Float, and string literals left alone.
     private const string ComparedWholePattern =
-        @"('(?:[^']|'')*')|CAST\((""[^""]*"") AS (numeric|real)\)";
+        @"('(?:[^']|'')*')|CAST\((""[^""]*""|'(?:[^']|'')*'|(?:- )?\d+(?:\.\d+)?) AS (numeric|real)\)";
 
     public override DialectId Dialect => DialectId.Sqlite;
 

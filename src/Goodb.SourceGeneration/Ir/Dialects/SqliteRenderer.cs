@@ -43,7 +43,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // The forms CheckSqlWriter gives a whole number compared as a Decimal or a Float. A string literal is matched first, so
     // that nothing inside one is taken for it.
     private const string ComparedWholePattern =
-        @"('(?:[^']|'')*')|CAST\((""[^""]*"") AS (numeric|real)\)";
+        @"('(?:[^']|'')*')|CAST\((""[^""]*""|'(?:[^']|'')*'|(?:- )?\d+(?:\.\d+)?) AS (numeric|real)\)";
 
     public static readonly SqliteRenderer Instance = new();
 

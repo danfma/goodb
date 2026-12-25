@@ -229,4 +229,25 @@ public sealed class RendererTests
                 "\"d\" > CAST(\"n\" AS TEXT) COLLATE goodb_decimal AND \"s\" <> 'CAST(\"n\" AS numeric)')"
             );
     }
+
+    [Test]
+    public async Task Sqlite_check_compares_two_literals_as_decimal_texts()
+    {
+        var constraint = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Check,
+            "t_check",
+            [],
+            "CAST('-99999999999999999999' AS numeric) < CAST(- 1 AS numeric)"
+        );
+
+        var sql = Sqlite.Render(
+            new CreateTableOperation(Fixtures.Table("s", "t", [], [constraint]))
+        );
+
+        await Assert
+            .That(sql)
+            .Contains(
+                "CAST('-99999999999999999999' AS TEXT) COLLATE goodb_decimal < CAST(- 1 AS TEXT) COLLATE goodb_decimal)"
+            );
+    }
 }
