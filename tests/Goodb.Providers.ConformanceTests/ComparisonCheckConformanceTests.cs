@@ -11,12 +11,13 @@ public sealed class ComparisonCheckConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task A_list_with_a_fraction_accepts_the_whole_numbers_it_names(string provider)
+    public async Task A_bound_with_more_digits_than_a_double_holds_is_compared_exactly(
+        string provider
+    )
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        await session.AddTally(1, 1);
         await session.AddTally(3, 3);
 
         await Assert.That(async () => await session.AddTally(2, 2)).ThrowsException();

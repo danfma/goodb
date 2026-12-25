@@ -451,7 +451,9 @@ exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL a
 Bounds and allowed values may be negative (`@range(-5, 5)`) and may have an exponent (`@max(1.5e-3)`), which no query or
 mutation takes. A numeric member takes unquoted numbers, a `String` or a `Char`
 quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constraint with more or fewer arguments than it
-takes, or with a length that is not a whole number, is `ORM118`. In front of an entity only `@check`, and `@unique` and
+takes, or with a length that is not a whole number, is `ORM118`. A value of `one_of` is one that the member can hold,
+so a fraction, an exponent or a number out of range on an integer member is `ORM058`, as in a `check` with `in`; a bound
+is only compared with, and `@max(2.5)` on an `Int` is taken. In front of an entity only `@check`, and `@unique` and
 `@primary` with the names of members, exist; any other constraint there is `ORM036`. A constraint of a member is
 about that member alone, so `@unique(a, b)` or `@primary(a, b)` there is `ORM036` too.
 

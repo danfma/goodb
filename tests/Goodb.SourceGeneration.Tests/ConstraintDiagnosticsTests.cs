@@ -169,6 +169,33 @@ public sealed class ConstraintDiagnosticsTests
         await Assert.That(ids.Count(x => x == "ORM013")).IsEqualTo(1);
     }
 
+    // An allowed value that the column cannot hold is refused, as 'n in […]' is in a check.
+    [Test]
+    [Arguments("@one_of(1, 2.5) n: Int;")]
+    [Arguments("@one_of(1e1) n: Long;")]
+    [Arguments("@one_of(1, 300) n: Byte;")]
+    [Arguments("@one_of(40000) n: Short?;")]
+    [Arguments("@one_of(3000000000) n: Int;")]
+    public async Task A_value_of_one_of_that_an_integer_cannot_hold_reports_ORM058(string member)
+    {
+        var ids = DiagnosticIds($"module d; entity E {{ @primary id: Int; {member} }}");
+
+        await Assert.That(ids).IsEquivalentTo(["ORM058"]);
+    }
+
+    [Test]
+    [Arguments("@one_of(-1, 2) n: Int;")]
+    [Arguments("@one_of(0, 255) n: Byte;")]
+    [Arguments("@one_of(1, 2.5) n: Double;")]
+    [Arguments("@one_of(1, 2.5) n: Decimal;")]
+    [Arguments("@max(2.5) n: Int;")]
+    public async Task A_value_or_a_bound_that_the_member_compares_with_is_taken(string member)
+    {
+        var ids = DiagnosticIds($"module d; entity E {{ @primary id: Int; {member} }}");
+
+        await Assert.That(ids).IsEmpty();
+    }
+
     [Test]
     public async Task Removed_modifier_reports_ORM105()
     {
@@ -222,7 +249,7 @@ public sealed class ConstraintDiagnosticsTests
     [Test]
     [Arguments("", "@max(1e3) n: Double;")]
     [Arguments("", "@range(-1.5E+3, 2.5e-3) n: Double;")]
-    [Arguments("", "@one_of(-1e1, 2E2) n: Int;")]
+    [Arguments("", "@one_of(-1e1, 2E2) n: Double;")]
     [Arguments("@check(n > -1e-3 && n < 1E3)", "n: Float;")]
     // As in C#, a double, which a whole number is computed with.
     [Arguments("@check(n * 1e3 > 0)", "n: Int;")]
