@@ -113,6 +113,14 @@ mutation pin_crate(id: Long) {
   returning c
 }
 
+mutation replace_images(id: Long, images: List<String>) {
+  update Crate c where c.id == id set { c.images = images }
+}
+
+mutation replace_titles(id: Long, titles: Map<String, String>) {
+  update Crate c where c.id == id set { c.titles = titles }
+}
+
 mutation add_image(id: Long, image: String) { update Crate c where c.id == id set { c.images += image } }
 
 mutation add_images(id: Long, images: List<String>) { update Crate c where c.id == id set { c.images += images } }
