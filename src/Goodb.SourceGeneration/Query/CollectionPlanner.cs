@@ -59,6 +59,17 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var owned = segments.Count > 1 ? Owned(segments) : null;
 
+        if (segments.Count == 1 && scope.Let(segments[0].Text) is not null)
+        {
+            scope.Report(
+                DiagnosticDescriptors.UnsupportedForm,
+                segments[0].Location,
+                $"'{segments[0].Text}' is a 'let', which is not the source of a query yet; use it, or name the collection it reads"
+            );
+            scope.Leave(outer);
+            return null;
+        }
+
         var entity = segments.Count > 1 ? owned?.Entity : context.Entity(query!.Source);
 
         if (entity is null)

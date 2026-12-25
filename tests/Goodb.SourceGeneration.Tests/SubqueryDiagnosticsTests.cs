@@ -15,6 +15,10 @@ public sealed class SubqueryDiagnosticsTests
     [Arguments("from a in Article from t in a.tags select a", "ORM140")]
     [Arguments("from x in ids select x", "ORM140")]
     [Arguments("from a in Article join t in a.tags on t.id == a.id select a", "ORM140")]
+    [Arguments(
+        "from a in Article let k = a.tags select { n = (from x in k select x.label).Count() }",
+        "ORM140"
+    )]
     // Conditional access.
     [Arguments(
         "from a in Article left join t in Tag on t.label == a.title select { x = t.label }",
