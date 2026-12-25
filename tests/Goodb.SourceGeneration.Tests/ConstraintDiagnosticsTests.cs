@@ -222,6 +222,8 @@ public sealed class ConstraintDiagnosticsTests
     [Arguments("", "@range(-1.5E+3, 2.5e-3) n: Double;")]
     [Arguments("", "@one_of(-1e1, 2E2) n: Int;")]
     [Arguments("@check(n > -1e-3 && n < 1E3)", "n: Float;")]
+    // As in C#, a double, which a whole number is computed with.
+    [Arguments("@check(n * 1e3 > 0)", "n: Int;")]
     public async Task A_number_with_an_exponent_is_a_number_of_a_constraint(
         string annotation,
         string member
