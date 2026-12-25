@@ -447,7 +447,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             "Uuid" or "DateTime" or "LocalDateTime" or "Date" or "Time" => LiteralValue.OfText(
                 type.Name,
                 text
-            )!,
+            ),
             _ => SymbolDisplay.FormatLiteral(text, quote: true),
         };
 }
