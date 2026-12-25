@@ -480,7 +480,7 @@ internal sealed class NewAnnotations(string text, Findings findings)
         if (!statement.IsConstraint)
         {
             return statement.Arguments is [var (_, column), ..] && column.Kind == Lexeme.Text
-                ? $"@column({Source(column)})"
+                ? Column(statement, column)
                 : Refuse(statement, "takes one text");
         }
 
@@ -492,6 +492,19 @@ internal sealed class NewAnnotations(string text, Findings findings)
         var values = targets ? [.. statement.Targets] : Values(statement);
 
         return values is null ? null : Call(statement.Name, values, statement.SqlName);
+    }
+
+    // An empty name has always meant no name of its own: nothing replaces it.
+    private string Column(Statement statement, Token name)
+    {
+        if (name.Value.Length > 0)
+        {
+            return $"@column({Source(name)})";
+        }
+
+        findings.Note(statement.Start, "an empty column name had no effect and was dropped");
+
+        return string.Empty;
     }
 
     public static string? Table(List<string> names) =>
@@ -896,8 +909,13 @@ internal sealed class GoqlDocument
                 "the block of the scalar holds more than constraints"
             );
 
+            Skip(open, EndOfBlock(open));
+
             return;
         }
+
+        // What is said about the block is said once, whether or not it is converted.
+        Skip(open, close);
 
         var annotations = new List<string>();
 
@@ -942,8 +960,6 @@ internal sealed class GoqlDocument
             [.. comments, .. annotations],
             separateLine: multiline || comments.Count > 0
         );
-
-        Skip(open, close);
     }
 
     private void ConvertEntity(int entity)
@@ -1135,6 +1151,8 @@ internal sealed class GoqlDocument
                 $"the block of '{_code[name].Value}' holds more than constraints and annotations"
             );
 
+            Skip(open, EndOfBlock(open));
+
             return;
         }
 
@@ -1163,7 +1181,10 @@ internal sealed class GoqlDocument
                 return;
             }
 
-            lines.Add((statement.Start, annotation, false));
+            if (annotation.Length > 0)
+            {
+                lines.Add((statement.Start, annotation, false));
+            }
         }
 
         lines.AddRange(
@@ -1221,6 +1242,27 @@ internal sealed class GoqlDocument
         );
     }
 
+    // The '}' that closes the brace at <paramref name="open"/>, or the last token.
+    private int EndOfBlock(int open)
+    {
+        var depth = 0;
+
+        for (var i = open; i < _code.Count; i++)
+        {
+            depth +=
+                _code.Is(i, "{") ? 1
+                : _code.Is(i, "}") ? -1
+                : 0;
+
+            if (depth == 0)
+            {
+                return i;
+            }
+        }
+
+        return _code.Count - 1;
+    }
+
     private void Skip(int first, int last)
     {
         for (var i = first; i <= last; i++)
@@ -1258,13 +1300,18 @@ internal enum Quoting
 }
 
 /// <summary>A C# string literal: where its content is, and how it is written.</summary>
+/// <remarks>
+/// <c>IsClosed</c> is false when its end, or that of one of its holes, was not found: nothing after its start can then
+/// be trusted.
+/// </remarks>
 internal sealed record Literal(
     int ContentStart,
     int ContentEnd,
     int End,
     int Start,
     Quoting Quoting,
-    int Dollars
+    int Dollars,
+    bool IsClosed = true
 );
 
 /// <summary>
@@ -1273,6 +1320,7 @@ internal sealed record Literal(
 internal sealed class Decoded
 {
     private const char FirstHole = '\uE000';
+    private const char LastHole = '\uF8FF';
 
     private readonly StringBuilder _text = new();
     private readonly List<(int Start, int End, int Literal)> _places = [];
@@ -1292,6 +1340,12 @@ internal sealed class Decoded
     }
 
     public string Text => _text.ToString();
+
+    /// <summary>
+    /// False when what a literal stands for is not known: an escape that C# does not have, or a character that would
+    /// be taken for a hole.
+    /// </summary>
+    public bool IsCertain { get; private set; } = true;
 
     /// <summary>Where the interpolation holes are written.</summary>
     public IEnumerable<(int Start, int End)> Holes =>
@@ -1330,9 +1384,15 @@ internal sealed class Decoded
             : new Edit(start, end, Encode(text, _literals[literal]));
 
     private bool IsHole(char c) =>
-        c is >= FirstHole and <= '\uF8FF' && c - FirstHole < _holes.Count;
+        c is >= FirstHole and <= LastHole && c - FirstHole < _holes.Count;
 
     private void Add(char value, int start, int end, int literal)
+    {
+        IsCertain &= value is < FirstHole or > LastHole;
+        Append(value, start, end, literal);
+    }
+
+    private void Append(char value, int start, int end, int literal)
     {
         _text.Append(value);
         _places.Add((start, end, literal));
@@ -1349,19 +1409,7 @@ internal sealed class Decoded
 
             if (literal.Quoting == Quoting.Regular && c == '\\')
             {
-                var length = next == 'u' ? 6 : 2;
-
-                var value = next switch
-                {
-                    'n' => '\n',
-                    'r' => '\r',
-                    't' => '\t',
-                    'u' => (char)System.Convert.ToInt32(_source.Substring(i + 2, 4), 16),
-                    _ => next,
-                };
-
-                Add(value, i, i + length, index);
-                i += length;
+                i = DecodeEscape(i, literal.ContentEnd, index);
             }
             else if (literal.Quoting == Quoting.Verbatim && c == '"' && next == '"')
             {
@@ -1388,7 +1436,7 @@ internal sealed class Decoded
                     Add('{', i, i + 1, index);
                 }
 
-                Add((char)(FirstHole + _holes.Count), i, end - extra, index);
+                Append((char)(FirstHole + _holes.Count), i, end - extra, index);
                 _holes.Add((_source[i..(end - extra)], index));
                 i = end - extra;
             }
@@ -1412,25 +1460,75 @@ internal sealed class Decoded
         return count;
     }
 
-    private int EndOfHole(int open, int limit)
+    // Adds what the escape at <paramref name="at"/> stands for, and returns where the literal goes on.
+    private int DecodeEscape(int at, int limit, int literal)
     {
-        var depth = 0;
+        var letter = at + 1 < limit ? _source[at + 1] : '\0';
 
-        for (var i = open; i < limit; i++)
+        char? simple = letter switch
         {
-            depth +=
-                _source[i] == '{' ? 1
-                : _source[i] == '}' ? -1
-                : 0;
+            '\'' or '"' or '\\' => letter,
+            '0' => '\0',
+            'a' => '\a',
+            'b' => '\b',
+            'e' => '\u001b',
+            'f' => '\f',
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'v' => '\v',
+            _ => null,
+        };
 
-            if (depth == 0)
-            {
-                return i + 1;
-            }
+        if (simple is { } character)
+        {
+            Add(character, at, at + 2, literal);
+
+            return at + 2;
         }
 
-        return limit;
+        var (fewest, most) = letter switch
+        {
+            'u' => (4, 4),
+            'U' => (8, 8),
+            'x' => (1, 4),
+            _ => (0, 0),
+        };
+
+        var first = at + 2;
+        var end = first;
+
+        while (end < limit && end - first < most && char.IsAsciiHexDigit(_source[end]))
+        {
+            end++;
+        }
+
+        var code =
+            most > 0 && end - first >= fewest
+                ? System.Convert.ToUInt32(_source[first..end], 16)
+                : uint.MaxValue;
+
+        if (code > 0x10FFFF)
+        {
+            IsCertain = false;
+            Add('\\', at, at + 1, literal);
+
+            return at + 1;
+        }
+
+        // Above the first 65536, one escape stands for two characters.
+        var characters = code > char.MaxValue ? char.ConvertFromUtf32((int)code) : $"{(char)code}";
+
+        foreach (var x in characters)
+        {
+            Add(x, at, end, literal);
+        }
+
+        return end;
     }
+
+    private int EndOfHole(int open, int limit) =>
+        CSharpFile.EndOfHole(_source, open) is var end && end >= 0 && end <= limit ? end : limit;
 
     private string Encode(string text, Literal literal)
     {
@@ -1460,6 +1558,7 @@ internal sealed class Decoded
                         '\n' => "\\n",
                         '\r' => "\\r",
                         '\t' => "\\t",
+                        _ when char.IsControl(c) || c is '\u2028' or '\u2029' => $"\\u{(int)c:X4}",
                         _ => c.ToString(),
                     }
                 );
@@ -1483,9 +1582,38 @@ internal static class CSharpFile
 
         foreach (var group in Joined(source, Literals(source)))
         {
-            var decoded = new Decoded(source, group);
-            var found = new List<Note>();
             var line = source.AsSpan(0, group[0].Start).Count('\n');
+
+            if (!group.All(x => x.IsClosed))
+            {
+                notes.Add(
+                    new Note(
+                        line + 1,
+                        "left as it was: the end of a string was not found, so nothing after its start was read"
+                    )
+                );
+
+                continue;
+            }
+
+            var decoded = new Decoded(source, group);
+
+            if (!decoded.IsCertain)
+            {
+                if (MayHoldOldForms(source[group[0].Start..group[^1].End]))
+                {
+                    notes.Add(
+                        new Note(
+                            line + 1,
+                            "left as it was: a string could not be read with certainty"
+                        )
+                    );
+                }
+
+                continue;
+            }
+
+            var found = new List<Note>();
             var changes = GoqlDocument.Edits(decoded.Text, decoded.IsInline, found);
             var mapped = changes.Select(decoded.ToSource).ToList();
 
@@ -1516,12 +1644,18 @@ internal static class CSharpFile
         return result.ToString();
     }
 
+    private static bool MayHoldOldForms(string literal) =>
+        literal.Contains("constraint", StringComparison.Ordinal)
+        || literal.Contains("annotation", StringComparison.Ordinal)
+        || literal.Contains("db(", StringComparison.Ordinal);
+
     // The code inside an interpolation may hold strings of its own.
     private static string ConvertHoles(string source, List<Note> notes)
     {
         var result = new StringBuilder(source);
 
         var holes = Literals(source)
+            .Where(x => x.IsClosed)
             .SelectMany(x => new Decoded(source, [x]).Holes)
             .OrderByDescending(x => x.Start);
 
@@ -1611,14 +1745,7 @@ internal static class CSharpFile
             }
             else if (c == '\'')
             {
-                i += next == '\\' ? 3 : 2;
-
-                while (i < source.Length && source[i] != '\'')
-                {
-                    i++;
-                }
-
-                i++;
+                i = EndOfCharacter(source, i);
             }
             else if (c is '"' or '$' or '@' && Read(source, i) is { } literal)
             {
@@ -1661,62 +1788,220 @@ internal static class CSharpFile
 
         if (!verbatim && quotes >= 3)
         {
-            var close = source.IndexOf(
-                new string('"', quotes),
-                i + quotes,
-                StringComparison.Ordinal
-            );
+            var close = EndOfRawContent(source, i + quotes, quotes, dollars);
 
             return close < 0
-                ? null
+                ? Unclosed(source, start)
                 : new Literal(i + quotes, close, close + quotes, start, Quoting.Raw, dollars);
         }
 
         var content = i + 1;
-        var depth = 0;
+        var quoting = verbatim ? Quoting.Verbatim : Quoting.Regular;
 
         for (var k = content; k < source.Length; k++)
         {
+            var next = k + 1 < source.Length ? source[k + 1] : '\0';
+
             if (!verbatim && source[k] == '\\')
             {
                 k++;
             }
-            else if (verbatim && source[k] == '"' && k + 1 < source.Length && source[k + 1] == '"')
+            else if (!verbatim && source[k] is '\r' or '\n')
+            {
+                break;
+            }
+            else if (verbatim && source[k] == '"' && next == '"')
             {
                 k++;
             }
-            else if (
-                dollars > 0
-                && source[k] is '{' or '}'
-                && depth == 0
-                && k + 1 < source.Length
-                && source[k + 1] == source[k]
-            )
+            else if (dollars > 0 && source[k] is '{' or '}' && next == source[k])
             {
                 k++;
             }
             else if (dollars > 0 && source[k] == '{')
             {
-                depth++;
+                var end = EndOfHole(source, k);
+
+                if (end < 0)
+                {
+                    break;
+                }
+
+                k = end - 1;
             }
             else if (dollars > 0 && source[k] == '}')
             {
-                depth--;
+                break;
             }
-            else if (source[k] == '"' && depth == 0)
+            else if (source[k] == '"')
             {
-                return new Literal(
-                    content,
-                    k,
-                    k + 1,
-                    start,
-                    verbatim ? Quoting.Verbatim : Quoting.Regular,
-                    dollars
-                );
+                return new Literal(content, k, k + 1, start, quoting, dollars);
             }
         }
 
-        return null;
+        return Unclosed(source, start);
+    }
+
+    private static Literal Unclosed(string source, int start) =>
+        new(
+            source.Length,
+            source.Length,
+            source.Length,
+            start,
+            Quoting.Regular,
+            0,
+            IsClosed: false
+        );
+
+    // Where the quotes that close a raw string start, or -1.
+    private static int EndOfRawContent(string source, int content, int quotes, int dollars)
+    {
+        for (var i = content; i < source.Length; i++)
+        {
+            if (source[i] == '"' && Run(source, i, '"') >= quotes)
+            {
+                return i;
+            }
+
+            if (dollars > 0 && source[i] == '{')
+            {
+                var braces = Run(source, i, '{');
+
+                if (braces < dollars)
+                {
+                    i += braces - 1;
+
+                    continue;
+                }
+
+                var end = EndOfHole(source, i);
+
+                if (end < 0)
+                {
+                    return -1;
+                }
+
+                i = end - 1;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int Run(string source, int at, char character)
+    {
+        var end = at;
+
+        while (end < source.Length && source[end] == character)
+        {
+            end++;
+        }
+
+        return end - at;
+    }
+
+    /// <summary>
+    /// Where the code goes on after the hole whose <c>{</c> is at <paramref name="open"/>, or -1. The braces of its
+    /// strings, characters, comments and format do not count.
+    /// </summary>
+    public static int EndOfHole(string source, int open)
+    {
+        var braces = 0;
+        var parentheses = 0;
+        var i = open;
+
+        while (i < source.Length)
+        {
+            var c = source[i];
+            var next = i + 1 < source.Length ? source[i + 1] : '\0';
+
+            if (c == '/' && next is '/' or '*')
+            {
+                i = EndOfComment(source, i);
+            }
+            else if (c == '\'')
+            {
+                i = EndOfCharacter(source, i);
+            }
+            else if (c is '"' or '$' or '@' && Read(source, i) is { } literal)
+            {
+                if (!literal.IsClosed)
+                {
+                    return -1;
+                }
+
+                i = literal.End;
+            }
+            else if (c == ':' && next == ':')
+            {
+                i += 2;
+            }
+            else if (c == ':' && parentheses == 0 && braces == Run(source, open, '{'))
+            {
+                // What follows is the format, which is text up to the '}'.
+                var close = source.IndexOf('}', i);
+
+                if (close < 0)
+                {
+                    return -1;
+                }
+
+                i = close;
+            }
+            else
+            {
+                braces +=
+                    c == '{' ? 1
+                    : c == '}' ? -1
+                    : 0;
+
+                parentheses +=
+                    c is '(' or '[' ? 1
+                    : c is ')' or ']' ? -1
+                    : 0;
+
+                i++;
+
+                if (braces == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    private static int EndOfComment(string source, int at)
+    {
+        if (source[at + 1] == '/')
+        {
+            var newLine = source.IndexOf('\n', at);
+
+            return newLine < 0 ? source.Length : newLine;
+        }
+
+        var close = source.IndexOf("*/", at + 2, StringComparison.Ordinal);
+
+        return close < 0 ? source.Length : close + 2;
+    }
+
+    // A quote with no other on its line is not that of a character: an apostrophe after '#region', say.
+    private static int EndOfCharacter(string source, int at)
+    {
+        for (var i = at + 1; i < source.Length && source[i] is not ('\r' or '\n'); i++)
+        {
+            if (source[i] == '\\')
+            {
+                i++;
+            }
+            else if (source[i] == '\'')
+            {
+                return i + 1;
+            }
+        }
+
+        return at + 1;
     }
 }
 
