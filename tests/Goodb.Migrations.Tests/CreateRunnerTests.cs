@@ -23,6 +23,7 @@ public sealed class CreateRunnerTests
         try
         {
             MigrationRunner.Create(Fixtures.TodoV1(), dir, "init");
+
             var tableless = SchemaSnapshotRegistry.Empty with
             {
                 Sources = [new SchemaSource("schema/app.goql", "module todo;", "snake_case")],

@@ -277,6 +277,7 @@ internal sealed record MigrationSet(
                 )
             )
         );
+
         diagnostics.AddRange(
             fileless.Select(x =>
                 Mismatch(
