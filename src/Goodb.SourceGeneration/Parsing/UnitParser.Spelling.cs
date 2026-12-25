@@ -3,10 +3,11 @@ using System.Collections.Generic;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-// 016 FR-025: words that C# (or SQL) is used to writing joined, and that are written apart here.
+// 016 FR-025: clause words that C# (or SQL) is used to writing joined, and that are written apart here. The joined
+// operators, such as 'isnull', are the expression parser's.
 internal sealed partial class UnitParser
 {
-    private static readonly Dictionary<string, string> JoinedWords = new(
+    private static readonly Dictionary<string, string> JoinedClauseWords = new(
         StringComparer.OrdinalIgnoreCase
     )
     {
@@ -15,25 +16,20 @@ internal sealed partial class UnitParser
         ["thenby"] = "order by a, b",
         ["thenbydescending"] = "order by a, b descending",
         ["onconflict"] = "on conflict",
-        ["notin"] = "not in",
-        ["isnull"] = "is null",
-        ["isnot"] = "is not",
-        ["isnotnull"] = "is not null",
     };
 
-    // Asked only where the parser cannot go on, so each of these words stays free to be a name.
-    private bool RefuseJoinedWord()
+    // For the places that wait for a clause or for the end of one. Elsewhere each of these words is free to be a name.
+    private void ErrorWhereClauseMayStart(string message)
     {
         if (
-            Current.Kind != TokenKind.Identifier
-            || !JoinedWords.TryGetValue(Current.Text, out var spelling)
+            Current.Kind == TokenKind.Identifier
+            && JoinedClauseWords.TryGetValue(Current.Text, out var spelling)
         )
         {
-            return false;
+            Removed($"'{Current.Text}' is not a word of the language; write '{spelling}'");
+            return;
         }
 
-        Removed($"'{Current.Text}' is not a word of the language; write '{spelling}'");
-
-        return true;
+        Error(message);
     }
 }

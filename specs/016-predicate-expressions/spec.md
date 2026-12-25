@@ -200,7 +200,8 @@ A developer filters by membership, with a fixed list or one supplied by the call
 - **FR-014**: Queries MUST accept `skip` and `take`, in that order, after `order by` and before `select`, each with an integer literal or parameter.
 - **FR-015**: `skip n when n` and `take n when n` MUST follow FR-012.
 - **FR-021**: In a shape with a collection, the page MUST be chosen before the children are aggregated: filters, `order by`, `skip` and `take`
-  apply in a derived table over the root, as in `FROM (SELECT a.* … ORDER BY … LIMIT 20) a CROSS JOIN LATERAL …`. The outer query MUST sort again,
+  apply in a derived table over the root, as in `FROM (SELECT a.id, a.name … ORDER BY … LIMIT 20) a CROSS JOIN LATERAL …`, with every column of
+  the root named. The outer query MUST sort again,
   because a join does not keep the order of a derived table.
 
 **Clauses**
