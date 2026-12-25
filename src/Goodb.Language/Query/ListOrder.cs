@@ -57,7 +57,7 @@ internal sealed class ListOrder(
 
         var reference = element.Model.References.First(x => x.Name == name);
 
-        var keyType = GoodbType.From(entities.Target(element, reference)!.KeyType);
+        var keyType = GoodbType.From(entities.KeyTypeOf(element, reference));
 
         return new SqlOrderExpr(
             new ColumnExpr(alias, EntityColumns.ForeignKeyColumn(reference, convention), keyType),

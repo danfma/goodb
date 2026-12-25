@@ -1,0 +1,190 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Matching;
+using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Replay;
+
+namespace Goodb.Migrations.Authoring.Planning;
+
+/// <summary>
+/// The constraints that a block has to remove and add by themselves, once those that restating and keeping members take
+/// away and bring are counted.
+/// </summary>
+internal sealed class ConstraintChanges
+{
+    private readonly EntityPair _pair;
+    private readonly NamingConvention _convention;
+
+    private ConstraintChanges(
+        EntityPair pair,
+        NamingConvention convention,
+        IReadOnlyList<ComparedConstraint> removed,
+        IReadOnlyList<ComparedConstraint> added
+    )
+    {
+        _pair = pair;
+        _convention = convention;
+        Removed = removed;
+        Added = added;
+    }
+
+    public IReadOnlyList<ComparedConstraint> Removed { get; }
+
+    public IReadOnlyList<ComparedConstraint> Added { get; }
+
+    /// <summary>
+    /// Whether it is the key that members mark, of one or of several: restating them says it, so none of them adds it.
+    /// </summary>
+    public static bool IsMarkedKey(ComparedConstraint constraint, EntityShape entity) =>
+        constraint.Role == ConstraintRole.PrimaryKey
+        && (
+            constraint.Declaration is not { } declaration
+            || !entity.Model.Constraints.Contains(declaration)
+        );
+
+    /// <summary>Whether restating the member takes the constraint away: its own, and the unique or key over it alone.</summary>
+    public static bool IsTakenBy(
+        ComparedConstraint constraint,
+        EntityShape entity,
+        string member
+    ) =>
+        IsOfTheMember(constraint, entity, member)
+        || (
+            constraint.Role is ConstraintRole.PrimaryKey or ConstraintRole.Unique
+            && constraint.OwnerMember == member
+        );
+
+    /// <summary>Whether it is an annotation of the member in the declaration that the shape comes from.</summary>
+    public static bool IsOfTheMember(
+        ComparedConstraint constraint,
+        EntityShape entity,
+        string member
+    ) =>
+        constraint.OwnerMember == member
+        && (
+            constraint.Declaration is not { } declaration
+            || entity.Model.Properties.Any(x =>
+                x.Name == member && x.Constraints.Contains(declaration)
+            )
+        );
+
+    /// <summary>Whether restating the member says the constraint: that of a reference says none.</summary>
+    public static bool IsRestated(
+        ComparedConstraint constraint,
+        EntityShape entity,
+        string member
+    ) => entity.Member(member) is { IsReference: false } && IsTakenBy(constraint, entity, member);
+
+    /// <param name="pair">The entity.</param>
+    /// <param name="altered">The members that are restated by <c>alter</c>.</param>
+    /// <param name="brought">The members that are added or restored.</param>
+    /// <param name="convention">The naming convention.</param>
+    public static ConstraintChanges Between(
+        EntityPair pair,
+        IReadOnlyList<MemberShape> altered,
+        IReadOnlyList<MemberShape> brought,
+        NamingConvention convention
+    )
+    {
+        var standing = Standing(pair, altered);
+
+        var restated = altered
+            .Concat(brought)
+            .SelectMany(member =>
+                pair.Target.ConstraintsOf(member.Name)
+                    .Where(x => IsRestated(x, pair.Target, member.Name))
+            )
+            .ToList();
+
+        var removed = standing
+            .Where(x => !pair.Target.Constraints.Any(x.IsSameAs) || restated.Any(x.IsSameAs))
+            .ToList();
+
+        var present = standing.Except(removed).Concat(restated).ToList();
+        var added = Missing(pair.Target, present, [.. altered, .. brought]);
+
+        return new ConstraintChanges(pair, convention, removed, added);
+    }
+
+    // What keeping a member takes with it, and what restating one does, is not removed again. A key stays until it is
+    // removed: none of its members can be kept before.
+    private static List<ComparedConstraint> Standing(
+        EntityPair pair,
+        IReadOnlyList<MemberShape> altered
+    )
+    {
+        var source = pair.Source;
+        var gone = pair.Difference.GoneMembers;
+
+        bool IsGone(string member) => gone.Any(x => x.Name == member);
+
+        return source
+            .Constraints.Where(x =>
+                (x.Role == ConstraintRole.PrimaryKey || !x.Members.Any(IsGone))
+                && !altered.Any(member => IsTakenBy(x, source, member.Name))
+                && !(
+                    IsMarkedKey(x, source)
+                    && !x.Members.Any(IsGone)
+                    && altered.Any(y => x.Members.Contains(y.Name))
+                )
+            )
+            .ToList();
+    }
+
+    // A key that its members say is added with them.
+    private static List<ComparedConstraint> Missing(
+        EntityShape target,
+        IReadOnlyList<ComparedConstraint> present,
+        IReadOnlyList<MemberShape> written
+    ) =>
+        target
+            .Constraints.Where(x =>
+                !present.Any(x.IsSameAs)
+                && !(IsMarkedKey(x, target) && x.Members.All(y => written.Any(z => z.Name == y)))
+            )
+            .ToList();
+
+    /// <summary>What <c>remove</c> names it by, once the table has the name that the project gives it.</summary>
+    public string RemovalOf(ComparedConstraint constraint)
+    {
+        var members = string.Join(", ", constraint.Members);
+
+        return constraint.Role switch
+        {
+            ConstraintRole.PrimaryKey => $"@primary({members})",
+            ConstraintRole.Unique => HasTwin(constraint)
+                ? $"@unique({members}, name: {GoodbqlText.Quoted(NameOf(constraint))})"
+                : $"@unique({members})",
+            _ => $"@check(name: {GoodbqlText.Quoted(NameOf(constraint))})",
+        };
+    }
+
+    // A derived name follows the table, which is renamed before the block.
+    private string NameOf(ComparedConstraint constraint)
+    {
+        if (
+            constraint.Declaration is not { SqlName: null } declaration
+            || _pair.Source.HasTableOf(_pair.Target)
+        )
+        {
+            return constraint.DatabaseName;
+        }
+
+        var renamed = _pair.Source.Model with
+        {
+            NameOverride = _pair.Target.Model.NameOverride,
+            SchemaOverride = _pair.Target.Model.SchemaOverride,
+        };
+
+        var owner = renamed.Properties.FirstOrDefault(x => x.Constraints.Contains(declaration));
+
+        return renamed.NameOf(declaration, owner, _convention);
+    }
+
+    private bool HasTwin(ComparedConstraint constraint) =>
+        _pair.Source.Constraints.Count(x =>
+            x.Role == ConstraintRole.Unique && x.Members.Equals(constraint.Members)
+        ) > 1;
+}

@@ -1,0 +1,63 @@
+using System.Linq;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.Migrations.Authoring.Writing;
+
+/// <summary>Writes values and expressions so that the lexer and the parser read them back to the same.</summary>
+internal static class GoodbqlText
+{
+    /// <summary>
+    /// A text in quotes. <c>\"</c> is the one escape of a schema and of a migration, so a quote alone is escaped and a
+    /// backslash stays as it is.
+    /// </summary>
+    public static string Quoted(string value) =>
+        "\"" + value.Replace("\"", "\\\"", System.StringComparison.Ordinal) + "\"";
+
+    /// <summary>A literal that is not <c>std::now()</c>.</summary>
+    public static string Literal(string text, bool isString) => isString ? Quoted(text) : text;
+
+    public static string Of(MemberDefault value) =>
+        value.IsNow ? "std::now()" : Literal(value.Text, value.IsString);
+
+    /// <summary>The expression of a <c>check</c>, with the parentheses that it was written with.</summary>
+    public static string Of(Expression expression) =>
+        expression switch
+        {
+            LogicalExpression x => Between(
+                x.Left,
+                x.Operator == LogicalOperator.And ? "&&" : "||",
+                x.Right
+            ),
+            ComparisonExpression x => Between(x.Left, x.Operator.Symbol(), x.Right),
+            ArithmeticExpression x => Between(
+                x.Left,
+                ArithmeticTranslator.Symbol(x.Operator),
+                x.Right
+            ),
+            BitExpression x => Between(x.Left, ArithmeticTranslator.Symbol(x.Operator), x.Right),
+            GroupedExpression x => $"({Of(x.Inner)})",
+            NotExpression x => "!" + Of(x.Operand),
+            NegationExpression x => Signed("-", Of(x.Operand)),
+            PrefixExpression x => Signed(ArithmeticTranslator.Symbol(x.Operator), Of(x.Operand)),
+            NullTestExpression x => Of(x.Operand) + (x.Negated ? " is not null" : " is null"),
+            MembershipExpression { Parameter: null } x => Of(x.Operand)
+                + (x.Negated ? " not in [" : " in [")
+                + string.Join(", ", x.Items.Select(Of))
+                + "]",
+            NameExpression x => x.Path,
+            LiteralExpression x => Literal(x.Text, x.Kind == LiteralKind.Text),
+            _ => throw new System.NotSupportedException(
+                $"A check holds no {expression.GetType().Name}."
+            ),
+        };
+
+    private static string Between(Expression left, string symbol, Expression right) =>
+        $"{Of(left)} {symbol} {Of(right)}";
+
+    // A sign before a sign or a number is set apart, or the two would read as something else.
+    private static string Signed(string sign, string operand) =>
+        operand.Length > 0 && (operand[0] is '-' or '+' || char.IsDigit(operand[0]))
+            ? $"{sign} {operand}"
+            : sign + operand;
+}

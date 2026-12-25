@@ -1247,11 +1247,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>Two migrations have one name (031).</summary>
-    public static readonly DiagnosticDescriptor RepeatedMigrationName = new(
+    /// <summary>A migration has a name that is none, or that another has (031).</summary>
+    public static readonly DiagnosticDescriptor UnusableMigrationName = new(
         id: "ORM233",
-        title: "Two migrations with one name",
-        messageFormat: "{0} and {1} have one name. Rename the one that is not applied.",
+        title: "A migration name that cannot be used",
+        messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1508,6 +1508,8 @@ internal sealed record DiagnosticInfo(
     EquatableArray<string> MessageArgs
 )
 {
+    public bool IsError => Descriptor.DefaultSeverity == DiagnosticSeverity.Error;
+
     /// <summary>The message of the descriptor with its arguments.</summary>
     public string Message =>
         string.Format(

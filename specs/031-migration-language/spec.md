@@ -1728,3 +1728,46 @@ tables as the schema; every row of [Keep, restore, drop](#keep-restore-drop), of
 tests: diagnostics from `AdditionalFiles`, the property that turns them off, cacheability (an edit of a unit does not
 replay). `Goodb.Migrations.Tests`: artifacts keep their hashes with the new property; two assemblies add their sources.
 `verify.sh` with a project that has migrations and lists nothing.
+
+### Piece F
+
+`create` and `migration lock` as a library in `Goodb.Migrations.Authoring`, reached by tests alone until piece H. What the
+table of [What `create` writes](#what-create-writes) leaves open, as built:
+
+- **One schema against another.** The last state of the replay is compared with the `.goql` files of the project, by the
+  names of modules, entities and members, over what the lowering makes of each. The order of columns is not compared.
+- **What is written as it is read.** A new entity or member restates what a scalar or an abstract entity says. The
+  `@unique` or `@primary` over one value member is written on the member; those of a reference are annotations of its entity.
+- **A change of the table** (`@table`, or `@schema` of the module) is a statement of its own, before anything that derives a
+  name from it.
+- **What cannot be written yet** (one column or one table for two things, a kept reference whose target was dropped) is a
+  `todo;` under a comment that says what to write first. Nothing is written for that entity, for what refers to it while it
+  is missing, or for what it still refers to. A later `create` writes the rest.
+- **Modules that move** are written so that one that leaves a database schema comes before the one that takes it. One
+  that cannot move stays, with its tables, for everything else that is written. Two entities whose names differ in case
+  alone are refused (`ORM131`), and two tables that do are one table, as on SQLite.
+- **`declare`** holds the changes of the members concerned, the constraints that name them, and, for a key, every live
+  reference to it. Fills (`= todo`) are not written inside it.
+- **A constraint over rows that exist** has the warning unless it is looser than one that was there, only has another name,
+  or is over new optional columns alone. A bound is compared when both are numbers.
+- **The rename that is suggested** is between a member gone and one added of one type and one optionality, as
+  [story 1](#1-a-first-migration-and-a-second) has it: none between `notes: String?` and `phone: String`.
+- **Also blocked**, each found by the chains of random schemas: a name of a constraint that a kept table or column holds; a
+  module whose move to another database schema would put a table on a kept one; a key that something left unwritten still
+  refers to; a reference that would come back to an entity without a key.
+- **Order inside `declare`**: the references are let go of (`keep`, `keep entity`) before any key changes, since keeping one
+  reads the key of its target. Names of another module than that of the block are written `module.Name`.
+- **The check**, in the tests of `Goodb.Migrations`: over every schema of the repository, and over chains of random schemas,
+  each file replays over the ones before it, and what then differs from the schema is what the file says it leaves.
+- **The name** that is not given is `migration_NNNN`, with the number of the file. A name that is none, like one that is
+  taken, is `ORM233`.
+- **Refused**, with nothing written: a schema with errors; a lock that disagrees or is of a newer language; a convention
+  other than that of the lock; a replay with any error, a `todo` left in an earlier file included. A stale hash is told and
+  the line stays as it is. What is about to be written is read back and replayed first.
+- **The two files.** Each is written beside its place and moved there; the migration first, never over a file, and it is
+  taken away again if the lock cannot be replaced. A machine that stops between the two leaves a migration that the lock
+  does not list (`ORM234`): delete that file and run `create` again.
+- **`--empty`** writes `module x;` with the first module that the migrations give, and an empty file when there is none yet.
+- **`migration lock`** replaces the stale hashes in their lines and keeps every other byte. A lock that is missing, or that
+  names other files than the directory, is `ORM234` and is left as it is: it adds no line and makes no lock. For a lock
+  that is missing the message says to restore the file from version control.

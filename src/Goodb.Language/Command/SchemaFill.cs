@@ -57,7 +57,7 @@ internal static class SchemaFill
         IReadOnlyList<SqlAssignment> written
     )
     {
-        var type = GoodbType.From(entities.Target(root, reference)!.KeyType);
+        var type = GoodbType.From(entities.KeyTypeOf(root, reference));
         var name = EntityColumns.ForeignKeyColumn(reference, convention);
         var column = new ColumnExpr(Alias: null, name, type);
 

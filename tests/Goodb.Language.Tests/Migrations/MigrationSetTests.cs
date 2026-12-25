@@ -147,7 +147,7 @@ public sealed class MigrationSetTests
             .That(Said(set))
             .IsEqualTo(
                 "ORM234 0001_create_shop.goqm(1,1): There is no migrations.lock beside the migrations. "
-                    + "Run 'goodb migration lock'."
+                    + "Restore the file from version control."
             );
     }
 

@@ -1,0 +1,353 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Matching;
+using Goodb.Migrations.Authoring.Planning.Blocking;
+using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.Migrations.Authoring.Planning;
+
+/// <summary>
+/// Writes the migration that takes what the migrations give to the schema of the project, in an order that replays
+/// (specs/031, "What <c>create</c> writes" and "Order").
+/// </summary>
+internal sealed class MigrationPlanner
+{
+    private readonly ReplayedSchema _replayed;
+    private readonly SchemaShape _project;
+    private readonly NamingConvention _convention;
+    private readonly SchemaMatch _match;
+    private readonly Blockage _blockage;
+    private readonly KeyRedefinitions _keys;
+    private readonly MigrationText _migration = new();
+    private readonly DeclareBlock _declare = new();
+    private readonly HashSet<EntityPair> _declared = [];
+    private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
+
+    private MigrationPlanner(
+        ReplayedSchema replayed,
+        SchemaShape project,
+        NamingConvention convention
+    )
+    {
+        _convention = convention;
+        _replayed = replayed;
+        _project = project;
+        (_match, _blockage) = BlockedEntities.Of(replayed, project);
+        _keys = KeyRedefinitions.Of(Writable, project);
+    }
+
+    private IEnumerable<EntityPair> Writable =>
+        _match.Pairs.Where(x => !_blockage.Holds(x.QualifiedName));
+
+    private IEnumerable<EntityShape> Created =>
+        _match.NewEntities.Where(x => !_blockage.Holds(x.QualifiedName));
+
+    public static MigrationPlan Plan(
+        SchemaState state,
+        SchemaShape project,
+        NamingConvention convention
+    )
+    {
+        var planner = new MigrationPlanner(
+            new ReplayedSchema(state, convention),
+            project,
+            convention
+        );
+
+        planner.WriteAll();
+
+        return new MigrationPlan(
+            planner._migration.ToString(),
+            planner.Unwritten(),
+            planner._blockage.UnmovedModules
+        );
+    }
+
+    private HashSet<QualifiedEntityName> Unwritten() =>
+        [
+            .. _blockage.Entities.Keys,
+            .. _match.GoneEntities.Except(Kept()).Select(x => x.QualifiedName),
+        ];
+
+    private void WriteAll()
+    {
+        WriteModules();
+
+        // A kept entity that comes back under another table frees the one it had, for one that moves or is created.
+        foreach (var pair in Writable.Where(x => x.IsRestored))
+        {
+            Restore(pair);
+        }
+
+        foreach (var pair in TableRenameOrder.Of(Writable.Where(x => !_declared.Contains(x))))
+        {
+            Retable(pair);
+        }
+
+        var created = Created.ToList();
+        var waiting = _keys.WaitingAmong(created);
+
+        foreach (var entity in created.Where(x => !waiting.Contains(x.QualifiedName)))
+        {
+            Create(entity);
+        }
+
+        foreach (var pair in Writable)
+        {
+            _changed.Add(
+                (pair, EntityChanges.Of(pair, _keys.DeclaredIn(pair), _project, _convention))
+            );
+        }
+
+        WriteDeclare();
+
+        foreach (var entity in created.Where(x => waiting.Contains(x.QualifiedName)))
+        {
+            Create(entity);
+        }
+
+        WriteBlocks();
+        WriteBlocked();
+        WriteCompletions();
+        WriteKept();
+    }
+
+    private void WriteModules()
+    {
+        foreach (var module in _project.Modules.Where(x => x.Entities.Count > 0))
+        {
+            if (_replayed.Live.Module(module.Name) is null)
+            {
+                Introduce(module);
+            }
+        }
+
+        var moving = ModuleMoveOrder.Of(_project, _match, _replayed, _blockage.UnmovedModules);
+
+        foreach (var module in moving)
+        {
+            _migration.Add(new ChangeLine(Moving(module)));
+        }
+    }
+
+    private void Introduce(ModuleShape module)
+    {
+        if (!_replayed.IsKeptModule(module.Name))
+        {
+            var schema = DeclarationText.Schema(module.Annotated);
+            var annotated = schema is null ? string.Empty : schema + " ";
+
+            _migration.CreateModule(
+                module.Name,
+                new ChangeLine($"create {annotated}module {module.Name};")
+            );
+
+            return;
+        }
+
+        _migration.Add(
+            new ChangeLine(
+                $"restore module {module.Name};",
+                ["The database schema that was kept comes back."]
+            )
+        );
+    }
+
+    private static string Moving(ModuleShape module) =>
+        DeclarationText.Schema(module.Annotated) is { } schema
+            ? $"alter {schema} module {module.Name};"
+            : $"alter module {module.Name} {{ remove @schema; }}";
+
+    // The name of the table is a statement of its own, before anything that derives a name from it.
+    private void Retable(EntityPair pair) =>
+        _migration.Add(pair.Module, Retabling(pair, pair.Name));
+
+    private static ChangeLine Retabling(EntityPair pair, string name) =>
+        DeclarationText.Table(pair.Target.Model) is { } table
+            ? new ChangeLine($"alter {table} entity {name};")
+            : new ChangeLine($"alter entity {name} {{ remove @table; }}");
+
+    private void Create(EntityShape entity)
+    {
+        var model = entity.Model;
+
+        var annotations = model
+            .Constraints.Where(x => !IsWrittenOnMember(model, x))
+            .Select(DeclarationText.OfEntity)
+            .Prepend(DeclarationText.Table(model))
+            .Where(x => x is not null)
+            .Distinct();
+
+        _migration.AddBlock(
+            entity.Module,
+            string.Join(" ", annotations.Prepend("create").Append($"entity {entity.Name}")),
+            [
+                .. entity.Members.Select(x => new ChangeLine(
+                    DeclarationText.Member(model, x.Name) + ";"
+                )),
+            ]
+        );
+    }
+
+    private static bool IsWrittenOnMember(EntityModel model, ConstraintModel constraint) =>
+        constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+        && constraint.Targets.Count == 1
+        && model.Properties.Any(x => x.Name == constraint.Targets[0]);
+
+    private void Restore(EntityPair pair)
+    {
+        var references = pair
+            .Target.Members.Where(x =>
+                x.IsReference && pair.Kept!.References.Any(y => y.Member == x.Name)
+            )
+            .ToList();
+
+        var comments = references
+            .SelectMany(x =>
+                OrphanQuery.WarningOf(pair.Target, x, _project.Entity(pair.Module, x.Type)!)
+            )
+            .Prepend("The entity comes back with its rows, which may be out of date.")
+            .ToList();
+
+        var line = new ChangeLine($"restore entity {pair.Name};", comments);
+
+        if (references.Any(x => !HasKeyFor(pair, x)))
+        {
+            _declare.Add(
+                pair.QualifiedName,
+                name => line with { Code = $"restore entity {name};" }
+            );
+
+            _declared.Add(pair);
+
+            if (!pair.Source.HasTableOf(pair.Target))
+            {
+                _declare.Add(pair.QualifiedName, name => Retabling(pair, name));
+            }
+        }
+        else
+        {
+            _migration.Add(pair.Module, line);
+        }
+    }
+
+    // A kept column takes the type of the key it comes back to by the rules of 'alter'.
+    private bool HasKeyFor(EntityPair pair, MemberShape reference)
+    {
+        var kept = pair.Kept!.References.First(x => x.Member == reference.Name);
+        var target = _project.Entity(pair.Module, reference.Type)!;
+
+        return target.Key.Count == 1
+            && TypeWidening.Allows(kept.Type, target.Member(target.Key[0])!.Type);
+    }
+
+    private void WriteDeclare()
+    {
+        // What lets go of a key comes first.
+        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Unlinked.Count > 0))
+        {
+            _declare.Alter(pair.QualifiedName, changes.Unlinked);
+        }
+
+        foreach (var entity in Kept().Where(IsReferrerOfRedefined))
+        {
+            _declare.Add(
+                entity.QualifiedName,
+                name => new ChangeLine($"keep entity {name};", Aside: $"drop entity {name};")
+            );
+        }
+
+        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Declared.Count > 0))
+        {
+            _declare.Alter(pair.QualifiedName, changes.Declared);
+        }
+
+        _declare.WriteTo(_migration);
+    }
+
+    private IReadOnlyList<EntityShape> Kept() => KeepOrder.Of(_match, _blockage);
+
+    private bool IsReferrerOfRedefined(EntityShape entity) => _keys.IsReferredBy(entity);
+
+    private void WriteBlocks()
+    {
+        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Written.Count > 0))
+        {
+            _migration.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Written);
+        }
+    }
+
+    private void WriteBlocked()
+    {
+        foreach (var (module, comments) in _blockage.Modules)
+        {
+            _migration.Add(module, new ChangeLine("todo;", comments));
+        }
+
+        foreach (var (entity, comments) in _blockage.Entities)
+        {
+            _migration.Add(entity.Module, new ChangeLine("todo;", comments));
+        }
+    }
+
+    private void WriteCompletions()
+    {
+        var completed = _changed.Where(x => x.Changes.Completions.Count > 0).ToList();
+
+        if (completed.Any(x => x.Changes.NeedsFill))
+        {
+            _migration.Add(
+                new ChangeLine(
+                    "todo;",
+                    [
+                        "Give each row that exists its own value before the members below are required.",
+                    ]
+                )
+            );
+        }
+
+        foreach (var (pair, changes) in completed)
+        {
+            _migration.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Completions);
+        }
+    }
+
+    private void WriteKept()
+    {
+        var kept = Kept();
+
+        foreach (var entity in kept.Where(x => !IsReferrerOfRedefined(x)))
+        {
+            var comments = entity.Members.Any(x => x.IsReference)
+                ? new[] { "Its foreign keys go; the table and its data stay." }
+                : null;
+
+            _migration.Add(
+                entity.Module,
+                new ChangeLine(
+                    $"keep entity {entity.Name};",
+                    comments,
+                    $"drop entity {entity.Name};"
+                )
+            );
+        }
+
+        foreach (var module in _replayed.Live.Modules.Where(x => _project.Module(x.Name) is null))
+        {
+            if (module.Entities.All(x => kept.Contains(x)))
+            {
+                _migration.Add(
+                    new ChangeLine(
+                        $"keep module {module.Name};",
+                        Aside: $"drop module {module.Name};"
+                    )
+                );
+            }
+        }
+    }
+}

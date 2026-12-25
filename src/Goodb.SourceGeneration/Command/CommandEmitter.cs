@@ -89,6 +89,15 @@ internal static class CommandEmitter
             : EmitWriteMethod(step);
     }
 
+    // What a step gives: its shape, or the number of rows without one.
+    private static (string Clr, string? Materializer, string? Projection) ResultOf(
+        PlannedCommand step,
+        string projectionName
+    ) =>
+        step.Result is { } shape
+            ? ShapeResult(shape, step.Root, projectionName)
+            : ("int", null, null);
+
     // Result shape → (CLR type, materializer expression, optional projection record source). Shared by the
     // with-block emitter and by EmitShapedMethod.
     private static (string Clr, string Materializer, string? Projection) ShapeResult(
@@ -197,33 +206,18 @@ internal static class CommandEmitter
     // the unit is all-or-nothing (provider-portable, no CTE). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
     private static string EmitWithBlock(PlannedMutation mutation, out string? projection)
     {
-        projection = null;
         var terminal = mutation.Terminal.Command;
         var methodName = Naming.ToPascalCase(terminal.Name);
+        var result = ResultOf(mutation.Terminal, terminal.ResultTypeName);
 
-        var terminalIsCount = mutation.Terminal.Result is null;
-        string terminalClr = "int";
-        string? terminalMat = null;
-
-        if (mutation.Terminal.Result is { } terminalShape)
-        {
-            var (clr, mat, proj) = ShapeResult(
-                terminalShape,
-                mutation.Terminal.Root,
-                terminal.ResultTypeName
-            );
-
-            terminalClr = clr;
-            terminalMat = mat;
-            projection = proj;
-        }
+        projection = result.Projection;
 
         var optional = terminal.MayReturnNoRow ? "?" : string.Empty;
         var cancellationToken = CancellationTokenName(terminal);
 
         var w = OpenMethod(
             terminal,
-            $"global::System.Threading.Tasks.ValueTask<{terminalClr}{optional}>"
+            $"global::System.Threading.Tasks.ValueTask<{result.Clr}{optional}>"
         );
 
         EmitDateTimeGuards(w, terminal);
@@ -239,20 +233,7 @@ internal static class CommandEmitter
 
         foreach (var (name, step) in mutation.Bindings)
         {
-            string bclr = "int";
-            string? bmat = null;
-
-            if (step.Result is { } shape)
-            {
-                var (clr, mat, _) = ShapeResult(
-                    shape,
-                    step.Root,
-                    methodName + "_" + name + "Result"
-                );
-
-                bclr = clr;
-                bmat = mat;
-            }
+            var bound = ResultOf(step, methodName + "_" + name + "Result");
 
             EmitCommandStep(
                 w,
@@ -260,8 +241,8 @@ internal static class CommandEmitter
                 "_" + name,
                 step.Statement,
                 step.Binds,
-                bclr,
-                bmat,
+                bound.Clr,
+                bound.Materializer,
                 step.Result is null,
                 MethodScope.Identifier(name)
             );
@@ -273,9 +254,9 @@ internal static class CommandEmitter
             string.Empty,
             mutation.Terminal.Statement,
             mutation.Terminal.Binds,
-            terminalClr,
-            terminalMat,
-            terminalIsCount,
+            result.Clr,
+            result.Materializer,
+            mutation.Terminal.Result is null,
             MethodScope.Result,
             terminal.MayReturnNoRow
         );

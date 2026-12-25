@@ -53,6 +53,10 @@ internal sealed record MigrationLock(
     public LocationInfo End =>
         At(Path, Entries.Count == 0 ? 1 : Entries[Entries.Count - 1].Line, 0, 0);
 
+    /// <summary>The first line of the lock of migrations written under that convention.</summary>
+    public static string HeaderFor(NamingConvention convention) =>
+        $"{Magic} {LockVersion} {Naming}{NamingConventions.Written(convention)}";
+
     public static MigrationLockReading Read(string path, string text)
     {
         var lines = LinesOf(path, text);

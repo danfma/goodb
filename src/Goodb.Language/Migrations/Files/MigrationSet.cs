@@ -157,7 +157,7 @@ internal sealed record MigrationSet(
         diagnostics.Add(
             Mismatch(
                 StartOf(migrations[0].Path),
-                $"There is no {MigrationLock.FileName} beside the migrations. Run 'goodb migration lock'."
+                $"There is no {MigrationLock.FileName} beside the migrations. Restore the file from version control."
             )
         );
     }
@@ -261,10 +261,10 @@ internal sealed record MigrationSet(
             {
                 diagnostics.Add(
                     Report(
-                        DiagnosticDescriptors.RepeatedMigrationName,
+                        DiagnosticDescriptors.UnusableMigrationName,
                         file,
-                        first.FileName.Label,
-                        file.FileName.Label
+                        $"{first.FileName.Label} and {file.FileName.Label} have one name. Rename the one that is not "
+                            + "applied."
                     )
                 );
             }

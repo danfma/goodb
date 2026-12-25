@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 
@@ -24,6 +25,15 @@ internal sealed record SchemaModel(
     /// Whether something of the file is left out for naming an alias or a trait that is reported in another place (035).
     /// </summary>
     public bool LeavesMembersOut { get; init; }
+
+    /// <summary>
+    /// The entities of the file that were declared before it, which are reported there and have no table here. The others
+    /// may still refer to them.
+    /// </summary>
+    public EquatableArray<EntityModel> Repeated { get; init; }
+
+    /// <summary>The entities that a reference of the file may reach.</summary>
+    public IReadOnlyList<EntityModel> Reachable => [.. Entities, .. Repeated];
 
     /// <summary>Whether the schema is free of error-severity diagnostics and safe to emit.</summary>
     public bool IsValid => Diagnostics.Count == 0 && !LeavesMembersOut;

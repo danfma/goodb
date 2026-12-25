@@ -24,6 +24,9 @@ internal sealed record CatalogEntity(
     string ClrName
 )
 {
+    /// <summary>What a column that refers to an entity without a single key, or to none, is declared as.</summary>
+    public const string KeyTypeWithoutKey = "Uuid";
+
     /// <summary>
     /// The member that is the key, or the first of the members that are; <see langword="null"/> without one.
     /// </summary>
@@ -34,7 +37,7 @@ internal sealed record CatalogEntity(
     /// The type of the column that refers to this entity: the key's, or <c>Uuid</c> when no single member is the
     /// key, as the DDL declares it.
     /// </summary>
-    public string KeyType => Key?.DslType ?? "Uuid";
+    public string KeyType => Key?.DslType ?? KeyTypeWithoutKey;
 }
 
 /// <summary>
@@ -143,6 +146,13 @@ internal sealed class EntityCatalog
         _templates.TryGetValue((owner.Module, reference.TargetEntity), out var template)
             ? template
             : Find(reference.TargetEntity, owner.Module);
+
+    /// <summary>
+    /// The type of the column of a reference. A reference to an entity that is not there has one too: the schema says what is
+    /// wrong with it, and a unit that only reads the column has nothing to add.
+    /// </summary>
+    public string KeyTypeOf(CatalogEntity owner, ReferenceModel reference) =>
+        Target(owner, reference)?.KeyType ?? CatalogEntity.KeyTypeWithoutKey;
 
     /// <summary>Reports why <see cref="Find"/> found nothing for a unit (ORM010 or ORM043).</summary>
     public DiagnosticInfo Unresolved(string unitName, string name, LocationInfo location)
