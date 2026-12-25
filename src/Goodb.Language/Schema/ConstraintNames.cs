@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -25,6 +26,27 @@ internal static class ConstraintNames
     /// </summary>
     public static string OfColumnKey(string table) => Start(table, NameBytes - 5) + "_pkey";
 
+    /// <summary>The name of a constraint of a member that was given none, over the column of that member.</summary>
+    public static string OfMember(ConstraintKind kind, string table, string column) =>
+        kind == ConstraintKind.Primary
+            ? OfColumnKey(table)
+            : Of($"{table}_{column}", SuffixOf(kind));
+
+    /// <summary>The name of a constraint of an entity that was given none, over the columns it names.</summary>
+    public static string OfEntity(
+        ConstraintKind kind,
+        string table,
+        IReadOnlyList<string> columns
+    ) =>
+        kind switch
+        {
+            // A key of one column has the name PostgreSQL would give it on the column, wherever it is declared.
+            ConstraintKind.Primary when columns.Count == 1 => OfColumnKey(table),
+            ConstraintKind.Primary => Of(table, SuffixOf(kind)),
+            ConstraintKind.Check => Of(table, SuffixOf(kind)),
+            _ => Of($"{table}_{string.Join("_", columns)}", SuffixOf(kind)),
+        };
+
     /// <summary>
     /// <c>{stem}_{kind}</c>. One that does not fit 63 bytes keeps its beginning and its kind, and a hash of the
     /// whole of it takes the place of what is left out.
@@ -42,6 +64,25 @@ internal static class ConstraintNames
 
         return Start(name, NameBytes - suffix.Length) + suffix;
     }
+
+    private static string SuffixOf(ConstraintKind kind) =>
+        kind switch
+        {
+            ConstraintKind.Primary => "pkey",
+            ConstraintKind.Unique => "key",
+            ConstraintKind.Check => "check",
+            ConstraintKind.Max => "max",
+            ConstraintKind.Min => "min",
+            ConstraintKind.MaxExclusive => "maxx",
+            ConstraintKind.MinExclusive => "minx",
+            ConstraintKind.MaxLength => "maxlen",
+            ConstraintKind.MinLength => "minlen",
+            ConstraintKind.Length => "len",
+            ConstraintKind.Range => "range",
+            ConstraintKind.OneOf => "oneof",
+            ConstraintKind.Regex => "regex",
+            _ => throw new NotSupportedException($"A '{kind}' is no constraint with a name."),
+        };
 
     // The longest beginning of the name that takes no more than `bytes` and splits no character.
     private static string Start(string name, int bytes)
