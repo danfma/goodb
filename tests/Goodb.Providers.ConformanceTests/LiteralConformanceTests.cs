@@ -138,6 +138,108 @@ public sealed class LiteralConformanceTests
         await Assert.That(sqlite).IsEquivalentTo(expected);
     }
 
+    [Test]
+    public async Task Bounds_of_a_date_and_a_time_are_enforced()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+            var id = 0;
+
+            async Task<string> Days<T>(
+                Func<int, DateOnly, ValueTask<T>> add,
+                params string[] values
+            )
+            {
+                var outcomes = new List<string>();
+
+                foreach (var value in values)
+                {
+                    var day = DateOnly.Parse(value, CultureInfo.InvariantCulture);
+                    outcomes.Add(await Outcome(() => add(++id, day)));
+                }
+
+                return string.Join(" ", outcomes);
+            }
+
+            async Task<string> Hours<T>(
+                Func<int, TimeOnly, ValueTask<T>> add,
+                params string[] values
+            )
+            {
+                var outcomes = new List<string>();
+
+                foreach (var value in values)
+                {
+                    var hour = TimeOnly.Parse(value, CultureInfo.InvariantCulture);
+                    outcomes.Add(await Outcome(() => add(++id, hour)));
+                }
+
+                return string.Join(" ", outcomes);
+            }
+
+            return
+            [
+                "starts: "
+                    + await Days(
+                        (key, value) => session.AddTermStart(key, value),
+                        "2023-12-31",
+                        "2024-01-01",
+                        "2030-12-31",
+                        "2031-01-01"
+                    ),
+                "inside: "
+                    + await Days(
+                        (key, value) => session.AddTermInside(key, value),
+                        "2024-01-01",
+                        "2024-01-02",
+                        "2030-12-30",
+                        "2030-12-31"
+                    ),
+                "opens: "
+                    + await Hours(
+                        (key, value) => session.AddTermOpening(key, value),
+                        "07:59:59",
+                        "08:00",
+                        "18:00:00.5",
+                        "18:00:00.6"
+                    ),
+                "day: "
+                    + await Days(
+                        (key, value) => session.AddTermDay(key, value),
+                        "2024-01-03",
+                        "2024-01-04"
+                    ),
+                "hour: "
+                    + await Hours(
+                        (key, value) => session.AddTermHour(key, value),
+                        "10:00",
+                        "11:30:00.25",
+                        "10:01"
+                    ),
+                "noon: "
+                    + await Hours(
+                        (key, value) => session.AddTermNoon(key, value),
+                        "12:00",
+                        "12:00:01"
+                    ),
+            ];
+        });
+
+        var expected = new[]
+        {
+            "starts: refused stored stored refused",
+            "inside: refused stored stored refused",
+            "opens: refused stored stored refused",
+            "day: stored refused",
+            "hour: stored stored refused",
+            "noon: stored refused",
+        };
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
     private static async Task<string> Outcome<T>(Func<ValueTask<T>> insert)
     {
         try

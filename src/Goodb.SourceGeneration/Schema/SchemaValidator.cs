@@ -233,7 +233,7 @@ internal static class SchemaValidator
             entity.Properties.FirstOrDefault(x => x.Name == name);
     }
 
-    // A literal that bounds a date and time or a Decimal, as an argument or in a check, has to be one.
+    // A literal that bounds a member, as an argument or in a check, has to be of its type.
     private static void CheckLiterals(
         ConstraintModel constraint,
         PropertyModel? member,
@@ -277,6 +277,10 @@ internal static class SchemaValidator
                     DiagnosticDescriptors.NotALocalDateTime,
                 "Decimal" when !DecimalLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.NotADecimal,
+                "Date" when !DateLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                "Time" when !TimeLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.LiteralOfAnotherType,
                 "Uuid" when !UuidLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.LiteralOfAnotherType,
                 _ => null,
@@ -337,6 +341,8 @@ internal static class SchemaValidator
         dslType switch
         {
             "Uuid" => "write a Uuid in quotes",
+            "Date" => "write \"yyyy-MM-dd\"",
+            "Time" => "write \"HH:mm:ss\"",
             _ => "write a number in the range of the type",
         };
 

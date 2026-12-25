@@ -16,6 +16,11 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     private const string TimestampPattern =
         @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|infinity)(?:\+00)?'";
 
+    // Matches DateLiteral.Sql and TimeLiteral.Sql, on the same terms.
+    private const string DatePattern = @"DATE '(\d{4}-\d\d-\d\d)'";
+
+    private const string TimePattern = @"TIME '(\d\d:\d\d:\d\d)(\.\d{6})?'";
+
     // How SQLite stores DateTime.MaxValue, which PostgreSQL holds as infinity.
     private const string LastMicrosecond = "9999-12-31 23:59:59.999999";
 
@@ -36,8 +41,24 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     // As the generator's SqliteRenderer: a date and time is stored without its type or offset.
     protected override string RenderConstraint(ConstraintSnapshot constraint) =>
         constraint.Kind == ConstraintSnapshotKind.Check
-            ? Regex.Replace(base.RenderConstraint(constraint), TimestampPattern, BareText)
+            ? BareLiterals(base.RenderConstraint(constraint))
             : base.RenderConstraint(constraint);
+
+    private static string BareLiterals(string check)
+    {
+        var moments = Regex.Replace(check, TimestampPattern, BareText);
+        var dates = Regex.Replace(moments, DatePattern, "'$1'");
+
+        return Regex.Replace(dates, TimePattern, BareTime);
+    }
+
+    // SQLite holds seven digits of a fraction of a second.
+    private static string BareTime(Match time)
+    {
+        var fraction = time.Groups[2].Value;
+
+        return "'" + time.Groups[1].Value + (fraction.Length > 0 ? fraction + "0" : "") + "'";
+    }
 
     private static string BareText(Match timestamp)
     {

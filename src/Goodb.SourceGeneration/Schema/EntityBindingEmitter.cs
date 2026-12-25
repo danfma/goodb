@@ -369,7 +369,7 @@ internal static class EntityBindingEmitter
                     break;
                 case CheckTokenKind.String:
                     parts.Add(
-                        member is { DslType: "DateTime" or "LocalDateTime" or "Uuid" }
+                        member is not null && IsWrittenByType(member)
                             ? Literal(t.Text, member)
                             : Quoted(t.Text)
                     );
@@ -391,7 +391,7 @@ internal static class EntityBindingEmitter
         foreach (var a in c.Args)
         {
             parts.Add(
-                member.DslType is "DateTime" or "LocalDateTime" or "Uuid" ? Literal(a.Value, member)
+                IsWrittenByType(member) ? Literal(a.Value, member)
                 : a.IsString ? Quoted(a.Value)
                 : Literal(a.Value, member)
             );
@@ -400,7 +400,11 @@ internal static class EntityBindingEmitter
         return string.Join(", ", parts);
     }
 
-    // A bound of a constraint, as written; SchemaValidator has refused a date and time that is not of its type.
+    // Whether a quoted literal of the member is written as its type says, instead of as the text it is.
+    private static bool IsWrittenByType(PropertyModel member) =>
+        member.DslType is "DateTime" or "LocalDateTime" or "Date" or "Time" or "Uuid";
+
+    // A bound of a constraint, as written; SchemaValidator has refused a literal that is not of its type.
     private static string Literal(string value, PropertyModel member) =>
         member.DslType switch
         {
@@ -409,6 +413,8 @@ internal static class EntityBindingEmitter
             ),
             "LocalDateTime" when LocalDateTimeLiteral.TryParse(value, out var ticks) =>
                 LocalDateTimeLiteral.Sql(ticks),
+            "Date" when DateLiteral.TryParse(value, out var date) => DateLiteral.Sql(date),
+            "Time" when TimeLiteral.TryParse(value, out var ticks) => TimeLiteral.Sql(ticks),
             "Decimal" => DecimalLiteral.Sql(value),
             "Uuid" when UuidLiteral.TryParse(value, out var id) => UuidLiteral.Sql(id),
             _ => value,
