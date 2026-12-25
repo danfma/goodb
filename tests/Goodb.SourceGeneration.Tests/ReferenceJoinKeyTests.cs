@@ -22,7 +22,7 @@ public sealed class ReferenceJoinKeyTests
 
     [Test]
     [Arguments(SeveralColumns, new[] { "ORM165", "ORM098" })]
-    [Arguments(NoKey, new[] { "ORM098" })]
+    [Arguments(NoKey, new[] { "ORM166", "ORM098" })]
     public async Task A_filter_through_a_reference_needs_a_single_column_key(
         string target,
         string[] expected

@@ -946,6 +946,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A reference targets an entity that has no primary key.</summary>
+    public static readonly DiagnosticDescriptor KeylessReference = new(
+        id: "ORM166",
+        title: "Reference to an entity without a key",
+        messageFormat: "Reference '{0}' targets '{1}', which has no primary key for the reference to hold; mark a member of '{1}' with @primary, or declare a value member here instead of the reference",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

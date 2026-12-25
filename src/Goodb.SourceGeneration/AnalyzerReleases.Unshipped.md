@@ -85,3 +85,4 @@ ORM132  | GoodbQL | Error    | Check that a database cannot run
 ORM133  | GoodbQL | Error    | Entity without a column
 ORM150  | GoodbQL | Error    | Returning that cannot tell a missing row
 ORM165  | GoodbQL | Error    | Reference to an entity with a composite key
+ORM166  | GoodbQL | Error    | Reference to an entity without a key
