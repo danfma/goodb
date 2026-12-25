@@ -67,6 +67,13 @@ internal sealed class StallingRelay : IAsyncDisposable
         stall?.TrySetResult();
     }
 
+    /// <summary>No new link is made from now on: the server cannot be reached.</summary>
+    public void Close()
+    {
+        _listener.Stop();
+        Cut();
+    }
+
     public async ValueTask DisposeAsync()
     {
         Resume();
@@ -88,7 +95,8 @@ internal sealed class StallingRelay : IAsyncDisposable
                 links.Add(LinkAsync(client));
             }
         }
-        catch (OperationCanceledException) { }
+        catch (Exception exception)
+            when (exception is OperationCanceledException or SocketException) { }
 
         await Task.WhenAll(links);
     }

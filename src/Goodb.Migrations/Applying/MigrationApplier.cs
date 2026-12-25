@@ -82,9 +82,16 @@ internal sealed class MigrationApplier(
                 // The connection is given back first: the pool may have no other.
                 await held.DisposeAsync().ConfigureAwait(false);
 
-                if (!await IsRecordedAsync(history, migration).ConfigureAwait(false))
+                var isRecorded = await IsRecordedAsync(history, migration).ConfigureAwait(false);
+
+                if (isRecorded != true)
                 {
-                    var notKnown = MigrationRefusal.NotKnown(migration, unanswered, applied);
+                    var notKnown = MigrationRefusal.NotKnown(
+                        migration,
+                        unanswered,
+                        wasRead: isRecorded is not null,
+                        applied
+                    );
 
                     return new ApplyReport(applied, notKnown);
                 }
@@ -106,7 +113,11 @@ internal sealed class MigrationApplier(
     }
 
     // With a new connection, and not with the token of the call: the run is over, and this says how it ended.
-    private async ValueTask<bool> IsRecordedAsync(HistoryTable history, PreparedMigration migration)
+    // Null when the history cannot be read, which says nothing of the record.
+    private async ValueTask<bool?> IsRecordedAsync(
+        HistoryTable history,
+        PreparedMigration migration
+    )
     {
         try
         {
@@ -124,8 +135,7 @@ internal sealed class MigrationApplier(
         }
         catch (DbException)
         {
-            // The server cannot be asked, so nothing is known.
-            return false;
+            return null;
         }
     }
 
