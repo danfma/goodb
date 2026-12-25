@@ -1,7 +1,9 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Text;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -116,33 +118,45 @@ internal static class NamingConventions
 internal static class NameResolution
 {
     /// <summary>
-    /// Finds value-column name collisions within an entity under the active convention: two distinct
-    /// members resolving to the same database column name (FR-057). Reported as ORM013.
+    /// Finds column name collisions within an entity under the active convention: two members, a reference's foreign
+    /// key among them, resolving to the same database column name, or to names PostgreSQL cuts to one (FR-057).
+    /// Reported as ORM013.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> FindColumnCollisions(
         EntityModel entity,
         NamingConvention convention
     )
     {
-        var seen = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        foreach (var property in entity.Properties)
-        {
-            var dbName = NamingConventions.Resolve(
-                property.Name,
-                property.NameOverride,
-                convention
+        var values = entity.Properties.Select(x =>
+            (
+                Member: x.Name,
+                Column: NamingConventions.Resolve(x.Name, x.NameOverride, convention)
+            )
+        );
+
+        var keys = EntityColumns
+            .ToOne(entity)
+            .Select(x =>
+                (Member: x.Name, Column: EntityColumns.ForeignKeyColumn(x, convention))
             );
-            if (seen.TryGetValue(dbName, out var firstMember))
+
+        var seen = new Dictionary<string, string>(System.StringComparer.Ordinal);
+
+        foreach (var (member, column) in values.Concat(keys))
+        {
+            var kept = ConstraintNames.Kept(column);
+
+            if (seen.TryGetValue(kept, out var firstMember))
             {
                 yield return new DiagnosticInfo(
                     DiagnosticDescriptors.NameCollision,
                     null,
-                    new EquatableArray<string>([entity.Name, firstMember, property.Name, dbName])
+                    new EquatableArray<string>([entity.Name, firstMember, member, kept])
                 );
             }
             else
             {
-                seen[dbName] = property.Name;
+                seen[kept] = member;
             }
         }
     }

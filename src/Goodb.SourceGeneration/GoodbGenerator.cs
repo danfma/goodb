@@ -70,7 +70,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 var clashes = EntityDeclarations
                     .Repeated(allSchemas)
-                    .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming));
+                    .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming))
+                    .Concat(EntityDeclarations.SharingACutName(allSchemas, generatorConfig.Naming));
 
                 foreach (var diagnostic in clashes)
                 {

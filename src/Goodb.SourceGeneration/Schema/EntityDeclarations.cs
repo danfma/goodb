@@ -61,6 +61,33 @@ internal static class EntityDeclarations
             ));
 
     /// <summary>
+    /// ORM013 for entities of a module whose table names PostgreSQL cuts to one.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> SharingACutName(
+        IEnumerable<SchemaModel> schemas,
+        NamingConvention convention
+    ) =>
+        Concrete(FirstOfEach(schemas))
+            .GroupBy(x =>
+                (
+                    x.Schema.ModuleName,
+                    Table: ConstraintNames.Kept(
+                        NamingConventions.Resolve(x.Entity.Name, x.Entity.NameOverride, convention)
+                    )
+                )
+            )
+            .Where(x => x.Count() > 1)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.CutTableName,
+                FileOf(x.Last().Schema),
+                new EquatableArray<string>([
+                    string.Join(" and ", x.Select(d => $"'{d.Entity.Name}'")),
+                    x.Key.ModuleName,
+                    x.Key.Table,
+                ])
+            ));
+
+    /// <summary>
     /// The schemas, in the order given, with only the first declaration of each entity by file path: what code is
     /// generated from, so that a repeated one does not take the generator down.
     /// </summary>

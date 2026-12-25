@@ -557,6 +557,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Two entities of a module would be one table on PostgreSQL, which keeps 63 bytes of a name.</summary>
+    public static readonly DiagnosticDescriptor CutTableName = new(
+        id: "ORM013",
+        title: "Database name collision",
+        messageFormat: "Entities {0} of module '{1}' are both the table '{2}' on PostgreSQL, which keeps 63 bytes of a name; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary><c>std::now()</c>, an instant, is assigned to a member that cannot hold one.</summary>
     public static readonly DiagnosticDescriptor NowOfAnotherType = new(
         id: "ORM058",
