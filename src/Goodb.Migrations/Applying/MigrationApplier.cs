@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Diagnostics;
 
@@ -50,11 +51,11 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
             return new ApplyReport(applied, refusal);
         }
 
-        var recorded = reading.Records.Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        var recorded = reading.Records.Select(x => x.Name).ToHashSet();
 
         foreach (var migration in sequence.Migrations)
         {
-            if (recorded.Contains(migration.File.Name.Value))
+            if (recorded.Contains(migration.File.Name))
             {
                 continue;
             }
@@ -183,10 +184,7 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
         IReadOnlyList<HistoryRecord> records
     )
     {
-        var byName = sequence.Migrations.ToDictionary(
-            x => x.File.Name.Value,
-            StringComparer.Ordinal
-        );
+        var byName = sequence.Migrations.ToDictionary(x => x.File.Name);
 
         foreach (var record in records)
         {
@@ -199,7 +197,7 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
                 );
             }
 
-            if (migration.Hash.Value != record.Hash)
+            if (migration.Hash != record.Hash)
             {
                 return MigrationRefusal.Of(
                     DiagnosticDescriptors.AppliedMigrationChanged,
@@ -218,7 +216,7 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
     )
     {
         var renamed = sequence.Migrations.FirstOrDefault(x =>
-            x.Hash.Value == missing.Hash && records.All(y => y.Name != x.File.Name.Value)
+            x.Hash == missing.Hash && records.All(y => y.Name != x.File.Name)
         );
 
         return renamed is null

@@ -1,6 +1,7 @@
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Applying;
 
@@ -48,7 +49,9 @@ internal sealed class PreparedMigration
         bool withoutTransaction = false
     )
     {
-        var isKeptWhole = changes.All(x => x.Change is RunSql { PostgreSqlStatements.Count: <= 1 });
+        var isKeptWhole = changes.All(x =>
+            x.Change is RunSql sql && sql.StatementsFor(SqlDialects.PostgreSql).Count <= 1
+        );
 
         if (withoutTransaction && !isKeptWhole)
         {

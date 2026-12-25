@@ -114,6 +114,25 @@ public sealed class MigrationScriptConformanceTests
         await Assert.That(script.Split("BEGIN;\n").Length).IsEqualTo(2);
     }
 
+    [Test]
+    public async Task Without_a_transaction_the_record_is_kept_where_the_history_is()
+    {
+        await using var database = await CreateAsync();
+
+        var sequence = MigrationSequence.Of([
+            Initial(),
+            Prepared(2, "path", "path", withoutTransaction: true, Sql("SET search_path TO app")),
+        ]);
+
+        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
+
+        await Assert.That(await database.RunWithPsqlAsync(script)).IsEqualTo(string.Empty);
+
+        await Assert
+            .That(await database.RecordedAsync())
+            .IsEquivalentTo(["create|1|script", "path|2|script"]);
+    }
+
     private static async Task SameAsync(AppliedDatabase scripted, AppliedDatabase applied)
     {
         await Assert

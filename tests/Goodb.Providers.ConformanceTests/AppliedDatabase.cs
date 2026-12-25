@@ -30,6 +30,8 @@ internal sealed class AppliedDatabase : IAsyncDisposable
 
     public string ConnectionString => _database.ConnectionString;
 
+    public static TableRef Item => LoweredSchema.Of(Schema).Table("Item");
+
     public static async Task<AppliedDatabase> CreateAsync()
     {
         var database = await PostgresDatabase.CreateAsync();
@@ -84,10 +86,6 @@ internal sealed class AppliedDatabase : IAsyncDisposable
             new CreateTable(schema.Entity("Owner"))
         );
     }
-
-    public static TableRef Item => LoweredSchema.Of(Schema).Table("Item");
-
-    public static LoweredSchema Lowered => LoweredSchema.Of(Schema);
 
     public Task<ApplyReport> ApplyAsync(params PreparedMigration[] migrations) =>
         ApplyAsync(allowDestructive: false, CancellationToken.None, migrations);

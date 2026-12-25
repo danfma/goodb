@@ -4,7 +4,7 @@ using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.Migrations.Changes;
+namespace Goodb.Migrations.Changes.PostgreSql;
 
 /// <summary>A table before and after a rename, of itself or of its columns.</summary>
 /// <param name="Before">The table as it was.</param>
@@ -64,6 +64,9 @@ internal static class DerivedNames
                     table.After.Table,
                     constraint.Name,
                     after.Name,
+                    IsIndex: constraint.Kind
+                        is ConstraintIrKind.PrimaryKey
+                            or ConstraintIrKind.Unique,
                     (from, to) =>
                         new RenameConstraint(table.After.Table, constraint with { Name = from }, to)
                 );
@@ -84,6 +87,7 @@ internal static class DerivedNames
                     table.After.Table,
                     key.Name,
                     after.Name,
+                    IsIndex: false,
                     (from, to) =>
                         new RenameForeignKey(table.After.Table, after with { Name = from }, to)
                 );
@@ -91,8 +95,7 @@ internal static class DerivedNames
         }
     }
 
-    // A rename waits while another of its schema still holds the name it takes; names that are exchanged go through
-    // one aside.
+    // A rename waits while another still holds the name it takes; names that are exchanged go through one aside.
     private static List<DatabaseChange> InOrder(List<PendingRename> pending)
     {
         var changes = new List<DatabaseChange>();
@@ -100,9 +103,7 @@ internal static class DerivedNames
 
         while (pending.Count > 0)
         {
-            var free = pending.FindIndex(x =>
-                !pending.Any(y => y.Table.Schema == x.Table.Schema && y.From == x.To)
-            );
+            var free = pending.FindIndex(x => !pending.Any(y => Holds(y, x.To, x)));
 
             if (free >= 0)
             {
@@ -119,6 +120,12 @@ internal static class DerivedNames
 
         return changes;
     }
+
+    // A name is one of its table; that of a key or a 'unique' is also the name of an index, which is one of its schema.
+    private static bool Holds(PendingRename holder, string name, PendingRename wanting) =>
+        holder.From == name
+        && holder.Table.Schema == wanting.Table.Schema
+        && (holder.Table == wanting.Table || (holder.IsIndex && wanting.IsIndex));
 
     // Of the constraints of a table those that PostgreSQL has, the key that a column declares among them.
     private static IEnumerable<ConstraintDef> Kept(CreateTableStatement table)
@@ -197,5 +204,6 @@ internal sealed record PendingRename(
     TableRef Table,
     string From,
     string To,
+    bool IsIndex,
     Func<string, string, DatabaseChange> Change
 );
