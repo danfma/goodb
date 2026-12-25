@@ -12,12 +12,12 @@ public sealed class AssignedValueTests
     private const string Schema = """
         module app;
 
-        scalar TicketCode extending Uuid { }
+        scalar TicketCode extending Uuid;
 
-        entity Owner { id: Uuid { constraint primary; } }
+        entity Owner { @primary id: Uuid; }
 
         entity T {
-          id: Int { constraint primary; }
+          @primary id: Int;
           s: String?;
           c: Char?;
           b: Byte?;
@@ -152,11 +152,11 @@ public sealed class AssignedValueTests
     }
 
     [Test]
-    [Arguments("u: Uuid { constraint one_of(\"abc\"); }")]
-    [Arguments("u: Uuid { constraint check (u != \"abc\"); }")]
+    [Arguments("@one_of(\"abc\") u: Uuid;")]
+    [Arguments("@check(u != \"abc\") u: Uuid;")]
     public async Task Constraint_literal_that_is_not_a_uuid_is_refused(string member)
     {
-        var diagnostics = Diagnostics($"entity K {{ id: Int {{ constraint primary; }} {member} }}");
+        var diagnostics = Diagnostics($"entity K {{ @primary id: Int; {member} }}");
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);
     }

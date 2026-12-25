@@ -177,8 +177,8 @@ is read. It is a `System.DateTime` in C#.
 
 ```dql
 entity Appointment {
-  id: Uuid { constraint primary; }
-  starts: LocalDateTime { constraint min("2000-01-01T00:00:00"); }
+  @primary id: Uuid;
+  @min("2000-01-01T00:00:00") starts: LocalDateTime;
   cancelled: LocalDateTime?;
 }
 ```

@@ -2,14 +2,14 @@
 module shop;
 
 entity Product {
-  id: Int { constraint primary; }
+  @primary id: Int;
   name: String;
   stock: Int;
   reviews: Set<Review>;
 }
 
 entity Review {
-  id: Int { constraint primary; }
+  @primary id: Int;
   product: Product;
   stars: Int;
 }

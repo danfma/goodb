@@ -12,7 +12,7 @@ public sealed class AbstractEntityResolutionTests
     private const string Concrete = """
         module crm;
 
-        entity Party { id: Int { constraint primary; } name: String; }
+        entity Party { @primary id: Int; name: String; }
         """;
 
     private const string Abstract = """
@@ -59,8 +59,8 @@ public sealed class AbstractEntityResolutionTests
         var result = Run(
             """
             module app;
-            abstract entity Party { id: Int { constraint primary; } }
-            entity Deal { id: Int { constraint primary; } party: Party; }
+            abstract entity Party { @primary id: Int; }
+            entity Deal { @primary id: Int; party: Party; }
             mutation q(id: Int) { insert Deal d { d.id = id d.party = id } }
             """,
             Concrete

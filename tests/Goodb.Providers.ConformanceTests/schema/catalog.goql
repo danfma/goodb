@@ -1,41 +1,40 @@
 module catalog;
 
 entity Widget {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   name: String;
   quantity: Int;
 }
 
 entity Author {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   name: String;
 }
 
 entity Article {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   title: String;
   writer: Author;
   tags: Set<Tag>;
 }
 
 entity Tag {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   label: String;
   article: Article;
 }
 
 entity Document {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   data: Json;
 }
 
 # Feature 012: a constrained entity proving the database enforces the generated constraints.
 entity Account {
-  id: Uuid { constraint primary; }
-  email: String {
-    constraint unique as accounts_email_key;
-    constraint max_length(10);
-  }
+  @primary id: Uuid;
+  @unique(name: "accounts_email_key")
+  @max_length(10)
+  email: String;
 }
 
 
@@ -156,7 +155,7 @@ query article_dto(id: Uuid) {
 
 # Feature 018: every value type, required and optional, read through a collection.
 entity Batch {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   name: String;
   samples: Set<Sample>;
   labels: Set<Label>;
@@ -165,7 +164,7 @@ entity Batch {
 
 # Feature 020: the two JSON types.
 entity Memo {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   batch: Batch;
   data: Json;
   raw: JsonText;
@@ -173,25 +172,25 @@ entity Memo {
 }
 
 entity Label {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   batch: Batch;
-  text: String { annotation column("label_text"); }
+  @column("label_text") text: String;
 }
 
 entity Section {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   title: String;
   parent: Section?;
   sections: Set<Section>;
 }
 
 entity Company {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   name: String;
 }
 
 entity Inspector {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   name: String;
   level: Int;
   company: Company;
@@ -199,7 +198,7 @@ entity Inspector {
 }
 
 entity Sample {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   batch: Batch;
   inspector: Inspector?;
   inspector_company: Company?;

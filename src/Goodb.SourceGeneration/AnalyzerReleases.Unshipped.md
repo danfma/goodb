@@ -21,13 +21,11 @@ ORM025  | GoodbQL | Error    | Clauses are out of canonical order
 ORM026  | GoodbQL | Error    | Insert is missing a required member
 ORM027  | GoodbQL | Error    | Result member is not in the projected shape
 ORM028  | GoodbQL | Error    | Duplicate member
-ORM029  | GoodbQL | Error    | Unknown constraint
 ORM030  | GoodbQL | Error    | Constraint not applicable to member type
 ORM031  | GoodbQL | Error    | Constraint references an unknown member
 ORM032  | GoodbQL | Error    | Duplicate constraint name
 ORM033  | GoodbQL | Error    | Unknown scalar base type
 ORM034  | GoodbQL | Error    | Inheritance conflict
-ORM035  | GoodbQL | Error    | Removed member modifier syntax
 ORM036  | GoodbQL | Error    | Invalid annotation or constraint target
 ORM037  | GoodbQL | Error    | Collection inside a collection
 ORM038  | GoodbQL | Error    | Collection without a reference back to its owner
@@ -53,3 +51,8 @@ ORM057  | GoodbQL | Error    | Two units of one name in a group
 ORM058  | GoodbQL | Error    | Value of another type than the member
 ORM059  | GoodbQL | Error    | Clause the unit cannot use
 ORM100  | GoodbQL | Error    | Module given two database schemas
+ORM105  | GoodbQL | Error    | Removed declaration syntax
+ORM106  | GoodbQL | Error    | Unknown annotation
+ORM107  | GoodbQL | Error    | Repeated annotation
+ORM108  | GoodbQL | Error    | Annotation with nothing after it
+ORM109  | GoodbQL | Error    | Wrong annotation arguments

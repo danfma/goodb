@@ -2,7 +2,7 @@
 module formats;
 
 entity Reading {
-  id: Int { constraint primary; }
+  @primary id: Int;
   amount: Decimal?;
   key: Uuid?;
   at: DateTime?;
@@ -12,12 +12,12 @@ entity Reading {
 }
 
 entity Owner {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   pets: Set<Pet>;
 }
 
 entity Pet {
-  id: Int { constraint primary; }
+  @primary id: Int;
   owner: Owner;
 }
 

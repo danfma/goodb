@@ -19,7 +19,7 @@ public sealed class NamingDiagnosticTests
             module shop;
 
             entity Thing {
-              id: Uuid { constraint primary; }
+              @primary id: Uuid;
               userId: Int;
               user_id: Int;
             }
@@ -40,7 +40,7 @@ public sealed class NamingDiagnosticTests
             module shop;
 
             entity Thing {
-              id: Uuid { constraint primary; }
+              @primary id: Uuid;
               userId: Int;
               tenantId: Int;
             }

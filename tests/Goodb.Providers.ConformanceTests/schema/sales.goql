@@ -2,13 +2,13 @@ module sales;
 
 # Entities with the same names as the ones of module `crm`, with other columns and key types.
 entity Customer {
-  id: Int { constraint primary; }
+  @primary id: Int;
   name: String;
   orders: Set<Order>;
 }
 
 entity Order {
-  id: Int { constraint primary; }
+  @primary id: Int;
   customer: Customer;
 }
 

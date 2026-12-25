@@ -14,7 +14,7 @@ public sealed class CommandEmitTests
         module catalog;
 
         entity Widget {
-          id: Uuid { constraint primary; }
+          @primary id: Uuid;
           name: String;
           quantity: Int;
         }
@@ -189,8 +189,8 @@ public sealed class CommandEmitTests
         const string refSchema = """
             module app;
 
-            entity User { id: Uuid { constraint primary; } name: String; }
-            entity Post { id: Uuid { constraint primary; } title: String; author: User; }
+            entity User { @primary id: Uuid; name: String; }
+            entity Post { @primary id: Uuid; title: String; author: User; }
             """;
         const string commands =
             "module app;\nmutation create_post(id: Uuid, title: String, author: Uuid) { insert Post p { p.id = id p.title = title p.author = author } }";
@@ -226,8 +226,8 @@ public sealed class CommandEmitTests
         const string refSchema = """
             module app;
 
-            entity User { id: Uuid { constraint primary; } name: String; }
-            entity Post { id: Uuid { constraint primary; } title: String; author: User; }
+            entity User { @primary id: Uuid; name: String; }
+            entity Post { @primary id: Uuid; title: String; author: User; }
             """;
         const string commands =
             "module app;\nmutation create_user_with_post(uid: Uuid, name: String, pid: Uuid, title: String) { with u = (insert User x { x.id = uid x.name = name }) insert Post p { p.id = pid p.title = title p.author = u } returning p.id }";

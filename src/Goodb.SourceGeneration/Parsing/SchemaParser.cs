@@ -1,7 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Microsoft.CodeAnalysis.Text;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -18,16 +18,15 @@ internal readonly record struct ParseResult(
 );
 
 /// <summary>
-/// Hand-written recursive-descent parser for the GoodbQL v1 schema grammar (FR-047): a module
-/// declaration and entity declarations whose members use a unified <c>name: [multi] Type[?]</c> form.
-/// A member typed as a known value type is a property; otherwise it is a link. Members are required by
-/// default; a trailing <c>?</c> makes them optional. Emits located diagnostics (ORM001 syntax, ORM003
-/// unknown type) and recovers to the next member boundary.
+/// Hand-written recursive-descent parser for the GoodbQL schema grammar (FR-047): a module declaration, scalars and
+/// entities whose members use a unified <c>name: [multi] Type[?];</c> form, each with its annotations in front (028).
+/// A member typed as a known value type is a property; otherwise it is a link. Members are required by default; a
+/// trailing <c>?</c> makes them optional. The forms that annotations replaced are read too, so that each is one error
+/// showing its new text.
 /// </summary>
 internal sealed class SchemaParser
 {
-    private readonly string _filePath;
-    private readonly List<Token> _tokens;
+    private readonly TokenStream _tokens;
     private readonly List<DiagnosticInfo> _diagnostics = [];
 
     // Feature 012 US4: custom scalar types declared so far (must precede their use). A member typed
@@ -42,98 +41,118 @@ internal sealed class SchemaParser
         System.StringComparer.Ordinal
     );
     private string? _moduleSchema;
-    private int _pos;
 
-    private SchemaParser(string filePath, List<Token> tokens)
-    {
-        _filePath = filePath;
-        _tokens = tokens;
-    }
+    private SchemaParser(string filePath, string text) =>
+        _tokens = new TokenStream(filePath, text, _diagnostics);
 
-    public static ParseResult Parse(string filePath, string text)
-    {
-        var parser = new SchemaParser(filePath, Lexer.Tokenize(text));
-        return parser.ParseSchema();
-    }
-
-    private Token Current => _tokens[_pos];
-
-    private bool IsKeyword(string keyword) =>
-        Current.Kind == TokenKind.Identifier && Current.Text == keyword;
+    public static ParseResult Parse(string filePath, string text) =>
+        new SchemaParser(filePath, text).ParseSchema();
 
     private ParseResult ParseSchema()
     {
         var moduleName = "Goodb.Generated";
         var entities = new List<EntityModel>();
+        var annotations = AnnotationReader.Read(_tokens);
 
-        if (IsKeyword("module"))
+        if (_tokens.IsKeyword("module"))
         {
-            _pos++;
-            if (Current.Kind == TokenKind.Identifier)
-            {
-                moduleName = Current.Text;
-                _pos++;
-            }
-            else
-            {
-                Error("expected a module name after 'module'");
-            }
-
-            _moduleSchema = TryParseDbNames(most: 1) is [var moduleSchema] ? moduleSchema : null;
-            Expect(TokenKind.Semicolon, "';' after the module declaration");
+            moduleName = ParseModule(annotations);
+            annotations = AnnotationReader.Read(_tokens);
         }
 
-        while (Current.Kind != TokenKind.EndOfFile)
+        while (!_tokens.IsAtEnd)
         {
-            if (IsKeyword("entity"))
-            {
-                var entity = ParseEntity(isAbstract: false);
-                if (entity is not null)
-                {
-                    entities.Add(entity);
-                }
-            }
-            else if (IsKeyword("abstract"))
-            {
-                _pos++; // 'abstract'
-                if (IsKeyword("entity"))
-                {
-                    var entity = ParseEntity(isAbstract: true);
-                    if (entity is not null)
-                    {
-                        entities.Add(entity);
-                    }
-                }
-                else
-                {
-                    Error("expected 'entity' after 'abstract'");
-                }
-            }
-            else if (IsKeyword("scalar"))
-            {
-                ParseScalar();
-            }
-            else if (
-                IsKeyword("query")
-                || IsKeyword("mutation")
-                || IsKeyword("command")
-                || IsKeyword("group")
-            )
-            {
-                // Units (queries/mutations) share the unified .goql file; they are owned by the UnitParser.
-                // Skip their balanced { … } body here so a single file can hold both schema and units.
-                SkipUnitDeclaration();
-            }
-            else
-            {
-                Error(
-                    $"unexpected '{Describe(Current)}'; expected 'entity', 'abstract', or 'scalar'"
-                );
-                _pos++;
-            }
+            ParseDeclaration(annotations, entities);
+            annotations = AnnotationReader.Read(_tokens);
         }
+
+        RefuseDangling(annotations);
 
         return new ParseResult(moduleName, entities, _diagnostics, _moduleSchema);
+    }
+
+    // module := annotation* 'module' name ';'
+    private string ParseModule(IReadOnlyList<Annotation> annotations)
+    {
+        _tokens.Advance(); // 'module'
+        var name = "Goodb.Generated";
+
+        if (_tokens.Current.Kind == TokenKind.Identifier)
+        {
+            name = _tokens.Advance().Text;
+        }
+        else
+        {
+            _tokens.Error("expected a module name after 'module'");
+        }
+
+        var target = new AnnotationTarget(DeclarationKind.Module, name);
+        _moduleSchema = DeclarationAnnotations.Read(_tokens, annotations, target).Schema;
+
+        if (RemovedDatabaseName.Read(_tokens, most: 1) is { } removed)
+        {
+            _moduleSchema = removed.Names.Count > 0 ? removed.Names[0] : null;
+
+            ReportRemoved(
+                removed.Location,
+                "db(…)",
+                _moduleSchema is null
+                    ? $"'module {name};'"
+                    : $"'@schema(\"{_moduleSchema}\") module {name};'"
+            );
+        }
+
+        _tokens.Expect(TokenKind.Semicolon, "';' after the module declaration");
+
+        return name;
+    }
+
+    private void ParseDeclaration(List<Annotation> annotations, List<EntityModel> entities)
+    {
+        if (_tokens.IsKeyword("entity"))
+        {
+            AddEntity(ParseEntity(annotations, isAbstract: false), entities);
+        }
+        else if (_tokens.IsKeyword("abstract"))
+        {
+            _tokens.Advance();
+
+            if (_tokens.IsKeyword("entity"))
+            {
+                AddEntity(ParseEntity(annotations, isAbstract: true), entities);
+            }
+            else
+            {
+                _tokens.Error("expected 'entity' after 'abstract'");
+            }
+        }
+        else if (_tokens.IsKeyword("scalar"))
+        {
+            ParseScalar(annotations);
+        }
+        else if (
+            _tokens.IsKeyword("query")
+            || _tokens.IsKeyword("mutation")
+            || _tokens.IsKeyword("command")
+            || _tokens.IsKeyword("group")
+        )
+        {
+            // Units (queries/mutations) share the unified .goql file; they are owned by the UnitParser, which
+            // refuses their annotations. Skip their balanced { … } body here.
+            SkipUnitDeclaration();
+        }
+        else if (annotations.Count > 0)
+        {
+            RefuseDangling(annotations);
+            _tokens.Advance();
+        }
+        else
+        {
+            _tokens.Error(
+                $"unexpected '{TokenStream.Describe(_tokens.Current)}'; expected 'entity', 'abstract', or 'scalar'"
+            );
+            _tokens.Advance();
+        }
     }
 
     /// <summary>
@@ -144,15 +163,15 @@ internal sealed class SchemaParser
     private void SkipUnitDeclaration()
     {
         var depth = 0;
-        while (Current.Kind != TokenKind.EndOfFile)
+        while (!_tokens.IsAtEnd)
         {
-            if (Current.Kind == TokenKind.LeftBrace)
+            if (_tokens.Current.Kind == TokenKind.LeftBrace)
             {
                 depth++;
             }
-            else if (Current.Kind == TokenKind.RightBrace)
+            else if (_tokens.Current.Kind == TokenKind.RightBrace)
             {
-                _pos++;
+                _tokens.Advance();
                 if (depth <= 1)
                 {
                     return;
@@ -162,113 +181,224 @@ internal sealed class SchemaParser
                 continue;
             }
 
-            _pos++;
+            _tokens.Advance();
         }
     }
 
-    private EntityModel? ParseEntity(bool isAbstract)
+    // entity := annotation* ['abstract'] 'entity' name ['extending' name, …] '{' (annotation* member)* '}'
+    private EntityModel? ParseEntity(IReadOnlyList<Annotation> annotations, bool isAbstract)
     {
-        _pos++; // 'entity'
-        if (Current.Kind != TokenKind.Identifier)
+        _tokens.Advance(); // 'entity'
+
+        if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            Error("expected an entity name after 'entity'");
+            _tokens.Error("expected an entity name after 'entity'");
+
             return null;
         }
 
-        var name = Current.Text;
-        var nameToken = Current;
-        _pos++;
+        var nameToken = _tokens.Advance();
+        var name = nameToken.Text;
+        var extends = ParseExtends();
+        var kind = isAbstract ? DeclarationKind.AbstractEntity : DeclarationKind.Entity;
+        var declared = DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(kind, name)
+        );
+        var (table, schema) = ParseRemovedTable(name);
 
-        // Optional inheritance: `entity Y extending A, B { … }` (US5). Bases must be declared earlier.
+        if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
+        {
+            return null;
+        }
+
+        var members = new EntityMembers();
+        members.Constraints.AddRange(declared.Constraints);
+        ParseEntityBody(name, members);
+        _tokens.Expect(TokenKind.RightBrace, "'}' to close the entity body");
+
+        var flattened = Flatten(name, nameToken, extends, members);
+        var model = new EntityModel(
+            name,
+            new EquatableArray<PropertyModel>([.. flattened.Properties]),
+            new EquatableArray<ReferenceModel>([.. flattened.References]),
+            declared.Table ?? table,
+            IsAbstract: isAbstract,
+            Extends: new EquatableArray<string>([.. extends]),
+            Constraints: new EquatableArray<ConstraintModel>([.. flattened.Constraints]),
+            SchemaOverride: declared.Schema ?? schema ?? _moduleSchema
+        );
+        _entitiesByName[name] = model;
+
+        return model;
+    }
+
+    // Optional inheritance: `entity Y extending A, B { … }` (US5). Bases must be declared earlier.
+    private List<string> ParseExtends()
+    {
         var extends = new List<string>();
-        if (IsKeyword("extending"))
+
+        if (!_tokens.IsKeyword("extending"))
         {
-            _pos++; // 'extending'
-            do
-            {
-                if (Current.Kind == TokenKind.Identifier)
-                {
-                    extends.Add(Current.Text);
-                    _pos++;
-                }
-                else
-                {
-                    Error("expected a base entity name after 'extending'");
-                    break;
-                }
-            } while (Current.Kind == TokenKind.Comma && (_pos++ >= 0));
+            return extends;
         }
 
-        // Optional explicit table name: `entity RecentPost db("recent_post") { … }` (FR-054).
-        // One name is the table, in the schema of the module; two are the schema and the table.
-        var dbNames = TryParseDbNames(most: 2);
-        var nameOverride = dbNames is [.., var tableName] ? tableName : null;
-        var schemaOverride = dbNames.Count > 1 ? dbNames[0] : _moduleSchema;
+        _tokens.Advance();
 
-        if (!Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
+        do
         {
-            return null;
+            if (_tokens.Current.Kind != TokenKind.Identifier)
+            {
+                _tokens.Error("expected a base entity name after 'extending'");
+
+                break;
+            }
+
+            extends.Add(_tokens.Advance().Text);
+        } while (_tokens.Accept(TokenKind.Comma));
+
+        return extends;
+    }
+
+    // The `db("table")` or `db("schema", "table")` that '@table' replaced.
+    private (string? Table, string? Schema) ParseRemovedTable(string entity)
+    {
+        if (RemovedDatabaseName.Read(_tokens, most: 2) is not { } removed)
+        {
+            return (null, null);
         }
 
-        var properties = new List<PropertyModel>();
-        var references = new List<ReferenceModel>();
-        var entityConstraints = new List<ConstraintModel>();
-        var entityAnnotations = new List<AnnotationModel>();
-
-        while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
+        var table = removed.Names.Count > 0 ? removed.Names[removed.Names.Count - 1] : null;
+        var schema = removed.Names.Count > 1 ? removed.Names[0] : null;
+        var newText = (table, schema) switch
         {
-            // Entity-level constraint/annotation: `constraint …;` / `annotation …;` (not a member,
-            // which would be `name :`). Distinguish by the following token not being a colon.
-            if (IsKeyword("constraint") && Peek().Kind != TokenKind.Colon)
+            (null, _) => $"'entity {entity}'",
+            (_, null) => $"'@table(\"{table}\")' before 'entity {entity}'",
+            _ => $"'@table(\"{table}\", schema: \"{schema}\")' before 'entity {entity}'",
+        };
+
+        ReportRemoved(removed.Location, "db(…)", newText);
+
+        return (table, schema);
+    }
+
+    private void ParseEntityBody(string entity, EntityMembers members)
+    {
+        while (true)
+        {
+            var annotations = AnnotationReader.Read(_tokens);
+
+            if (_tokens.Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
             {
-                ParseConstraintStatement(entityConstraints, entityLevel: true);
+                RefuseDangling(annotations);
+
+                return;
             }
-            else if (IsKeyword("annotation") && Peek().Kind != TokenKind.Colon)
+
+            if (RemovedStatement.StartsAt(_tokens))
             {
-                ParseAnnotationStatement(entityAnnotations);
+                RefuseDangling(annotations);
+                ParseRemovedEntityStatement(entity, members);
             }
-            else if (Current.Kind == TokenKind.Identifier)
+            else if (_tokens.Current.Kind == TokenKind.Identifier)
             {
-                ParseMember(properties, references);
+                ParseMember(entity, annotations, members);
             }
             else
             {
-                Error($"unexpected '{Describe(Current)}' in entity body");
-                RecoverToMemberEnd();
+                _tokens.Error(
+                    $"unexpected '{TokenStream.Describe(_tokens.Current)}' in entity body"
+                );
+                _tokens.Advance();
+                _tokens.SkipStatement();
+            }
+        }
+    }
+
+    private void ParseRemovedEntityStatement(string entity, EntityMembers members)
+    {
+        var keyword = _tokens.Current.Text;
+
+        if (RemovedStatement.Read(_tokens) is not { } removed)
+        {
+            return;
+        }
+
+        var constraint = removed.Constraint;
+
+        if (constraint is not null)
+        {
+            members.Constraints.Add(constraint);
+        }
+
+        ReportRemoved(removed.Location, keyword, NewPlaceOf(entity, keyword, removed));
+    }
+
+    // Where the annotation that replaces a statement of an entity is written.
+    private static string NewPlaceOf(string entity, string keyword, RemovedStatement removed)
+    {
+        if (keyword == "annotation")
+        {
+            return "nothing, as it had no effect on an entity";
+        }
+
+        var isOfOneMember =
+            removed.Constraint?.Kind
+            is not (
+                null
+                or ConstraintKind.Primary
+                or ConstraintKind.Unique
+                or ConstraintKind.Check
+            );
+
+        return isOfOneMember
+            ? $"'{removed.NewText}' before the member"
+            : $"'{removed.NewText}' before 'entity {entity}'";
+    }
+
+    // Inheritance (US5): inherited members + constraints from each base are composed into this entity's single
+    // table. Bases are looked up among already-parsed entities (so a cycle or forward reference simply isn't
+    // found). A duplicate member name → ORM034.
+    private EntityMembers Flatten(
+        string entity,
+        Token nameToken,
+        IReadOnlyList<string> extends,
+        EntityMembers own
+    )
+    {
+        var flattened = new EntityMembers();
+        var names = new HashSet<string>(System.StringComparer.Ordinal);
+
+        void Add(IEnumerable<PropertyModel> properties, IEnumerable<ReferenceModel> references)
+        {
+            foreach (var property in properties)
+            {
+                if (Claim(property.Name))
+                {
+                    flattened.Properties.Add(property);
+                }
+            }
+
+            foreach (var reference in references)
+            {
+                if (Claim(reference.Name))
+                {
+                    flattened.References.Add(reference);
+                }
             }
         }
 
-        Expect(TokenKind.RightBrace, "'}' to close the entity body");
-
-        // Flatten inheritance (US5): inherited members + constraints from each base are composed into
-        // this entity's single table. Bases are looked up among already-parsed entities (so a cycle
-        // or forward reference simply isn't found). A duplicate member name → ORM034.
-        var finalProps = new List<PropertyModel>();
-        var finalRefs = new List<ReferenceModel>();
-        var finalConstraints = new List<ConstraintModel>();
-        var finalAnnotations = new List<AnnotationModel>();
-        var memberNames = new HashSet<string>(System.StringComparer.Ordinal);
-
-        void AddProp(PropertyModel p)
+        bool Claim(string member)
         {
-            if (!memberNames.Add(p.Name))
+            if (names.Add(member))
             {
-                ReportInheritanceConflict(name, $"duplicate member '{p.Name}'", nameToken);
-                return;
+                return true;
             }
 
-            finalProps.Add(p);
-        }
+            ReportInheritanceConflict(entity, $"duplicate member '{member}'", nameToken);
 
-        void AddRef(ReferenceModel r)
-        {
-            if (!memberNames.Add(r.Name))
-            {
-                ReportInheritanceConflict(name, $"duplicate member '{r.Name}'", nameToken);
-                return;
-            }
-
-            finalRefs.Add(r);
+            return false;
         }
 
         foreach (var baseName in extends)
@@ -276,109 +406,96 @@ internal sealed class SchemaParser
             if (!_entitiesByName.TryGetValue(baseName, out var baseEntity))
             {
                 ReportInheritanceConflict(
-                    name,
+                    entity,
                     $"unknown or not-yet-declared base '{baseName}'",
                     nameToken
                 );
+
                 continue;
             }
 
-            foreach (var p in baseEntity.Properties)
-            {
-                AddProp(p);
-            }
-
-            foreach (var r in baseEntity.References)
-            {
-                AddRef(r);
-            }
-
-            finalConstraints.AddRange(baseEntity.Constraints);
-            finalAnnotations.AddRange(baseEntity.Annotations);
+            Add(baseEntity.Properties, baseEntity.References);
+            flattened.Constraints.AddRange(baseEntity.Constraints);
         }
 
-        foreach (var p in properties)
-        {
-            AddProp(p);
-        }
+        Add(own.Properties, own.References);
+        flattened.Constraints.AddRange(own.Constraints);
 
-        foreach (var r in references)
-        {
-            AddRef(r);
-        }
-
-        finalConstraints.AddRange(entityConstraints);
-        finalAnnotations.AddRange(entityAnnotations);
-
-        var model = new EntityModel(
-            name,
-            new EquatableArray<PropertyModel>([.. finalProps]),
-            new EquatableArray<ReferenceModel>([.. finalRefs]),
-            nameOverride,
-            IsAbstract: isAbstract,
-            Extends: new EquatableArray<string>([.. extends]),
-            Constraints: new EquatableArray<ConstraintModel>([.. finalConstraints]),
-            Annotations: new EquatableArray<AnnotationModel>([.. finalAnnotations]),
-            SchemaOverride: schemaOverride
-        );
-        _entitiesByName[name] = model;
-        return model;
+        return flattened;
     }
 
     private void ReportInheritanceConflict(string entity, string detail, Token at) =>
-        _diagnostics.Add(
-            new DiagnosticInfo(
-                DiagnosticDescriptors.InheritanceConflict,
-                LocationOf(at),
-                new EquatableArray<string>([entity, detail])
-            )
+        _tokens.Report(
+            DiagnosticDescriptors.InheritanceConflict,
+            _tokens.LocationOf(at),
+            entity,
+            detail
         );
 
-    // scalar_decl := 'scalar' Name 'extending' Base '{' (constraint_stmt | annotation_stmt)* '}'
-    private void ParseScalar()
+    // scalar := annotation* 'scalar' Name 'extending' Base ';'
+    private void ParseScalar(IReadOnlyList<Annotation> annotations)
     {
-        _pos++; // 'scalar'
-        if (Current.Kind != TokenKind.Identifier)
+        _tokens.Advance(); // 'scalar'
+
+        if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            Error("expected a scalar type name after 'scalar'");
+            _tokens.Error("expected a scalar type name after 'scalar'");
+
             return;
         }
 
-        var nameToken = Current;
-        var name = Current.Text;
-        _pos++;
+        var nameToken = _tokens.Advance();
+        var name = nameToken.Text;
 
-        if (!IsKeyword("extending"))
+        if (!_tokens.IsKeyword("extending"))
         {
-            Error("expected 'extending' after the scalar name");
+            _tokens.Error("expected 'extending' after the scalar name");
+
             return;
         }
 
-        _pos++; // 'extending'
-        if (Current.Kind != TokenKind.Identifier)
+        _tokens.Advance();
+
+        if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            Error("expected a base type after 'extending'");
+            _tokens.Error("expected a base type after 'extending'");
+
             return;
         }
 
-        var baseType = Current.Text;
-        var baseToken = Current;
-        _pos++;
+        var baseToken = _tokens.Advance();
+        var baseType = baseToken.Text;
+        var target = new AnnotationTarget(DeclarationKind.Scalar, name);
+        var constraints = DeclarationAnnotations
+            .Read(_tokens, annotations, target)
+            .Constraints.ToList();
 
-        var constraints = new List<ConstraintModel>();
-        var annotations = new List<AnnotationModel>();
-        ParseMemberBlock(constraints, annotations);
+        if (_tokens.Current.Kind == TokenKind.LeftBrace)
+        {
+            var location = _tokens.LocationOf(_tokens.Current);
+            var block = ReadRemovedBlock();
+            constraints.AddRange(block.Constraints());
+            ReportRemoved(
+                location,
+                "{ … }",
+                $"'{Joined(annotations, block)}scalar {name} extending {baseType};'"
+            );
+        }
+        else
+        {
+            _tokens.Expect(TokenKind.Semicolon, "';' after the scalar");
+        }
 
         // The base must be a known value type (ORM033 otherwise).
         if (!TypeMap.TryMap(baseType, out _))
         {
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.UnknownScalarBase,
-                    LocationOf(baseToken),
-                    new EquatableArray<string>([name, baseType])
-                )
+            _tokens.Report(
+                DiagnosticDescriptors.UnknownScalarBase,
+                _tokens.LocationOf(baseToken),
+                name,
+                baseType
             );
+
             return;
         }
 
@@ -386,690 +503,318 @@ internal sealed class SchemaParser
             name,
             baseType,
             new EquatableArray<ConstraintModel>([.. constraints]),
-            LocationOf(nameToken)
+            _tokens.LocationOf(nameToken)
         );
     }
 
-    // The quoted names of `db("…")`, none when it is not written. An empty name is an error, save where it stands alone
-    // for the table of an entity, which has always meant no name of its own.
-    private List<string> TryParseDbNames(int most)
-    {
-        var names = new List<string>();
-
-        if (!IsKeyword("db") || Peek().Kind != TokenKind.LeftParen)
-        {
-            return names;
-        }
-
-        _pos++; // 'db'
-        _pos++; // '('
-
-        while (true)
-        {
-            if (Current.Kind != TokenKind.String)
-            {
-                Error("expected a quoted database name inside db(\"…\")");
-
-                break;
-            }
-
-            names.Add(Current.Text);
-            _pos++;
-
-            if (names.Count == most || Current.Kind != TokenKind.Comma)
-            {
-                break;
-            }
-
-            _pos++; // ','
-        }
-
-        Expect(TokenKind.RightParen, "')' to close the db(\"…\") override");
-
-        if ((most == 1 || names.Count > 1) && names.Any(string.IsNullOrEmpty))
-        {
-            Error("a database name cannot be empty");
-        }
-
-        return [.. names.Where(x => !string.IsNullOrEmpty(x))];
-    }
-
-    // member  := name ':' typeExpr modifier* ';'
+    // member := annotation* name ':' typeExpr ';'
     // typeExpr := ('Set'|'List'|'Bag') '<' Target '>' | 'Map' '<' Key ',' Target '>' | Type ['?']
-    private void ParseMember(List<PropertyModel> properties, List<ReferenceModel> references)
+    private void ParseMember(
+        string entity,
+        IReadOnlyList<Annotation> annotations,
+        EntityMembers members
+    )
     {
-        var name = Current.Text;
-        _pos++;
+        var name = _tokens.Advance().Text;
 
-        if (!Expect(TokenKind.Colon, "':' between the member name and its type"))
+        if (!_tokens.Expect(TokenKind.Colon, "':' between the member name and its type"))
         {
-            RecoverToMemberEnd();
+            _tokens.SkipStatement();
+
             return;
         }
 
-        // Collection reference: Set/List/Bag/Map '<' ... '>'
         if (
-            Current.Kind == TokenKind.Identifier
-            && TryCollectionKind(Current.Text, out var collectionKind)
-            && Peek().Kind == TokenKind.LeftAngle
+            _tokens.Current.Kind == TokenKind.Identifier
+            && TryCollectionKind(_tokens.Current.Text, out var collectionKind)
+            && _tokens.Peek.Kind == TokenKind.LeftAngle
         )
         {
-            ParseCollectionReference(name, collectionKind, references);
+            ParseCollectionReference(entity, name, collectionKind, annotations, members);
+
             return;
         }
 
-        if (Current.Kind != TokenKind.Identifier)
+        if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            Error("expected a type or target entity");
-            RecoverToMemberEnd();
+            _tokens.Error("expected a type or target entity");
+            _tokens.SkipStatement();
+
             return;
         }
 
-        var typeToken = Current;
+        var typeToken = _tokens.Advance();
         var typeName = typeToken.Text;
-        _pos++;
-
-        var isNullable = false;
-        if (Current.Kind == TokenKind.Question)
-        {
-            isNullable = true;
-            _pos++;
-        }
-
-        // Terminator: a `{ constraint…; annotation…; }` block, a bare ';', or a removed legacy modifier.
-        var constraints = new List<ConstraintModel>();
-        var annotations = new List<AnnotationModel>();
-        if (Current.Kind == TokenKind.LeftBrace)
-        {
-            ParseMemberBlock(constraints, annotations);
-        }
-        else if (IsLegacyModifier(out var legacy))
-        {
-            var suggestion =
-                legacy == "db" ? "{ annotation column(\"…\"); }" : $"{{ constraint {legacy}; }}";
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.RemovedModifierSyntax,
-                    LocationOf(Current),
-                    new EquatableArray<string>([legacy, suggestion])
-                )
-            );
-            RecoverToMemberEnd();
-            return;
-        }
-        else
-        {
-            Expect(TokenKind.Semicolon, "';' or a '{ … }' constraint block after the member");
-        }
-
-        // Derive identity/concurrency flags + resolved column name from the block.
-        var isPrimary = false;
-        var isConcurrency = false;
-        foreach (var c in constraints)
-        {
-            if (c.Kind == ConstraintKind.Primary)
-            {
-                isPrimary = true;
-            }
-            else if (c.Kind == ConstraintKind.Concurrency)
-            {
-                isConcurrency = true;
-            }
-        }
-
-        var nameOverride = ColumnNameFrom(annotations);
-
-        // Custom scalar (US4): a member typed with a declared scalar is a value property of the
-        // scalar's base type that inherits the scalar's constraints (scalar's first, then the
-        // member's). Scalars must be declared before use.
-        if (
-            _scalars.TryGetValue(typeName, out var scalar)
-            && TypeMap.TryMap(scalar.BaseDslType, out var scalarClr)
-        )
-        {
-            var combined = new List<ConstraintModel>();
-            foreach (var sc in scalar.Constraints)
-            {
-                combined.Add(sc);
-            }
-
-            combined.AddRange(constraints);
-
-            var scalarPrimary = isPrimary;
-            var scalarConcurrency = isConcurrency;
-            foreach (var c in scalar.Constraints)
-            {
-                if (c.Kind == ConstraintKind.Primary)
-                {
-                    scalarPrimary = true;
-                }
-                else if (c.Kind == ConstraintKind.Concurrency)
-                {
-                    scalarConcurrency = true;
-                }
-            }
-
-            properties.Add(
-                new PropertyModel(
-                    name,
-                    scalar.BaseDslType,
-                    scalarClr,
-                    isNullable,
-                    scalarPrimary,
-                    scalarConcurrency,
-                    nameOverride,
-                    new EquatableArray<ConstraintModel>([.. combined]),
-                    new EquatableArray<AnnotationModel>([.. annotations])
-                )
-            );
-            return;
-        }
+        var isNullable = _tokens.Accept(TokenKind.Question);
+        var block = EndMember(entity, name, _tokens.TextFrom(typeToken), annotations);
+        var scalar = _scalars.TryGetValue(typeName, out var found) ? found : null;
+        var valueType = scalar?.BaseDslType ?? typeName;
 
         // Known value type → property; lowercase unknown → likely a mistyped value type (ORM003);
         // PascalCase → single reference (validated against the entity set → ORM002 if undefined).
-        if (TypeMap.TryMap(typeName, out var clrType))
+        if (TypeMap.TryMap(valueType, out var clrType))
         {
-            properties.Add(
+            var declared = DeclarationAnnotations.Read(
+                _tokens,
+                annotations,
+                new AnnotationTarget(DeclarationKind.Member, name, entity)
+            );
+
+            // A member of a custom scalar inherits its constraints, ahead of its own.
+            ConstraintModel[] constraints =
+            [
+                .. (IEnumerable<ConstraintModel>?)scalar?.Constraints ?? [],
+                .. declared.Constraints,
+                .. block.Constraints(),
+            ];
+
+            members.Properties.Add(
                 new PropertyModel(
                     name,
-                    typeName,
+                    valueType,
                     clrType,
                     isNullable,
-                    isPrimary,
-                    isConcurrency,
-                    nameOverride,
-                    new EquatableArray<ConstraintModel>([.. constraints]),
-                    new EquatableArray<AnnotationModel>([.. annotations])
+                    constraints.Any(x => x.Kind == ConstraintKind.Primary),
+                    constraints.Any(x => x.Kind == ConstraintKind.Concurrency),
+                    declared.Column ?? block.Column,
+                    new EquatableArray<ConstraintModel>(constraints)
                 )
             );
+
             return;
         }
 
         if (typeName.Length > 0 && char.IsLower(typeName[0]))
         {
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.UnknownPropertyType,
-                    LocationOf(typeToken),
-                    new EquatableArray<string>([name, typeName])
-                )
+            _tokens.Report(
+                DiagnosticDescriptors.UnknownPropertyType,
+                _tokens.LocationOf(typeToken),
+                name,
+                typeName
             );
+
             return;
         }
 
-        // Reference: it takes the column annotation (027), and constraints are out of scope (FR-016 → ORM036).
-        if (constraints.Count > 0)
-        {
-            ReportInvalidTarget(
-                typeToken,
-                $"constraints are not supported on reference member '{name}'"
-            );
-        }
+        var onReference = DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(DeclarationKind.Reference, name, entity)
+        );
 
-        references.Add(
+        members.References.Add(
             new ReferenceModel(
                 name,
                 typeName,
                 ReferenceKind.Ref,
                 KeyType: null,
                 IsRequired: !isNullable,
-                LocationOf(typeToken),
-                nameOverride,
-                new EquatableArray<AnnotationModel>([.. annotations])
+                _tokens.LocationOf(typeToken),
+                onReference.Column ?? block.Column
             )
         );
     }
 
-    private void ParseCollectionReference(
+    // The ';' of a member, or what stood there before annotations: a block, or the modifiers removed in 012.
+    private RemovedBlock EndMember(
+        string entity,
         string name,
-        ReferenceKind kind,
-        List<ReferenceModel> references
+        string type,
+        IReadOnlyList<Annotation> annotations
     )
     {
-        _pos++; // collection-kind identifier
-        Expect(TokenKind.LeftAngle, "'<' after the collection kind");
+        var location = _tokens.LocationOf(_tokens.Current);
+
+        if (_tokens.Current.Kind == TokenKind.LeftBrace)
+        {
+            var block = ReadRemovedBlock();
+            var moved = block.OfTheEntity();
+
+            ReportRemoved(
+                location,
+                "{ … }",
+                moved is null
+                    ? $"'{Joined(annotations, block)}{name}: {type};'"
+                    : $"'{moved}' before 'entity {entity}'"
+            );
+
+            return block;
+        }
+
+        if (IsRemovedModifier())
+        {
+            var modifier = _tokens.Current.Text;
+            var block = ReadRemovedModifiers();
+            _tokens.SkipStatement();
+            ReportRemoved(location, modifier, $"'{Joined(annotations, block)}{name}: {type};'");
+
+            return block;
+        }
+
+        _tokens.Expect(TokenKind.Semicolon, "';' after the member");
+
+        return new RemovedBlock([]);
+    }
+
+    private void ParseCollectionReference(
+        string entity,
+        string name,
+        ReferenceKind kind,
+        IReadOnlyList<Annotation> annotations,
+        EntityMembers members
+    )
+    {
+        var first = _tokens.Advance(); // the collection kind
+        _tokens.Expect(TokenKind.LeftAngle, "'<' after the collection kind");
 
         string? keyType = null;
+
         if (kind == ReferenceKind.Map)
         {
-            if (Current.Kind != TokenKind.Identifier)
+            if (_tokens.Current.Kind != TokenKind.Identifier)
             {
-                Error("expected a map key type");
-                RecoverToMemberEnd();
+                _tokens.Error("expected a map key type");
+                _tokens.SkipStatement();
+
                 return;
             }
 
-            keyType = Current.Text;
-            _pos++;
-            Expect(TokenKind.Comma, "',' between the map key and value types");
+            keyType = _tokens.Advance().Text;
+            _tokens.Expect(TokenKind.Comma, "',' between the map key and value types");
         }
 
-        if (Current.Kind != TokenKind.Identifier)
+        if (_tokens.Current.Kind != TokenKind.Identifier)
         {
-            Error("expected a target entity");
-            RecoverToMemberEnd();
+            _tokens.Error("expected a target entity");
+            _tokens.SkipStatement();
+
             return;
         }
 
-        var targetToken = Current;
-        _pos++;
+        var targetToken = _tokens.Advance();
+        _tokens.Expect(TokenKind.RightAngle, "'>' to close the collection type");
+        DeclarationAnnotations.Read(
+            _tokens,
+            annotations,
+            new AnnotationTarget(DeclarationKind.Collection, name, entity)
+        );
 
-        Expect(TokenKind.RightAngle, "'>' to close the collection type");
-
-        if (Current.Kind == TokenKind.LeftBrace)
+        if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
-            RefuseCollectionBlock(name, targetToken);
+            var location = _tokens.LocationOf(_tokens.Current);
+            var type = _tokens.TextFrom(first);
+            ReadRemovedBlock();
+            ReportRemoved(location, "{ … }", $"'{name}: {type};'");
         }
         else
         {
-            Expect(TokenKind.Semicolon, "';' after the member declaration");
+            _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
         }
 
-        references.Add(
+        members.References.Add(
             new ReferenceModel(
                 name,
                 targetToken.Text,
                 kind,
                 keyType,
                 IsRequired: false,
-                LocationOf(targetToken)
+                _tokens.LocationOf(targetToken)
             )
         );
     }
 
-    // A collection has no column to name and no value to constrain.
-    private void RefuseCollectionBlock(string name, Token target)
+    private RemovedBlock ReadRemovedBlock()
     {
-        var constraints = new List<ConstraintModel>();
-        var annotations = new List<AnnotationModel>();
-        ParseMemberBlock(constraints, annotations);
+        _tokens.Advance(); // '{'
+        var statements = new List<RemovedStatement>();
 
-        if (constraints.Count > 0 || annotations.Count > 0)
+        while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
-            ReportInvalidTarget(
-                target,
-                $"constraints and annotations are not supported on collection member '{name}', which has no column"
-            );
-        }
-    }
-
-    private void ReportInvalidTarget(Token at, string detail) =>
-        _diagnostics.Add(
-            new DiagnosticInfo(
-                DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                LocationOf(at),
-                new EquatableArray<string>([detail])
-            )
-        );
-
-    // A removed legacy member modifier (Feature 012 clean break, FR-012): `primary`, `concurrency`,
-    // or trailing `db("…")`. Detected so we can emit a migration diagnostic (ORM035).
-    private bool IsLegacyModifier(out string modifier)
-    {
-        if (
-            Current.Kind == TokenKind.Identifier
-            && Current.Text is "primary" or "concurrency" or "db"
-        )
-        {
-            modifier = Current.Text;
-            return true;
-        }
-
-        modifier = string.Empty;
-        return false;
-    }
-
-    // The DB column name carried by a `column("…")` annotation, if present.
-    private static string? ColumnNameFrom(List<AnnotationModel> annotations)
-    {
-        foreach (var a in annotations)
-        {
-            if (a.Name == "column" && a.Args.Count > 0)
+            if (RemovedStatement.StartsAt(_tokens))
             {
-                return a.Args[0].Value;
-            }
-        }
-
-        return null;
-    }
-
-    // member block := '{' (constraint_stmt | annotation_stmt)* '}'
-    private void ParseMemberBlock(
-        List<ConstraintModel> constraints,
-        List<AnnotationModel> annotations
-    )
-    {
-        Expect(TokenKind.LeftBrace, "'{' to open the member block");
-        while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
-        {
-            if (IsKeyword("constraint"))
-            {
-                ParseConstraintStatement(constraints, entityLevel: false);
-            }
-            else if (IsKeyword("annotation"))
-            {
-                ParseAnnotationStatement(annotations);
+                if (RemovedStatement.Read(_tokens) is { } statement)
+                {
+                    statements.Add(statement);
+                }
             }
             else
             {
-                Error($"unexpected '{Describe(Current)}'; expected 'constraint' or 'annotation'");
-                RecoverToStatementEnd();
+                _tokens.Error(
+                    $"unexpected '{TokenStream.Describe(_tokens.Current)}'; a member ends in ';'"
+                );
+                _tokens.Advance();
+                _tokens.SkipStatement();
             }
         }
 
-        Expect(TokenKind.RightBrace, "'}' to close the member block");
+        _tokens.Expect(TokenKind.RightBrace, "'}' to close the block");
+
+        return new RemovedBlock(statements);
     }
 
-    // constraint_stmt := 'constraint' name [ '(' args ')' ] [ 'on' '(' members ')' ] [ 'as' name ] ';'
-    private void ParseConstraintStatement(List<ConstraintModel> constraints, bool entityLevel)
+    // `primary`, `concurrency` or `db("…")` after the type of a member (removed in 012).
+    private bool IsRemovedModifier() =>
+        _tokens.IsKeyword("primary") || _tokens.IsKeyword("concurrency") || _tokens.IsKeyword("db");
+
+    private RemovedBlock ReadRemovedModifiers()
     {
-        _pos++; // 'constraint'
-        if (Current.Kind != TokenKind.Identifier)
-        {
-            Error("expected a constraint name after 'constraint'");
-            RecoverToStatementEnd();
-            return;
-        }
+        var statements = new List<RemovedStatement>();
 
-        var nameToken = Current;
-        var cname = Current.Text;
-        _pos++;
-
-        var args = new List<ConstraintArg>();
-        var checkTokens = new List<CheckToken>();
-        if (Current.Kind == TokenKind.LeftParen)
+        while (IsRemovedModifier())
         {
-            if (cname == "check")
+            var location = _tokens.LocationOf(_tokens.Current);
+
+            if (RemovedDatabaseName.Read(_tokens, most: 1) is { } database)
             {
-                ParseCheckTokens(checkTokens);
-            }
-            else
-            {
-                ParseArgList(args);
-            }
-        }
+                var column = database.Names.Count > 0 ? database.Names[0] : null;
+                statements.Add(
+                    new RemovedStatement(
+                        AnnotationCatalog.Column,
+                        null,
+                        column,
+                        $"@column(\"{column}\")",
+                        location
+                    )
+                );
 
-        var targets = new List<string>();
-        if (IsKeyword("on"))
-        {
-            _pos++; // 'on'
-            ParseOnTargets(targets);
-        }
-
-        string? sqlName = null;
-        if (IsKeyword("as"))
-        {
-            _pos++; // 'as'
-            if (Current.Kind is TokenKind.Identifier or TokenKind.String)
-            {
-                sqlName = Current.Text;
-                _pos++;
+                continue;
             }
-            else
-            {
-                Error("expected a constraint name after 'as'");
-            }
-        }
 
-        Expect(TokenKind.Semicolon, "';' after the constraint");
-
-        if (!TryMapConstraintKind(cname, out var kind))
-        {
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.UnknownConstraint,
-                    LocationOf(nameToken),
-                    new EquatableArray<string>([cname])
+            var modifier = _tokens.Advance().Text;
+            var kind = AnnotationCatalog.Find(modifier)?.Constraint;
+            statements.Add(
+                new RemovedStatement(
+                    modifier,
+                    kind is { } constraint
+                        ? new ConstraintModel(constraint, default, default, default, null, location)
+                        : null,
+                    null,
+                    $"@{modifier}",
+                    location
                 )
             );
+        }
+
+        return new RemovedBlock(statements);
+    }
+
+    private void ReportRemoved(LocationInfo location, string removed, string newText) =>
+        _tokens.Report(DiagnosticDescriptors.RemovedDeclarationSyntax, location, removed, newText);
+
+    private void RefuseDangling(List<Annotation> annotations)
+    {
+        if (annotations.Count == 0)
+        {
             return;
         }
 
-        constraints.Add(
-            new ConstraintModel(
-                kind,
-                new EquatableArray<ConstraintArg>([.. args]),
-                new EquatableArray<string>([.. targets]),
-                new EquatableArray<CheckToken>([.. checkTokens]),
-                sqlName,
-                LocationOf(nameToken)
-            )
+        var last = annotations[annotations.Count - 1];
+
+        _tokens.Report(
+            DiagnosticDescriptors.AnnotationWithoutDeclaration,
+            last.Location,
+            last.Name
         );
-    }
-
-    // annotation_stmt := 'annotation' name [ '(' args ')' ] ';'
-    private void ParseAnnotationStatement(List<AnnotationModel> annotations)
-    {
-        _pos++; // 'annotation'
-        if (Current.Kind != TokenKind.Identifier)
-        {
-            Error("expected an annotation name after 'annotation'");
-            RecoverToStatementEnd();
-            return;
-        }
-
-        var nameToken = Current;
-        var aname = Current.Text;
-        _pos++;
-
-        var args = new List<ConstraintArg>();
-        if (Current.Kind == TokenKind.LeftParen)
-        {
-            ParseArgList(args);
-        }
-
-        Expect(TokenKind.Semicolon, "';' after the annotation");
-
-        annotations.Add(
-            new AnnotationModel(
-                aname,
-                new EquatableArray<ConstraintArg>([.. args]),
-                LocationOf(nameToken)
-            )
-        );
-    }
-
-    // arg_list := '(' arg (',' arg)* ')' ;  arg := literal | name '=' literal
-    private void ParseArgList(List<ConstraintArg> args)
-    {
-        Expect(TokenKind.LeftParen, "'(' to open the argument list");
-        while (Current.Kind != TokenKind.RightParen && Current.Kind != TokenKind.EndOfFile)
-        {
-            string? argName = null;
-            if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Equals)
-            {
-                argName = Current.Text;
-                _pos += 2; // name '='
-            }
-
-            if (Current.Kind is TokenKind.String or TokenKind.Number or TokenKind.Identifier)
-            {
-                args.Add(
-                    new ConstraintArg(argName, Current.Text, Current.Kind == TokenKind.String)
-                );
-                _pos++;
-            }
-            else
-            {
-                Error("expected an argument value");
-                break;
-            }
-
-            if (Current.Kind == TokenKind.Comma)
-            {
-                _pos++;
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        Expect(TokenKind.RightParen, "')' to close the argument list");
-    }
-
-    // on_targets := '(' member (',' member)* ')'
-    private void ParseOnTargets(List<string> targets)
-    {
-        Expect(TokenKind.LeftParen, "'(' after 'on'");
-        while (Current.Kind != TokenKind.RightParen && Current.Kind != TokenKind.EndOfFile)
-        {
-            if (Current.Kind == TokenKind.Identifier)
-            {
-                targets.Add(Current.Text);
-                _pos++;
-            }
-            else
-            {
-                Error("expected a member name in 'on (…)'");
-                break;
-            }
-
-            if (Current.Kind == TokenKind.Comma)
-            {
-                _pos++;
-            }
-            else
-            {
-                break;
-            }
-        }
-
-        Expect(TokenKind.RightParen, "')' to close 'on (…)'");
-    }
-
-    // Captures a parenthesized boolean expression for `constraint check (…)` as classified tokens.
-    // Operators are mapped to their SQL spelling here (no convention needed); identifiers are resolved
-    // to columns at emit time. No relationship navigation: a '.' is rejected.
-    private void ParseCheckTokens(List<CheckToken> tokens)
-    {
-        Expect(TokenKind.LeftParen, "'(' after 'check'");
-        var depth = 1;
-        while (depth > 0 && Current.Kind != TokenKind.EndOfFile)
-        {
-            if (Current.Kind == TokenKind.LeftParen)
-            {
-                depth++;
-                tokens.Add(new CheckToken(CheckTokenKind.LParen, "("));
-                _pos++;
-                continue;
-            }
-
-            if (Current.Kind == TokenKind.RightParen)
-            {
-                depth--;
-                if (depth == 0)
-                {
-                    break;
-                }
-
-                tokens.Add(new CheckToken(CheckTokenKind.RParen, ")"));
-                _pos++;
-                continue;
-            }
-
-            switch (Current.Kind)
-            {
-                case TokenKind.Identifier:
-                    tokens.Add(new CheckToken(CheckTokenKind.Identifier, Current.Text));
-                    break;
-                case TokenKind.Number:
-                    tokens.Add(new CheckToken(CheckTokenKind.Number, Current.Text));
-                    break;
-                case TokenKind.String:
-                    tokens.Add(new CheckToken(CheckTokenKind.String, Current.Text));
-                    break;
-                case TokenKind.Dot:
-                    Error("relationship navigation is not allowed in a check expression");
-                    break;
-                default:
-                    tokens.Add(new CheckToken(CheckTokenKind.Operator, MapCheckOperator(Current)));
-                    break;
-            }
-
-            _pos++;
-        }
-
-        Expect(TokenKind.RightParen, "')' to close the check expression");
-    }
-
-    private static string MapCheckOperator(Token token) =>
-        token.Kind switch
-        {
-            TokenKind.EqualEqual => "=",
-            TokenKind.Equals => "=",
-            TokenKind.BangEqual => "<>",
-            TokenKind.AmpAmp => "AND",
-            TokenKind.PipePipe => "OR",
-            TokenKind.Bang => "NOT",
-            _ => token.Text, // <=, >=, <, > carry through unchanged
-        };
-
-    private static bool TryMapConstraintKind(string name, out ConstraintKind kind)
-    {
-        switch (name)
-        {
-            case "primary":
-                kind = ConstraintKind.Primary;
-                return true;
-            case "concurrency":
-                kind = ConstraintKind.Concurrency;
-                return true;
-            case "unique":
-                kind = ConstraintKind.Unique;
-                return true;
-            case "check":
-                kind = ConstraintKind.Check;
-                return true;
-            case "one_of":
-                kind = ConstraintKind.OneOf;
-                return true;
-            case "max":
-                kind = ConstraintKind.Max;
-                return true;
-            case "min":
-                kind = ConstraintKind.Min;
-                return true;
-            case "max_exclusive":
-                kind = ConstraintKind.MaxExclusive;
-                return true;
-            case "min_exclusive":
-                kind = ConstraintKind.MinExclusive;
-                return true;
-            case "max_length":
-                kind = ConstraintKind.MaxLength;
-                return true;
-            case "min_length":
-                kind = ConstraintKind.MinLength;
-                return true;
-            case "length":
-                kind = ConstraintKind.Length;
-                return true;
-            case "range":
-                kind = ConstraintKind.Range;
-                return true;
-            case "regex":
-                kind = ConstraintKind.Regex;
-                return true;
-            default:
-                kind = ConstraintKind.Unique;
-                return false;
-        }
-    }
-
-    private void RecoverToStatementEnd()
-    {
-        while (
-            Current.Kind is not (TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
-        )
-        {
-            _pos++;
-        }
-
-        if (Current.Kind == TokenKind.Semicolon)
-        {
-            _pos++;
-        }
     }
 
     private static bool TryCollectionKind(string text, out ReferenceKind kind)
@@ -1094,54 +839,30 @@ internal sealed class SchemaParser
         }
     }
 
-    private Token Peek() => _tokens[System.Math.Min(_pos + 1, _tokens.Count - 1)];
-
-    private void RecoverToMemberEnd()
+    private static void AddEntity(EntityModel? entity, List<EntityModel> entities)
     {
-        while (
-            Current.Kind is not (TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
-        )
+        if (entity is not null)
         {
-            _pos++;
-        }
-
-        if (Current.Kind == TokenKind.Semicolon)
-        {
-            _pos++;
+            entities.Add(entity);
         }
     }
 
-    private bool Expect(TokenKind kind, string what)
+    // The annotations already written, then those that the old block says, each followed by a space.
+    private static string Joined(IReadOnlyList<Annotation> annotations, RemovedBlock block) =>
+        string.Concat(
+            annotations
+                .Select(x => x.Text)
+                .Concat(block.Statements.Select(x => x.NewText))
+                .Select(x => x + " ")
+        );
+
+    // What one entity declares, before and after its bases are composed into it.
+    private sealed class EntityMembers
     {
-        if (Current.Kind == kind)
-        {
-            _pos++;
-            return true;
-        }
+        public List<PropertyModel> Properties { get; } = [];
 
-        Error($"expected {what} but found '{Describe(Current)}'");
-        return false;
+        public List<ReferenceModel> References { get; } = [];
+
+        public List<ConstraintModel> Constraints { get; } = [];
     }
-
-    private void Error(string message) =>
-        _diagnostics.Add(
-            new DiagnosticInfo(
-                DiagnosticDescriptors.SyntaxError,
-                LocationOf(Current),
-                new EquatableArray<string>([message])
-            )
-        );
-
-    private LocationInfo LocationOf(Token token) =>
-        new(
-            _filePath,
-            new TextSpan(token.Start, token.Length == 0 ? 1 : token.Length),
-            new LinePositionSpan(
-                new LinePosition(token.Line, token.Column),
-                new LinePosition(token.Line, token.Column + (token.Length == 0 ? 1 : token.Length))
-            )
-        );
-
-    private static string Describe(Token token) =>
-        token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
 }

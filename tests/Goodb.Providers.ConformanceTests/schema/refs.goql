@@ -2,38 +2,38 @@
 module refs;
 
 entity Team {
-  id: Int { constraint primary; }
+  @primary id: Int;
   captain: Player?;
 }
 
 entity Player {
-  id: Int { constraint primary; }
+  @primary id: Int;
   team: Team;
 }
 
 entity Node {
-  id: Int { constraint primary; }
+  @primary id: Int;
   parent: Node?;
 }
 
 # The key is declared on the entity, and it is not a Uuid.
+@primary(code)
 entity Country {
   code: Int;
-  constraint primary on (code);
 }
 
 entity City {
-  id: Int { constraint primary; }
+  @primary id: Int;
   country: Country;
 }
 
 # A key column with another name.
 entity Region {
-  id: Int { constraint primary; annotation column("region_key"); }
+  @primary @column("region_key") id: Int;
 }
 
 entity Store {
-  id: Int { constraint primary; }
+  @primary id: Int;
   region: Region?;
 }
 

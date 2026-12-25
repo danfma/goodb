@@ -14,7 +14,7 @@ public sealed class OptionalParamTypeTests
         module catalog;
 
         entity Widget {
-          id: Uuid { constraint primary; }
+          @primary id: Uuid;
           name: String;
           quantity: Int;
         }

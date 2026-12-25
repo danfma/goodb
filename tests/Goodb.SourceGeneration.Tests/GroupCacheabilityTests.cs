@@ -22,11 +22,11 @@ public sealed class GroupCacheabilityTests
         }
 
         entity Category {
-          id: Int { constraint primary; }
+          @primary id: Int;
         }
 
         entity Product {
-          id: Int { constraint primary; }
+          @primary id: Int;
           category: Category;
         }
         """;

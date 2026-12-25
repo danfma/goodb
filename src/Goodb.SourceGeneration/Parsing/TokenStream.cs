@@ -1,0 +1,121 @@
+using Goodb.SourceGeneration.Diagnostics;
+
+namespace Goodb.SourceGeneration.Parsing;
+
+/// <summary>The tokens of one file, the place reached in them, and what is wrong with them.</summary>
+internal sealed class TokenStream
+{
+    private readonly string _filePath;
+    private readonly string _text;
+    private readonly List<Token> _tokens;
+    private readonly List<DiagnosticInfo> _diagnostics;
+    private int _pos;
+
+    public TokenStream(string filePath, string text, List<DiagnosticInfo> diagnostics)
+    {
+        _filePath = filePath;
+        _text = text;
+        _tokens = Lexer.Tokenize(text);
+        _diagnostics = diagnostics;
+    }
+
+    /// <summary>Reads on from a place in tokens that another parser holds, without the text they come from.</summary>
+    public TokenStream(
+        string filePath,
+        List<Token> tokens,
+        int position,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        _filePath = filePath;
+        _text = string.Empty;
+        _tokens = tokens;
+        _diagnostics = diagnostics;
+        _pos = position;
+    }
+
+    public int Position => _pos;
+
+    public Token Current => _tokens[_pos];
+
+    public Token Peek => _tokens[System.Math.Min(_pos + 1, _tokens.Count - 1)];
+
+    public Token Previous => _tokens[System.Math.Max(_pos - 1, 0)];
+
+    public bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
+
+    public bool IsKeyword(string keyword) =>
+        Current.Kind == TokenKind.Identifier && Current.Text == keyword;
+
+    public Token Advance()
+    {
+        var token = Current;
+
+        if (_pos < _tokens.Count - 1)
+        {
+            _pos++;
+        }
+
+        return token;
+    }
+
+    public bool Accept(TokenKind kind)
+    {
+        if (Current.Kind != kind)
+        {
+            return false;
+        }
+
+        Advance();
+
+        return true;
+    }
+
+    public bool Expect(TokenKind kind, string what)
+    {
+        if (Accept(kind))
+        {
+            return true;
+        }
+
+        Error($"expected {what} but found '{Describe(Current)}'");
+
+        return false;
+    }
+
+    /// <summary>The source text from the start of <paramref name="first"/> to the end of the last token read.</summary>
+    public string TextFrom(Token first) =>
+        Previous.Start < first.Start || _text.Length == 0
+            ? string.Empty
+            : _text.Substring(first.Start, Previous.Start + Previous.Length - first.Start);
+
+    /// <summary>Skips past the next <c>;</c>, or up to the <c>}</c> that closes what holds it.</summary>
+    public void SkipStatement()
+    {
+        while (
+            Current.Kind is not (TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
+        )
+        {
+            Advance();
+        }
+
+        Accept(TokenKind.Semicolon);
+    }
+
+    public LocationInfo LocationOf(Token token) => TokenLocation.Of(_filePath, token);
+
+    public void Error(string message) =>
+        Report(DiagnosticDescriptors.SyntaxError, LocationOf(Current), message);
+
+    public void Report(
+        Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] args
+    ) =>
+        _diagnostics.Add(
+            new DiagnosticInfo(descriptor, location, new EquatableArray<string>(args))
+        );
+
+    public static string Describe(Token token) =>
+        token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
+}

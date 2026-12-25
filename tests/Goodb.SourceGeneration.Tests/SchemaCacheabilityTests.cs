@@ -13,8 +13,7 @@ public sealed class SchemaCacheabilityTests
     [Test]
     public async Task Schema_pipeline_steps_are_cached_on_unchanged_rerun()
     {
-        const string schema =
-            "module app;\nentity User { id: Uuid { constraint primary; } email: String; }";
+        const string schema = "module app;\nentity User { @primary id: Uuid; email: String; }";
         var compilation = CSharpCompilation.Create("Tests");
         var driver = GeneratorTestHarness.CreateDriver(
             new TestAdditionalText("schema/app.goql", schema)

@@ -1,35 +1,34 @@
-module edge db("public");
+@schema("public")
+module edge;
 
 # Edge-case schema fixture for grammar validation (Feature 012 / spec Edge Cases).
 # Exercises: comments, optional members, collections, constraint + annotation blocks,
 # scalar types, abstract + extending, PascalCase value types, multi-field + check constraints.
 
-scalar Username extending String {
-  constraint min_length(3);
-  constraint max_length(30);
-  constraint regex("^[a-z0-9_]+$");
-}
+@min_length(3)
+@max_length(30)
+@regex("^[a-z0-9_]+$")
+scalar Username extending String;
 
+@check(created_at <= updated_at)
 abstract entity Timestamped {
   created_at: DateTime;
   updated_at: DateTime;
-  constraint check (created_at <= updated_at);
 }
 
+@unique(author, body, name: "note_author_body")
 entity Note extending Timestamped {
-  id: Uuid { constraint primary; }
-  title: String? { annotation column("note_title"); }
-  body: String { constraint max_length(4000); }
+  @primary id: Uuid;
+  @column("note_title") title: String?;
+  @max_length(4000) body: String;
   author: Username;
   tags: Set<Tag>;
-  version: Int { constraint concurrency; }
-
-  constraint unique on (author, body) as note_author_body;
+  @concurrency version: Int;
 }
 
 entity Tag {
-  id: Uuid { constraint primary; }
-  name: String { constraint unique; }
+  @primary id: Uuid;
+  @unique name: String;
 }
 
 
@@ -65,12 +64,14 @@ group old_entries {
 }
 
 # Database names (027): a table, a schema with a table, and the column of a reference.
-entity Buyer db("legacy", "tb_buyers") {
-  id: Int { constraint primary; }
+@table("tb_buyers", schema: "legacy")
+entity Buyer {
+  @primary id: Int;
 }
 
-entity Purchase extending Timestamped db("tb_purchases") {
-  id: Int { constraint primary; }
-  buyer: Buyer { annotation column("buyer_ref"); }
+@table("tb_purchases")
+entity Purchase extending Timestamped {
+  @primary id: Int;
+  @column("buyer_ref") buyer: Buyer;
   db: String;
 }

@@ -176,17 +176,6 @@ internal static class DiagnosticDescriptors
 
     // --- Feature 012: EdgeQL-style constraints, scalar types, inheritance, annotations ---
 
-    /// <summary>A constraint name is not part of the standard library (012 FR-003/FR-009).</summary>
-    public static readonly DiagnosticDescriptor UnknownConstraint = new(
-        id: "ORM029",
-        title: "Unknown constraint",
-        messageFormat: "Unknown constraint '{0}'",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true,
-        description: "Use a standard constraint: unique, check, one_of, max, min, max_exclusive, min_exclusive, max_length, min_length, length, range, regex, primary, or concurrency."
-    );
-
     /// <summary>A constraint is applied to a member whose type does not support it (012 FR-009).</summary>
     public static readonly DiagnosticDescriptor ConstraintTypeMismatch = new(
         id: "ORM030",
@@ -232,16 +221,6 @@ internal static class DiagnosticDescriptors
         id: "ORM034",
         title: "Inheritance conflict",
         messageFormat: "Entity '{0}' has an inheritance conflict or cycle ({1})",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
-    /// <summary>A removed legacy member modifier was used; migrate to the constraint syntax (012 FR-012).</summary>
-    public static readonly DiagnosticDescriptor RemovedModifierSyntax = new(
-        id: "ORM035",
-        title: "Removed member modifier syntax",
-        messageFormat: "The '{0}' member modifier was removed, use the constraint block form '{1}' instead",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -571,7 +550,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ModuleSchemaDisagreement = new(
         id: "ORM100",
         title: "Module given two database schemas",
-        messageFormat: "The files of module '{0}' do not agree on its database schema: {1}; write the same db(\"…\") in each file that declares its entities",
+        messageFormat: "The files of module '{0}' do not agree on its database schema: {1}; write the same @schema(\"…\") in each file that declares its entities",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -582,6 +561,57 @@ internal static class DiagnosticDescriptors
         id: "ORM058",
         title: "Value of another type than the member",
         messageFormat: "Mutation '{0}' assigns std::now(), an instant, to the {1} '{2}'; pass the value as a parameter",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM105 — a form that annotations replaced.</summary>
+    public static readonly DiagnosticDescriptor RemovedDeclarationSyntax = new(
+        id: "ORM105",
+        title: "Removed declaration syntax",
+        messageFormat: "'{0}' was removed; write {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "Constraints and database names are annotations in front of what they describe. tooling/convert-annotations rewrites a file."
+    );
+
+    /// <summary>ORM106 — no annotation has that name.</summary>
+    public static readonly DiagnosticDescriptor UnknownAnnotation = new(
+        id: "ORM106",
+        title: "Unknown annotation",
+        messageFormat: "Unknown annotation '@{0}'; did you mean '@{1}'?",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM107 — an annotation that can be there once is there twice.</summary>
+    public static readonly DiagnosticDescriptor RepeatedAnnotation = new(
+        id: "ORM107",
+        title: "Repeated annotation",
+        messageFormat: "'@{0}' is written twice on '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM108 — nothing follows an annotation.</summary>
+    public static readonly DiagnosticDescriptor AnnotationWithoutDeclaration = new(
+        id: "ORM108",
+        title: "Annotation with nothing after it",
+        messageFormat: "'@{0}' has no declaration after it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>ORM109 — arguments an annotation does not take.</summary>
+    public static readonly DiagnosticDescriptor WrongAnnotationArguments = new(
+        id: "ORM109",
+        title: "Wrong annotation arguments",
+        messageFormat: "Wrong arguments for '@{0}': {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

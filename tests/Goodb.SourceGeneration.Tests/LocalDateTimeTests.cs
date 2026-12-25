@@ -12,17 +12,17 @@ public sealed class LocalDateTimeTests
 {
     private const string Schema = """
         entity Event {
-          id: Int { constraint primary; }
+          @primary id: Int;
           local: LocalDateTime;
           instant: DateTime;
           place: Place;
         }
         entity Place {
-          id: Int { constraint primary; }
+          @primary id: Int;
           opens: LocalDateTime;
         }
-        entity Day { starts: LocalDateTime { constraint primary; } }
-        entity Slot { id: Int { constraint primary; } day: Day; }
+        entity Day { @primary starts: LocalDateTime; }
+        entity Slot { @primary id: Int; day: Day; }
 
         """;
 
@@ -43,16 +43,12 @@ public sealed class LocalDateTimeTests
         await AssertReports(Run(Schema + unit), "ORM048");
 
     [Test]
-    [Arguments("constraint check (a == b);")]
-    [Arguments("constraint check (a > (b));")]
-    [Arguments("constraint check (a > \"2024-01-01T00:00:00\" && b >= a);")]
+    [Arguments("@check(a == b)")]
+    [Arguments("@check(a > (b))")]
+    [Arguments("@check(a > \"2024-01-01T00:00:00\" && b >= a)")]
     public async Task Check_that_compares_the_two_types_reports_ORM048(string constraint) =>
         await AssertReports(
-            Run(
-                "entity E { id: Int { constraint primary; } a: LocalDateTime; b: DateTime; "
-                    + constraint
-                    + " }"
-            ),
+            Run(constraint + " entity E { @primary id: Int; a: LocalDateTime; b: DateTime; }"),
             "ORM048"
         );
 
@@ -60,8 +56,7 @@ public sealed class LocalDateTimeTests
     public async Task Check_that_bounds_each_type_on_its_own_is_accepted()
     {
         var result = Run(
-            "entity E { id: Int { constraint primary; } a: LocalDateTime; b: DateTime; "
-                + "constraint check (a > \"2024-01-01T00:00:00\" && b > \"2024-01-01T00:00:00Z\"); }"
+            "@check(a > \"2024-01-01T00:00:00\" && b > \"2024-01-01T00:00:00Z\") entity E { @primary id: Int; a: LocalDateTime; b: DateTime; }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -124,21 +119,17 @@ public sealed class LocalDateTimeTests
         );
 
     [Test]
-    [Arguments("at: LocalDateTime { constraint min(\"2024-01-01T00:00:00Z\"); }")]
-    [Arguments("at: LocalDateTime { constraint one_of(\"2024-01-01\"); }")]
-    [Arguments("at: LocalDateTime; constraint check (at > \"2024-01-01T00:00:00+01:00\");")]
+    [Arguments("@min(\"2024-01-01T00:00:00Z\") at: LocalDateTime;")]
+    [Arguments("@one_of(\"2024-01-01\") at: LocalDateTime;")]
+    [Arguments("@check(at > \"2024-01-01T00:00:00+01:00\") at: LocalDateTime;")]
     public async Task Constraint_literal_that_is_not_a_local_time_reports_ORM050(string members) =>
-        await AssertReports(
-            Run($"entity Event {{ id: Int {{ constraint primary; }} {members} }}"),
-            "ORM050"
-        );
+        await AssertReports(Run($"entity Event {{ @primary id: Int; {members} }}"), "ORM050");
 
     [Test]
     public async Task Constraint_literal_is_rendered_without_a_zone_for_each_dialect()
     {
         var result = Run(
-            "entity Event { id: Int { constraint primary; } at: LocalDateTime; "
-                + "constraint check (at > \"2024-01-01T09:30\"); }"
+            "@check(at > \"2024-01-01T09:30\") entity Event { @primary id: Int; at: LocalDateTime; }"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -151,8 +142,8 @@ public sealed class LocalDateTimeTests
 
     private static GeneratorDriverRunResult RunCheck(string check) =>
         Run(
-            "entity E { id: Int { constraint primary; } flag: Bool; i: DateTime; j: DateTime; "
-                + $"l: LocalDateTime; m: LocalDateTime; constraint check ({check}); }}"
+            $"@check({check}) entity E {{ @primary id: Int; flag: Bool; i: DateTime; j: DateTime; "
+                + "l: LocalDateTime; m: LocalDateTime; }"
         );
 
     private static async Task AssertReports(GeneratorDriverRunResult result, string id) =>

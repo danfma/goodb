@@ -53,7 +53,7 @@ internal static class SchemaValidator
         return diagnostics;
     }
 
-    // Feature 012 (ORM032): explicit `as {name}` constraint names must be unique within the module.
+    // Feature 012 (ORM032): explicit `name:` constraint names must be unique within the module.
     private static void ValidateConstraintNames(
         IReadOnlyList<EntityModel> entities,
         List<DiagnosticInfo> diagnostics
@@ -91,14 +91,14 @@ internal static class SchemaValidator
         }
     }
 
-    // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
+    // Feature 012: constraint semantic checks (ORM030/ORM031/ORM036).
     private static void ValidateConstraints(
         EntityModel entity,
         IReadOnlyList<PropertyModel> members,
         List<DiagnosticInfo> diagnostics
     )
     {
-        // Member-level: type compatibility (ORM030) + member-check member refs (ORM031) + annotations.
+        // Member-level: type compatibility (ORM030) + member-check member refs (ORM031).
         foreach (var p in entity.Properties)
         {
             foreach (var c in p.Constraints)
@@ -112,25 +112,14 @@ internal static class SchemaValidator
                 CheckMixedTypes(c, entity.Name, members, diagnostics);
                 CheckLiterals(c, p, members, diagnostics);
             }
-
-            foreach (var a in p.Annotations)
-            {
-                ValidateAnnotation(a, diagnostics);
-            }
         }
 
-        // Entity-level: `on (…)` targets + check refs (ORM031) + annotations.
+        // Entity-level: the members named (ORM031) + the references of a check.
         foreach (var c in entity.Constraints)
         {
             foreach (var target in c.Targets)
             {
-                // A reference may be part of a unique constraint, and not of a key, which has to be a value.
-                var candidates =
-                    c.Kind == ConstraintKind.Primary
-                        ? (IReadOnlyList<PropertyModel>)entity.Properties
-                        : members;
-
-                var member = candidates.FirstOrDefault(x => x.Name == target);
+                var member = members.FirstOrDefault(x => x.Name == target);
 
                 if (member is null)
                 {
@@ -139,6 +128,22 @@ internal static class SchemaValidator
                             DiagnosticDescriptors.ConstraintUnknownMember,
                             c.Location,
                             new EquatableArray<string>([target, entity.Name])
+                        )
+                    );
+                }
+                else if (
+                    c.Kind == ConstraintKind.Primary
+                    && !CanBePartOfKey(entity, member, c.Targets)
+                )
+                {
+                    diagnostics.Add(
+                        new DiagnosticInfo(
+                            DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                            c.Location,
+                            new EquatableArray<string>([
+                                $"reference '{target}' cannot be in this key of '{entity.Name}': "
+                                    + "a key takes required references, along with another member",
+                            ])
                         )
                     );
                 }
@@ -152,17 +157,16 @@ internal static class SchemaValidator
             CheckMixedTypes(c, entity.Name, members, diagnostics);
             CheckLiterals(c, member: null, members, diagnostics);
         }
-
-        foreach (var a in entity.References.SelectMany(x => x.Annotations))
-        {
-            ValidateAnnotation(a, diagnostics);
-        }
-
-        foreach (var a in entity.Annotations)
-        {
-            ValidateAnnotation(a, diagnostics);
-        }
     }
+
+    // A key of one reference would give the entity no key that another could refer to.
+    private static bool CanBePartOfKey(
+        EntityModel entity,
+        PropertyModel member,
+        EquatableArray<string> targets
+    ) =>
+        entity.Properties.Any(x => x.Name == member.Name)
+        || (targets.Count > 1 && !member.IsNullable);
 
     // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
     private static void CheckMemberRefs(
@@ -346,35 +350,6 @@ internal static class SchemaValidator
             constraint.Location,
             new EquatableArray<string>([KindName(constraint.Kind), member.Name, member.DslType])
         );
-
-    private static void ValidateAnnotation(AnnotationModel a, List<DiagnosticInfo> diagnostics)
-    {
-        // v1 minimum annotation set: only `column("…")`.
-        if (a.Name != "column")
-        {
-            diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                    a.Location,
-                    new EquatableArray<string>([$"unknown annotation '{a.Name}'"])
-                )
-            );
-            return;
-        }
-
-        if (a.Args.Count != 1 || !a.Args[0].IsString)
-        {
-            diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                    a.Location,
-                    new EquatableArray<string>([
-                        "annotation 'column' takes a single string argument, e.g. column(\"name\")",
-                    ])
-                )
-            );
-        }
-    }
 
     // Type applicability of a constraint kind to a member's GoodbQL value type.
     private static bool AppliesTo(ConstraintKind kind, string dslType) =>

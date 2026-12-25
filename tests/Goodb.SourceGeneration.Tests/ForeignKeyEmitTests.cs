@@ -10,18 +10,18 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ForeignKeyEmitTests
 {
     [Test]
-    [Arguments("id: Int { constraint primary; }", "id")]
-    [Arguments("code: Int; constraint primary on (code);", "code")]
-    [Arguments("id: Int { constraint primary; annotation column(\"target_key\"); }", "target_key")]
+    [Arguments("entity Target { @primary id: Int; }", "id")]
+    [Arguments("@primary(code) entity Target { code: Int; }", "code")]
+    [Arguments("entity Target { @primary @column(\"target_key\") id: Int; }", "target_key")]
     public async Task Reference_to_a_single_column_key_is_a_foreign_key(
-        string members,
+        string target,
         string column
     )
     {
         var generated = Generate(
             $$"""
-            entity Target { {{members}} }
-            entity Owner { id: Int { constraint primary; } target: Target; }
+            {{target}}
+            entity Owner { @primary id: Int; target: Target; }
             """
         );
 
@@ -35,8 +35,8 @@ public sealed class ForeignKeyEmitTests
 
     [Test]
     [Arguments("entity Target { name: String; }")]
-    [Arguments("entity Target { a: Int; b: Int; constraint primary on (a, b); }")]
-    [Arguments("abstract entity Target { id: Int { constraint primary; } }")]
+    [Arguments("@primary(a, b) entity Target { a: Int; b: Int; }")]
+    [Arguments("abstract entity Target { @primary id: Int; }")]
     public async Task Reference_without_a_table_and_a_single_column_key_is_no_foreign_key(
         string target
     )
@@ -44,7 +44,7 @@ public sealed class ForeignKeyEmitTests
         var generated = Generate(
             $$"""
             {{target}}
-            entity Owner { id: Int { constraint primary; } target: Target; }
+            entity Owner { @primary id: Int; target: Target; }
             """
         );
 
@@ -59,8 +59,8 @@ public sealed class ForeignKeyEmitTests
 
         var generated = Generate(
             $$"""
-            entity Target { id: Int { constraint primary; } }
-            entity Owner { id: Int { constraint primary; } {{reference}}: Target; }
+            entity Target { @primary id: Int; }
+            entity Owner { @primary id: Int; {{reference}}: Target; }
             """
         );
 

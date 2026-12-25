@@ -8,19 +8,22 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary>Feature 027: the database schema that <c>db("…")</c> names, and what may not be written with it.</summary>
+/// <summary>Feature 027: the database schema that <c>@table or @schema</c> names, and what may not be written with it.</summary>
 public sealed class SchemaNameEmitTests
 {
-    private const string Id = "id: Int { constraint primary; }";
+    private const string Id = "@primary id: Int;";
 
     [Test]
     public async Task A_schema_from_db_qualifies_the_table_on_PostgreSQL_and_not_the_namespace()
     {
         var generated = Generate(
             $$"""
-            module sales db("public");
-            entity Customer db("legacy", "tb_customers") { {{Id}} orders: Set<Order>; }
-            entity Order db("tb_orders") { {{Id}} customer: Customer; }
+            @schema("public")
+            module sales;
+            @table("tb_customers", schema: "legacy")
+            entity Customer { {{Id}} orders: Set<Order>; }
+            @table("tb_orders")
+            entity Order { {{Id}} customer: Customer; }
             entity Note { {{Id}} }
 
             query orders() { from Order o select { id = o.customer.id } }
@@ -42,11 +45,13 @@ public sealed class SchemaNameEmitTests
     {
         var generated = Generate(
             $$"""
-            module sales db("Crm");
+            @schema("Crm")
+            module sales;
             entity Customer { {{Id}} }
             """,
             """
-            module sales db("Crm");
+            @schema("Crm")
+            module sales;
             query customers() { from Customer c select c }
             """
         );
@@ -59,7 +64,8 @@ public sealed class SchemaNameEmitTests
     {
         var diagnostics = Diagnostics(
             $$"""
-            module sales db("crm");
+            @schema("crm")
+            module sales;
             entity Customer { {{Id}} }
             """,
             """
@@ -73,12 +79,13 @@ public sealed class SchemaNameEmitTests
 
     [Test]
     [Arguments("module sales;")]
-    [Arguments("module sales db(\"other\");")]
+    [Arguments("@schema(\"other\") module sales;")]
     public async Task Files_of_a_module_that_disagree_on_its_schema_are_reported(string header)
     {
         var diagnostics = Diagnostics(
             $$"""
-            module sales db("crm");
+            @schema("crm")
+            module sales;
             entity Customer { {{Id}} }
             """,
             $$"""
@@ -99,7 +106,8 @@ public sealed class SchemaNameEmitTests
             entity Customer { {{Id}} }
             """,
             """
-            module sales db("crm");
+            @schema("crm")
+            module sales;
             query customers() { from Customer c select c }
             """
         );
@@ -108,10 +116,22 @@ public sealed class SchemaNameEmitTests
     }
 
     [Test]
-    [Arguments("entity A db(\"x\", \"t\") { ID } entity B db(\"y\", \"T\") { ID }", "SQLite")]
-    [Arguments("entity A db(\"x\", \"note\") { ID } entity B db(\"y\", \"note\") { ID }", "SQLite")]
-    [Arguments("entity Users { ID } entity B db(\"sales\", \"users\") { ID }", "PostgreSQL")]
-    [Arguments("entity A db(\"t\") { ID } entity B db(\"sales\", \"t\") { ID }", "SQLite")]
+    [Arguments(
+        "@table(\"t\", schema: \"x\") entity A { ID } @table(\"T\", schema: \"y\") entity B { ID }",
+        "SQLite"
+    )]
+    [Arguments(
+        "@table(\"note\", schema: \"x\") entity A { ID } @table(\"note\", schema: \"y\") entity B { ID }",
+        "SQLite"
+    )]
+    [Arguments(
+        "entity Users { ID } @table(\"users\", schema: \"sales\") entity B { ID }",
+        "PostgreSQL"
+    )]
+    [Arguments(
+        "@table(\"t\") entity A { ID } @table(\"t\", schema: \"sales\") entity B { ID }",
+        "SQLite"
+    )]
     public async Task Entities_that_are_one_table_on_a_database_are_reported_once(
         string entities,
         string database
@@ -129,17 +149,17 @@ public sealed class SchemaNameEmitTests
     }
 
     [Test]
-    [Arguments("module sales db(\"a\", \"b\"); entity A { ID }")]
-    [Arguments("module sales db(); entity A { ID }")]
-    [Arguments("module sales db(\"\"); entity A { ID }")]
-    [Arguments("module sales; entity A db(\"a\", \"b\", \"c\") { ID }")]
-    [Arguments("module sales; entity A db(\"a\", \"\") { ID }")]
-    [Arguments("module sales; entity A db(\"\", \"b\") { ID }")]
-    public async Task A_db_that_names_nothing_or_too_much_is_a_syntax_error(string source)
+    [Arguments("@schema(\"a\", \"b\") module sales; entity A { ID }")]
+    [Arguments("@schema() module sales; entity A { ID }")]
+    [Arguments("@schema(\"\") module sales; entity A { ID }")]
+    [Arguments("module sales; @table(\"a\", \"b\") entity A { ID }")]
+    [Arguments("module sales; @table(\"a\", schema: \"\") entity A { ID }")]
+    [Arguments("module sales; @table(\"\", schema: \"b\") entity A { ID }")]
+    public async Task A_database_name_that_is_empty_or_one_too_many_is_refused(string source)
     {
         var diagnostics = Diagnostics(source.Replace("ID", Id, StringComparison.Ordinal));
 
-        await Assert.That(diagnostics.Select(x => x.Id)).Contains("ORM001");
+        await Assert.That(diagnostics.Select(x => x.Id)).Contains("ORM109");
     }
 
     private static string Generate(params string[] sources)

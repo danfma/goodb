@@ -13,13 +13,13 @@ public sealed class DeclarationClashTests
     private const string First = """
         module app;
 
-        entity A { id: Int { constraint primary; } n: Int; }
+        entity A { @primary id: Int; n: Int; }
         """;
 
     private const string Second = """
         module app;
 
-        entity A { id: Int { constraint primary; } other: String; }
+        entity A { @primary id: Int; other: String; }
         query q() { from A a select a }
         """;
 
@@ -46,10 +46,7 @@ public sealed class DeclarationClashTests
     public async Task Entity_declared_twice_in_a_file_is_reported()
     {
         var result = Run(
-            new TestAdditionalText(
-                "schema/one.goql",
-                $"{First}\nentity A {{ id: Int {{ constraint primary; }} }}"
-            )
+            new TestAdditionalText("schema/one.goql", $"{First}\nentity A {{ @primary id: Int; }}")
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
@@ -62,13 +59,13 @@ public sealed class DeclarationClashTests
         const string one = """
             module app;
             abstract entity Stamped { at: Int; }
-            entity A extending Stamped { id: Int { constraint primary; } }
+            entity A extending Stamped { @primary id: Int; }
             """;
 
         const string two = """
             module app;
             abstract entity Stamped { at: Int; }
-            entity B extending Stamped { id: Int { constraint primary; } }
+            entity B extending Stamped { @primary id: Int; }
             """;
 
         var result = Run(new("schema/one.goql", one), new("schema/two.goql", two));
@@ -77,12 +74,12 @@ public sealed class DeclarationClashTests
     }
 
     [Test]
-    [Arguments("module a_b; entity C", "module other; entity Other db(\"a_b.c\")")]
-    [Arguments("module app; entity A db(\"users\")", "module web; entity B db(\"Users\")")]
+    [Arguments("module a_b; entity C", "module other; @table(\"a_b.c\") entity Other")]
+    [Arguments("module app; @table(\"users\") entity A", "module web; @table(\"Users\") entity B")]
     [Arguments("module app; entity User", "module App; entity user")]
     public async Task Entities_of_one_table_name_on_SQLite_are_reported(string one, string two)
     {
-        const string body = " { id: Int { constraint primary; } }";
+        const string body = " { @primary id: Int; }";
 
         var result = Run(new("schema/one.goql", one + body), new("other/two.goql", two + body));
 
@@ -97,26 +94,26 @@ public sealed class DeclarationClashTests
 
     [Test]
     [Arguments("module a_b; entity C", "module a; entity B_C")]
-    [Arguments("module a_b; entity C", "module a; entity Other db(\"b_c\")")]
-    [Arguments("module app; entity User", "module web; entity Other db(\"user\")")]
-    [Arguments("module app; entity A db(\"é\")", "module app; entity B db(\"É\")")]
+    [Arguments("module a_b; entity C", "module a; @table(\"b_c\") entity Other")]
+    [Arguments("module app; entity User", "module web; @table(\"user\") entity Other")]
+    [Arguments("module app; @table(\"é\") entity A", "module app; @table(\"É\") entity B")]
     public async Task Entities_of_two_table_names_on_SQLite_are_accepted(string one, string two)
     {
-        const string body = " { id: Int { constraint primary; } }";
+        const string body = " { @primary id: Int; }";
 
         var result = Run(new("schema/one.goql", one + body), new("other/two.goql", two + body));
 
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
-    // The schema of the module keeps the two apart on SQLite, where db("…") is the whole name, and not on PostgreSQL.
+    // The schema of the module keeps the two apart on SQLite, where @table or @schema is the whole name, and not on PostgreSQL.
     [Test]
     public async Task A_name_from_db_that_PostgreSQL_has_already_is_reported()
     {
-        const string body = " { id: Int { constraint primary; } }";
+        const string body = " { @primary id: Int; }";
 
         var result = Run(
-            new("schema/one.goql", "module app; entity A db(\"users\")" + body),
+            new("schema/one.goql", "module app; @table(\"users\") entity A" + body),
             new("other/two.goql", "module app; entity Users" + body)
         );
 

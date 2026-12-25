@@ -2,12 +2,12 @@
 module a;
 
 entity B_C {
-  id: Int { constraint primary; }
+  @primary id: Int;
   label: String;
 }
 
 entity Keeper {
-  id: Int { constraint primary; }
+  @primary id: Int;
   item: B_C;
 }
 

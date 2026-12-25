@@ -30,6 +30,7 @@ internal enum TokenKind
     Comma,
     Arrow,
     Question,
+    At,
     EndOfFile,
     Unknown,
 }
@@ -45,7 +46,7 @@ internal readonly record struct Token(
 );
 
 /// <summary>
-/// Hand-written GoodbQL lexer. Recognizes identifiers, punctuation (<c>: ; { } -> ?</c>), skips
+/// Hand-written GoodbQL lexer. Recognizes identifiers, punctuation (<c>: ; { } -> ? @</c>), skips
 /// whitespace and <c>#</c> line comments, and tracks positions for located diagnostics (research §5).
 /// </summary>
 internal static class Lexer
@@ -204,6 +205,10 @@ internal static class Lexer
                     tokens.Add(
                         new Token(TokenKind.RightParen, ")", start, 1, startLine, startColumn)
                     );
+                    continue;
+                case '@':
+                    Advance();
+                    tokens.Add(new Token(TokenKind.At, "@", start, 1, startLine, startColumn));
                     continue;
                 case ',':
                     Advance();

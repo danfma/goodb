@@ -1,10 +1,10 @@
 module typed;
 
-scalar Money extending Decimal { }
-scalar TicketCode extending Uuid { }
+scalar Money extending Decimal;
+scalar TicketCode extending Uuid;
 
 entity Sample {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   text: String;
   letter: Char;
   tiny: Byte;
@@ -52,12 +52,11 @@ query sample_by_id(id: Uuid) {
 }
 
 # The constraints write the keys in lower case, which a parameter is not sent in on SQLite.
+@check(model != "0000000c-0000-0000-0000-00000000000d")
 entity Device {
-  id: Uuid { constraint primary; }
-  model: Uuid {
-    constraint one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d");
-  }
-  constraint check (model != "0000000c-0000-0000-0000-00000000000d");
+  @primary id: Uuid;
+  @one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d")
+  model: Uuid;
 }
 
 mutation insert_literal_device() {
@@ -83,13 +82,13 @@ query devices_by_model(model: Uuid) {
 
 # Bounds that are cut to the last microsecond of year 9999, which stands for DateTime.MaxValue.
 entity Horizon {
-  id: Int { constraint primary; }
-  at_most: DateTime? { constraint max("9999-12-31T23:59:59.9999999Z"); }
-  wall_at_most: LocalDateTime? { constraint max("9999-12-31T23:59:59.9999999"); }
-  below: DateTime? { constraint max_exclusive("9999-12-31T23:59:59.999999Z"); }
-  wall_below: LocalDateTime? { constraint max_exclusive("9999-12-31T23:59:59.999999"); }
-  checked: DateTime? { constraint check (checked >= "9999-12-31T23:59:59.999999Z"); }
-  wall_chosen: LocalDateTime? { constraint one_of("9999-12-31T23:59:59.999999"); }
+  @primary id: Int;
+  @max("9999-12-31T23:59:59.9999999Z") at_most: DateTime?;
+  @max("9999-12-31T23:59:59.9999999") wall_at_most: LocalDateTime?;
+  @max_exclusive("9999-12-31T23:59:59.999999Z") below: DateTime?;
+  @max_exclusive("9999-12-31T23:59:59.999999") wall_below: LocalDateTime?;
+  @check(checked >= "9999-12-31T23:59:59.999999Z") checked: DateTime?;
+  @one_of("9999-12-31T23:59:59.999999") wall_chosen: LocalDateTime?;
 }
 
 mutation insert_at_most(id: Int, at: DateTime, wall: LocalDateTime) {

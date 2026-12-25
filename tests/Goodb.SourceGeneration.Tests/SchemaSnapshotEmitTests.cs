@@ -18,12 +18,12 @@ public sealed class SchemaSnapshotEmitTests
         module app;
 
         entity User {
-          id: Uuid { constraint primary; }
-          email: String { constraint unique; }
+          @primary id: Uuid;
+          @unique email: String;
         }
 
         entity Post {
-          id: Uuid { constraint primary; }
+          @primary id: Uuid;
           title: String;
           author: User;
         }
