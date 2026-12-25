@@ -446,7 +446,7 @@ see it refers to. Removing it deletes no data.
   which `create` writes as `declare … todo`, not as `keep`. A hand-written `keep` of a key member is error `ORM236`.
 
 `keep entity` leaves the table, its columns, its rows and its other constraints, and **removes the foreign key of every
-reference it has**, those of kept members included, one to itself included, one in its primary key included (the key
+reference it still has**, one to itself included, one in its primary key included (the key
 itself stays). `keep module` leaves the database schema; its entities are each kept first, so no key leaves or enters a
 kept table: a live entity cannot refer to a kept one.
 
@@ -1255,7 +1255,9 @@ stop it, and stays, with its numbers, until a `drop coupon;`.
 | Piece today | Fate |
 | --- | --- |
 | `SchemaDiffer` | **Replaced**: it compares database snapshots and returns operations. The new comparison is between two models and returns **statements**. Its rules (order of drops, names that change hands, `PassedOn`) move there and into SQL generation |
-| `DeclaredConstraints`, `PostgreSqlNames`, `QualifiedTableName` | **Move** into the lowering of the model |
+| `DeclaredConstraints` | Its folding rules are written again over the lowered model (C); removed in H |
+| `PostgreSqlNames` | **Replaced** by the generator's `ConstraintNames` (C) |
+| `QualifiedTableName` | **Stays** with the operations |
 | Neutral operations (`MigrationOperation`) | **Stay**, moved from `Abstractions` into `Goodb.Migrations` as internal types, as the step between a statement and SQL. `SetDefault` and `RenameConstraint` exist. New: alter column, rename table and column, set schema, drop schema, fill, raw SQL, data. Their JSON attributes go |
 | DDL renderers (PostgreSQL, SQLite) | **Stay**, extended; the SQLite rebuild is new. Their type maps and constraint rendering merge with the generator's, which they copy today |
 | A changed primary key | Generated today (`DROP` and `ADD`); becomes `declare` |
@@ -1360,7 +1362,7 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | Piece | What lands | Needs | Replaces in the present code | Proof |
 | --- | --- | --- | --- | --- |
 | A | `Goodb.Language`, also compiled into the generator: parsers, expressions, diagnostics, SQL, the naming convention, the schema rules and the lowering of an entity to a table | `fix/check-findings` in `main` | Moves; no change of behaviour | Generated output is byte-identical; `verify.sh` passes |
-| C | `Goodb.Migrations` references the library: lowering of a model to tables for any source of the model, with the folded constraints | A | `DdlTypeMap`, the key and foreign key clauses of `MigrationDdlRendererBase`, the regular expressions of the generator's `SqliteRenderer`; `PostgreSqlNames` moves | Same catalog from `CREATE TABLE` on both databases |
+| C | `Goodb.Migrations` references the library: lowering of a model to tables for any source of the model, with the folded constraints | A | `DdlTypeMap`, `PostgreSqlNames`, the key and foreign key clauses of `MigrationDdlRendererBase`, the rewriting of checks in the generator's `SqliteRenderer` | Same catalog from `CREATE TABLE` on both databases |
 | D | Migration parser and `sql` scanner; `//` comments, in schemas too | A | — | The scanner table; every error with its location |
 | E | Replay, reading the lock, `ORM231`–`ORM237`, `ORM248`, the build reading `.goqm`, the snapshot carrying the `.goql` text | C, D | — | Replaying hand-written files gives each schema of the repository |
 | F | `create`, writing the lock and `migration lock`, as a library | E | `SchemaDiffer` (not removed yet) | The "What `create` writes" table, one test per row |
@@ -1368,11 +1370,11 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | I | SQL, `apply` and `script` on SQLite, in place where it can be and with the rebuild where not | G | `SqliteMigrationDdl` (beside it until H) | Each row of [the SQLite table](#sqlite), the statement SQLite does not document first; every refusal of the rebuild; cascading children survive |
 | J | `rebase`, as a library | F | — | Story 3 with a real Git repository |
 | H | The switch: the commands use the new engine; guides rewritten | F, G, I, J | Removes `SchemaDiffer`, `DeclaredConstraints`, `MigrationArtifact`, `MigrationJson`, `MigrationChain`, both present renderers, the types of `Abstractions.Migrations` that only they use, and from the public snapshot `ColumnSnapshot.Default` and `ConstraintSnapshot.SqliteCheckSql`; `dry-run` | Stories 1, 2 and 4; `tooling/packaging/verify.sh` |
-| K | Literals of dates, times and `Uuid` in `where` (a change of the generator alone) | — | The refusal behind `ORM065` for those types | A filter by each finds the row a parameter finds |
+| K | Literals of dates, times and `Uuid` in `where` (no change outside of the compiler of units) | A | The refusal behind `ORM065` for those types | A filter by each finds the row a parameter finds |
 | L | **Second phase**: data statements, `ORM239` | E, G, I, K | — | A row written by a migration is found by a query, per type and database |
 | M | Grammars and editor support for `.goqm` | D | — | `tooling/grammar` fixtures |
 
-**In parallel**: A and K from the start. C and D after A. F and G after E. J and I do not need each other, nor does M need
+**In parallel**: A from the start. C, D and K after A. F and G after E. J and I do not need each other, nor does M need
 anything after D. L may come before or after H.
 
 **Packaging** (032): from piece C `Goodb.Migrations` depends on `Goodb.Language`, so that is one more package, listed in
@@ -1390,8 +1392,13 @@ it. `SG` is `src/Goodb.SourceGeneration`, `GL` is `src/Goodb.Language`.
 `System.Collections.Immutable` (a version in `Directory.Packages.props`; no newer than the one Roslyn brings), no Roslyn.
 `SG` compiles the same files:
 `<Compile Include="..\Goodb.Language\**\*.cs" Exclude="..\Goodb.Language\bin\**;..\Goodb.Language\obj\**" />`, without a
-project reference. `InternalsVisibleTo`: `Goodb.Language.Tests`, `Goodb.Migrations`, `Goodb.Tool`. Both projects go into
-`Goodb.slnx`, and the new test project `tests/Goodb.Language.Tests` too.
+project reference. `InternalsVisibleTo`: `Goodb.Language.Tests`, `Goodb.Providers.ConformanceTests`, `Goodb.Migrations`,
+`Goodb.Tool`; the conformance tests get their project reference here, so that C and D do not both add it. The library and
+`tests/Goodb.Language.Tests` go into `Goodb.slnx`.
+
+**PolySharp and friends.** The attributes that PolySharp generates in the library are seen by its friends, which have them
+from .NET already: `CS0433` (reproduced with `ModuleInitializerAttribute` in the code TUnit generates). The library leaves
+out what collides (`PolySharpExcludeGeneratedTypes`).
 
 **Moves** (the namespace follows the folder, `Goodb.Language.…`):
 
@@ -1413,10 +1420,16 @@ project reference. `InternalsVisibleTo`: `Goodb.Language.Tests`, `Goodb.Migratio
 - `Emit/EmitHelpers.cs`: `TypeMap` and `Naming.ToPascalCase` move (`Modeling/`); `SourceWriter` and
   `ComputeNamespace` stay (the latter as `Emit/GeneratedNamespace.cs`).
 - `Schema/EntityDeclarations.cs`: the rules about tables (`Repeated`, `DisagreeingOnSchema`, `SharingATable`,
-  `DifferingInCaseAlone`) move to `Modeling/DeclaredTables.cs`; what speaks of C# types and namespaces stays.
+  `DifferingInCaseAlone`) and `FirstOfEach`, which `RelationNameRules` calls, move to `Modeling/DeclaredTables.cs` with what
+  they call; `SharingAType`, which speaks of C# types and namespaces, stays.
+- `Schema/EntityCatalog.cs` stays, but `Expressions/NavigationPath.cs` moves and takes it. `Modeling/EntityIndex.cs` gets
+  what resolves a name: `IndexedEntity(EntityModel Model, string Module, string DefaultSchema)` with `Key` and `KeyType`
+  (not sealed), and `EntityIndex` with `Find` and `Target`. `CatalogEntity` derives from the first and adds `ClrName`;
+  `EntityCatalog` derives from the second or holds one, and keeps `Unresolved` and everything about namespaces.
+  `NavigationPath.Resolve` takes the two library types.
 - `Ir/Dialects/DialectSwitch.cs` writes C#: it goes to `SG/Emit/`.
 - Stay: `Command/`, `Query/`, `Groups/`, `Emit/`, `GoodbGenerator.cs`, `Schema/EntityEmitter.cs`, `EntityCatalog.cs`,
-  `EntityMemberNames.cs`, `SchemaSnapshotEmitter.cs`, and the two `AnalyzerReleases` files.
+  `EntityMemberNames.cs`, `EntityCatalog.cs`, `SchemaSnapshotEmitter.cs`, and the two `AnalyzerReleases` files.
 
 **Types that are new** (all internal):
 
@@ -1426,8 +1439,11 @@ project reference. `InternalsVisibleTo`: `Goodb.Language.Tests`, `Goodb.Migratio
 - `SG/Diagnostics/RoslynDiagnostics.cs` makes the Roslyn descriptor and location from them, one instance per rule.
   Roslyn's release tracking (`RS2000`–`RS2008`) reads descriptors written with constant ids, so it stops working: the
   `AdditionalFiles` of the two files go, and a test takes its place.
-- `ITargetNameRules`: what C# cannot take as a name (`GeneratedName`, `EntityEmitter.HasIdentity`), which
-  `SchemaValidator` asks. `SG` implements it (`Emit/CSharpNameRules.cs`); elsewhere `NoTargetNameRules`.
+- `ITargetNameRules`: what C# cannot take as a name. `SchemaValidator` asks it where it now asks `GeneratedName`,
+  `EntityEmitter.HasIdentity` and `EntityMemberNames.Problems`, at the same places, so that the order of diagnostics
+  stays: `IEnumerable<DiagnosticInfo> TypeName(EntityModel)` and
+  `IEnumerable<DiagnosticInfo> MemberNames(EntityModel, NamingConvention)`. `SG` implements it
+  (`Emit/CSharpNameRules.cs`); elsewhere `NoTargetNameRules`.
 - `ICheckSqlDialect`, the one strategy `CheckSqlWriter` needs from a dialect, in place of a `Func` and the fixed
   `PostgreSqlArithmetic` and `PostgreSqlRenderer`: `string? StatedType(ArithmeticExpr)`, `string? StatedType(NegateExpr)`
   (the SQL name of the type to state) and `string ComparedWhole(string sql, ComparedWholeExpr whole)`. Implementations:
@@ -1450,17 +1466,33 @@ validates and lowers each schema of the repository without Roslyn loaded. `tooli
 **What it does.** `GL/Modeling/Tables/DatabaseLowering.cs`:
 `DatabaseTables Lower(IReadOnlyList<SchemaModel> modules, NamingConvention convention)`, with
 `DatabaseTables(IReadOnlyList<CreateSchemaStatement> Schemas, IReadOnlyList<CreateTableStatement> Tables)`. The generator
-and the replay (E) both go through it; `GoodbGenerator` stops looping over entities itself. It applies
-[the folding rules](#the-check-the-design-stands-on), in `Modeling/Tables/FoldedConstraints.cs`.
+and the replay (E) both go through it; `GoodbGenerator` stops looping over entities itself.
+
+**Folding.** `Lower` does what the generator does today (`TableConstraints`: the first two
+[rules](#the-check-the-design-stands-on)), so that nothing generated changes: several `unique` of different names over the
+same columns all stay in the table. Which of them PostgreSQL keeps is a separate question,
+`FoldedConstraints.KeptByPostgreSql(CreateTableStatement table)` in `Modeling/Tables/`, which G and `baseline` ask.
 
 **Changes** (from the review of `fix/check-findings`):
 
-- `ConstraintDef` carries the typed condition of a check (`SqlExpr? Condition`) or the pattern of a `regex`, and **each
-  renderer writes its own text**, through `CheckSqlWriter` and its `ICheckSqlDialect`. `ConstraintDef.CheckSql` and
-  `SqliteCheckSql` go, and with them `ForSqlite` and the regular expressions of the library's `SqliteRenderer`. So
-  `ICheckSqlDialect` gains what that rewriting did: the literals of dates and times, and the conversion of a column or a
+- `ConstraintDef` carries `CheckCondition? Condition` in place of `CheckSql` and `SqliteCheckSql`, and **each renderer writes
+  its own text**. `abstract record CheckCondition`, in `GL/Sql/`:
+
+  | Record | Annotation | Written by |
+  | --- | --- | --- |
+  | `ExpressionCondition(SqlExpr Expression)` | `@check` | `CheckSqlWriter` |
+  | `BoundCondition(ColumnExpr Column, EquatableArray<Bound> Bounds)`, with `Bound(ComparisonOperator Operator, string Literal)` | `@min`, `@max`, `@minx`, `@maxx`, `@range` | `Sql/Dialects/BoundCheckSqlWriter.cs` |
+  | `OneOfCondition(ColumnExpr Column, EquatableArray<ConstraintArg> Values)` | `@one_of` | the same |
+  | `LengthCondition(ColumnExpr Column, ComparisonOperator Operator, string Length)` | `@length`, `@min_length`, `@max_length` | the same |
+  | `PatternCondition(string Pattern)` | `@regex` | the renderer |
+
+  The bounds, lists and lengths are **not** passed through `CheckSqlWriter`: their text today is built in
+  `EntityBindingEmitter` (`IN (a, b)`, `-5`, `length(…)`) and stays as it is. `TableConstraints.IsSame` compares the
+  PostgreSQL text, not the records.
+- `ICheckSqlDialect` gains what the rewriting did: the literals of dates and times, and the conversion of a column or a
   literal to `numeric` or `real` (the quoted long numbers included). The renderer's implementation is `SqliteCheckSql`;
-  the SQLite text of every check stays byte for byte what it is.
+  the SQLite text of every check stays byte for byte what it is. `ForSqlite` and `ComparedWholePattern` go. `BareLiterals`
+  **stays**: it also rewrites the defaults (`RenderFilled`, `RenderColumnDefault`), which are still PostgreSQL text.
 - `ColumnExpr(string? Alias, string Column, GoodbType Type)` carries its type; `PostgreSqlArithmetic` loses the dictionary
   by column name.
 - The map from a type to its SQL name exists **once per dialect**, in that renderer. `Goodb.Migrations` asks it;
@@ -1468,7 +1500,10 @@ and the replay (E) both go through it; `GoodbGenerator` stops looping over entit
 - `PRIMARY KEY (…)`, `UNIQUE (…)` and `FOREIGN KEY (…) REFERENCES …` are written in one place in `GL/Sql/`, used by the
   renderers and by `MigrationDdlRendererBase`. The **check** text of the old renderers, with its rewriting for SQLite,
   stays as it is until H: it starts from the text in a snapshot, which has no types.
-- `PostgreSqlNames.cs` moves to `GL/Modeling/Tables/`; `ColumnDefaults` is already there.
+- `Goodb.Migrations/PostgreSqlNames.cs` is deleted: it uses `Rune`, which `netstandard2.0` lacks, and `ConstraintNames`
+  already has `AsStored` and `OfColumnKey`. `Fits` goes there, and `Goodb.Migrations` uses it; a test with names of more
+  than 63 bytes in several alphabets shows that both cut alike before the old file goes. `ColumnDefaults` is already in
+  the library.
 - `SchemaSnapshotEmitter` takes `CheckSql` from the PostgreSQL text. It fills `ConstraintSnapshot.SqliteCheckSql` exactly
   when and as today (a computed whole number compared as a `Decimal` or a `Float`, with date and time literals as the
   neutral text writes them), because the JSON engine rewrites it until H. It is the one use left of
@@ -1497,13 +1532,14 @@ annotations; `Lexer.cs` (`//`, and one token for the body of `sql`). `GL/Diagnos
   `MigrationFile(string Path, bool WithoutTransaction, EquatableArray<ChangeStatement> Statements, EquatableArray<DiagnosticInfo> Diagnostics)`.
 - `ChangeStatement(SourceLocation Location)`, abstract: `ModuleScope`, `CreateModule`, `CreateEntity`, `AlterModule`,
   `AlterEntity`, `RenameModule`, `RenameEntity`, `KeepDeclaration`, `RestoreDeclaration`, `DropDeclaration` (the last three
-  with a `DeclarationKind` of module or entity), `Declare`, `SqlBlock(Dialects, Body)`, `Todo`.
+  with a `DeclarationKind` of module or entity), `Declare`, `SqlBlock(Dialects, Body)`, `Todo`. `Dialects` is `[Flags] enum SqlDialects { PostgreSql = 1, Sqlite = 2 }` (an enum cannot go into
+  `EquatableArray`).
 - `MemberChange(SourceLocation Location)`, abstract: `AddMember`, `AlterMember`, `RestoreMember`, `RenameMember`,
   `KeepMember`, `DropMember`, `AddEntityAnnotation`, `RemoveEntityAnnotation`, `RemoveConstraintByName`.
 - `MigrationMember`: the `PropertyModel` or `ReferenceModel` that the schema parser makes, its constraints, and
   `MemberFill?` for `= value`: a literal, `std::now()` or `todo` (the existing `Parsing/MemberFill.cs` keeps its name, so
   this one is `ExistingRowsFill`).
-- `SqlDialect { PostgreSql, Sqlite }`; `SqlBlockScanner.FindEnd(string text, int openBrace, IReadOnlyList<SqlDialect> dialects)`
+- `SqlBlockScanner.FindEnd(string text, int openBrace, SqlDialects dialects)`
   returns `SqlBlockEnd(int? CloseBrace, string? Problem, int StatementCount)`.
 
 **Rules that are easy to miss.** The lexer reads the whole file at once and a `sql` body is not GoodbQL: it asks the
@@ -1527,43 +1563,47 @@ a body with each quoting form, cut by the scanner, runs unchanged on the databas
 
 | File | Holds |
 | --- | --- |
-| `GL/Replay/MigrationSet.cs` | The files of a directory in order; `ORM231`–`ORM233` |
+| `GL/Replay/MigrationSet.cs` | The files in order, given as paths and texts (the analyzer forbids `File` and `Directory`, `RS1035`; `Goodb.Migrations` reads the disk); `ORM231`–`ORM233` |
 | `GL/Replay/MigrationLock.cs`, `MigrationHash.cs` | Reading the lock; the hash; `ORM234`, `ORM235`, `ORM248` |
 | `GL/Replay/MigrationReplay.cs` | Applying statements to a model; `ORM236`, `ORM237` |
 | `GL/Replay/SchemaState.cs` | The replayed schema, kept things included |
+| `GL/Replay/ReplayedSchemaRules.cs` | Every rule of a schema, at once: `SchemaValidator`, `DeclaredTables`, `RelationNameRules` (`ORM032`), `ColumnNameRules` |
+| `src/Goodb.Tool/CompiledSchema/ProjectSchema.cs` | Until H, a snapshot without tables is no schema, as today: the JSON engine would read it as "drop everything" |
 | `GL/Diagnostics/` | `ORM231`–`ORM237`, `ORM248` |
 | `SG/GoodbGenerator.cs` | Reads `.goqm` and `migrations.lock` from `AdditionalFiles`, in a branch of its own, and reports |
 | `SG/build/Goodb.SourceGeneration.targets` | Adds `migrations/*.goqm` and the lock as it adds `.goql` (with `Watch` and `UpToDateCheckInput`); `GoodbMigrationChecks` as a `CompilerVisibleProperty`, `false` turns the whole branch off |
 | `SG/Schema/SchemaSnapshotEmitter.cs` | Emits the sources |
 | `src/Goodb.Abstractions/Migrations/SchemaSnapshot.cs`, `SchemaSnapshotRegistry.cs` | The new properties, added up over assemblies |
 
-**Public types** (`Goodb.Abstractions.Migrations`): `record SchemaSource(string Path, string Text)`, and on
-`SchemaSnapshot` two `init` properties, `IReadOnlyList<SchemaSource> Sources` (empty by default) and
-`string? NamingConvention` (`snake_case` or `verbatim`), both `[JsonIgnore]`. `Path` is relative to the project folder,
-with `/`: nothing of the machine goes into the assembly. A project with `.goql` files and no table registers a snapshot
+**Public types** (`Goodb.Abstractions.Migrations`): `record SchemaSource(string Path, string Text, string NamingConvention)`
+(`snake_case` or `verbatim`, per file, since assemblies that add up may disagree: `ORM234`), and on `SchemaSnapshot` one
+`init` property, `IReadOnlyList<SchemaSource> Sources` (empty by default), `[JsonIgnore]`. `Path` is relative to the
+project folder, with `/`: nothing of the machine goes into the assembly. A project with `.goql` files and no table registers a snapshot
 too, so that "everything was kept" can be compared.
 
 **Internal types**: `MigrationReplay.Run(IReadOnlyList<MigrationFile> files, NamingConvention convention)` returns
 `ReplayResult(SchemaState Final, IReadOnlyList<ReplayStep> Steps, IReadOnlyList<DiagnosticInfo> Diagnostics)`;
 `ReplayStep(MigrationFile File, ChangeStatement Statement, SchemaState Before, SchemaState After)`, which G turns into
 operations; `SchemaState(IReadOnlyList<SchemaModel> Modules, IReadOnlyList<KeptColumn> Columns, IReadOnlyList<KeptEntity> Entities, IReadOnlyList<string> KeptModules)`;
-`KeptColumn` (entity, member, column, type, `KeptTarget?`, whether a `unique` over it stays, the migration that kept it);
-`KeptTarget(string? Entity)`, absent for a value member, its `Entity` absent once the target was dropped; `KeptEntity` (its
-`EntityModel`, the migration). Kept things are not in `Modules`, and have no foreign key:
+`KeptColumn` (module, entity, member, column, type, `MemberDefault?` and whether it is a `@concurrency` member, which give
+the default that stays; `KeptTarget?`; the name of the `unique` over it alone, if one stays; the migration that kept it);
+`KeptTarget(string? Entity)`, absent for a value member, its `Entity` absent once the target was dropped; `KeptEntity`
+(module, its `EntityModel`, a `KeptColumn` for **each of its references**, which holds the type frozen and the target, and
+the migration). Kept things are not in `Modules`, and have no foreign key:
 [Keep, restore, drop](#keep-restore-drop).
 
-**Rules.** The replay takes files and a naming convention, nothing else (FR-002). It validates with `SchemaValidator` and
-`NoTargetNameRules`, and lowers with `DatabaseLowering`, at each data statement (L) and at the end; `drop entity` is
+**Rules.** The replay takes files and a naming convention, nothing else (FR-002). It validates with `ReplayedSchemaRules`
+(and `NoTargetNameRules`), and lowers with `DatabaseLowering`, at each data statement (L) and at the end; `drop entity` is
 checked at its statement. The hash is SHA-256 of the UTF-8 of the text without a byte order mark and with LF, written
 `sha256:` and 64 lower-case digits; a migration is UTF-8. The lock is `goodb-migrations 1 naming=snake_case` and then
 `name sha256:… 1` per line. A missing lock beside `.goqm` files is `ORM234`; no migrations at all is no error.
 
-**Must not change**: generated output for a project without migrations, except the snapshot's two new properties (read
+**Must not change**: generated output for a project without migrations, except the snapshot's sources (read
 that `.verified` diff line by line); the hashes and content of JSON artifacts; `goodb` commands.
 
 **Tests.** `Goodb.Language.Tests`: hand-written migrations for each schema of the repository replay to the same lowered
 tables as the schema; every row of [Keep, restore, drop](#keep-restore-drop), of the `ORM236` cases and of
 [the errors](#errors) this piece owns, with file, line and column; the hash with CRLF and a byte order mark. Generator
 tests: diagnostics from `AdditionalFiles`, the property that turns them off, cacheability (an edit of a unit does not
-replay). `Goodb.Migrations.Tests`: artifacts keep their hashes with the new properties; two assemblies add their sources.
+replay). `Goodb.Migrations.Tests`: artifacts keep their hashes with the new property; two assemblies add their sources.
 `verify.sh` with a project that has migrations and lists nothing.
