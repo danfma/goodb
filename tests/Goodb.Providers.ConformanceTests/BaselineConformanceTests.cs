@@ -101,6 +101,45 @@ public sealed class BaselineConformanceTests
             .IsEquivalentTo(["Ficciones", "El Aleph"]);
     }
 
+    // What the guide warns of: the model has a foreign key that the database never got under that name.
+    [Test]
+    public async Task A_later_migration_that_drops_a_constraint_not_found_fails()
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
+        await harness.ExecuteAsync(ForeignKeyOfAnotherName);
+        using var migrations = new Migrations();
+        migrations.Create(Shelf(), "init");
+
+        var without = Shelf() with
+        {
+            Tables =
+            [
+                .. Shelf()
+                    .Tables.Select(x =>
+                        x with
+                        {
+                            Constraints = [.. x.Constraints.Where(c => c.References is null)],
+                        }
+                    ),
+            ],
+        };
+
+        migrations.Create(without, "drop");
+        await Baseline(harness, migrations);
+        await using var dataSource = GoodbPostgres.CreateDataSource(harness.ConnectionString);
+
+        await Assert
+            .That(async () =>
+                await MigrationRunner.ApplyAsync(
+                    dataSource,
+                    migrations.Directory,
+                    allowDestructive: true
+                )
+            )
+            .Throws<Npgsql.PostgresException>()
+            .WithMessageContaining("tbl_works_writer_id_fkey");
+    }
+
     [Test]
     public async Task A_missing_table_or_column_is_named_and_nothing_changes()
     {

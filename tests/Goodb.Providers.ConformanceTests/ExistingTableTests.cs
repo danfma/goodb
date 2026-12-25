@@ -100,12 +100,60 @@ public sealed class ExistingTableTests
         await using var harness = await ProviderHarness.CreateEmptyAsync(provider);
 
         await harness.ExecuteAsync(
-            $"{setup} CREATE TABLE {author} (id integer PRIMARY KEY, name text NOT NULL); "
+            $"{setup} CREATE TABLE {author} (id integer PRIMARY KEY, name text NOT NULL, extra text DEFAULT 'theirs'); "
                 + $"CREATE TABLE {book} (id integer PRIMARY KEY, title text NOT NULL, "
                 + $"author_id integer NOT NULL REFERENCES {author} (id));"
         );
 
         await Assert.That(await WorkTheLibrary(harness, author, book)).IsEquivalentTo(LibraryWork);
+
+        // A column that the schema does not declare gets what the database gives it.
+        await Assert
+            .That(await harness.RowsAsync($"SELECT extra FROM {author}"))
+            .IsEquivalentTo(["theirs"]);
+    }
+
+    [Test]
+    [Arguments("postgres", "CREATE SCHEMA lib;", "lib.author", "lib.book")]
+    [Arguments("sqlite", "", "\"lib.author\"", "\"lib.book\"")]
+    public async Task References_are_followed_without_a_foreign_key(
+        string provider,
+        string setup,
+        string author,
+        string book
+    )
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync(provider);
+
+        await harness.ExecuteAsync(
+            $"{setup} CREATE TABLE {author} (id integer PRIMARY KEY, name text NOT NULL); "
+                + $"CREATE TABLE {book} (id integer PRIMARY KEY, title text NOT NULL, author_id integer NOT NULL);"
+        );
+
+        await Assert.That(await WorkTheLibrary(harness, author, book)).IsEquivalentTo(LibraryWork);
+    }
+
+    [Test]
+    [Arguments("postgres", "CREATE SCHEMA lib;", "lib.author")]
+    [Arguments("sqlite", "", "\"lib.author\"")]
+    public async Task A_null_in_a_member_that_is_not_optional_fails_the_read(
+        string provider,
+        string setup,
+        string author
+    )
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync(provider);
+
+        await harness.ExecuteAsync(
+            $"{setup} CREATE TABLE {author} (id integer PRIMARY KEY, name text); "
+                + $"INSERT INTO {author} VALUES (1, NULL); "
+                + $"CREATE TABLE {author.Replace("author", "book", StringComparison.Ordinal)} "
+                + "(id integer PRIMARY KEY, title text, author_id integer);"
+        );
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await Assert.That(async () => await session.LibAuthors().ToListAsync()).Throws<Exception>();
     }
 
     // As the schema guide says to take a database of an earlier version to the new names.
