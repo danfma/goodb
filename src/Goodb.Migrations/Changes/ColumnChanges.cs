@@ -18,6 +18,8 @@ internal abstract class ColumnChange : DatabaseChange
     public TableRef Table { get; }
 
     public string Column { get; }
+
+    public override IEnumerable<string> Schemas => Table.Schema is { } schema ? [schema] : [];
 }
 
 /// <summary>

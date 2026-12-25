@@ -96,6 +96,19 @@ internal static class SqlBlockScanner
         return statements;
     }
 
+    /// <summary>
+    /// Whether a statement of PostgreSQL asks who sends it for a value, with a <c>$1</c> that is not in a text, a
+    /// comment, a routine or a <c>PREPARE</c>.
+    /// </summary>
+    public static bool RefersToACallerParameter(string statement)
+    {
+        var reading = new SqlReading("{" + statement + "\n}", openBrace: 0, SqlDialects.PostgreSql);
+
+        reading.Read();
+
+        return reading.RefersToACallerParameter;
+    }
+
     // What one database alone finds wrong is told as its own: the other reads something else there.
     private static SqlBlockEnd Both(SqlBlockEnd postgres, SqlBlockEnd sqlite) =>
         (postgres.Problem, sqlite.Problem) switch

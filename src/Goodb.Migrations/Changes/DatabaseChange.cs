@@ -8,6 +8,12 @@ internal abstract class DatabaseChange
 {
     /// <summary>What it deletes, with its data, as a person reads it; <see langword="null"/> when nothing.</summary>
     public virtual string? Deletes => null;
+
+    /// <summary>
+    /// The database schemas that it names, or whose tables it changes. A <c>sql</c> block names none: what it does is
+    /// not read.
+    /// </summary>
+    public virtual IEnumerable<string> Schemas => [];
 }
 
 /// <summary>

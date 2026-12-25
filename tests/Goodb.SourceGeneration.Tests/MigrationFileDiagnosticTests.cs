@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -38,6 +39,28 @@ public sealed class MigrationFileDiagnosticTests
                 Error ORM234 /work/App/migrations/migrations.lock(2,1)
                 """
             );
+    }
+
+    [Test]
+    [Arguments("create module goodb;")]
+    [Arguments("create module goodb;\nrename module goodb to app;")]
+    [Arguments("create @schema(\"goodb\") module app;")]
+    [Arguments(
+        "create module app;\ncreate @table(\"item\", schema: \"goodb\") entity Item { @primary id: Int; }"
+    )]
+    public async Task Refuses_tables_in_the_schema_of_the_history(string migration)
+    {
+        var diagnostics = Run([], File("0001_create.goqm", migration), Listed("create"));
+
+        await Assert
+            .That(string.Join("\n", diagnostics.Select(x => x.ToString())))
+            .Contains("ORM236");
+
+        await Assert
+            .That(
+                diagnostics.Single(x => x.Id == "ORM236").GetMessage(CultureInfo.InvariantCulture)
+            )
+            .Contains("holds the history of migrations");
     }
 
     [Test]
