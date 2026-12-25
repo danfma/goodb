@@ -43,6 +43,11 @@ resolved over every file of its module before any file is parsed (`SchemaReader.
 gone after the parser. `trait Name { … }` is members that entities reuse through `extending`: the same declaration as an
 `abstract entity` (`EntityKinds` says where they differ), with no table, type or interface.
 
+**Feature 034 – Collections** (`specs/034-collections/spec.md`): what is about a collection stands in parentheses after its
+type (`order:`, `key:`, `owner:`; a name without quotes is a member), and `@order_by`/`@key` are errors (`ORM105`) that
+`tooling/convert-annotations` rewrites. A `Set<T>` is an `IReadOnlySet<T>` (`KeyedSet<T>` in the kernel) that compares by the
+key of its elements, so a shape of it selects the key; `titles: text` takes one member without a record.
+
 **Feature 029 – Schema Values** (`specs/029-schema-values/spec.md`): `@generated` keys, `@default` values and counted `@concurrency`
 members; `overwrite` assigns a generated key or a version in an `insert`.
 
