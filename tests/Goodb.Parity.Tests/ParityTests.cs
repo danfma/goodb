@@ -160,6 +160,117 @@ public sealed class ParityTests
         await Assert.That(generator.Except(library)).IsEmpty();
     }
 
+    [Test]
+    public async Task No_source_of_the_generator_names_a_descriptor()
+    {
+        var sources = Directory
+            .GetFiles(
+                Path.Combine(RepositorySchemas.Root, "src/Goodb.SourceGeneration"),
+                "*.cs",
+                SearchOption.AllDirectories
+            )
+            .Where(x => !x.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
+            .ToList();
+
+        await Assert.That(sources).IsNotEmpty();
+
+        await Assert
+            .That(sources.Where(x => File.ReadAllText(x).Contains("DiagnosticDescriptors")))
+            .IsEmpty();
+    }
+
+    [Test]
+    public async Task Both_say_the_same_of_a_project_with_a_link()
+    {
+        const string Unit = "query users() { from u in User select u }";
+
+        var files = new List<(string, string)>
+        {
+            (
+                "/project/Schema/app.goql",
+                "module app;\n\nentity User {\n  @primary id: Int;\n}\n\n" + Unit
+            ),
+            ("/shared/more.goql", "module app;\n\n" + Unit),
+        };
+
+        var settings = new GeneratorConfig(
+            "App",
+            "/project/",
+            NamingConvention.SnakeCase,
+            new EquatableArray<FileLink>([new("/shared/more.goql", "Schema/more.goql")])
+        );
+
+        // Only the Link puts the two units in one namespace.
+        await Assert
+            .That(Reports.OfTheLibrary(files, settings).Select(Id))
+            .IsEquivalentTo(["ORM057"]);
+        await AssertSame(files, settings);
+    }
+
+    [Test]
+    [Arguments("snake_case", 1)]
+    [Arguments("verbatim", 0)]
+    public async Task Both_say_the_same_of_a_project_with_a_naming_convention(
+        string naming,
+        int sharedTables
+    )
+    {
+        var files = new List<(string, string)>
+        {
+            (
+                "schema/app.goql",
+                """
+                module app;
+
+                entity AppUser {
+                  @primary id: Int;
+                }
+
+                entity App_user {
+                  @primary id: Int;
+                }
+                """
+            ),
+        };
+
+        var settings = new GeneratorConfig("", "", NamingConventions.Parse(naming), default);
+
+        await Assert
+            .That(Reports.OfTheLibrary(files, settings).Count(x => Id(x) == "ORM013"))
+            .IsEqualTo(sharedTables);
+        await AssertSame(files, settings);
+    }
+
+    [Test]
+    public async Task A_rule_of_a_schema_is_not_excused_by_a_broken_file()
+    {
+        var files = new List<(string, string)>
+        {
+            (
+                "schema/app.goql",
+                """
+                module app;
+
+                entity User {
+                  @primary id: Int;
+                  boss: Nobody;
+                }
+
+                query broken() { from u in User select }
+
+                query unknown() { from u in User where u.missing == 1 select u }
+                """
+            ),
+        };
+
+        var settings = new GeneratorConfig("", "", NamingConvention.SnakeCase, default);
+
+        await Assert
+            .That(Reports.OfTheUnitsOfBrokenFiles(files, settings).Select(Id))
+            .IsEquivalentTo(["ORM011"]);
+        await AssertSame(files, settings);
+    }
+
     private static async Task AssertSame(
         IReadOnlyList<(string Path, string Text)> files,
         GeneratorConfig settings
@@ -167,16 +278,16 @@ public sealed class ParityTests
     {
         var generator = Reports.OfTheGenerator(files, settings);
         var library = Reports.OfTheLibrary(files, settings);
-        var broken = Reports.BrokenFiles(files, settings);
-
         await Assert.That(generator.Except(library)).IsEmpty();
 
-        // What only the library says is about a file that the generator writes no code for.
+        // What only the library says is of the units of a file that the generator writes no code for.
         await Assert
-            .That(library.Except(generator).Where(x => !Reports.IsAbout(x, broken)))
+            .That(
+                library.Except(generator).Except(Reports.OfTheUnitsOfBrokenFiles(files, settings))
+            )
             .IsEmpty();
 
-        if (broken.Count == 0)
+        if (Reports.BrokenFiles(files, settings).Count == 0)
         {
             await Assert.That(library.Count).IsEqualTo(generator.Count);
         }
