@@ -6,13 +6,12 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Query;
 
 /// <summary>
 /// The names of a query or a mutation: its alias, parameters and <c>with</c> bindings. It collects the joins that the
-/// expressions need and the C# expression of every value they bind, in the order of the SQL parameter numbers.
+/// expressions need and every value they bind, in the order of the SQL parameter numbers.
 /// </summary>
 internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnostics)
     : PredicateScope(diagnostics)
@@ -21,7 +20,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
     // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
-    private readonly Dictionary<(string Value, GoodbType Type, bool IsList), int> _numbers = [];
+    private readonly Dictionary<(SqlInput Input, GoodbType Type, bool IsList), int> _numbers = [];
 
     private VisibleNames _names = VisibleNames.Of(
         new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true)
@@ -628,10 +627,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             && !declared.IsList
             && declared.ClrType is not ("string" or "byte[]");
 
-        var name = MethodScope.Identifier(declared.Name);
-
         return Bind(
-            isNullableValue ? name + ".Value" : name,
+            new ParameterInput(declared.Name, ReadsValue: isNullableValue),
             GoodbType.From(declared.DslType),
             declared.IsList
         ) with
@@ -641,7 +638,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     }
 
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
-        Bind(CSharpLiteral(literal.Text, type), type);
+        Bind(ConstantInput.Written(literal.Text, type), type);
 
     // A text that is no Uuid, date, time or document is told the form of one.
     public override void Refused(
@@ -701,7 +698,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             if (binding is { } held)
             {
-                return Bind(MethodScope.Identifier(segment.Text), held.Type) with
+                return Bind(new BindingInput(segment.Text), held.Type) with
                 {
                     Input = segment.Text,
                     CanBeNull = held.IsNullable,
@@ -718,30 +715,30 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return null;
     }
 
-    /// <summary>Binds a C# expression as it is written and returns its parameter number.</summary>
-    public int Add(string value)
+    /// <summary>Binds a value of its own parameter and returns its number.</summary>
+    public int Add(SqlInput input, GoodbType type)
     {
-        _binds.Add(new SqlBind(value, Guards));
+        _binds.Add(new SqlBind(input, type, Guards));
 
         return _binds.Count;
     }
 
-    private Operand Bind(string value, GoodbType type, bool isList = false) =>
-        new(new ParamExpr(Number(value, type, isList), type), type);
+    private Operand Bind(SqlInput input, GoodbType type, bool isList = false) =>
+        new(new ParamExpr(Number(input, type, isList), type), type);
 
     // A value under a condition that can be left out is bound at each use: its parameter may not be there for another.
-    private int Number(string value, GoodbType type, bool isList)
+    private int Number(SqlInput input, GoodbType type, bool isList)
     {
-        if (Guards.Count == 0 && _numbers.TryGetValue((value, type, isList), out var number))
+        if (Guards.Count == 0 && _numbers.TryGetValue((input, type, isList), out var number))
         {
             return number;
         }
 
-        _binds.Add(new SqlBind(ValueConversion.Bind(type, value), Guards, isList));
+        _binds.Add(new SqlBind(input, type, Guards, isList));
 
         if (Guards.Count == 0)
         {
-            _numbers.Add((value, type, isList), _binds.Count);
+            _numbers.Add((input, type, isList), _binds.Count);
         }
 
         return _binds.Count;
@@ -756,25 +753,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             "Date" => DiagnosticDescriptors.DateLiteralForm,
             "Time" => DiagnosticDescriptors.TimeLiteralForm,
             _ => null,
-        };
-
-    private static string CSharpLiteral(string text, GoodbType type) =>
-        type.Name switch
-        {
-            "Byte" => "(byte)" + text,
-            "Short" => "(short)" + text,
-            "Long" => text + "L",
-            "Float" => text + "f",
-            "Double" => text + "d",
-            "Decimal" => text + "m",
-            "Int" or "Bool" => text,
-            "Char" => SymbolDisplay.FormatLiteral(text[0], quote: true),
-            // The translator has refused a text that is not of its type.
-            "Uuid" or "DateTime" or "LocalDateTime" or "Date" or "Time" => LiteralValue.OfText(
-                type.Name,
-                text
-            ),
-            _ => SymbolDisplay.FormatLiteral(text, quote: true),
         };
 }
 

@@ -134,30 +134,18 @@ internal sealed class AssignmentTranslator(
         );
     }
 
-    // A parameter, a literal or a binding is bound as a positional parameter.
-    private ParamValue Bound(CommandValue value, Target target)
-    {
-        switch (value.Kind)
+    // A parameter, a literal or a binding is bound as a positional parameter, as the type of the member.
+    private ParamValue Bound(CommandValue value, Target target) =>
+        new(scope.Add(Input(value, target.Type), target.Type), target.CastType);
+
+    private static SqlInput Input(CommandValue value, GoodbType type) =>
+        value.Kind switch
         {
-            // A `with`-bound name is a method-level C# local with exactly that name, so it binds like a parameter.
-            case CommandValueKind.Parameter:
-            case CommandValueKind.WithRef:
-                return new ParamValue(
-                    scope.Add(
-                        ValueConversion.Bind(target.Type, MethodScope.Identifier(value.Text))
-                    ),
-                    target.CastType
-                );
-            default:
-                // The validator has refused a literal that is not of the type.
-                return new ParamValue(
-                    scope.Add(
-                        ValueConversion.Bind(target.Type, LiteralValue.ToCSharp(target.Type, value))
-                    ),
-                    target.CastType
-                );
-        }
-    }
+            CommandValueKind.Parameter => new ParameterInput(value.Text, ReadsValue: false),
+            CommandValueKind.WithRef => new BindingInput(value.Text),
+            // The validator has refused a literal that is not of the type.
+            _ => ConstantInput.Assigned(value.Text, type),
+        };
 
     private SqlAssignment? Computed(Assignment assignment, Target target)
     {
