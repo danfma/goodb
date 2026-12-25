@@ -43,6 +43,7 @@ public sealed class MigrationFileDiagnosticTests
 
     [Test]
     [Arguments("create module goodb;")]
+    [Arguments("create module goodb;\nrename module goodb to app;")]
     [Arguments("create @schema(\"goodb\") module app;")]
     [Arguments(
         "create module app;\ncreate @table(\"item\", schema: \"goodb\") entity Item { @primary id: Int; }"

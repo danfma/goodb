@@ -297,6 +297,120 @@ public sealed class MigrationFailureConformanceTests
         await Assert.That(cancelled.Message).DoesNotContain("VALUES (2)");
     }
 
+    [Test]
+    public async Task A_statement_without_an_answer_may_have_taken_effect_and_that_is_said()
+    {
+        await using var database = await CreateAsync();
+        var first = Initial();
+        await database.ApplyAsync(first);
+
+        var slow = Prepared(
+            2,
+            "slow",
+            "slow",
+            withoutTransaction: true,
+            Sql("SELECT pg_sleep(30)")
+        );
+        var applying = Task.Run(() => database.ApplyAsync(first, slow));
+        await database.WaitUntilAsync(Sleeping);
+        await TerminateSleepingAsync(database);
+        var report = await applying;
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
+        await Assert.That(report.Refusal.Message).Contains("Whether it took effect is not known");
+    }
+
+    [Test]
+    public async Task When_the_record_without_a_transaction_is_lost_what_ran_is_said()
+    {
+        await using var database = await CreateAsync();
+        var first = Initial();
+        await database.ApplyAsync(first);
+
+        // The record waits, and its connection is closed while it does.
+        await database.ExecuteAsync(
+            "CREATE FUNCTION public.wait() RETURNS trigger LANGUAGE plpgsql AS "
+                + "$$ BEGIN PERFORM pg_sleep(30); RETURN NEW; END $$; "
+                + "CREATE TRIGGER waits BEFORE INSERT ON goodb.migration_history "
+                + "FOR EACH ROW EXECUTE FUNCTION public.wait()"
+        );
+
+        var insert = Prepared(
+            2,
+            "insert",
+            "insert",
+            withoutTransaction: true,
+            Sql("INSERT INTO app.owner VALUES (1)")
+        );
+
+        var applying = Task.Run(() => database.ApplyAsync(first, insert));
+        await database.WaitUntilAsync(Sleeping);
+        await TerminateSleepingAsync(database);
+        var report = await applying;
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
+        await Assert
+            .That(report.Refusal.Message)
+            .Contains("It is not known whether 0002_insert is recorded");
+
+        await Assert
+            .That(report.Refusal.Message)
+            .Contains("ran and stay: INSERT INTO app.owner VALUES (1)");
+
+        await Assert.That(report.Refusal.Ran.Count).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Without_a_transaction_a_lock_given_up_stops_the_file_where_it_is()
+    {
+        await using var database = await CreateAsync();
+        var first = Initial();
+        await database.ApplyAsync(first);
+
+        var unlocks = Prepared(
+            2,
+            "unlocks",
+            "unlocks",
+            withoutTransaction: true,
+            Sql("SELECT pg_advisory_unlock_all()"),
+            Sql("INSERT INTO app.owner VALUES (1)")
+        );
+
+        var report = await database.ApplyAsync(first, unlocks);
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
+        await Assert.That(report.Refusal.Message).Contains("lock of the database");
+        await Assert
+            .That(report.Refusal.Message)
+            .Contains("ran and stay: SELECT pg_advisory_unlock_all()");
+        await Assert.That(await database.RowsAsync("SELECT id FROM app.owner")).IsEmpty();
+        await Assert.That(await database.RecordedAsync()).IsEquivalentTo(["create|1|apply"]);
+    }
+
+    [Test]
+    public async Task A_script_waits_for_the_lock_longer_than_a_statement_may_take()
+    {
+        await using var database = await CreateAsync();
+        var name = new NpgsqlConnectionStringBuilder(database.ConnectionString).Database;
+        await using var holder = await database.DataSource.OpenAsync();
+        await holder.BeginAsync();
+        await holder.LockSchemaAsync();
+        await database.ExecuteAsync($"ALTER DATABASE {name} SET statement_timeout = '300ms'");
+        var script = MigrationScript.Write(MigrationSequence.Of([Initial()]), ToolVersion).Script!;
+
+        var scripted = Task.Run(() => database.RunWithPsqlAsync(script, stopsAtAnError: true));
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        await holder.CommitAsync();
+
+        await Assert.That(await scripted).IsEqualTo(string.Empty);
+    }
+
+    private static Task TerminateSleepingAsync(AppliedDatabase database) =>
+        database.ExecuteAsync(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() "
+                + "AND wait_event = 'PgSleep'"
+        );
+
     // Its deferred trigger keeps the commit waiting.
     private static PreparedMigration SlowToCommit() =>
         Migration(

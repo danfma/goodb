@@ -16,18 +16,24 @@ internal static class HistorySchemaRule
 {
     public const string DefaultSchema = "goodb";
 
-    /// <summary>What a replay that found nothing else wrong has to be told: the first statement that does it.</summary>
+    /// <summary>
+    /// What a replay that found nothing else wrong has to be told: the first statement that does it. Also when a later
+    /// one takes the tables away, for the migration that made them there stays.
+    /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
         ReplayResult replay,
         NamingConvention convention
     )
     {
-        if (replay.Diagnostics.Count > 0 || !IsUsedBy(replay.Final, convention))
+        var step =
+            replay.Diagnostics.Count > 0
+                ? null
+                : replay.Steps.FirstOrDefault(x => IsUsedBy(x.After, convention));
+
+        if (step is null)
         {
             return [];
         }
-
-        var step = replay.Steps.First(x => IsUsedBy(x.After, convention));
 
         return
         [

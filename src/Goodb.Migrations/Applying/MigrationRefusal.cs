@@ -44,7 +44,8 @@ internal sealed record MigrationRefusal(string Code, string Message)
                     return Of(
                         DiagnosticDescriptors.StatementDoesNotFit,
                         $"{source}: {migration.File.Label} names the database schema '{schema}', which holds the "
-                            + "history of migrations. Give the history another schema, or rename the module."
+                            + "history of migrations. Give the history another schema, or take that name out of the migration if "
+                            + "it was never applied."
                     );
                 }
             }
@@ -81,15 +82,42 @@ internal sealed record MigrationRefusal(string Code, string Message)
     /// <summary>A migration of which nobody can say whether it was applied.</summary>
     public static MigrationRefusal NotKnown(
         PreparedMigration migration,
-        DbException failure,
+        Unanswered unanswered,
+        IReadOnlyList<string> applied
+    )
+    {
+        var said = Said(unanswered.Failure);
+
+        var reason = migration.RunsInTransaction
+            ? $"It is not known whether {migration.File.Label} was applied: the answer of its commit was lost "
+                + $"({said}) and its record is not there, though the server may still be writing it."
+            : $"It is not known whether {migration.File.Label} is recorded: the answer of its record was lost "
+                + $"({said}) and the record is not there, though the server may still be writing it.\n"
+                + Stayed(unanswered.Ran);
+
+        return new MigrationRefusal(
+            DiagnosticDescriptors.FailedMigrationStatement.Id,
+            $"{reason} Look at the history before running apply again.\n{Before(applied)}"
+        )
+        {
+            Ran = unanswered.Ran,
+        };
+    }
+
+    /// <summary>A file without a transaction, one of whose statements gave up the lock of the database.</summary>
+    public static MigrationRefusal GaveUpTheLock(
+        PreparedMigration migration,
+        IReadOnlyList<ChangeSql> ran,
         IReadOnlyList<string> applied
     ) =>
-        new(
-            DiagnosticDescriptors.FailedMigrationStatement.Id,
-            $"It is not known whether {migration.File.Label} was applied: the answer of its commit was lost "
-                + $"({Said(failure)}) and its record is not there, though the server may still be writing it. Look at "
-                + $"the history before running apply again.\n{Before(applied)}"
-        );
+        NotApplied(
+            migration,
+            $"A statement of it gave up the lock of the database, without which it cannot go on. {Stayed(ran)}",
+            applied
+        ) with
+        {
+            Ran = ran,
+        };
 
     /// <summary>A migration that the database failed, with what a person needs to mend it.</summary>
     /// <param name="migration">The migration.</param>
@@ -127,12 +155,12 @@ internal sealed record MigrationRefusal(string Code, string Message)
 
         if (!migration.RunsInTransaction)
         {
-            parts.Add(
-                ran.Count == 0
-                    ? "No statement of the file ran."
-                    : "These statements of the file ran and stay: "
-                        + string.Join(' ', ran.Select(x => x.Terminated))
-            );
+            if (statement is not null && MigrationRun.IsUnanswered(failure))
+            {
+                parts.Add("Whether it took effect is not known: the server did not say.");
+            }
+
+            parts.Add(Stayed(ran));
         }
 
         parts.Add(Before(applied));
@@ -154,6 +182,12 @@ internal sealed record MigrationRefusal(string Code, string Message)
         && failure.Message.StartsWith(state + ": ", StringComparison.Ordinal)
             ? failure.Message[(state.Length + 2)..]
             : failure.Message;
+
+    private static string Stayed(IReadOnlyList<ChangeSql> ran) =>
+        ran.Count == 0
+            ? "No statement of the file is known to have run."
+            : "These statements of the file ran and stay: "
+                + string.Join(' ', ran.Select(x => x.Terminated));
 
     private static string Before(IReadOnlyList<string> applied) =>
         applied.Count == 0
