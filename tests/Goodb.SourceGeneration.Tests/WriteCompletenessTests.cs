@@ -32,11 +32,7 @@ public sealed class WriteCompletenessTests
     [Arguments("insert T t { t.id = id t.owner = id }", "ORM026", "'name'")]
     [Arguments("insert T t { t.id = id t.name = \"a\" }", "ORM026", "'owner'")]
     [Arguments("insert T t { t.name = \"a\" t.owner = id }", "ORM026", "'id'")]
-    [Arguments(
-        "insert T t { t.id = id t.id = id t.name = \"a\" t.owner = id }",
-        "ORM028",
-        "'id'"
-    )]
+    [Arguments("insert T t { t.id = id t.id = id t.name = \"a\" t.owner = id }", "ORM028", "'id'")]
     [Arguments(
         "update T t where t.id == id set { t.owner = id t.owner = id }",
         "ORM028",

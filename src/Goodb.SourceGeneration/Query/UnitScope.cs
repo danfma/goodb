@@ -35,6 +35,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>Whether columns of the row are written with its alias.</summary>
     public bool QualifiesRoot { get; set; } = unit.QualifiesRoot;
 
+    /// <summary>Whether there is a row whose members can be read, as the update of an upsert has one.</summary>
+    public bool ReadsRow { get; set; } = unit.ReadsRow;
+
     protected override string Subject => unit.Name;
 
     public override Operand? Name(NameExpression name)
@@ -172,7 +175,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         {
             Invalid(location, $"'{name}' is a row; compare one of its members");
         }
-        else if (unit.ReadsRow && unit.HasMember(name))
+        else if (ReadsRow && unit.HasMember(name))
         {
             Report(DiagnosticDescriptors.UnqualifiedMember, location, name, unit.Alias);
         }
@@ -191,7 +194,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     {
         var names = unit.Parameters.Select(x => x.Name).Concat(unit.Bindings.Keys);
 
-        var members = unit.ReadsRow
+        var members = ReadsRow
             ? unit.Root.Model.Properties.Select(x => (x.Name, $"{unit.Alias}.{x.Name}"))
             : [];
 
@@ -230,7 +233,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     // The comparison with the alias, when the name is also that of a member of the row.
     private string MemberHint(string? name, string comparison)
     {
-        if (name is null || !unit.ReadsRow || !unit.HasMember(name))
+        if (name is null || !ReadsRow || !unit.HasMember(name))
         {
             return string.Empty;
         }

@@ -27,8 +27,7 @@ public sealed class UpsertTests
         entity Page { id: Int { constraint primary; } body: String; version: Int { constraint concurrency; } }
         """;
 
-    private const string Parameters =
-        "id: Int, code: String, stock: Int, name: String, owner: Int";
+    private const string Parameters = "id: Int, code: String, stock: Int, name: String, owner: Int";
 
     private const string InsertItem =
         "insert Item i { i.id = id i.code = code i.stock = stock i.name = name i.owner = owner i.shelf = 1 }";

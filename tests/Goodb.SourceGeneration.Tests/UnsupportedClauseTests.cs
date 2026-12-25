@@ -38,9 +38,7 @@ public sealed class UnsupportedClauseTests
     [Arguments("with n = (insert Q x { x.id = id x.name = first }) delete P p where p.id == id")]
     public async Task Optional_parameter_of_a_mutation_is_refused(string body)
     {
-        var diagnostics = Diagnostics(
-            $"mutation m(id: Int, first: optional String) {{ {body} }}"
-        );
+        var diagnostics = Diagnostics($"mutation m(id: Int, first: optional String) {{ {body} }}");
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM062"]);
 

@@ -9,16 +9,16 @@
 **Input**: "Two sessions cannot safely insert or update today." The maintainer approved this syntax:
 
 ```goodbql
-mutation receive_product(@id: Int, @name: String, @unit_price: Decimal, @quantity: Int) {
+mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {
   insert Product p {
-    p.id = @id
-    p.name = @name
-    p.unit_price = @unit_price
-    p.units_in_stock = @quantity
+    p.id = id
+    p.name = name
+    p.unit_price = unit_price
+    p.units_in_stock = quantity
   }
   on conflict (p.id) update {
-    p.unit_price = @unit_price
-    p.units_in_stock += @quantity
+    p.unit_price = unit_price
+    p.units_in_stock += quantity
   }
   returning p
 }

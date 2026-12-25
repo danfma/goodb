@@ -8,7 +8,7 @@
 
 ### Grammar — predicate expressions (016)
 
-- Tree-sitter, TextMate and the Zed queries read `@` parameters, `from x in Source`, `when`, `skip`, `take`, `ascending`,
+- Tree-sitter, TextMate and the Zed queries read parameters by name, `from x in Source`, `when`, `skip`, `take`, `ascending`,
   `descending`, `!`, `is null`, `in`, `not in` and list literals.
 
 ### Grammar — unit groups

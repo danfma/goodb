@@ -306,7 +306,7 @@ mutation shelve_on_lines(id: Int, title: String, fallback: String, count: Int, w
     b.editor = a
     b.subtitle = fallback ?? title
     b.extra = count
-    b.price = count
+    b.price = count + 0
     b.pages = count + 1
   }
   returning b.pages

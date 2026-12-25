@@ -368,16 +368,16 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime, version: 
 An `insert` can say what to do when a row with its key already exists:
 
 ```goodbql
-mutation receive_product(@id: Int, @name: String, @unit_price: Decimal, @quantity: Int) {
+mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {
   insert Product p {
-    p.id = @id
-    p.name = @name
-    p.unit_price = @unit_price
-    p.units_in_stock = @quantity
+    p.id = id
+    p.name = name
+    p.unit_price = unit_price
+    p.units_in_stock = quantity
   }
   on conflict (p.id) update {
-    p.unit_price = @unit_price
-    p.units_in_stock += @quantity
+    p.unit_price = unit_price
+    p.units_in_stock += quantity
   }
   returning p
 }
@@ -444,16 +444,16 @@ so `a.id` is not a value: write `returning x.id` in the binding.
 
 ```goodbql
 group products {
-  query by_id(@id: Int) {
-    from Product p
-    where p.id == @id
+  query by_id(id: Int) {
+    from p in Product
+    where p.id == id
     select p
   }
 
-  mutation rename(@id: Int, @name: String) {
+  mutation rename(id: Int, name: String) {
     update Product p
-    where p.id == @id
-    set { p.name = @name }
+    where p.id == id
+    set { p.name = name }
   }
 }
 ```

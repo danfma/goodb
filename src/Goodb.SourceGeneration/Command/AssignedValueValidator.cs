@@ -84,7 +84,10 @@ internal sealed class AssignedValueValidator(
             ),
         };
 
-        return problem with { Location = assignment.Value.Location! };
+        return problem with
+        {
+            Location = assignment.Value.Location!,
+        };
     }
 
     private DiagnosticInfo? ParameterProblem(Assignment assignment, string assigned)

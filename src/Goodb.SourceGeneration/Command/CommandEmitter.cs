@@ -230,14 +230,10 @@ internal static class CommandEmitter
         // A column alone could be the stored row's or the one the insert proposed.
         scope.QualifiesRoot = true;
 
-        var translator = new AssignmentTranslator(
-            root,
-            command.Alias,
-            entities,
-            convention,
-            scope,
-            hasStoredRow: true
-        );
+        // The insert has no row to read; the update of its conflict reads the stored one.
+        scope.ReadsRow = true;
+
+        var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
 
         return conflict.Assignments.Select(translator.Translate).OfType<SqlAssignment>().ToList();
     }

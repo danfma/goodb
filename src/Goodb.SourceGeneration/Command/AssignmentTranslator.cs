@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
 /// Turns one assignment into the column it writes and the value it writes there, binding what the value needs through
-/// the scope of its command. Any statement that writes a row uses it; the scope's unit says whether there is a row
+/// the scope of its command. Any statement that writes a row uses it; the scope says whether there is a row
 /// whose values it can read and change.
 /// </summary>
 internal sealed class AssignmentTranslator(
@@ -67,7 +67,7 @@ internal sealed class AssignmentTranslator(
 
         // Neither an insert nor a reference has a stored value to read.
         var advice =
-            scope.Unit.ReadsRow && !target.IsReference
+            scope.ReadsRow && !target.IsReference
                 ? $"write '{alias}.{assignment.Column}' for the member, or {rename}"
                 : rename;
 
@@ -156,7 +156,7 @@ internal sealed class AssignmentTranslator(
 
     private SqlAssignment? Computed(Assignment assignment, Target target)
     {
-        if (!scope.Unit.ReadsRow && !CanBeInserted(assignment))
+        if (!scope.ReadsRow && !CanBeInserted(assignment))
         {
             return null;
         }
