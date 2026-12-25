@@ -1395,7 +1395,7 @@ is in `main`.
 **The project.** `GL/Goodb.Language.csproj`: `net10.0`, `IsPackable=false` (C makes it a package), no Roslyn and no
 package. `SG` compiles the same files, as `netstandard2.0`, with
 `<Compile Include="../Goodb.Language/**/*.cs" …/>` and no project reference, so **everything in `GL` must compile as
-`netstandard2.0`**. `InternalsVisibleTo`: `Goodb.Language.Tests` (C adds the others). The library and
+`netstandard2.0`**. `InternalsVisibleTo`: `Goodb.Language.Tests` today. The library and
 `tests/Goodb.Language.Tests` are in `Goodb.slnx`.
 
 **Moves**: files keep their names, their folders and their namespaces (`Goodb.SourceGeneration.…`).
@@ -1419,7 +1419,10 @@ no longer sees the descriptors: a test holds the `AnalyzerReleases` files agains
 **Left to do on it before it lands**:
 
 - rebase over `fix/check-findings`: what that changed in `EntityBindingEmitter.BuildCreateTable` and its helpers goes into
-  `TableLowering`, and `PostgreSqlArithmetic.cs` moves with `Ir/`;
+  `TableLowering`, and the new `Ir/Dialects/PostgreSqlArithmetic.cs` and `Expressions/WholeConstant.cs` move with their
+  folders;
+- `InternalsVisibleTo` gains `Goodb.Providers.ConformanceTests`, `Goodb.Migrations` and `Goodb.Tool`, and the conformance
+  tests get their project reference, so that C and D do not both add them;
 - `CheckSqlWriter` goes beside the dialects (`Ir/Dialects/`), and what it needs from one is **one small strategy**,
   `ICheckSqlDialect`, in place of a `Func` and the fixed `PostgreSqlArithmetic` and `PostgreSqlRenderer`:
   `string? StatedType(ArithmeticExpr)`, `string? StatedType(NegateExpr)` (the SQL name of the type to state) and
@@ -1470,7 +1473,9 @@ same columns all stay in the table. Which of them PostgreSQL keeps is a separate
   the SQLite text of every check stays byte for byte what it is. That text depends on the **whole** check, not on each
   comparison: `@check(n == x)` gives `CAST("n" AS double precision) = "x"`, and `@check(a + b == d && n == x)` gives
   `… AND CAST("n" AS REAL) = "x"` for the same comparison. So the strategy is made per check, knowing whether the check
-  converts a computed whole number to a `Decimal` or a `Float`, as `CheckDefinition.Texts` finds today.
+  has a conversion that the rewriting could not reach: to a `Decimal` or a `Float`, of an operand that is not **directly**
+  a column or a literal (`SqliteRenderer.RewritesDefined`; a column in parentheses counts), as `CheckDefinition.Texts`
+  finds today.
   `ForSqlite` and `ComparedWholePattern` go. `BareLiterals`
   **stays**: it also rewrites the defaults (`RenderFilled`, `RenderColumnDefault`), which are still PostgreSQL text.
 - `ColumnExpr(string? Alias, string Column, GoodbType Type)` carries its type; `PostgreSqlArithmetic` loses the dictionary
@@ -1486,12 +1491,10 @@ same columns all stay in the table. Which of them PostgreSQL keeps is a separate
   file goes. `ColumnDefaults` is already in
   the library.
 - `SchemaSnapshotEmitter` takes `CheckSql` from PostgreSQL's condition, and for a `@regex` the **pattern**, as today. It fills `ConstraintSnapshot.SqliteCheckSql` exactly
-  when and as today (a computed whole number compared as a `Decimal` or a `Float`, with date and time literals as the
+  when and as today (the conversion described above, with date and time literals as the
   neutral text writes them), because the JSON engine rewrites it until H. It is the one use left of
   `SqliteDefinedCheckSql`.
 - `Goodb.Migrations.csproj` references `GL`; `GL` becomes packable, listed in 032 and in `tooling/packaging/verify.sh`.
-  `InternalsVisibleTo` gains `Goodb.Migrations`, `Goodb.Tool` and `Goodb.Providers.ConformanceTests`, which gets a
-  project reference.
 
 `QualifiedTableName`, `DeclaredConstraints` and the operations stay where they are.
 
@@ -1501,7 +1504,7 @@ engine; the hashes of existing artifacts; the public API of `Goodb.Migrations` a
 
 **Tests.** For every schema of the repository, `Lower` and the renderer give the statements the generated bindings run.
 On both real databases: those statements give the same catalog as `EnsureCreated`, and each form of check (dates, times,
-computed wholes compared as `Decimal`, `Float` and `Double`, literals with more digits than a `double`) refuses and accepts
+computed and parenthesised wholes compared as `Decimal`, `Float` and `Double`, literals with more digits than a `double`) refuses and accepts
 the same rows as before; the SQLite text of the two checks above. Folding: one test per bullet of the check section. The migration suites unchanged; `verify.sh`.
 
 ### Piece D
@@ -1514,11 +1517,11 @@ annotations; `Lexer.cs` (one token for the body of `sql`; `//` came with A). `GL
 
 - `MigrationParser.Parse(string path, string text)` returns
   `MigrationFile(string Path, bool WithoutTransaction, EquatableArray<ChangeStatement> Statements, EquatableArray<DiagnosticInfo> Diagnostics)`.
-- `ChangeStatement(SourceLocation Location)`, abstract: `ModuleScope`, `CreateModule`, `CreateEntity`, `AlterModule`,
+- `ChangeStatement(LocationInfo Location)`, abstract: `ModuleScope`, `CreateModule`, `CreateEntity`, `AlterModule`,
   `AlterEntity`, `RenameModule`, `RenameEntity`, `KeepDeclaration`, `RestoreDeclaration`, `DropDeclaration` (the last three
   with a `DeclarationKind` of module or entity), `Declare`, `SqlBlock(Dialects, Body)`, `Todo`. `Dialects` is `[Flags] enum SqlDialects { PostgreSql = 1, Sqlite = 2 }` (an enum cannot go into
   `EquatableArray`).
-- `MemberChange(SourceLocation Location)`, abstract: `AddMember`, `AlterMember`, `RestoreMember`, `RenameMember`,
+- `MemberChange(LocationInfo Location)`, abstract: `AddMember`, `AlterMember`, `RestoreMember`, `RenameMember`,
   `KeepMember`, `DropMember`, `AddEntityAnnotation`, `RemoveEntityAnnotation`, `RemoveConstraintByName`.
 - `MigrationMember`: the `PropertyModel` or `ReferenceModel` that the schema parser makes, its constraints, and
   `ExistingRowsFill?` for `= value`: a literal, `std::now()` or `todo` (`Parsing/MemberFill.cs` is something else).

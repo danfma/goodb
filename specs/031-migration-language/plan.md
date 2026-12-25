@@ -13,12 +13,12 @@ and `Uuid` in `where` (piece K of the [phases](spec.md#phases)).
 ```text
 src/Goodb.Language/          net10.0, no Roslyn; its sources also compile as netstandard2.0 in the generator
   Parsing/                   lexer, the schema parser, the unit parser, the migration parser, the sql-block scanner
-  Schema/                    entity model rules, naming, lowering to tables and constraints
+  Schema/                    entity model rules, constraint names, lowering to tables and constraints
   Expressions/               translation of expressions to the SQL IR
   Diagnostics/               the rules and locations, without Roslyn
   Replay/                    applying statements to a model
   Ir/                        SQL IR and dialect renderers
-  Emit/                      what naming takes from C#
+  Emit/                      the naming convention, and what naming takes from C#
 src/Goodb.SourceGeneration/  compiles the same sources as Goodb.Language; maps diagnostics and locations to Roslyn
 src/Goodb.Migrations/        net10.0; references Goodb.Language
   Authoring/                 replayed model vs project model -> statements (`create`), lock file, rebase
