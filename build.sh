@@ -9,15 +9,14 @@ config="${CONFIGURATION:-Release}"
 
 # TUnit runs on Microsoft.Testing.Platform; on the .NET 10 SDK the legacy `dotnet test` VSTest path is
 # unsupported, so each test project is executed directly as its MTP host.
-TEST_PROJECTS=(
-  tests/Goodb.Core.Tests
-  tests/Goodb.SourceGeneration.Tests
-  tests/Goodb.Provider.PostgreSql.Tests
-  tests/Goodb.Spatial.PostgreSql.Tests
-)
-
+# Every test project, as CI runs them all. Some need a Docker daemon. The AOT smoke test is published and run
+# on its own (see .github/workflows/ci.yml).
 run_tests() {
-  for proj in "${TEST_PROJECTS[@]}"; do
+  for proj in tests/*Tests; do
+    if [[ "$proj" == tests/Goodb.Aot.SmokeTests ]]; then
+      continue
+    fi
+
     echo ">> $proj"
     dotnet run --no-build -c "$config" --project "$proj"
   done
