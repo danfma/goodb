@@ -123,15 +123,17 @@ internal sealed class MigrationPlanner
             }
         }
 
-        var moving = _project.Modules.Where(x =>
-            _match.Moved.Contains(x.Name) && !_blockage.UnmovedModules.Contains(x.Name)
-        );
+        // A module that comes back was moved where it was restored.
+        var moving = _project.Modules.Where(x => Moves(x.Name) && !_replayed.IsKeptModule(x.Name));
 
         foreach (var module in ModuleMoveOrder.Of(moving, _replayed))
         {
             _script.Add(new ChangeLine(Moving(module)));
         }
     }
+
+    private bool Moves(string module) =>
+        _match.Moved.Contains(module) && !_blockage.UnmovedModules.Contains(module);
 
     private void Introduce(ModuleShape module)
     {
@@ -155,7 +157,7 @@ internal sealed class MigrationPlanner
             )
         );
 
-        if (_replayed.SchemaOf(module.Name) != module.DatabaseSchema)
+        if (Moves(module.Name))
         {
             _script.Add(new ChangeLine(Moving(module)));
         }
