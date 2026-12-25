@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
 
@@ -68,13 +69,18 @@ internal sealed class ReplayedModule
 internal sealed class ModuleVersion
 {
     private readonly Lazy<SchemaModel> _model;
+    private readonly string _name;
+    private readonly ImmutableSortedDictionary<int, EntityModel> _entities;
 
     public ModuleVersion(
         string name,
         string path,
         string? schema,
         ImmutableSortedDictionary<int, EntityModel> entities
-    ) =>
+    )
+    {
+        _name = name;
+        _entities = entities;
         _model = new Lazy<SchemaModel>(() =>
             new SchemaModel(
                 name,
@@ -84,8 +90,12 @@ internal sealed class ModuleVersion
                 schema
             )
         );
+    }
 
     public SchemaModel Model => _model.Value;
+
+    public IEnumerable<EntityIdentity> Identities =>
+        _entities.Select(x => new EntityIdentity(_name, x.Value.Name, x.Key));
 }
 
 /// <summary>A list of a state, made once somebody reads it.</summary>

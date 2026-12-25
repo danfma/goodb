@@ -16,6 +16,24 @@ internal abstract class DatabaseChange
     public virtual IEnumerable<string> Schemas => [];
 }
 
+/// <summary>
+/// A <c>drop</c> that a migration says and whose SQL a person wrote: it runs nothing, and what it deletes has to be
+/// allowed all the same.
+/// </summary>
+internal sealed class DropStated : DatabaseChange
+{
+    private readonly string _what;
+
+    public DropStated(string what)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(what);
+
+        _what = what;
+    }
+
+    public override string Deletes => _what;
+}
+
 /// <summary>The statement of a migration file that a change comes from, as an error names it.</summary>
 internal readonly record struct StatementSource
 {

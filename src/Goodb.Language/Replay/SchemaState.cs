@@ -19,7 +19,16 @@ internal sealed record SchemaState(
 )
 {
     public static SchemaState Empty { get; } = new([], [], [], []);
+
+    /// <summary>
+    /// What tells each live entity from another of the same name: the same through every rename and move, so that two
+    /// states can be compared.
+    /// </summary>
+    public IReadOnlyList<EntityIdentity> Identities { get; init; } = [];
 }
+
+/// <summary>A live entity, by its qualified name, and what it is from state to state.</summary>
+internal sealed record EntityIdentity(string Module, string Entity, int Id);
 
 /// <summary>A module that was kept.</summary>
 /// <param name="Name">Its name.</param>
@@ -73,4 +82,8 @@ internal sealed record KeptEntity(
     EntityModel Entity,
     IReadOnlyList<KeptColumn> References,
     string Since
-);
+)
+{
+    /// <summary>As the <see cref="EntityIdentity.Id"/> it had while it was live.</summary>
+    public int Id { get; init; }
+}

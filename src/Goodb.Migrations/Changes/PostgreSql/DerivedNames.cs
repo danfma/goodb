@@ -42,35 +42,63 @@ internal static class DerivedNames
     private static IEnumerable<PendingRename> RenamesOf(RenamedTable table) =>
         ConstraintRenames(table).Concat(ForeignKeyRenames(table));
 
-    private static IEnumerable<PendingRename> ConstraintRenames(RenamedTable table)
-    {
-        var left = Kept(table.After).ToList();
+    private static IEnumerable<PendingRename> ConstraintRenames(RenamedTable table) =>
+        Pair(Kept(table.Before).ToList(), Kept(table.After).ToList(), table.Columns)
+            .Pairs.Where(x => x.Before.Name != x.After.Name)
+            .Select(x => RenameOf(table.After.Table, x));
 
-        var before = Kept(table.Before)
-            .Select(x => x with { Columns = [.. x.Columns.Select(c => Renamed(table, c))] })
-            .Select(x => (Constraint: x, Says: Says(x, table.Columns)))
+    /// <summary>The rename that makes a constraint of <paramref name="table"/> have the name it is to have.</summary>
+    public static PendingRename RenameOf(TableRef table, ConstraintPair pair) =>
+        new(
+            table,
+            pair.Before.Name,
+            pair.After.Name,
+            IsIndex: pair.Before.Kind is ConstraintIrKind.PrimaryKey or ConstraintIrKind.Unique,
+            (from, to) => new RenameConstraint(table, pair.Before with { Name = from }, to)
+        );
+
+    /// <summary>
+    /// Pairs the constraints of a table with those it is to have, by what they say. The columns of those of
+    /// <paramref name="before"/> are read under the names that <paramref name="renamed"/> gives them.
+    /// </summary>
+    public static ConstraintPairing Pair(
+        IReadOnlyList<ConstraintDef> before,
+        IReadOnlyList<ConstraintDef> after,
+        IReadOnlyDictionary<string, string> renamed
+    )
+    {
+        var left = after.ToList();
+        var pairs = new List<ConstraintPair>();
+
+        var waiting = before
+            .Select(x =>
+            {
+                var now = x with { Columns = [.. x.Columns.Select(c => Renamed(renamed, c))] };
+
+                return (Was: x, Now: now, Says: Says(now, renamed));
+            })
             .ToList();
 
         // Those that keep their name are paired first: two of them may say the same.
-        var unpaired = before
-            .Where(x => !TakeSame(left, x.Says, y => y.Name == x.Constraint.Name, out _))
-            .ToList();
+        var unpaired = waiting.Where(x => !Take(x, y => y.Name == x.Now.Name)).ToList();
 
-        foreach (var (constraint, says) in unpaired)
+        var removed = unpaired.Where(x => !Take(x, _ => true)).Select(x => x.Was).ToList();
+
+        return new ConstraintPairing(pairs, removed, left);
+
+        bool Take(
+            (ConstraintDef Was, ConstraintDef Now, string Says) constraint,
+            Func<ConstraintDef, bool> alsoHolds
+        )
         {
-            if (TakeSame(left, says, _ => true, out var after))
+            if (!TakeSame(left, constraint.Says, alsoHolds, out var found))
             {
-                yield return new PendingRename(
-                    table.After.Table,
-                    constraint.Name,
-                    after.Name,
-                    IsIndex: constraint.Kind
-                        is ConstraintIrKind.PrimaryKey
-                            or ConstraintIrKind.Unique,
-                    (from, to) =>
-                        new RenameConstraint(table.After.Table, constraint with { Name = from }, to)
-                );
+                return false;
             }
+
+            pairs.Add(new ConstraintPair(constraint.Now, found));
+
+            return true;
         }
     }
 
@@ -78,7 +106,7 @@ internal static class DerivedNames
     {
         foreach (var key in table.Before.ForeignKeys ?? [])
         {
-            var column = Renamed(table, key.Column);
+            var column = Renamed(table.Columns, key.Column);
             var after = table.After.ForeignKeys?.FirstOrDefault(x => x.Column == column);
 
             if (after is not null && after.Name != key.Name)
@@ -95,9 +123,13 @@ internal static class DerivedNames
         }
     }
 
-    // A rename waits while another still holds the name it takes; names that are exchanged go through one aside.
-    private static List<DatabaseChange> InOrder(List<PendingRename> pending)
+    /// <summary>
+    /// The changes that make the renames: one waits while another still holds the name it takes, and names that are
+    /// exchanged go through one aside.
+    /// </summary>
+    public static IReadOnlyList<DatabaseChange> InOrder(IReadOnlyList<PendingRename> renames)
     {
+        var pending = renames.ToList();
         var changes = new List<DatabaseChange>();
         var asides = 0;
 
@@ -144,8 +176,10 @@ internal static class DerivedNames
         && holder.Table.Schema == wanting.Table.Schema
         && (holder.Table == wanting.Table || (holder.IsIndex && wanting.IsIndex));
 
-    // Of the constraints of a table those that PostgreSQL has, the key that a column declares among them.
-    private static IEnumerable<ConstraintDef> Kept(CreateTableStatement table)
+    /// <summary>
+    /// Of the constraints of a table those that PostgreSQL has, the key that a column declares among them.
+    /// </summary>
+    public static IEnumerable<ConstraintDef> Kept(CreateTableStatement table)
     {
         var constraints = FoldedConstraints.KeptByPostgreSql(table);
         var columnKey = table.Columns.FirstOrDefault(x => x.PrimaryKey);
@@ -162,8 +196,8 @@ internal static class DerivedNames
             );
     }
 
-    private static string Renamed(RenamedTable table, string column) =>
-        table.Columns.TryGetValue(column, out var name) ? name : column;
+    private static string Renamed(IReadOnlyDictionary<string, string> renamed, string column) =>
+        renamed.TryGetValue(column, out var name) ? name : column;
 
     private static bool TakeSame(
         List<ConstraintDef> left,
@@ -215,6 +249,19 @@ internal static class DerivedNames
         return string.Join("'", pieces);
     }
 }
+
+/// <summary>A constraint that a table keeps, as it was and as it is to be.</summary>
+internal sealed record ConstraintPair(ConstraintDef Before, ConstraintDef After);
+
+/// <summary>What becomes of the constraints of a table.</summary>
+/// <param name="Pairs">Those that stay; <c>Before</c> has the columns under their new names.</param>
+/// <param name="Removed">Those that go, as they were.</param>
+/// <param name="Added">Those that come.</param>
+internal sealed record ConstraintPairing(
+    IReadOnlyList<ConstraintPair> Pairs,
+    IReadOnlyList<ConstraintDef> Removed,
+    IReadOnlyList<ConstraintDef> Added
+);
 
 /// <summary>A rename that waits for its turn.</summary>
 internal sealed record PendingRename(

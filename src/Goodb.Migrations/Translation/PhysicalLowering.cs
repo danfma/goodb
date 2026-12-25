@@ -1,0 +1,295 @@
+using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.Migrations.Translation;
+
+/// <summary>
+/// The tables of a replayed state. A state in the middle of a migration may lack what a later statement brings: the
+/// target of a reference, or a member that a constraint names. The target is then looked for in the states after it, and
+/// a constraint waits for its members.
+/// </summary>
+internal static class PhysicalLowering
+{
+    /// <param name="state">The state whose tables are wanted.</param>
+    /// <param name="later">The states after it in its migration, in order.</param>
+    /// <param name="convention">The naming convention of the migrations.</param>
+    public static IReadOnlyList<PhysicalTable> TablesOf(
+        SchemaState state,
+        IEnumerable<SchemaState> later,
+        NamingConvention convention
+    )
+    {
+        var now = EntitiesOf(state, convention).ToList();
+        var targets = new Targets(now, later, convention);
+        var kept = state.Columns.ToLookup(x => (x.Module, x.Entity));
+
+        return
+        [
+            .. now.Select(x => TableOf(x, targets, kept[(x.Module, x.Model.Name)], convention)),
+        ];
+    }
+
+    private static IEnumerable<StateEntity> EntitiesOf(
+        SchemaState state,
+        NamingConvention convention
+    )
+    {
+        var ids = state.Identities.ToDictionary(x => (x.Module, x.Entity), x => x.Id);
+
+        foreach (var module in state.Modules)
+        {
+            var schema = EntityTables.SchemaOf(module, convention);
+
+            foreach (var entity in module.Entities.Where(x => !x.IsTemplate))
+            {
+                yield return new StateEntity(
+                    ids[(module.ModuleName, entity.Name)],
+                    module.ModuleName,
+                    schema,
+                    entity,
+                    KeptReferences: null
+                );
+            }
+        }
+
+        foreach (var kept in state.Entities)
+        {
+            var written =
+                state.Modules.FirstOrDefault(x => x.ModuleName == kept.Module)?.ModuleSchema
+                ?? state.KeptModules.FirstOrDefault(x => x.Name == kept.Module)?.Schema;
+
+            yield return new StateEntity(
+                kept.Id,
+                kept.Module,
+                EntityTables.SchemaOf(kept.Module, written, convention),
+                kept.Entity,
+                kept.References
+            );
+        }
+    }
+
+    private static PhysicalTable TableOf(
+        StateEntity entity,
+        Targets targets,
+        IEnumerable<KeptColumn> keptColumns,
+        NamingConvention convention
+    )
+    {
+        var model = Complete(entity.Model);
+
+        var references = EntityColumns
+            .ToOne(model)
+            .Select(x =>
+                (
+                    Member: x,
+                    Frozen: entity.KeptReferences?.FirstOrDefault(y => y.Member == x.Name),
+                    Target: entity.IsKept ? null : targets.Of(entity.Module, x.TargetEntity)
+                )
+            )
+            .ToList();
+
+        // In the middle of a migration an entity may refer to itself before it has a key, as when the key itself
+        // becomes that reference and a later statement drops the entity.
+        var hasKey = EntityColumns.SingleKey(model) is not null;
+
+        // One stand-in for each name: enough to type the column, which is then set from what it really is.
+        var standIns = references
+            .Where(x => !hasKey || x.Member.TargetEntity != model.Name)
+            .GroupBy(x => x.Member.TargetEntity)
+            .Select(x =>
+                StandIn(
+                    x.Key,
+                    x.First().Target?.Entity.Model,
+                    x.First().Frozen?.Type ?? "Uuid",
+                    convention
+                )
+            );
+
+        var lowered = TableLowering.BuildCreateTable(
+            model,
+            entity.Schema,
+            convention,
+            hasKey ? [model, .. standIns] : [.. standIns]
+        );
+
+        var members = lowered.Columns.Select(x => x.Member!).ToList();
+        var columns = lowered.Columns.ToList();
+        var foreignKeys = new List<PhysicalForeignKey>();
+
+        foreach (var (member, frozen, target) in references)
+        {
+            var at = members.IndexOf(member.Name);
+            var type = frozen?.Type;
+
+            if (target is not null && EntityColumns.SingleKey(target.Value.Entity.Model) is { } key)
+            {
+                type = key.DslType;
+
+                if (target.Value.IsThere)
+                {
+                    var table = EntityTables.NameOf(model, convention);
+                    var column = columns[at].Name;
+
+                    foreignKeys.Add(
+                        new PhysicalForeignKey(
+                            member.Name,
+                            new ForeignKeyDef(
+                                ConstraintNames.Of($"{table}_{column}", "fkey"),
+                                column,
+                                TableRefOf(target.Value.Entity, convention),
+                                EntityColumns.ValueColumn(key, convention)
+                            ),
+                            target.Value.Entity.Id,
+                            key.Name
+                        )
+                    );
+                }
+            }
+
+            if (type is not null)
+            {
+                columns[at] = columns[at] with { DslType = GoodbType.From(type) };
+            }
+        }
+
+        var declared = lowered with { Columns = columns, ForeignKeys = null };
+        var constraints = DerivedNames.Kept(declared).ToList();
+        var physical = columns.Select(x => new PhysicalColumn(x.Member!, x)).ToList();
+
+        foreach (var kept in keptColumns)
+        {
+            physical.Add(new PhysicalColumn(kept.Member, Column(kept, convention)));
+
+            // Of several over one column the database keeps one, the first.
+            if (kept.Uniques.Count > 0)
+            {
+                constraints.Add(
+                    new ConstraintDef(ConstraintIrKind.Unique, [kept.Column], null, kept.Uniques[0])
+                );
+            }
+        }
+
+        return new PhysicalTable(
+            entity.Id,
+            entity.Module,
+            declared,
+            physical,
+            constraints,
+            entity.IsKept
+                ? new HashSet<string>()
+                : references.Select(x => x.Member.Name).ToHashSet(),
+            foreignKeys
+        );
+    }
+
+    // Without the constraints that name a member which the entity does not have yet.
+    private static EntityModel Complete(EntityModel model) =>
+        model.WithoutConstraints(
+            (constraint, _) =>
+                constraint.Targets.Any(x => !model.Has(x))
+                || constraint
+                    .Check?.DescendantsAndSelf()
+                    .OfType<NameExpression>()
+                    .Any(x => !model.Has(x.Segments[0].Text)) == true
+        );
+
+    private static EntityModel StandIn(
+        string name,
+        EntityModel? target,
+        string keyType,
+        NamingConvention convention
+    ) =>
+        target is not null && EntityColumns.SingleKey(target) is not null
+            ? DeclarationRules.KeyOnly(target)
+            : DeclarationRules.WithAPlainKey(
+                new EntityModel(
+                    name,
+                    new EquatableArray<PropertyModel>([]),
+                    new EquatableArray<ReferenceModel>([])
+                )
+            ) with
+            {
+                Properties = new EquatableArray<PropertyModel>([
+                    new PropertyModel("id", keyType, keyType, false, true, false),
+                ]),
+            };
+
+    private static TableRef TableRefOf(StateEntity entity, NamingConvention convention) =>
+        EntityTables.Of(entity.Model, entity.Schema, convention);
+
+    // A kept column is nullable and keeps the default that new rows had.
+    private static ColumnDef Column(KeptColumn kept, NamingConvention convention)
+    {
+        var member = new PropertyModel(
+            kept.Member,
+            kept.Type,
+            kept.Type,
+            IsNullable: true,
+            IsPrimary: false,
+            kept.IsConcurrency
+        )
+        {
+            Default = kept.Default,
+        };
+
+        return new ColumnDef(
+            kept.Column,
+            GoodbType.From(kept.Type),
+            NotNull: false,
+            PrimaryKey: false,
+            ColumnDefaults.Of(member),
+            kept.Member
+        );
+    }
+
+    private sealed record StateEntity(
+        int Id,
+        string Module,
+        string Schema,
+        EntityModel Model,
+        IReadOnlyList<KeptColumn>? KeptReferences
+    )
+    {
+        public bool IsKept => KeptReferences is not null;
+    }
+
+    // What a reference means: an entity of its module, as it is now or else as it comes later.
+    private sealed class Targets(
+        IReadOnlyList<StateEntity> now,
+        IEnumerable<SchemaState> later,
+        NamingConvention convention
+    )
+    {
+        public (StateEntity Entity, bool IsThere)? Of(string module, string name)
+        {
+            if (Among(now, module, name) is { } here)
+            {
+                return (here, true);
+            }
+
+            foreach (var state in later)
+            {
+                if (Among([.. EntitiesOf(state, convention)], module, name) is { } coming)
+                {
+                    return (coming, false);
+                }
+            }
+
+            // On its way to another module, to which its referrers follow before the migration ends.
+            return now.FirstOrDefault(x => x.Model.Name == name) is { } elsewhere
+                ? (elsewhere, true)
+                : null;
+        }
+
+        private static StateEntity? Among(
+            IReadOnlyList<StateEntity> entities,
+            string module,
+            string name
+        ) => entities.FirstOrDefault(x => x.Module == module && x.Model.Name == name);
+    }
+}

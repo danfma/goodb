@@ -61,7 +61,10 @@ internal static class DatabaseCatalog
         return
         [
             .. lines
-                .Where(x => !x.Contains("goodb_migration_history", StringComparison.Ordinal))
+                .Where(x =>
+                    x != "schema goodb"
+                    && !x.Contains("goodb.migration_history", StringComparison.Ordinal)
+                )
                 .Select(x => ColumnPlace.Replace(x, "$1 "))
                 .Order(StringComparer.Ordinal),
         ];
