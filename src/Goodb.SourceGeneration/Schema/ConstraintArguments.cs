@@ -148,8 +148,7 @@ internal static class ConstraintArguments
         {
             "String" or "Char" => "write it in quotes",
             "Bool" => "write true or false",
-            "Json" or "JsonText" =>
-                "write a JSON document in quotes, with \\\" before each quote of it, such as \"{\\\"name\\\": \\\"Ada\\\"}\"",
+            "Json" or "JsonText" => JsonDocumentText.HowToWrite,
             "Uuid" => "write a Uuid in quotes",
             "Date" => "write \"yyyy-MM-dd\"",
             "Time" => "write \"HH:mm:ss\"",

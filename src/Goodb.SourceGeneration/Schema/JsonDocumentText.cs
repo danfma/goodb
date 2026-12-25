@@ -10,6 +10,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class JsonDocumentText
 {
+    /// <summary>What an author is told about writing one, in a diagnostic.</summary>
+    public const string HowToWrite =
+        "write a JSON document in quotes, with \\\" before each quote of it, such as \"{\\\"name\\\": \\\"Ada\\\"}\"";
+
     private static readonly Regex Scalar = new(
         @"\G(-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?|true|false|null)",
         RegexOptions.CultureInvariant

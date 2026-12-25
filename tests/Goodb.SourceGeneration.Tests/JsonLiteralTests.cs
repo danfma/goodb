@@ -143,6 +143,7 @@ public sealed class JsonLiteralTests
 
         await Assert.That(diagnostic.Id).IsEqualTo("ORM290");
         await Assert.That(source.Substring(span.Start, span.Length)).IsEqualTo(at);
+
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
             .Contains("""is not a JSON document""")
@@ -175,7 +176,10 @@ public sealed class JsonLiteralTests
     [Test]
     [Arguments("""d.raw == "nope" """)]
     [Arguments("""("{}") != d.raw""")]
-    public async Task A_comparison_of_a_JsonText_is_refused_as_such(string predicate)
+    [Arguments("""d.raw == (d.id == 1 ? "nope" : "x")""")]
+    [Arguments("""d.body < "nope" """)]
+    [Arguments(""" "nope" >= d.body""")]
+    public async Task A_comparison_the_type_lacks_is_refused_as_such(string predicate)
     {
         var run = RunOf(Query(predicate));
 
@@ -208,6 +212,7 @@ public sealed class JsonLiteralTests
         var diagnostic = await Assert.That(run.Diagnostics).HasSingleItem();
 
         await Assert.That(diagnostic!.Id).IsEqualTo(id);
+
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
             .Contains(
@@ -228,6 +233,7 @@ public sealed class JsonLiteralTests
               @default("{\"kind\": \"new\"}") body: Json;
               @default("\"\\u0000\"") raw: JsonText;
               @one_of("{\"a\": 1}", "[\"x\"]") picked: Json;
+              @default("\"say \u0022hi\u0022,\n\"") quoted: Json;
             }
             """
         );
