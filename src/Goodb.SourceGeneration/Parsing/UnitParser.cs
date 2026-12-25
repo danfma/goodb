@@ -1274,7 +1274,7 @@ internal sealed class UnitParser
         Expect(TokenKind.RightBrace, "'}' to close the assignment block");
     }
 
-    // value := STRING | NUMBER | IDENT '::' IDENT '(' ')' | IDENT(param)
+    // value := STRING | '-'? NUMBER | IDENT '::' IDENT '(' ')' | IDENT(param)
     private CommandValue? ParseValue()
     {
         switch (Current.Kind)
@@ -1287,6 +1287,12 @@ internal sealed class UnitParser
                 var n = Current.Text;
                 _pos++;
                 return new CommandValue(CommandValueKind.NumberLiteral, n);
+            // The lexer keeps a minus apart from its number.
+            case TokenKind.Unknown when Current.Text == "-" && Peek().Kind == TokenKind.Number:
+                _pos++; // '-'
+                var negative = "-" + Current.Text;
+                _pos++;
+                return new CommandValue(CommandValueKind.NumberLiteral, negative);
             case TokenKind.Identifier when Peek().Kind == TokenKind.DoubleColon:
                 _pos++; // namespace
                 _pos++; // '::'
