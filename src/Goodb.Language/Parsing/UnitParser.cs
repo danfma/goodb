@@ -1314,12 +1314,9 @@ internal sealed partial class UnitParser
 
         // An alias of a `List` is the `List` it names (035).
         var wholeName = Current.Text;
-        if (
-            ResolveOrAbandon(wholeName) is AliasMeaning.OfCollection
-            {
-                Collection: { Kind: ReferenceKind.List } list
-            }
-        )
+        var whole = ResolveOrAbandon(wholeName);
+
+        if (whole is AliasMeaning.OfCollection { Collection: { Kind: ReferenceKind.List } list })
         {
             _pos++;
 
@@ -1340,7 +1337,8 @@ internal sealed partial class UnitParser
         }
 
         var written = Current.Text;
-        var dslType = ResolveOrAbandon(written) is AliasMeaning.OfType type ? type.Type : written;
+        var meaning = isList ? ResolveOrAbandon(written) : whole;
+        var dslType = meaning is AliasMeaning.OfType type ? type.Type : written;
         _pos++;
 
         var parameter = ValueParameter(name, dslType, isOptional, isList, written);

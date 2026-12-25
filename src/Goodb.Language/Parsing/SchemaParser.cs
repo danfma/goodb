@@ -301,13 +301,13 @@ internal sealed class SchemaParser
         };
 
         var isDeclared = _composition.Declare(model);
-        Await(model, members);
+        HoldReportsFor(model, members);
 
         return isDeclared ? model : null;
     }
 
     // The old forms of a refused trait are told as those of any other declaration.
-    private void Await(EntityModel entity, EntityMembers members) =>
+    private void HoldReportsFor(EntityModel entity, EntityMembers members) =>
         _waiting.AddRange(members.Reports.Select(x => new WaitingReport(entity, x)));
 
     // Optional inheritance: `entity Y extending A, B { … }` (US5). Bases must be declared earlier.
@@ -333,8 +333,7 @@ internal sealed class SchemaParser
 
             var written = _tokens.Advance().Text;
 
-            var meaning = _names.Resolve(written);
-            _brokenTypes.RecordIfBroken(meaning);
+            var meaning = _brokenTypes.ResolveRecording(_names, written);
 
             // A broken alias is no base at all; one of a collection is as unknown as its name.
             switch (meaning)
@@ -477,8 +476,7 @@ internal sealed class SchemaParser
         var written = baseToken.Text;
         var brokenBefore = _brokenTypes.Count;
 
-        var meaning = _names.Resolve(written);
-        _brokenTypes.RecordIfBroken(meaning);
+        var meaning = _brokenTypes.ResolveRecording(_names, written);
 
         // A broken alias leaves the scalar a value, so that what has it says nothing more.
         var baseType = meaning switch
@@ -561,8 +559,7 @@ internal sealed class SchemaParser
 
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {
-            var meaning = _names.Resolve(_tokens.Current.Text);
-            _brokenTypes.RecordIfBroken(meaning);
+            var meaning = _brokenTypes.ResolveRecording(_names, _tokens.Current.Text);
 
             if (meaning is AliasMeaning.Broken)
             {

@@ -99,8 +99,7 @@ internal sealed class CollectionMemberReader(
     // alias of a collection do not give.
     private (string Type, string? Alias)? TypeInside(Token written)
     {
-        var meaning = names.Resolve(written.Text);
-        brokenTypes.RecordIfBroken(meaning);
+        var meaning = brokenTypes.ResolveRecording(names, written.Text);
 
         switch (meaning)
         {

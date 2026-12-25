@@ -18,7 +18,15 @@ internal sealed class EntityMembers
     public List<System.Action<System.Func<ConstraintModel, bool>>> Reports { get; } = [];
 
     /// <summary>Whether something that it extends does not bring all of its members (035).</summary>
-    public bool LacksInheritedMembers { get; set; }
+    public bool LacksInheritedMembers { get; init; }
+
+    /// <summary>Marks what a trait declares itself, before what it extends is composed into it.</summary>
+    public void DeclaredByTrait(string trait)
+    {
+        Mark(Properties, x => x with { Trait = trait });
+        Mark(References, x => x with { Trait = trait });
+        Mark(Constraints, x => x with { Trait = trait });
+    }
 
     public static EntityMembers Of(EntityModel entity)
     {
@@ -28,14 +36,6 @@ internal sealed class EntityMembers
         members.Constraints.AddRange(entity.Constraints);
 
         return members;
-    }
-
-    /// <summary>Marks what a trait declares itself, before what it extends is composed into it.</summary>
-    public void DeclaredByTrait(string trait)
-    {
-        Mark(Properties, x => x with { Trait = trait });
-        Mark(References, x => x with { Trait = trait });
-        Mark(Constraints, x => x with { Trait = trait });
     }
 
     private static void Mark<T>(List<T> declared, System.Func<T, T> marked)
