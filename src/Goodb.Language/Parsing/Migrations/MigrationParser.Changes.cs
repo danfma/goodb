@@ -145,10 +145,7 @@ internal sealed partial class MigrationParser
 
         if (_members.StartsCollection(out _))
         {
-            _tokens.Error("a collection has no column, and is not written in a migration");
-            SkipRestOfBlock();
-
-            return null;
+            return ReadValueCollection(entity, name, annotations);
         }
 
         if (_members.ReadType(name) is not { } signature)
@@ -179,6 +176,38 @@ internal sealed partial class MigrationParser
             _members.Declare(signature, annotations, new RemovedBlock([]), target) is { } declared
             ? new MigrationMember(declared, fill)
             : null;
+    }
+
+    // A collection of values is a column (037). The rows that exist take the empty one, so it says no fill.
+    private MigrationMember? ReadValueCollection(
+        string entity,
+        Token name,
+        IReadOnlyList<Annotation> annotations
+    )
+    {
+        if (_collections.Read(name) is not { } member)
+        {
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        if (!_values.IsOfValues(member.Reference))
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.SyntaxError,
+                _tokens.LocationOf(member.First),
+                "a collection of entities has no column, and is not written in a migration"
+            );
+            SkipRestOfBlock();
+
+            return null;
+        }
+
+        var property = _values.Declare(member, annotations, entity);
+        ExpectEnd();
+
+        return property is null ? null : new MigrationMember(new ValueMember(property), null);
     }
 
     // value := literal | "std::now()" | "todo"
