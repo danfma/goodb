@@ -347,7 +347,7 @@ entity Account {
 The primary member is the entity identity. A composite key is written on the entity: `constraint primary on (order, line);`.
 
 A `concurrency` member starts at 0, and an `insert` may leave it out. Goodb neither checks nor increments it on an `update`: the
-mutation says so itself, and a result of zero rows means that someone else changed the row first.
+mutation says so itself, and a result of zero rows, or `null` with `returning`, means that someone else changed the row first.
 
 ```goql
 mutation set_balance(@id: Uuid, @version: Int, @balance: Decimal) {

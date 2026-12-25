@@ -98,6 +98,9 @@ Mutation result inference depends on the command and optional `returning` shape:
 - `returning alias.member`: scalar shape.
 - `returning { ... }`: projection shape.
 
+On `update` and `delete` the shape is nullable, and `null` means that no row matched
+([Returning](queries-and-mutations.md#returning)).
+
 Use `returning` when you want the generated method signature to be obvious to readers.
 
 ## Generated SQL Readability

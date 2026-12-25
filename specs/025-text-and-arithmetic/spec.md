@@ -92,7 +92,8 @@ fixed at build time, one text per dialect.
 ## Limits
 
 - **Overflow** differs. PostgreSQL fails the statement. SQLite computes integers in 64 bits: it stores a result beyond the range of an `Int`
-  or a `Short`, and a `Long` sum beyond its range as a floating-point number; reading the row afterwards fails.
+  or a `Short`, and a `Long` sum beyond its range as a floating-point number; reading the row afterwards fails. A `Byte` follows the
+  same rule: it is a `smallint` on PostgreSQL, so the SQL of `+=` and `-=` makes the statement fail outside 0 to 255.
 - **Division by zero** differs. PostgreSQL fails the statement. SQLite gives NULL for integers and real numbers: a `where` drops the row, a
   required column refuses it, an optional column stores it, and a
   selected value that is required fails to read. A `Decimal` division by zero fails on both.

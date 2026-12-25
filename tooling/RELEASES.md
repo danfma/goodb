@@ -5,7 +5,8 @@
 ### Language — `returning` on `update` and `delete` (breaking)
 
 - The generated method returns a nullable result, and `null` means that no row matched; it used to throw. `returning` of one
-  optional member is now a build error (`ORM150`): write `returning { x.member }`.
+  optional member is now a build error (`ORM150`): write `returning { x.member }`. A stale `concurrency` version therefore
+  gives `null`, not an exception.
 
 ### Grammar — upsert (023)
 

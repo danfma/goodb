@@ -38,7 +38,10 @@ public interface ISession : IAsyncDisposable
         CancellationToken cancellationToken = default
     );
 
-    /// <summary>Executes a query expecting at most one result.</summary>
+    /// <summary>
+    /// Executes a statement that may give no result: a query expecting at most one, or a write with <c>RETURNING</c>,
+    /// which may change several rows and gives the first.
+    /// </summary>
     /// <typeparam name="TResult">The result type.</typeparam>
     /// <param name="query">The compiled query.</param>
     /// <param name="cancellationToken">Cancellation token.</param>

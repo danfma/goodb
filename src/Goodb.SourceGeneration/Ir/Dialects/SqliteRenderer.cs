@@ -127,6 +127,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderLike(string text, LikePattern pattern) =>
         text + " GLOB " + TextLiteral(string.Concat(pattern.Pieces.Select(Glob)));
 
+    // SQLite holds no column to a range, so it stores the number and reading it as a byte fails, as the guide says.
+    protected override string RenderByteRange(string sql) => sql;
+
     protected override string RenderFit(string sql) => "goodb_decimal_fit(" + sql + ")";
 
     protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>
