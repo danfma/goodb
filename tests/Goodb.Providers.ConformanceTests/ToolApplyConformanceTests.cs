@@ -26,6 +26,29 @@ public sealed class ToolApplyConformanceTests
         await Assert.That(error).Contains("Migration 0002");
     }
 
+    [Test]
+    public async Task A_failure_comes_with_the_migrations_applied_before_it()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Members(Id));
+        var broken = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Check,
+            "member_missing_check",
+            [],
+            "\"missing\" > 0"
+        );
+        database.Capture(
+            new(1, ["app"], [new TableSnapshot("app", "member", [Id], [broken])])
+        );
+
+        // The command prints an exception it did not catch on its standard output.
+        var (exitCode, output, _) = await ApplyAsync(database);
+
+        await Assert.That(exitCode).IsNotEqualTo(0);
+        await Assert.That(output).Contains("Applied: 0001");
+        await Assert.That(output).Contains("42703");
+    }
+
     private static SchemaSnapshot Members(params ColumnSnapshot[] columns) =>
         new(1, ["app"], [new TableSnapshot("app", "member", columns, [])]);
 
