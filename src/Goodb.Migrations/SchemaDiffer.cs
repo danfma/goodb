@@ -76,9 +76,11 @@ public static class SchemaDiffer
         List<UnsupportedChange> unsupported
     )
     {
-        var beforeCons = Index(before.Constraints, c => c.Name);
-        var afterCons = Index(after.Constraints, c => c.Name);
-        var renamed = CutNameRenames(before, after);
+        var declaredBefore = DeclaredConstraints.Of(before);
+        var declaredAfter = DeclaredConstraints.Of(after);
+        var beforeCons = Index(declaredBefore, c => c.Name);
+        var afterCons = Index(declaredAfter, c => c.Name);
+        var renamed = Renames(declaredBefore, declaredAfter);
 
         foreach (var (from, to) in renamed)
         {
@@ -88,7 +90,7 @@ public static class SchemaDiffer
         // Removed and changed constraints (destructive) go before the columns: PostgreSQL drops a constraint
         // together with its column, and then has none to drop. Foreign keys are dropped before anything else.
         foreach (
-            var c in before.Constraints.Where(c =>
+            var c in declaredBefore.Where(c =>
                 c.References is null
                 && !renamed.ContainsKey(c.Name)
                 && (!afterCons.TryGetValue(c.Name, out var kept) || !ConstraintEquals(c, kept))
@@ -100,10 +102,20 @@ public static class SchemaDiffer
 
         DiffColumns(before, after, ops, unsupported);
 
+        // A column added as the key declares its key itself.
+        var addedKeys = new HashSet<string>(
+            after
+                .Columns.Where(x => x.PrimaryKey && before.Columns.All(b => b.Name != x.Name))
+                .Select(x => x.Name),
+            StringComparer.Ordinal
+        );
+
         // Added constraints.
         foreach (
-            var c in after.Constraints.Where(c =>
-                !beforeCons.ContainsKey(c.Name) && !renamed.ContainsValue(c.Name)
+            var c in declaredAfter.Where(c =>
+                !beforeCons.ContainsKey(c.Name)
+                && !renamed.ContainsValue(c.Name)
+                && !(c.Kind == ConstraintSnapshotKind.PrimaryKey && addedKeys.Contains(c.Columns[0]))
             )
         )
         {
@@ -111,7 +123,7 @@ public static class SchemaDiffer
         }
 
         // Changed constraints (same name, different definition) come back once their columns are there.
-        foreach (var c in after.Constraints.Where(c => beforeCons.ContainsKey(c.Name)))
+        foreach (var c in declaredAfter.Where(c => beforeCons.ContainsKey(c.Name)))
         {
             if (!ConstraintEquals(beforeCons[c.Name], c))
             {
@@ -120,29 +132,30 @@ public static class SchemaDiffer
         }
     }
 
-    // A name longer than PostgreSQL keeps was recorded before the generator shortened names, and the database holds
-    // it cut. The constraint that says the same under a name that fits is that one, and is renamed, not made again.
-    private static Dictionary<string, string> CutNameRenames(
-        TableSnapshot before,
-        TableSnapshot after
+    // Constraints that keep what they say under another name, and are renamed rather than made again. A key is one,
+    // which the foreign keys that refer to it depend on. So is a constraint recorded before the generator shortened
+    // names: the database holds its long name cut.
+    private static Dictionary<string, string> Renames(
+        IReadOnlyList<ConstraintSnapshot> before,
+        IReadOnlyList<ConstraintSnapshot> after
     )
     {
         var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        var added = after
-            .Constraints.Where(x => before.Constraints.All(b => b.Name != x.Name))
-            .ToList();
+        var added = after.Where(x => before.All(b => b.Name != x.Name)).ToList();
 
         foreach (
-            var old in before.Constraints.Where(x =>
-                x.References is null
-                && Encoding.UTF8.GetByteCount(x.Name) > PostgreSqlNameBytes
-                && after.Constraints.All(a => a.Name != x.Name)
-            )
+            var old in before.Where(x => x.References is null && after.All(a => a.Name != x.Name))
         )
         {
+            var isKey = old.Kind == ConstraintSnapshotKind.PrimaryKey;
+
+            if (!isKey && Encoding.UTF8.GetByteCount(old.Name) <= PostgreSqlNameBytes)
+            {
+                continue;
+            }
+
             var same = added.FirstOrDefault(x =>
-                Encoding.UTF8.GetByteCount(x.Name) <= PostgreSqlNameBytes
+                (isKey || Encoding.UTF8.GetByteCount(x.Name) <= PostgreSqlNameBytes)
                 && ConstraintEquals(old, x)
             );
 
@@ -175,11 +188,12 @@ public static class SchemaDiffer
         // Changed columns → unsupported (no safe data-preserving alter in the prototype).
         foreach (var c in after.Columns.Where(c => beforeCols.ContainsKey(c.Name)))
         {
-            if (beforeCols[c.Name] != c)
+            // Whether it is the key is compared with the constraints.
+            if (beforeCols[c.Name] with { PrimaryKey = c.PrimaryKey } != c)
             {
                 unsupported.Add(
                     new UnsupportedChange(
-                        $"Column '{after.Name}.{c.Name}' changed (type/nullability/default/PK). "
+                        $"Column '{after.Name}.{c.Name}' changed (type/nullability/default). "
                             + "Alterations are not auto-generated in this prototype; handle manually."
                     )
                 );

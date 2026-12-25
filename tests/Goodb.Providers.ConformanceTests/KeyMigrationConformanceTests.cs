@@ -1,0 +1,157 @@
+using Goodb.Abstractions.Migrations;
+using Npgsql;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>A primary key is the same key however the schema says it, and changing it is migrated.</summary>
+public sealed class KeyMigrationConformanceTests
+{
+    private const string Keys =
+        "SELECT conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid) "
+        + "FROM pg_constraint WHERE connamespace = 'app'::regnamespace ORDER BY 1";
+
+    [Test]
+    public async Task A_key_moved_between_member_and_entity_is_no_change()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Member(inline: true));
+        await database.ApplyAsync();
+
+        var moved = database.Capture(Member(inline: false, Key("member_pkey", "id")));
+        var back = database.Capture(Member(inline: true));
+
+        await Assert.That(moved.Created).IsFalse();
+        await Assert.That(moved.Unsupported).IsEmpty();
+        await Assert.That(back.Created).IsFalse();
+    }
+
+    [Test]
+    public async Task A_key_is_added_and_removed()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Member(inline: false));
+        await database.ApplyAsync();
+
+        var added = database.Capture(Member(inline: true));
+        await database.ApplyAsync();
+        var keyed = await database.QueryAsync(Keys);
+        var removed = database.Capture(Member(inline: false));
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(added.Unsupported).IsEmpty();
+        await Assert.That(added.Migration!.IsDestructive).IsFalse();
+        await Assert.That(keyed).IsEquivalentTo(["app.member member_pkey PRIMARY KEY (id)"]);
+        await Assert.That(removed.Migration!.IsDestructive).IsTrue();
+        await Assert.That(result.Refusal).IsNull();
+        await Assert.That(await database.QueryAsync(Keys)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_key_of_a_table_with_a_long_name_is_removed_under_the_name_the_database_gave_it()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        var table = "membership_invitation_approval_history_entry_table_of_the_members";
+        database.Capture(Table(table, true));
+        await database.ApplyAsync();
+
+        database.Capture(Table(table, false));
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+        await Assert.That(await database.QueryAsync(Keys)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_renamed_key_keeps_the_foreign_keys_that_refer_to_it()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Referred(Key("member_pkey", "id")));
+        await database.ApplyAsync();
+
+        var renamed = database.Capture(Referred(Key("member_identity", "id")));
+        var result = await database.ApplyAsync();
+
+        await Assert.That(renamed.Migration!.IsDestructive).IsFalse();
+        await Assert.That(result.Refusal).IsNull();
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                "app.card card_member_id_fkey FOREIGN KEY (member_id) REFERENCES app.member(id)",
+                "app.member member_identity PRIMARY KEY (id)",
+            ]);
+    }
+
+    // PostgreSQL keeps one index for a unique constraint that says what the key says.
+    [Test]
+    public async Task A_unique_constraint_that_repeats_the_key_adds_nothing()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Member(inline: true));
+        await database.ApplyAsync();
+
+        var captured = database.Capture(Member(inline: true, Unique("member_id_key", "id")));
+
+        await Assert.That(captured.Created).IsFalse();
+        await Assert.That(captured.Unsupported).IsEmpty();
+    }
+
+    private static ConstraintSnapshot Key(string name, string column) =>
+        new(ConstraintSnapshotKind.PrimaryKey, name, [column], null);
+
+    private static ConstraintSnapshot Unique(string name, string column) =>
+        new(ConstraintSnapshotKind.Unique, name, [column], null);
+
+    private static SchemaSnapshot Member(bool inline, params ConstraintSnapshot[] constraints) =>
+        new(
+            1,
+            ["app"],
+            [
+                new TableSnapshot(
+                    "app",
+                    "member",
+                    [new ColumnSnapshot("id", "Int", true, inline, null)],
+                    constraints
+                ),
+            ]
+        );
+
+    private static SchemaSnapshot Table(string name, bool keyed) =>
+        new(
+            1,
+            ["app"],
+            [new TableSnapshot("app", name, [new ColumnSnapshot("id", "Int", true, keyed, null)], [])]
+        );
+
+    private static SchemaSnapshot Referred(ConstraintSnapshot key) =>
+        new(
+            1,
+            ["app"],
+            [
+                new TableSnapshot(
+                    "app",
+                    "card",
+                    [new ColumnSnapshot("member_id", "Int", true, false, null)],
+                    [
+                        new ConstraintSnapshot(
+                            ConstraintSnapshotKind.ForeignKey,
+                            "card_member_id_fkey",
+                            ["member_id"],
+                            null
+                        )
+                        {
+                            References = new("app", "member", "id"),
+                        },
+                    ]
+                ),
+                new TableSnapshot(
+                    "app",
+                    "member",
+                    [new ColumnSnapshot("id", "Int", true, false, null)],
+                    [key]
+                ),
+            ]
+        );
+}
