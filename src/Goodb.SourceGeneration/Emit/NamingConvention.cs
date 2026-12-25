@@ -1,5 +1,5 @@
-using System.Linq;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
@@ -128,17 +128,12 @@ internal static class NameResolution
     )
     {
         var values = entity.Properties.Select(x =>
-            (
-                Member: x.Name,
-                Column: NamingConventions.Resolve(x.Name, x.NameOverride, convention)
-            )
+            (Member: x.Name, Column: NamingConventions.Resolve(x.Name, x.NameOverride, convention))
         );
 
         var keys = EntityColumns
             .ToOne(entity)
-            .Select(x =>
-                (Member: x.Name, Column: EntityColumns.ForeignKeyColumn(x, convention))
-            );
+            .Select(x => (Member: x.Name, Column: EntityColumns.ForeignKeyColumn(x, convention)));
 
         var seen = new Dictionary<string, string>(System.StringComparer.Ordinal);
 

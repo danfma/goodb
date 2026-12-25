@@ -37,9 +37,7 @@ public sealed class ToolApplyConformanceTests
             [],
             "\"missing\" > 0"
         );
-        database.Capture(
-            new(1, ["app"], [new TableSnapshot("app", "member", [Id], [broken])])
-        );
+        database.Capture(new(1, ["app"], [new TableSnapshot("app", "member", [Id], [broken])]));
 
         // The command prints an exception it did not catch on its standard output.
         var (exitCode, output, _) = await ApplyAsync(database);

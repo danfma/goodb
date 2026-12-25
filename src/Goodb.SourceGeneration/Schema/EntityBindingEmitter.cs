@@ -337,12 +337,15 @@ internal static class EntityBindingEmitter
             }
         }
 
-        return result.Count > 0 ? ConstraintNames.Distinct(result, ExplicitNames(entity), ColumnKey(entity, convention)) : null;
+        return result.Count > 0
+            ? ConstraintNames.Distinct(result, ExplicitNames(entity), ColumnKey(entity, convention))
+            : null;
     }
 
     // The column that declares the key, when a member does and gives it no name.
     private static string? ColumnKey(EntityModel entity, NamingConvention convention) =>
-        entity.Properties.FirstOrDefault(x => x.IsPrimary && !x.Constraints.Any(IsNamedKey)) is { } key
+        entity.Properties.FirstOrDefault(x => x.IsPrimary && !x.Constraints.Any(IsNamedKey))
+            is { } key
             ? Col(key, convention)
             : null;
 
@@ -389,7 +392,10 @@ internal static class EntityBindingEmitter
                     break;
                 case CheckTokenKind.String:
                     parts.Add(
-                        member is { DslType: "DateTime" or "LocalDateTime" or "Uuid" or "Date" or "Time" }
+                        member
+                            is {
+                                DslType: "DateTime" or "LocalDateTime" or "Uuid" or "Date" or "Time"
+                            }
                             ? Literal(t.Text, member)
                             : Quoted(t.Text)
                     );

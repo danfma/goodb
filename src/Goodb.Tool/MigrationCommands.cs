@@ -54,7 +54,9 @@ internal static class MigrationCommands
         return
         [
             headline,
-            .. result.Unsupported.Select(x => $"  ! unsupported (handle manually): {x.Description}"),
+            .. result.Unsupported.Select(x =>
+                $"  ! unsupported (handle manually): {x.Description}"
+            ),
         ];
     }
 

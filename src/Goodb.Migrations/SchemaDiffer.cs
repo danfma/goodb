@@ -106,9 +106,7 @@ public static class SchemaDiffer
             )
         )
         {
-            ops.Add(
-                new DropConstraintOperation(change.After.Schema, change.After.Name, c.Name)
-            );
+            ops.Add(new DropConstraintOperation(change.After.Schema, change.After.Name, c.Name));
         }
     }
 
@@ -136,7 +134,9 @@ public static class SchemaDiffer
             var c in change.DeclaredAfter.Where(c =>
                 !beforeCons.ContainsKey(c.Name)
                 && !change.Renamed.ContainsValue(c.Name)
-                && !(c.Kind == ConstraintSnapshotKind.PrimaryKey && addedKeys.Contains(c.Columns[0]))
+                && !(
+                    c.Kind == ConstraintSnapshotKind.PrimaryKey && addedKeys.Contains(c.Columns[0])
+                )
             )
         )
         {

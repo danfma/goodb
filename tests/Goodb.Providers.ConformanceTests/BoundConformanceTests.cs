@@ -26,15 +26,7 @@ public sealed class BoundConformanceTests
             ];
         });
 
-        var expected = new[]
-        {
-            "refused",
-            "refused",
-            "refused",
-            "refused",
-            "accepted",
-            "accepted",
-        };
+        var expected = new[] { "refused", "refused", "refused", "refused", "accepted", "accepted" };
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);

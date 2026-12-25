@@ -122,7 +122,14 @@ public sealed class KeyMigrationConformanceTests
         new(
             1,
             ["app"],
-            [new TableSnapshot("app", name, [new ColumnSnapshot("id", "Int", true, keyed, null)], [])]
+            [
+                new TableSnapshot(
+                    "app",
+                    name,
+                    [new ColumnSnapshot("id", "Int", true, keyed, null)],
+                    []
+                ),
+            ]
         );
 
     private static SchemaSnapshot Referred(ConstraintSnapshot key) =>

@@ -94,11 +94,15 @@ public sealed class ConstraintDiagnosticsTests
     }
 
     [Test]
-    [Arguments("first_member_whose_column_is_cut_by_postgres_to_the_name_of_another_one_1: Int; first_member_whose_column_is_cut_by_postgres_to_the_name_of_another_one_2: Int;")]
+    [Arguments(
+        "first_member_whose_column_is_cut_by_postgres_to_the_name_of_another_one_1: Int; first_member_whose_column_is_cut_by_postgres_to_the_name_of_another_one_2: Int;"
+    )]
     [Arguments("owner: E?; owner_id: Int?;")]
     public async Task Members_that_are_one_column_report_ORM013(string members)
     {
-        var ids = DiagnosticIds($$"""module d; entity E { id: Int { constraint primary; } {{members}} }""");
+        var ids = DiagnosticIds(
+            $$"""module d; entity E { id: Int { constraint primary; } {{members}} }"""
+        );
 
         await Assert.That(ids).Contains("ORM013");
     }

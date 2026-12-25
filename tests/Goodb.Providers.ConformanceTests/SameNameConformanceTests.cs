@@ -28,15 +28,7 @@ public sealed class SameNameConformanceTests
             ];
         });
 
-        var expected = new[]
-        {
-            "refused",
-            "refused",
-            "refused",
-            "refused",
-            "refused",
-            "accepted",
-        };
+        var expected = new[] { "refused", "refused", "refused", "refused", "refused", "accepted" };
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);
