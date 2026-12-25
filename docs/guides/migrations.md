@@ -215,6 +215,20 @@ writes out), or one of a later format:
 Cannot read migration file '/work/migrations/0002_add_due.json': JSON deserialization for type … was missing required properties…
 ```
 
+## A Migration That Fails
+
+`apply` runs each migration in a transaction and stops at the first one that fails. It prints the migrations it applied
+before, then which one failed, then what the database said:
+
+```text
+Applied: 0001
+Migration 0002 'add_code_key' failed.
+23505: could not create unique index "member_code_key"
+```
+
+A program that calls `MigrationRunner.ApplyAsync` gets the exception of the database as it was thrown, with the id and the
+name of the migration in `exception.Data[MigrationRunner.FailedMigrationKey]`.
+
 ## Exit Codes
 
 `0` when the command did what was asked, `status` with `Pending` or `Drift` too: read the `State:` line. Any other code comes

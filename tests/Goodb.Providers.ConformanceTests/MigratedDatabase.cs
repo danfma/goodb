@@ -32,6 +32,15 @@ internal sealed class MigratedDatabase : IAsyncDisposable
         return await MigrationRunner.ApplyAsync(dataSource, MigrationsDirectory, allowDestructive);
     }
 
+    public async Task ExecuteAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>The first column of each row.</summary>
     public async Task<List<string>> QueryAsync(string sql)
     {

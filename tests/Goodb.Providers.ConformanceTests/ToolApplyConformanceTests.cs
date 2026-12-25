@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using Goodb.Abstractions.Migrations;
+using Goodb.Migrations;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -45,7 +47,36 @@ public sealed class ToolApplyConformanceTests
 
         await Assert.That(exitCode).IsNotEqualTo(0);
         await Assert.That(output).Contains("Applied: 0001");
+        await Assert.That(error).Contains("Migration 0002 'step' failed");
         await Assert.That(error).Contains("42703");
+    }
+
+    // A caller of the library keeps the exception of the database, which says which migration it stopped.
+    [Test]
+    public async Task A_failure_keeps_its_type_and_tells_the_migration()
+    {
+        await using var database = await MigratedDatabase.CreateAsync();
+        database.Capture(Members(Id, Code));
+        await database.ApplyAsync();
+        await database.ExecuteAsync("INSERT INTO app.member (id, code) VALUES (1, 7), (2, 7)");
+        var unique = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Unique,
+            "member_code_key",
+            ["code"],
+            null
+        );
+        database.Capture(
+            new(1, ["app"], [new TableSnapshot("app", "member", [Id, Code], [unique])])
+        );
+
+        var failure = await Assert
+            .That(async () => await database.ApplyAsync())
+            .Throws<PostgresException>();
+
+        await Assert.That(failure!.SqlState).IsEqualTo("23505");
+        await Assert
+            .That(failure.Data[MigrationRunner.FailedMigrationKey])
+            .IsEqualTo("0002 'step'");
     }
 
     private static SchemaSnapshot Members(params ColumnSnapshot[] columns) =>
