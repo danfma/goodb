@@ -1,0 +1,67 @@
+using System.Linq;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>Where the statement says the order of a <c>List</c> (030), in what 026 reads of one.</summary>
+public sealed class SubqueryCollectionOrderTests
+{
+    private const string Schema = """
+        module app;
+
+        entity Order {
+          @primary id: Long;
+          @order_by(position)
+          lines: List<Line>;
+        }
+
+        entity Line { @primary id: Long; order: Order; position: Int; price: Int; }
+        """;
+
+    [Test]
+    [Arguments("o.lines.Count()")]
+    [Arguments("o.lines.Sum(x => x.price)")]
+    [Arguments("o.lines.Min(x => x.price)")]
+    [Arguments("o.lines.Any()")]
+    [Arguments("o.lines.All(x => x.price > 0)")]
+    [Arguments("(from l in o.lines select l.price).Average()")]
+    [Arguments("(from l in o.lines select distinct l.price).Count()")]
+    public async Task An_aggregate_over_a_list_orders_nothing(string aggregate)
+    {
+        var code = Generated($"query q() {{ from o in Order select {{ v = {aggregate} }} }}");
+
+        await Assert.That(code).Contains("SELECT");
+        await Assert.That(code).DoesNotContain("ORDER BY");
+    }
+
+    [Test]
+    public async Task A_query_that_gives_rows_orders_each_column_by_the_list()
+    {
+        var code = Generated(
+            "query q() { from o in Order select { v = (from l in o.lines select { l.id, l.price }) } }"
+        );
+
+        await Assert
+            .That(code)
+            .Contains(
+                "array_agg(\"l\".\"price\" ORDER BY \"l\".\"position\" ASC, \"l\".\"id\" ASC)"
+            );
+
+        await Assert.That(code).DoesNotContain("row_number");
+    }
+
+    private static string Generated(string query)
+    {
+        var result = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", $"{Schema}\n\n{query}"))
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        return result.Diagnostics.Length > 0
+            ? string.Join("\n", result.Diagnostics.Select(x => x.ToString()))
+            : string.Join("\n", result.GeneratedTrees.Select(x => x.ToString()));
+    }
+}

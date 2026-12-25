@@ -182,7 +182,8 @@ module.exports = grammar({
     ),
 
     // `from alias in Source` (016); in parentheses the source may be a collection, `c.orders` (026).
-    from_clause: $ => seq('from', $.identifier, 'in', $.qualified_identifier),
+    from_clause: $ => seq('from', $.identifier, 'in', alias($.source_path, $.qualified_identifier)),
+    source_path: $ => seq($.identifier, repeat(seq(choice('.', '?.'), $.identifier))),
 
     // `where <condition> [when a && b]` (016).
     where_clause: $ => seq('where', $.expression, optional($.when_clause)),

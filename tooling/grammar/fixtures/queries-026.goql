@@ -12,5 +12,6 @@ query spent(take: Int) {
     name = c.name,
     total = c.orders.Sum(x => x.total),
     recent = (from r in c.orders order by r.day descending take 2 select { r.id, r.day })
+    archived = (from r in next?.orders order by r.id select r.id),
   }
 }
