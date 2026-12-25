@@ -1,3 +1,4 @@
+using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Matching;
 
@@ -17,13 +18,21 @@ internal static class BlockedEntities
     {
         var blockage = new Blockage();
         var match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
+
+        var before = SchemaMatch.Between(
+            replayed,
+            project,
+            project.Modules.Select(x => x.Name).ToHashSet()
+        );
+
         var unmoved = -1;
 
         // A module that stays keeps its tables, which may keep another from moving.
         while (unmoved < blockage.UnmovedModules.Count)
         {
             unmoved = blockage.UnmovedModules.Count;
-            ModuleMoveRule.Apply(match, blockage);
+            var moving = ModuleMoveOrder.Of(project, match, replayed, blockage.UnmovedModules);
+            ModuleMoveRule.Apply(match, before, moving, blockage);
             match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
         }
 
