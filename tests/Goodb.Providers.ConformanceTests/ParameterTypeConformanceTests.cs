@@ -101,7 +101,6 @@ public sealed class ParameterTypeConformanceTests
                 ("char_by_json", session.CharByJson("1")),
                 ("char_by_json_text", session.CharByJsonText("1")),
                 ("json_by_string", session.JsonByString("1")),
-                ("json_by_char", session.JsonByChar('1')),
                 ("json_by_json_text", session.JsonByJsonText("1")),
             ];
 
@@ -161,7 +160,7 @@ public sealed class ParameterTypeConformanceTests
     }
 
     // What the build refuses for the sake of the databases: everything but the type itself, two numbers, and two
-    // texts, a document being one as a parameter and, for a Json member, a text. A DateTime with a LocalDateTime is
+    // texts, a document being one as a parameter and, for a Json member, a String. A DateTime with a LocalDateTime is
     // ORM048, not this. A Decimal with a Float or a Double is refused too, as C# does not compare them: both databases
     // would answer it, so it is not asked here.
     private static bool IsRefused(string member, string parameter)
@@ -177,7 +176,10 @@ public sealed class ParameterTypeConformanceTests
         var mixed =
             (member, parameter) is ("DateTime", "LocalDateTime") or ("LocalDateTime", "DateTime");
 
-        return !compares && !mixed;
+        // A character is no document, though both databases take the one digit of this sample.
+        var characterAsDocument = (member, parameter) is ("Json", "Char");
+
+        return characterAsDocument || !compares && !mixed;
     }
 
     private static async Task<string> Answer(ProviderHarness harness, PreparedStatement statement)

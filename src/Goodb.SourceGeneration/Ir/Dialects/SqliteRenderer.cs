@@ -285,8 +285,22 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // A date and time is stored as bare text, so its literal drops the type and offset PostgreSQL needs.
     protected override string RenderConstraint(ConstraintDef constraint) =>
         constraint.Kind == ConstraintIrKind.Check
-            ? ForSqlite(base.RenderConstraint(constraint))
+            ? ForSqlite(
+                base.RenderConstraint(
+                    constraint with
+                    {
+                        CheckSql = constraint.SqliteCheckSql ?? constraint.CheckSql,
+                    }
+                )
+            )
             : base.RenderConstraint(constraint);
+
+    /// <summary>A whole number that a definition converts, written as a statement converts it.</summary>
+    // A Decimal is compared through its collation, which a statement states beside the comparison.
+    public string DefinedWhole(string sql, ComparedWholeExpr whole) =>
+        whole.To == GoodbType.Decimal
+            ? RenderComparedWhole(sql, whole) + " COLLATE " + DecimalCollation
+            : RenderComparedWhole(sql, whole);
 
     // The COLLATE is needed because a CAST of a column keeps that column's collation.
     private static string ForSqlite(string check) =>

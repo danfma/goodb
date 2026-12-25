@@ -1,6 +1,8 @@
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
 using Goodb.Migrations.MigrationDdl;
+using Goodb.Providers.ConformanceTests.Schema.Widening;
 using Microsoft.Data.Sqlite;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -44,5 +46,32 @@ public sealed class SqliteDryRunConformanceTests
         }
 
         await Assert.That(script[^1].Sql).IsNull();
+    }
+
+    // A computed whole number is converted in a way that only the text written for SQLite says.
+    [Test]
+    public async Task A_check_over_a_computed_whole_number_holds_in_the_SQLite_script()
+    {
+        var all = SchemaSnapshotRegistry.Current!;
+        var table = all.Tables.Single(x => x.Name == "price_above");
+
+        var script = MigrationDdlRenderers
+            .For(DialectId.Sqlite)
+            .RenderAll([new CreateTableOperation(table)]);
+
+        // The provider's functions and collation are registered on the connections it opens.
+        await using var harness = await ProviderHarness.CreateEmptyAsync("sqlite");
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        foreach (var statement in script.Where(x => x.Sql is not null))
+        {
+            await session.ExecuteWriteAsync(new PreparedStatement(statement.Sql!));
+        }
+
+        await session.AddPriceAbove(1, 0, 1m);
+
+        await Assert
+            .That(async () => await session.AddPriceAbove(2, 0, 0.9999999999999999999999m))
+            .ThrowsException();
     }
 }

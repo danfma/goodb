@@ -147,6 +147,9 @@ internal sealed record ConstraintDef(
 {
     /// <summary>Whether the name was given with <c>name:</c>, and so is kept as it is.</summary>
     public bool IsNameWritten { get; init; }
+
+    /// <summary>What SQLite runs for a check, where rewriting <see cref="CheckSql"/> cannot give it.</summary>
+    public string? SqliteCheckSql { get; init; }
 }
 
 /// <summary>A foreign key over one column, with the default delete rule of the database (024).</summary>

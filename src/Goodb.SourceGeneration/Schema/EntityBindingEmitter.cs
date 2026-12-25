@@ -255,13 +255,13 @@ internal static class EntityBindingEmitter
 
                         break;
                     case ConstraintKind.Check:
-                        AddCheck(
-                            result,
-                            c,
-                            CheckDefinition.Write(c, entity.Name, members, convention),
-                            table,
-                            col,
-                            "check"
+                        result.Add(
+                            Check(
+                                c,
+                                CheckDefinition.Write(c, entity.Name, members, convention),
+                                [col],
+                                ConstraintNames.Of($"{table}_{col}", "check")
+                            )
                         );
 
                         break;
@@ -278,15 +278,12 @@ internal static class EntityBindingEmitter
                 if (ec.Kind == ConstraintKind.Check)
                 {
                     result.Add(
-                        new ConstraintDef(
-                            ConstraintIrKind.Check,
-                            [],
+                        Check(
+                            ec,
                             CheckDefinition.Write(ec, entity.Name, members, convention),
-                            ec.SqlName ?? ConstraintNames.Of(table, "check")
+                            [],
+                            ConstraintNames.Of(table, "check")
                         )
-                        {
-                            IsNameWritten = ec.SqlName is not null,
-                        }
                     );
 
                     continue;
@@ -421,6 +418,19 @@ internal static class EntityBindingEmitter
                 IsNameWritten = c.SqlName is not null,
             }
         );
+
+    // A '@check' of a member or of the entity, under the name that was written or else the derived one.
+    private static ConstraintDef Check(
+        ConstraintModel constraint,
+        CheckText text,
+        IReadOnlyList<string> columns,
+        string derivedName
+    ) =>
+        new(ConstraintIrKind.Check, columns, text.Sql, constraint.SqlName ?? derivedName)
+        {
+            IsNameWritten = constraint.SqlName is not null,
+            SqliteCheckSql = text.SqliteSql,
+        };
 
     // The argument of a constraint at a place; "0" when absent.
     private static string Arg(ConstraintModel c, int place) =>

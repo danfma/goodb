@@ -1,0 +1,65 @@
+# Checks whose arithmetic PostgreSQL would compute in a narrower or in another type than C#.
+module widening;
+
+@check(a * b > 0)
+entity ByteProduct { @primary id: Int; a: Byte; b: Byte; }
+
+@check(a * b > 0)
+entity ShortProduct { @primary id: Int; a: Short; b: Short; }
+
+@check(-s > 0)
+entity ShortNegation { @primary id: Int; s: Short; }
+
+@check(s + s > 0)
+entity ShortSum { @primary id: Int; s: Short; }
+
+@check(big < 2000000000 * 2)
+entity LongBound { @primary id: Int; big: Long; }
+
+@check(n + 0.0 == 9007199254740992.0)
+entity LongFraction { @primary id: Int; n: Long; }
+
+@check(x == 0.1 + 0.2)
+entity DoubleSum { @primary id: Int; x: Double; }
+
+@check(count + 1 == ratio)
+entity FloatNext { @primary id: Int; count: Int; ratio: Float; }
+
+@check(price >= count + 1)
+entity PriceAbove { @primary id: Int; count: Int; price: Decimal; }
+
+mutation add_byte_product(id: Int, a: Byte, b: Byte) {
+  insert ByteProduct e { e.id = id e.a = a e.b = b }
+}
+
+mutation add_short_product(id: Int, a: Short, b: Short) {
+  insert ShortProduct e { e.id = id e.a = a e.b = b }
+}
+
+mutation add_short_negation(id: Int, s: Short) {
+  insert ShortNegation e { e.id = id e.s = s }
+}
+
+mutation add_short_sum(id: Int, s: Short) {
+  insert ShortSum e { e.id = id e.s = s }
+}
+
+mutation add_long_bound(id: Int, big: Long) {
+  insert LongBound e { e.id = id e.big = big }
+}
+
+mutation add_long_fraction(id: Int, n: Long) {
+  insert LongFraction e { e.id = id e.n = n }
+}
+
+mutation add_double_sum(id: Int, x: Double) {
+  insert DoubleSum e { e.id = id e.x = x }
+}
+
+mutation add_float_next(id: Int, count: Int, ratio: Float) {
+  insert FloatNext e { e.id = id e.count = count e.ratio = ratio }
+}
+
+mutation add_price_above(id: Int, count: Int, price: Decimal) {
+  insert PriceAbove e { e.id = id e.count = count e.price = price }
+}

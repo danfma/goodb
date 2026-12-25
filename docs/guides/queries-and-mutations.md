@@ -655,8 +655,8 @@ An entity member, or a reference to one entity, keeps its column when it is rena
 A parameter has a type that compares with what it meets, in `where` and everywhere else an expression is written, or the
 unit is `ORM058` (`ORM048` for a `DateTime` with a `LocalDateTime`): the member's own type, two numbers or two texts.
 As in C#, a `Decimal` is not compared with a `Float` or a `Double`. A `Json` or `JsonText` parameter also compares with a
-`String` or `Char` member, and a `String` or `Char` that holds a JSON document with a `Json` member. This is wider than what
-an assignment takes: `a.count == x` accepts a `Long` for an `Int`.
+`String` or `Char` member, and a `String` that holds a JSON document with a `Json` member; a `Char` does not. This is wider
+than what an assignment takes: `a.count == x` accepts a `Long` for an `Int`.
 ## Removed Forms
 
 | Removed | Write instead |

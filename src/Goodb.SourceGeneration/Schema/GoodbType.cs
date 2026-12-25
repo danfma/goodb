@@ -53,6 +53,8 @@ internal readonly record struct GoodbType
 
     public static GoodbType Byte { get; } = new("Byte");
 
+    public static GoodbType Char { get; } = new("Char");
+
     public static GoodbType Bool { get; } = new("Bool");
 
     public static GoodbType String { get; } = new("String");

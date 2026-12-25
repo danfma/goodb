@@ -15,7 +15,7 @@ internal static class CheckDefinition
     /// The dialect-neutral definition that goes into the database and the schema snapshot. The schema must have been
     /// validated: a constraint without a valid expression throws.
     /// </summary>
-    public static string Write(
+    public static CheckText Write(
         ConstraintModel constraint,
         string entity,
         IReadOnlyList<PropertyModel> members,
@@ -28,7 +28,12 @@ internal static class CheckDefinition
                 $"A check of entity '{entity}' reached the emitters without a valid expression."
             );
 
-        return CheckSqlWriter.Write(condition);
+        // Two members of one column are refused elsewhere, and either of them says its type here.
+        var columns = members
+            .GroupBy(x => EntityColumns.ValueColumn(x, convention))
+            .ToDictionary(x => x.Key, x => GoodbType.From(x.First().DslType));
+
+        return CheckSqlWriter.Write(condition, columns);
     }
 
     /// <summary>

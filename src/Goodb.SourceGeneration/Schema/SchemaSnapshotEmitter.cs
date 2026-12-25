@@ -101,7 +101,7 @@ internal static class SchemaSnapshotEmitter
             foreach (var c in cons)
             {
                 sb.AppendLine(
-                    $"                        new({Mig}.ConstraintSnapshotKind.{SnapshotKind(c.Kind)}, {Str(c.Name)}, new {ListT}<string> {{ {string.Join(", ", System.Linq.Enumerable.Select(c.Columns, Str))} }}, {NullableStr(c.CheckSql)}),"
+                    $"                        new({Mig}.ConstraintSnapshotKind.{SnapshotKind(c.Kind)}, {Str(c.Name)}, new {ListT}<string> {{ {string.Join(", ", System.Linq.Enumerable.Select(c.Columns, Str))} }}, {NullableStr(c.CheckSql)}){CheckMarks(c)},"
                 );
             }
         }
@@ -115,6 +115,9 @@ internal static class SchemaSnapshotEmitter
 
         sb.AppendLine("                    })" + TableMarks(t) + (last ? "" : ","));
     }
+
+    private static string CheckMarks(ConstraintDef constraint) =>
+        constraint.SqliteCheckSql is { } sql ? $" {{ SqliteCheckSql = {Str(sql)} }}" : string.Empty;
 
     private static string ColumnMarks(ColumnDef column)
     {

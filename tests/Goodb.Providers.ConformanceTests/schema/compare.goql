@@ -313,12 +313,6 @@ query json_by_string(x: String) {
   select s
 }
 
-query json_by_char(x: Char) {
-  from s in Sample
-  where s.json_v == x
-  select s
-}
-
 query json_by_json_text(x: JsonText) {
   from s in Sample
   where s.json_v == x

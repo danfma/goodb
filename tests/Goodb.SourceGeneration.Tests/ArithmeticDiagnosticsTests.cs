@@ -15,6 +15,7 @@ public sealed class ArithmeticDiagnosticsTests
     [Arguments("a.created - a.created > 0", "ORM065 '-':")]
     [Arguments("-a.title == words", "ORM065 '-':")]
     [Arguments("a.words / 0 > 1", "ORM065 '0':")]
+    [Arguments("a.words / -(0) > 1", "ORM065 ")]
     [Arguments("a.words % (0) > 1", "ORM065 '(0)':")]
     [Arguments("a.price / 0.0 > 1", "ORM065 '0.0':")]
     [Arguments("a.rating % 2 > 1", "ORM065 '%':")]

@@ -74,7 +74,8 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
         // Only a number takes its type from around the operation: the text of a concatenation is a String also where
         // it is compared with a Char.
-        var number = expected is { IsNumeric: true } ? expected : null;
+        var hinted = Hint(arithmetic, expected);
+        var number = hinted is { IsNumeric: true } ? hinted : null;
         var firstOperand = expressions.Hinted(first, number);
 
         var hint =
@@ -176,7 +177,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
     public Operand? Negation(NegationExpression negation, GoodbType? expected)
     {
-        var operand = expressions.Hinted(negation.Operand, expected);
+        var operand = expressions.Hinted(negation.Operand, Hint(negation, expected));
 
         if (operand is null)
         {
@@ -238,7 +239,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
     /// </summary>
     public Operand? Prefix(PrefixExpression prefix, GoodbType? expected)
     {
-        var operand = expressions.Hinted(prefix.Operand, expected);
+        var operand = expressions.Hinted(prefix.Operand, Hint(prefix, expected));
 
         if (operand is null)
         {
@@ -277,6 +278,27 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
     public static string Symbol(PrefixOperator operation) =>
         operation == PrefixOperator.Complement ? "~" : "+";
 
+    // A definition holds its literals as written, so a computation over whole numbers alone stays in whole numbers,
+    // as in C#, and is converted where it is compared. A wider whole type still says how far it has to reach.
+    private GoodbType? Hint(Expression computation, GoodbType? expected) =>
+        scope.IsDefinition && expected is { IsInteger: false } && IsWholeNumbers(computation)
+            ? null
+            : expected;
+
+    private static bool IsWholeNumbers(Expression expression) =>
+        expression switch
+        {
+            LiteralExpression { Kind: LiteralKind.Number } x => LiteralTypes
+                .NaturalType(x.Text)
+                .IsInteger,
+            GroupedExpression x => IsWholeNumbers(x.Inner),
+            NegationExpression x => IsWholeNumbers(x.Operand),
+            PrefixExpression x => IsWholeNumbers(x.Operand),
+            BitExpression x => IsWholeNumbers(x.Left) && IsWholeNumbers(x.Right),
+            ArithmeticExpression x => IsWholeNumbers(x.Left) && IsWholeNumbers(x.Right),
+            _ => false,
+        };
+
     // SQLite computes a Decimal, which it stores as text, in floating point, and a Float in double precision.
     private static bool ComputesAlike(GoodbType type) => type.IsInteger || type == GoodbType.Double;
 
@@ -297,6 +319,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         {
             GroupedExpression group => IsZero(group.Inner),
             PrefixExpression { Operator: PrefixOperator.Plus } plus => IsZero(plus.Operand),
+            NegationExpression negation => IsZero(negation.Operand),
             LiteralExpression { Kind: LiteralKind.Number } literal => decimal.TryParse(
                 literal.Text,
                 NumberStyles.Float,

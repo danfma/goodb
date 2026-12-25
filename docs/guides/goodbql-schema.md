@@ -270,6 +270,16 @@ differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLit
 number with a fraction, `+` of two texts, a condition that is not one, and calls, `like`, `??` and `? :`. A text that does
 not parse is a syntax error (`ORM001`, `ORM020`).
 
+A check computes in the types C# gives, so `b * b` over two `Byte` or `Short` columns is an `Int` and `n + 0.5` over a `Long`
+is a `Double`. Where PostgreSQL would compute in a narrower type, or exactly, the definition states the type
+(`CAST("b" AS integer) * "b"`), and only there. A check that gains such a `CAST` is a changed definition: a migration drops and
+adds it once, and the drop needs `--allow-destructive`. `EnsureCreated` leaves a table that exists as it is. Whole numbers
+written together stay whole, as in C#: `price >= 1 + 2` compares with 3, and `1 / 2` is 0.
+
+A division by a column is not the same on the two databases. Where `d` is 0, `n / d > 0` or `n % d > 0` fails the statement on
+PostgreSQL, while SQLite computes NULL, which a check accepts. Add `d != 0` to the condition to refuse the row: PostgreSQL may
+still report the division first, so the error differs, but both refuse.
+
 A literal compared with a `DateTime` or a `Decimal` follows the rules of those types, below.
 
 ## DateTime

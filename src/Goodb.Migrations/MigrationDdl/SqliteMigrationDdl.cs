@@ -77,7 +77,14 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     // As the generator's SqliteRenderer: a date and time is stored without its type or offset.
     protected override string RenderConstraint(ConstraintSnapshot constraint) =>
         constraint.Kind == ConstraintSnapshotKind.Check
-            ? ForSqlite(base.RenderConstraint(constraint))
+            ? ForSqlite(
+                base.RenderConstraint(
+                    constraint with
+                    {
+                        CheckSql = constraint.SqliteCheckSql ?? constraint.CheckSql,
+                    }
+                )
+            )
             : base.RenderConstraint(constraint);
 
     private static string ForSqlite(string check) =>

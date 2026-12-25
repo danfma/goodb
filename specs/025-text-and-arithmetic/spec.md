@@ -122,6 +122,10 @@ A parameter is written by its name alone (016 FR-010), so a calculation reads me
 - **Division by zero** differs. PostgreSQL fails the statement. SQLite gives NULL for integers and real numbers: a `where` drops the row, a
   required column refuses it, an optional column stores it, and a
   selected value that is required fails to read. A `Decimal` division by zero fails on both.
+- A `check` that divides by a column (`n / d > 0`, or `%`) fails the statement on PostgreSQL where the column is 0, and on
+  SQLite computes NULL, so the row is accepted.
+- A `check` states the type of an operation (`CAST(… AS integer)`, `bigint` or `double precision`) where PostgreSQL would
+  compute in another one than C#, so that definition changes once, as FR-007c says of a conversion.
 - A `Float` is computed with single precision on PostgreSQL and with double precision on SQLite, so the last digits can differ.
 - A `Decimal` beyond the magnitude of a `decimal` is stored, and reading it fails. Both databases compare and sort such a value, and one
   with more digits than a `decimal` holds, by its number.
