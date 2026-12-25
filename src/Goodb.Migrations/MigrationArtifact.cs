@@ -48,7 +48,7 @@ public sealed record Migration(
     public const string RootParentHash =
         "sha256:0000000000000000000000000000000000000000000000000000000000000000";
 
-    private const int CurrentSchemaVersion = 1;
+    internal const int CurrentSchemaVersion = 1;
 
     /// <summary>Builds a migration from a diff, computing its content hash from the payload.</summary>
     public static Migration Create(
@@ -134,6 +134,7 @@ public static class MigrationArtifactStore
     }
 
     /// <summary>Loads all migration artifacts from the directory, ordered by id.</summary>
+    /// <exception cref="InvalidOperationException">A file is no migration; the message names it and says why.</exception>
     public static IReadOnlyList<Migration> LoadAll(string migrationsDir)
     {
         if (!Directory.Exists(migrationsDir))
@@ -141,15 +142,7 @@ public static class MigrationArtifactStore
             return Array.Empty<Migration>();
         }
 
-        var migrations = new List<Migration>();
-        foreach (var file in Directory.EnumerateFiles(migrationsDir, "*.json"))
-        {
-            var json = File.ReadAllText(file);
-            var migration =
-                JsonSerializer.Deserialize(json, MigrationJsonContext.Pretty.Migration)
-                ?? throw new InvalidOperationException($"Unreadable migration artifact: {file}");
-            migrations.Add(migration);
-        }
+        var migrations = Directory.EnumerateFiles(migrationsDir, "*.json").Select(Read).ToList();
 
         // Order by (id length, then ordinal) so a widened id ("10000") sorts after "9999" rather than
         // before it (ordinal-only would place '1' < '9'); ids are zero-padded, so same-width compare numerically.
@@ -162,6 +155,71 @@ public static class MigrationArtifactStore
     /// <summary>Formats the next sequential ordinal id (zero-padded to 4).</summary>
     public static string NextId(int count) =>
         (count + 1).ToString("D4", CultureInfo.InvariantCulture);
+
+    private static Migration Read(string file)
+    {
+        try
+        {
+            return Parse(File.ReadAllText(file));
+        }
+        catch (Exception exception)
+            when (exception
+                    is IOException
+                        or UnauthorizedAccessException
+                        or JsonException
+                        or NotSupportedException
+                        or InvalidDataException
+            )
+        {
+            throw new InvalidOperationException(
+                $"Cannot read migration file '{Path.GetFullPath(file)}': {exception.Message}",
+                exception
+            );
+        }
+    }
+
+    private static Migration Parse(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        // Before anything else: a later format may differ in whatever would be complained about.
+        if (OtherFormatVersion(root) is { } version)
+        {
+            throw new InvalidDataException(
+                $"it is of format version {version}, and this version of Goodb reads version "
+                    + $"{Migration.CurrentSchemaVersion}."
+            );
+        }
+
+        // No list of an artifact holds a null, and the deserializer lets one through.
+        if (HoldsNullInList(root))
+        {
+            throw new InvalidDataException("it holds a null in a list.");
+        }
+
+        return root.Deserialize(MigrationJsonContext.Pretty.Migration)
+            ?? throw new InvalidDataException("it holds 'null' and no migration.");
+    }
+
+    private static int? OtherFormatVersion(JsonElement root) =>
+        root.ValueKind == JsonValueKind.Object
+        && root.TryGetProperty(nameof(Migration.SchemaVersion), out var written)
+        && written.ValueKind == JsonValueKind.Number
+        && written.TryGetInt32(out var version)
+        && version != Migration.CurrentSchemaVersion
+            ? version
+            : null;
+
+    private static bool HoldsNullInList(JsonElement element) =>
+        element.ValueKind switch
+        {
+            JsonValueKind.Array => element
+                .EnumerateArray()
+                .Any(x => x.ValueKind == JsonValueKind.Null || HoldsNullInList(x)),
+            JsonValueKind.Object => element.EnumerateObject().Any(x => HoldsNullInList(x.Value)),
+            _ => false,
+        };
 
     private static string Slug(string name)
     {

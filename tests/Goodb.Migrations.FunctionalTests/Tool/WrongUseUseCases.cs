@@ -63,13 +63,35 @@ public sealed class WrongUseUseCases
 
         var unreadable = await solution.GoodbAsync(".", "migration", "dry-run");
         await Assert.That(unreadable.ExitCode).IsNotEqualTo(0).Because(unreadable.Transcript);
-        await Assert.That(unreadable.Error).Contains("cannot be read");
+        await Assert.That(unreadable.Error).Contains("Cannot read migration file");
 
         File.Delete(solution.PathOf("migrations", "0001_init.json"));
         var unreachable = await solution.GoodbAsync(".", "migration", "apply", "-c", Unreachable);
         await Assert.That(unreachable.ExitCode).IsNotEqualTo(0).Because(unreachable.Transcript);
         await Assert.That(unreachable.Error).Contains("Failed to connect");
         await Assert.That(unreachable.Error).DoesNotContain("   at ");
+    }
+
+    // 'create' reads the folder through the same load, which needs a project to reach.
+    [Test]
+    [Arguments("migration apply -c " + Unreachable)]
+    [Arguments("migration baseline -c " + Unreachable)]
+    [Arguments("migration status -c " + Unreachable)]
+    [Arguments("migration dry-run")]
+    public async Task A_migration_file_that_holds_no_migration_is_named(string commandLine)
+    {
+        using var solution = new UserSolution();
+        solution.Write("migrations/0001_init.json", "{}");
+
+        var run = await solution.GoodbAsync(".", commandLine.Split(' '));
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("0001_init.json").Because(run.Transcript);
+
+        await Assert
+            .That(run.Error)
+            .Contains("missing required properties")
+            .Because(run.Transcript);
     }
 
     [Test]

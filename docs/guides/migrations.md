@@ -205,6 +205,16 @@ members and entities, and reports a migration that holds them as edited after cr
 `create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
 not record the members or the entities. They are recorded by the next migration that `create` writes.
 
+## A File That Cannot Be Read
+
+Every `.json` file of the folder is a migration. A command that reads the folder stops at the first one that is not, and
+says which and why, such as a file that is no JSON, one that lacks a member (also one that could be `null`, which Goodb
+writes out), or one of a later format:
+
+```text
+Cannot read migration file '/work/migrations/0002_add_due.json': JSON deserialization for type … was missing required properties…
+```
+
 ## Exit Codes
 
 `0` when the command did what was asked, `status` with `Pending` or `Drift` too: read the `State:` line. Any other code comes
