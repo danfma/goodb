@@ -54,7 +54,8 @@ IAsyncEnumerable<TRow> QueryAsync<TRow>(PreparedStatement, RowMaterializer<TRow>
 ValueTask<int> ExecuteAsync(PreparedStatement, CancellationToken);
 ```
 
-- Wraps `SqliteConnection` + a `SqliteTransaction`.
+- Wraps a `SqliteConnection`; its transaction is its own `BEGIN IMMEDIATE` … `COMMIT`, waited for without blocking, and a
+  write outside one gets such a transaction for itself.
 - `QueryAsync`/`ExecuteAsync` bind parameters via `SqliteParameterWriter` (positional add-order) and
   execute the `PreparedStatement.Sql` already selected for `Sqlite` by the generated code.
 

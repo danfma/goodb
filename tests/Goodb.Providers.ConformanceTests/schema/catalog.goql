@@ -1049,3 +1049,11 @@ mutation create_article_named_after_its_writer(aid: Uuid, aname: String, artid: 
   }
   returning r.title
 }
+
+# A write that returns a row: on SQLite it commits after the row was read.
+mutation restock_widget(id: Uuid, quantity: Int) {
+  update Widget w
+  where w.id == id
+  set { w.quantity = quantity }
+  returning w.quantity
+}

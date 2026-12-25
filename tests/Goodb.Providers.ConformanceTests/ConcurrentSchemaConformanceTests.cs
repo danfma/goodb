@@ -3,7 +3,6 @@ using Goodb.Migrations;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Microsoft.Data.Sqlite;
-using Testcontainers.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -23,19 +22,13 @@ public sealed class ConcurrentSchemaConformanceTests
     [Test]
     public async Task Postgres_is_created_by_processes_that_start_together()
     {
-        await using var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await container.StartAsync();
-
         for (var round = 0; round < Rounds; round++)
         {
-            var database = $"round_{round}";
-            await container.ExecScriptAsync($"CREATE DATABASE {database}");
+            await using var database = await PostgresDatabase.CreateAsync();
 
-            var connectionString = container
-                .GetConnectionString()
-                .Replace("Database=postgres", $"Database={database}");
-
-            await Together(async () => await GoodbPostgres.EnsureCreatedAsync(connectionString));
+            await Together(async () =>
+                await GoodbPostgres.EnsureCreatedAsync(database.ConnectionString)
+            );
         }
     }
 
@@ -62,9 +55,8 @@ public sealed class ConcurrentSchemaConformanceTests
     [Test]
     public async Task Postgres_waits_for_the_schema_lock_past_the_command_timeout()
     {
-        await using var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await container.StartAsync();
-        var connectionString = container.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
 
         await using var dataSource = GoodbPostgres.CreateDataSource(connectionString);
         await using var holder = await dataSource.OpenAsync();

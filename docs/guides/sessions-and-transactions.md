@@ -74,6 +74,66 @@ static async Task Transfer(ISession session, Guid from, Guid to, int amount)
 When it joined, the commit only reports that this part is done and the outer transaction decides. Leaving without the commit makes
 the outer transaction impossible to commit.
 
+## One Call At A Time
+
+A session has one connection and runs one call at a time. Finish a call, an `await foreach` included, before the next one;
+open another session for work that runs at the same time.
+
+- **PostgreSQL** refuses a second call with `NpgsqlOperationInProgressException`: two calls at once, and also a call, a
+  `CommitAsync` or a `BeginTransactionAsync` while a query is still being enumerated (the last one throws
+  `InvalidOperationException`).
+- **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
+  PostgreSQL. While a call that writes outside a transaction, `BeginTransactionAsync` or `CommitAsync` has not ended,
+  another call on the same session throws `InvalidOperationException`; only a rollback or disposing the session is taken.
+  Both give up a `CommitAsync` that is waiting; a begin or a write outside a transaction that is waiting is given up only
+  by its token or by disposing the session. Await the call that was given up before using the session again. When a
+  rollback and a waiting commit meet, the commit may already have won, and the rollback then has nothing to undo and ends
+  without an error: the result of the `CommitAsync` says which of the two happened.
+- Disposing a SQLite session waits for what is using the connection: an attempt of a wait, the first step of a statement
+  (all the rows, for a write outside a transaction), so the thread that disposes may block that long. It does not wait for
+  the further rows of a query that is still being enumerated: end the enumeration first. Parameter binders and row
+  materializers can run while the session holds the connection: they must not wait for another thread that disposes or rolls
+  back that same session.
+
+## After An Error
+
+- Inside a transaction, after a call failed or was cancelled, roll back: the commit is refused. After a statement failed,
+  PostgreSQL also refuses every following call of that transaction, reads included (error `25P02`); SQLite runs them, and
+  what they wrote goes away with the rollback. When the error is one that makes SQLite undo the whole transaction, the next
+  call throws `InvalidOperationException` instead.
+- Outside a transaction the session stays usable.
+- A PostgreSQL session whose connection broke stays broken: dispose it and open another. A commit that fails because the
+  connection broke does not tell whether it happened.
+
+## Locks And Waiting On SQLite
+
+A SQLite database has one writer at a time, and in the default journal mode a writer can commit only when no one is reading.
+Goodb waits for both, for as long as `Default Timeout` in the connection string says (30 seconds unless given; `0` is no
+limit), and then throws `SqliteException` with error code 5. What follows is about a database in a file. A shared in-memory
+database locks table by table, and a write that finds its table being read is left to the driver, which does not look at
+the token.
+
+- A write outside a transaction runs between its own `BEGIN IMMEDIATE` and `COMMIT`. A mutation that returns a row, an
+  `insert` included, gives it only after the commit, so a row you received is stored. When the call throws, nothing was
+  written. Goodb tells a write by its first word (`INSERT`, `UPDATE`, `DELETE`, `REPLACE`), as in every statement it
+  generates; SQL of your own that begins with `WITH` or a comment is left to the driver.
+- `BeginTransactionAsync` issues `BEGIN IMMEDIATE`, so it takes the write lock at once. A second transaction waits there, even
+  if it only means to read, and then reads what the first one committed. On PostgreSQL both begin without waiting.
+- A cancelled token ends the wait of a write, of `BeginTransactionAsync` and of `CommitAsync`. A commit that is cancelled
+  or times out rolls the transaction back.
+- A read that has to wait, because a writer is committing, does not look at the token until the lock is free or the timeout
+  ends.
+
+Some waits cannot end, because the one holding the lock is waiting for you. Each of these throws after the timeout:
+
+- Writing through one session, or committing a transaction of it, while another session's `await foreach` in the same code is
+  still open. Read the rows first (collect them in a list), then write.
+- Beginning a second transaction before the first one, in the same code, ended.
+
+A transaction that another tool begins on the same file is usually **deferred**: it locks on its first statement, not at the
+start. Two such transactions that both read and then write block each other, and one of them gets error 5 however long it is
+ready to wait. It has to roll back and run again. Goodb's transactions are immediate and do not do this to one another.
+
 ## Migrating From `session.CommitAsync()`
 
 Sessions used to begin a transaction when they opened, and `ISession` had `CommitAsync` and `RollbackAsync`. Both were removed, so

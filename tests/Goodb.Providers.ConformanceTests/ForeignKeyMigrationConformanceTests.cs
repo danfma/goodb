@@ -2,7 +2,6 @@ using Goodb.Abstractions.Migrations;
 using Goodb.Migrations;
 using Goodb.Provider.PostgreSql;
 using Npgsql;
-using Testcontainers.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -20,9 +19,8 @@ public sealed class ForeignKeyMigrationConformanceTests
     public async Task A_first_migration_creates_the_foreign_keys_of_schema_creation()
     {
         await using var created = await ProviderHarness.CreateAsync("postgres");
-        await using var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await container.StartAsync();
-        var migrated = container.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var migrated = database.ConnectionString;
 
         await Migrate(migrated);
 

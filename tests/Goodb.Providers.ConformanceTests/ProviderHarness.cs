@@ -9,24 +9,25 @@ using Testcontainers.PostgreSql;
 namespace Goodb.Providers.ConformanceTests;
 
 /// <summary>
-/// A provider under test, set up from one authored source (FR-007): PostgreSQL runs against an ephemeral
-/// Testcontainers database; SQLite runs against a fresh shared in-memory store (no Docker). Either way the
+/// A provider under test, set up from one authored source (FR-007): PostgreSQL runs against a database
+/// of its own (<see cref="PostgresDatabase"/>); SQLite runs against a fresh shared in-memory store (no Docker). Either way the
 /// schema is applied and an <see cref="ISessionFactory"/> with the generated units is returned. Each
 /// instance is an isolated store; dispose tears it down.
 /// </summary>
 internal sealed class ProviderHarness : IAsyncDisposable
 {
-    private readonly PostgreSqlContainer? _container;
+    // The database or the server this harness made for PostgreSQL; null for SQLite.
+    private readonly IAsyncDisposable? _postgres;
 
     private ProviderHarness(
         ISessionFactory factory,
         string connectionString,
-        PostgreSqlContainer? container
+        IAsyncDisposable? postgres
     )
     {
         Factory = factory;
         ConnectionString = connectionString;
-        _container = container;
+        _postgres = postgres;
     }
 
     public ISessionFactory Factory { get; }
@@ -36,7 +37,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
 
     /// <summary>A PostgreSQL store whose server logs the executed plan of every statement.</summary>
     public static Task<ProviderHarness> CreateExplainingPostgresAsync() =>
-        StartPostgresAsync(
+        StartContainerAsync(
             new PostgreSqlBuilder("postgres:16-alpine").WithCommand(
                 "-c",
                 "shared_preload_libraries=auto_explain",
@@ -51,7 +52,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
     /// <summary>What the PostgreSQL server has logged.</summary>
     public async Task<string> ServerLogAsync()
     {
-        var (output, errors) = await _container!.GetLogsAsync();
+        var (output, errors) = await ((PostgreSqlContainer)_postgres!).GetLogsAsync();
 
         return output + errors;
     }
@@ -86,7 +87,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
         switch (provider)
         {
             case "postgres":
-                return await StartPostgresAsync(_ => Task.CompletedTask);
+                return await CreatePostgresAsync(_ => Task.CompletedTask);
 
             case "sqlite":
             {
@@ -97,7 +98,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
                 return new ProviderHarness(
                     GoodbSqlite.CreateSessionFactory(connectionString),
                     connectionString,
-                    container: null
+                    postgres: null
                 );
             }
 
@@ -111,16 +112,20 @@ internal sealed class ProviderHarness : IAsyncDisposable
     }
 
     /// <summary>A PostgreSQL store whose schema <paramref name="createSchema"/> creates.</summary>
-    internal static Task<ProviderHarness> StartPostgresAsync(Func<string, Task> createSchema) =>
-        StartPostgresAsync(new PostgreSqlBuilder("postgres:16-alpine"), createSchema);
+    internal static async Task<ProviderHarness> CreatePostgresAsync(Func<string, Task> createSchema)
+    {
+        var database = await PostgresDatabase.CreateAsync();
 
-    /// <summary>The same, on an image of its choosing.</summary>
+        return await SetUpPostgresAsync(database, database.ConnectionString, createSchema);
+    }
+
+    /// <summary>A PostgreSQL store on a server of its own image, for what the shared one cannot show.</summary>
     internal static Task<ProviderHarness> StartPostgresAsync(
         string image,
         Func<string, Task> createSchema
-    ) => StartPostgresAsync(new PostgreSqlBuilder(image), createSchema);
+    ) => StartContainerAsync(new PostgreSqlBuilder(image), createSchema);
 
-    private static async Task<ProviderHarness> StartPostgresAsync(
+    private static async Task<ProviderHarness> StartContainerAsync(
         PostgreSqlBuilder builder,
         Func<string, Task> createSchema
     )
@@ -130,18 +135,36 @@ internal sealed class ProviderHarness : IAsyncDisposable
         try
         {
             await container.StartAsync();
-            var connectionString = container.GetConnectionString();
+        }
+        catch
+        {
+            await container.DisposeAsync();
+            throw;
+        }
+
+        return await SetUpPostgresAsync(container, container.GetConnectionString(), createSchema);
+    }
+
+    // Owns the server or the database from here on.
+    private static async Task<ProviderHarness> SetUpPostgresAsync(
+        IAsyncDisposable postgres,
+        string connectionString,
+        Func<string, Task> createSchema
+    )
+    {
+        try
+        {
             await createSchema(connectionString);
 
             return new ProviderHarness(
                 GoodbPostgres.CreateSessionFactory(connectionString),
                 connectionString,
-                container
+                postgres
             );
         }
         catch
         {
-            await container.DisposeAsync();
+            await postgres.DisposeAsync();
             throw;
         }
     }
@@ -183,16 +206,17 @@ internal sealed class ProviderHarness : IAsyncDisposable
     }
 
     private DbConnection NewConnection() =>
-        _container is null
+        _postgres is null
             ? new SqliteConnection(ConnectionString)
             : new NpgsqlConnection(ConnectionString);
 
     public async ValueTask DisposeAsync()
     {
         await Factory.DisposeAsync();
-        if (_container is not null)
+
+        if (_postgres is not null)
         {
-            await _container.DisposeAsync();
+            await _postgres.DisposeAsync();
         }
     }
 }
