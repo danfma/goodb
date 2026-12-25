@@ -5,7 +5,7 @@
     { "include": "#group" },
     { "include": "#signature" },
     { "include": "#parameter" },
-    { "include": "#database-name" },
+    { "include": "#annotation" },
     { "include": "#keyword" },
     { "include": "#entity" },
     { "include": "#query" },
@@ -30,12 +30,15 @@
         "2": { "name": "entity.name.namespace.goodbql" }
       }
     },
-    "database-name": {
-      "match": "\\bdb(?=\\s*\\()",
-      "name": "keyword.other.goodbql"
+    "annotation": {
+      "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "punctuation.definition.annotation.goodbql" },
+        "2": { "name": "entity.name.function.decorator.goodbql" }
+      }
     },
     "keyword": {
-      "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|constraint|annotation|on|conflict|ignore|as)\\b",
+      "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|on|conflict|ignore)\\b",
       "name": "keyword.control.goodbql"
     },
     "entity": {
@@ -43,7 +46,7 @@
       "end": "(?=\\bentity\\b|\\bquery\\b|\\bmutation\\b|$)",
       "patterns": [
         { "match": "\\bentity\\b", "name": "keyword.control.goodbql" },
-        { "include": "#database-name" },
+        { "include": "#annotation" },
         { "include": "#identifier" },
         { "include": "#type" }
       ]

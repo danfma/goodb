@@ -23,6 +23,14 @@
 - Tree-sitter, TextMate and the Zed queries read parameters by name, `from x in Source`, `when`, `skip`, `take`, `ascending`,
   `descending`, `!`, `is null`, `in`, `not in` and list literals.
 
+### Grammar — annotations (breaking)
+
+- Constraints and database names are annotations in front of what they describe: `@primary`, `@unique(a, b)`,
+  `@check(…)`, `@table("t", schema: "s")`, `@column("c")`, `@schema("s")`. A member and a scalar end in `;`.
+- Tree-sitter: new `annotation` node; `constraint_statement`, `annotation_statement`, `member_block`,
+  `database_name`, `on_clause` and `as_clause` are gone. Highlight queries (also the Zed copy), TextMate (also
+  the VS Code copy) and a corpus under `goodbql-tree-sitter/test/corpus` follow.
+
 ### Grammar — unit groups
 
 - `group name { … }` is highlighted: `group` as a keyword and the name after it. Elsewhere `group` stays an ordinary identifier.

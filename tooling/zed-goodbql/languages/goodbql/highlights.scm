@@ -36,20 +36,16 @@
   "scalar"
   "extending"
   "abstract"
-  "constraint"
-  "annotation"
   "on"
-  "as"
   ; 023: upsert
   "conflict"
   "ignore"
-  ; 027: database names
-  "db"
 ] @keyword
 
-; Constraint / annotation names read like calls (012): `unique`, `max_length`, `column`, …
-(constraint_statement name: (identifier) @function)
-(annotation_statement name: (identifier) @function)
+; Annotations (028): `@unique`, `@max_length(…)`, `@column(…)`, …
+(annotation "@" @attribute)
+(annotation name: (identifier) @attribute)
+(argument name: (identifier) @property)
 
 ; Operators
 (binary_operator) @operator

@@ -23,87 +23,66 @@ module.exports = grammar({
       $.group_definition,
     )),
 
-    // `module sales db("public");`: the database schema of the module (027).
-    module_declaration: $ => seq('module', $.identifier, optional($.database_name), ';'),
+    // `@schema("public") module sales;`
+    module_declaration: $ => seq(optional($._annotations), 'module', $.identifier, ';'),
 
-    // `db("table")` or `db("schema", "table")`.
-    database_name: $ => seq('db', '(', $.string_literal, optional(seq(',', $.string_literal)), ')'),
+    // --- Annotations (028) ------------------------------------------------
 
-    // --- Schema (.goql) ---------------------------------------------------
+    // `@name` or `@name(arguments)`, in front of what it describes.
+    _annotations: $ => repeat1($.annotation),
 
-    // Custom scalar type (012 US4): `scalar Name extending Base { constraint…; }`.
-    scalar_definition: $ => seq(
-      'scalar',
-      field('name', $.identifier),
-      'extending',
-      $.type_identifier,
-      $.member_block,
-    ),
-
-    // `[abstract] entity Name [extending A, B] { … }` (012 US5).
-    entity_definition: $ => seq(
-      optional('abstract'),
-      'entity',
-      $.identifier,
-      optional($.extends_clause),
-      optional($.database_name),
-      '{',
-      repeat($.entity_member),
-      '}',
-    ),
-
-    extends_clause: $ => seq('extending', $.identifier, repeat(seq(',', $.identifier))),
-
-    entity_member: $ => choice(
-      $.member_declaration,
-      $.constraint_statement,
-      $.annotation_statement,
-    ),
-
-    // `name: TypeExpr[?]` terminated by either a `{ constraint…; annotation…; }` block or ';'.
-    member_declaration: $ => seq(
-      field('name', $.identifier),
-      ':',
-      $.type_expression,
-      optional('?'),
-      choice($.member_block, ';'),
-    ),
-
-    member_block: $ => seq(
-      '{',
-      repeat(choice($.constraint_statement, $.annotation_statement)),
-      '}',
-    ),
-
-    // constraint name[(args)] [on (…)] [as name] ;  (012)
-    constraint_statement: $ => seq(
-      'constraint',
+    annotation: $ => seq(
+      '@',
       field('name', $.identifier),
       optional($.argument_list),
-      optional($.on_clause),
-      optional($.as_clause),
-      ';',
     ),
-
-    annotation_statement: $ => seq(
-      'annotation',
-      field('name', $.identifier),
-      optional($.argument_list),
-      ';',
-    ),
-
-    on_clause: $ => seq('on', '(', $.identifier, repeat(seq(',', $.identifier)), ')'),
-    as_clause: $ => seq('as', $.identifier),
 
     argument_list: $ => seq(
       '(',
       optional(seq($.argument, repeat(seq(',', $.argument)))),
       ')',
     ),
-    // Positional or named (`min = 1`); the `check` expression is just a (binary) expression argument.
+
+    // Positional or named (`name: "…"`); the expression of `@check` is a (binary) expression.
     argument: $ => choice(
-      seq(field('name', $.identifier), '=', $.expression),
+      seq(field('name', $.identifier), ':', $.string_literal),
       $.expression,
+    ),
+
+    // --- Schema (.goql) ---------------------------------------------------
+
+    // Custom scalar type (012 US4): `scalar Name extending Base;`.
+    scalar_definition: $ => seq(
+      optional($._annotations),
+      'scalar',
+      field('name', $.identifier),
+      'extending',
+      choice($.primitive_type, $.type_identifier),
+      ';',
+    ),
+
+    // `[abstract] entity Name [extending A, B] { … }` (012 US5).
+    entity_definition: $ => seq(
+      optional($._annotations),
+      optional('abstract'),
+      'entity',
+      $.identifier,
+      optional($.extends_clause),
+      '{',
+      repeat($.member_declaration),
+      '}',
+    ),
+
+    extends_clause: $ => seq('extending', $.identifier, repeat(seq(',', $.identifier))),
+
+    // `name: TypeExpr[?];`
+    member_declaration: $ => seq(
+      optional($._annotations),
+      field('name', $.identifier),
+      ':',
+      $.type_expression,
+      optional('?'),
+      ';',
     ),
 
     type_expression: $ => choice(
