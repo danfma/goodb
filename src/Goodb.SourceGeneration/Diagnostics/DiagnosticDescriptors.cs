@@ -826,6 +826,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>An update or a delete returns one optional member, so null would have two meanings (003 FR-017).</summary>
+    public static readonly DiagnosticDescriptor ReturningCannotTellNoRow = new(
+        id: "ORM150",
+        title: "Returning that cannot tell a missing row",
+        messageFormat: "Mutation '{0}': 'returning {1}.{2}' of an optional member could not tell a missing value from a row that was not found; write 'returning {{ {1}.{2} }}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

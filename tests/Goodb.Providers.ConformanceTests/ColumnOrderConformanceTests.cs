@@ -81,7 +81,7 @@ public sealed class ColumnOrderConformanceTests
 
         var retitled = await session.RetitlePiece(10, "Renamed");
 
-        await Assert.That(Describe(retitled)).IsEqualTo("10|Renamed|retitled|A-1|100|1|2");
+        await Assert.That(Describe(retitled!)).IsEqualTo("10|Renamed|retitled|A-1|100|1|2");
 
         var put = await session.PutPiece(12, "Put", "A-1", 1, 1);
 
@@ -99,7 +99,7 @@ public sealed class ColumnOrderConformanceTests
 
         var removed = await session.RemovePiece(13);
 
-        await Assert.That(Describe(removed)).IsEqualTo("13|Third||C-3|300|1|");
+        await Assert.That(Describe(removed!)).IsEqualTo("13|Third||C-3|300|1|");
 
         // What the schema does not declare keeps what the database gave it.
         await Assert

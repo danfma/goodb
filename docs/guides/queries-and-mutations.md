@@ -386,6 +386,17 @@ mutation create_user_id(id: Uuid, email: String, created_at: DateTime, version: 
 - `returning u.id` returns a scalar.
 - `returning { u.id, u.email }` returns a projection.
 
+On an `update` or a `delete`, the row may not be there:
+
+- The method returns a nullable result, and `null` means that no row matched: `User?`, a nullable projection, or the member
+  (`Guid?`). Not finding the row is an ordinary result, so the call does not fail and a transaction of the caller can commit.
+- `returning u.nickname` of an optional member is a build error (`ORM150`), because `null` would not say whether the row was
+  there. Write `returning { u.nickname }`.
+- When several rows match, all of them change, and the method returns the first one the database sends, which is not a
+  chosen one.
+
+An `insert`, with or without `on conflict … update`, always gives a row, so its result is not nullable.
+
 ## Upsert
 
 An `insert` can say what to do when a row with its key already exists:
@@ -465,6 +476,10 @@ A binding holds **one value**, and the build checks that the value fits each mem
 `ORM044` refuses a value of another type than the member; a nullable value for a required member; and, for a reference, an
 affected-row count or the key of another entity than the one the reference points to. A binding does not give access to fields,
 so `a.id` is not a value: write `returning x.id` in the binding.
+
+A later statement needs the value, so an `update` or a `delete` with `returning` in a binding that matches no row is an error:
+the method throws `InvalidOperationException` and nothing the mutation wrote is kept. The last statement of the mutation follows
+[Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
 
 ## Groups
 
@@ -551,6 +566,7 @@ The build also refuses, at the line that writes it, a name that the database or 
 | `ORM028` | Two members of one result, shape, `returning` list or entity with one C# name, such as `a_b` and `aB` |
 | `ORM115` | A member or unit whose name leaves no C# name (`_`), is one a record already has (`equals`, `get_type`, `clone`), or is the name of the type that holds it |
 | `ORM116` | A column called `ctid`, `xmin`, `xmax`, `cmin`, `cmax` or `tableoid`, which PostgreSQL adds to every table |
+| `ORM150` | `returning` of one optional member on an `update` or a `delete` |
 
 A parameter or a `with` binding may be a C# keyword or a name the generated code uses, but not one that starts with `__`
 (`ORM117`). Two parameters of one name are refused (`ORM064`). A unit with a parameter or binding called

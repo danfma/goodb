@@ -156,7 +156,7 @@ public sealed class CommandEmitTests
 
         await Assert
             .That(generated)
-            .Contains("global::System.Threading.Tasks.ValueTask<Widget> BumpWidget(");
+            .Contains("global::System.Threading.Tasks.ValueTask<Widget?> BumpWidget(");
         await Assert
             .That(generated)
             .Contains(
@@ -174,14 +174,14 @@ public sealed class CommandEmitTests
 
         await Assert
             .That(generated)
-            .Contains("global::System.Threading.Tasks.ValueTask<global::System.Guid> DropWidget(");
+            .Contains("global::System.Threading.Tasks.ValueTask<global::System.Guid?> DropWidget(");
         await Assert
             .That(generated)
             .Contains("DELETE FROM \"catalog\".\"widget\" WHERE \"id\" = $1 RETURNING \"id\"");
 
         await Assert
             .That(generated)
-            .Contains("session.ExecuteCommandAsync(__command, cancellationToken)");
+            .Contains("session.QuerySingleOrDefaultAsync(__query, cancellationToken)");
     }
 
     // 003 T037/T038/FR-020: a command assigns a single ref via `alias.ref = expr`, writing the `<ref>_id`
