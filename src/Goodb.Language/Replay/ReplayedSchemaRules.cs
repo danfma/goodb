@@ -307,6 +307,7 @@ internal sealed class ReplayedSchemaRules
             )
             {
                 var name = entity.Model.NameOf(constraint, owner, _database.Convention);
+
                 Take(
                     name,
                     isIndex,

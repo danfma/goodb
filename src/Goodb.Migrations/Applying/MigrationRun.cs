@@ -11,7 +11,7 @@ namespace Goodb.Migrations.Applying;
 internal sealed record Unanswered(DbException Failure, IReadOnlyList<ChangeSql> Ran);
 
 /// <summary>How one migration ended.</summary>
-internal readonly record struct RunOutcome
+internal sealed record RunOutcome
 {
     private RunOutcome(MigrationRefusal? refusal, Unanswered? lost)
     {
@@ -19,7 +19,7 @@ internal readonly record struct RunOutcome
         Lost = lost;
     }
 
-    public static RunOutcome Applied => default;
+    public static RunOutcome Applied { get; } = new(null, null);
 
     /// <summary>Why it was not applied, or null.</summary>
     public MigrationRefusal? Refusal { get; }

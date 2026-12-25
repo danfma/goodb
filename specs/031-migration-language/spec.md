@@ -433,8 +433,8 @@ A `rename` of a member to a name that exists, or has a kept column, is `ORM236`.
 **A reference means an entity, not a name.** The name in a member's type is read by the statement that declares the member,
 or, when the module has no entity of that name yet, when one first shows up there. From then on the reference stays with
 that entity through every rename and move, its own and the target's, and at the end of the file the two have to be in one
-module (`ORM236`). An `alter` that restates a reference reads the name again when the module has an entity of it; otherwise
-the member means what it did.
+module (`ORM236`). An `alter` that restates a reference reads the name again when the module has an entity of it. Without
+one, the member stays with its target if that is the name the target has now; the name it had before a `rename` is refused.
 
 ### Keep, restore, drop
 

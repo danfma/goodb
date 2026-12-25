@@ -86,6 +86,40 @@ public sealed class ReplayBindingTests
     }
 
     [Test]
+    [Arguments("Client", "")]
+    [Arguments(
+        "Customer",
+        "ORM236 0002(2,22): Order.customer refers to Customer, which is not in module 'shop'."
+    )]
+    public async Task A_restated_reference_is_written_with_the_name_its_target_has_now(
+        string target,
+        string expected
+    )
+    {
+        var said = Replayed.Said(
+            Customers,
+            $"rename entity Customer to Client;\nalter entity Order {{ alter customer: {target}?; }}"
+        );
+
+        await Assert.That(said).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task A_restated_reference_stays_with_a_target_that_is_in_another_module_for_now()
+    {
+        var said = Replayed.Said(
+            Users,
+            """
+            rename entity a.User to b.User;
+            alter entity a.Order { alter user: User?; }
+            rename entity a.Order to b.Order;
+            """
+        );
+
+        await Assert.That(said).IsEqualTo("");
+    }
+
+    [Test]
     public async Task A_move_there_and_back_leaves_a_reference_as_it_was()
     {
         var said = Replayed.Said(
