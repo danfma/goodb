@@ -62,7 +62,7 @@ public sealed class CheckWideningEmitTests
     // Without a limit the range of these products is infinite, or no number at all.
     [Test]
     [Timeout(20_000)]
-    [Arguments("2000000000", 40, "| 1", "n")]
+    [Arguments("n", 40, "| 1", "n")]
     [Arguments("b", 140, "| b", "1")]
     public async Task A_product_of_many_numbers_has_a_range(
         string factor,

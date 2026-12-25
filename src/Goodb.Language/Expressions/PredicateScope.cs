@@ -14,6 +14,9 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
 
     /// <summary>Whether a row may have no value for it.</summary>
     public bool CanBeNull { get; init; }
+
+    /// <summary>What it is, when it is a whole number computed from literals alone.</summary>
+    public decimal? Constant { get; init; }
 }
 
 /// <summary>What the names, parameters and literals of an expression mean where it is written.</summary>
