@@ -1,0 +1,50 @@
+module sales;
+# <- keyword.control
+
+@max_length(3) scalar Code extending String;
+# <- punctuation.definition.annotation
+#^ entity.name.function.decorator
+#           ^ constant.numeric
+#              ^ keyword.control
+#                     ^ entity.name.type
+#                          ^ keyword.control
+#                                    ^ storage.type
+
+abstract entity Audited {
+# <- keyword.control
+#        ^ keyword.control
+#               ^ entity.name.type
+  name: String;
+# ^ variable.other.property
+#       ^ storage.type
+}
+
+abstract entity Owned { }
+
+@table("people") entity Person extending Audited, Owned {
+#^ entity.name.function.decorator
+#      ^ string.quoted.double
+#                ^ keyword.control
+#                       ^ entity.name.type
+#                              ^ keyword.control
+#                                        ^ entity.name.type
+#                                                 ^ entity.name.type
+  @primary id: Uuid;
+#  ^ entity.name.function.decorator
+#          ^ variable.other.property
+#              ^ storage.type
+  boss: Person?;
+# ^ variable.other.property
+#       ^ entity.name.type
+#             ^ keyword.operator
+  code: Code;
+# ^ variable.other.property
+#       ^ entity.name.type
+  reports: List<Person>(order: name desc);
+#   ^ variable.other.property
+#           ^ entity.name.type
+#                ^ entity.name.type
+#                         ^ variable.other.property
+#                                ^ variable.other.property
+#                                      ^ keyword.control
+}

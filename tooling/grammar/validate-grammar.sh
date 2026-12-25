@@ -72,13 +72,15 @@ echo "✓ the extensions have the grammars and queries of this folder"
 
 # A TextMate grammar stands alone, so that of migrations repeats what a type, a text and a number are.
 if command -v jq >/dev/null 2>&1; then
-  for rule in type string number; do
-    [ "$(jq -cS ".repository.$rule" goodbql-textmate/goodbql.tmLanguage.json)" = \
-      "$(jq -cS ".repository.$rule" goodbql-textmate/goodbql-migration.tmLanguage.json)" ] \
+  for rule in type string number constant word-operators member-access annotation arguments; do
+    # '-e' fails on a rule that is not there, which would otherwise be the same nothing in both.
+    of_schemas="$(jq -ecS --arg rule "$rule" '.repository[$rule]' goodbql-textmate/goodbql.tmLanguage.json)" \
+      || fail "the TextMate rule '$rule' is not in the grammar of schemas"
+    [ "$of_schemas" = "$(jq -cS --arg rule "$rule" '.repository[$rule]' goodbql-textmate/goodbql-migration.tmLanguage.json)" ] \
       || fail "the TextMate rule '$rule' differs between schemas and migrations"
   done
 
-  echo "✓ TextMate grammars agree on types, texts and numbers"
+  echo "✓ TextMate grammars agree on types, texts, numbers, constants and annotations"
 fi
 
 # 2. Each tree-sitter grammar.js must look like a grammar definition.
@@ -128,7 +130,20 @@ else
   echo "• jq not found — skipping the check of the cases of 'sql' blocks"
 fi
 
-# 4. If the tree-sitter CLI is available, generate the parser and parse fixtures + a very
+# 4. Tests that name the scope of a word, read with the library that VS Code reads TextMate grammars with.
+textmate_tests=goodbql-textmate/test
+has_node=false
+
+if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+  has_node=true
+  ( cd "$textmate_tests" && npm ci --no-audit --no-fund >/dev/null ) || fail "could not install what the TextMate tests need"
+  node "$textmate_tests/scopes.mjs" || fail "TextMate scope tests failed"
+  echo "✓ TextMate scope tests passed"
+else
+  echo "• node or npm not found — skipping the TextMate tests"
+fi
+
+# 5. If the tree-sitter CLI is available, generate the parser and parse fixtures + a very
 #    large generated file (large-file edge case) with NO parse errors.
 if command -v tree-sitter >/dev/null 2>&1; then
   echo "• tree-sitter CLI found — generating parser and parsing fixtures + real samples"
@@ -219,6 +234,12 @@ if command -v tree-sitter >/dev/null 2>&1; then
       "$GRAMMAR_DIR/fixtures/quoting.goqm" >/dev/null 2>&1 ) \
     && echo "  ✓ injections.scm query is valid against the grammar" \
     || fail "injections.scm query failed to compile against the grammar"
+
+  # The two kinds of grammar agree on what each word of every .goql and .goqm file is.
+  if "$has_node"; then
+    node "$textmate_tests/parity.mjs" || fail "the TextMate and tree-sitter grammars disagree"
+    echo "  ✓ TextMate and tree-sitter grammars agree"
+  fi
 else
   echo "• tree-sitter CLI not found — skipping parser-level fixture checks"
   echo "  (install with: npm i -g tree-sitter-cli, then re-run for full validation)"

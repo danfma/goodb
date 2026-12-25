@@ -1,0 +1,75 @@
+// The statements of a migration, and the SQL of its blocks.
+create @table("tb", schema: "s") entity app.User { @primary id: Int; kind: Kind = todo; }
+// <- keyword.control
+//      ^ entity.name.function.decorator
+//                  ^ variable.other.property
+//                               ^ keyword.control
+//                                      ^ variable.other
+//                                          ^ entity.name.type
+//                                                  ^ entity.name.function.decorator
+//                                                          ^ variable.other.property
+//                                                              ^ storage.type
+//                                                                   ^ variable.other.property
+//                                                                         ^ entity.name.type
+//                                                                                ^ keyword.control
+alter entity app.User { add fax: String?; rename mail to email; keep notes; drop fax; add @unique(a, b); remove constraint "k"; }
+// <- keyword.control
+//               ^ entity.name.type
+//                      ^ keyword.control
+//                          ^ variable.other.property
+//                               ^ storage.type
+//                                        ^ keyword.control
+//                                               ^ variable.other.property
+//                                                    ^ keyword.control
+//                                                       ^ variable.other.property
+//                                                              ^ keyword.control
+//                                                                   ^ variable.other.property
+//                                                                          ^ keyword.control
+//                                                                               ^ variable.other.property
+//                                                                                         ^ entity.name.function.decorator
+//                                                                                                ^ variable.other
+//                                                                                                       ^ keyword.control
+//                                                                                                              ^ keyword.control
+//                                                                                                                          ^ string.quoted.double
+rename entity app.Note to commerce.Note; rename module sales to commerce; keep module legacy; drop entity Coupon;
+//                ^ entity.name.type
+//                        ^ variable.other
+//                                 ^ entity.name.type
+//                                              ^ keyword.control
+//                                                     ^ variable.other
+//                                                                                    ^ variable.other
+//                                                                                                        ^ entity.name.type
+declare { create module archive; } run { sql(postgres) { SELECT 1; } todo; }
+// <- keyword.control
+//        ^ keyword.control
+//                      ^ variable.other
+//                                 ^ keyword.control
+//                                       ^ keyword.control
+//                                           ^ support.constant.dialect
+//                                                                   ^ keyword.control
+sql(sqlite) {
+// <- keyword.control
+//  ^ support.constant.dialect
+  SELECT '} module', "}", [}] FROM t; -- } entity
+//        ^ string.quoted.single
+//          ^ string.quoted.single
+//                    ^ string.quoted.double
+//                         ^ string.quoted.other.bracket
+//                                         ^ comment.line.double-dash
+  SELECT module, entity;
+//       ^ meta.embedded.block.sql
+//               ^ meta.embedded.block.sql
+}
+// <- punctuation.section.block.end
+sql(postgres) {
+  SELECT e'c'
+    -- goes on
+//     ^ comment.line.double-dash
+    '\'}', $tag$ } $tag$;
+//     ^ string.quoted.single
+//               ^ string.unquoted.dollar
+}
+// <- punctuation.section.block.end
+module app;
+// <- keyword.control
+//     ^ variable.other
