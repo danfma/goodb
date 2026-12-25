@@ -13,13 +13,14 @@ namespace Goodb.FunctionalTests.Infra;
 /// <see cref="ISessionFactory"/>. Subsequent callers reuse it. PostgreSQL-only (Docker required),
 /// mirroring <c>tests/Goodb.Providers.ConformanceTests/ProviderHarness.cs</c>.
 ///
-/// The container is cleaned up by the Testcontainers resource reaper (Ryuk) when the test process
-/// exits, so no explicit teardown hook is needed.
+/// The container is disposed once the assembly has run, so none is left where the Testcontainers
+/// resource reaper does not run.
 /// </summary>
 public static class PostgresFixture
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static ISessionFactory? _factory;
+    private static PostgreSqlContainer? _container;
 
     /// <summary>Lazily starts the shared container (once) and returns the generated session factory.</summary>
     public static async Task<ISessionFactory> FactoryAsync()
@@ -34,9 +35,10 @@ public static class PostgresFixture
         {
             if (_factory is null)
             {
-                var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-                await container.StartAsync();
-                var connectionString = container.GetConnectionString();
+                // Kept before it starts, so that a schema that cannot be created leaves nothing running either.
+                _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+                await _container.StartAsync();
+                var connectionString = _container.GetConnectionString();
                 await GoodbPostgres.EnsureCreatedAsync(connectionString);
                 _factory = GoodbPostgres.CreateSessionFactory(connectionString);
             }
@@ -47,6 +49,21 @@ public static class PostgresFixture
         }
 
         return _factory;
+    }
+
+    /// <summary>Disposes the factory and its container, once every test has run.</summary>
+    [After(Assembly)]
+    public static async Task StopAsync()
+    {
+        if (_factory is not null)
+        {
+            await _factory.DisposeAsync();
+        }
+
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+        }
     }
 
     /// <summary>Opens a session against the shared database.</summary>
