@@ -47,12 +47,15 @@ public sealed class CancelledApplyConformanceTests
         var failure = await Assert
             .That(async () => await applying)
             .Throws<OperationCanceledException>();
+
         await Assert.That(failure!.InnerException).IsTypeOf<PostgresException>();
 
         await holder.RollbackAsync();
+
         await Assert
             .That(await database.QueryAsync("SELECT coalesce(to_regclass('app.member')::text, '')"))
             .IsEquivalentTo([""]);
+
         await Assert.That((await database.ApplyAsync()).Applied).IsEquivalentTo(["0001"]);
     }
 

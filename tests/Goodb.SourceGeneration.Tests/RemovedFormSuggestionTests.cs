@@ -21,6 +21,7 @@ public sealed class RemovedFormSuggestionTests
         await Assert.That(diagnostics.Single()).StartsWith("ORM105 ");
         await Assert.That(diagnostics.Single()).Contains("'@primary id: Int;'");
         await Assert.That(diagnostics.Single()).DoesNotContain("@db");
+        await Assert.That(diagnostics.Single()).DoesNotContain("no annotation");
     }
 
     [Test]

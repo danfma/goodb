@@ -404,6 +404,19 @@ public sealed class AnnotationConverterTests
         await Assert.That(exitCode).IsEqualTo(0);
     }
 
+    // Without its ';' it cannot be read, and is no sentence either.
+    [Test]
+    public async Task Reports_an_old_form_in_a_text_that_does_not_end_it()
+    {
+        const string code = "class C\n{\n    string M => \"constraint max(5)\";\n}\n";
+
+        var (exitCode, converted, output) = Run("Code.cs", code);
+
+        await Assert.That(output).Contains("without its entity");
+        await Assert.That(converted).IsEqualTo(code);
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
     private static (int ExitCode, string Converted) Convert(string name, string text)
     {
         var (exitCode, converted, _) = Run(name, text);

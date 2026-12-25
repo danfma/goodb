@@ -913,7 +913,7 @@ internal sealed class GoqlDocument
                     $"'{_code[i].Value}: {_code[i + 2].Value} {{}}' outside an entity: if it is a member, end it in ';'"
                 );
             }
-            else if (_old.StartsAt(i) && _old.Read(i) is not null)
+            else if (_old.StartsAt(i) && (_old.Read(i) is not null || HasArgumentsOrEnd(i)))
             {
                 // Its entity is not in this text, so there is nowhere to move it to.
                 _findings.Leave(
@@ -1183,6 +1183,10 @@ internal sealed class GoqlDocument
         return _code.Is(open, "{")
             && (_old.StartsAt(open + 1) || (_code.Is(open + 1, "}") && _code.IsInEntityBody(name)));
     }
+
+    // What tells an old form that cannot be read, such as one without its ';', from the words of a sentence.
+    private bool HasArgumentsOrEnd(int keyword) =>
+        _code.Is(keyword + 2, "(") || _code.Is(keyword + 2, ";");
 
     // Not converted, as other things are written so; said, as a member in a fragment is written so too.
     private bool IsEmptyBlockOfValueType(int name)

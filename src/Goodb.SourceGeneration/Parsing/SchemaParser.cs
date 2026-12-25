@@ -684,8 +684,7 @@ internal sealed class SchemaParser
             var modifier = _tokens.Current.Text;
             var block = ReadRemovedModifiers();
             SkipPastEndOfModifiers();
-            var member = $"'{Joined(annotations, block)}{name}: {type};'";
-            ReportRemoved(location, modifier, WithoutTheUnsaid(member, block));
+            ReportRemoved(location, modifier, $"'{Joined(annotations, block)}{name}: {type};'");
 
             return block;
         }
@@ -890,9 +889,10 @@ internal sealed class SchemaParser
         {
             var location = _tokens.LocationOf(_tokens.Current);
 
-            if (RemovedDatabaseName.Read(_tokens, most: 1) is { } database)
+            // Without a name, with parentheses or not, it said nothing.
+            if (_tokens.IsKeyword("db"))
             {
-                var column = database.Names.Count > 0 ? database.Names[0] : null;
+                var column = ReadRemovedColumn();
 
                 statements.Add(
                     new RemovedStatement(
@@ -917,13 +917,25 @@ internal sealed class SchemaParser
                         ? new ConstraintModel(constraint, default, default, default, null, location)
                         : null,
                     null,
-                    AnnotationCatalog.Find(modifier) is null ? string.Empty : $"@{modifier}",
+                    $"@{modifier}",
                     location
                 )
             );
         }
 
         return new RemovedBlock(statements);
+    }
+
+    private string? ReadRemovedColumn()
+    {
+        if (RemovedDatabaseName.Read(_tokens, most: 1) is { } database)
+        {
+            return database.Names.Count > 0 ? database.Names[0] : null;
+        }
+
+        _tokens.Advance();
+
+        return null;
     }
 
     private void ReportRemoved(LocationInfo location, string removed, string newText) =>
