@@ -49,7 +49,7 @@ public static class SchemaDiffer
         // Dropped tables (destructive), stable order.
         foreach (var t in before.Tables.Where(t => !afterTables.ContainsKey(Identity(t))))
         {
-            var table = TableName.Of(t);
+            var table = QualifiedTableName.Of(t);
 
             ops.Add(
                 new DropTableOperation(table.Schema, table.Name)
@@ -289,7 +289,7 @@ public static class SchemaDiffer
         // Added columns.
         foreach (var c in after.Columns.Where(c => !beforeCols.ContainsKey(c.Name)))
         {
-            var table = TableName.Of(after);
+            var table = QualifiedTableName.Of(after);
 
             ops.Add(
                 new AddColumnOperation(table.Schema, table.Name, c)
@@ -317,7 +317,7 @@ public static class SchemaDiffer
         // Dropped columns (destructive).
         foreach (var c in before.Columns.Where(c => !afterCols.ContainsKey(c.Name)))
         {
-            var table = TableName.Of(after);
+            var table = QualifiedTableName.Of(after);
 
             ops.Add(
                 new DropColumnOperation(table.Schema, table.Name, c.Name)
@@ -374,7 +374,7 @@ public static class SchemaDiffer
         ConstraintSnapshot constraint
     )
     {
-        var table = TableName.Of(snapshot);
+        var table = QualifiedTableName.Of(snapshot);
 
         return new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsExplicit };
     }
@@ -385,7 +385,7 @@ public static class SchemaDiffer
         string newName
     )
     {
-        var table = TableName.Of(snapshot);
+        var table = QualifiedTableName.Of(snapshot);
 
         return new(table.Schema, table.Name, constraint, newName)
         {
@@ -395,13 +395,14 @@ public static class SchemaDiffer
 
     private static DropConstraintOperation Drop(TableSnapshot snapshot, string constraint)
     {
-        var table = TableName.Of(snapshot);
+        var table = QualifiedTableName.Of(snapshot);
 
         return new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsExplicit };
     }
 
     // Not one text: @table may give a schema or a table a name with a dot.
-    private static (string, string) Identity(TableSnapshot table) => TableName.Of(table).Identity;
+    private static (string, string) Identity(TableSnapshot table) =>
+        QualifiedTableName.Of(table).Identity;
 
     // Build a name→item lookup that tolerates duplicate keys (last wins) instead of throwing like
     // ToDictionary. A well-formed snapshot has unique names; this only guards against a malformed input

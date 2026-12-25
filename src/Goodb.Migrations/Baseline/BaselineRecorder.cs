@@ -41,6 +41,7 @@ internal static class BaselineRecorder
         // In one transaction, so that a refusal leaves not even the history table behind.
         await db.BeginAsync(ct).ConfigureAwait(false);
         await db.LockSchemaAsync(ct).ConfigureAwait(false);
+
         var result = await RecordInTransactionAsync(db, chain.Migrations[0], ct)
             .ConfigureAwait(false);
 

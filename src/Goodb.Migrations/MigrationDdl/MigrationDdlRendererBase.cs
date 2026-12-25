@@ -27,7 +27,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
     protected static string Quote(string identifier) => "\"" + identifier + "\"";
 
-    private protected abstract string QualifyTable(TableName table);
+    private protected abstract string QualifyTable(QualifiedTableName table);
 
     protected virtual string CreateSchema(string schema) =>
         $"CREATE SCHEMA IF NOT EXISTS {Quote(schema)}";
@@ -39,7 +39,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     protected abstract string? AddIfAbsent(string table, string constraint, string addition);
 
     protected virtual string? RenderDropConstraint(DropConstraintOperation drop) =>
-        $"ALTER TABLE {QualifyTable(TableName.Of(drop))} DROP CONSTRAINT {Quote(drop.ConstraintName)}";
+        $"ALTER TABLE {QualifyTable(QualifiedTableName.Of(drop))} DROP CONSTRAINT {Quote(drop.ConstraintName)}";
 
     /// <summary><see langword="null"/> for a dialect that renames no constraint.</summary>
     protected virtual string? RenderRenameConstraint(RenameConstraintOperation rename) => null;
@@ -52,12 +52,12 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
         {
             CreateSchemaOperation op => RendersCreateSchema ? CreateSchema(op.Schema) : null,
             CreateTableOperation op => RenderCreateTable(op.Table),
-            DropTableOperation op => $"DROP TABLE {QualifyTable(TableName.Of(op))}",
+            DropTableOperation op => $"DROP TABLE {QualifyTable(QualifiedTableName.Of(op))}",
             AddColumnOperation op =>
-                $"ALTER TABLE {QualifyTable(TableName.Of(op))} ADD COLUMN {RenderColumn(op.Column)}",
+                $"ALTER TABLE {QualifyTable(QualifiedTableName.Of(op))} ADD COLUMN {RenderColumn(op.Column)}",
             AddConstraintOperation op => RenderAddConstraint(op),
             DropColumnOperation op =>
-                $"ALTER TABLE {QualifyTable(TableName.Of(op))} DROP COLUMN {Quote(op.Column)}",
+                $"ALTER TABLE {QualifyTable(QualifiedTableName.Of(op))} DROP COLUMN {Quote(op.Column)}",
             DropConstraintOperation op => RenderDropConstraint(op),
             RenameConstraintOperation op => RenderRenameConstraint(op),
             _ => null,
@@ -69,7 +69,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
         var foreignKeys = new List<MigrationStatement>();
 
         var droppedTables = new HashSet<(string, string)>(
-            operations.OfType<DropTableOperation>().Select(x => TableName.Of(x).Identity)
+            operations.OfType<DropTableOperation>().Select(x => QualifiedTableName.Of(x).Identity)
         );
 
         foreach (var operation in operations)
@@ -82,7 +82,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                         ForeignKeyStatement(
                             Render(add),
                             add,
-                            QualifyTable(TableName.Of(add)),
+                            QualifyTable(QualifiedTableName.Of(add)),
                             add.Constraint
                         )
                     );
@@ -91,7 +91,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 // Where a constraint cannot be dropped by itself, it goes with its table.
                 case DropConstraintOperation drop
                     when DeclaresForeignKeysInTable
-                        && droppedTables.Contains(TableName.Of(drop).Identity):
+                        && droppedTables.Contains(QualifiedTableName.Of(drop).Identity):
                     break;
                 case CreateTableOperation create when !DeclaresForeignKeysInTable:
                     statements.Add(new MigrationStatement(Render(create), create));
@@ -114,7 +114,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     private IEnumerable<MigrationStatement> ForeignKeysOfCreated(CreateTableOperation create)
     {
         var table = create.Table;
-        var name = TableName.Of(table);
+        var name = QualifiedTableName.Of(table);
         var qualified = QualifyTable(name);
 
         return table
@@ -137,7 +137,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
     private string? RenderAddConstraint(AddConstraintOperation add)
     {
-        var table = QualifyTable(TableName.Of(add));
+        var table = QualifyTable(QualifiedTableName.Of(add));
         var addition = $"ALTER TABLE {table} ADD {RenderConstraint(add.Constraint)}";
 
         return add.IsRepeatedUnique ? AddIfAbsent(table, add.Constraint.Name, addition) : addition;
@@ -156,7 +156,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             table,
             constraint.Columns[0],
             constraint.Name,
-            QualifyTable(TableName.Of(references)),
+            QualifyTable(QualifiedTableName.Of(references)),
             references.Column
         );
 
@@ -178,7 +178,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
         // A constraint the dialect cannot enforce renders to nothing.
         parts.AddRange(declared.Select(RenderConstraint).Where(x => x.Length > 0));
 
-        return $"CREATE TABLE IF NOT EXISTS {QualifyTable(TableName.Of(table))} ({string.Join(", ", parts)})";
+        return $"CREATE TABLE IF NOT EXISTS {QualifyTable(QualifiedTableName.Of(table))} ({string.Join(", ", parts)})";
     }
 
     protected string RenderColumn(ColumnSnapshot c)
@@ -219,7 +219,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 + "FOREIGN KEY ("
                 + ColumnList(c.Columns)
                 + ") REFERENCES "
-                + QualifyTable(TableName.Of(c.References!))
+                + QualifyTable(QualifiedTableName.Of(c.References!))
                 + " ("
                 + Quote(c.References!.Column)
                 + ")",

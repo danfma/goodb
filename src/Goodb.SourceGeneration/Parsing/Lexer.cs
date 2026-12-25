@@ -66,8 +66,8 @@ internal readonly record struct Token(
 )
 {
     /// <summary>
-    /// Whether the token stands where a number does. A malformed one is reported by the unit parser, and read as a
-    /// number so that it has no other consequence.
+    /// Whether the token stands where a number of a schema does, with an exponent or not. A malformed one is reported
+    /// by the unit parser, and read as a number so that it has no other consequence.
     /// </summary>
     public bool IsNumber =>
         Kind is TokenKind.Number or TokenKind.MalformedNumber or TokenKind.ExponentNumber;
