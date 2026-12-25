@@ -1033,6 +1033,40 @@ public class CreateTests
         await Assert.That(text).DoesNotContain("alter @schema");
     }
 
+    // Each move is checked against where the moves before it left the tables.
+    [Test]
+    public async Task A_module_stays_when_a_move_before_it_takes_a_kept_table_where_it_goes()
+    {
+        var text = Created(
+            [
+                "create @schema(\"s\") module m; create @schema(\"u\") module n; module m; create entity P { @primary id: Int; } create entity Q { @primary id: Int; } module n; create entity P { @primary id: Int; }",
+                "module m; keep entity P;",
+            ],
+            "@schema(\"x\") module m; entity Q { @primary id: Int; }",
+            "@schema(\"x\") module n; entity P { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("alter @schema(\"x\") module m;");
+        await Assert.That(text).DoesNotContain("alter @schema(\"x\") module n;");
+        await Assert.That(text).Contains("would take the table of the kept `m.P`");
+    }
+
+    [Test]
+    public async Task A_module_takes_the_schema_that_a_kept_table_left_in_a_move_before_it()
+    {
+        var text = Created(
+            [
+                "create @schema(\"s\") module m; create @schema(\"u\") module n; module m; create entity P { @primary id: Int; } create entity Q { @primary id: Int; } module n; create entity P { @primary id: Int; }",
+                "module m; keep entity P;",
+            ],
+            "@schema(\"x\") module m; entity Q { @primary id: Int; }",
+            "@schema(\"s\") module n; entity P { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("alter @schema(\"s\") module n;");
+        await Assert.That(text).DoesNotContain("todo;");
+    }
+
     // Modules move before any table is renamed, so a table that leaves later is still in the way of a kept one.
     [Test]
     public async Task A_module_with_a_kept_table_waits_for_a_table_that_is_renamed_after_it()
