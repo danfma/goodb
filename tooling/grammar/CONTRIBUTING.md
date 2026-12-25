@@ -8,6 +8,7 @@ This directory contains the canonical grammars for GoodbQL.
 - `goodbql-migration-tree-sitter/` — That of migrations (`.goqm`). It extends the grammar of `.goql`, so that members,
   types, annotations and expressions are written once, and the words of migrations are no keywords in a schema
 - `goodbql-textmate/` — Secondary grammars (TextMate) for VS Code baseline and GitHub fallback
+- `examples/` — A few short files that show most of the language. Tests of `Goodb.Language` and of the generator read them
 - `fixtures/` — Sources that the validation parses
 
 ## Migrations
@@ -39,7 +40,9 @@ The Tree-sitter grammar is considered the source of truth for new features.
 
 1. Add support in the Tree-sitter grammar first (`grammar.js` + relevant `.scm` queries).
 2. Port the equivalent support to the TextMate grammar.
-3. Update tests / example files.
+3. Update the tests and `examples/`: the highlight tests of Tree-sitter, and the `.scopes` files of the TextMate
+   grammars. A table that changes in `examples/schema.goql` changes in `examples/migrations/` and in
+   `tests/Goodb.Language.Tests/Replay/Schemas/examples.goqm` as well.
 4. Update the VS Code and Zed extensions if needed.
 5. Update documentation.
 
@@ -58,7 +61,24 @@ Current status: Not yet contributed (as of 2026).
 
 ## Testing
 
-A basic validation script exists at `validate-grammar.sh`.
+`validate-grammar.sh` runs everything. It needs `jq`; `node` and `npm` for the TextMate tests, and the `tree-sitter` CLI
+for the Tree-sitter ones (`CC` names the C compiler it uses). What is missing is skipped, with a line that says so, save that
+in CI (`CI` set) nothing but `jq` may be.
 
-For full Tree-sitter testing, run `tree-sitter generate && tree-sitter test` inside the directory of each grammar, or
-`validate-grammar.sh` with the `tree-sitter` CLI on the path (`CC` names the C compiler it uses).
+For full Tree-sitter testing alone, run `tree-sitter generate && tree-sitter test` inside the directory of each grammar.
+
+### TextMate grammars
+
+In `goodbql-textmate/test/`, after `npm ci`:
+
+- `node scopes.mjs` — the scope of a word, asserted in a comment under its line, as Tree-sitter's highlight tests do
+  (`^` for the column of the caret, `<-` for that of the comment mark). The files are `<name>.<goql|goqm>.scopes`. Those
+  that read the text of a highlight test of Tree-sitter are listed in `sharedTexts` of `scopes.mjs`, which holds them to
+  it: add a new one there.
+- `node parity.mjs` — compares, for every word of every `.goql` and `.goqm` of the repository, what the TextMate grammar
+  and the Tree-sitter grammar take it for. It needs the `tree-sitter` CLI. A difference that is left is listed, with its
+  reason, in `differences.txt`.
+
+The two kinds of grammar differ in how they are finer, and the comparison takes these as agreeing: a `let` has a scope of
+its own in TextMate and is a `variable` to the queries, and the name of a group is a namespace to the one and a property
+to the other.

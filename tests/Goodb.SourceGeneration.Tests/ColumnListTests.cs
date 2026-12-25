@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -25,7 +24,7 @@ public sealed partial class ColumnListTests
     [Test]
     public async Task No_statement_of_the_test_schemas_stands_for_columns_with_a_star()
     {
-        var root = RepositoryRoot();
+        var root = RepositoryRoot.Folder;
 
         var statements = SchemaDirectories
             .SelectMany(x => StringLiterals(Path.Combine(root, x)))
@@ -89,7 +88,4 @@ public sealed partial class ColumnListTests
             .Select(x => x.Value)
             .OfType<string>();
     }
-
-    private static string RepositoryRoot([CallerFilePath] string testFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(testFile)!, "..", ".."));
 }

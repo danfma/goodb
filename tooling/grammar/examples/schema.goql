@@ -1,0 +1,103 @@
+// The schema of a small bookshop: annotations, custom scalars, an alias, traits, an abstract entity and collections.
+@schema("bookshop")
+module bookshop;
+
+@length(2) scalar CountryCode extending String;
+@min(0) @max(100000) scalar Money extending Decimal;
+
+# Another name for a type.
+alias Isbn = String;
+
+# Members that entities reuse through 'extending'. A trait has no table.
+trait Stamped { @default(std::now()) created_at: DateTime; }
+trait Versioned extending Stamped { @concurrency version: Int; }
+
+/* An abstract entity has no table either: what extends it has its members. */
+abstract entity Party {
+  @primary @generated id: Long;
+  @max_length(120) name: String;
+}
+
+@table("authors")
+entity Author extending Party {
+  country: CountryCode?;
+  books: Set<Book>(owner: author);
+}
+
+entity Customer extending Party, Stamped {
+  @unique @regex("^[^@]+@[^@]+$") email: String;
+  fax: String?;
+  orders: List<Order>(order: [placed_at desc, id], owner: customer);
+}
+
+@check(pages > 0, name: "book_has_pages")
+@unique(author, title)
+entity Book extending Versioned {
+  @primary id: Uuid;
+  @unique isbn: Isbn;
+  @column("book_title") @min_length(1) @max_length(200) title: String;
+  @default("draft") @one_of("draft", "published", "retired") status: String;
+  @range(1, 5000) pages: Int;
+  price: Money;
+  author: Author;
+  translator: Author?;
+  chapters: List<Chapter>(order: number);
+  reviews: Bag<Review>;
+  editions: Map<String, Edition>(key: language);
+  # 'index' keeps the position of each element: an insert that leaves it out computes the next one, from 'start'.
+  illustrations: List<Illustration>(index: position, start: 1);
+}
+
+@primary(book, number)
+entity Chapter {
+  book: Book;
+  number: Int;
+  heading: String;
+}
+
+entity Review {
+  @primary id: Uuid;
+  book: Book;
+  @range(1, 5) rating: Int;
+  @max_length(2000) body: String?;
+}
+
+@unique(book, language)
+entity Edition {
+  @primary id: Uuid;
+  book: Book;
+  language: String;
+  format: Char?;
+  binding: Byte?;
+  printing: Short?;
+  weight: Float?;
+  rating: Double?;
+  in_print: Bool;
+  released: Date?;
+  opens: Time?;
+  announced: LocalDateTime?;
+  details: Json?;
+  source: JsonText?;
+}
+
+entity Illustration {
+  @primary id: Uuid;
+  book: Book;
+  position: Int;
+  caption: String;
+}
+
+@unique(customer, placed_at)
+entity Order {
+  @primary id: Uuid;
+  customer: Customer;
+  book: Book;
+  @min(1) @max_exclusive(1000) quantity: Int;
+  @min_exclusive(0) total: Money;
+  placed_at: DateTime;
+}
+
+entity Coupon {
+  @primary id: Uuid;
+  @unique code: String;
+}

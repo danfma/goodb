@@ -1,0 +1,170 @@
+// What the highlight tests of tree-sitter do not say: declarations on one line, words of the language as names,
+// and each thing that has a colour of its own.
+module shop;
+// <- keyword.control
+//     ^ variable.other
+entity Line { @primary id: Uuid; order: Order; group: Int; tags: List<Tag>(order: [name desc]); }
+// <- keyword.control
+//     ^ entity.name.type
+//            ^ punctuation.definition.annotation
+//             ^ entity.name.function.decorator
+//                     ^ variable.other.property
+//                         ^ storage.type
+//                               ^ variable.other.property
+//                                      ^ entity.name.type
+//                                             ^ variable.other.property
+//                                                    ^ storage.type
+//                                                         ^ variable.other.property
+//                                                               ^ entity.name.type
+//                                                                    ^ entity.name.type
+//                                                                         ^ variable.other.property
+//                                                                                 ^ variable.other.property
+//                                                                                      ^ keyword.control
+abstract entity Stamped { at: DateTime?; } trait Priced extending Stamped { cents: Cents; }
+// <- keyword.control
+//       ^ keyword.control
+//              ^ entity.name.type
+//                                         ^ keyword.control
+//                                               ^ entity.name.type
+//                                                      ^ keyword.control
+//                                                                ^ entity.name.type
+//                                                                          ^ variable.other.property
+//                                                                                 ^ entity.name.type
+alias Notes = Map<String, Note>; scalar Code extending String;
+// <- keyword.control
+//    ^ entity.name.type
+//            ^ entity.name.type
+//                ^ storage.type
+//                        ^ entity.name.type
+//                               ^ keyword.control
+//                                      ^ entity.name.type
+//                                                     ^ storage.type
+@check(low <= high, name: "span") @table("t", schema: "s") entity Span { alias: Int; trait: Bool; db: String; }
+ // <- entity.name.function.decorator
+//     ^ variable.other
+//            ^ variable.other
+//                  ^ variable.other.property
+//                         ^ string.quoted.double
+//                                            ^ variable.other.property
+//                                                                ^ entity.name.type
+//                                                                       ^ variable.other.property
+//                                                                                   ^ variable.other.property
+//                                                                                                ^ variable.other.property
+query words(from: Int, order: optional Int, skip: Int, take: Int, ids: List<Int>) {
+// <- keyword.control
+//    ^ entity.name.function
+//          ^ variable.parameter
+//                     ^ variable.parameter
+//                            ^ keyword.control
+//                                          ^ variable.parameter
+//                                                     ^ variable.parameter
+//                                                                ^ variable.parameter
+//                                                                     ^ entity.name.type
+//                                                           ^ storage.type
+  from group in Entry
+//^ keyword.control
+//     ^ variable.other
+//           ^ keyword.control
+//              ^ entity.name.type
+  left join w in Writer on w.id == group.writerId
+//^ keyword.control
+//     ^ keyword.control
+//          ^ variable.other
+//               ^ entity.name.type
+//                      ^ keyword.control
+//                           ^ variable.other.property
+//                                 ^ variable.other
+//                                       ^ variable.other.property
+  let total = group.price * 2
+//^ keyword.control
+//    ^ variable.other.constant
+//                  ^ variable.other.property
+//                          ^ constant.numeric
+  where group.pages >= from && group.id in ids && group.tags.Any(tag => tag == from)
+//^ keyword.control
+//                     ^ variable.other
+//                                      ^ keyword.control
+//                                         ^ variable.parameter
+//                                                           ^ entity.name.function
+//                                                               ^ variable.parameter
+//                                                                      ^ variable.other
+//                                                                             ^ variable.other
+  where group.id != order when order
+//                  ^ variable.other
+//                        ^ keyword.control
+//                             ^ variable.parameter
+  order by group.pages + by descending
+//^ keyword.control
+//      ^ keyword.control
+//                       ^ variable.other
+//                          ^ keyword.control
+  skip skip take take
+//^ keyword.control
+//     ^ variable.parameter
+//          ^ keyword.control
+//               ^ variable.parameter
+  select group { id, order, total = total, chosen = total > 1 ? by : from, writer: { name }, ids: writer.id }
+//^ keyword.control
+//       ^ variable.other
+//               ^ variable.other.property
+//                   ^ variable.other.property
+//                          ^ variable.other.property
+//                                  ^ variable.other
+//                                         ^ variable.other.property
+//                                                              ^ variable.other
+//                                                                   ^ variable.other
+//                                                                         ^ variable.other.property
+//                                                                                   ^ variable.other.property
+//                                                                                           ^ variable.other.property
+//                                                                                                ^ variable.other.property
+//                                                                                                       ^ variable.other.property
+}
+mutation place(id: Int, order: Int, by: Decimal) {
+// <- keyword.control
+//       ^ entity.name.function
+//                                  ^ variable.parameter
+//                                      ^ storage.type
+  with bound = (insert Customer x { x.id = id })
+//^ keyword.control
+//     ^ variable.other
+//              ^ keyword.control
+//                     ^ entity.name.type
+//                              ^ variable.other
+//                                  ^ variable.other
+//                                    ^ variable.other.property
+//                                         ^ variable.other
+  update Order o where o.id == id set { o.position = order o.total += by }
+//^ keyword.control
+//       ^ entity.name.type
+//             ^ variable.other
+//                                ^ keyword.control
+//                                        ^ variable.other.property
+//                                                   ^ variable.other
+//                                                           ^ variable.other.property
+//                                                                 ^ keyword.operator
+//                                                                    ^ variable.other
+  returning o.total
+//^ keyword.control
+//            ^ variable.other.property
+}
+query clause_words(set: Int, from: Int) {
+  from order in Order
+//     ^ variable.other
+  where order.id == 1 && order.total > set
+//      ^ variable.other
+//            ^ variable.other.property
+//                       ^ variable.other
+//                                     ^ variable.other
+  where (set > 0 ? from : set) > 0
+//       ^ variable.other
+//                 ^ variable.other
+//                        ^ variable.other
+//               ^ keyword.operator
+//                      ^ keyword.operator
+  select { total = set > 0 ? from : set }
+//                         ^ keyword.operator
+//         ^ variable.other.property
+//                 ^ variable.other
+//                           ^ variable.other
+//                                  ^ variable.other
+}

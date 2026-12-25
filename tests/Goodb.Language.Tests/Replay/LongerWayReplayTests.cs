@@ -128,10 +128,7 @@ public sealed class LongerWayReplayTests
             """
         );
 
-        var difference = RepositorySchemaReplayTests.Difference(
-            "tests/Goodb.FunctionalTests",
-            state.Modules
-        );
+        var difference = SchemaTables.Difference("tests/Goodb.FunctionalTests", state.Modules);
 
         await Assert.That(difference).IsEqualTo("");
     }
@@ -234,10 +231,7 @@ public sealed class LongerWayReplayTests
             """
         );
 
-        var difference = RepositorySchemaReplayTests.Difference(
-            "tooling/grammar/fixtures",
-            state.Modules
-        );
+        var difference = SchemaTables.Difference("tooling/grammar/fixtures", state.Modules);
 
         await Assert.That(difference).IsEqualTo("");
     }

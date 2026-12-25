@@ -1,0 +1,52 @@
+// What was kept comes back, and constraints and names change.
+module bookshop;
+
+restore entity Coupon;
+
+create entity Illustration {
+  @primary id: Uuid;
+  book: Book;
+  position: Int;
+  caption: String;
+}
+
+alter entity Customer {
+  restore fax: String?;
+}
+
+alter entity Review {
+  alter @max_length(2000) body: String?;
+}
+
+alter entity Order {
+  add @unique(customer, placed_at);
+  add @unique(book, placed_at);
+  add @check(quantity < 500, name: "small_order");
+}
+
+# By their members, a check by its name, and by its database name what the schema no longer holds.
+alter entity Order {
+  remove @unique(book, placed_at);
+  remove @check(name: "small_order");
+  remove constraint "purchase_old_key";
+}
+
+alter @table("sales") entity Order;
+alter entity Order {
+  remove @table;
+}
+
+# The key is dropped and made again by hand: an empty 'run' says that no database needs anything.
+declare {
+  alter entity Chapter {
+    remove @primary(book, number);
+    add @primary(book, number);
+  }
+} run { }
+
+alter @schema("bookshop_drafts") module drafts;
+alter module drafts { remove @schema; };
+rename module drafts to archive;
+keep module archive;
+restore module archive;
+drop module archive;

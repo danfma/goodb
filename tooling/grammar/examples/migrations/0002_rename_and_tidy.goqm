@@ -1,0 +1,35 @@
+// What changed since: renames that keep the data, what leaves the schema, and SQL by hand.
+module bookshop;
+
+rename entity Purchase to Order;
+
+alter entity Author {
+  drop nationality;
+  add @length(2) country: String?;
+}
+
+alter entity Customer {
+  keep fax;          # leaves the schema; the column and its data stay
+}
+
+alter entity Book {
+  keep shelf;
+}
+
+# A change written by hand: the statements say what the schema becomes, and 'run' what makes it so.
+declare {
+  alter entity Chapter { rename title to heading; }
+} run {
+  sql(postgres) { ALTER TABLE bookshop.chapter RENAME COLUMN title TO heading; }
+  sql(sqlite) { ALTER TABLE "bookshop.chapter" RENAME COLUMN "title" TO "heading"; }
+}
+
+keep entity Coupon;   # the table and its rows stay
+
+sql(postgres) {
+  -- A '}' in a text or in a comment does not close the block: '}'
+  UPDATE bookshop.book SET status = 'published' WHERE status = 'on sale';
+}
+sql(sqlite) {
+  UPDATE "bookshop.book" SET "status" = 'published' WHERE "status" = 'on sale';
+}

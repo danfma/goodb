@@ -1,0 +1,33 @@
+create entity sql {
+# <- keyword.control
+#      ^ keyword.control
+#             ^ entity.name.type
+  sql: String;
+# ^ variable.other.property
+#      ^ storage.type
+  keep: Int = 0;
+# ^ variable.other.property
+#             ^ constant.numeric
+}
+
+alter entity sql {
+#            ^ entity.name.type
+  rename to to rename;
+# ^ keyword.control
+#        ^ variable.other.property
+#           ^ keyword.control
+#              ^ variable.other.property
+  keep keep;
+# ^ keyword.control
+#      ^ variable.other.property
+  drop remove;
+# ^ keyword.control
+#      ^ variable.other.property
+  add add: Int;
+# ^ keyword.control
+#     ^ variable.other.property
+}
+
+sql(postgres) { SELECT 1; }
+# <- keyword.control
+#   ^ support.constant.dialect

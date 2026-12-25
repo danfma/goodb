@@ -28,6 +28,42 @@ The extension provides syntax highlighting powered by the shared Tree-sitter gra
 Zed builds the grammars from the commits that `tooling/zed-goodbql/extension.toml` names. For SQL highlighting inside the
 `sql` blocks of a migration, install Zed's **SQL** extension as well.
 
+## Colors: the scopes of the TextMate grammars
+
+What an editor that reads the TextMate grammars (`tooling/grammar/goodbql-textmate/`) gets for each thing, to color it or
+to check a theme against. Each scope ends in `.goodbql`, which the table leaves out, except those of embedded SQL. The files in
+[`tooling/grammar/examples/`](../grammar/examples/) show most of the language.
+
+| Thing | Scope |
+| --- | --- |
+| Keyword (`entity`, `query`, `from`, `where`, `select`, `create`, `rename`, …) | `keyword.control` |
+| Operator (`==`, `&&`, `=`, `?`, …) | `keyword.operator` |
+| `like` | `keyword.operator.word` |
+| Entity, trait, custom scalar and alias, where declared and where used; the record of `into` | `entity.name.type` |
+| Built-in type (`String`, `Int`, `Uuid`, …) | `storage.type` |
+| Field: declared member, member after a dot, field of a shape, target of an assignment, name of an option or of an annotation's argument | `variable.other.property` |
+| Parameter: its declaration; its name after `skip`, `take`, `when` and `in`, and before `=>` | `variable.parameter` |
+| Local variable of `let`, where declared | `variable.other.constant` |
+| Alias of a row, `with` binding, module name, and a name alone in an expression (a parameter or a `let` used there) | `variable.other` |
+| Unit (`query`, `mutation`) and method (`.Contains(…)`, `.Sum(…)`) | `entity.name.function` |
+| `std::now` | `support.function.builtin` |
+| Group | `entity.name.namespace` |
+| Annotation: `@` and its name | `punctuation.definition.annotation`, `entity.name.function.decorator` |
+| `true`, `false` | `constant.language.boolean` |
+| Number, text, comment | `constant.numeric`, `string.quoted.double`, `comment.line` and `comment.block` |
+| `postgres`, `sqlite` of a `sql` block | `support.constant.dialect` |
+| Embedded SQL, between the braces of a `sql` block | `meta.embedded.block.sql`, with the SQL grammar's own scopes |
+
+A TextMate grammar reads by syntax, one line at a time. A name alone in an expression is `variable.other` whether it names
+a parameter or a `let`: only a language server can tell. What is cut between lines may be read wrong, for example:
+
+- a declaration cut between its word and its name, such as `entity` or `insert` alone on a line;
+- `from u` with `in User` on the next line;
+- in a shape or an assignment block, a bare name on the line after the operator or the `:` of a choice that takes it,
+  which is read as a field;
+- a parameter on the line after `when a &&`;
+- `rename module sales` with `to commerce` on the next line.
+
 ## Repository Viewers (GitHub, GitLab, etc.)
 
 ### Current Best-Effort Support

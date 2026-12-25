@@ -122,7 +122,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Without the CLI the validation skips the corpus, the queries, the parsing and the C scanner of migrations.
+      # The validation needs both of these in CI: it fails without them.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Install the tree-sitter CLI
         env:
           TREE_SITTER_VERSION: 0.25.10
