@@ -62,7 +62,8 @@ public sealed class CheckWideningEmitTests
     // Without a limit the range of these products is infinite, or no number at all.
     [Test]
     [Timeout(20_000)]
-    [Arguments("n", 40, "| 1", "n")]
+    // 'b + 1' is never zero, so the range has no 0 times infinity, which would end what '|' doubles up to.
+    [Arguments("(b + 1)", 140, "| 1", "n")]
     [Arguments("b", 140, "| b", "1")]
     public async Task A_product_of_many_numbers_has_a_range(
         string factor,
