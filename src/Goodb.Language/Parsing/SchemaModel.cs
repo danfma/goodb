@@ -112,6 +112,9 @@ internal sealed record EntityModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>Whether a broken alias left out a member of it, its own or an inherited one (035).</summary>
+    public bool LacksMembers { get; init; }
+
     /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>
     public bool IsTemplate => Kind != EntityKind.Concrete;
 }

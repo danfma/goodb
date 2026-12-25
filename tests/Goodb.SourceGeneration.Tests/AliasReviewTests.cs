@@ -130,4 +130,56 @@ public sealed class AliasReviewTests
 
         await Assert.That(GeneratedOutput.Messages(result)[0]).Contains("'Bs'");
     }
+
+    [Test]
+    public async Task A_computed_assignment_names_both_aliases()
+    {
+        var result = GeneratedOutput.Run(
+            "module app; alias M = Decimal; alias D = Double; entity B { @primary id: Int; n: M; f: D; } "
+                + "mutation m() { update B b where b.id == 1 set { b.n = b.f } }"
+        );
+
+        var messages = string.Join(" ", GeneratedOutput.Messages(result));
+
+        await Assert.That(messages).Contains("is a M and this value is a D");
+    }
+
+    [Test]
+    public async Task A_binding_that_a_reference_cannot_take_names_the_alias_of_the_reference()
+    {
+        var result = GeneratedOutput.Run(
+            "module app; entity A { @primary id: Int; } alias P = A; entity B { @primary id: Int; owner: P; } "
+                + "mutation m() { with w = (insert B x { x.id = 1 x.owner = 2 }) insert B b { b.id = 2 b.owner = w } }"
+        );
+
+        var messages = string.Join(" ", GeneratedOutput.Messages(result));
+
+        await Assert.That(GeneratedOutput.Ids(result)).Contains("ORM044");
+        await Assert.That(messages).Contains("a reference to 'P'");
+    }
+
+    [Test]
+    public async Task A_unit_of_another_module_says_nothing_of_what_a_broken_alias_left_out()
+    {
+        var result = GeneratedOutput.Run(
+            ("schema/app.goql", "module app; alias K = Nope; entity E { @primary id: Int; x: K; }"),
+            ("schema/units.goql", "module other; query q() { from e in E where e.x == 1 select e }")
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM320"]);
+    }
+
+    [Test]
+    public async Task A_unit_over_a_whole_entity_is_still_told_what_is_wrong_with_it()
+    {
+        var result = GeneratedOutput.Run(
+            (
+                "schema/app.goql",
+                "module app; alias K = Nope; entity E { @primary id: Int; x: K; } entity G { @primary id: Int; }"
+            ),
+            ("schema/units.goql", "module app; query q() { from g in G where g.y == 1 select g }")
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM320", "ORM011"]);
+    }
 }

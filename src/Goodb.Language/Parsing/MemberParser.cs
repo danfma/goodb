@@ -21,11 +21,11 @@ internal sealed record MemberSignature(
 )
 {
     /// <summary>The type the member has, whatever it is written with.</summary>
-    public string TypeName => Alias?.Type?.Name ?? Type.Text;
+    public string ResolvedType => Alias?.Type?.Name ?? Type.Text;
 
-    public string ValueType => Scalar?.BaseDslType ?? TypeName;
+    public string ValueType => Scalar?.BaseDslType ?? ResolvedType;
 
-    public bool IsReference => !TypeMap.TryMap(ValueType, out _) && !char.IsLower(TypeName[0]);
+    public bool IsReference => !TypeMap.TryMap(ValueType, out _) && !char.IsLower(ResolvedType[0]);
 }
 
 /// <summary>The member a signature and its annotations declare.</summary>
@@ -59,16 +59,16 @@ internal sealed class MemberParser
 
     /// <param name="tokens">The tokens of the file.</param>
     /// <param name="scalars">The scalars a type can name.</param>
-    /// <param name="aliases">The aliases a type can name; none for a migration, which has no such thing.</param>
+    /// <param name="names">The aliases a type can name; none for a migration, which has no such thing.</param>
     public MemberParser(
         TokenStream tokens,
         IReadOnlyDictionary<string, ScalarTypeModel> scalars,
-        ModuleNames? aliases = null
+        ModuleNames? names = null
     )
     {
         _tokens = tokens;
         _scalars = scalars;
-        _names = aliases ?? ModuleNames.None;
+        _names = names ?? ModuleNames.None;
     }
 
     /// <summary>Whether a collection type, such as <c>Set&lt;Tag&gt;</c>, starts here.</summary>
@@ -109,6 +109,7 @@ internal sealed class MemberParser
         var type = _tokens.Advance();
         var isNullable = _tokens.Accept(TokenKind.Question);
         var alias = _names.Find(type.Text);
+
         var scalar = _scalars.TryGetValue(alias?.Type?.Name ?? type.Text, out var found)
             ? found
             : null;
@@ -132,7 +133,7 @@ internal sealed class MemberParser
     )
     {
         var name = signature.Name.Text;
-        var typeName = signature.TypeName;
+        var typeName = signature.ResolvedType;
 
         if (TypeMap.TryMap(signature.ValueType, out var clrType))
         {

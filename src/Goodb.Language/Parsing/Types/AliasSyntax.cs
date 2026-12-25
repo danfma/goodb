@@ -78,11 +78,7 @@ internal sealed record AliasSyntax(Token Name, TypeReference Type, bool IsOption
                 return (null, false);
             }
 
-            var type = new TypeReference(
-                collection.Element.Text,
-                collection.Kind,
-                collection.Key?.Text
-            );
+            var type = collection.ToTypeReference();
 
             return (type, collection.IsOptional | tokens.Accept(TokenKind.Question));
         }

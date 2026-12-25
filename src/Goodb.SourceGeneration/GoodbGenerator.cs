@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
@@ -279,7 +278,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
 
-                if (!queryFile.IsValid || LacksMembers(allSchemas, queryFile.ModuleName))
+                if (!queryFile.IsValid)
                 {
                     return;
                 }
@@ -297,6 +296,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     entities,
                     generatorConfig.Naming
                 );
+
+                // The alias is reported where it is declared, and nothing that follows from it is (035).
+                if (entities.ReachedLackingEntity)
+                {
+                    return;
+                }
 
                 foreach (var diagnostic in diagnostics)
                 {
@@ -367,11 +372,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
 
-                if (
-                    !commandFile.IsValid
-                    || commandFile.Commands.Count == 0
-                    || LacksMembers(allSchemas, commandFile.ModuleName)
-                )
+                if (!commandFile.IsValid || commandFile.Commands.Count == 0)
                 {
                     return;
                 }
@@ -389,6 +390,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     entities,
                     generatorConfig.Naming
                 );
+
+                // The alias is reported where it is declared, and nothing that follows from it is (035).
+                if (entities.ReachedLackingEntity)
+                {
+                    return;
+                }
 
                 foreach (var diagnostic in diagnostics)
                 {
@@ -408,11 +415,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
     }
-
-    // A broken alias leaves members out of its module, and what a unit would be told of that follows from the
-    // alias, which is reported where it is declared (035).
-    private static bool LacksMembers(ImmutableArray<SchemaModel> schemas, string moduleName) =>
-        schemas.Any(x => x.UsesBrokenAlias && x.ModuleName == moduleName);
 
     private static SchemaSourceFile SourceOf(DslFile file, GeneratorConfig config) =>
         new(config.PathInProject(file.Path), file.Text, NamingConventions.Written(config.Naming));

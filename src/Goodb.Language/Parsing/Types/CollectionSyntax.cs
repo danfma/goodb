@@ -14,6 +14,9 @@ internal sealed record CollectionSyntax(
     bool IsOptional
 )
 {
+    /// <summary>The type as written: the one place where a collection in the text becomes a type.</summary>
+    public TypeReference ToTypeReference() => new(Element.Text, Kind, Key?.Text);
+
     public static bool StartsAt(TokenStream tokens) =>
         tokens.Current.Kind == TokenKind.Identifier
         && KindOf(tokens.Current.Text) is not null

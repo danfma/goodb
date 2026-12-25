@@ -147,7 +147,7 @@ internal sealed class AssignedValueValidator(
         return problem is null ? null : problem with { Location = assignment.Value.Location };
     }
 
-    // A message names the alias the member was declared with; a reference has none, and its key type is said.
+    // A message names the alias the member was declared with. A reference is assigned a key, whose type is said.
     private string NameOf(string column, string type) =>
         root.Model.Properties.FirstOrDefault(x => x.Name == column)?.TypeName ?? type;
 

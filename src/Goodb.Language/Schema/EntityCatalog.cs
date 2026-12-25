@@ -91,6 +91,12 @@ internal sealed class EntityCatalog
         }
     }
 
+    /// <summary>
+    /// Whether what was asked for is an entity that lacks members for a broken alias: what would be found wrong with a
+    /// unit that reaches it follows from the alias (035).
+    /// </summary>
+    public bool ReachedLackingEntity { get; private set; }
+
     /// <summary>The entity <paramref name="name"/> means in <paramref name="module"/>, if it means exactly one.</summary>
     public CatalogEntity? Find(string name, string module)
     {
@@ -99,9 +105,14 @@ internal sealed class EntityCatalog
             return null;
         }
 
-        return byModule.TryGetValue(module, out var own) ? own
+        var found =
+            byModule.TryGetValue(module, out var own) ? own
             : byModule.Count == 1 ? byModule.Values.First()
             : null;
+
+        ReachedLackingEntity |= found is { Model.LacksMembers: true };
+
+        return found;
     }
 
     /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>

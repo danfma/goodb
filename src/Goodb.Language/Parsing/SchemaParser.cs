@@ -48,7 +48,7 @@ internal sealed class SchemaParser
     );
     private readonly ModuleNames _names;
     private string? _moduleSchema;
-    private bool _usesBrokenAlias;
+    private int _brokenAliasUses;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
@@ -86,7 +86,13 @@ internal sealed class SchemaParser
 
         RefuseDangling(annotations);
 
-        return new ParseResult(moduleName, entities, _diagnostics, _moduleSchema, _usesBrokenAlias);
+        return new ParseResult(
+            moduleName,
+            entities,
+            _diagnostics,
+            _moduleSchema,
+            _brokenAliasUses > 0
+        );
     }
 
     // module := annotation* 'module' name ';'
@@ -223,7 +229,7 @@ internal sealed class SchemaParser
     private ModuleAlias? AliasOf(string written)
     {
         var alias = _names.Find(written);
-        _usesBrokenAlias |= alias is { Type: null };
+        _brokenAliasUses += alias is { Type: null } ? 1 : 0;
 
         return alias;
     }
@@ -262,6 +268,7 @@ internal sealed class SchemaParser
             return null;
         }
 
+        var brokenBefore = _brokenAliasUses;
         var members = new EntityMembers();
         members.Constraints.AddRange(declared.Constraints);
         ParseEntityBody(name, members);
@@ -284,12 +291,19 @@ internal sealed class SchemaParser
             Constraints: new EquatableArray<ConstraintModel>([.. flattened.Constraints]),
             SchemaOverride: declared.Schema ?? schema,
             NameLocation: _tokens.LocationOf(nameToken)
-        );
+        )
+        {
+            LacksMembers =
+                _brokenAliasUses > brokenBefore
+                || extends.Any(x =>
+                    _entitiesByName.TryGetValue(x, out var extended) && extended.LacksMembers
+                ),
+        };
 
         // A trait with a name that something else has is refused for it (ORM323), and takes nothing over.
         if (
             kind == EntityKind.Trait
-            && (_entitiesByName.ContainsKey(name) || !_names.Traits.Contains(name))
+            && (_entitiesByName.ContainsKey(name) || _names.RefusedTraits.Contains(name))
         )
         {
             return null;
@@ -850,7 +864,11 @@ internal sealed class SchemaParser
         var reference = CollectionOf(
             nameToken,
             collection.Element,
-            new TypeReference(element, collection.Kind, keyType),
+            collection.ToTypeReference() with
+            {
+                Name = element,
+                KeyType = keyType,
+            },
             _names.Find(collection.Element.Text)?.Name
         );
 
