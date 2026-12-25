@@ -138,7 +138,7 @@ internal static class EntityBindingEmitter
                                 ConstraintIrKind.Unique,
                                 [col],
                                 null,
-                                c.SqlName ?? $"{table}_{col}_key"
+                                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "key")
                             )
                         );
                         break;
@@ -243,7 +243,7 @@ internal static class EntityBindingEmitter
                                 ConstraintIrKind.Regex,
                                 [col],
                                 c.Args.Count > 0 ? c.Args[0].Value : string.Empty,
-                                c.SqlName ?? $"{table}_{col}_regex"
+                                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "regex")
                             )
                         );
                         break;
@@ -274,7 +274,7 @@ internal static class EntityBindingEmitter
                             ConstraintIrKind.Check,
                             [],
                             RenderCheckSql(ec.CheckTokens, entity, colByMember),
-                            ec.SqlName ?? $"{table}_check"
+                            ec.SqlName ?? ConstraintNames.Of(table, "check")
                         )
                     );
                     continue;
@@ -312,7 +312,7 @@ internal static class EntityBindingEmitter
                             ConstraintIrKind.Unique,
                             cols,
                             null,
-                            ec.SqlName ?? $"{table}_{joined}_key"
+                            ec.SqlName ?? ConstraintNames.Of($"{table}_{joined}", "key")
                         )
                     );
                 }
@@ -435,7 +435,7 @@ internal static class EntityBindingEmitter
                 ConstraintIrKind.Check,
                 [col],
                 checkSql,
-                c.SqlName ?? $"{table}_{col}_{suffix}"
+                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", suffix)
             )
         );
 

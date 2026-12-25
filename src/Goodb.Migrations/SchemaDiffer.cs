@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Goodb.Abstractions.Migrations;
 
 namespace Goodb.Migrations;
@@ -14,6 +15,8 @@ namespace Goodb.Migrations;
 /// </summary>
 public static class SchemaDiffer
 {
+    private const int PostgreSqlNameBytes = 63;
+
     /// <summary>Diffs <paramref name="before"/> → <paramref name="after"/> into neutral operations.</summary>
     public static SchemaDiff Diff(SchemaSnapshot before, SchemaSnapshot after)
     {
@@ -75,12 +78,19 @@ public static class SchemaDiffer
     {
         var beforeCons = Index(before.Constraints, c => c.Name);
         var afterCons = Index(after.Constraints, c => c.Name);
+        var renamed = CutNameRenames(before, after);
+
+        foreach (var (from, to) in renamed)
+        {
+            ops.Add(new RenameConstraintOperation(after.Schema, after.Name, from, to));
+        }
 
         // Removed and changed constraints (destructive) go before the columns: PostgreSQL drops a constraint
         // together with its column, and then has none to drop. Foreign keys are dropped before anything else.
         foreach (
             var c in before.Constraints.Where(c =>
                 c.References is null
+                && !renamed.ContainsKey(c.Name)
                 && (!afterCons.TryGetValue(c.Name, out var kept) || !ConstraintEquals(c, kept))
             )
         )
@@ -91,7 +101,11 @@ public static class SchemaDiffer
         DiffColumns(before, after, ops, unsupported);
 
         // Added constraints.
-        foreach (var c in after.Constraints.Where(c => !beforeCons.ContainsKey(c.Name)))
+        foreach (
+            var c in after.Constraints.Where(c =>
+                !beforeCons.ContainsKey(c.Name) && !renamed.ContainsValue(c.Name)
+            )
+        )
         {
             ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
         }
@@ -104,6 +118,42 @@ public static class SchemaDiffer
                 ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
             }
         }
+    }
+
+    // A name longer than PostgreSQL keeps was recorded before the generator shortened names, and the database holds
+    // it cut. The constraint that says the same under a name that fits is that one, and is renamed, not made again.
+    private static Dictionary<string, string> CutNameRenames(
+        TableSnapshot before,
+        TableSnapshot after
+    )
+    {
+        var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var added = after
+            .Constraints.Where(x => before.Constraints.All(b => b.Name != x.Name))
+            .ToList();
+
+        foreach (
+            var old in before.Constraints.Where(x =>
+                x.References is null
+                && Encoding.UTF8.GetByteCount(x.Name) > PostgreSqlNameBytes
+                && after.Constraints.All(a => a.Name != x.Name)
+            )
+        )
+        {
+            var same = added.FirstOrDefault(x =>
+                Encoding.UTF8.GetByteCount(x.Name) <= PostgreSqlNameBytes
+                && ConstraintEquals(old, x)
+            );
+
+            if (same is not null)
+            {
+                renamed[old.Name] = same.Name;
+                added.Remove(same);
+            }
+        }
+
+        return renamed;
     }
 
     private static void DiffColumns(
