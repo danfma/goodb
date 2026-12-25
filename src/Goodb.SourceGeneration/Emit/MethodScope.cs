@@ -12,15 +12,22 @@ namespace Goodb.SourceGeneration.Emit;
 internal static class MethodScope
 {
     public const string ReservedPrefix = "__";
-    public const string Query = "__query";
-    public const string Statement = "__statement";
-    public const string Command = "__command";
-    public const string Writer = "__writer";
-    public const string Sql = "__sql";
-    public const string Conditions = "__conds";
-    public const string Position = "__p";
-    public const string Index = "__i";
-    public const string Placeholder = "__Ph";
+    public const string Query = ReservedPrefix + "query";
+    public const string Statement = ReservedPrefix + "statement";
+    public const string Command = ReservedPrefix + "command";
+    public const string Writer = ReservedPrefix + "writer";
+    public const string Sql = ReservedPrefix + "sql";
+    public const string Conditions = ReservedPrefix + "conds";
+    public const string Position = ReservedPrefix + "p";
+    public const string Index = ReservedPrefix + "i";
+    public const string Placeholder = ReservedPrefix + "Ph";
+    public const string Session = ReservedPrefix + "session";
+    public const string Transaction = ReservedPrefix + "transaction";
+    public const string Disposal = ReservedPrefix + "disposal";
+    public const string Result = ReservedPrefix + "result";
+    public const string CastPrefix = ReservedPrefix + "castTo";
+    public const string CollationPrefix = ReservedPrefix + "collate";
+    public const string CollectionReaderPrefix = ReservedPrefix + "Read";
 
     private const string PublicCancellationToken = "cancellationToken";
 

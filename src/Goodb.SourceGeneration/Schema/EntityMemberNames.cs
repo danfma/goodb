@@ -16,6 +16,7 @@ internal static class EntityMemberNames
     {
         var type = new GeneratedType(entity.Name, $"a member of entity '{entity.Name}'");
         var properties = entity.Properties.Select(Declared).ToList();
+
         var keys = EntityColumns
             .ToOne(entity)
             .Select(x => Declared(x, EntityColumns.ForeignKeyProperty(x)));

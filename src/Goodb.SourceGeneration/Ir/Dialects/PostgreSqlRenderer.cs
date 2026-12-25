@@ -20,6 +20,22 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override bool DeclaresForeignKeysInTable => false;
 
+    /// <summary>
+    /// The columns that PostgreSQL gives every table, which no other column may be named after; a quoted name is one
+    /// of them only in this very case.
+    /// </summary>
+    public static readonly IReadOnlyCollection<string> SystemColumns = new HashSet<string>(
+        System.StringComparer.Ordinal
+    )
+    {
+        "ctid",
+        "xmin",
+        "xmax",
+        "cmin",
+        "cmax",
+        "tableoid",
+    };
+
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
     protected override string RenderTableExists(TableExistsStatement exists)
