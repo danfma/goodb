@@ -26,6 +26,8 @@ internal readonly record struct SourceFile
         _origin = origin;
     }
 
+    private string Key => _stem.ToUpperInvariant();
+
     public static SourceFile Entity(string @namespace, string entity, string schemaPath) =>
         new($"{@namespace}.{entity}", "entity:" + schemaPath);
 
@@ -63,8 +65,6 @@ internal readonly record struct SourceFile
     /// </summary>
     public string HintName(EquatableArray<string> shared) =>
         shared.Contains(Key) ? $"{_stem}.{StableHash.Of(_origin)}.g.cs" : _stem + ".g.cs";
-
-    private string Key => _stem.ToUpperInvariant();
 
     private static string Accepted(string stem)
     {
