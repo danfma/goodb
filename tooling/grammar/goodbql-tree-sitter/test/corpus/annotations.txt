@@ -179,14 +179,13 @@ mutation import_order(overwrite: Bool) {
             (identifier)))))))
 
 ==================
-The order of a List and the key of a Map (030)
+The options of a collection (034)
 ==================
 
 entity Invoice {
-  @order_by(group desc, position)
-  lines: List<InvoiceLine>;
-  @key(code)
-  discounts: Map<String, Discount>;
+  lines: List<InvoiceLine>(order: [group desc, position]);
+  discounts: Map<String, Discount>(key: code, owner: invoice);
+  order: Set<Note>(owner: key);
   desc: String;
 }
 
@@ -196,14 +195,6 @@ entity Invoice {
   (entity_definition
     (identifier)
     (member_declaration
-      (annotation
-        (identifier)
-        (argument_list
-          (argument
-            (identifier))
-          (argument
-            (expression
-              (identifier)))))
       (identifier)
       (type_expression
         (type_identifier
@@ -211,14 +202,15 @@ entity Invoice {
         (generic_arguments
           (type_expression
             (type_identifier
-              (identifier))))))
-    (member_declaration
-      (annotation
-        (identifier)
-        (argument_list
-          (argument
-            (expression
               (identifier)))))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier))
+          (option_member
+            (identifier)))))
+    (member_declaration
       (identifier)
       (type_expression
         (type_identifier
@@ -228,11 +220,99 @@ entity Invoice {
             (primitive_type))
           (type_expression
             (type_identifier
-              (identifier))))))
+              (identifier)))))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (type_identifier
+              (identifier)))))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))))
     (member_declaration
       (identifier)
       (type_expression
         (primitive_type)))))
+
+==================
+One member of the elements instead of an object (034)
+==================
+
+query titles(order: Int) {
+  from p in Person
+  where p.id > (order)
+  select p { p.id, titles: text, ids: author.id, notes: { id } }
+}
+
+---
+
+(source_file
+  (query_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (query_statement
+      (from_clause
+        (identifier)
+        (identifier)))
+    (query_statement
+      (where_clause
+        (expression
+          (binary_expression
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier)))
+            (binary_operator)
+            (expression
+              (parenthesized_expression
+                (expression
+                  (identifier))))))))
+    (query_statement
+      (select_clause
+        (expression
+          (identifier))
+        (shape_expression
+          (shape_field
+            (expression
+              (member_expression
+                (expression
+                  (identifier))
+                (identifier))))
+          (shape_field
+            (identifier)
+            (qualified_identifier
+              (identifier)))
+          (shape_field
+            (identifier)
+            (qualified_identifier
+              (identifier)
+              (identifier)))
+          (shape_field
+            (identifier)
+            (shape_expression
+              (shape_field
+                (expression
+                  (identifier))))))))))
 
 ==================
 The name of an annotation is glued to its at sign
@@ -244,6 +324,8 @@ entity E {
 }
 
 ---
+
+
 
 ================================================================================
 The arithmetic only a check writes: a prefix, '&' and '|' below '+', and a bare fraction

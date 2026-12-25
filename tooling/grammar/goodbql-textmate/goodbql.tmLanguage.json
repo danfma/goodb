@@ -6,6 +6,7 @@
     { "include": "#signature" },
     { "include": "#parameter" },
     { "include": "#annotation" },
+    { "include": "#collection-options" },
     { "include": "#keyword" },
     { "include": "#entity" },
     { "include": "#query" },
@@ -33,26 +34,23 @@
     "annotation": {
       "patterns": [
         {
-          "comment": "Over a List: the members that order it, each optionally followed by desc (030).",
-          "begin": "(@)(order_by)\\s*\\(",
-          "beginCaptures": {
-            "1": { "name": "punctuation.definition.annotation.goodbql" },
-            "2": { "name": "entity.name.function.decorator.goodbql" }
-          },
-          "end": "\\)",
-          "patterns": [
-            { "include": "#comment" },
-            { "match": "(?<=[A-Za-z0-9_]\\s)\\s*desc\\b", "name": "keyword.control.goodbql" },
-            { "include": "#identifier" }
-          ]
-        },
-        {
           "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": { "name": "punctuation.definition.annotation.goodbql" },
             "2": { "name": "entity.name.function.decorator.goodbql" }
           }
         }
+      ]
+    },
+    "collection-options": {
+      "comment": "The options of a collection, in parentheses after its type (034).",
+      "begin": "(?<=>)\\s*\\((?=\\s*(?:[A-Za-z_][A-Za-z0-9_]*\\s*:|$))",
+      "end": "\\)",
+      "patterns": [
+        { "include": "#comment" },
+        { "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)", "name": "variable.parameter.goodbql" },
+        { "match": "(?<=[A-Za-z0-9_]\\s)\\s*desc\\b", "name": "keyword.control.goodbql" },
+        { "include": "#identifier" }
       ]
     },
     "keyword": {

@@ -50,10 +50,8 @@ module.exports = grammar({
     ),
 
     // Positional or named (`name: "…"`); the expression of `@check` is a (binary) expression.
-    // A member of `@order_by` may be followed by `desc` (030).
     argument: $ => choice(
       seq(field('name', $.identifier), ':', $.string_literal),
-      seq(field('member', $.identifier), 'desc'),
       $.expression,
     ),
 
@@ -89,9 +87,30 @@ module.exports = grammar({
       field('name', $.identifier),
       ':',
       $.type_expression,
+      optional($.collection_options),
       optional('?'),
       ';',
     ),
+
+    // The options of a collection, in parentheses after its type (034): `(order: [a desc, b])`, `(key: code)`.
+    // Their names are read as names, so that a member may be called `order`, `key` or `owner`.
+    collection_options: $ => seq(
+      '(',
+      $.collection_option,
+      repeat(seq(',', $.collection_option)),
+      ')',
+    ),
+
+    collection_option: $ => seq(
+      field('name', $.identifier),
+      ':',
+      choice(
+        $.option_member,
+        seq('[', $.option_member, repeat(seq(',', $.option_member)), ']'),
+      ),
+    ),
+
+    option_member: $ => seq(field('member', $.identifier), optional('desc')),
 
     type_expression: $ => choice(
       $.primitive_type,
@@ -264,6 +283,8 @@ module.exports = grammar({
     shape_field: $ => choice(
       seq(field('name', $.identifier), '=', $.expression),        // free composition: x = path
       seq(field('name', $.identifier), ':', $.shape_expression),  // nested shape: writer: { … }
+      // One member of each element instead of an object (034): `titles: text`, `ids: writer.id`.
+      seq(field('name', $.identifier), ':', field('member', $.qualified_identifier)),
       $.expression,                                               // bare column or path: title / u.id
     ),
 
