@@ -22,8 +22,6 @@ internal static class QueryEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
 
-    private const string DialectSource = UnitWriter.SessionName + ".Dialect";
-
     /// <summary>Emits the query class source and collects any semantic diagnostics.</summary>
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,

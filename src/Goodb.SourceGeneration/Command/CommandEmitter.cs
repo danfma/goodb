@@ -24,8 +24,6 @@ internal static class CommandEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
 
-    private const string DialectSource = UnitWriter.SessionName + ".Dialect";
-
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
         CommandFile file,

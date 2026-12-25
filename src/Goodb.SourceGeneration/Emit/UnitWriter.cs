@@ -71,7 +71,7 @@ internal static class UnitWriter
     {
         if (group is not null && isReadByLocalFunction)
         {
-            writer.Line($"var {SessionName} = Session;");
+            writer.Line($"var {SessionName} = this.Session;");
         }
     }
 

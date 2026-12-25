@@ -23,6 +23,10 @@ public sealed class SessionNameTests
     private const string RequiredBesideOptional =
         "query narrow(@session: String, @id: optional Int) { from w in Widget where w.name == @session && w.id == @id select w }";
 
+    // The group's struct has a property called 'Session', and a 'when' reads the session from a local function.
+    private const string PropertyNameBesideWhen =
+        "query search_within(@Session: Int, @n: optional String) { from w in Widget where w.id == @Session where w.name == @n when @n select w }";
+
     private const string ShapedQuery =
         "query card(@session: Int) { from p in Part where p.id == @session select p { id, widget: { name } } }";
 
@@ -53,6 +57,7 @@ public sealed class SessionNameTests
     [Arguments(Query)]
     [Arguments(OptionalQuery)]
     [Arguments(RequiredBesideOptional)]
+    [Arguments(PropertyNameBesideWhen)]
     [Arguments(ShapedQuery)]
     [Arguments(Insert)]
     [Arguments(Update)]
@@ -68,6 +73,7 @@ public sealed class SessionNameTests
     [Arguments(Query)]
     [Arguments(OptionalQuery)]
     [Arguments(RequiredBesideOptional)]
+    [Arguments(PropertyNameBesideWhen)]
     [Arguments(ShapedQuery)]
     [Arguments(Insert)]
     [Arguments(Update)]
