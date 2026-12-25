@@ -28,6 +28,14 @@ public sealed class AnnotationConverterTests
         "# both\n@unique(a, b, name: \"ab\") # why\nentity E {\n  a: Int;\n\n  b: Int;\n}\n"
     )]
     [Arguments(
+        "entity E {\n  a: Int;\n\n  // both\n  constraint unique on (a, b) as ab; // why\n  b: Int;\n}\n",
+        "// both\n@unique(a, b, name: \"ab\") // why\nentity E {\n  a: Int;\n\n  b: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  sku: String? {\n    constraint unique; // once\n  }\n}\n",
+        "entity E {\n  @unique // once\n  sku: String?;\n}\n"
+    )]
+    [Arguments(
         "entity E {\n  a: Int;\n\n  constraint check (a > 0 && a < 9);\n}\n",
         "@check(a > 0 && a < 9)\nentity E {\n  a: Int;\n}\n"
     )]

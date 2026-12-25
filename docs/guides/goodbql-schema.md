@@ -2,6 +2,20 @@
 
 GoodbQL schema files use the `.goql` extension. They describe modules, entities, scalar members, references, relationship collections, primary keys, and concurrency members.
 
+## Comments
+
+`#` and `//` each begin a comment that runs to the end of the line, wherever a space may stand: in schemas, queries and
+mutations. Inside a text they are part of the text, so `@default("https://example.com/#top")` keeps both. There is no
+other comment: `--` is two minus signs, and `/* … */` is not read.
+
+```goql
+# A comment on a line of its own.
+entity Link {            // after a brace
+  @primary id: Uuid;     # after a member
+  url: String;
+}
+```
+
 ## Module
 
 ```goql

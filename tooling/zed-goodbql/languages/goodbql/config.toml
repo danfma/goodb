@@ -2,7 +2,7 @@ name = "GoodbQL"
 grammar = "goodbql"
 
 path_suffixes = ["goql"]
-line_comments = ["# "]
+line_comments = ["# ", "// "]
 block_comment = ["/* ", " */"]
 
 tab_size = 2
