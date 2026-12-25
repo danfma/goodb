@@ -1,0 +1,184 @@
+using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.SourceGeneration.Ir;
+
+namespace Goodb.Migrations.Translation;
+
+/// <summary>What takes the tables of a database from what they were to what they are to be.</summary>
+internal static class TableComparison
+{
+    private const string Aside = "goodb_aside_table_";
+
+    /// <summary>Writes the changes, or says why there is no SQL for one of them.</summary>
+    public static string? Write(
+        IReadOnlyList<PhysicalTable> before,
+        IReadOnlyList<PhysicalTable> after,
+        MemberOrigins origins,
+        ForeignKeysInDatabase foreignKeys,
+        OrderedChanges changes
+    )
+    {
+        var was = before.ToDictionary(x => x.Id);
+        var will = after.ToDictionary(x => x.Id);
+
+        var matched = after
+            .Where(x => was.ContainsKey(x.Id))
+            .Select(x => (Before: was[x.Id], After: x))
+            .ToList();
+
+        var columns = matched.ToDictionary(
+            x => x.After.Id,
+            x => new ColumnComparison(x.Before, x.After, origins)
+        );
+
+        var renames = new List<PendingRename>();
+        foreignKeys.Follow(was, will, columns, origins, changes, renames);
+
+        foreach (var table in before.Where(x => !will.ContainsKey(x.Id)))
+        {
+            changes.Add(ChangePhase.DroppedTables, new DropTable(table.Table));
+        }
+
+        var tables = matched.Select(x => (From: x.Before.Table, To: x.After.Table)).ToList();
+
+        // Before the moves: an index keeps its name, which has to be free in the schema that its table goes to.
+        var standing = matched.Select(x => x.Before).ToList();
+
+        var freed = matched
+            .Select(x =>
+                (Before: SettingIndexesAside(x, standing, columns[x.After.Id], changes), x.After)
+            )
+            .ToList();
+
+        Move(tables, changes);
+
+        var problem = default(string);
+
+        foreach (var (old, table) in freed)
+        {
+            var comparison = columns[table.Id];
+
+            problem ??=
+                comparison.Write(changes)
+                ?? ConstraintComparison.Write(old, table, comparison, origins, changes, renames);
+        }
+
+        foreach (var change in DerivedNames.InOrder(renames))
+        {
+            changes.Add(ChangePhase.RenamedConstraints, change);
+        }
+
+        foreach (var table in after.Where(x => !was.ContainsKey(x.Id)))
+        {
+            changes.Add(ChangePhase.NewTables, new CreateTable(table.Declared));
+        }
+
+        return problem;
+    }
+
+    // The table as it is once the index names that another table of its new schema has are put aside.
+    private static PhysicalTable SettingIndexesAside(
+        (PhysicalTable Before, PhysicalTable After) table,
+        IReadOnlyList<PhysicalTable> standing,
+        ColumnComparison columns,
+        OrderedChanges changes
+    )
+    {
+        var (before, after) = table;
+
+        if (before.Table.Schema == after.Table.Schema)
+        {
+            return before;
+        }
+
+        var taken = standing
+            .Where(x => x.Id != before.Id && x.Table.Schema == after.Table.Schema)
+            .SelectMany(x => x.Constraints)
+            .Where(IsIndex)
+            .Select(x => x.Name)
+            .ToHashSet();
+
+        var staying = DerivedNames
+            .Pair(before.Constraints, after.Constraints, columns.Renames)
+            .Pairs.Select(x => x.Before.Name)
+            .ToHashSet();
+
+        var aside = before
+            .Constraints.Where(x =>
+                IsIndex(x) && taken.Contains(x.Name) && staying.Contains(x.Name)
+            )
+            .ToDictionary(x => x.Name, x => $"{Aside}{before.Id}_{x.Name}");
+
+        foreach (var constraint in before.Constraints.Where(x => aside.ContainsKey(x.Name)))
+        {
+            changes.Add(
+                ChangePhase.MovedTables,
+                new RenameConstraint(before.Table, constraint, aside[constraint.Name])
+            );
+        }
+
+        return aside.Count == 0
+            ? before
+            : before with
+            {
+                Constraints =
+                [
+                    .. before.Constraints.Select(x =>
+                        aside.TryGetValue(x.Name, out var name) ? x with { Name = name } : x
+                    ),
+                ],
+            };
+    }
+
+    private static bool IsIndex(ConstraintDef constraint) =>
+        constraint.Kind is ConstraintIrKind.PrimaryKey or ConstraintIrKind.Unique;
+
+    // A table takes a name that another one gives up, or finds its own in the schema it goes to, by way of one aside.
+    private static void Move(
+        IReadOnlyList<(TableRef From, TableRef To)> tables,
+        OrderedChanges changes
+    )
+    {
+        var moving = tables
+            .Where(x => x.From.Schema != x.To.Schema || x.From.Name != x.To.Name)
+            .ToList();
+
+        var isInTheWay = moving.Any(x =>
+            tables.Any(y =>
+                y.From != x.From
+                && y.From.Schema == x.To.Schema
+                && (y.From.Name == x.To.Name || y.From.Name == x.From.Name)
+            )
+        );
+
+        if (isInTheWay)
+        {
+            foreach (var (move, i) in moving.Select((x, i) => (x, i)))
+            {
+                changes.Add(ChangePhase.MovedTables, new RenameTable(move.From, Aside + i));
+            }
+        }
+
+        foreach (var (move, i) in moving.Select((x, i) => (x, i)))
+        {
+            var (source, target) = move;
+            var name = isInTheWay ? Aside + i : source.Name;
+
+            if (source.Schema != target.Schema)
+            {
+                changes.Add(
+                    ChangePhase.MovedTables,
+                    new MoveTable(source with { Name = name }, target.Schema!)
+                );
+            }
+
+            if (name != target.Name)
+            {
+                changes.Add(
+                    ChangePhase.MovedTables,
+                    new RenameTable(target with { Name = name }, target.Name)
+                );
+            }
+        }
+    }
+}

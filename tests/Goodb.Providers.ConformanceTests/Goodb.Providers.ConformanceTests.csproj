@@ -31,6 +31,13 @@
     />
   </ItemGroup>
 
+  <!-- The random migrations of the replay's tests and their model, which the migrations are applied with (031). -->
+  <ItemGroup>
+    <Compile Include="../Goodb.Language.Tests/Replay/RandomMigrations.cs" LinkBase="Replay" />
+    <Compile Include="../Goodb.Language.Tests/Replay/Model/SchemaByIdentity.cs" LinkBase="Replay" />
+    <Compile Include="../Goodb.Language.Tests/Replay/Model/SchemaObjects.cs" LinkBase="Replay" />
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="Artifacts/**/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

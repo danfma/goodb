@@ -36,6 +36,8 @@ internal sealed class LoweredSchema
         return new LoweredSchema(DatabaseLowering.Lower(read, NamingConvention.SnakeCase));
     }
 
+    public static LoweredSchema From(DatabaseTables database) => new(database);
+
     /// <summary>The table of an entity, written <c>module.Entity</c> or <c>Entity</c>.</summary>
     public CreateTableStatement Entity(string entity) =>
         Database.Tables.Single(x =>

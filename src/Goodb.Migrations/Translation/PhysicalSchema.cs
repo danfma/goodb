@@ -1,0 +1,49 @@
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.Migrations.Translation;
+
+/// <summary>A column of a table, and the member that it is, live or kept.</summary>
+internal sealed record PhysicalColumn(string Member, ColumnDef Definition);
+
+/// <summary>A foreign key that a table is to have: that of a reference whose target is in the schema.</summary>
+internal sealed record PhysicalForeignKey(
+    string Member,
+    ForeignKeyDef Definition,
+    int TargetId,
+    string TargetMember
+);
+
+/// <summary>
+/// An entity as the table that a database holds for it at one point of the migrations, what is kept of it included.
+/// </summary>
+/// <param name="Id">The same through every rename and move of the entity.</param>
+/// <param name="Module">Its module.</param>
+/// <param name="Declared">The table as a <c>CREATE TABLE</c> writes it, without its foreign keys.</param>
+/// <param name="Columns">Its columns, those that are kept last.</param>
+/// <param name="Constraints">The constraints that PostgreSQL keeps, the key that a column declares among them.</param>
+/// <param name="References">The members that are live references, with a foreign key or waiting for their target.</param>
+/// <param name="ForeignKeys">Those of them whose target is in the schema at this point.</param>
+internal sealed record PhysicalTable(
+    int Id,
+    string Module,
+    CreateTableStatement Declared,
+    IReadOnlyList<PhysicalColumn> Columns,
+    IReadOnlyList<ConstraintDef> Constraints,
+    IReadOnlySet<string> References,
+    IReadOnlyList<PhysicalForeignKey> ForeignKeys
+)
+{
+    public TableRef Table => Declared.Table;
+
+    /// <summary>The members of the primary key, in its order.</summary>
+    public IReadOnlyList<string> KeyMembers =>
+        [
+            .. Constraints
+                .Where(x => x.Kind == ConstraintIrKind.PrimaryKey)
+                .SelectMany(x => x.Columns)
+                .Select(x => Columns.First(c => c.Definition.Name == x).Member),
+        ];
+
+    public PhysicalColumn? Column(string member) => Columns.FirstOrDefault(x => x.Member == member);
+}

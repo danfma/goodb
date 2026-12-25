@@ -1327,6 +1327,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>The order in which a database got its migrations does not give the schema of the files (031).</summary>
+    public static readonly DiagnosticDescriptor OrderDoesNotReplay = new(
+        id: "ORM242",
+        title: "The order of this database does not replay",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A statement has no SQL for the database that a migration is applied to (031).</summary>
+    public static readonly DiagnosticDescriptor NoSqlForDatabase = new(
+        id: "ORM243",
+        title: "No SQL for this database",
+        messageFormat: "{0}: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>The rows that are there refuse a migration (031).</summary>
     public static readonly DiagnosticDescriptor ExistingRowsRefuse = new(
         id: "ORM244",
@@ -1372,6 +1392,16 @@ internal static class DiagnosticDescriptors
         id: "ORM248",
         title: "Migrations of a newer language",
         messageFormat: "These migrations need goodb-migrations {0}; this is {1}. Update Goodb.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A database is not one that a baseline can record (031).</summary>
+    public static readonly DiagnosticDescriptor BaselineRefused = new(
+        id: "ORM250",
+        title: "Baseline refused",
+        messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
