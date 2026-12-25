@@ -34,7 +34,7 @@ public interface ISessionTransaction : IAsyncDisposable
     /// <remarks>
     /// Made while <see cref="CommitAsync"/> waits for a lock, it gives that commit up: the commit then fails. The
     /// commit may already have won, and its result says which of the two happened. Not every provider takes this
-    /// second call: SQLite does; PostgreSQL refuses it, and the commit goes on.
+    /// second call: one that refuses it throws the exception of its driver, and the commit goes on.
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>

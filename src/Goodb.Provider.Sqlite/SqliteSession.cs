@@ -146,11 +146,11 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     }
 
     // Some errors, and a conflict clause of ROLLBACK, end the transaction by themselves. A statement run after that
-    // would commit on its own. The flag is read second: a rollback clears it before it ends the transaction of
-    // SQLite, so one that comes in between is not taken for this.
+    // would commit on its own. The flag is read again after SQLite answered: a rollback clears it before it ends the
+    // transaction of SQLite, so one that comes in between is not taken for this. The first read spares that question.
     private void ThrowIfRolledBackBySqlite()
     {
-        if (_connection.IsOpenWithoutTransaction && _inTransaction)
+        if (_inTransaction && _connection.IsOpenWithoutTransaction && _inTransaction)
         {
             throw new InvalidOperationException(
                 "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work "

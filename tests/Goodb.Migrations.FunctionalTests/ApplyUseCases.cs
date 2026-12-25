@@ -36,10 +36,13 @@ public sealed class ApplyUseCases
     {
         await using var db = await ds.OpenAsync();
         await db.BeginAsync();
+
         var sql =
             "SELECT count(*) FROM information_schema.columns WHERE "
             + $"table_schema = '{schema}' AND table_name = '{table}' AND column_name = '{column}'";
+
         long n = 0;
+
         await foreach (
             var c in db.QueryAsync(new PreparedStatement(sql), static r => r.GetValue<long>(0))
         )
@@ -56,6 +59,7 @@ public sealed class ApplyUseCases
     {
         var schema = NewSchema();
         var dir = SnapshotFixtures.NewMigrationsDir();
+
         try
         {
             MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
@@ -86,6 +90,7 @@ public sealed class ApplyUseCases
     {
         var schema = NewSchema();
         var dir = SnapshotFixtures.NewMigrationsDir();
+
         try
         {
             MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
@@ -110,6 +115,7 @@ public sealed class ApplyUseCases
     {
         var schema = NewSchema();
         var dir = SnapshotFixtures.NewMigrationsDir();
+
         try
         {
             MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
@@ -131,6 +137,7 @@ public sealed class ApplyUseCases
     {
         var schema = NewSchema();
         var dir = SnapshotFixtures.NewMigrationsDir();
+
         try
         {
             MigrationRunner.Create(SnapshotFixtures.V1(schema), dir, "init");
@@ -153,6 +160,7 @@ public sealed class ApplyUseCases
     {
         var schema = NewSchema();
         var dir = SnapshotFixtures.NewMigrationsDir();
+
         try
         {
             // Chain: V1 → V2 → back to V1 (the third migration drops "done" + todo_list = destructive).

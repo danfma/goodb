@@ -39,7 +39,8 @@ public interface IDbSession : IAsyncDisposable
     /// <summary>Rolls back the active transaction, if any, and ends it.</summary>
     /// <remarks>
     /// A rollback gives up a commit that waits for a lock, and that commit then fails, unless it had already won.
-    /// Not every provider takes this second call: SQLite does; PostgreSQL refuses it, and the commit goes on.
+    /// Not every provider takes this second call: one that refuses it throws the exception of its driver, and the
+    /// commit goes on.
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>
