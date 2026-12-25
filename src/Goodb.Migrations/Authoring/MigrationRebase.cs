@@ -15,8 +15,8 @@ internal sealed class MigrationRebase
 {
     // Nothing applied knows a migration by its number.
     private const string RenameByHand =
-        "so their order is not known. Rename the files to numbers that are free, in the order they have to run, then "
-        + "run rebase again.";
+        "so their order is not known. Rename the files to numbers that are free, in the order they have to run, with "
+        + "the lines of the lock in that order, then run rebase again.";
 
     private readonly MigrationDirectory _directory;
 
