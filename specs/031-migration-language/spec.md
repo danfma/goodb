@@ -1649,3 +1649,12 @@ table of [What `create` writes](#what-create-writes) leaves open, as built:
   reads the key of its target. Names of another module than that of the block are written `module.Name`.
 - **The check**, in the tests of `Goodb.Migrations`: over every schema of the repository, and over chains of random schemas,
   each file replays over the ones before it, and what then differs from the schema is what the file says it leaves.
+- **The name** that is not given is `migration_NNNN`, with the number of the file. A name that is none, like one that is
+  taken, is `ORM233`.
+- **Refused**, with nothing written: a schema with errors; a lock that disagrees or is of a newer language; a convention
+  other than that of the lock; a replay with any error, a `todo` left in an earlier file included. A stale hash is told and
+  the line stays as it is. What is about to be written is read back and replayed first.
+- **The two files.** Each is written beside its place and moved there; the migration first, never over a file, and it is
+  taken away again if the lock cannot be replaced. A machine that stops between the two leaves a migration that the lock
+  does not list (`ORM234`): delete that file and run `create` again.
+- **`--empty`** writes `module x;` with the first module that the migrations give, and an empty file when there is none yet.

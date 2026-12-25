@@ -1111,7 +1111,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor RepeatedMigrationName = new(
         id: "ORM233",
         title: "Two migrations with one name",
-        messageFormat: "{0} and {1} have one name. Rename the one that is not applied.",
+        messageFormat: "{0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

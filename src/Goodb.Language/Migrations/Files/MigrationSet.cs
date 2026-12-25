@@ -259,8 +259,8 @@ internal sealed record MigrationSet(
                     Report(
                         DiagnosticDescriptors.RepeatedMigrationName,
                         file,
-                        first.FileName.Label,
-                        file.FileName.Label
+                        $"{first.FileName.Label} and {file.FileName.Label} have one name. Rename the one that is not "
+                            + "applied."
                     )
                 );
             }
