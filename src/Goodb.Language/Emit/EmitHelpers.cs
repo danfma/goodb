@@ -67,7 +67,8 @@ internal static class Naming
     /// <summary>
     /// Computes the generated namespace as <c>PascalCaseEachPart(rootNamespace + folders + module)</c>
     /// (FR-046), where folders are those the schema file has in its project (e.g. <c>schema/app.goql</c> in
-    /// <c>Goodb.Sample.Quickstart</c> → <c>Goodb.Sample.Quickstart.Schema.App</c>).
+    /// <c>Goodb.Sample.Quickstart</c> → <c>Goodb.Sample.Quickstart.Schema.App</c>). A part that is a keyword of C#
+    /// is escaped, so the result is ready to be written.
     /// </summary>
     public static string ComputeNamespace(
         string? rootNamespace,
@@ -92,8 +93,13 @@ internal static class Naming
                 .SelectMany(x => ToPascalCase(x).Split('.'))
                 .Where(x => x.Length > 0)
                 .Select(ToIdentifier)
+                .Select(EscapeKeyword)
         );
     }
+
+    // Only the reserved words: the contextual ones, such as 'var', are names as they are.
+    private static string EscapeKeyword(string identifier) =>
+        CSharpLexicalRules.IsReservedKeyword(identifier) ? "@" + identifier : identifier;
 
     // As MSBuild names a folder in C#: what no identifier can hold becomes '_', and one that cannot start with its
     // first character starts with '_'.

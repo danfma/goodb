@@ -61,6 +61,9 @@ of `my folder (x)/` are in `….MyFolder_x_.<Module>`, and those of `2024/` in `
 separate words, as in any name, and a dot separates two parts of the namespace. Two folders that come to one name share the
 namespace.
 
+A part that is a reserved word of C#, such as the second one of a folder `a.class/`, is escaped: the namespace is
+`….A.@class.<Module>`.
+
 The schema folders are those the file has in the project folder. A file from outside of it, such as one that two projects
 share, has the folders of its `Link`:
 

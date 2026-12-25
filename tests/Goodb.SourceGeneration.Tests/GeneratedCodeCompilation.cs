@@ -24,6 +24,16 @@ internal static class GeneratedCodeCompilation
         IReadOnlyList<string> files,
         string userCode,
         string folder = "schema"
+    ) =>
+        Errors(
+            [.. files.Select((x, i) => new TestAdditionalText($"{folder}/app{i}.goql", x))],
+            userCode
+        );
+
+    /// <summary>The same, for files of any path.</summary>
+    public static IReadOnlyList<Diagnostic> Errors(
+        IReadOnlyList<AdditionalText> files,
+        string userCode
     )
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
@@ -38,13 +48,7 @@ internal static class GeneratedCodeCompilation
         CSharpGeneratorDriver
             .Create(
                 generators: [new GoodbGenerator().AsSourceGenerator()],
-                additionalTexts:
-                [
-                    .. files.Select(
-                        (x, i) =>
-                            new TestAdditionalText($"{folder}/app{i}.goql", x) as AdditionalText
-                    ),
-                ],
+                additionalTexts: files,
                 parseOptions: parseOptions
             )
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
