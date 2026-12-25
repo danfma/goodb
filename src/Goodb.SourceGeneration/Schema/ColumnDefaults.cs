@@ -21,10 +21,8 @@ internal static class ColumnDefaults
         member.Fill switch
         {
             MemberFill.Version => "0",
-            _ when member.Default is { } value && IsAccepted(member, value) => Literal(
-                member.DslType,
-                value
-            ),
+            MemberFill.Default when member.Default is { } value && IsAccepted(member, value) =>
+                Literal(member.DslType, value),
             _ => null,
         };
 

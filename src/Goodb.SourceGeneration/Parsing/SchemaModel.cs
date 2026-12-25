@@ -1,6 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
-using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 

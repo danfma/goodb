@@ -1,4 +1,4 @@
-namespace Goodb.SourceGeneration.Schema;
+namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>Who writes a member when a command does not, as its annotation says (029).</summary>
 internal enum MemberFill
