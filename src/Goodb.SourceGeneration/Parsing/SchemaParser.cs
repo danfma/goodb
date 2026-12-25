@@ -825,22 +825,12 @@ internal sealed class SchemaParser
                 Order = declared.Order,
                 Key = declared.Key,
                 IsAnnotationRefused =
-                    (
-                        kind == ReferenceKind.List
-                        && declared.Order is null
-                        && IsWritten(annotations, AnnotationCatalog.OrderBy)
-                    )
-                    || (
-                        kind == ReferenceKind.Map
-                        && declared.Key is null
-                        && IsWritten(annotations, AnnotationCatalog.Key)
-                    ),
+                    declared.Order is null
+                    && declared.Key is null
+                    && annotations.Any(x => AnnotationCatalog.Find(x.Name)?.Collection == kind),
             }
         );
     }
-
-    private static bool IsWritten(IReadOnlyList<Annotation> annotations, string name) =>
-        annotations.Any(x => x.Name == name);
 
     private RemovedBlock ReadRemovedBlock()
     {
