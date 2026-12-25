@@ -271,3 +271,66 @@ query topic_children(id: Long) {
   where t.id == id
   select t { title, children: { title } }
 }
+
+# What 026 reads of a List and a Map (030).
+query quote_picks(id: Long, size: Int) {
+  from q in Quote
+  where q.id == id
+  select {
+    plain = (from l in q.lines select l.id),
+    declared = (from l in q.by_rank select l.id),
+    tied = (from l in q.by_rank order by l.title select l.id),
+    reversed = (from l in q.lines order by l.id descending select l.id),
+    heaviest = (from l in q.by_weight order by l.remark take size select l.id),
+    skipped = (from l in q.by_weight order by l.quote.id skip size take size select { l.id }),
+    large = (from l in q.by_weight order by l.quote.id take size where l.position > 0 select l.id),
+    ranks = (from l in q.by_weight select distinct l.rank),
+    ranks_down = (from l in q.by_weight order by l.rank descending take size select distinct l.rank),
+    shaped = (from l in q.by_weight select l { id, title }),
+    twice = (from l in q.by_weight let mark = l.weight * 2 where mark > 0 select { l.id, mark, again = mark + 1 }),
+    discounts = (from d in q.discounts select d.amount)
+  }
+}
+
+query quote_figures(id: Long) {
+  from q in Quote
+  where q.id == id
+  let lines = q.by_weight
+  let cheap = (from d in q.discounts where d.amount < 10 select d.amount)
+  select {
+    count = lines.Count(),
+    heavy = q.lines.Count(x => x.weight > 1),
+    total = lines.Sum(x => x.weight),
+    top = q.lines.Max(x => x.position),
+    positive = q.by_rank.All(x => x.position > 0),
+    any = q.lines.Any(),
+    paid = q.discounts.Sum(d => d.amount),
+    codes = q.discounts.Count(),
+    cheap_total = cheap.Sum(),
+    first_two = (from l in q.by_weight order by l.quote.id take 2 select l.weight).Sum(),
+    kinds = (from l in q.lines select distinct l.rank).Count()
+  }
+}
+
+query quotes_with_lines(customer: optional String) {
+  from q in Quote
+  let many = q.lines.Count()
+  where many > 0
+  where q.customer == customer when customer
+  order by many, q.id
+  select q { id, lines: { id }, discounts: { amount } }
+}
+
+query quote_pairs(size: Int) {
+  from q in Quote
+  join same in Quote on same.id == q.id
+  left join next in Quote on next.id == q.id + 1
+  order by q.id
+  take size
+  select {
+    q.id,
+    mine = (from l in same.lines select l.id),
+    theirs = (from l in next?.lines select l.id),
+    their_count = next?.lines.Count()
+  }
+}

@@ -948,7 +948,13 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (!isNested && (Peek().Kind == TokenKind.Dot || _parameterNames.Contains(Current.Text)))
+        if (
+            !isNested
+            && (
+                Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot
+                || _parameterNames.Contains(Current.Text)
+            )
+        )
         {
             NotYetSupported(
                 "a query reads an entity; a list parameter or a collection as its source is not supported yet"
@@ -960,10 +966,16 @@ internal sealed partial class UnitParser
         var source = new List<NameSegment> { new(Current.Text, LocationOf(Current)) };
         _pos++;
 
-        while (isNested && Current.Kind == TokenKind.Dot && Peek().Kind == TokenKind.Identifier)
+        // The collection of a row that a 'left join' may not have found is written with '?.' (026 FR-041).
+        while (
+            isNested
+            && Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
+            && Peek().Kind == TokenKind.Identifier
+        )
         {
+            var isConditional = Current.Kind == TokenKind.QuestionDot;
             _pos++;
-            source.Add(new NameSegment(Current.Text, LocationOf(Current)));
+            source.Add(new NameSegment(Current.Text, LocationOf(Current), isConditional));
             _pos++;
         }
 

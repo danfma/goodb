@@ -76,6 +76,17 @@ query categories_with_products() {
 - **FR-025**: `order by`, `skip` and `take` inside the parentheses hold for the collection of each row.
 - **FR-026**: `when` inside the parentheses is refused (ORM140), and so is a collection inside a collection (ORM037).
 
+### Collections of a `List` and a `Map` (030)
+
+- **FR-027**: A query in parentheses, or an aggregate, over a `List` MUST read it in the order of the list. The keys of its
+  `order by` go first and the order of the list breaks their ties, as a stable sort does in LINQ; so a page inside it is
+  chosen the same way every time. A page still needs an `order by` (FR-025). A `distinct` result is ordered only by what it
+  selects. An aggregate that does not depend on an order states none.
+- **FR-028**: Over a `Map`, a query in parentheses gives a list in no stated order. A query in parentheses never gives a
+  `Map`: `@key` belongs to the shape of the member (030 FR-009).
+- **FR-029**: The collection of a row that a `left join` may not have found is written `x?.collection`, as a source too. It is
+  empty where there is no row.
+
 ### Aggregates and `distinct`
 
 - **FR-030**: Over a collection of the row or a query in parentheses: `Any(x => …)?`, `All(x => …)`, `Count(x => …)?`,

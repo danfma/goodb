@@ -448,6 +448,10 @@ query recent_orders() {
 It may use the names of the query around it; the reverse is not possible. It selects members (`{ o.id }` or `{ n = value }`), a shape
 (`o { id }`) or one value (`o.code`), and takes no `when`. A collection inside a collection is not supported (`ORM037`).
 
+A `List` is read in its order. An `order by` of the query goes first and the order of the list breaks its ties, so a `take` picks
+the same rows every time; `distinct` results are ordered only by what they select. A query in parentheses over a `Map` gives a
+list in no stated order: only a shape gives a dictionary.
+
 ## Aggregates
 
 `Any`, `All`, `Count`, `Sum`, `Average`, `Min` and `Max` take a collection of a row, a query in parentheses or a `let` of one, in
@@ -478,7 +482,7 @@ query priced_orders() {
 
 The `on` condition compares a member of the joined row with names read before it. The alias of a `left join` may have no row, so its
 members are read with `?.` (`ORM141`), and `?.` is written nowhere else (`ORM142`). `where p is null` keeps the rows without a
-match. Select the members of a joined row; the row as a whole is not selected.
+match. Its collections are written the same way, as in `(from l in p?.lines select l.id)`, and are empty where there is no row. Select the members of a joined row; the row as a whole is not selected.
 
 Not supported yet, and reported as such (`ORM140`): grouping, windows, traversal, a second `from`, a list parameter or a collection
 as the source of the outer query. A mutation reads no collection (`ORM140`, or `ORM065` for one named alone); `let` and `join` are syntax errors there (`ORM001`),
