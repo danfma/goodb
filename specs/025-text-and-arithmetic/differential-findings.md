@@ -225,5 +225,66 @@ All four build without a diagnostic. The first also answers differently on each 
 ## D12. A unit named like a member of `ISession` or `object` is never called (low)
 
 `query get_type() { from a in A select a }` builds, and `session.GetType()` calls `object.GetType`, not the query. The same
-for `mutation dispose_async()`: `await session.DisposeAsync()` disposes the session and writes nothing, with no error. The
+holds for `mutation dispose_async()`: by the C# binding rule `await session.DisposeAsync()` disposes the session and writes
+nothing (read from the rule, not run). The
 extension method is shadowed by the instance method; the build should refuse such a name (`ORM064`).
+
+## D13. A literal or a lone parameter written to a member is not checked against its type (wrong values stored)
+
+```goql
+module p;
+
+entity A {
+  id: Int { constraint primary; }
+  u8: Byte?;    i16: Short?;  i32: Int?;   i64: Long?;  chr: Char?;  str: String?;
+  flag: Bool?;  uid: Uuid?;   day: Date?;  tod: Time?;  json: Json?;
+}
+
+mutation add(@id: Int) { insert A a { a.id = @id } }
+mutation set_i32(@id: Int, @v: Double) { update A a where a.id == @id set { a.i32 = @v } }
+mutation set_lit(@id: Int) { update A a where a.id == @id set { a.i32 = 1.5 } }   # one unit per literal below
+```
+
+Data: one row per case, written by the unit and read back. All of these build without a diagnostic.
+
+| Assignment | PostgreSQL | SQLite |
+| --- | --- | --- |
+| `a.i32 = 1.5` | stores **2** | stores **1** |
+| `a.i32 = @v` (`Double`, 1.5) | stores **2** | stores **1** |
+| `a.i32 = @v` (`String`, `"12abc"`) | `42804` | stores the text, **read back as 12** |
+| `a.i64 = 9223372036854775808` | the statement fails (`UInt64`) | **stores -9223372036854775808** |
+| `a.chr = "ab"` | **stores `a`** | stores a text that reads back as `\0` |
+| `a.chr = "😀"` (two UTF-16 units) | stores a replacement character | reads back as `\0` |
+| `a.chr = ""` | stores a value the read fails on | reads back as `\0` |
+| `a.flag = "true"` | `42804` | **reads back as `false`** |
+| `a.u8 = 300` | stores it; every read of the row fails (`OverflowException`) | the same |
+| `a.i16 = 40000` | `22003` | stores it; every read of the row fails |
+| `a.id = 2147483648` in an `insert` | the statement fails (`UInt32`) | stores it; **every read of the table fails** |
+| `a.str = 1` | stores `"1"` | stores `"1"` |
+| `a.uid = "00000000-…-0001"`, `a.day = "2024-02-29"`, `a.tod = "12:00"` | `42804` (the SQL does not run) | stores it |
+| `a.uid = "nope"`, `a.day = "2024-13-45"`, `a.tod = "99:99"` | `42804` | stores it; every read of the row fails |
+| `a.json = "not json"` | `22P02` | stores it |
+
+Expected: a build error (`ORM065`), as for the same value written as a computation (`a.i32 = @v + 0` and
+`a.i32 = a.i32 + 1.5` are refused: "which C# does not convert without a cast") or compared in `where`. 025 FR-016 says a
+computed value MUST convert to the member and that a lone parameter or literal "keeps the rules it had", so no sentence of
+025 is broken by the acceptance itself; what is broken is the parity of the two databases (016 SC-001) and SQL that runs.
+The code is `AssignmentTranslator.Bound`, which takes the text of the literal or the parameter whatever its type. A `uuid`,
+`date` or `time` literal needs either a refusal or a typed parameter.
+
+`Byte`, `Short` and `Int` out of range are refused for a negative value (`a.u8 = -1`) but not for a large one.
+
+## D14. A number literal that C# cannot read gives uncompilable code
+
+| Where | Error of the generated file |
+| --- | --- |
+| `set { a.f64 = 5. }`, `insert A a { a.f64 = 5. }` (the same with `Float`) | `CS1001` |
+| `set { a.f32 = 99999999999999999999999999999999999999999 }` | `ORM065` (refused, correctly) |
+| `set { a.f32 = 340000000000000000000000000000000000000 }` | `CS1021` |
+| `set { a.f64 = 99999999999999999999999999999999999999999 }` (`Double`) | `CS1021` |
+| `where a.f64 == 5.` | `CS1061` (`'int' does not contain a definition for 'd'`) |
+| `select { x = 5. }` | `CS1061` (the same with `'m'`) |
+
+Expected: an `ORM` diagnostic, or C# that compiles (`5d`, `340000000000000000000000000000000000000f`). The lexer takes `5.`
+as a number.
+
