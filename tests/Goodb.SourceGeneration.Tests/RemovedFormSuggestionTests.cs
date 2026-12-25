@@ -31,9 +31,7 @@ public sealed class RemovedFormSuggestionTests
         string newText
     )
     {
-        var diagnostics = Filled.Diagnostics(
-            $"module d; scalar S extending Int {{ {statement} }}"
-        );
+        var diagnostics = Filled.Diagnostics($"module d; scalar S extending Int {{ {statement} }}");
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM105 ");
         await Assert.That(diagnostics.Single()).Contains(newText);
