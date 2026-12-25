@@ -87,6 +87,11 @@ internal static class AnnotationArguments
             return null;
         }
 
+        if (definition.Name is AnnotationCatalog.OrderBy or AnnotationCatalog.Key)
+        {
+            return MemberListFault(definition, positional);
+        }
+
         if (definition.Name == AnnotationCatalog.Generated)
         {
             return annotation.Arguments.Count == 0 ? null : "it takes no argument";
@@ -119,5 +124,24 @@ internal static class AnnotationArguments
         return definition.Name == AnnotationCatalog.Table && annotation.Arguments.Count == 0
             ? "it takes a table, a 'schema:' or both"
             : null;
+    }
+
+    // '@order_by' names one member of the element or more, and '@key' names one.
+    private static string? MemberListFault(
+        AnnotationDefinition definition,
+        List<AnnotationArgument> positional
+    )
+    {
+        if (positional.Any(x => x.Kind != TokenKind.Identifier))
+        {
+            return "members are named by their identifiers";
+        }
+
+        if (definition.Name == AnnotationCatalog.Key)
+        {
+            return positional.Count == 1 ? null : "it takes one member of the element";
+        }
+
+        return positional.Count > 0 ? null : "it takes one member of the element or more";
     }
 }

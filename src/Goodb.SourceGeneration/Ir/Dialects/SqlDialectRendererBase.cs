@@ -475,7 +475,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         }
     }
 
-    private string OrderByClause(IReadOnlyList<SqlOrderExpr> terms, bool numbered) =>
+    protected string OrderByClause(IReadOnlyList<SqlOrderExpr> terms, bool numbered) =>
         terms.Count == 0
             ? string.Empty
             : " ORDER BY " + string.Join(", ", terms.Select(x => RenderOrderTerm(x, numbered)));

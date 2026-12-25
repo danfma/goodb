@@ -6,7 +6,7 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Name">Its name after <c>@</c>.</param>
 /// <param name="Constraint">The constraint it declares, or <see langword="null"/> when it declares none.</param>
 /// <param name="IsArgumentRequired">
-/// Whether one that declares no constraint needs its positional argument. None of those takes a second.
+/// Whether one that declares no constraint needs its positional argument. Only <c>@order_by</c> takes a second.
 /// </param>
 internal sealed record AnnotationDefinition(
     string Name,
@@ -22,6 +22,8 @@ internal static class AnnotationCatalog
     public const string Schema = "schema";
     public const string Generated = "generated";
     public const string Default = "default";
+    public const string OrderBy = "order_by";
+    public const string Key = "key";
 
     private static readonly AnnotationDefinition[] All =
     [
@@ -44,6 +46,8 @@ internal static class AnnotationCatalog
         new(Schema, null, IsArgumentRequired: true),
         new(Generated, null),
         new(Default, null, IsArgumentRequired: true),
+        new(OrderBy, null, IsArgumentRequired: true),
+        new(Key, null, IsArgumentRequired: true),
     ];
 
     public static AnnotationDefinition? Find(string name) =>

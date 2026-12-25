@@ -189,8 +189,11 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     {
         foreach (var collection in items.OfType<CollectionItem>())
         {
+            // The same terms in every aggregate keep the arrays aligned.
+            var order = OrderByClause(collection.OrderBy, numbered: true);
+
             var arrays = collection.Columns.Select(
-                (x, i) => "array_agg(" + RenderExpr(x) + ") AS " + ArrayName(i)
+                (x, i) => "array_agg(" + RenderExpr(x) + order + ") AS " + ArrayName(i)
             );
 
             sb.Append(" CROSS JOIN LATERAL (SELECT ").Append(string.Join(", ", arrays));

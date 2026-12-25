@@ -92,6 +92,11 @@ internal sealed class ShapeValidator(
             return Report(DiagnosticDescriptors.NestedShapeCollection, node.Name);
         }
 
+        if (!CollectionRules.CanBeRead(reference, target.Model))
+        {
+            return false;
+        }
+
         // The elements refer to their owner by its key.
         if (EntityColumns.SingleKey(entity.Model) is null)
         {

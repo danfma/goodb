@@ -89,3 +89,10 @@ ORM157  | GoodbQL | Error    | Member that cannot be a version
 ORM158  | GoodbQL | Error    | Assignment to a member that is filled
 ORM159  | GoodbQL | Error    | Misplaced overwrite
 ORM160  | GoodbQL | Error    | Conflict that can never happen
+ORM175  | GoodbQL | Error    | List without an order
+ORM176  | GoodbQL | Error    | Member that cannot order a list
+ORM177  | GoodbQL | Error    | Map without a key
+ORM178  | GoodbQL | Error    | Member that cannot be the key of a map
+ORM179  | GoodbQL | Error    | Map key that two elements can share
+ORM180  | GoodbQL | Error    | Type that cannot be the key of a map
+ORM181  | GoodbQL | Error    | List of an element without a primary key

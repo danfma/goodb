@@ -7,7 +7,11 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Name">The name before <c>:</c>, or <see langword="null"/> for a positional one.</param>
 /// <param name="Value">The text of a string without its quotes, or the number or identifier.</param>
 /// <param name="Kind">The kind of token the value is.</param>
-internal sealed record AnnotationArgument(string? Name, string Value, TokenKind Kind);
+internal sealed record AnnotationArgument(string? Name, string Value, TokenKind Kind)
+{
+    /// <summary>Whether <c>desc</c> follows it, which only a member of <c>@order_by</c> takes.</summary>
+    public bool IsDescending { get; init; }
+}
 
 /// <summary><c>@name</c> or <c>@name(arguments)</c> as written, before anything says whether it may stand where it is.</summary>
 /// <param name="Name">The name after <c>@</c>.</param>

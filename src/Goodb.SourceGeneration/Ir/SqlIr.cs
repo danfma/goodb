@@ -380,7 +380,11 @@ internal sealed record CollectionItem(
     IReadOnlyList<SqlJoin> Joins,
     IReadOnlyList<SqlExpr> Columns,
     IReadOnlyList<SqlExpr> Where
-) : SqlSelectItem;
+) : SqlSelectItem
+{
+    /// <summary>The order of every column alike, which only a <c>List</c> has (030); empty for no order.</summary>
+    public IReadOnlyList<SqlOrderExpr> OrderBy { get; init; } = [];
+}
 
 /// <summary>
 /// A relational SELECT: an aliased FROM, zero or more JOINs, expression select-items, a conjunctive

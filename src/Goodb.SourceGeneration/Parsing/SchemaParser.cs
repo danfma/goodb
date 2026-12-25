@@ -775,7 +775,10 @@ internal sealed class SchemaParser
                 return;
             }
 
-            keyType = _tokens.Advance().Text;
+            var written = _tokens.Advance().Text;
+
+            // A custom scalar counts as its base, as the type of a member does.
+            keyType = _scalars.TryGetValue(written, out var scalar) ? scalar.BaseDslType : written;
             _tokens.Expect(TokenKind.Comma, "',' between the map key and value types");
         }
 
@@ -790,10 +793,10 @@ internal sealed class SchemaParser
         var targetToken = _tokens.Advance();
         _tokens.Expect(TokenKind.RightAngle, "'>' to close the collection type");
 
-        DeclarationAnnotations.Read(
+        var declared = DeclarationAnnotations.Read(
             _tokens,
             annotations,
-            new AnnotationTarget(DeclarationKind.Collection, name, entity)
+            new AnnotationTarget(DeclarationKind.Collection, name, entity) { Collection = kind }
         );
 
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
@@ -818,8 +821,28 @@ internal sealed class SchemaParser
                 _tokens.LocationOf(targetToken),
                 NameLocation: _tokens.LocationOf(nameToken)
             )
+            {
+                // One that was written and refused is reported once, not as missing too.
+                Order =
+                    declared.Order
+                    ?? (
+                        IsWritten(annotations, AnnotationCatalog.OrderBy)
+                            ? new CollectionOrder(default, null)
+                            : null
+                    ),
+                Key =
+                    declared.Key
+                    ?? (
+                        IsWritten(annotations, AnnotationCatalog.Key)
+                            ? new MapKey(string.Empty, null)
+                            : null
+                    ),
+            }
         );
     }
+
+    private static bool IsWritten(IReadOnlyList<Annotation> annotations, string name) =>
+        annotations.Any(x => x.Name == name);
 
     private RemovedBlock ReadRemovedBlock()
     {
