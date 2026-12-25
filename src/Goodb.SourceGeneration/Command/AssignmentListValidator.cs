@@ -45,7 +45,10 @@ internal static class AssignmentListValidator
             command.Kind == CommandKind.Insert
                 ? Required(entity)
                     .Except(assigned, System.StringComparer.Ordinal)
-                    .Except(positions.Select(x => x.Member), System.StringComparer.Ordinal)
+                    .Except(
+                        SchemaFill.LeftOut(command, positions).Select(x => x.Member),
+                        System.StringComparer.Ordinal
+                    )
                     .Select(x =>
                         Report(
                             DiagnosticDescriptors.MissingRequiredMember,

@@ -49,8 +49,7 @@ internal static class FilledDocumentation
                 );
 
                 schema.AddRange(
-                    from position in positionsOf(entityOf(command))
-                    where command.Assignments.All(a => a.Column != position.Member)
+                    from position in SchemaFill.LeftOut(command, positionsOf(entityOf(command)))
                     let member = entity.Properties.First(x => x.Name == position.Member)
                     select Name(entity, member) + " = next in " + position.Owner.Name
                 );

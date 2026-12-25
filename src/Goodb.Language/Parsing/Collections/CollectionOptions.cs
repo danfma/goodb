@@ -50,7 +50,10 @@ internal static class CollectionOptions
                 {
                     Start = new CollectionStart(x.Values[0].Text, x.Location),
                 }
-        ),
+        )
+        {
+            NamesMembers = false,
+        },
         new(
             Key,
             [ReferenceKind.Set, ReferenceKind.Map],
@@ -164,7 +167,7 @@ internal static class CollectionOptions
             return $"'{option.Name}' is written twice";
         }
 
-        if (option.Name != Start && option.Values.Any(x => x.Kind == TokenKind.String))
+        if (definition.NamesMembers && option.Values.Any(x => x.Kind == TokenKind.String))
         {
             return "a member is named without quotes";
         }
@@ -207,6 +210,9 @@ internal static class CollectionOptions
         System.Func<DeclaredOptions, WrittenOption, DeclaredOptions> Apply
     )
     {
+        /// <summary>Whether its values are members of the element, which stand without quotes.</summary>
+        public bool NamesMembers { get; init; } = true;
+
         public bool IsOf(ReferenceKind kind) => Kinds.Contains(kind);
     }
 }

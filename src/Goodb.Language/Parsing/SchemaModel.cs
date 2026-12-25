@@ -197,6 +197,13 @@ internal sealed record ReferenceModel(
     /// <summary>The <c>start:</c> beside an <c>index:</c>; null without one.</summary>
     public CollectionStart? Start { get; init; }
 
+    /// <summary>
+    /// The members that order the elements in a read: the one of <c>index:</c>, ascending, or those of <c>order:</c>;
+    /// null without either.
+    /// </summary>
+    public IReadOnlyList<OrderMember>? ReadingOrder =>
+        Index is { } index ? [new OrderMember(index.Member, Descending: false)] : Order?.Members;
+
     /// <summary>The <c>key:</c> of a collection; null without one.</summary>
     public CollectionKey? Key { get; init; }
 
@@ -225,7 +232,19 @@ internal sealed record CollectionIndex(string Member, LocationInfo Location);
 /// <summary>The first position of a list, as written: a whole number, with its sign.</summary>
 /// <param name="Constant">The digits.</param>
 /// <param name="Location">Where the option stands.</param>
-internal sealed record CollectionStart(string Constant, LocationInfo Location);
+internal sealed record CollectionStart(string Constant, LocationInfo Location)
+{
+    /// <summary>The number, or null when no position could hold it.</summary>
+    public long? Value =>
+        long.TryParse(
+            Constant,
+            System.Globalization.NumberStyles.AllowLeadingSign,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var value
+        )
+            ? value
+            : null;
+}
 
 /// <summary>The key of a collection.</summary>
 /// <param name="Member">The member of the element.</param>

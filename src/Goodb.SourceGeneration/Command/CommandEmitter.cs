@@ -221,7 +221,19 @@ internal static class CommandEmitter
             // Bound after the values of the insert, which the statement writes first.
             var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
 
-            statements.Add(command, new Translated(assignments, onConflict, where, scope.Binds));
+            var positions =
+                command.Kind == CommandKind.Insert
+                    ? SchemaFill
+                        .OfPositions(command, root, entities, convention, assignments)
+                        .ToList()
+                    : [];
+
+            var translated = new Translated(assignments, onConflict, where, scope.Binds)
+            {
+                Positions = positions,
+            };
+
+            statements.Add(command, translated);
 
             if (name is not null)
             {
@@ -295,6 +307,7 @@ internal static class CommandEmitter
                 root,
                 entities.PositionsOf(root)
             ).Problems();
+
             diagnostics.AddRange(problems);
 
             // The values of the 'update' block are assigned as those of an 'update' are.
@@ -481,7 +494,6 @@ internal static class CommandEmitter
             CommandKind.Insert => EmitInsert(
                 command,
                 root,
-                entities,
                 convention,
                 statements[command],
                 out projection
@@ -489,7 +501,6 @@ internal static class CommandEmitter
             CommandKind.Update or CommandKind.Delete => EmitWrite(
                 command,
                 root,
-                entities,
                 convention,
                 statements[command],
                 out projection
@@ -555,7 +566,6 @@ internal static class CommandEmitter
     private static SqlStatement BuildStatement(
         CommandModel cmd,
         CatalogEntity root,
-        EntityCatalog entities,
         NamingConvention convention,
         ReturningShape? shape,
         Translated translated
@@ -572,9 +582,7 @@ internal static class CommandEmitter
 
             var written = translated
                 .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
-                .Concat(
-                    SchemaFill.OfPositions(cmd, root, entities, convention, translated.Assignments)
-                )
+                .Concat(translated.Positions)
                 .ToList();
 
             return new InsertStatement(
@@ -787,14 +795,7 @@ internal static class CommandEmitter
                 );
             }
 
-            var bstmt = BuildStatement(
-                bcmd,
-                bentry,
-                entities,
-                convention,
-                bshape,
-                statements[bcmd]
-            );
+            var bstmt = BuildStatement(bcmd, bentry, convention, bshape, statements[bcmd]);
 
             string bclr = "int";
             string? bmat = null;
@@ -826,7 +827,6 @@ internal static class CommandEmitter
         var tstmt = BuildStatement(
             terminal,
             terminalEntry,
-            entities,
             convention,
             terminalShape,
             statements[terminal]
@@ -857,7 +857,6 @@ internal static class CommandEmitter
     private static string EmitInsert(
         CommandModel command,
         CatalogEntity root,
-        EntityCatalog entities,
         NamingConvention convention,
         Translated translated,
         out string? projection
@@ -868,7 +867,7 @@ internal static class CommandEmitter
             command.Returning
             ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
-        var statement = BuildStatement(command, root, entities, convention, shape, translated);
+        var statement = BuildStatement(command, root, convention, shape, translated);
 
         return EmitShapedMethod(command, root, shape, statement, translated.Binds, out projection);
     }
@@ -878,7 +877,6 @@ internal static class CommandEmitter
     private static string EmitWrite(
         CommandModel command,
         CatalogEntity root,
-        EntityCatalog entities,
         NamingConvention convention,
         Translated translated,
         out string? projection
@@ -886,14 +884,7 @@ internal static class CommandEmitter
     {
         projection = null;
 
-        var statement = BuildStatement(
-            command,
-            root,
-            entities,
-            convention,
-            command.Returning,
-            translated
-        );
+        var statement = BuildStatement(command, root, convention, command.Returning, translated);
 
         return command.Returning is { } shape
             ? EmitShapedMethod(command, root, shape, statement, translated.Binds, out projection)
@@ -1088,7 +1079,11 @@ internal static class CommandEmitter
         IReadOnlyList<SqlAssignment> OnConflict,
         IReadOnlyList<SqlExpr> Where,
         IReadOnlyList<SqlBind> Binds
-    );
+    )
+    {
+        /// <summary>The positions that an insert computes, which its assignments do not give.</summary>
+        public IReadOnlyList<SqlAssignment> Positions { get; init; } = [];
+    }
 
     // A unit may bind two identical commands; each keeps its own filter.
     private sealed class ReferenceComparer : IEqualityComparer<CommandModel>

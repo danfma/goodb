@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
 
@@ -27,22 +26,11 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
                 from list in owner.References
                 where list.Index is not null && list.TargetEntity == element.Name
                 // One whose member cannot keep a position has failed the build, and there may be no column to write.
-                where ListPositionRules.CanKeep(list.Index!.Member, element)
+                where PositionMember.CanKeep(list.Index!.Member, element)
                 let backlinks = Backlinks.Of(element, owner, list)
                 where backlinks.Count == 1
-                select new ListPosition(list.Index!.Member, backlinks[0], StartOf(list))
+                // A start that is no number has failed the build, so what stands for it does not matter.
+                select new ListPosition(list.Index!.Member, backlinks[0], list.Start?.Value ?? 0)
             ).Distinct(),
         ];
-
-    // A start that is not a number of the member has failed the build, so what it reads as does not matter.
-    private static long StartOf(ReferenceModel list) =>
-        list.Start is { } start
-        && long.TryParse(
-            start.Constant,
-            NumberStyles.AllowLeadingSign,
-            CultureInfo.InvariantCulture,
-            out var value
-        )
-            ? value
-            : 0;
 }

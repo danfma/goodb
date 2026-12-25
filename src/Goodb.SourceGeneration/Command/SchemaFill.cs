@@ -26,6 +26,12 @@ internal static class SchemaFill
             new FilledValue(value)
         );
 
+    /// <summary>Those of <paramref name="positions"/> that <paramref name="command"/> does not assign.</summary>
+    public static IEnumerable<ListPosition> LeftOut(
+        CommandModel command,
+        IEnumerable<ListPosition> positions
+    ) => positions.Where(x => command.Assignments.All(a => a.Column != x.Member));
+
     /// <summary>
     /// The positions an insert computes, for the members that <paramref name="command"/> leaves out (034), from the
     /// owner that <paramref name="written"/> gives the row.
@@ -37,8 +43,7 @@ internal static class SchemaFill
         NamingConvention convention,
         IReadOnlyList<SqlAssignment> written
     ) =>
-        from position in entities.PositionsOf(root)
-        where command.Assignments.All(a => a.Column != position.Member)
+        from position in LeftOut(command, entities.PositionsOf(root))
         let member = root.Model.Properties.First(x => x.Name == position.Member)
         let column = EntityColumns.ValueColumn(member, convention)
         select new SqlAssignment(
@@ -94,7 +99,7 @@ internal static class SchemaFill
             ParamValue x => new ParamExpr(x.Index, type),
             ComputedValue x => new GroupExpr(x.Expr),
             // 'std::now()', the one function of the language, for a key that is a DateTime.
-            NativeValue => new GroupExpr(new NowExpr()),
+            NativeValue { Func: "now" } => new GroupExpr(new NowExpr()),
             _ => throw new System.NotSupportedException(
                 $"A reference cannot be written with {value.GetType().Name}."
             ),

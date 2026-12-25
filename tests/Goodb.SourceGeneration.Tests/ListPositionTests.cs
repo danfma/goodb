@@ -20,6 +20,7 @@ public sealed class ListPositionTests
         await Assert
             .That(Filled.Diagnostics(Schema("lines: List<Line>(index: position);"), Read))
             .IsEmpty();
+
         await Assert
             .That(generated)
             .Contains("ORDER BY \"lines\".\"position\" ASC, \"lines\".\"id\" ASC");
@@ -51,6 +52,27 @@ public sealed class ListPositionTests
 
         await Assert.That(Filled.Diagnostics(schema, Assigning)).IsEmpty();
         await Assert.That(Filled.Generated(schema, Assigning)).DoesNotContain("max(");
+    }
+
+    [Test]
+    [Arguments("Short")]
+    [Arguments("Int")]
+    [Arguments("Long")]
+    public async Task A_custom_scalar_over_a_whole_number_keeps_a_position(string type)
+    {
+        var schema = $$"""
+            module app;
+            scalar Rank extending {{type}};
+            entity Owner { @primary id: Long; lines: List<Line>(index: rank); }
+            entity Line { @primary id: Long; owner: Owner; text: String; @column("line_rank") rank: Rank; small: Short; }
+            """;
+
+        const string Units =
+            "mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = \"a\" l.small = 1 } }";
+
+        await Assert.That(Filled.Diagnostics(schema, Units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(schema, Units)).IsEmpty();
+        await Assert.That(Filled.Generated(schema, Units)).Contains("line_rank");
     }
 
     [Test]
@@ -118,6 +140,7 @@ public sealed class ListPositionTests
         var diagnostics = Filled.Diagnostics(
             $$"""
             module app;
+
             entity Owner { @primary id: Long; lines: List<Line>(index: position); }
             entity Line { @primary id: Long; position: Int; {{references}} }
             """
@@ -151,6 +174,7 @@ public sealed class ListPositionTests
         var diagnostics = Filled.Diagnostics(
             $$"""
             module app;
+
             entity Owner { @primary id: Long; {{members}} }
             {{other}}
             entity Line { @primary id: Long; position: Int; left: Owner; right: Owner; {{reference}} }
@@ -206,6 +230,7 @@ public sealed class ListPositionTests
         await Assert
             .That(diagnostics)
             .DoesNotContain(x => x.StartsWith("CS", System.StringComparison.Ordinal));
+
         await Assert
             .That(diagnostics)
             .Contains(x => x.StartsWith("ORM311 ", System.StringComparison.Ordinal));

@@ -41,8 +41,8 @@ internal static class CollectionRules
         collection.Kind switch
         {
             // The key of the element ends the order, so it has to be one that can be written.
-            ReferenceKind.List => (collection.Order ?? (object?)collection.Index) is not null
-                && !OrderProblems(collection, element).Any()
+            ReferenceKind.List => collection.ReadingOrder is not null
+                && !ListProblems(collection, element).Any()
                 && EntityColumns
                     .KeyMemberNames(element)
                     .All(name => IsColumn(name, element, hasTarget)),
@@ -87,7 +87,7 @@ internal static class CollectionRules
 
             if (collection.Kind == ReferenceKind.List)
             {
-                foreach (var problem in OrderProblems(collection, element))
+                foreach (var problem in ListProblems(collection, element))
                 {
                     yield return problem;
                 }
@@ -140,7 +140,7 @@ internal static class CollectionRules
         );
     }
 
-    private static IEnumerable<DiagnosticInfo> OrderProblems(
+    private static IEnumerable<DiagnosticInfo> ListProblems(
         ReferenceModel collection,
         EntityModel element
     )
@@ -150,7 +150,7 @@ internal static class CollectionRules
             yield return problem;
         }
 
-        if (collection.Order is null && collection.Index is null)
+        if (collection.ReadingOrder is null)
         {
             // One that was written and refused is reported once, not as missing too.
             if (collection.IsOptionRefused)

@@ -50,6 +50,7 @@ public sealed class CollectionIndexConformanceTests
         await Assert
             .That(lines.Select(x => x.Text).SequenceEqual(["tie", "after", "first"]))
             .IsTrue();
+
         await Assert.That(lines.Select(x => x.Position).SequenceEqual([7, 8, 9])).IsTrue();
         await Assert.That(lines[0].Id).IsEqualTo(moved);
     }
@@ -88,6 +89,7 @@ public sealed class CollectionIndexConformanceTests
         var lines = (await session.Invoices().ToListAsync())[0].Lines;
 
         await Assert.That(lines.Select(x => x.Position).SequenceEqual([0, 1, 2])).IsTrue();
+
         await Assert
             .That(lines.Select(x => x.Text).SequenceEqual(["one", "two", "three"]))
             .IsTrue();
