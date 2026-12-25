@@ -2,33 +2,31 @@
 module longnames;
 
 entity Person {
-  id: Int { constraint primary; }
+  @primary id: Int;
 }
 
 entity OrganizationMembershipInvitationAuditLog {
-  id: Int { constraint primary; }
+  @primary id: Int;
   approving_manager_primary: Person?;
   approving_manager_secondary: Person?;
 }
 
 # Constraint names that would be one name once cut: two of a table, and two of tables with a long name in common.
 entity OrganizationMembershipInvitationRevocation {
-  id: Int { constraint primary; }
-  approving_manager_primary_code: Int {
-    constraint unique;
-    constraint min(0);
-  }
-  approving_manager_secondary_code: Int {
-    constraint unique;
-    constraint min(0);
-  }
+  @primary id: Int;
+  @unique
+  @min(0)
+  approving_manager_primary_code: Int;
+  @unique
+  @min(0)
+  approving_manager_secondary_code: Int;
 }
 
 # A composite key of a table whose name leaves no room for `_pkey`.
+@primary(invitation, attempt)
 entity OrganizationMembershipInvitationRevocationAuditTrailEntryRecord {
   invitation: Int;
   attempt: Int;
-  constraint primary on (invitation, attempt);
 }
 
 mutation add_record(invitation: Int, attempt: Int) {
@@ -47,8 +45,9 @@ mutation add_revocation(id: Int, first: Int, second: Int) {
 }
 
 # A key of one column of a table with the longest name: PostgreSQL shortens the name of the table in `…_pkey`.
-entity LongestTable db("organization_membership_invitation_revocation_longest_table_abc") {
-  id: Int { constraint primary; }
+@table("organization_membership_invitation_revocation_longest_table_abc")
+entity LongestTable {
+  @primary id: Int;
 }
 
 mutation add_longest(id: Int) { insert LongestTable t { t.id = id } }

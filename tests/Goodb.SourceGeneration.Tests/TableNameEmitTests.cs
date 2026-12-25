@@ -12,8 +12,9 @@ public sealed class TableNameEmitTests
     private const string Schema = """
         module app;
 
-        entity Target db("targets") { id: Int { constraint primary; } owners: Set<Owner>; }
-        entity Owner { id: Int { constraint primary; } target: Target; }
+        @table("targets")
+        entity Target { @primary id: Int; owners: Set<Owner>; }
+        entity Owner { @primary id: Int; target: Target; }
 
         query shaped() { from t in Target select t { id, owners: { id } } }
         query navigated() { from o in Owner select { id = o.target.id } }

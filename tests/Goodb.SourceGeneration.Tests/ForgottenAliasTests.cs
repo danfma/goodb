@@ -133,7 +133,7 @@ public sealed class ForgottenAliasTests
     public async Task A_check_of_the_schema_is_not_affected()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "entity Same { id: Int { constraint primary; } low: Int; constraint check (low == low && 1 == 1); }"
+            "@check(low == low && 1 == 1) entity Same { @primary id: Int; low: Int; }"
         );
 
         await Assert.That(diagnostics).IsEmpty();

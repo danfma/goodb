@@ -10,10 +10,10 @@ internal static class UnitRun
     private const string Schema = """
         module app;
 
-        entity Author { id: Uuid { constraint primary; } name: String; nick: String?; }
+        entity Author { @primary id: Uuid; name: String; nick: String?; }
 
         entity Article {
-          id: Uuid { constraint primary; }
+          @primary id: Uuid;
           title: String;
           words: Int;
           rating: Double?;
@@ -26,7 +26,7 @@ internal static class UnitRun
           tags: Set<Tag>;
         }
 
-        entity Tag { id: Uuid { constraint primary; } label: String; article: Article; }
+        entity Tag { @primary id: Uuid; label: String; article: Article; }
         """;
 
     public static GeneratorDriverRunResult Of(string units) =>

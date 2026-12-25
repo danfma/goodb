@@ -2,7 +2,7 @@
 module held;
 
 entity Item {
-  id: Int { constraint primary; }
+  @primary id: Int;
   n: Int;
   s: String;
   price: Decimal;

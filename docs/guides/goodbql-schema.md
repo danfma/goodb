@@ -29,12 +29,12 @@ An `abstract entity` has no table, so no reference or collection targets one (`O
 
 ```goql
 entity User {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   email: String;
   created_at: DateTime;
   bio: String?;
   posts: Set<Post>;
-  version: Int { constraint concurrency; }
+  @concurrency version: Int;
 }
 ```
 
@@ -119,7 +119,7 @@ abstract entity Audited {
 }
 
 entity Post extending Audited {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   editor: User?;
   title: String;
 }
@@ -135,8 +135,8 @@ A member is a name, a type and, optionally, a block of constraints and annotatio
 
 ```goql
 entity Account {
-  id: Uuid { constraint primary; }
-  email: String { constraint unique; constraint max_length(200); }
+  @primary id: Uuid;
+  @unique @max_length(200) email: String;
   nickname: String?;
 }
 ```
@@ -239,8 +239,8 @@ is read. It is a `System.DateTime` in C#.
 
 ```goql
 entity Appointment {
-  id: Uuid { constraint primary; }
-  starts: LocalDateTime { constraint min("2000-01-01T00:00:00"); }
+  @primary id: Uuid;
+  @min("2000-01-01T00:00:00") starts: LocalDateTime;
   cancelled: LocalDateTime?;
 }
 ```
@@ -371,9 +371,9 @@ A parameter has the type of the member. The one exception is a narrower number o
 
 ```goql
 entity Account {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   balance: Decimal;
-  version: Int { constraint concurrency; }
+  @concurrency version: Int;
 }
 ```
 
@@ -396,11 +396,11 @@ mutation set_balance(id: Uuid, version: Int, balance: Decimal) {
 A unique constraint over several members is written on the entity. It may name a single reference, which stands for its foreign key:
 
 ```goql
+@unique(warehouse, code)
 entity Shelf {
-  id: Int { constraint primary; }
+  @primary id: Int;
   warehouse: Warehouse;
   code: String;
-  constraint unique on (warehouse, code);
 }
 ```
 
@@ -412,7 +412,7 @@ A single reference is written as the target entity type, with `?` when it may be
 
 ```goql
 entity Post {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   author: User;
   reviewer: User?;
 }
@@ -495,16 +495,16 @@ query users_with_posts() {
 module app;
 
 entity User {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   email: String;
   created_at: DateTime;
   bio: String?;
   posts: Set<Post>;
-  version: Int { constraint concurrency; }
+  @concurrency version: Int;
 }
 
 entity Post {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   title: String;
   author: User;
 }

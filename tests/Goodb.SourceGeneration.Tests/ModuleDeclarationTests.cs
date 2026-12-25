@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>A file declares its module first: the generated namespace and class names come from it.</summary>
 public sealed class ModuleDeclarationTests
 {
-    private const string Entity = "entity Widget { id: Int { constraint primary; } }";
+    private const string Entity = "entity Widget { @primary id: Int; }";
 
     private const string Query = "query widgets() { from w in Widget select w }";
 

@@ -1,0 +1,153 @@
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+
+namespace Goodb.SourceGeneration.Parsing.Annotations;
+
+/// <summary>Turns the annotations of one declaration into what they say, refusing those that say nothing there.</summary>
+internal static class DeclarationAnnotations
+{
+    public static DeclaredAnnotations Read(
+        TokenStream tokens,
+        IReadOnlyList<Annotation> annotations,
+        AnnotationTarget target
+    )
+    {
+        var constraints = new List<ConstraintModel>();
+        var declared = new DeclaredAnnotations(constraints);
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+
+        foreach (var annotation in annotations)
+        {
+            if (Admit(tokens, annotation, target, seen) is not { } definition)
+            {
+                continue;
+            }
+
+            var positional = annotation.Arguments.Where(x => x.Name is null).ToList();
+
+            if (definition.Constraint is { } kind)
+            {
+                constraints.Add(Constraint(kind, annotation, target));
+            }
+            else if (definition.Name == AnnotationCatalog.Column)
+            {
+                declared = declared with { Column = TextLiteral.DecodeSchema(positional[0].Value) };
+            }
+            else if (definition.Name == AnnotationCatalog.Schema)
+            {
+                declared = declared with { Schema = positional[0].Value };
+            }
+            else
+            {
+                declared = declared with
+                {
+                    Table = positional.FirstOrDefault()?.Value,
+                    Schema = Named(annotation, AnnotationCatalog.Schema),
+                };
+            }
+        }
+
+        return declared;
+    }
+
+    // What is known, stands where it has a meaning, is not there already and has its arguments.
+    private static AnnotationDefinition? Admit(
+        TokenStream tokens,
+        Annotation annotation,
+        AnnotationTarget target,
+        HashSet<string> seen
+    )
+    {
+        if (AnnotationCatalog.Find(annotation.Name) is not { } definition)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.UnknownAnnotation,
+                annotation.Location,
+                annotation.Name,
+                AnnotationCatalog.ClosestTo(annotation.Name)
+            );
+
+            return null;
+        }
+
+        if (AnnotationPlacement.Refusal(definition, annotation, target) is { } refusal)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                annotation.Location,
+                refusal
+            );
+
+            return null;
+        }
+
+        if (!MayRepeat(definition, target) && !seen.Add(definition.Name))
+        {
+            tokens.Report(
+                DiagnosticDescriptors.RepeatedAnnotation,
+                annotation.Location,
+                definition.Name,
+                target.Name
+            );
+
+            return null;
+        }
+
+        // What is wrong with it is said; its arguments are not all there to be judged.
+        if (annotation.IsMalformed)
+        {
+            return null;
+        }
+
+        if (AnnotationArguments.Fault(definition, annotation, target) is { } fault)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.WrongAnnotationArguments,
+                annotation.Location,
+                definition.Name,
+                fault
+            );
+
+            return null;
+        }
+
+        return definition;
+    }
+
+    private static bool MayRepeat(AnnotationDefinition definition, AnnotationTarget target) =>
+        definition.Constraint == ConstraintKind.Check
+        || (definition.Constraint == ConstraintKind.Unique && target.IsEntity);
+
+    private static ConstraintModel Constraint(
+        ConstraintKind kind,
+        Annotation annotation,
+        AnnotationTarget target
+    )
+    {
+        var positional = annotation.Arguments.Where(x => x.Name is null);
+        var namesMembers =
+            target.IsEntity && kind is ConstraintKind.Primary or ConstraintKind.Unique;
+
+        var arguments = namesMembers
+            ? []
+            : positional
+                .Select(x => new ConstraintArg(
+                    null,
+                    TextLiteral.DecodeSchema(x.Value),
+                    x.Kind == TokenKind.String
+                ))
+                .ToArray();
+
+        return new ConstraintModel(
+            kind,
+            new EquatableArray<ConstraintArg>(arguments),
+            new EquatableArray<string>(namesMembers ? [.. positional.Select(x => x.Value)] : []),
+            annotation.Check,
+            Named(annotation, "name"),
+            annotation.Location
+        );
+    }
+
+    private static string? Named(Annotation annotation, string name) =>
+        annotation.Arguments.FirstOrDefault(x => x.Name == name)?.Value;
+}

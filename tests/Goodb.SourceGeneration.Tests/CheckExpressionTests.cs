@@ -67,8 +67,9 @@ public sealed class CheckExpressionTests
         var source = $$"""
             module app;
 
+            @check({{expression}})
             entity Sample {
-              id: Uuid { constraint primary; }
+              @primary id: Uuid;
               a: Int;
               b: Int;
               big: Long;
@@ -77,7 +78,6 @@ public sealed class CheckExpressionTests
               done: Bool;
               at: DateTime;
               day: Date;
-              constraint check ({{expression}});
             }
             """;
 

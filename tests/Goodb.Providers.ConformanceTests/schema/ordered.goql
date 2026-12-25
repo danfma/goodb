@@ -2,15 +2,15 @@
 module ordered;
 
 entity Maker {
-  id: Int { constraint primary; }
+  @primary id: Int;
   name: String;
 }
 
 entity Piece {
-  id: Int { constraint primary; }
+  @primary id: Int;
   title: String;
   note: String?;
-  code: String { constraint unique; }
+  @unique code: String;
   pages: Int;
   maker: Maker;
   editor: Maker?;
@@ -18,7 +18,7 @@ entity Piece {
 }
 
 entity Mark {
-  id: Int { constraint primary; }
+  @primary id: Int;
   label: String;
   piece: Piece;
 }

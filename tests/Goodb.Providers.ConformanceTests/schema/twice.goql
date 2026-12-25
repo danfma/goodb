@@ -2,17 +2,16 @@
 # key said twice.
 module twice;
 
+@unique(code)
+@check(guests > 0)
+@check(guests < 10, name: "small_party")
 entity Booking {
-  id: Int { constraint primary; }
-  nights: Int {
-    constraint check (nights > 0);
-    constraint check (nights < 30) as short_stay;
-  }
+  @primary id: Int;
+  @check(nights > 0)
+  @check(nights < 30, name: "short_stay")
+  nights: Int;
   guests: Int;
-  code: Int { constraint unique; }
-  constraint unique on (code);
-  constraint check (guests > 0);
-  constraint check (guests < 10) as small_party;
+  @unique code: Int;
 }
 
 mutation add_booking(id: Int, nights: Int, guests: Int, code: Int) {
@@ -21,37 +20,37 @@ mutation add_booking(id: Int, nights: Int, guests: Int, code: Int) {
 
 # A key that is named on its member.
 entity Pass {
-  id: Int { constraint primary as pass_identity; }
+  @primary(name: "pass_identity") id: Int;
 }
 
 mutation add_pass(id: Int) { insert Pass p { p.id = id } }
 
 # A unique constraint that repeats the key.
 entity Ticket {
-  id: Int { constraint primary; constraint unique; }
+  @primary @unique id: Int;
 }
 
 # A name written as the generator would give it, and a name written for a unique constraint that repeats the key.
+@check(row > 0, name: "seat_row")
+@check(row < 9, name: "seat_check")
 entity Seat {
-  id: Int { constraint primary; constraint unique as seat_identity; }
+  @primary @unique(name: "seat_identity") id: Int;
   row: Int;
-  constraint check (row > 0) as seat_row;
-  constraint check (row < 9) as seat_check;
 }
 
 mutation add_seat(id: Int, row: Int) { insert Seat s { s.id = id s.row = row } }
 
 # A check is a name of its table alone.
+@check(amount > 0, name: "positive")
 entity Purchase {
-  id: Int { constraint primary; }
+  @primary id: Int;
   amount: Int;
-  constraint check (amount > 0) as positive;
 }
 
+@check(amount > 0, name: "positive")
 entity Refund {
-  id: Int { constraint primary; }
+  @primary id: Int;
   amount: Int;
-  constraint check (amount > 0) as positive;
 }
 
 mutation add_purchase(id: Int, amount: Int) { insert Purchase p { p.id = id p.amount = amount } }

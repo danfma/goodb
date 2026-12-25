@@ -118,7 +118,7 @@ internal static class SchemaSnapshotEmitter
         );
     }
 
-    // Said only of a name that db("…") gave (027).
+    // Said only of a name that @table gave (027).
     private static string NameMark(bool isNameExplicit) =>
         isNameExplicit ? " { IsNameExplicit = true }" : "";
 

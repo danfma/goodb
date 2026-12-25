@@ -2,9 +2,9 @@
 module bounds;
 
 entity Shift {
-  id: Int { constraint primary; }
-  day: Date { constraint min("2020-01-01"); constraint max_exclusive("2030-01-01"); }
-  starts: Time { constraint range("08:00:00", "18:00:00"); }
+  @primary id: Int;
+  @min("2020-01-01") @max_exclusive("2030-01-01") day: Date;
+  @range("08:00:00", "18:00:00") starts: Time;
 }
 
 mutation add_shift(id: Int, day: Date, starts: Time) {
@@ -12,8 +12,8 @@ mutation add_shift(id: Int, day: Date, starts: Time) {
 }
 
 entity Break {
-  id: Int { constraint primary; }
-  ends: Time { constraint max("18:00:00.500"); }
+  @primary id: Int;
+  @max("18:00:00.500") ends: Time;
 }
 
 mutation add_break(id: Int, ends: Time) { insert Break b { b.id = id b.ends = ends } }

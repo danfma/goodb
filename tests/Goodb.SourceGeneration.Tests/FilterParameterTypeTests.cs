@@ -16,12 +16,12 @@ public sealed class FilterParameterTypeTests
         module app;
 
         entity Owner {
-          id: Int { constraint primary; }
+          @primary id: Int;
           name: String;
         }
 
         entity A {
-          id: Int { constraint primary; }
+          @primary id: Int;
           n: Int; s: String; b: Bool; u: Uuid; day: Date; at: DateTime; data: Json;
           price: Decimal; ratio: Double; owner: Owner;
         }

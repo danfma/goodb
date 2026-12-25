@@ -154,7 +154,7 @@ internal static class CheckDefinition
                     member.Name,
                     // A check has no word for true or false.
                     type == "Bool"
-                        ? $"write check ({member.Name}) or check (!{member.Name})"
+                        ? $"write @check({member.Name}) or @check(!{member.Name})"
                         : ConstraintArguments.HowToWrite(type)
                 );
 

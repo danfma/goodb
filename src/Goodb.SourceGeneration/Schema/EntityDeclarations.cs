@@ -32,7 +32,7 @@ internal static class EntityDeclarations
 
     /// <summary>
     /// ORM100 for each module whose files do not give it one database schema. A file says something when it declares
-    /// a table or writes <c>db("…")</c>.
+    /// a table or writes <c>@schema</c>.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> DisagreeingOnSchema(
         IEnumerable<SchemaModel> schemas
@@ -51,7 +51,7 @@ internal static class EntityDeclarations
                         " and ",
                         x.Select(d =>
                             d.ModuleSchema is { } named
-                                ? $"db(\"{named}\") in '{d.FilePath}'"
+                                ? $"@schema(\"{named}\") in '{d.FilePath}'"
                                 : $"none in '{d.FilePath}'"
                         )
                     ),
@@ -60,7 +60,7 @@ internal static class EntityDeclarations
 
     /// <summary>
     /// ORM013 for entities that become one table on either database. On SQLite, which has no schemas, a table is named
-    /// <c>{schema}.{entity}</c> unless <c>db("…")</c> names it, and the case of ASCII letters is ignored; on
+    /// <c>{schema}.{entity}</c> unless <c>@table</c> names it, and the case of ASCII letters is ignored; on
     /// PostgreSQL it is its schema and its name, as far as PostgreSQL keeps it.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> SharingATable(

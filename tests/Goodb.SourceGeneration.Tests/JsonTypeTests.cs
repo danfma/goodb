@@ -40,17 +40,21 @@ public sealed class JsonTypeTests
     }
 
     [Test]
-    [Arguments("raw: JsonText { constraint unique; }")]
-    [Arguments("raw: JsonText { constraint one_of(\"1\", \"2\"); }")]
-    [Arguments("raw: JsonText; constraint unique on (id, raw);")]
-    [Arguments("raw: JsonText { constraint check (raw != \"\"); }")]
-    [Arguments("raw: JsonText; constraint check (raw != \"\");")]
-    [Arguments("data: Json; constraint check ((data) < \"{}\");")]
-    [Arguments("data: Json; constraint check (\"{}\" >= data);")]
-    [Arguments("data: Json { constraint concurrency; }")]
-    public async Task Constraint_the_type_does_not_support_reports_ORM030(string members)
+    [Arguments("", "@unique raw: JsonText;")]
+    [Arguments("", "@one_of(\"1\", \"2\") raw: JsonText;")]
+    [Arguments("@unique(id, raw)", "raw: JsonText;")]
+    [Arguments("", "@check(raw != \"\") raw: JsonText;")]
+    [Arguments("@check(raw != \"\")", "raw: JsonText;")]
+    [Arguments("@check((data) < \"{}\")", "data: Json;")]
+    [Arguments("@check(\"{}\" >= data)", "data: Json;")]
+    [Arguments("", "@primary data: Json;")]
+    [Arguments("", "@concurrency data: Json;")]
+    public async Task Constraint_the_type_does_not_support_reports_ORM030(
+        string ofTheEntity,
+        string members
+    )
     {
-        var ids = DiagnosticIds($"entity Bad {{ id: Uuid {{ constraint primary; }} {members} }}");
+        var ids = DiagnosticIds($"{ofTheEntity} entity Bad {{ @primary id: Uuid; {members} }}");
 
         await Assert.That(ids).IsEquivalentTo(["ORM030"]);
     }
@@ -58,7 +62,7 @@ public sealed class JsonTypeTests
     [Test]
     public async Task A_Json_primary_key_reports_ORM030()
     {
-        var ids = DiagnosticIds("entity Bad { data: Json { constraint primary; } }");
+        var ids = DiagnosticIds("entity Bad { @primary data: Json; }");
 
         await Assert.That(ids).IsEquivalentTo(["ORM030"]);
     }
@@ -68,11 +72,11 @@ public sealed class JsonTypeTests
     {
         var ids = DiagnosticIds(
             """
+            @check(size > 0 && data != "{}")
             entity Good {
-              id: Uuid { constraint primary; }
+              @primary id: Uuid;
               size: Int;
-              data: Json { constraint unique; }
-              constraint check (size > 0 && data != "{}");
+              @unique data: Json;
             }
             """
         );
@@ -91,8 +95,8 @@ public sealed class JsonTypeTests
         var source = $$"""
             module app;
 
-            entity Doc { id: Uuid { constraint primary; } data: Json; raw: JsonText; }
-            entity Note { id: Uuid { constraint primary; } doc: Doc; }
+            entity Doc { @primary id: Uuid; data: Json; raw: JsonText; }
+            entity Note { @primary id: Uuid; doc: Doc; }
 
             {{units}}
             """;

@@ -19,9 +19,9 @@ public sealed class NamingDiagnosticTests
             module shop;
 
             entity Thing {
-              id: Uuid { constraint primary; }
+              @primary id: Uuid;
               userId: Int;
-              owner: Int { annotation column("user_id"); }
+              @column("user_id") owner: Int;
             }
             """;
 
@@ -40,7 +40,7 @@ public sealed class NamingDiagnosticTests
             module shop;
 
             entity Thing {
-              id: Uuid { constraint primary; }
+              @primary id: Uuid;
               userId: Int;
               tenantId: Int;
             }
@@ -55,15 +55,18 @@ public sealed class NamingDiagnosticTests
     }
 
     [Test]
-    [Arguments("  userId: Int;\n  owner: Int { annotation column(\"user_id\"); }")]
-    [Arguments("  owner: Int { annotation column(\"user_id\"); }\n  userId: Int;")]
-    [Arguments("  user_key: Other;\n  owner: Int { annotation column(\"user_key_id\"); }")]
-    [Arguments("  owner: Int { annotation column(\"user_key_id\"); }\n  user_key: Other;")]
-    public async Task A_column_collision_is_reported_at_the_second_member(string members)
+    [Arguments("  userId: Int;\n  @column(\"user_id\") owner: Int;", 21)]
+    [Arguments("  @column(\"user_id\") owner: Int;\n  userId: Int;", 2)]
+    [Arguments("  user_key: Other;\n  @column(\"user_key_id\") owner: Int;", 25)]
+    [Arguments("  @column(\"user_key_id\") owner: Int;\n  user_key: Other;", 2)]
+    public async Task A_column_collision_is_reported_at_the_second_member(
+        string members,
+        int column
+    )
     {
         var schema =
-            "module shop;\nentity Other { id: Int { constraint primary; } }\n"
-            + "entity Thing {\n  id: Uuid { constraint primary; }\n"
+            "module shop;\nentity Other { @primary id: Int; }\n"
+            + "entity Thing {\n  @primary id: Uuid;\n"
             + members
             + "\n}\n";
 
@@ -76,6 +79,6 @@ public sealed class NamingDiagnosticTests
 
         await Assert.That(span.Path).IsEqualTo("schema/shop.goql");
         await Assert.That(span.StartLinePosition.Line).IsEqualTo(5);
-        await Assert.That(span.StartLinePosition.Character).IsEqualTo(2);
+        await Assert.That(span.StartLinePosition.Character).IsEqualTo(column);
     }
 }

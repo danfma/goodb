@@ -13,11 +13,11 @@ public sealed class ReferenceJoinKeyTests
     private static readonly string[] MissingKey = ["ORM098"];
 
     private const string SeveralColumns =
-        "entity Target { a: Int; b: Int; name: String; constraint primary on (a, b); }";
+        "@primary(a, b) entity Target { a: Int; b: Int; name: String; }";
 
     private const string NoKey = "entity Target { name: String; }";
 
-    private const string Owner = "entity Owner { id: Int { constraint primary; } target: Target; }";
+    private const string Owner = "entity Owner { @primary id: Int; target: Target; }";
 
     [Test]
     [Arguments(SeveralColumns)]
@@ -57,7 +57,7 @@ public sealed class ReferenceJoinKeyTests
     public async Task A_collection_needs_a_single_column_key_of_its_owner()
     {
         var diagnostics = Diagnose(
-            "entity Target { a: Int; b: Int; owners: Set<Owner>; constraint primary on (a, b); }",
+            "@primary(a, b) entity Target { a: Int; b: Int; owners: Set<Owner>; }",
             "query q() { from t in Target select t { a, owners: { id } } }"
         );
 

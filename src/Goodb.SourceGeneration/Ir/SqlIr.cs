@@ -17,7 +17,7 @@ internal abstract record SqlStatement;
 /// <summary>A (optionally schema-qualified) table reference; names already resolved (FR-045/FR-052).</summary>
 /// <param name="Schema">The database schema.</param>
 /// <param name="Name">The table name.</param>
-/// <param name="IsNameExplicit">Whether <c>db("…")</c> gave the name, which is then the whole name on SQLite (027).</param>
+/// <param name="IsNameExplicit">Whether <c>@table</c> gave the name, which is then the whole name on SQLite (027).</param>
 internal sealed record TableRef(string? Schema, string Name, bool IsNameExplicit = false);
 
 /// <summary>A column definition for DDL: resolved name, GoodbQL value type (the renderer maps it to a

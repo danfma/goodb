@@ -8,7 +8,7 @@ public sealed class SchemaOfTheProjectUseCases
         module agenda;
 
         entity Event {
-          id: Int { constraint primary; }
+          @primary id: Int;
           name: String;
         }
         """;

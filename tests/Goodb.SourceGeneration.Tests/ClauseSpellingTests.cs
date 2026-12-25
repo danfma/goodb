@@ -113,7 +113,7 @@ public sealed class ClauseSpellingTests
         "is null"
     )]
     [Arguments(
-        "entity Note { id: Uuid { constraint primary; } body: String?; constraint check (body isnotnull); }",
+        "@check(body isnotnull) entity Note { @primary id: Uuid; body: String?; }",
         "is not null"
     )]
     public async Task A_joined_operator_is_refused_inside_any_expression(

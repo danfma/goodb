@@ -1,10 +1,10 @@
 module typed;
 
-scalar Money extending Decimal { }
-scalar TicketCode extending Uuid { }
+scalar Money extending Decimal;
+scalar TicketCode extending Uuid;
 
 entity Sample {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   text: String;
   letter: Char;
   tiny: Byte;
@@ -89,12 +89,11 @@ query sample_by_id(id: Uuid) {
 }
 
 # The constraints write the keys in lower case, which a parameter is not sent in on SQLite.
+@check(model != "0000000c-0000-0000-0000-00000000000d")
 entity Device {
-  id: Uuid { constraint primary; }
-  model: Uuid {
-    constraint one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d");
-  }
-  constraint check (model != "0000000c-0000-0000-0000-00000000000d");
+  @primary id: Uuid;
+  @one_of("0000000a-0000-0000-0000-00000000000b", "0000000c-0000-0000-0000-00000000000d")
+  model: Uuid;
 }
 
 mutation insert_literal_device() {
@@ -120,13 +119,13 @@ query devices_by_model(model: Uuid) {
 
 # Bounds that are cut to the last microsecond of year 9999, which stands for DateTime.MaxValue.
 entity Horizon {
-  id: Int { constraint primary; }
-  at_most: DateTime? { constraint max("9999-12-31T23:59:59.9999999Z"); }
-  wall_at_most: LocalDateTime? { constraint max("9999-12-31T23:59:59.9999999"); }
-  below: DateTime? { constraint max_exclusive("9999-12-31T23:59:59.999999Z"); }
-  wall_below: LocalDateTime? { constraint max_exclusive("9999-12-31T23:59:59.999999"); }
-  checked: DateTime? { constraint check (checked >= "9999-12-31T23:59:59.999999Z"); }
-  wall_chosen: LocalDateTime? { constraint one_of("9999-12-31T23:59:59.999999"); }
+  @primary id: Int;
+  @max("9999-12-31T23:59:59.9999999Z") at_most: DateTime?;
+  @max("9999-12-31T23:59:59.9999999") wall_at_most: LocalDateTime?;
+  @max_exclusive("9999-12-31T23:59:59.999999Z") below: DateTime?;
+  @max_exclusive("9999-12-31T23:59:59.999999") wall_below: LocalDateTime?;
+  @check(checked >= "9999-12-31T23:59:59.999999Z") checked: DateTime?;
+  @one_of("9999-12-31T23:59:59.999999") wall_chosen: LocalDateTime?;
 }
 
 mutation insert_at_most(id: Int, at: DateTime, wall: LocalDateTime) {
@@ -143,13 +142,13 @@ mutation insert_checked(id: Int, at: DateTime, wall: LocalDateTime) {
 
 # Bounds of a Date and a Time.
 entity Term {
-  id: Int { constraint primary; }
-  starts: Date? { constraint min("2024-01-01"); constraint max("2030-12-31"); }
-  inside: Date? { constraint min_exclusive("2024-01-01"); constraint max_exclusive("2030-12-31"); }
-  opens: Time? { constraint range("08:00", "18:00:00.5"); }
-  day: Date? { constraint one_of("2024-01-02", "2024-01-03"); }
-  hour: Time? { constraint one_of("10:00", "11:30:00.25"); }
-  noon: Time? { constraint check (noon == "12:00"); }
+  @primary id: Int;
+  @min("2024-01-01") @max("2030-12-31") starts: Date?;
+  @min_exclusive("2024-01-01") @max_exclusive("2030-12-31") inside: Date?;
+  @range("08:00", "18:00:00.5") opens: Time?;
+  @one_of("2024-01-02", "2024-01-03") day: Date?;
+  @one_of("10:00", "11:30:00.25") hour: Time?;
+  @check(noon == "12:00") noon: Time?;
 }
 
 mutation add_term_start(id: Int, value: Date) { insert Term t { t.id = id t.starts = value } }
@@ -161,15 +160,15 @@ mutation add_term_noon(id: Int, value: Time) { insert Term t { t.id = id t.noon 
 
 # Bounds at the smallest value of each type, which PostgreSQL holds as -infinity, and the largest date, as infinity.
 entity Dawn {
-  id: Int { constraint primary; }
-  at_least: DateTime? { constraint min("0001-01-01T00:00:00Z"); }
-  wall_at_least: LocalDateTime? { constraint min("0001-01-01T00:00:00"); }
-  day_at_least: Date? { constraint min("0001-01-01"); }
-  day_at_most: Date? { constraint max("9999-12-31"); }
-  above: DateTime? { constraint min_exclusive("0001-01-01T00:00:00Z"); }
-  wall_above: LocalDateTime? { constraint min_exclusive("0001-01-01T00:00:00"); }
-  day_above: Date? { constraint min_exclusive("0001-01-01"); }
-  day_below: Date? { constraint max_exclusive("9999-12-31"); }
+  @primary id: Int;
+  @min("0001-01-01T00:00:00Z") at_least: DateTime?;
+  @min("0001-01-01T00:00:00") wall_at_least: LocalDateTime?;
+  @min("0001-01-01") day_at_least: Date?;
+  @max("9999-12-31") day_at_most: Date?;
+  @min_exclusive("0001-01-01T00:00:00Z") above: DateTime?;
+  @min_exclusive("0001-01-01T00:00:00") wall_above: LocalDateTime?;
+  @min_exclusive("0001-01-01") day_above: Date?;
+  @max_exclusive("9999-12-31") day_below: Date?;
 }
 
 mutation add_dawn_at_least(id: Int, at: DateTime, wall: LocalDateTime, first: Date, last: Date) {
@@ -219,11 +218,11 @@ mutation update_named_like_keywords(default: Uuid, class: String) {
 }
 
 entity Gauge {
-  id: Int { constraint primary; }
-  level: Int { constraint range(min = -5, max = -1); }
-  ratio: Double { constraint min_exclusive(-0.5); }
-  balance: Decimal { constraint max(-1.25); }
-  pick: Int { constraint one_of(-1, -2); }
+  @primary id: Int;
+  @range(-5, -1) level: Int;
+  @min_exclusive(-0.5) ratio: Double;
+  @max(-1.25) balance: Decimal;
+  @one_of(-1, -2) pick: Int;
 }
 
 mutation insert_gauge(id: Int, level: Int, ratio: Double, balance: Decimal, pick: Int) {
@@ -238,11 +237,11 @@ mutation insert_gauge(id: Int, level: Int, ratio: Double, balance: Decimal, pick
 
 # Bounds of a Time at the microsecond, against the seven decimals a TimeOnly has.
 entity Shift {
-  id: Int { constraint primary; }
-  at_most: Time? { constraint max("23:59:59.9999999"); }
-  below: Time? { constraint max_exclusive("23:59:59.9999999"); }
-  above: Time? { constraint min_exclusive("10:00:00.5"); }
-  chosen: Time? { constraint one_of("11:30:00.25", "12:00"); }
+  @primary id: Int;
+  @max("23:59:59.9999999") at_most: Time?;
+  @max_exclusive("23:59:59.9999999") below: Time?;
+  @min_exclusive("10:00:00.5") above: Time?;
+  @one_of("11:30:00.25", "12:00") chosen: Time?;
 }
 
 mutation insert_shift_at_most(id: Int, time: Time) {

@@ -15,7 +15,7 @@ public sealed class RealLiteralRangeTests
     private const string Schema = """
         module app;
 
-        entity Reading { id: Int { constraint primary; } single: Float; ratio: Double; }
+        entity Reading { @primary id: Int; single: Float; ratio: Double; }
 
         """;
 
@@ -52,8 +52,7 @@ public sealed class RealLiteralRangeTests
     public async Task A_check_refuses_it_too()
     {
         var source =
-            Schema
-            + $"entity Limit {{ id: Int {{ constraint primary; }} v: Float; constraint check (v < {BeyondFloat}); }}";
+            Schema + $"@check(v < {BeyondFloat}) entity Limit {{ @primary id: Int; v: Float; }}";
 
         await Assert.That(Diagnostics(source)).Contains("ORM132");
     }

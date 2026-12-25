@@ -1,0 +1,183 @@
+using Goodb.SourceGeneration.Expressions;
+
+namespace Goodb.SourceGeneration.Parsing.Annotations;
+
+/// <summary>Reads the annotations that stand before a declaration.</summary>
+internal static class AnnotationReader
+{
+    public static List<Annotation> Read(TokenStream tokens)
+    {
+        var annotations = new List<Annotation>();
+
+        while (StartsAnnotation(tokens.Current))
+        {
+            var at = tokens.Advance();
+
+            // '@name' is one token; '@' alone is followed by its name, or by nothing.
+            if (at.Kind == TokenKind.Parameter)
+            {
+                annotations.Add(ReadOne(tokens, at, NameOf(at)));
+            }
+            else if (tokens.Current.Kind == TokenKind.Identifier)
+            {
+                annotations.Add(ReadOne(tokens, at, tokens.Advance()));
+            }
+            else
+            {
+                tokens.Error("expected an annotation name after '@'");
+            }
+        }
+
+        return annotations;
+    }
+
+    /// <summary>A string, a number or an identifier; <see langword="null"/> and an error for anything else.</summary>
+    public static AnnotationArgument? ReadValue(TokenStream tokens, string? name)
+    {
+        if (tokens.Current.Kind == TokenKind.Minus && tokens.Peek.IsNumber)
+        {
+            tokens.Advance();
+
+            return new AnnotationArgument(name, "-" + tokens.Advance().Text, TokenKind.Number);
+        }
+
+        if (
+            !tokens.Current.IsNumber
+            && tokens.Current.Kind is not (TokenKind.String or TokenKind.Identifier)
+        )
+        {
+            tokens.Error("expected an argument value");
+
+            return null;
+        }
+
+        var value = tokens.Advance();
+        var kind = value.IsNumber ? TokenKind.Number : value.Kind;
+
+        return new AnnotationArgument(name, value.Text, kind);
+    }
+
+    private static bool StartsAnnotation(Token token) =>
+        token.Kind == TokenKind.Parameter || token is { Kind: TokenKind.Unknown, Text: "@" };
+
+    // The name alone, without the '@' that the token spans.
+    private static Token NameOf(Token at) =>
+        at with
+        {
+            Kind = TokenKind.Identifier,
+            Start = at.Start + 1,
+            Length = at.Length - 1,
+            Column = at.Column + 1,
+        };
+
+    private static Annotation ReadOne(TokenStream tokens, Token at, Token name)
+    {
+        var arguments = new List<AnnotationArgument>();
+        var hasParentheses = tokens.Accept(TokenKind.LeftParen);
+        var opened = tokens.Position;
+        Expression? check = null;
+        var isMalformed = false;
+
+        if (!hasParentheses && name.Text == "check")
+        {
+            tokens.Error("expected '(' after '@check'");
+            isMalformed = true;
+        }
+
+        if (hasParentheses)
+        {
+            var isRead = name.Text != "check" || TryReadCheck(tokens, out check);
+
+            if (isRead)
+            {
+                ReadArguments(tokens, arguments);
+                tokens.Expect(TokenKind.RightParen, $"')' to close '@{name.Text}('");
+            }
+            else
+            {
+                isMalformed = true;
+                tokens.SkipPastClosingParenthesis(opened);
+            }
+        }
+
+        return new Annotation(
+            name.Text,
+            new EquatableArray<AnnotationArgument>([.. arguments]),
+            check,
+            tokens.TextFrom(at),
+            tokens.LocationOf(name),
+            isMalformed
+        );
+    }
+
+    // False when there is an expression that cannot be read, which is then reported. `name:` at the start is the named
+    // argument of a check that has no expression.
+    private static bool TryReadCheck(TokenStream tokens, out Expression? check)
+    {
+        check = null;
+
+        if (
+            tokens.Current.Kind == TokenKind.RightParen
+            || (tokens.Current.Kind == TokenKind.Identifier && tokens.Peek.Kind == TokenKind.Colon)
+        )
+        {
+            return true;
+        }
+
+        check = tokens.ReadCheck();
+
+        if (check is null)
+        {
+            return false;
+        }
+
+        // Only the named arguments of the constraint follow an expression.
+        var isFollowed = tokens.Accept(TokenKind.Comma)
+            ? tokens.Current.Kind == TokenKind.RightParen
+                || (
+                    tokens.Current.Kind == TokenKind.Identifier
+                    && tokens.Peek.Kind == TokenKind.Colon
+                )
+            : tokens.Current.Kind == TokenKind.RightParen;
+
+        if (!isFollowed)
+        {
+            tokens.Error("expected ')' to close '@check('");
+        }
+
+        return isFollowed;
+    }
+
+    private static void ReadArguments(TokenStream tokens, List<AnnotationArgument> arguments)
+    {
+        while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
+        {
+            var name = ReadArgumentName(tokens);
+
+            if (ReadValue(tokens, name) is not { } argument)
+            {
+                return;
+            }
+
+            arguments.Add(argument);
+
+            if (!tokens.Accept(TokenKind.Comma))
+            {
+                return;
+            }
+        }
+    }
+
+    private static string? ReadArgumentName(TokenStream tokens)
+    {
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.Peek.Kind != TokenKind.Colon)
+        {
+            return null;
+        }
+
+        var name = tokens.Advance().Text;
+        tokens.Advance();
+
+        return name;
+    }
+}

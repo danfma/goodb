@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CheckOperandTypeTests
 {
     private const string Members = """
-        id: Int { constraint primary; }
+        @primary id: Int;
           n: Int; l: Long; f: Float; d: Double; m: Decimal; s: String; c: Char; b: Bool; u: Uuid; u2: Uuid;
           day: Date; time: Time; at: DateTime; wall: LocalDateTime; data: Json; other: Json;
         """;
@@ -68,7 +68,7 @@ public sealed class CheckOperandTypeTests
                     "schema/app.goql",
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"module app;\nentity A {{ {Members} constraint check ({check}); }}"
+                        $"module app;\n@check({check}) entity A {{ {Members} }}"
                     )
                 )
             )

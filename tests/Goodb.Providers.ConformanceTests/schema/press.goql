@@ -1,24 +1,27 @@
 # Feature 027: references whose columns are not <reference>_id.
 module press;
 
-entity Author db("press_authors") {
-  id: Int { constraint primary; annotation column("author_key"); }
+@table("press_authors")
+entity Author {
+  @primary @column("author_key") id: Int;
   name: String;
   posts: Set<Post>;
 }
 
-entity Desk db("press_desks") {
-  id: Int { constraint primary; }
+@table("press_desks")
+entity Desk {
+  @primary id: Int;
   label: String;
 }
 
-entity Post db("press_posts") {
-  id: Int { constraint primary; }
+@table("press_posts")
+@unique(writer, title)
+@check(writer != desk)
+entity Post {
+  @primary id: Int;
   title: String;
-  writer: Author { annotation column("author_ref"); }
-  desk: Desk? { annotation column("DeskKey"); }
-  constraint unique on (writer, title);
-  constraint check (writer != desk);
+  @column("author_ref") writer: Author;
+  @column("DeskKey") desk: Desk?;
 }
 
 mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } }

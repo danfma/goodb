@@ -12,7 +12,7 @@ public sealed class AbstractEntityResolutionTests
     private const string Concrete = """
         module crm;
 
-        entity Party { id: Int { constraint primary; } name: String; }
+        entity Party { @primary id: Int; name: String; }
         """;
 
     private const string Abstract = """

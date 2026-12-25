@@ -21,13 +21,11 @@ ORM025  | GoodbQL | Error    | Clauses are out of canonical order
 ORM026  | GoodbQL | Error    | Insert is missing a required member
 ORM027  | GoodbQL | Error    | Result member is not in the projected shape
 ORM028  | GoodbQL | Error    | Duplicate member
-ORM029  | GoodbQL | Error    | Unknown constraint
 ORM030  | GoodbQL | Error    | Constraint not applicable to member type
 ORM031  | GoodbQL | Error    | Constraint references an unknown member
 ORM032  | GoodbQL | Error    | Two things of one name in the database
 ORM033  | GoodbQL | Error    | Unknown scalar base type
 ORM034  | GoodbQL | Error    | Inheritance conflict
-ORM035  | GoodbQL | Error    | Removed member modifier syntax
 ORM036  | GoodbQL | Error    | Invalid annotation or constraint target
 ORM037  | GoodbQL | Error    | Collection inside a collection
 ORM038  | GoodbQL | Error    | Collection without a reference back to its owner
@@ -72,6 +70,11 @@ ORM095  | GoodbQL | Error    | Missing module declaration
 ORM096  | GoodbQL | Error    | Reference to an abstract entity
 ORM098  | GoodbQL | Error    | Relationship over an entity without a single-column key
 ORM100  | GoodbQL | Error    | Module given two database schemas
+ORM105  | GoodbQL | Error    | Removed declaration syntax
+ORM106  | GoodbQL | Error    | Unknown annotation
+ORM107  | GoodbQL | Error    | Repeated annotation
+ORM108  | GoodbQL | Error    | Annotation with nothing after it
+ORM109  | GoodbQL | Error    | Wrong annotation arguments
 ORM115  | GoodbQL | Error    | Name that C# cannot take
 ORM116  | GoodbQL | Error    | Column named like a system column of PostgreSQL
 ORM117  | GoodbQL | Error    | Name reserved for generated code

@@ -16,12 +16,12 @@ public sealed class CompositionEmitTests
         module app;
 
         entity Author {
-          id: Uuid { constraint primary; }
+          @primary id: Uuid;
           name: String;
         }
 
         entity Article {
-          id: Uuid { constraint primary; }
+          @primary id: Uuid;
           title: String;
           writer: Author;
         }

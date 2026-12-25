@@ -51,7 +51,7 @@ public sealed class NameLimitParityTests
     {
         var table = string.Concat(Enumerable.Repeat(letter, count));
         var listed = Generated(
-            $$"""module app; entity E db("{{table}}") { a: Int; constraint primary on (a); }""",
+            $$"""module app; @table("{{table}}") @primary(a) entity E { a: Int; }""",
             "ConstraintSnapshotKind.PrimaryKey"
         );
 
@@ -87,7 +87,7 @@ public sealed class NameLimitParityTests
 
     private static string GeneratedUniqueName(string column)
     {
-        var schema = $$"""module app; entity E { {{column}}: Int { constraint unique; } }""";
+        var schema = $$"""module app; entity E { @unique {{column}}: Int; }""";
 
         return Generated(schema, "ConstraintSnapshotKind.Unique");
     }

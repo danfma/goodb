@@ -10,7 +10,7 @@ public sealed class IntoMappingTests
     private const string Schema = """
         module app;
 
-        entity Person { id: Int { constraint primary; } first: String; last_name: String; }
+        entity Person { @primary id: Int; first: String; last_name: String; }
 
         query names() {
           from p in Person

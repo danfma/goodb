@@ -13,7 +13,7 @@ public sealed class ConstraintArgumentTests
     [Test]
     [Arguments("Int", "min(-5)", ">= -5")]
     [Arguments("Int", "max(-5)", "<= -5")]
-    [Arguments("Int", "range(min = -5, max = -1)", ">= -5 AND \"v\" <= -1")]
+    [Arguments("Int", "range(-5, -1)", ">= -5 AND \"v\" <= -1")]
     [Arguments("Int", "range(-5, 5)", ">= -5 AND \"v\" <= 5")]
     [Arguments("Int", "one_of(-1, -2)", "IN (-1, -2)")]
     [Arguments("Double", "min_exclusive(-0.5)", "> -0.5")]
@@ -35,7 +35,7 @@ public sealed class ConstraintArgumentTests
 
     [Test]
     [Arguments(
-        "scalar Balance extending Int { constraint min(-3); }\nentity B { id: Int { constraint primary; } v: Balance; }"
+        "@min(-3) scalar Balance extending Int;\nentity B { @primary id: Int; v: Balance; }"
     )]
     public async Task Scalar_takes_a_negative_bound(string declarations)
     {
@@ -55,11 +55,11 @@ public sealed class ConstraintArgumentTests
     [Arguments("Date", "range(\"2024-01-01\")", "ORM118")]
     [Arguments("Int", "range", "ORM118")]
     [Arguments("Int", "range(1, 2, 3)", "ORM118")]
-    [Arguments("Int", "range(min = 1, 2)", "ORM118")]
-    [Arguments("Int", "range(min = 1, min = 2)", "ORM118")]
+    [Arguments("Int", "range(min: 1, 2)", "ORM109")]
+    [Arguments("Int", "range(min: 1, min: 2)", "ORM109")]
     [Arguments("Int", "min", "ORM118")]
     [Arguments("Int", "min(1, 2)", "ORM118")]
-    [Arguments("Int", "min(foo = 3)", "ORM118")]
+    [Arguments("Int", "min(foo: 3)", "ORM109")]
     [Arguments("Int", "one_of", "ORM118")]
     [Arguments("String", "max_length(\"x\")", "ORM118")]
     [Arguments("String", "min_length(-1)", "ORM118")]
@@ -75,27 +75,26 @@ public sealed class ConstraintArgumentTests
     }
 
     [Test]
-    [Arguments("constraint min(5) on (n);", "ORM036")]
-    [Arguments("constraint min(5);", "ORM036")]
-    [Arguments("constraint max_length(5) on (n);", "ORM036")]
-    [Arguments("constraint one_of(1) on (n);", "ORM036")]
-    [Arguments("constraint concurrency on (n);", "ORM036")]
-    [Arguments("constraint unique;", "ORM036")]
-    [Arguments("constraint primary;", "ORM036")]
-    [Arguments("constraint unique(1) on (n);", "ORM118")]
+    [Arguments("@min(5, n)", "ORM036")]
+    [Arguments("@min(5)", "ORM036")]
+    [Arguments("@max_length(5, n)", "ORM036")]
+    [Arguments("@one_of(1, n)", "ORM036")]
+    [Arguments("@concurrency(n)", "ORM036")]
+    [Arguments("@unique", "ORM036")]
+    [Arguments("@primary", "ORM036")]
+    [Arguments("@unique(1, n)", "ORM109")]
     public async Task Constraint_of_the_entity_that_would_be_ignored_is_refused(
         string constraint,
         string id
     )
     {
-        var goql =
-            $"module app;\nentity A {{ id: Int {{ constraint primary; }} n: Int; {constraint} }}";
+        var goql = $"module app;\n{constraint}\nentity A {{ @primary id: Int; n: Int; }}";
 
         await AssertRefused(goql, id);
     }
 
     private static string Member(string type, string constraint) =>
-        $"module app;\nentity A {{ id: Int {{ constraint primary; }} v: {type} {{ constraint {constraint}; }} }}";
+        $"module app;\nentity A {{ @primary id: Int; @{constraint} v: {type}; }}";
 
     private static async Task AssertRefused(string goql, string id)
     {

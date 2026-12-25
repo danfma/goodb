@@ -2,7 +2,7 @@
 module tally;
 
 entity Tally {
-  id: Int { constraint primary; }
+  @primary id: Int;
   n: Int;
   label: String;
   note: String?;

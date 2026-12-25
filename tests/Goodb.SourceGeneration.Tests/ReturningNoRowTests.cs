@@ -10,7 +10,7 @@ public sealed class ReturningNoRowTests
     private const string Schema = """
         module shop;
 
-        entity Item { id: Int { constraint primary; } name: String; note: String?; at: LocalDateTime; }
+        entity Item { @primary id: Int; name: String; note: String?; at: LocalDateTime; }
         """;
 
     private const string Insert =

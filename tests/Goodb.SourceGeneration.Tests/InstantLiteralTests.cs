@@ -20,7 +20,7 @@ public sealed class InstantLiteralTests
     {
         var result = Run(
             $$"""
-            entity Event { id: Int { constraint primary; } at: DateTime; }
+            entity Event { @primary id: Int; at: DateTime; }
             mutation m(id: Int) { insert Event e { e.id = id e.at = {{literal}} } }
             """
         );
@@ -29,14 +29,14 @@ public sealed class InstantLiteralTests
     }
 
     [Test]
-    [Arguments("at: DateTime { constraint min(\"2024-01-01\"); }")]
-    [Arguments("at: DateTime { constraint range(\"2024-01-01T00:00:00Z\", \"2025-01-01\"); }")]
-    [Arguments("at: DateTime { constraint one_of(\"2024-01-01T00:00:00\"); }")]
-    [Arguments("at: DateTime; constraint check (at > \"2024-01-01 00:00:00\");")]
-    [Arguments("at: DateTime; constraint check (\"2024-01-01\" <= (at));")]
+    [Arguments("@min(\"2024-01-01\") at: DateTime;")]
+    [Arguments("@range(\"2024-01-01T00:00:00Z\", \"2025-01-01\") at: DateTime;")]
+    [Arguments("@one_of(\"2024-01-01T00:00:00\") at: DateTime;")]
+    [Arguments("@check(at > \"2024-01-01 00:00:00\") at: DateTime;")]
+    [Arguments("@check(\"2024-01-01\" <= (at)) at: DateTime;")]
     public async Task Constraint_literal_that_is_not_an_instant_reports_ORM046(string members)
     {
-        var result = Run($"entity Event {{ id: Int {{ constraint primary; }} {members} }}");
+        var result = Run($"entity Event {{ @primary id: Int; {members} }}");
 
         await AssertNotAnInstant(result);
     }
@@ -45,8 +45,8 @@ public sealed class InstantLiteralTests
     public async Task Constraint_literal_is_rendered_in_UTC_for_each_dialect()
     {
         var result = Run(
-            "entity Event { id: Int { constraint primary; } at: DateTime; name: String; "
-                + "constraint check (at > \"2024-01-01T00:00:00-03:00\" && name != \"2024\"); }"
+            "@check(at > \"2024-01-01T00:00:00-03:00\" && name != \"2024\") entity Event { @primary id: Int; at: DateTime; name: String; "
+                + "}"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();

@@ -10,8 +10,8 @@ public sealed class SessionNameTests
     private const string Entity = """
         module shop;
 
-        entity Widget { id: Int { constraint primary; } name: String; }
-        entity Part { id: Int { constraint primary; } widget: Widget; }
+        entity Widget { @primary id: Int; name: String; }
+        entity Part { @primary id: Int; widget: Widget; }
         """;
 
     private const string Query =

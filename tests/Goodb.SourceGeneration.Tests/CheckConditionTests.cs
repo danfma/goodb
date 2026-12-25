@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class CheckConditionTests
 {
     private const string Members = """
-        id: Int { constraint primary; }
+        @primary id: Int;
           n: Int; m: Int; d: Double; price: Decimal; s: String; t: String; b: Bool; day: Date;
         """;
 
@@ -100,7 +100,7 @@ public sealed class CheckConditionTests
                     "schema/app.goql",
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"module app;\nentity A {{ {Members} constraint check ({check}); }}"
+                        $"module app;\n@check({check}) entity A {{ {Members} }}"
                     )
                 )
             )

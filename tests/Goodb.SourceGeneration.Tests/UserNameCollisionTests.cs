@@ -14,14 +14,14 @@ public sealed class UserNameCollisionTests
         module app;
 
         entity A {
-          id: Int { constraint primary; }
+          @primary id: Int;
           name: String;
           at: DateTime;
           key: Uuid;
         }
 
         entity B {
-          id: Int { constraint primary; }
+          @primary id: Int;
           owner: A;
         }
 

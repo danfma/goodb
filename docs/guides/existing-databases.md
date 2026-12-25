@@ -11,16 +11,18 @@ of its GoodbQL name.
 ```goql
 module shelf;
 
-entity Writer db("tbl_writers") {
-  id: Int { constraint primary; annotation column("writer_pk"); }
-  name: String { annotation column("full_name"); }
+@table("tbl_writers")
+entity Writer {
+  @primary @column("writer_pk") id: Int;
+  @column("full_name") name: String;
   works: Set<Work>;
 }
 
-entity Work db("tbl_works") {
-  id: Int { constraint primary; }
+@table("tbl_works")
+entity Work {
+  @primary id: Int;
   title: String;
-  writer: Writer { annotation column("author_ref"); }
+  @column("author_ref") writer: Writer;
 }
 ```
 
@@ -41,20 +43,23 @@ table is `"tbl_works"`, and an entity without `db("…")` is `"shelf.work"`
 The PostgreSQL schema can be named too, for the module or for one table:
 
 ```goql
-module sales db("public");
+@schema("public")
+module sales;
 
-entity Customer db("legacy", "tb_customers") {
-  id: Int { constraint primary; }
+@table("tb_customers", schema: "legacy")
+entity Customer {
+  @primary id: Int;
   orders: Set<Order>;
 }
 
-entity Order db("tb_orders") {
-  id: Int { constraint primary; }
+@table("tb_orders")
+entity Order {
+  @primary id: Int;
   customer: Customer;
 }
 
 entity Note {
-  id: Int { constraint primary; }
+  @primary id: Int;
 }
 ```
 
@@ -90,7 +95,7 @@ A single reference is one column that holds the key of its target, and needs no 
 filters, shapes and collections join on the columns. Declare the reference with the type of the target and name its column:
 
 ```goql
-writer: Writer { annotation column("author_ref"); }
+@column("author_ref") writer: Writer;
 ```
 
 A collection (`works: Set<Work>`) has no column of its own: it is the other side of the reference in `Work`.

@@ -58,5 +58,5 @@ internal static class EntityMemberNames
         );
 
     private static string KeepingColumn(string column) =>
-        $"rename it, and keep the name of its column with {{ annotation column(\"{column}\"); }}";
+        $"rename it, and keep the name of its column with @column(\"{column}\")";
 }

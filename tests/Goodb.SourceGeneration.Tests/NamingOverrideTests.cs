@@ -6,16 +6,17 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-// US9 (T111): a per-unit db("…") override wins over the active convention for that single identifier,
+// US9 (T111): a per-unit @table or @schema override wins over the active convention for that single identifier,
 // while sibling identifiers still follow the convention (FR-054).
 public sealed class NamingOverrideTests
 {
     private const string Schema = """
         module shop;
 
-        entity RecentPost db("posts") {
-          id: Uuid { constraint primary; }
-          createdAt: DateTime { annotation column("created"); }
+        @table("posts")
+        entity RecentPost {
+          @primary id: Uuid;
+          @column("created") createdAt: DateTime;
           title: String;
         }
         """;

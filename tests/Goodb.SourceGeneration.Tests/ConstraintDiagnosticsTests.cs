@@ -24,12 +24,10 @@ public sealed class ConstraintDiagnosticsTests
     }
 
     [Test]
-    public async Task Unknown_constraint_reports_ORM029()
+    public async Task Unknown_constraint_reports_ORM106()
     {
-        var ids = DiagnosticIds(
-            "module d;\nentity E { id: Uuid { constraint primary; } a: String { constraint bogus; } }"
-        );
-        await Assert.That(ids).Contains("ORM029");
+        var ids = DiagnosticIds("module d;\nentity E { @primary id: Uuid; @bogus a: String; }");
+        await Assert.That(ids).Contains("ORM106");
     }
 
     [Test]
@@ -37,7 +35,7 @@ public sealed class ConstraintDiagnosticsTests
     {
         // max_length on an int member.
         var ids = DiagnosticIds(
-            "module d;\nentity E { id: Uuid { constraint primary; } n: Int { constraint max_length(5); } }"
+            "module d;\nentity E { @primary id: Uuid; @max_length(5) n: Int; }"
         );
         await Assert.That(ids).Contains("ORM030");
     }
@@ -46,29 +44,29 @@ public sealed class ConstraintDiagnosticsTests
     public async Task Entity_constraint_unknown_member_reports_ORM031()
     {
         var ids = DiagnosticIds(
-            "module d;\nentity E { id: Uuid { constraint primary; } a: String; constraint unique on (a, ghost); }"
+            "module d;\n@unique(a, ghost) entity E { @primary id: Uuid; a: String; }"
         );
         await Assert.That(ids).Contains("ORM031");
     }
 
     [Test]
-    [Arguments("a: Int { constraint primary; } b: Int { constraint primary; }")]
-    [Arguments("a: Int { constraint primary; } b: Int; constraint primary on (b);")]
-    [Arguments("a: Int; b: Int; constraint primary on (a); constraint primary on (b);")]
-    [Arguments("a: Int { constraint primary; } constraint primary on (a);")]
-    public async Task A_second_primary_key_reports_ORM036(string members)
+    [Arguments("", "@primary a: Int; @primary b: Int;", "ORM036")]
+    [Arguments("@primary(b)", "@primary a: Int; b: Int;", "ORM036")]
+    [Arguments("@primary(a) @primary(b)", "a: Int; b: Int;", "ORM107")]
+    [Arguments("@primary(a)", "@primary a: Int;", "ORM036")]
+    public async Task A_second_primary_key_is_refused(string ofTheEntity, string members, string id)
     {
-        var ids = DiagnosticIds($$"""module d; entity E { {{members}} }""");
+        var ids = DiagnosticIds($$"""module d; {{ofTheEntity}} entity E { {{members}} }""");
 
-        await Assert.That(ids).Contains("ORM036");
+        await Assert.That(ids).Contains(id);
     }
 
     [Test]
-    [Arguments("a: Int { constraint primary; }")]
-    [Arguments("a: Int; b: Int; constraint primary on (a, b);")]
-    public async Task One_primary_key_is_accepted(string members)
+    [Arguments("", "@primary a: Int;")]
+    [Arguments("@primary(a, b)", "a: Int; b: Int;")]
+    public async Task One_primary_key_is_accepted(string ofTheEntity, string members)
     {
-        var ids = DiagnosticIds($$"""module d; entity E { {{members}} }""");
+        var ids = DiagnosticIds($$"""module d; {{ofTheEntity}} entity E { {{members}} }""");
 
         await Assert.That(ids).DoesNotContain("ORM036");
     }
@@ -88,7 +86,7 @@ public sealed class ConstraintDiagnosticsTests
         var name = new string('n', common);
 
         var ids = DiagnosticIds(
-            $$"""module d; entity E { id: Int { constraint primary; } a: Int { constraint min(0) as {{name}}{{first}}; constraint max(9) as {{name}}{{second}}; } }"""
+            $$"""module d; entity E { @primary id: Int; @min(0, name: "{{name}}{{first}}") @max(9, name: "{{name}}{{second}}") a: Int; }"""
         );
 
         await Assert.That(ids.Contains("ORM032")).IsEqualTo(duplicate);
@@ -98,12 +96,10 @@ public sealed class ConstraintDiagnosticsTests
     [Arguments(
         "first_member_whose_column_is_cut_by_postgres_to_the_name_of_another_one_1: Int; first_member_whose_column_is_cut_by_postgres_to_the_name_of_another_one_2: Int;"
     )]
-    [Arguments("owner: E?; holder: Int? { annotation column(\"owner_id\"); }")]
+    [Arguments("owner: E?; @column(\"owner_id\") holder: Int?;")]
     public async Task Members_that_are_one_column_report_ORM013(string members)
     {
-        var ids = DiagnosticIds(
-            $$"""module d; entity E { id: Int { constraint primary; } {{members}} }"""
-        );
+        var ids = DiagnosticIds($$"""module d; entity E { @primary id: Int; {{members}} }""");
 
         await Assert.That(ids).Contains("ORM013");
     }
@@ -113,7 +109,7 @@ public sealed class ConstraintDiagnosticsTests
     public async Task A_member_named_like_the_key_of_a_reference_is_refused()
     {
         var ids = DiagnosticIds(
-            """module d; entity E { id: Int { constraint primary; } owner: E?; owner_id: Int?; }"""
+            """module d; entity E { @primary id: Int; owner: E?; owner_id: Int?; }"""
         );
 
         await Assert.That(ids).IsEquivalentTo(["ORM028"]);
@@ -125,7 +121,7 @@ public sealed class ConstraintDiagnosticsTests
         var name = "An" + new string('a', 70);
 
         var ids = DiagnosticIds(
-            $$"""module d; entity {{name}}b { id: Int { constraint primary; } } entity {{name}}c { id: Int { constraint primary; } }"""
+            $$"""module d; entity {{name}}b { @primary id: Int; } entity {{name}}c { @primary id: Int; }"""
         );
 
         await Assert.That(ids).Contains("ORM013");
@@ -138,7 +134,7 @@ public sealed class ConstraintDiagnosticsTests
     public async Task A_bound_that_is_no_date_or_time_is_refused(string type, string constraint)
     {
         var ids = DiagnosticIds(
-            $$"""module d; entity E { id: Int { constraint primary; } at: {{type}} { constraint {{constraint}}; } }"""
+            $$"""module d; entity E { @primary id: Int; @{{constraint}} at: {{type}}; }"""
         );
 
         await Assert.That(ids).Contains("ORM058");
@@ -155,7 +151,7 @@ public sealed class ConstraintDiagnosticsTests
     public async Task A_concurrency_member_that_cannot_start_at_zero_reports_ORM030(string type)
     {
         var ids = DiagnosticIds(
-            $$"""module d; entity E { id: Int { constraint primary; } version: {{type}} { constraint concurrency; } }"""
+            $$"""module d; entity E { @primary id: Int; @concurrency version: {{type}}; }"""
         );
 
         await Assert.That(ids).Contains("ORM030");
@@ -165,24 +161,24 @@ public sealed class ConstraintDiagnosticsTests
     public async Task Two_entities_of_one_written_table_name_report_one_ORM013()
     {
         var ids = DiagnosticIds(
-            """module d; entity UserA { id: Int { constraint primary; } } entity User_a { id: Int { constraint primary; } }"""
+            """module d; entity UserA { @primary id: Int; } entity User_a { @primary id: Int; }"""
         );
 
         await Assert.That(ids.Count(x => x == "ORM013")).IsEqualTo(1);
     }
 
     [Test]
-    public async Task Removed_modifier_reports_ORM035()
+    public async Task Removed_modifier_reports_ORM105()
     {
         var ids = DiagnosticIds("module d;\nentity E { id: Uuid primary; }");
-        await Assert.That(ids).Contains("ORM035");
+        await Assert.That(ids).Contains("ORM105");
     }
 
     [Test]
     public async Task Scalar_with_unknown_base_reports_ORM033()
     {
         var ids = DiagnosticIds(
-            "module d;\nscalar Bad extending Nope { constraint min_length(1); }\nentity E { id: Uuid { constraint primary; } }"
+            "module d;\n@min_length(1) scalar Bad extending Nope;\nentity E { @primary id: Uuid; }"
         );
         await Assert.That(ids).Contains("ORM033");
     }
@@ -191,7 +187,7 @@ public sealed class ConstraintDiagnosticsTests
     public async Task Inheritance_duplicate_member_reports_ORM034()
     {
         var ids = DiagnosticIds(
-            "module d;\nabstract entity A { x: Int; }\nentity B extending A { id: Uuid { constraint primary; } x: Int; }"
+            "module d;\nabstract entity A { x: Int; }\nentity B extending A { @primary id: Uuid; x: Int; }"
         );
         await Assert.That(ids).Contains("ORM034");
     }
@@ -199,9 +195,7 @@ public sealed class ConstraintDiagnosticsTests
     [Test]
     public async Task Unknown_base_reports_ORM034()
     {
-        var ids = DiagnosticIds(
-            "module d;\nentity B extending Ghost { id: Uuid { constraint primary; } }"
-        );
+        var ids = DiagnosticIds("module d;\nentity B extending Ghost { @primary id: Uuid; }");
         await Assert.That(ids).Contains("ORM034");
     }
 
@@ -209,17 +203,17 @@ public sealed class ConstraintDiagnosticsTests
     public async Task Duplicate_as_name_reports_ORM032()
     {
         var ids = DiagnosticIds(
-            "module d;\nentity E { id: Uuid { constraint primary; } a: String { constraint unique as dup; } b: String { constraint unique as dup; } }"
+            "module d;\nentity E { @primary id: Uuid; @unique(name: \"dup\") a: String; @unique(name: \"dup\") b: String; }"
         );
         await Assert.That(ids).Contains("ORM032");
     }
 
     [Test]
-    public async Task Unknown_annotation_reports_ORM036()
+    public async Task Unknown_annotation_reports_ORM106()
     {
         var ids = DiagnosticIds(
-            "module d;\nentity E { id: Uuid { constraint primary; } a: String { annotation foo(\"x\"); } }"
+            "module d;\nentity E { @primary id: Uuid; @foo(\"x\") a: String; }"
         );
-        await Assert.That(ids).Contains("ORM036");
+        await Assert.That(ids).Contains("ORM106");
     }
 }
