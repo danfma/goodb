@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
@@ -42,6 +43,18 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     protected override bool RendersCreateSchema => false;
 
     protected override bool DeclaresForeignKeysInTable => true;
+
+    // As the generator's SqliteRenderer.
+    protected override string RenderGenerated(ColumnSnapshot column, ConstraintSnapshot? key) =>
+        (key is null ? string.Empty : " CONSTRAINT " + Quote(key.Name))
+        + " PRIMARY KEY AUTOINCREMENT";
+
+    protected override bool IsDeclaredByColumn(
+        ConstraintSnapshot constraint,
+        TableSnapshot table
+    ) =>
+        constraint.Kind == ConstraintSnapshotKind.PrimaryKey
+        && table.Columns.Any(x => x.IsGenerated);
 
     // As the generator's SqliteRenderer.TableName.
     protected override string QualifyTable(string? schema, string name, bool isNameExplicit) =>

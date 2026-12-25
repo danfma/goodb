@@ -1,0 +1,85 @@
+# Feature 029: keys that the database makes.
+module numbering;
+
+entity Ticket {
+  @primary @generated id: Long;
+  title: String;
+  @unique code: String?;
+}
+
+entity Remark {
+  @primary @generated id: Int;
+  ticket: Ticket;
+  body: String;
+}
+
+@primary(number, name: "badge_key")
+entity Badge {
+  @generated number: Short;
+  holder: String;
+}
+
+mutation open_ticket(title: String) {
+  insert Ticket t { t.title = title }
+  returning t.id
+}
+
+mutation open_whole(title: String) {
+  insert Ticket t { t.title = title }
+  returning t
+}
+
+mutation open_summary(title: String) {
+  insert Ticket t { t.title = title }
+  returning { t.id, t.title }
+}
+
+mutation import_ticket(id: Long, title: String) {
+  insert Ticket t {
+    overwrite t.id = id
+    t.title = title
+  }
+  returning t.id
+}
+
+mutation open_with_remark(title: String, body: String) {
+  with t = (insert Ticket x { x.title = title })
+  insert Remark r {
+    r.ticket = t
+    r.body = body
+  }
+  returning r
+}
+
+mutation open_coded(code: String, title: String) {
+  insert Ticket t {
+    t.title = title
+    t.code = code
+  }
+  on conflict (t.code) update { t.title = title }
+  returning t.id
+}
+
+mutation import_or_rename(id: Long, title: String) {
+  insert Ticket t {
+    overwrite t.id = id
+    t.title = title
+  }
+  on conflict (t.id) update { t.title = title }
+  returning t
+}
+
+mutation drop_ticket(id: Long) {
+  delete Ticket t where t.id == id
+}
+
+mutation issue_badge(holder: String) {
+  insert Badge b { b.holder = holder }
+  returning b.number
+}
+
+query tickets() {
+  from t in Ticket
+  order by t.id
+  select t
+}

@@ -51,7 +51,15 @@ public sealed record ColumnSnapshot(
     bool NotNull,
     bool PrimaryKey,
     string? Default
-);
+)
+{
+    /// <summary>
+    /// Whether the database fills the column at the insert (029). Left out of migration artifacts when not, so those
+    /// written before keep their content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsGenerated { get; init; }
+}
 
 /// <summary>The kind of a table-level constraint in a snapshot.</summary>
 public enum ConstraintSnapshotKind

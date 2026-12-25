@@ -126,7 +126,11 @@ internal sealed record Assignment(
     CommandValue Value,
     AssignmentOperator Operator,
     LocationInfo Location
-);
+)
+{
+    /// <summary>Where <c>overwrite</c> stands before the assignment, or null without the word (029).</summary>
+    public LocationInfo? Overwrite { get; init; }
+}
 
 /// <summary>The kind of assigned value expression (v1 MVP subset).</summary>
 internal enum CommandValueKind

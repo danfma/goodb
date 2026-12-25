@@ -45,6 +45,11 @@ internal static class AnnotationPlacement
     {
         var isScalar = target.Kind == DeclarationKind.Scalar;
 
+        if (isScalar && definition.Name == AnnotationCatalog.Generated)
+        {
+            return $"'@{definition.Name}' means nothing on scalar '{target.Name}'; write it before a member";
+        }
+
         if (
             definition.Name == AnnotationCatalog.Table
             || (isScalar && definition.Name == AnnotationCatalog.Column)

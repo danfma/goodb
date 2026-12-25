@@ -89,7 +89,7 @@ internal static class SchemaSnapshotEmitter
         foreach (var c in t.Columns)
         {
             sb.AppendLine(
-                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}),"
+                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}){(c.IsGenerated ? " { IsGenerated = true }" : "")},"
             );
         }
 

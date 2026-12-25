@@ -1,0 +1,53 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>Which members a schema may have filled by the database or by Goodb (029).</summary>
+internal static class FilledMemberRules
+{
+    public static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
+        entity.Properties.SelectMany(x => Generated(entity, x));
+
+    // SQLite fills no column but the whole key of one integer column.
+    private static IEnumerable<DiagnosticInfo> Generated(EntityModel entity, PropertyModel member)
+    {
+        if (!member.IsGenerated)
+        {
+            yield break;
+        }
+
+        var problem =
+            member.DslType is not ("Short" or "Int" or "Long")
+                ? $"the database fills only a 'Short', an 'Int' or a 'Long', and this is a '{member.DslType}'"
+            : EntityColumns.SingleKey(entity)?.Name != member.Name
+                ? "the database fills only a member that alone is the primary key"
+            : member.IsNullable ? "a key that the database fills is never missing; remove the '?'"
+            : member.IsConcurrency ? "a '@concurrency' member is filled by Goodb"
+            : null;
+
+        if (problem is not null)
+        {
+            yield return Report(
+                DiagnosticDescriptors.InvalidGeneratedMember,
+                entity,
+                member,
+                problem
+            );
+        }
+    }
+
+    private static DiagnosticInfo Report(
+        Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
+        EntityModel entity,
+        PropertyModel member,
+        string problem
+    ) =>
+        new(
+            descriptor,
+            member.NameLocation!,
+            new EquatableArray<string>([entity.Name, member.Name, problem])
+        );
+}

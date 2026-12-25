@@ -84,3 +84,7 @@ ORM131  | GoodbQL | Error    | Two generated types of one name
 ORM132  | GoodbQL | Error    | Check that a database cannot run
 ORM133  | GoodbQL | Error    | Entity without a column
 ORM150  | GoodbQL | Error    | Returning that cannot tell a missing row
+ORM155  | GoodbQL | Error    | Member the database cannot fill
+ORM158  | GoodbQL | Error    | Assignment to a member that is filled
+ORM159  | GoodbQL | Error    | Misplaced overwrite
+ORM160  | GoodbQL | Error    | Conflict that can never happen

@@ -23,6 +23,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract bool RendersCreateSchema { get; }
 
+    /// <summary>What a dialect writes to take a value for a column that it numbers itself.</summary>
+    protected virtual string Overriding => string.Empty;
+
     /// <summary>What a dialect writes before an <c>OFFSET</c> that has no <c>LIMIT</c>.</summary>
     protected virtual string UnboundedLimit => string.Empty;
 
@@ -165,7 +168,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table));
         AppendAlias(sql, insert.OnConflict?.Update?.RowAlias);
-        sql.Append(" (").Append(columns).Append(") VALUES (").Append(values).Append(')');
+        sql.Append(" (").Append(columns).Append(')');
+
+        if (insert.OverridesGeneratedKey)
+        {
+            sql.Append(Overriding);
+        }
+
+        sql.Append(" VALUES (").Append(values).Append(')');
 
         if (insert.OnConflict is { } conflict)
         {
@@ -198,6 +208,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderCreateTable(CreateTableStatement createTable)
     {
         var parts = new List<string>();
+        var key = createTable.TableConstraints?.FirstOrDefault(x =>
+            x.Kind == ConstraintIrKind.PrimaryKey
+        );
+
         foreach (var c in createTable.Columns)
         {
             var col = Quote(c.Name) + " " + TypeName(c.DslType);
@@ -206,10 +220,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 col += " NOT NULL";
             }
 
-            if (c.PrimaryKey)
-            {
-                col += " PRIMARY KEY";
-            }
+            col += c.IsGenerated
+                ? RenderGenerated(c, key)
+                : (c.PrimaryKey ? " PRIMARY KEY" : string.Empty);
 
             if (!string.IsNullOrEmpty(c.Default))
             {
@@ -224,7 +237,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         // rendering is shared; dialect-specific cases (e.g. regex) are added by overrides later.
         if (createTable.TableConstraints is { Count: > 0 } constraints)
         {
-            foreach (var c in constraints)
+            foreach (var c in constraints.Where(x => !IsDeclaredByColumn(x, createTable)))
             {
                 var rendered = RenderConstraint(c);
                 if (!string.IsNullOrEmpty(rendered))
@@ -242,6 +255,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var body = string.Join(", ", parts);
         return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table)} ({body})";
     }
+
+    /// <summary>
+    /// What follows the type of a column that the database fills: its own numbering, and its key when the column
+    /// declares it. <paramref name="key"/> is the key that the table declares as a constraint, if it does.
+    /// </summary>
+    protected abstract string RenderGenerated(ColumnDef column, ConstraintDef? key);
+
+    /// <summary>Whether a dialect writes the constraint on a column instead of on the table.</summary>
+    protected virtual bool IsDeclaredByColumn(
+        ConstraintDef constraint,
+        CreateTableStatement table
+    ) => false;
 
     private string RenderAddForeignKeys(AddForeignKeysStatement add)
     {

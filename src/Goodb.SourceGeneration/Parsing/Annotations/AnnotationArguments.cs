@@ -87,6 +87,11 @@ internal static class AnnotationArguments
             return null;
         }
 
+        if (definition.Name == AnnotationCatalog.Generated)
+        {
+            return annotation.Arguments.Count == 0 ? null : "it takes no argument";
+        }
+
         if (positional.Count > 1 || (definition.IsArgumentRequired && positional.Count == 0))
         {
             return definition.IsArgumentRequired
@@ -94,7 +99,7 @@ internal static class AnnotationArguments
                 : "it takes one argument at most";
         }
 
-        // Only '@column', '@schema' and '@table' declare no constraint, and each takes database names.
+        // '@column', '@schema' and '@table' take database names.
         if (positional.Any(x => x.Kind != TokenKind.String))
         {
             return "a database name is a text";

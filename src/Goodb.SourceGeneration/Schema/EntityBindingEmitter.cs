@@ -436,7 +436,10 @@ internal static class EntityBindingEmitter
             !p.IsNullable,
             p.IsPrimary && !p.Constraints.Any(IsNamedKey),
             defaultValue
-        );
+        )
+        {
+            IsGenerated = p.IsGenerated,
+        };
     }
 
     // A key of one column has the name PostgreSQL would give it on the column, wherever it is declared.
