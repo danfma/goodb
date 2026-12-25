@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.Collections;
+using Goodb.SourceGeneration.Parsing.Composition;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -49,24 +50,14 @@ internal sealed class SchemaParser
         System.StringComparer.Ordinal
     );
 
-    // Feature 012 US5: entities parsed so far (for `extending` base lookup; bases must precede use,
-    // which also makes inheritance cycles impossible — a forward/self reference is simply not found).
-    private readonly Dictionary<string, EntityModel> _entitiesByName = new(
-        System.StringComparer.Ordinal
-    );
-
     private readonly List<WaitingReport> _waiting = [];
 
     private readonly ModuleNames _names;
 
-    // Scalars whose base is a broken alias: what has one is as short of its type as what names the alias.
-    private readonly HashSet<string> _brokenScalars = new(System.StringComparer.Ordinal);
-
-    // The traits of this file that are refused (ORM323), and whether something extends one.
-    private readonly HashSet<string> _refusedTraits = new(System.StringComparer.Ordinal);
+    private readonly BrokenTypeUses _brokenTypes = new();
+    private readonly EntityComposition _composition;
+    private readonly CollectionMemberReader _collections;
     private string? _moduleSchema;
-    private int _brokenAliasUses;
-    private bool _extendsRefusedTrait;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
@@ -82,22 +73,11 @@ internal sealed class SchemaParser
         _tokens = new TokenStream(filePath, text, _diagnostics);
         _names = names;
         _members = new MemberParser(_tokens, _scalars, names);
+        _composition = new EntityComposition(_tokens, names);
+        _collections = new CollectionMemberReader(_tokens, names, _scalars, _brokenTypes);
         _takes = takes;
         _takesOverEntity = takesOverEntity;
     }
-
-    /// <param name="filePath">The path of the file.</param>
-    /// <param name="text">Its text.</param>
-    /// <param name="names">The names of its module, from every file of it.</param>
-    /// <param name="takes">Whether a value takes a constraint.</param>
-    /// <param name="takesOverEntity">Whether an entity takes a constraint over its members.</param>
-    public static ParseResult Parse(
-        string filePath,
-        string text,
-        ModuleNames names,
-        ConstraintAcceptance takes,
-        EntityConstraintAcceptance takesOverEntity
-    ) => new SchemaParser(filePath, text, names, takes, takesOverEntity).ParseSchema();
 
     private ParseResult ParseSchema()
     {
@@ -125,7 +105,7 @@ internal sealed class SchemaParser
             entities,
             _diagnostics,
             _moduleSchema,
-            _brokenAliasUses > 0 || _extendsRefusedTrait
+            _brokenTypes.Count > 0 || _composition.ExtendsRefusedTrait
         );
     }
 
@@ -263,13 +243,14 @@ internal sealed class SchemaParser
     private ModuleAlias? AliasOf(string written)
     {
         var alias = _names.Find(written);
-        _brokenAliasUses += alias is { Type: null } ? 1 : 0;
+
+        if (alias is { Type: null })
+        {
+            _brokenTypes.Record();
+        }
 
         return alias;
     }
-
-    private void CountBrokenScalar(string type) =>
-        _brokenAliasUses += _brokenScalars.Contains(type) ? 1 : 0;
 
     // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' (annotation* member)* '}'
     private EntityModel? ParseEntity(IReadOnlyList<Annotation> annotations, EntityKind kind)
@@ -286,7 +267,7 @@ internal sealed class SchemaParser
 
         var nameToken = _tokens.Advance();
         var name = nameToken.Text;
-        var brokenBefore = _brokenAliasUses;
+        var brokenBefore = _brokenTypes.Count;
         var extends = ParseExtends();
 
         var declared = DeclarationAnnotations.Read(
@@ -316,46 +297,27 @@ internal sealed class SchemaParser
             members.DeclaredByTrait(name);
         }
 
-        var flattened = Flatten(name, kind, nameToken, extends, members);
-        var extendsRefused = extends.Any(_refusedTraits.Contains);
-        _extendsRefusedTrait |= extendsRefused;
+        var composed = _composition.Compose(name, kind, nameToken, extends, members);
 
         var model = new EntityModel(
             name,
-            new EquatableArray<PropertyModel>([.. flattened.Properties]),
-            new EquatableArray<ReferenceModel>([.. flattened.References]),
+            new EquatableArray<PropertyModel>([.. composed.Properties]),
+            new EquatableArray<ReferenceModel>([.. composed.References]),
             declared.Table ?? table,
             Kind: kind,
             Extends: new EquatableArray<string>([.. extends]),
-            Constraints: new EquatableArray<ConstraintModel>([.. flattened.Constraints]),
+            Constraints: new EquatableArray<ConstraintModel>([.. composed.Constraints]),
             SchemaOverride: declared.Schema ?? schema,
             NameLocation: _tokens.LocationOf(nameToken)
         )
         {
-            LacksMembers =
-                _brokenAliasUses > brokenBefore
-                || extendsRefused
-                || extends.Any(x =>
-                    _entitiesByName.TryGetValue(x, out var extended) && extended.LacksMembers
-                ),
+            LacksMembers = _brokenTypes.Count > brokenBefore || composed.LacksInheritedMembers,
         };
 
-        // A trait with a name that something else has is refused for it (ORM323), and takes nothing over.
-        if (
-            kind == EntityKind.Trait
-            && (_entitiesByName.ContainsKey(name) || _names.RefusedTraits.Contains(name))
-        )
-        {
-            _refusedTraits.Add(name);
-            Await(model, members);
-
-            return null;
-        }
-
-        _entitiesByName[name] = model;
+        var isDeclared = _composition.Declare(model);
         Await(model, members);
 
-        return model;
+        return isDeclared ? model : null;
     }
 
     // The old forms of a refused trait are told as those of any other declaration.
@@ -491,146 +453,6 @@ internal sealed class SchemaParser
         }
     }
 
-    // Where the annotation that replaces a statement of an entity is written.
-    private static string NewPlaceOf(string declaration, string keyword, RemovedStatement removed)
-    {
-        if (removed.HasNoAnnotation)
-        {
-            return $"nothing, as no annotation says '{removed.Name}'";
-        }
-
-        if (keyword == "annotation")
-        {
-            return "nothing, as it had no effect on an entity";
-        }
-
-        if (removed.Refusal is not null)
-        {
-            return $"nothing, {removed.Refusal}";
-        }
-
-        if (
-            removed.Constraint is
-            { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: 0 }
-        )
-        {
-            return $"nothing, as '{removed.Name}' without 'on (…)' had no effect on an entity";
-        }
-
-        var isOfOneMember =
-            removed.Constraint?.Kind
-            is not (
-                null
-                or ConstraintKind.Primary
-                or ConstraintKind.Unique
-                or ConstraintKind.Check
-            );
-
-        return isOfOneMember
-            ? $"'{removed.NewText}' before the member"
-            : $"'{removed.NewText}' before '{declaration}'";
-    }
-
-    // Inheritance (US5): inherited members + constraints from each base are composed into this entity's single
-    // table. Bases are looked up among already-parsed entities (so a cycle or forward reference simply isn't
-    // found). A duplicate member name → ORM034. What a trait declares is taken once, however it is reached (035).
-    private EntityMembers Flatten(
-        string entity,
-        EntityKind kind,
-        Token nameToken,
-        IReadOnlyList<string> extends,
-        EntityMembers own
-    )
-    {
-        var flattened = new EntityMembers();
-        var claimed = new Dictionary<string, string?>(System.StringComparer.Ordinal);
-
-        void Add(EntityMembers from, bool isInherited)
-        {
-            foreach (var property in from.Properties)
-            {
-                if (Claim(property.Name, property.Trait, isInherited))
-                {
-                    flattened.Properties.Add(property);
-                }
-            }
-
-            foreach (var reference in from.References)
-            {
-                if (Claim(reference.Name, reference.Trait, isInherited))
-                {
-                    flattened.References.Add(reference);
-                }
-            }
-
-            flattened.Constraints.AddRange(
-                from.Constraints.Where(x => x.Trait is null || !flattened.Constraints.Contains(x))
-            );
-        }
-
-        bool Claim(string member, string? trait, bool isInherited)
-        {
-            if (!claimed.TryGetValue(member, out var holder))
-            {
-                claimed.Add(member, trait);
-
-                return true;
-            }
-
-            if (!isInherited || trait is null || holder != trait)
-            {
-                ReportInheritanceConflict(entity, $"duplicate member '{member}'", nameToken);
-            }
-
-            return false;
-        }
-
-        foreach (var baseName in extends)
-        {
-            // What holds the name of a refused trait is not what was meant to be extended.
-            if (_refusedTraits.Contains(baseName) && _names.RefusedTraits.Contains(baseName))
-            {
-                continue;
-            }
-
-            if (!_entitiesByName.TryGetValue(baseName, out var baseEntity))
-            {
-                ReportInheritanceConflict(
-                    entity,
-                    $"unknown or not-yet-declared base '{baseName}'",
-                    nameToken
-                );
-
-                continue;
-            }
-
-            if (!kind.MayExtend(baseEntity.Kind))
-            {
-                ReportInheritanceConflict(
-                    entity,
-                    $"a trait extends traits alone, and '{baseName}' is an {baseEntity.Kind.Noun()}",
-                    nameToken
-                );
-
-                continue;
-            }
-
-            Add(EntityMembers.Of(baseEntity), isInherited: true);
-        }
-
-        Add(own, isInherited: false);
-
-        return flattened;
-    }
-
-    private void ReportInheritanceConflict(string entity, string detail, Token at) =>
-        _tokens.Report(
-            DiagnosticDescriptors.InheritanceConflict,
-            _tokens.LocationOf(at),
-            entity,
-            detail
-        );
-
     // scalar := annotation* 'scalar' Name 'extending' Base ';'
     private void ParseScalar(IReadOnlyList<Annotation> annotations)
     {
@@ -664,7 +486,7 @@ internal sealed class SchemaParser
 
         var baseToken = _tokens.Advance();
         var written = baseToken.Text;
-        var brokenBefore = _brokenAliasUses;
+        var brokenBefore = _brokenTypes.Count;
 
         // A broken alias leaves the scalar a value, so that what has it says nothing more.
         var baseType = AliasOf(written) switch
@@ -707,9 +529,9 @@ internal sealed class SchemaParser
             return;
         }
 
-        if (_brokenAliasUses > brokenBefore)
+        if (_brokenTypes.Count > brokenBefore)
         {
-            _brokenScalars.Add(name);
+            _brokenTypes.DeclareBrokenScalar(name);
         }
 
         _scalars[name] = new ScalarTypeModel(
@@ -737,7 +559,10 @@ internal sealed class SchemaParser
 
         if (_members.StartsCollection(out _))
         {
-            ParseCollectionReference(entity, nameToken, annotations, members);
+            if (_collections.Read(nameToken) is { } collection)
+            {
+                EndCollection(entity, collection, annotations, members);
+            }
 
             return;
         }
@@ -756,7 +581,8 @@ internal sealed class SchemaParser
 
             if (alias.Type.IsCollection)
             {
-                ParseAliasedCollection(entity, nameToken, alias, annotations, members);
+                var aliased = _collections.ReadAliased(nameToken, alias);
+                EndCollection(entity, aliased, annotations, members);
 
                 return;
             }
@@ -769,7 +595,7 @@ internal sealed class SchemaParser
             return;
         }
 
-        CountBrokenScalar(signature.ResolvedType);
+        _brokenTypes.RecordIfBrokenScalar(signature.ResolvedType);
         var name = nameToken.Text;
 
         if (_tokens.Current.Kind == TokenKind.LeftParen)
@@ -885,206 +711,16 @@ internal sealed class SchemaParser
         }
     }
 
-    // A scalar has no column and no members, so what named either is left out of the text to write.
-    private static string NewScalarText(
-        string name,
-        string baseType,
-        IReadOnlyList<Annotation> annotations,
-        RemovedBlock block
-    )
-    {
-        var refused = block
-            .Statements.Where(x => x.Column is { Length: > 0 })
-            .Concat(block.OfTheEntity())
-            // What no annotation is written for is told with its own reason.
-            .Where(x => x.Refusal is null)
-            .ToList();
-
-        var staying = new RemovedBlock([.. block.Statements.Except(refused)]);
-        var text = $"'{Joined(annotations, staying)}scalar {name} extending {baseType};'";
-
-        return WithoutTheUnsaid(Without(text, refused, "a scalar"), block);
-    }
-
-    private static string Without(
-        string text,
-        List<RemovedStatement> refused,
-        string declaration
-    ) =>
-        refused.Count == 0
-            ? text
-            : $"{text}, without '{string.Join(" ", refused.Select(x => x.NewText))}', which {declaration} does not take";
-
-    // What no annotation says is not suggested, and is named so that nobody looks for it in the text to write.
-    private static string WithoutTheUnsaid(string text, RemovedBlock block)
-    {
-        var unsaid = block.Statements.Where(x => x.HasNoAnnotation).Select(x => x.Name).ToList();
-
-        var said =
-            unsaid.Count == 0
-                ? text
-                : $"{text}, without '{string.Join(" ", unsaid)}', which no annotation says";
-
-        return said
-            + string.Concat(
-                block
-                    .Statements.Where(x => x.Refusal is not null)
-                    .Select(x => $", without '{x.Name}', {x.Refusal}")
-            );
-    }
-
-    // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
-    // reference cannot take.
-    private static string NewMemberText(
-        string declaration,
-        string member,
-        IReadOnlyList<Annotation> annotations,
-        RemovedBlock block,
-        bool isReference
-    )
-    {
-        var staying = block.OfTheMember().Statements;
-        var refused = staying
-            .Where(x => isReference && x.Constraint is not null && x.Refusal is null)
-            .ToList();
-
-        var annotated =
-            $"'{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))}{member}'";
-
-        var moved = string.Join(
-            " ",
-            block.OfTheEntity().Select(x => x.NewText).Where(x => x.Length > 0)
-        );
-
-        var text =
-            moved.Length == 0 ? annotated : $"{annotated} and '{moved}' before '{declaration}'";
-
-        return WithoutTheUnsaid(Without(text, refused, "a reference"), block);
-    }
-
-    private void ParseCollectionReference(
-        string entity,
-        Token nameToken,
-        IReadOnlyList<Annotation> annotations,
-        EntityMembers members
-    )
-    {
-        if (CollectionSyntax.Read(_tokens) is not { } collection)
-        {
-            return;
-        }
-
-        var keyType = collection.Key is { } key ? TypeInside(key) : null;
-
-        if (collection.Key is not null && keyType is null)
-        {
-            _tokens.SkipStatement();
-
-            return;
-        }
-
-        if (TypeInside(collection.Element) is not { } element)
-        {
-            _tokens.SkipStatement();
-
-            return;
-        }
-
-        var reference = CollectionOf(
-            nameToken,
-            collection.Element,
-            collection.ToTypeReference() with
-            {
-                Name = element,
-                KeyType = keyType,
-            },
-            _names.Find(collection.Element.Text)?.Name
-        );
-
-        EndCollection(entity, collection.First, reference, annotations, members);
-    }
-
-    // A member whose type is an alias of a collection (035).
-    private void ParseAliasedCollection(
-        string entity,
-        Token nameToken,
-        ModuleAlias alias,
-        IReadOnlyList<Annotation> annotations,
-        EntityMembers members
-    )
-    {
-        var written = _tokens.Advance();
-        var reference = CollectionOf(nameToken, written, alias.Type!, alias.Name);
-
-        EndCollection(entity, written, reference, annotations, members);
-    }
-
-    // The one place where a collection member is made of its type, so that what a type says is carried once.
-    private ReferenceModel CollectionOf(
-        Token nameToken,
-        Token target,
-        TypeReference type,
-        string? alias
-    )
-    {
-        if (type.KeyType is { } declaredKey)
-        {
-            CountBrokenScalar(declaredKey);
-        }
-
-        // A custom scalar counts as its base, as the type of a member does.
-        var keyType =
-            type.KeyType is { } key && _scalars.TryGetValue(key, out var scalar)
-                ? scalar.BaseDslType
-                : type.KeyType;
-
-        return new ReferenceModel(
-            nameToken.Text,
-            type.Name,
-            type.Kind,
-            keyType,
-            IsRequired: false,
-            _tokens.LocationOf(target),
-            NameLocation: _tokens.LocationOf(nameToken)
-        )
-        {
-            Alias = alias,
-        };
-    }
-
-    // The type of a key or of an element: a name, which a broken alias and an alias of a collection do not give.
-    private string? TypeInside(Token written)
-    {
-        switch (AliasOf(written.Text))
-        {
-            case null:
-                return written.Text;
-            case { Type: { IsCollection: false } type }:
-                return type.Name;
-            case { Type: not null }:
-                _tokens.Report(
-                    DiagnosticDescriptors.SyntaxError,
-                    _tokens.LocationOf(written),
-                    $"'{written.Text}' is a collection, and a collection takes none"
-                );
-
-                return null;
-            default:
-                return null;
-        }
-    }
-
-    // The annotations and the ';' of a collection, which `reference` declares without them.
+    // The annotations and the ';' of a collection, which `member` declares without them.
     private void EndCollection(
         string entity,
-        Token first,
-        ReferenceModel reference,
+        CollectionMember member,
         IReadOnlyList<Annotation> annotations,
         EntityMembers members
     )
     {
+        var (reference, first) = member;
         var name = reference.Name;
-        var kind = reference.Kind;
 
         var removed = annotations.Where(x => RemovedAnnotationNames.Is(x.Name)).ToList();
 
@@ -1094,17 +730,7 @@ internal sealed class SchemaParser
             new AnnotationTarget(DeclarationKind.Collection, name, entity)
         );
 
-        var declaration = $"{name}: {_tokens.TextFrom(first)}";
-        var (parentheses, declared) = CollectionOptions.Read(_tokens, kind);
-
-        var options = RemovedCollectionAnnotation.Declare(
-            _tokens,
-            removed,
-            parentheses,
-            kind,
-            declaration,
-            declared
-        );
+        var declared = _collections.ReadOptions(member, removed);
 
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
@@ -1118,15 +744,7 @@ internal sealed class SchemaParser
             _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
         }
 
-        members.References.Add(
-            reference with
-            {
-                Order = options.Order,
-                Key = options.Key,
-                Owner = options.Owner,
-                IsOptionRefused = options.IsRefused,
-            }
-        );
+        members.References.Add(declared);
     }
 
     private RemovedBlock ReadRemovedBlock()
@@ -1240,6 +858,136 @@ internal sealed class SchemaParser
         }
     }
 
+    /// <param name="filePath">The path of the file.</param>
+    /// <param name="text">Its text.</param>
+    /// <param name="names">The names of its module, from every file of it.</param>
+    /// <param name="takes">Whether a value takes a constraint.</param>
+    /// <param name="takesOverEntity">Whether an entity takes a constraint over its members.</param>
+    public static ParseResult Parse(
+        string filePath,
+        string text,
+        ModuleNames names,
+        ConstraintAcceptance takes,
+        EntityConstraintAcceptance takesOverEntity
+    ) => new SchemaParser(filePath, text, names, takes, takesOverEntity).ParseSchema();
+
+    // Where the annotation that replaces a statement of an entity is written.
+    private static string NewPlaceOf(string declaration, string keyword, RemovedStatement removed)
+    {
+        if (removed.HasNoAnnotation)
+        {
+            return $"nothing, as no annotation says '{removed.Name}'";
+        }
+
+        if (keyword == "annotation")
+        {
+            return "nothing, as it had no effect on an entity";
+        }
+
+        if (removed.Refusal is not null)
+        {
+            return $"nothing, {removed.Refusal}";
+        }
+
+        if (
+            removed.Constraint is
+            { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: 0 }
+        )
+        {
+            return $"nothing, as '{removed.Name}' without 'on (…)' had no effect on an entity";
+        }
+
+        var isOfOneMember =
+            removed.Constraint?.Kind
+            is not (
+                null
+                or ConstraintKind.Primary
+                or ConstraintKind.Unique
+                or ConstraintKind.Check
+            );
+
+        return isOfOneMember
+            ? $"'{removed.NewText}' before the member"
+            : $"'{removed.NewText}' before '{declaration}'";
+    }
+
+    // A scalar has no column and no members, so what named either is left out of the text to write.
+    private static string NewScalarText(
+        string name,
+        string baseType,
+        IReadOnlyList<Annotation> annotations,
+        RemovedBlock block
+    )
+    {
+        var refused = block
+            .Statements.Where(x => x.Column is { Length: > 0 })
+            .Concat(block.OfTheEntity())
+            // What no annotation is written for is told with its own reason.
+            .Where(x => x.Refusal is null)
+            .ToList();
+
+        var staying = new RemovedBlock([.. block.Statements.Except(refused)]);
+        var text = $"'{Joined(annotations, staying)}scalar {name} extending {baseType};'";
+
+        return WithoutTheUnsaid(Without(text, refused, "a scalar"), block);
+    }
+
+    private static string Without(
+        string text,
+        List<RemovedStatement> refused,
+        string declaration
+    ) =>
+        refused.Count == 0
+            ? text
+            : $"{text}, without '{string.Join(" ", refused.Select(x => x.NewText))}', which {declaration} does not take";
+
+    // What no annotation says is not suggested, and is named so that nobody looks for it in the text to write.
+    private static string WithoutTheUnsaid(string text, RemovedBlock block)
+    {
+        var unsaid = block.Statements.Where(x => x.HasNoAnnotation).Select(x => x.Name).ToList();
+
+        var said =
+            unsaid.Count == 0
+                ? text
+                : $"{text}, without '{string.Join(" ", unsaid)}', which no annotation says";
+
+        return said
+            + string.Concat(
+                block
+                    .Statements.Where(x => x.Refusal is not null)
+                    .Select(x => $", without '{x.Name}', {x.Refusal}")
+            );
+    }
+
+    // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
+    // reference cannot take.
+    private static string NewMemberText(
+        string declaration,
+        string member,
+        IReadOnlyList<Annotation> annotations,
+        RemovedBlock block,
+        bool isReference
+    )
+    {
+        var staying = block.OfTheMember().Statements;
+        var refused = staying
+            .Where(x => isReference && x.Constraint is not null && x.Refusal is null)
+            .ToList();
+
+        var annotated =
+            $"'{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))}{member}'";
+
+        var moved = string.Join(
+            " ",
+            block.OfTheEntity().Select(x => x.NewText).Where(x => x.Length > 0)
+        );
+
+        var text =
+            moved.Length == 0 ? annotated : $"{annotated} and '{moved}' before '{declaration}'";
+
+        return WithoutTheUnsaid(Without(text, refused, "a reference"), block);
+    }
+
     private static void AddEntity(EntityModel? entity, List<EntityModel> entities)
     {
         if (entity is not null)
@@ -1263,46 +1011,4 @@ internal sealed class SchemaParser
         EntityModel Entity,
         System.Action<System.Func<ConstraintModel, bool>> Report
     );
-
-    // What one entity declares, before and after its bases are composed into it.
-    private sealed class EntityMembers
-    {
-        /// <summary>The words that declare them, for the texts that say where something is written.</summary>
-        public string Declaration { get; init; } = string.Empty;
-
-        public List<PropertyModel> Properties { get; } = [];
-
-        public List<ReferenceModel> References { get; } = [];
-
-        public List<ConstraintModel> Constraints { get; } = [];
-
-        // The reports of its old forms, which wait for the entity to be whole.
-        public List<System.Action<System.Func<ConstraintModel, bool>>> Reports { get; } = [];
-
-        public static EntityMembers Of(EntityModel entity)
-        {
-            var members = new EntityMembers();
-            members.Properties.AddRange(entity.Properties);
-            members.References.AddRange(entity.References);
-            members.Constraints.AddRange(entity.Constraints);
-
-            return members;
-        }
-
-        // Marks what a trait declares itself, before what it extends is composed into it.
-        public void DeclaredByTrait(string trait)
-        {
-            Mark(Properties, x => x with { Trait = trait });
-            Mark(References, x => x with { Trait = trait });
-            Mark(Constraints, x => x with { Trait = trait });
-        }
-
-        private static void Mark<T>(List<T> declared, System.Func<T, T> marked)
-        {
-            for (var i = 0; i < declared.Count; i++)
-            {
-                declared[i] = marked(declared[i]);
-            }
-        }
-    }
 }
