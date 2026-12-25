@@ -4,20 +4,21 @@
 
 ## Before starting
 
-Everything the specification depends on is in `main` (checked on 2026-12-25, after 032). Piece A also waits for
-`fix/check-findings`, which changes the files it moves. The data statements (second phase) need literals of dates, times
+Everything the specification depends on is in `main` (checked on 2026-12-25, after 032). Piece A is being built on
+`031-language-library`. The data statements (second phase) need literals of dates, times
 and `Uuid` in `where` (piece K of the [phases](spec.md#phases)).
 
 ## Structure
 
 ```text
-src/Goodb.Language/          netstandard2.0, no Roslyn
-  Syntax/                    lexer, the schema parser, the unit parser, the migration parser, the sql-block scanner
-  Modeling/                  entity model, validation, naming, lowering to tables and constraints
+src/Goodb.Language/          net10.0, no Roslyn; its sources also compile as netstandard2.0 in the generator
+  Parsing/                   lexer, the schema parser, the unit parser, the migration parser, the sql-block scanner
+  Schema/                    entity model rules, naming, lowering to tables and constraints
   Expressions/               translation of expressions to the SQL IR
   Diagnostics/               the rules and locations, without Roslyn
   Replay/                    applying statements to a model
-  Sql/                       SQL IR and dialect renderers
+  Ir/                        SQL IR and dialect renderers
+  Emit/                      what naming takes from C#
 src/Goodb.SourceGeneration/  compiles the same sources as Goodb.Language; maps diagnostics and locations to Roslyn
 src/Goodb.Migrations/        net10.0; references Goodb.Language
   Authoring/                 replayed model vs project model -> statements (`create`), lock file, rebase
@@ -27,7 +28,7 @@ src/Goodb.Migrations/        net10.0; references Goodb.Language
 src/Goodb.Tool/              commands only; gains a reference to Goodb.Provider.Sqlite
 ```
 
-`CREATE TABLE`, columns and constraints are rendered **only** by `Goodb.Language/Sql`; `Execution` uses it and adds the
+`CREATE TABLE`, columns and constraints are rendered **only** by `Goodb.Language/Ir`; `Execution` uses it and adds the
 `ALTER` statements. The DDL type maps that `Goodb.Migrations` copies today go away in piece C; its rendering of a check,
 which starts from the text in a snapshot, goes with the JSON engine in H.
 
@@ -55,7 +56,7 @@ gets its own position and diagnostic types; C# emission stays in the generator.
 ### Data statements (what it takes)
 
 1. The parser already exists; `insert`/`update`/`delete` without the unit around them.
-2. The validators of `CommandEmitter` (assignments, filters, required members) move out of the C# emitter into `Modeling`.
+2. The validators of `CommandEmitter` (assignments, filters, required members) move out of the C# emitter into `Schema`.
 3. A catalog built from the replayed model instead of from schema files.
 4. A literal as an SQL value. In `where` and in assignments a literal becomes a C# expression bound as a parameter; for
    `@default` the generator already writes it into the SQL as each provider stores it (`ColumnDefaults`, `RenderFilled`,
