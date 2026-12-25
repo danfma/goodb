@@ -122,7 +122,9 @@ internal static class EntityShapes
 
         return new ConstraintShape(
             role,
-            Members(definition.Columns, byColumn),
+            definition.Columns.Count > 0 || constraint is null
+                ? Members(definition.Columns, byColumn)
+                : NamedBy(constraint, byColumn.Values),
             ConditionOf(definition, byColumn),
             derived == definition.Name ? Derived(constraint!.Kind) : definition.Name,
             definition.Name,
@@ -139,6 +141,12 @@ internal static class EntityShapes
             ConstraintRole.Regex => kind == ConstraintKind.Regex,
             _ => kind is not (ConstraintKind.Primary or ConstraintKind.Unique),
         };
+
+    // The table gives a check of the entity no columns: they are the members that its expression names.
+    private static EquatableArray<string> NamedBy(
+        ConstraintModel constraint,
+        IEnumerable<string> members
+    ) => new([.. members.Where(x => MemberDeclarations.Names(constraint, x))]);
 
     private static string Derived(ConstraintKind kind) => $"(derived {kind})";
 

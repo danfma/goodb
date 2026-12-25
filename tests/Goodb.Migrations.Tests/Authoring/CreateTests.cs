@@ -1,0 +1,691 @@
+using System.Threading.Tasks;
+using static Goodb.Migrations.Tests.Authoring.Schemas;
+
+namespace Goodb.Migrations.Tests.Authoring;
+
+// One test per row of "What `create` writes" (specs/031), named after it.
+public class CreateTests
+{
+    private const string Head = "module m; entity Item { @primary id: Int; ";
+
+    private const string Created1 = "create module m; create entity Item { @primary id: Int; ";
+
+    private static string[] From(string members) => [Created1 + members + " }"];
+
+    [Test]
+    public async Task New_module_entity_optional_member_or_reference_is_written_as_it_is()
+    {
+        await Assert
+            .That(
+                Created(
+                    [],
+                    Head + "owner: Person?; note: String?; } entity Person { @primary id: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                create module m;
+
+                create entity Item {
+                  @primary id: Int;
+                  note: String?;
+                  owner: Person?;
+                }
+
+                create entity Person {
+                  @primary id: Int;
+                }
+
+                """
+            );
+
+        await Assert
+            .That(
+                Created(
+                    From(""),
+                    Head + "owner: Person?; note: String?; } entity Person { @primary id: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                create entity Person {
+                  @primary id: Int;
+                }
+
+                alter entity Item {
+                  add note: String?;
+                  add owner: Person?;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Required_to_optional_wider_type_or_looser_constraint_is_written_as_it_is()
+    {
+        await Assert
+            .That(
+                Created(
+                    From("a: String; b: Int; @max_length(10) c: String; @min(5) d: Int;"),
+                    Head + "a: String?; b: Long; @max_length(20) c: String; @min(1) d: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  alter a: String?;
+                  alter b: Long;
+                  alter @max_length(20) c: String;
+                  alter @min(1) d: Int;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Constraint_removed_is_written_as_it_is()
+    {
+        await Assert
+            .That(
+                Created(
+                    [
+                        "create module m; create @unique(a, b) @check(a != b, name: \"apart\") entity Item { @primary id: Int; a: Int; b: Int; @unique c: Int; }",
+                    ],
+                    Head + "a: Int; b: Int; c: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  remove @unique(a, b);
+                  remove @check(name: "apart");
+                  alter c: Int;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Member_entity_or_module_gone_is_written_as_keep()
+    {
+        await Assert
+            .That(
+                Created(
+                    [
+                        "create module m; create entity Item { @primary id: Int; note: String; owner: Person; } create entity Person { @primary id: Int; } create entity Line { @primary id: Int; tag: Tag; } create entity Tag { @primary id: Int; } create module other; create entity Gone { @primary id: Int; }",
+                    ],
+                    Head + "} entity Unrelated { @primary id: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                create entity Unrelated {
+                  @primary id: Int;
+                }
+
+                alter entity Item {
+                  keep note;           // drop note;
+                  // The foreign key of "owner_id" goes; the column and its data stay.
+                  keep owner;          // drop owner;
+                }
+
+                keep entity Person;  // drop entity Person;
+
+                // Its foreign keys go; the table and its data stay.
+                keep entity Line;    // drop entity Line;
+
+                keep entity Tag;     // drop entity Tag;
+
+                module other;
+
+                keep entity Gone;    // drop entity Gone;
+
+                keep module other;   // drop module other;
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Kept_member_back_optional_of_the_same_type_is_restored_with_a_warning()
+    {
+        await Assert
+            .That(
+                Created(
+                    [.. From("note: String?;"), "module m; alter entity Item { keep note; }"],
+                    Head + "note: String?; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  // The column comes back with the data it was kept with, which may be out of date.
+                  restore note: String?;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Kept_member_back_required_is_restored_with_todo()
+    {
+        await Assert
+            .That(
+                Created(
+                    [
+                        .. From("@unique note: String;"),
+                        "module m; alter entity Item { keep note; }",
+                    ],
+                    Head + "note: String; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  remove constraint "item_note_key";
+                  // The column comes back with its data; rows written meanwhile hold no value.
+                  restore note: String = todo;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Kept_entity_or_module_back_is_restored_then_altered()
+    {
+        await Assert
+            .That(
+                Created(
+                    [.. From("note: String?;"), "module m; keep entity Item; keep module m;"],
+                    Head + "other: Int?; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                // The database schema that was kept comes back.
+                restore module m;
+
+                module m;
+
+                // The entity comes back with its rows, which may be out of date.
+                restore entity Item;
+
+                alter entity Item {
+                  add other: Int?;
+                  keep note;           // drop note;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Kept_reference_back_has_the_warning_and_the_query()
+    {
+        await Assert
+            .That(
+                Created(
+                    [
+                        "create module app; create entity Order { @primary id: Int; coupon: Coupon?; } create entity Coupon { @primary id: Int; }",
+                        "module app; alter entity Order { keep coupon; }",
+                    ],
+                    "module app; entity Order { @primary id: Int; coupon: Coupon?; } entity Coupon { @primary id: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module app;
+
+                alter entity Order {
+                  // The foreign key of "coupon_id" comes back: rows may refer to a Coupon that is gone. Find them with
+                  // PostgreSQL: SELECT child.* FROM "app"."order" AS child LEFT JOIN "app"."coupon" AS parent ON parent."id" = child."coupon_id" WHERE child."coupon_id" IS NOT NULL AND parent."id" IS NULL;
+                  // SQLite:     SELECT child.* FROM "app.order" AS child LEFT JOIN "app.coupon" AS parent ON parent."id" = child."coupon_id" WHERE child."coupon_id" IS NOT NULL AND parent."id" IS NULL;
+                  restore coupon: Coupon?;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Kept_member_back_with_a_type_that_does_not_widen_is_declared()
+    {
+        await Assert
+            .That(
+                Created(
+                    [.. From("note: String?;"), "module m; alter entity Item { keep note; }"],
+                    Head + "note: Int?; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                # create cannot write this change. Replace `todo` by the SQL of each database, or leave `run {}`
+                # if every database already has it (see `migration mark`).
+                declare {
+                  alter entity Item {
+                    // The column comes back with the data it was kept with, which may be out of date.
+                    restore note: Int?;
+                  }
+                } run {
+                  todo;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Changed_column_table_or_schema_is_altered()
+    {
+        await Assert
+            .That(
+                Created(
+                    From("note: String?;"),
+                    "@schema(\"s\") module m; @table(\"things\") entity Item { @primary id: Int; @column(\"text\") note: String?; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                alter @schema("s") module m;
+
+                module m;
+
+                alter @table("things") entity Item;
+
+                alter entity Item {
+                  alter @column("text") note: String?;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Unique_check_or_narrower_bound_has_a_warning()
+    {
+        await Assert
+            .That(
+                Created(
+                    From("a: Int; b: Int; @max_length(20) c: String; d: Int;"),
+                    "module m; @unique(a, b) @check(a < b) entity Item { @primary id: Int; a: Int; b: Int; @max_length(10) c: String; @unique d: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  // Rows that exist may not satisfy this; apply fails then (ORM244).
+                  alter @max_length(10) c: String;
+                  // Rows that exist may not satisfy this; apply fails then (ORM244).
+                  alter @unique d: Int;
+                  // Rows that exist may not satisfy this; apply fails then (ORM244).
+                  add @unique(a, b);
+                  // Rows that exist may not satisfy this; apply fails then (ORM244).
+                  add @check(a < b);
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task One_name_gone_and_one_added_of_the_same_type_suggests_a_rename()
+    {
+        await Assert
+            .That(Created(From("mail: String?;"), Head + "email: String?; }"))
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  // Is `email` the old `mail`? Then write this instead of the `add` and the `keep`:
+                  // rename mail to email;
+                  add email: String?;
+                  keep mail;           // drop mail;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task The_same_over_one_column_is_todo()
+    {
+        await Assert
+            .That(Created(From("mail: String?;"), Head + "@column(\"mail\") email: String?; }"))
+            .IsEqualTo(
+                """
+                module m;
+
+                // `Item.email` takes the column "mail" of `mail`: decide between a rename and another column.
+                // alter entity Item { rename mail to email; }
+                todo;
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Required_member_added_or_made_required_takes_todo()
+    {
+        await Assert
+            .That(Created(From("a: String?;"), Head + "a: String; b: Int; }"))
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  // Rows that exist may hold no value; give them one.
+                  alter a: String = todo;
+                  // Existing rows need a value, or make it optional: `b: Int?`.
+                  add b: Int = todo;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Required_member_with_default_or_concurrency_is_added_as_it_is()
+    {
+        await Assert
+            .That(
+                Created(
+                    From(""),
+                    Head + "@default(\"open\") a: String; @concurrency version: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  add @default("open") a: String;
+                  add @concurrency version: Int;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Default_or_concurrency_changed_is_altered()
+    {
+        await Assert
+            .That(
+                Created(
+                    From("@default(1) a: Int; @default(2) b: Int; c: Int; @concurrency d: Int;"),
+                    Head + "@default(3) a: Int; b: Int; @default(4) c: Int; d: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  alter @default(3) a: Int;
+                  alter b: Int;
+                  alter @default(4) c: Int;
+                  alter d: Int;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Generated_added_or_removed_is_declared()
+    {
+        await Assert
+            .That(Created(From(""), "module m; entity Item { @primary @generated id: Int; }"))
+            .IsEqualTo(
+                """
+                module m;
+
+                # create cannot write this change. Replace `todo` by the SQL of each database, or leave `run {}`
+                # if every database already has it (see `migration mark`).
+                declare {
+                  alter entity Item {
+                    alter @primary @generated id: Int;
+                  }
+                } run {
+                  todo;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Changed_name_of_a_constraint_is_written_as_it_is()
+    {
+        await Assert
+            .That(
+                Created(
+                    [
+                        "create module m; create @unique(a, b) entity Item { @primary id: Int; a: Int; b: Int; @unique c: Int; }",
+                    ],
+                    "module m; @unique(a, b, name: \"pair\") entity Item { @primary id: Int; a: Int; b: Int; @unique(name: \"one\") c: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  remove @unique(a, b);
+                  alter @unique(name: "one") c: Int;
+                  add @unique(a, b, name: "pair");
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task One_entity_gone_and_one_added_over_the_same_table_is_todo()
+    {
+        await Assert
+            .That(
+                Created(
+                    From(""),
+                    "module m; @table(\"item\") entity Thing { @primary id: Int; } entity Line { @primary id: Int; thing: Thing; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                // `Thing` has the table of `Item`: if it is the same entity, write this instead.
+                // rename entity Item to Thing;
+                todo;
+
+                // `Line` waits for `Thing`, which is not written yet.
+                todo;
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task A_member_over_the_column_of_another_that_left_is_todo()
+    {
+        await Assert
+            .That(Created(From("a: String?; b: Int?;"), Head + "@column(\"a\") b: Int?; }"))
+            .IsEqualTo(
+                """
+                module m;
+
+                // `Item.b` takes the column "a" of `a`: decide between a rename and another column.
+                // alter entity Item { rename a to b; }
+                todo;
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task New_unique_required_member_is_added_optional_filled_then_required()
+    {
+        await Assert
+            .That(
+                Created(
+                    [
+                        "create module m; create entity Item { @primary id: Int; } create entity Person { @primary id: Int; }",
+                    ],
+                    "module m; @unique(owner) entity Item { @primary id: Int; @unique code: String; owner: Person; } entity Person { @primary id: Int; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  add @unique code: String?;
+                  add owner: Person?;
+                  // Rows that exist may not satisfy this; apply fails then (ORM244).
+                  add @unique(owner);
+                }
+
+                // Give each row that exists its own value before the members below are required.
+                todo;
+
+                alter entity Item {
+                  alter @unique code: String;
+                  alter owner: Person;
+                  add @unique(owner);
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Type_that_does_not_widen_or_a_changed_key_is_declared()
+    {
+        await Assert
+            .That(
+                Created(
+                    [
+                        "create module m; create entity Customer { @primary id: Int; a: String?; } create entity Order { @primary id: Int; customer: Customer; }",
+                    ],
+                    "module m; entity Customer { @primary id: Uuid; a: Int?; } entity Order { @primary id: Int; customer: Customer; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                # create cannot write this change. Replace `todo` by the SQL of each database, or leave `run {}`
+                # if every database already has it (see `migration mark`).
+                declare {
+                  alter entity Customer {
+                    alter @primary id: Uuid;
+                    alter a: Int?;
+                  }
+                  alter entity Order {
+                    alter customer: Customer;
+                  }
+                } run {
+                  todo;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Indexes_sql_and_data_statements_are_never_written()
+    {
+        await Assert
+            .That(
+                Created(
+                    [.. From(""), "module m; sql { CREATE INDEX i ON m.item (id); }"],
+                    Head + "}"
+                )
+            )
+            .IsEqualTo("");
+    }
+
+    [Test]
+    public async Task The_second_migration_of_the_first_story_is_the_one_of_the_specification()
+    {
+        const string First =
+            "create module shop; create entity Customer { @primary id: Int; @unique mail: String; notes: String?; fax: String?; }";
+
+        await Assert
+            .That(
+                Created(
+                    [First],
+                    "module shop; entity Customer { @primary id: Int; @unique mail: String; phone: String; } entity Order { @primary id: Int; customer: Customer; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module shop;
+
+                create entity Order {
+                  @primary id: Int;
+                  customer: Customer;
+                }
+
+                alter entity Customer {
+                  // Existing rows need a value, or make it optional: `phone: String?`.
+                  add phone: String = todo;
+                  keep notes;          // drop notes;
+                  keep fax;            // drop fax;
+                }
+
+                """
+            );
+    }
+
+    [Test]
+    public async Task Two_new_entities_that_refer_to_each_other_are_created()
+    {
+        await Assert
+            .That(
+                Created(
+                    [],
+                    "module m; entity Team { @primary id: Int; lead: User?; } entity User { @primary id: Int; team: Team; }"
+                )
+            )
+            .Contains("lead: User?;");
+    }
+
+    [Test]
+    public async Task A_kept_entity_that_comes_back_has_the_query_of_each_of_its_references()
+    {
+        var text = Created(
+            [
+                "create module m; create entity Item { @primary id: Int; owner: Person?; } create entity Person { @primary id: Int; }",
+                "module m; keep entity Item;",
+            ],
+            "module m; entity Item { @primary id: Int; owner: Person?; } entity Person { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("// PostgreSQL: SELECT child.* FROM \"m\".\"item\"");
+        await Assert.That(text).Contains("// SQLite:     SELECT child.* FROM \"m.item\"");
+        await Assert.That(text).Contains("restore entity Item;");
+    }
+}

@@ -1621,3 +1621,24 @@ tables as the schema; every row of [Keep, restore, drop](#keep-restore-drop), of
 tests: diagnostics from `AdditionalFiles`, the property that turns them off, cacheability (an edit of a unit does not
 replay). `Goodb.Migrations.Tests`: artifacts keep their hashes with the new property; two assemblies add their sources.
 `verify.sh` with a project that has migrations and lists nothing.
+
+### Piece F
+
+`create` and `migration lock` as a library in `Goodb.Migrations.Authoring`, reached by tests alone until piece H. What the
+table of [What `create` writes](#what-create-writes) leaves open, as built:
+
+- **One schema against another.** The last state of the replay is compared with the `.goql` files of the project, by the
+  names of modules, entities and members, over what the lowering makes of each. The order of columns is not compared.
+- **What is written as it is read.** A new entity or member restates what a scalar or an abstract entity says. The
+  `@unique` or `@primary` over one value member is written on the member; those of a reference are annotations of its entity.
+- **A change of the table** (`@table`, or `@schema` of the module) is a statement of its own, before anything that derives a
+  name from it.
+- **What cannot be written yet** (one column or one table for two things, a kept reference whose target was dropped) is a
+  `todo;` under a comment that says what to write first. Nothing is written for that entity, for what refers to it while it
+  is missing, or for what it still refers to. A later `create` writes the rest.
+- **`declare`** holds the changes of the members concerned, the constraints that name them, and, for a key, every live
+  reference to it. Fills (`= todo`) are not written inside it.
+- **A constraint over rows that exist** has the warning unless it is looser than one that was there, only has another name,
+  or is over new optional columns alone. A bound is compared when both are numbers.
+- **The rename that is suggested** is between a member gone and one added of one type and one optionality, as
+  [story 1](#1-a-first-migration-and-a-second) has it: none between `notes: String?` and `phone: String`.

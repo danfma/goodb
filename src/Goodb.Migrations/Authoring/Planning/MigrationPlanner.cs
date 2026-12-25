@@ -1,0 +1,326 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Replay;
+
+namespace Goodb.Migrations.Authoring.Planning;
+
+/// <summary>
+/// Writes the migration that takes what the migrations give to the schema of the project, in an order that replays
+/// (specs/031, "What <c>create</c> writes" and "Order").
+/// </summary>
+internal sealed class MigrationPlanner
+{
+    private readonly ReplayedSchema _replayed;
+    private readonly SchemaShape _project;
+    private readonly SchemaMatch _match;
+    private readonly IReadOnlyDictionary<string, List<string>> _blocked;
+    private readonly KeyRedefinitions _keys;
+    private readonly MigrationScript _script = new();
+    private readonly DeclareBlock _declare = new();
+    private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
+
+    private MigrationPlanner(ReplayedSchema replayed, SchemaShape project)
+    {
+        _replayed = replayed;
+        _project = project;
+        _match = SchemaMatch.Between(replayed, project);
+        _blocked = BlockedEntities.Of(_match, replayed);
+        _keys = KeyRedefinitions.Of(_match, project);
+    }
+
+    private IEnumerable<EntityPair> Writable =>
+        _match.Pairs.Where(x => !_blocked.ContainsKey(x.QualifiedName));
+
+    private IEnumerable<EntityShape> Created =>
+        _match.NewEntities.Where(x => !_blocked.ContainsKey(x.QualifiedName));
+
+    /// <summary>The text of the migration; empty when there is nothing to write.</summary>
+    public static string Plan(SchemaState state, SchemaShape project, NamingConvention convention)
+    {
+        var planner = new MigrationPlanner(new ReplayedSchema(state, convention), project);
+        planner.WriteAll();
+
+        return planner._script.ToString();
+    }
+
+    private void WriteAll()
+    {
+        WriteModules();
+
+        foreach (var pair in Writable.Where(x => !x.IsRestored))
+        {
+            Retable(pair);
+        }
+
+        foreach (var entity in Created.Where(x => !_keys.IsReferredBy(x)))
+        {
+            Create(entity);
+        }
+
+        foreach (var pair in Writable.Where(x => x.IsRestored))
+        {
+            Restore(pair);
+        }
+
+        foreach (var pair in Writable)
+        {
+            _changed.Add((pair, EntityChanges.Of(pair, _keys.DeclaredIn(pair), _project)));
+        }
+
+        WriteDeclare();
+
+        foreach (var entity in Created.Where(_keys.IsReferredBy))
+        {
+            Create(entity);
+        }
+
+        WriteBlocks();
+        WriteBlocked();
+        WriteCompletions();
+        WriteKept();
+    }
+
+    private void WriteModules()
+    {
+        foreach (var module in _project.Modules.Where(x => x.Entities.Count > 0))
+        {
+            if (_replayed.Live.Module(module.Name) is null)
+            {
+                Introduce(module);
+            }
+        }
+
+        foreach (var module in _project.Modules)
+        {
+            if (
+                _replayed.Live.Module(module.Name) is { } live
+                && _replayed.Moved(live, module) != live
+            )
+            {
+                _script.Add(new ChangeLine(Moving(module)));
+            }
+        }
+    }
+
+    private void Introduce(ModuleShape module)
+    {
+        if (!_replayed.IsKeptModule(module.Name))
+        {
+            var schema = DeclarationText.Schema(module.Annotated);
+            var annotated = schema is null ? string.Empty : schema + " ";
+            _script.CreateModule(
+                module.Name,
+                new ChangeLine($"create {annotated}module {module.Name};")
+            );
+
+            return;
+        }
+
+        _script.Add(
+            new ChangeLine(
+                $"restore module {module.Name};",
+                ["The database schema that was kept comes back."]
+            )
+        );
+
+        if (_replayed.SchemaOf(module.Name) != module.DatabaseSchema)
+        {
+            _script.Add(new ChangeLine(Moving(module)));
+        }
+    }
+
+    private static string Moving(ModuleShape module) =>
+        DeclarationText.Schema(module.Annotated) is { } schema
+            ? $"alter {schema} module {module.Name};"
+            : $"alter module {module.Name} {{ remove @schema; }}";
+
+    // The name of the table is a statement of its own, before anything that derives a name from it.
+    private void Retable(EntityPair pair)
+    {
+        if (pair.Source.HasTableOf(pair.Target))
+        {
+            return;
+        }
+
+        if (DeclarationText.Table(pair.Target.Model) is { } table)
+        {
+            _script.Add(pair.Module, new ChangeLine($"alter {table} entity {pair.Name};"));
+        }
+        else
+        {
+            _script.AddBlock(
+                pair.Module,
+                $"alter entity {pair.Name}",
+                [new ChangeLine("remove @table;")]
+            );
+        }
+    }
+
+    private void Create(EntityShape entity)
+    {
+        var model = entity.Model;
+
+        var annotations = model
+            .Constraints.Where(x => !IsWrittenOnMember(model, x))
+            .Select(DeclarationText.OfEntity)
+            .Prepend(DeclarationText.Table(model))
+            .Where(x => x is not null)
+            .Distinct();
+
+        _script.AddBlock(
+            entity.Module,
+            string.Join(" ", annotations.Prepend("create").Append($"entity {entity.Name}")),
+            [
+                .. entity.Members.Select(x => new ChangeLine(
+                    DeclarationText.Member(model, x.Name) + ";"
+                )),
+            ]
+        );
+    }
+
+    private static bool IsWrittenOnMember(EntityModel model, ConstraintModel constraint) =>
+        constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+        && constraint.Targets.Count == 1
+        && model.Properties.Any(x => x.Name == constraint.Targets[0]);
+
+    private void Restore(EntityPair pair)
+    {
+        var references = pair
+            .Target.Members.Where(x =>
+                x.IsReference && pair.Kept!.References.Any(y => y.Member == x.Name)
+            )
+            .ToList();
+
+        var comments = references
+            .SelectMany(x =>
+                OrphanQuery.WarningOf(pair.Target, x, _project.Entity(pair.Module, x.Type)!)
+            )
+            .Prepend("The entity comes back with its rows, which may be out of date.")
+            .ToList();
+
+        var line = new ChangeLine($"restore entity {pair.Name};", comments);
+
+        if (references.Any(x => !HasKeyFor(pair, x)))
+        {
+            _declare.Add(pair.Module, line);
+        }
+        else
+        {
+            _script.Add(pair.Module, line);
+        }
+
+        Retable(pair);
+    }
+
+    // A kept column takes the type of the key it comes back to by the rules of 'alter'.
+    private bool HasKeyFor(EntityPair pair, MemberShape reference)
+    {
+        var kept = pair.Kept!.References.First(x => x.Member == reference.Name);
+        var target = _project.Entity(pair.Module, reference.Type)!;
+
+        return target.Key.Count == 1
+            && TypeWidening.Allows(kept.Type, target.Member(target.Key[0])!.Type);
+    }
+
+    private void WriteDeclare()
+    {
+        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Declared.Count > 0))
+        {
+            _declare.Alter(pair.Module, pair.Name, changes.Declared);
+        }
+
+        foreach (var entity in Kept().Where(IsReferrerOfRedefined))
+        {
+            _declare.Add(
+                entity.Module,
+                new ChangeLine($"keep entity {entity.Name};", Aside: $"drop entity {entity.Name};")
+            );
+        }
+
+        _declare.WriteTo(_script);
+    }
+
+    private IReadOnlyList<EntityShape> Kept() => KeptThings.InOrder(_match, _blocked);
+
+    private bool IsReferrerOfRedefined(EntityShape entity) => _keys.IsReferredBy(entity);
+
+    private void WriteBlocks()
+    {
+        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Written.Count > 0))
+        {
+            _script.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Written);
+        }
+    }
+
+    private void WriteBlocked()
+    {
+        foreach (var (entity, comments) in _blocked)
+        {
+            var module = entity.Substring(0, entity.LastIndexOf('.'));
+            _script.Add(module, new ChangeLine("todo;", comments));
+        }
+    }
+
+    private void WriteCompletions()
+    {
+        var completed = _changed.Where(x => x.Changes.Completions.Count > 0).ToList();
+
+        if (completed.Any(x => x.Changes.NeedsFill))
+        {
+            _script.Add(
+                new ChangeLine(
+                    "todo;",
+                    [
+                        "Give each row that exists its own value before the members below are required.",
+                    ]
+                )
+            );
+        }
+
+        foreach (var (pair, changes) in completed)
+        {
+            _script.AddBlock(pair.Module, $"alter entity {pair.Name}", changes.Completions);
+        }
+    }
+
+    private void WriteKept()
+    {
+        var kept = Kept();
+
+        foreach (var entity in kept.Where(x => !IsReferrerOfRedefined(x)))
+        {
+            var comments = entity.Members.Any(x => x.IsReference)
+                ? new[] { "Its foreign keys go; the table and its data stay." }
+                : null;
+
+            _script.Add(
+                entity.Module,
+                new ChangeLine(
+                    $"keep entity {entity.Name};",
+                    comments,
+                    $"drop entity {entity.Name};"
+                )
+            );
+        }
+
+        foreach (var module in _replayed.Live.Modules.Where(x => _project.Module(x.Name) is null))
+        {
+            if (
+                module.Entities.All(x => kept.Contains(x))
+                && module.Entities.Count == kept.Count(x => x.Module == module.Name)
+            )
+            {
+                _script.Add(
+                    new ChangeLine(
+                        $"keep module {module.Name};",
+                        Aside: $"drop module {module.Name};"
+                    )
+                );
+            }
+        }
+    }
+}
