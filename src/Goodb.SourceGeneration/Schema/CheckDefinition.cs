@@ -37,29 +37,26 @@ internal static class CheckDefinition
         return Texts(condition, columns);
     }
 
-    // The SQLite renderers can only rewrite a conversion of a column or a literal, so a check that converts a computed
-    // whole number is also written as the SQLite dialect converts it. A Double is written alike for both.
+    // A check with a conversion that the SQLite renderers cannot rewrite is also written as that dialect converts it.
     private static CheckText Texts(
         SqlExpr condition,
         IReadOnlyDictionary<string, GoodbType> columns
     )
     {
-        var convertsComputedWhole = false;
+        var needsTextOfItsOwn = false;
 
         var sql = CheckSqlWriter.Write(
             condition,
             columns,
             (operand, whole) =>
             {
-                convertsComputedWhole |=
-                    whole.To != GoodbType.Double
-                    && CheckSqlWriter.Unwrapped(whole.Operand) is not (ColumnExpr or LiteralExpr);
+                needsTextOfItsOwn |= !SqliteRenderer.RewritesDefined(whole);
 
                 return CheckSqlWriter.AsNumber(operand, whole.To);
             }
         );
 
-        var sqlite = convertsComputedWhole
+        var sqlite = needsTextOfItsOwn
             ? CheckSqlWriter.Write(condition, columns, SqliteRenderer.Instance.DefinedWhole)
             : null;
 

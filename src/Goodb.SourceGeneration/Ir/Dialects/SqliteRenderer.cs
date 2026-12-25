@@ -295,6 +295,13 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             )
             : base.RenderConstraint(constraint);
 
+    /// <summary>
+    /// Whether the neutral text of <paramref name="whole"/> is one this dialect reads, or one of the
+    /// forms that <see cref="ComparedWholePattern"/> finds in it.
+    /// </summary>
+    public static bool RewritesDefined(ComparedWholeExpr whole) =>
+        whole.To == GoodbType.Double || whole.Operand is ColumnExpr or LiteralExpr;
+
     /// <summary>A whole number that a definition converts, written as a statement converts it.</summary>
     // A Decimal is compared through its collation, which a statement states beside the comparison.
     public string DefinedWhole(string sql, ComparedWholeExpr whole) =>

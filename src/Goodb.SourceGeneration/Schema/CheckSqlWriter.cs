@@ -150,7 +150,7 @@ internal sealed class CheckSqlWriter
             && literals.Cast<LiteralExpr>().Any(x => DecimalLiteral.Sql(x.Text) != x.Text);
     }
 
-    public static SqlExpr Unwrapped(SqlExpr expression) =>
+    private static SqlExpr Unwrapped(SqlExpr expression) =>
         expression is GroupExpr group ? Unwrapped(group.Inner) : expression;
 
     // Quoted, so that SQLite does not read the digits as a double first. A whole number converted to a Decimal is

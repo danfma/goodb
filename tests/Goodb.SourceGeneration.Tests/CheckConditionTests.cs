@@ -50,6 +50,8 @@ public sealed class CheckConditionTests
     [Arguments("n % -0 == 1")]
     [Arguments("price >= 1.5 + 2")]
     [Arguments("price >= 2000000000 * 2")]
+    [Arguments("price < 10000000000000000 * 10000000000000")]
+    [Arguments("price > -9223372036854775807 * 9223372036854775807")]
     public async Task What_a_database_would_refuse_or_misread_is_refused(string check)
     {
         await Assert.That(Ids(check)).Contains("ORM132");
@@ -83,6 +85,8 @@ public sealed class CheckConditionTests
     [Arguments("price >= -(1)")]
     [Arguments("price >= 3000000000 + 1")]
     [Arguments("d < 2000000000 * 2")]
+    [Arguments("price > -9223372036854775807 * 1")]
+    [Arguments("price > 9223372036854775807 * 0")]
     public async Task A_condition_both_databases_run_is_accepted(string check)
     {
         await Assert.That(Ids(check)).IsEmpty();

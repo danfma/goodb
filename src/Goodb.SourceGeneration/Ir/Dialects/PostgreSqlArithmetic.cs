@@ -94,13 +94,18 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
         }
     }
 
+    // PostgreSQL refuses a result outside of the type it computes in, so no value is there.
     private static (PostgreSqlNumber, Range) After(
         (PostgreSqlNumber Natural, Range Range) computed,
         GoodbType type
-    ) =>
-        Stated(computed.Natural, computed.Range, type) is { } stated
-            ? (NumberOf(stated), computed.Range)
-            : (computed.Natural, computed.Range);
+    )
+    {
+        var number = Stated(computed.Natural, computed.Range, type) is { } stated
+            ? NumberOf(stated)
+            : computed.Natural;
+
+        return (number, computed.Range.Within(Whole(number)));
+    }
 
     private static (PostgreSqlNumber, Range) OfColumn(GoodbType type)
     {
@@ -146,27 +151,49 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
     {
         var number = Combined(left.Number, right.Number);
 
-        if (left.Range.Low < 0 || right.Range.Low < 0)
-        {
-            var whole =
-                number == PostgreSqlNumber.Smallint
-                    ? new Range(short.MinValue, short.MaxValue)
-                    : new Range(int.MinValue, int.MaxValue);
+        var range =
+            operation == BitOperator.And
+                ? CommonBits(number, left.Range, right.Range)
+                : EitherBits(number, left.Range, right.Range);
 
-            return (number, whole);
+        return (number, range);
+    }
+
+    // A side that is not negative clears the sign, and '&' is no larger than it.
+    private static Range CommonBits(PostgreSqlNumber number, Range left, Range right) =>
+        (left.Low < 0, right.Low < 0) switch
+        {
+            (true, true) => Whole(number),
+            (true, false) => new Range(0, right.High),
+            (false, true) => new Range(0, left.High),
+            _ => new Range(0, Math.Min(left.High, right.High)),
+        };
+
+    // Of two numbers that are not negative, '|' has no higher bit than both.
+    private static Range EitherBits(PostgreSqlNumber number, Range left, Range right)
+    {
+        if (left.Low < 0 || right.Low < 0)
+        {
+            return Whole(number);
         }
 
-        // Of two numbers that are not negative, '&' is no larger than either and '|' has no higher bit than both.
-        var high =
-            operation == BitOperator.And
-                ? Math.Min(left.Range.High, right.Range.High)
-                : Math.Pow(
-                    2,
-                    Math.Ceiling(Math.Log(Math.Max(left.Range.High, right.Range.High) + 1, 2))
-                ) - 1;
+        var next = 1d;
 
-        return (number, new Range(0, high));
+        while (next <= Math.Max(left.High, right.High))
+        {
+            next *= 2;
+        }
+
+        return new Range(0, next - 1);
     }
+
+    private static Range Whole(PostgreSqlNumber number) =>
+        number switch
+        {
+            PostgreSqlNumber.Smallint => new Range(short.MinValue, short.MaxValue),
+            PostgreSqlNumber.Integer => new Range(int.MinValue, int.MaxValue),
+            _ => new Range(long.MinValue, long.MaxValue),
+        };
 
     private static Range Result(ArithmeticOperator operation, Range left, Range right)
     {
@@ -235,6 +262,9 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
     private readonly record struct Range(double Low, double High)
     {
         public double Magnitude => Math.Max(Math.Abs(Low), Math.Abs(High));
+
+        public Range Within(Range limits) =>
+            new(Math.Max(Low, limits.Low), Math.Min(High, limits.High));
     }
 
     // In the order PostgreSQL prefers them; Real is apart, as Combined says.

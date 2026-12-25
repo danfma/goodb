@@ -27,6 +27,11 @@ public sealed class CheckWideningEmitTests
     [Arguments("n + n > 0 && n * n > 0", "\"n\" + \"n\" > 0 AND \"n\" * \"n\" > 0")]
     [Arguments("~s * ~s > 0", "CAST(( ~ \"s\" ) AS integer) * ( ~ \"s\" ) > 0")]
     [Arguments("(b & 1) + b > 0", "( \"b\" & 1 ) + \"b\" > 0")]
+    // A side that is not negative clears the sign of the other, and says how far the result goes.
+    [Arguments("(s & b) + b > 0", "( \"s\" & \"b\" ) + \"b\" > 0")]
+    [Arguments("(b & s) + b > 0", "( \"b\" & \"s\" ) + \"b\" > 0")]
+    [Arguments("(s | b) + b > 0", "CAST(( \"s\" | \"b\" ) AS integer) + \"b\" > 0")]
+    [Arguments("big > (1 | 2147483647) - 1", "\"big\" > ( 1 | 2147483647 ) - 1")]
     [Arguments("big < 1000 + 1000", "\"big\" < 1000 + 1000")]
     [Arguments("big < 2000000000 * 2", "\"big\" < CAST(2000000000 AS bigint) * 2")]
     [Arguments("big < n + big", "\"big\" < \"n\" + \"big\"")]
@@ -52,6 +57,48 @@ public sealed class CheckWideningEmitTests
         await Assert
             .That(string.Concat(result.GeneratedTrees.Select(x => x.ToString())))
             .Contains($"CHECK ({sql})");
+    }
+
+    // Without a limit the range of these products is infinite, or no number at all.
+    [Test]
+    [Timeout(20_000)]
+    [Arguments("2000000000", 40, "| 1", "n")]
+    [Arguments("b", 140, "| b", "1")]
+    public async Task A_product_of_many_numbers_has_a_range(
+        string factor,
+        int count,
+        string bits,
+        string added,
+        CancellationToken cancellationToken
+    )
+    {
+        var product = string.Join(" * ", Enumerable.Repeat(factor, count));
+
+        var result = await Task.Run(
+                () => Run($"({product} {bits}) + {added} > 0"),
+                cancellationToken
+            )
+            .WaitAsync(cancellationToken);
+
+        await Assert.That(result.Results.Single().Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("price > n")]
+    [Arguments("price > (n)")]
+    [Arguments("(price) > ((n))")]
+    [Arguments("price > n + 1")]
+    [Arguments("f > (n)")]
+    public async Task SQLite_never_converts_to_a_number_type_that_loses_digits(string expression)
+    {
+        var sqlite = Run(expression)
+            .GeneratedTrees.SelectMany(x => x.ToString().Split('\n'))
+            .First(x => x.Contains("CREATE TABLE IF NOT EXISTS \"app.sample\""));
+
+        await Assert.That(sqlite).Contains("CHECK (");
+        await Assert.That(sqlite).DoesNotContain("AS numeric)");
+        await Assert.That(sqlite).DoesNotContain("AS real)");
     }
 
     private static Microsoft.CodeAnalysis.GeneratorDriverRunResult Run(string expression)
