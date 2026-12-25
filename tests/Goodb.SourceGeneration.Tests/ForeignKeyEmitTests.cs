@@ -35,7 +35,6 @@ public sealed class ForeignKeyEmitTests
 
     [Test]
     [Arguments("entity Target { name: String; }")]
-    [Arguments("entity Target { a: Int; b: Int; constraint primary on (a, b); }")]
     [Arguments("abstract entity Target { id: Int { constraint primary; } }")]
     public async Task Reference_without_a_table_and_a_single_column_key_is_no_foreign_key(
         string target

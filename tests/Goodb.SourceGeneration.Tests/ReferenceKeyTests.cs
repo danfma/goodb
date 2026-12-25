@@ -10,15 +10,11 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReferenceKeyTests
 {
     [Test]
-    [Arguments("name: String;")]
-    [Arguments("a: Int; b: Int; constraint primary on (a, b);")]
-    public async Task Reference_to_an_entity_without_a_single_key_still_emits_its_mutation(
-        string members
-    )
+    public async Task Reference_to_an_entity_without_a_key_still_emits_its_mutation()
     {
         var result = Run(
-            $$"""
-            entity Target { {{members}} }
+            """
+            entity Target { name: String; }
             entity Owner { id: Int { constraint primary; } target: Target; }
             mutation link(id: Int, target: Uuid) { insert Owner o { o.id = id o.target = target } }
             """

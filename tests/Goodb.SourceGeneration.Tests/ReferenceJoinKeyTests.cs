@@ -12,6 +12,9 @@ public sealed class ReferenceJoinKeyTests
 {
     private static readonly string[] MissingKey = ["ORM098"];
 
+    // The reference itself is refused too (ORM165).
+    private static readonly string[] CompositeKey = ["ORM165", "ORM098"];
+
     private const string SeveralColumns =
         "entity Target { a: Int; b: Int; name: String; constraint primary on (a, b); }";
 
@@ -20,16 +23,19 @@ public sealed class ReferenceJoinKeyTests
     private const string Owner = "entity Owner { id: Int { constraint primary; } target: Target; }";
 
     [Test]
-    [Arguments(SeveralColumns)]
-    [Arguments(NoKey)]
-    public async Task A_filter_through_a_reference_needs_a_single_column_key(string target)
+    [Arguments(SeveralColumns, new[] { "ORM165", "ORM098" })]
+    [Arguments(NoKey, new[] { "ORM098" })]
+    public async Task A_filter_through_a_reference_needs_a_single_column_key(
+        string target,
+        string[] expected
+    )
     {
         var diagnostics = Diagnose(
             target,
             "query q(n: String) { from Owner o where o.target.name == n select o }"
         );
 
-        await Assert.That(diagnostics).IsEquivalentTo(MissingKey);
+        await Assert.That(diagnostics).IsEquivalentTo(expected);
     }
 
     [Test]
@@ -39,7 +45,7 @@ public sealed class ReferenceJoinKeyTests
     {
         var diagnostics = Diagnose(SeveralColumns, query);
 
-        await Assert.That(diagnostics).IsEquivalentTo(MissingKey);
+        await Assert.That(diagnostics).IsEquivalentTo(CompositeKey);
     }
 
     [Test]
@@ -50,7 +56,7 @@ public sealed class ReferenceJoinKeyTests
             "query q() { from Target t select t { a, owners: { id } } }"
         );
 
-        await Assert.That(diagnostics).IsEquivalentTo(MissingKey);
+        await Assert.That(diagnostics).IsEquivalentTo(CompositeKey);
     }
 
     private static string[] Diagnose(string target, string query)
