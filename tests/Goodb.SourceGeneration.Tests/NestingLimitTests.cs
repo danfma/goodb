@@ -11,8 +11,9 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>
 /// The generator recurses over what is nested, and a stack overflow takes the compiler down, so what an expression,
 /// a shape and a member path nest is limited. The generator runs here on a thread with a small stack, which a missing
-/// limit overflows.
+/// limit overflows. The inputs are large, so these run one at a time.
 /// </summary>
+[NotInParallel]
 public sealed class NestingLimitTests
 {
     private const int Huge = 100_000;
@@ -176,6 +177,21 @@ public sealed class NestingLimitTests
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+    }
+
+    // Arrays are all that nests in the JSON of a literal, and any depth of them is read.
+    [Test]
+    public async Task A_deeply_nested_json_literal_is_read()
+    {
+        var result = Run(
+            "module app;\nentity A { @primary id: Int; j: Json; }\n"
+                + "mutation m() { insert A a { a.id = 1, a.j = \""
+                + Repeated("[", 200_000)
+                + Repeated("]", 200_000)
+                + "\" } }"
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
     }
 
     private static string Repeated(string text, int count) =>

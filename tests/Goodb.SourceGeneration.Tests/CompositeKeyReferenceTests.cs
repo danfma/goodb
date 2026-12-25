@@ -26,6 +26,7 @@ public sealed class CompositeKeyReferenceTests
         var result = Run($"{Key}\n{annotations} entity U {{ @primary id: Int; {members} }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
+
         await Assert
             .That(result.Diagnostics.Select(x => x.Id).Distinct())
             .IsEquivalentTo(["ORM165"]);

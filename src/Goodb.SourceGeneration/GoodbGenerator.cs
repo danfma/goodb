@@ -112,7 +112,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Collect()
             .Combine(declaredEntities.Collect())
             .Combine(config)
-            .Select(static (pair, _) => ClaimedNames(pair.Left.Left, pair.Left.Right, pair.Right));
+            .Select(static (pair, _) => SharedStems(pair.Left.Left, pair.Left.Right, pair.Right))
+            .WithTrackingName(TrackingNames.SharedFileNames);
 
         context.RegisterSourceOutput(
             schemas.Combine(config).Combine(sharedNames),
@@ -169,20 +170,16 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     }
 
                     productionContext.AddSource(
-                        SourceFileNames.Of(
-                            SourceFileNames.EntityStem(@namespace, entity.Name),
-                            schema.FilePath,
-                            shared
-                        ),
+                        SourceFile
+                            .Entity(@namespace, entity.Name, schema.FilePath)
+                            .HintName(shared),
                         EntityEmitter.Emit(@namespace, entity, refPkDslTypes)
                     );
 
                     productionContext.AddSource(
-                        SourceFileNames.Of(
-                            SourceFileNames.BindingStem(@namespace, entity.Name),
-                            schema.FilePath,
-                            shared
-                        ),
+                        SourceFile
+                            .Binding(@namespace, entity.Name, schema.FilePath)
+                            .HintName(shared),
                         EntityBindingEmitter.Emit(
                             @namespace,
                             entity,
@@ -294,16 +291,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 if (source is not null)
                 {
-                    var stem = SourceFileNames.QueriesStem(
+                    var file = SourceFile.Queries(
                         @namespace,
                         queryFile.ModuleName,
                         queryFile.FilePath
                     );
 
-                    productionContext.AddSource(
-                        SourceFileNames.Of(stem, queryFile.FilePath, shared),
-                        source
-                    );
+                    productionContext.AddSource(file.HintName(shared), source);
                 }
             }
         );
@@ -333,11 +327,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     if (GroupDeclarationEmitter.Emit(scope) is { } source)
                     {
                         productionContext.AddSource(
-                            SourceFileNames.Of(
-                                SourceFileNames.GroupsStem(scope.Namespace),
-                                scope.Namespace,
-                                shared
-                            ),
+                            SourceFile.Groups(scope.Namespace).HintName(shared),
                             source
                         );
                     }
@@ -391,24 +381,21 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 if (source is not null)
                 {
-                    var stem = SourceFileNames.CommandsStem(
+                    var file = SourceFile.Commands(
                         @namespace,
                         commandFile.ModuleName,
                         commandFile.FilePath
                     );
 
-                    productionContext.AddSource(
-                        SourceFileNames.Of(stem, commandFile.FilePath, shared),
-                        source
-                    );
+                    productionContext.AddSource(file.HintName(shared), source);
                 }
             }
         );
     }
 
-    // Each file claims the names of both kinds of units, whether it has them or not: a name claimed and not used costs
-    // a hash in another name, and one used and not claimed costs every generated file.
-    private static EquatableArray<string> ClaimedNames(
+    // Each file counts for both kinds of units, whether it has them or not: a name counted and not used costs a hash in
+    // another name, and one used and not counted costs every generated file.
+    private static EquatableArray<string> SharedStems(
         IEnumerable<UnitDeclarations> files,
         IEnumerable<DeclaredEntities> entities,
         GeneratorConfig config
@@ -420,13 +407,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         var units = files.SelectMany(file =>
         {
             var @namespace = NamespaceOf(file.FilePath, file.ModuleName);
-            var module = file.ModuleName;
 
             return new[]
             {
-                (SourceFileNames.QueriesStem(@namespace, module, file.FilePath), file.FilePath),
-                (SourceFileNames.CommandsStem(@namespace, module, file.FilePath), file.FilePath),
-                (SourceFileNames.GroupsStem(@namespace), @namespace),
+                SourceFile.Queries(@namespace, file.ModuleName, file.FilePath),
+                SourceFile.Commands(@namespace, file.ModuleName, file.FilePath),
+                SourceFile.Groups(@namespace),
             };
         });
 
@@ -437,13 +423,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             return file.Names.SelectMany(name =>
                 new[]
                 {
-                    (SourceFileNames.EntityStem(@namespace, name), file.FilePath),
-                    (SourceFileNames.BindingStem(@namespace, name), file.FilePath),
+                    SourceFile.Entity(@namespace, name, file.FilePath),
+                    SourceFile.Binding(@namespace, name, file.FilePath),
                 }
             );
         });
 
-        return SourceFileNames.Shared(units.Concat(types));
+        return SourceFile.SharedStems(units.Concat(types));
     }
 
     private static SchemaModel BuildSchema(DslFile file, NamingConvention convention)
@@ -535,6 +521,9 @@ internal static class TrackingNames
 
     /// <summary>The step that gathers what the declarations and name rules of groups depend on.</summary>
     public const string GroupInputs = "GroupInputs";
+
+    /// <summary>The step that finds the names of generated files that two of them would have.</summary>
+    public const string SharedFileNames = "SharedFileNames";
 
     /// <summary>The step that loads GoodbQL command files from additional texts.</summary>
     public const string LoadCommandFiles = "LoadCommandFiles";
