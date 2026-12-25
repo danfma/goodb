@@ -14,7 +14,9 @@ public sealed class AnnotationConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
-    public async Task A_key_of_a_reference_and_a_member_keys_the_lines_of_an_invoice(string provider)
+    public async Task A_key_of_a_reference_and_a_member_keys_the_lines_of_an_invoice(
+        string provider
+    )
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
