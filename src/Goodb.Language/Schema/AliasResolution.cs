@@ -209,8 +209,13 @@ internal sealed class AliasResolution
         }
     }
 
-    private static IEnumerable<string> NamesOf(TypeReference type)
+    private static IEnumerable<string> NamesOf(TypeReference? type)
     {
+        if (type is null)
+        {
+            yield break;
+        }
+
         if (type.KeyType is { } key)
         {
             yield return key;
@@ -245,7 +250,11 @@ internal sealed class AliasResolution
     private TypeReference? TypeOf(string name)
     {
         var (file, _, alias) = _aliases[name];
-        var type = alias.Type;
+        // The parser has said why an alias that is not finished names nothing.
+        if (alias.Type is not { } type)
+        {
+            return null;
+        }
 
         if (alias.IsOptional)
         {

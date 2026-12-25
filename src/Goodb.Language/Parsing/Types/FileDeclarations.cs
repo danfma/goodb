@@ -16,12 +16,12 @@ internal sealed record NamedDeclaration(DeclaredName Kind, string Name, Location
 
 /// <summary>An alias as a file declares it.</summary>
 /// <param name="Name">The name that is given.</param>
-/// <param name="Type">The type that it names, as written.</param>
+/// <param name="Type">The type that it names, as written, or null for an alias that is not finished.</param>
 /// <param name="IsOptional">Whether a <c>?</c> stands in the type.</param>
 /// <param name="Location">Where the alias is named.</param>
 internal sealed record AliasDeclaration(
     string Name,
-    TypeReference Type,
+    TypeReference? Type,
     bool IsOptional,
     LocationInfo Location
 );

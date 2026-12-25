@@ -48,7 +48,7 @@ entity Person extending Party, Audited { birth: Date; }
 - **FR-006**: A name that an entity, a `scalar`, a `trait`, another alias of the module or a type of the language has is
   `ORM323`; the alias is then ignored, so the name keeps meaning the other thing.
 - **FR-007**: An alias of a type that does not exist in the module is one `ORM320`, where the alias is. What uses a broken
-  alias says nothing more.
+  alias says nothing more. An alias that has a name and is not finished is broken in the same way, after its `ORM001`.
 - **FR-008**: A message about a member whose type is an alias names the alias.
 
 A file still reaches, through an alias, only what it reaches without one: an alias of a `scalar` or of an entity that the

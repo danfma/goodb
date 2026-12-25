@@ -47,11 +47,11 @@ internal sealed class SchemaParser
         System.StringComparer.Ordinal
     );
     private readonly ModuleNames _names;
-    private string? _moduleSchema;
-    private int _brokenAliasUses;
 
     // Scalars whose base is a broken alias: what has one is as short of its type as what names the alias.
     private readonly HashSet<string> _brokenScalars = new(System.StringComparer.Ordinal);
+    private string? _moduleSchema;
+    private int _brokenAliasUses;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;

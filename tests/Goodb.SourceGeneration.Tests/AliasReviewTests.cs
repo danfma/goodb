@@ -203,4 +203,42 @@ public sealed class AliasReviewTests
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM320"]);
     }
+
+    [Test]
+    [Arguments("alias A = ;", "x: A;", "from e in E where e.x == 1 select e")]
+    [Arguments("alias A Int;", "x: A;", "from e in E where e.x == 1 select e")]
+    [Arguments("alias A = List<>;", "x: A;", "from e in E where e.x == 1 select e")]
+    [Arguments("alias A = ;", "", "from e in A select e")]
+    [Arguments("alias A = ; scalar S extending A;", "x: S;", "from e in E where e.x == 1 select e")]
+    public async Task What_uses_a_half_written_alias_says_nothing_more(
+        string declarations,
+        string member,
+        string query
+    )
+    {
+        var result = GeneratedOutput.Run(
+            (
+                "schema/app.goql",
+                $"module app; {declarations} entity E {{ @primary id: Int; {member} }}"
+            ),
+            ("schema/units.goql", $"module app; query q() {{ {query} }}")
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM001"]);
+    }
+
+    [Test]
+    [Arguments("query q(a: A) { from e in E select e }", "")]
+    [Arguments("query q() { from e in E select e }", "extending A")]
+    public async Task A_parameter_or_a_base_of_a_half_written_alias_says_nothing_more(
+        string unit,
+        string extending
+    )
+    {
+        var result = GeneratedOutput.Run(
+            $"module app; alias A = ; entity E {extending} {{ @primary id: Int; }} {unit}"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM001"]);
+    }
 }
