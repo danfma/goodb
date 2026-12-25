@@ -75,8 +75,14 @@ internal sealed class MigrationRebase
             return Refused($"Migrations that are new here have one number, {RenameByHand}", tied);
         }
 
-        var lines = own.Lines();
-        var theirs = other.Entries.Select(x => Listed(byName[x.Name], x, lines));
+        var reversed = own.OrderProblems([.. mine.Select(x => x.FileName.Name)]).ToList();
+
+        if (reversed.Count > 0)
+        {
+            return Refused(null, reversed);
+        }
+
+        var theirs = other.Entries.Select(x => Listed(byName[x.Name], x, own));
         var order = theirs.Concat(mine.Select(x => PlacedMigration.Of(x))).ToList();
 
         return RebasePlanner.Plan(order, own, other.Convention);
@@ -93,12 +99,10 @@ internal sealed class MigrationRebase
             return Refused(null, unreadable);
         }
 
-        var lines = own.Lines();
-
         var problems = files
             .Problems(written)
             .Concat(own.NewerLines())
-            .Concat(own.FilelessLines(files))
+            .Concat(own.ForgottenLines(files))
             .ToList();
 
         if (problems.Count > 0)
@@ -119,9 +123,16 @@ internal sealed class MigrationRebase
             return Refused($"Other migrations have one number, {RenameByHand}", tied);
         }
 
+        var reversed = own.OrderProblems([.. others.Select(x => x.FileName.Name)]).ToList();
+
+        if (reversed.Count > 0)
+        {
+            return Refused(null, reversed);
+        }
+
         // One that stays keeps the hash of its line, so that a change to it is still told.
         var staying = others.Select(x =>
-            lines.TryGetValue(x.FileName.Name, out var line)
+            own.LineOf(x.FileName.Name, MigrationHash.Of(x.Text)) is { } line
                 ? new PlacedMigration(x, line.Hash, line.Hash, line.LanguageVersion)
                 : PlacedMigration.Of(x)
         );
@@ -156,18 +167,14 @@ internal sealed class MigrationRebase
 
     // The line of the other lock, as it is. A hash that was rewritten here for the file as it is stays too: rebase
     // computes no hash for a file that the other lock lists.
-    private static PlacedMigration Listed(
-        NumberedMigration file,
-        LockEntry other,
-        IReadOnlyDictionary<MigrationName, LockEntry> own
-    )
+    private static PlacedMigration Listed(NumberedMigration file, LockEntry other, OwnLock own)
     {
-        var isRewrittenHere =
-            own.TryGetValue(other.Name, out var line) && line.Hash == MigrationHash.Of(file.Text);
+        var current = MigrationHash.Of(file.Text);
+        var isRewrittenHere = own.LineOf(other.Name, current)?.Hash == current;
 
         return new PlacedMigration(
             file,
-            isRewrittenHere ? line!.Hash : other.Hash,
+            isRewrittenHere ? current : other.Hash,
             other.Hash,
             other.LanguageVersion
         );

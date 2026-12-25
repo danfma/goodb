@@ -42,6 +42,42 @@ public class RebaseOverGitTests
         await MeetsAfterRebase(repository);
     }
 
+    // The second commit brings a number that is below the one its first migration has by then. No two tie.
+    [Test]
+    public async Task A_second_commit_of_a_rebase_of_Git_does_not_swap_mine()
+    {
+        using var repository = new GitRepository("");
+        repository.Create(Base, "create_shop");
+        repository.Commit("shop");
+        repository.Run("switch", "-q", "-c", "davi");
+        repository.Create(Adding("nickname"), "davi_one");
+        repository.Commit("davi one");
+        repository.Create(With("nickname", "fax"), "davi_two");
+        repository.Commit("davi two");
+        repository.Run("switch", "-q", "main");
+        repository.Create(Adding("mobile"), "carla_one");
+        repository.Commit("carla one");
+        repository.Create(With("mobile", "phone"), "carla_two");
+        repository.Commit("carla two");
+        repository.Run("switch", "-q", "davi");
+        repository.Fails("rebase", "main");
+        var first = repository.Rebase("main");
+        repository.Run("add", "-A");
+
+        // The lock may or may not be in a conflict at the second commit.
+        repository.TryRun("-c", "core.editor=true", "rebase", "--continue");
+        var before = repository.Snapshot();
+
+        var second = repository.Rebase("main");
+
+        await Assert.That(first.IsRefused).IsFalse();
+        await Assert.That(second.Diagnostics.Single().Descriptor.Id).IsEqualTo("ORM234");
+        await Assert
+            .That(second.Diagnostics.Single().Message)
+            .Contains("'davi_one' before 'davi_two'");
+        await Assert.That(repository.Snapshot()).IsEquivalentTo(before);
+    }
+
     [Test]
     [Arguments("merge")]
     [Arguments("rebase")]
@@ -134,6 +170,9 @@ public class RebaseOverGitTests
         await Assert.That(created.Written).IsNull();
     }
 
+    private static string With(string first, string second) =>
+        Base.Replace("name: String;", $"name: String; {first}: String?; {second}: String?;");
+
     private static string Adding(string member) =>
         Base.Replace("name: String;", $"name: String; {member}: String?;");
 
@@ -223,6 +262,8 @@ public class RebaseOverGitTests
                 throw new InvalidOperationException($"git {string.Join(' ', arguments)}: {error}");
             }
         }
+
+        public void TryRun(params string[] arguments) => Git(arguments);
 
         // A conflict is an exit code that is not 0.
         public void Fails(params string[] arguments)
