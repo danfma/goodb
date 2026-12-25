@@ -17,6 +17,16 @@ public static class PostgresFixture
     private static PostgreSqlContainer? _container;
     private static string? _connectionString;
 
+    /// <summary>Disposes the container, once every test has run.</summary>
+    [After(Assembly)]
+    public static async Task StopAsync()
+    {
+        if (_container is not null)
+        {
+            await _container.DisposeAsync();
+        }
+    }
+
     public static async Task<IDataSource> OpenDataSourceAsync()
     {
         var cs = await ConnectionStringAsync();
@@ -35,10 +45,10 @@ public static class PostgresFixture
         {
             if (_connectionString is null)
             {
-                var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-                await container.StartAsync();
-                _container = container;
-                _connectionString = container.GetConnectionString();
+                // Kept before it starts, so that one that fails to is disposed too.
+                _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+                await _container.StartAsync();
+                _connectionString = _container.GetConnectionString();
             }
         }
         finally
