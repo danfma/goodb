@@ -202,7 +202,7 @@ internal static class GoqlTokens
 
         var digits = end;
 
-        while (end < text.Length && char.IsDigit(text[end]))
+        while (end < text.Length && char.IsAsciiDigit(text[end]))
         {
             end++;
         }

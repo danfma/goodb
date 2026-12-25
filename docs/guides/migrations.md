@@ -197,6 +197,8 @@ of an entity that left, are listed, unless the new entity had no table before:
 
 An entity renamed with the table it had (`@table("…")`) is not listed. Neither is a new name, renamed or not, that is
 given the table of an entity that left: it cannot be told from a rename.
+A rename that keeps the table writes no migration, so the recorded schema keeps the earlier name until the next one that
+`create` writes: an entity that is renamed and only afterwards moved to the table of another is not listed either.
 
 `create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
 not record the members or the entities. They are recorded by the next migration that `create` writes.
