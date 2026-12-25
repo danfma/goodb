@@ -164,6 +164,7 @@ public sealed class ConcurrentSchemaConformanceTests
             """,
             connection
         );
+
         command.Parameters.Add(new NpgsqlParameter<TimeSpan> { TypedValue = duration });
 
         using var giveUp = new CancellationTokenSource(TimeSpan.FromMinutes(2));

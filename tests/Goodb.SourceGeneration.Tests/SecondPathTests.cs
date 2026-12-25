@@ -76,6 +76,7 @@ public sealed class SecondPathTests
             ("/work/Link/migrations/0001_init.goqm", null, Migration),
             ("/work/Link/migrations/migrations.lock", null, Lock)
         );
+
         var twice = Run(
             ("/work/Real/migrations/0001_init.goqm", null, Migration),
             ("/work/Link/migrations/0001_init.goqm", null, Migration),
@@ -86,6 +87,21 @@ public sealed class SecondPathTests
         await Assert
             .That(twice.Diagnostics.Select(x => x.ToString()))
             .IsEquivalentTo(once.Diagnostics.Select(x => x.ToString()));
+    }
+
+    [Test]
+    public async Task A_migration_that_its_link_puts_elsewhere_is_still_read()
+    {
+        const string Migration = "module app;\n";
+
+        var once = Run(("/work/Link/migrations/0001_init.goqm", null, Migration));
+
+        var moved = Run(
+            ("/work/Real/migrations/0001_init.goqm", "Shared/0001_init.goqm", Migration),
+            ("/work/Link/migrations/0001_init.goqm", null, Migration)
+        );
+
+        await Assert.That(moved.Diagnostics.Length).IsGreaterThan(once.Diagnostics.Length);
     }
 
     private static GeneratorDriverRunResult Run(
