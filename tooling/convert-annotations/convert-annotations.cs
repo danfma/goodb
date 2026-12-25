@@ -22,11 +22,13 @@ foreach (var path in args.SelectMany(FilesOf))
 {
     var bytes = File.ReadAllBytes(path);
     var hasMark = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
+
     var text = new UTF8Encoding().GetString(
         bytes,
         hasMark ? 3 : 0,
         bytes.Length - (hasMark ? 3 : 0)
     );
+
     var notes = new List<Note>();
 
     var converted = Path.GetExtension(path).ToLowerInvariant() switch
@@ -320,10 +322,12 @@ internal sealed class OldStatements(string text, GoqlCode code)
         }
 
         var (targets, afterTargets) = ReadTargets(afterArguments);
+
         var sqlName =
             code.Is(afterTargets, "as") && afterTargets + 1 < code.Count
                 ? code[afterTargets + 1].Value
                 : null;
+
         var end = sqlName is null ? afterTargets : afterTargets + 2;
 
         return code.Is(end, ";")
@@ -572,6 +576,7 @@ internal sealed class SourceEditor(string text, GoqlCode code)
         var comment = after is not null && SameLine(end, after.Start) ? after : null;
         trailing = comment?.Value;
         var inside = code.Comments(start, end, [statement]).Select(x => x.Value).ToList();
+
         var alone =
             string.IsNullOrWhiteSpace(text[lineStart..start])
             && string.IsNullOrWhiteSpace(text[(comment?.End ?? end)..lineEnd]);
@@ -928,6 +933,7 @@ internal sealed class GoqlDocument
             .Comments(_code[open].Start, _code[close].End, statements)
             .Select(x => x.Value)
             .ToList();
+
         _editor.Replace(_code[scalar + 3].End, _code[close].End, ";");
         var multiline = !_inline && _text[_code[open].Start.._code[close].End].Contains('\n');
 
@@ -936,6 +942,7 @@ internal sealed class GoqlDocument
             [.. comments, .. annotations],
             separateLine: multiline || comments.Count > 0
         );
+
         Skip(open, close);
     }
 
@@ -1164,6 +1171,7 @@ internal sealed class GoqlDocument
                 .Comments(_code[name].Start, _code[close].End, statements)
                 .Select(x => (x.Start, x.Value, true))
         );
+
         lines.Sort((a, b) => a.At.CompareTo(b.At));
         WriteMember(name, open, close, lines);
     }
@@ -1342,6 +1350,7 @@ internal sealed class Decoded
             if (literal.Quoting == Quoting.Regular && c == '\\')
             {
                 var length = next == 'u' ? 6 : 2;
+
                 var value = next switch
                 {
                     'n' => '\n',
@@ -1350,6 +1359,7 @@ internal sealed class Decoded
                     'u' => (char)System.Convert.ToInt32(_source.Substring(i + 2, 4), 16),
                     _ => next,
                 };
+
                 Add(value, i, i + length, index);
                 i += length;
             }
@@ -1510,6 +1520,7 @@ internal static class CSharpFile
     private static string ConvertHoles(string source, List<Note> notes)
     {
         var result = new StringBuilder(source);
+
         var holes = Literals(source)
             .SelectMany(x => new Decoded(source, [x]).Holes)
             .OrderByDescending(x => x.Start);
@@ -1760,6 +1771,7 @@ internal static class MarkdownFile
     private static string Block(string language, string content, int opened, List<Note> notes)
     {
         var found = new List<Note>();
+
         var converted = language switch
         {
             "goodbql" or "goql" or "dql" or "dqls" or "text" or "" => GoqlFile.Convert(

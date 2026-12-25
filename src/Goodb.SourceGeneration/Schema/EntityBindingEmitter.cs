@@ -226,6 +226,7 @@ internal static class EntityBindingEmitter
                             col,
                             "range"
                         );
+
                         break;
                     case ConstraintKind.OneOf:
                         AddCheck(

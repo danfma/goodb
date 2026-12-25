@@ -125,6 +125,7 @@ internal static class DeclarationAnnotations
     )
     {
         var positional = annotation.Arguments.Where(x => x.Name is null);
+
         var namesMembers =
             target.IsEntity && kind is ConstraintKind.Primary or ConstraintKind.Unique;
 
