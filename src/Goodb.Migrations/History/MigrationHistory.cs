@@ -51,6 +51,29 @@ public static class MigrationHistory
         await db.ExecuteAsync(new PreparedStatement(sql), ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Whether the history table is where <see cref="EnsureTableAsync"/> would create it. It only reads, so it needs no
+    /// lock and no transaction. PostgreSQL only.
+    /// </summary>
+    internal static async ValueTask<bool> ExistsAsync(IDbSession db, CancellationToken ct)
+    {
+        var sql =
+            $"SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = '{TableName}'";
+
+        var rows = db.QueryAsync(
+            new PreparedStatement(sql),
+            static reader => reader.GetValue<int>(0),
+            ct
+        );
+
+        await foreach (var _ in rows.ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Reads the applied migrations (ordered by id) within the caller's transaction.</summary>
     public static async ValueTask<IReadOnlyList<MigrationRecord>> GetAppliedAsync(
         IDbSession db,
