@@ -79,7 +79,10 @@ internal static class HeldNameRule
         IEnumerable<EntityShape> left
     )
     {
-        var schemas = left.Concat(match.Pairs.Select(x => x.Target))
+        // A blocked entity does not move to the schema that the project gives it.
+        var schemas = left.Concat(
+                match.Pairs.Select(x => blockage.Holds(x.QualifiedName) ? x.Source : x.Target)
+            )
             .ToDictionary(x => x.QualifiedName, x => x.Table.Schema!);
 
         return replayed

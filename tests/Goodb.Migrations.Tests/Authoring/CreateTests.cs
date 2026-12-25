@@ -529,6 +529,25 @@ public class CreateTests
             );
     }
 
+    // A blocked entity keeps its table where it is, and so the names of its kept columns there.
+    [Test]
+    public async Task A_name_that_a_column_of_a_blocked_entity_keeps_is_taken_in_the_schema_it_is_in()
+    {
+        var text = Created(
+            [
+                "create module m; create entity Item { @primary id: Int; @unique(name: \"held\") code: Int?; a: Int?; }",
+                "module m; alter entity Item { keep code; }",
+            ],
+            "module m; @table(schema: \"other\") entity Item { @primary id: Int; @column(\"a\") b: Int?; }"
+                + " entity Note { @primary id: Int; @unique(name: \"held\") text: Int?; }"
+        );
+
+        await Assert.That(text).DoesNotContain("create entity Note");
+        await Assert
+            .That(text)
+            .Contains("\"held\" is the name of a constraint that `m.Item` keeps");
+    }
+
     [Test]
     public async Task A_member_over_the_column_of_another_that_left_is_todo()
     {
