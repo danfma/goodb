@@ -18,8 +18,8 @@ The end of a `sql` block is found by `goodbql-migration-tree-sitter/src/scanner.
 written in C: **a change in the one is a change in the other**. Where a body ends is listed once, in
 `tests/Goodb.Language.Tests/Migrations/sql-block-cases.json`: `validate-grammar.sh` makes
 `test/corpus/sql_block_cases.txt` from it (with `jq`), so a case is added to the list and never to that file. The tests
-of the compiler's scanner are to read the same list; until they do, a case is added to them too. What is in front of a
-block, and the comments around it, are in `test/corpus/sql_blocks.txt`. A block for both databases that they would end at different places is read to the
+of the compiler's scanner read the same list. What is in front of a block, and the comments around it, are in
+`test/corpus/sql_blocks.txt`. A block for both databases that they would end at different places is read to the
 later end, as the compiler does; it says `ORM238` there, and the editor says nothing.
 
 What stands between `sql` and the `{` follows the compiler's `SqlBlockHeader`: `sql postgres {` and `sql(postgres {` are

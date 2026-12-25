@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using TUnit.Assertions;
@@ -15,36 +19,63 @@ public sealed class SqlBlockScannerTests
     private const SqlDialects Sqlite = SqlDialects.Sqlite;
     private const SqlDialects Both = Postgres | Sqlite;
 
-    // The rows of the table of the specification, for each database that reads them as one piece.
+    // The cases of where a body ends are those of the grammar of migrations too: its corpus is made from the same list,
+    // by tooling/grammar/validate-grammar.sh.
     [Test]
-    [Arguments("SELECT '}' ;", 3)]
-    [Arguments("SELECT 'it''s }' ;", 3)]
-    [Arguments("SELECT '\\';", 3)]
-    [Arguments("SELECT \"}\" FROM t;", 3)]
-    [Arguments("SELECT \"a\"\"}\" FROM t;", 3)]
-    [Arguments("SELECT 1 -- }\n;", 3)]
-    [Arguments("SELECT 1 /* } */;", 3)]
-    [Arguments("SELECT '{', '{';", 3)]
-    [Arguments("SELECT E'\\'}';", 1)]
-    [Arguments("SELECT e'\\\\', E'a''}' ;", 1)]
-    [Arguments("SELECT E'a'\n  -- comment\n  '\\'}';", 1)]
-    [Arguments("SELECT $$ } $$;", 1)]
-    [Arguments("SELECT $tag$ } $$ } $tag$;", 1)]
-    [Arguments("SELECT $_1$}$_1$, $é$}$é$;", 1)]
-    [Arguments("SELECT 1$$}$$;", 1)]
-    [Arguments("SELECT $1, a$$, é$$ FROM t;", 1)]
-    [Arguments("/* /* } */ } */ SELECT 1;", 1)]
-    [Arguments("SELECT `}` FROM t;", 2)]
-    [Arguments("SELECT `a``}` FROM t;", 2)]
-    [Arguments("SELECT [}] FROM t;", 2)]
-    [Arguments("SELECT /* /* } */ 1;", 2)]
-    [Arguments("SELECT $a(}), :b::c(}), @d(}), #e(});", 2)]
-    public async Task Skips_what_the_database_reads_as_one_piece(string body, int dialects)
+    [MethodDataSource(nameof(Cases))]
+    public async Task Ends_each_listed_case_where_the_list_says(SqlBlockCase listed)
     {
-        var end = Find(body, (SqlDialects)dialects);
+        var dialects = listed.Databases switch
+        {
+            "postgres" => Postgres,
+            "sqlite" => Sqlite,
+            "both" => Both,
+            _ => throw new ArgumentException(
+                $"'{listed.Databases}' names no databases of a case.",
+                nameof(listed)
+            ),
+        };
 
-        await Assert.That(end.Problem).IsNull();
-        await Assert.That(end.CloseBrace).IsEqualTo(body.Length + 1);
+        var end = Find(listed.Body, dialects);
+        var written = listed.Body.Length + 1;
+
+        switch (listed.Result)
+        {
+            case "closes":
+                await Assert.That(end.Problem).IsNull();
+                await Assert.That(end.CloseBrace).IsEqualTo(written);
+
+                break;
+            case "closes-elsewhere":
+                await Assert.That(end.CloseBrace == written && end.Problem is null).IsFalse();
+
+                break;
+            case "databases-differ":
+                await Assert
+                    .That(end.Problem)
+                    .IsEqualTo(
+                        "postgres and sqlite read this block to different ends. Write sql(postgres) and sql(sqlite)."
+                    );
+
+                await Assert.That(end.ProblemStart).IsEqualTo(0);
+
+                break;
+            case "not-closed":
+                await Assert.That(end.CloseBrace).IsNull();
+
+                await Assert
+                    .That(end.Problem)
+                    .IsEqualTo($"the {listed.Unclosed} that starts here is not closed.");
+
+                // The body starts after "{" at 0.
+                await Assert.That(end.ProblemStart).IsEqualTo(listed.At + 1);
+
+                break;
+            default:
+                Assert.Fail($"'{listed.Result}' is no result of a case.");
+
+                break;
+        }
     }
 
     // '$$' is no quote for SQLite, so 'END' starts a statement there: the author looks for one that PostgreSQL has not.
@@ -61,38 +92,6 @@ public sealed class SqlBlockScannerTests
             );
     }
 
-    // The same texts for a database that does not read them so end earlier, or not at all.
-    [Test]
-    [Arguments("SELECT E'\\'}';", 2)]
-    [Arguments("SELECT $$ } $$;", 2)]
-    [Arguments("SELECT `}` FROM t;", 1)]
-    [Arguments("SELECT [}] FROM t;", 1)]
-    [Arguments("/* /* } */ } */ SELECT 1;", 2)]
-    public async Task Does_not_skip_it_for_the_other(string body, int dialect)
-    {
-        var end = Find(body, (SqlDialects)dialect);
-
-        await Assert.That(end.CloseBrace == body.Length + 1 && end.Problem is null).IsFalse();
-    }
-
-    [Test]
-    public async Task Counts_braces_that_nothing_quotes()
-    {
-        var end = Find("{ { } } {}", Both);
-
-        await Assert.That(end.CloseBrace).IsEqualTo("{ { } } {}".Length + 1);
-    }
-
-    // PostgreSQL ends a '--' comment at a carriage return alone, SQLite does not.
-    [Test]
-    public async Task Ends_a_line_comment_as_each_database_does()
-    {
-        var body = "SELECT 1 -- x\r}\n";
-
-        await Assert.That(Find(body, Postgres).CloseBrace).IsEqualTo(body.IndexOf('}') + 1);
-        await Assert.That(Find(body, Sqlite).CloseBrace).IsEqualTo(body.Length + 1);
-    }
-
     [Test]
     public async Task Reads_a_block_for_both_when_they_agree()
     {
@@ -100,49 +99,6 @@ public sealed class SqlBlockScannerTests
 
         await Assert.That(end.Problem).IsNull();
         await Assert.That(end.StatementCount).IsEqualTo(1);
-    }
-
-    // The two examples of the specification: one database would cut the body in the wrong place.
-    [Test]
-    [Arguments("SELECT $$ } $$;")]
-    [Arguments("SELECT [}] FROM t;")]
-    public async Task Refuses_a_block_the_databases_read_to_different_ends(string body)
-    {
-        var end = Find(body, Both);
-
-        await Assert
-            .That(end.Problem)
-            .IsEqualTo(
-                "postgres and sqlite read this block to different ends. Write sql(postgres) and sql(sqlite)."
-            );
-        await Assert.That(end.ProblemStart).IsEqualTo(0);
-    }
-
-    [Test]
-    [Arguments("SELECT 'abc }", 1, "string", 7)]
-    [Arguments("SELECT 'abc }", 2, "string", 7)]
-    [Arguments("SELECT 'abc }", 3, "string", 7)]
-    [Arguments("SELECT E'abc\\' }", 1, "string", 7)]
-    [Arguments("SELECT \"abc }", 3, "quoted name", 7)]
-    [Arguments("SELECT `abc }", 2, "quoted name", 7)]
-    [Arguments("SELECT [abc }", 2, "quoted name", 7)]
-    [Arguments("SELECT $a$ $b$ }", 1, "dollar quote", 7)]
-    [Arguments("SELECT /* }", 1, "comment", 7)]
-    [Arguments("SELECT /* }", 2, "comment", 7)]
-    [Arguments("SELECT /* /* */ }", 1, "comment", 7)]
-    public async Task Says_where_what_is_not_closed_starts(
-        string body,
-        int dialects,
-        string what,
-        int at
-    )
-    {
-        var end = Find(body, (SqlDialects)dialects);
-
-        await Assert.That(end.CloseBrace).IsNull();
-        await Assert.That(end.Problem).IsEqualTo($"the {what} that starts here is not closed.");
-        // The body starts after "{" at 0.
-        await Assert.That(end.ProblemStart).IsEqualTo(at + 1);
     }
 
     [Test]
@@ -281,6 +237,14 @@ public sealed class SqlBlockScannerTests
         await Assert.That(failures).IsEqualTo(0);
     }
 
+    public static IEnumerable<SqlBlockCase> Cases() =>
+        JsonSerializer.Deserialize<SqlBlockCase[]>(
+            File.ReadAllText(
+                Path.Combine(AppContext.BaseDirectory, "Migrations", "sql-block-cases.json")
+            ),
+            JsonSerializerOptions.Web
+        )!;
+
     private static string[] Pieces(SqlDialects dialect)
     {
         string[] shared =
@@ -333,3 +297,11 @@ public sealed class SqlBlockScannerTests
     private static SqlBlockEnd Find(string body, SqlDialects dialects) =>
         SqlBlockScanner.FindEnd("{" + body + "}", 0, dialects);
 }
+
+public sealed record SqlBlockCase(
+    string Body,
+    string Databases,
+    string Result,
+    string? Unclosed = null,
+    int At = 0
+);
