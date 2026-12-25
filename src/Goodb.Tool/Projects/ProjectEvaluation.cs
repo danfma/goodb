@@ -7,15 +7,21 @@ using Goodb.Tool.CommandLine;
 
 namespace Goodb.Tool.Projects;
 
-/// <summary>The frameworks a project targets, as MSBuild names them.</summary>
-/// <param name="Listed">Those of a project that lists them; empty for one that names its only one.</param>
+/// <summary>The framework a project is built for, as MSBuild names it, or those to choose from.</summary>
+/// <param name="Name">The one it is built for; empty while the project only lists them.</param>
+/// <param name="Listed">Those that it lists, which count only while none is chosen.</param>
 /// <param name="Identifier">The family of the framework.</param>
 /// <param name="Version">Its version, without the leading <c>v</c>.</param>
 internal sealed record TargetFramework(
+    string Name,
     IReadOnlyList<string> Listed,
     string Identifier,
     string Version
-);
+)
+{
+    /// <summary>Whether a build of the project gives one assembly.</summary>
+    public bool IsChosen => Name.Length > 0 || Listed.Count == 0;
+}
 
 /// <summary>Asks MSBuild about a project, with the configuration and framework of a request.</summary>
 internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest request)
@@ -23,10 +29,11 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
     public async Task<TargetFramework> TargetFrameworkAsync()
     {
         using var answer = await QueryAsync(
-            "-getProperty:TargetFrameworks,TargetFrameworkIdentifier,TargetFrameworkVersion"
+            "-getProperty:TargetFramework,TargetFrameworks,TargetFrameworkIdentifier,TargetFrameworkVersion"
         );
 
         return new TargetFramework(
+            Property(answer, "TargetFramework"),
             Property(answer, "TargetFrameworks")
                 .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             Property(answer, "TargetFrameworkIdentifier"),

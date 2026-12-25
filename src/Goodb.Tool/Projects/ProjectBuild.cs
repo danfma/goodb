@@ -15,16 +15,14 @@ internal static class ProjectBuild
     public static async Task<BuiltProject> OfAsync(ProjectRequest asked)
     {
         var project = ProjectFile.From(asked.Project);
-        var request = await WithFrameworkAsync(project, asked);
-        var evaluation = new ProjectEvaluation(project, request);
-        await RequireLoadableFrameworkAsync(evaluation, project);
+        var request = await ForOneFrameworkAsync(project, asked);
 
         if (!request.NoBuild)
         {
             await BuildAsync(project, request);
         }
 
-        var built = await evaluation.LocateAsync();
+        var built = await new ProjectEvaluation(project, request).LocateAsync();
 
         return File.Exists(built.AssemblyPath)
             ? built
@@ -34,37 +32,33 @@ internal static class ProjectBuild
             );
     }
 
-    // A project that lists its frameworks has no assembly until one of them is chosen, even when it lists only one.
-    private static async Task<ProjectRequest> WithFrameworkAsync(
+    // The request, with the framework to build for when the project leaves it open: one that lists its frameworks has no
+    // assembly until one of them is chosen, even when it lists only one. Asked before the build: the SDK may not even
+    // build what the tool cannot load.
+    private static async Task<ProjectRequest> ForOneFrameworkAsync(
         ProjectFile project,
-        ProjectRequest asked
+        ProjectRequest request
     )
     {
-        if (asked.Framework is not null)
+        var target = await new ProjectEvaluation(project, request).TargetFrameworkAsync();
+
+        if (target.IsChosen)
         {
-            return asked;
+            RequireLoadable(project, target);
+
+            return request;
         }
 
-        var target = await new ProjectEvaluation(project, asked).TargetFrameworkAsync();
-
-        return target.Listed switch
-        {
-            [] => asked,
-            [var only] => asked with { Framework = only },
-            _ => throw new CommandFailedException(
+        return target.Listed is [var only]
+            ? await ForOneFrameworkAsync(project, request with { Framework = only })
+            : throw new CommandFailedException(
                 $"'{project.Name}' targets several frameworks ({string.Join(';', target.Listed)}). "
                     + "Choose one with --framework."
-            ),
-        };
+            );
     }
 
-    // Asked before the build: the SDK may not even build what the tool cannot load.
-    private static async Task RequireLoadableFrameworkAsync(
-        ProjectEvaluation evaluation,
-        ProjectFile project
-    )
+    private static void RequireLoadable(ProjectFile project, TargetFramework target)
     {
-        var target = await evaluation.TargetFrameworkAsync();
         var newest = new Version(Environment.Version.Major, Environment.Version.Minor);
 
         if (

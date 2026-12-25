@@ -231,6 +231,27 @@ public sealed class SchemaOfTheProjectUseCases
         await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
     }
 
+    // MSBuild builds for the framework of the project, and the list of its folder does not count.
+    [Test]
+    public async Task A_project_with_a_framework_of_its_own_in_a_folder_that_lists_others()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks);
+
+        solution.Write(
+            "Directory.Build.props",
+            """
+            <Project>
+              <PropertyGroup><TargetFrameworks>net10.0;net10.0-browser</TargetFrameworks></PropertyGroup>
+            </Project>
+            """
+        );
+
+        var created = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
+    }
+
     // Its packages bring native libraries of every platform, which are not assemblies.
     [Test]
     public async Task A_project_with_native_libraries()

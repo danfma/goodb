@@ -34,7 +34,7 @@ internal static class ProjectSchema
                     Path.GetFileNameWithoutExtension(x) != ProjectLoadContext.Shared.Name
                     && RefersToGoodb(x)
                 )
-                .Select(context.LoadFromAssemblyPath)
+                .Select(x => context.LoadFromAssemblyName(AssemblyName.GetAssemblyName(x)))
                 .Where(HoldsSchema)
                 .ToList();
 
