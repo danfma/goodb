@@ -92,3 +92,49 @@ Cause: `PreparedStatementWriter.WriteComposed` takes the number and order of pla
 (PostgreSQL) for all of them. The SQLite text of `EndsWith` writes the receiver twice and PostgreSQL writes it once, so
 the SQLite text is cut after PostgreSQL's last placeholder. Any future difference in placeholder count or order between
 dialects would hit the same line, so the fix belongs there (bind per dialect), not only in `EndsWith`.
+
+## D5. A number with a fraction alone in a composition is a `Decimal`, not a `Double` (low)
+
+```goql
+query q() { from a in A select { x = 0.1, y = 0.1 + 0, z = a.id > 0 ? 0.5 : 1.5 } }
+```
+
+Both databases: `x` is `decimal`, `y` and `z` are `double`.
+
+Expected: 025 FR-004 says that a literal that takes no type from another operand is "a `Double` when it has a fraction", as
+in C#. Wrapping the literal in a computation or a choice changes the type of the generated member, so code written for one
+does not compile with the other.
+
+## D6. SQLite orders a computed `Decimal` beyond the magnitude of `decimal` as text
+
+```goql
+module p;
+
+entity A {
+  id: Int { constraint primary; }
+  d: Decimal;
+  e: Decimal;
+}
+
+mutation add(@id: Int, @d: Decimal, @e: Decimal) { insert A a { a.id = @id a.d = @d a.e = @e } }
+query neg() { from a in A where a.d * 10 < 0 order by a.id select a }
+query less() { from a in A where a.d * 10 < a.e * 100 order by a.id select a }
+query sorted() { from a in A order by a.d * 10, a.id select a }
+mutation del_neg() { delete A a where a.d * 10 < 0 }
+```
+
+Data (M = `decimal.MaxValue`): `(1, d: -M, e: 1)`, `(2, d: M, e: 70000000000000000000000000000)`,
+`(3, d: 8000000000000000000000000000, e: 1)`.
+
+| Unit | Expected and PostgreSQL | SQLite |
+| --- | --- | --- |
+| `neg` | 1 | none |
+| `less` | 1, 2 | none |
+| `sorted` | 1, 3, 2 | 1, 2, 3 |
+| `del_neg` | 1 row | **0 rows** |
+
+Expected: 025 FR-007a, "A value computed inside a comparison or a sort key keeps every digit". The limits section covers a
+value of that size that is *stored* (reading fails) and values that differ only beyond the digits of a `decimal`, not this.
+
+Cause: the collation `goodb_decimal` cannot parse such a number, so it takes it for "text that is not a number", which
+sorts after every number, by its bytes.
