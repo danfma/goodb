@@ -79,12 +79,15 @@ public sealed class JsonLiteralConformanceTests
         var isPostgres = provider == "postgres";
 
         await Assert.That(filled).IsEqualTo(1);
+
         await Assert
             .That(first.Single().Spare)
             .IsEqualTo(isPostgres ? """{"a": 1, "b": 2}""" : Fallback);
+
         await Assert
             .That(second.Single().Body)
             .IsEqualTo(isPostgres ? """{"z": "x"}""" : """{ "z" : "x" }""");
+
         await Assert.That(second.Single().Stamp).IsEqualTo("""{"kind": "new"}""");
     }
 
