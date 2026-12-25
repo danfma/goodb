@@ -603,12 +603,12 @@ internal static class CommandEmitter
         EmitDateTimeGuards(w, terminal);
 
         w.Line(
-            $"var __transaction = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
+            $"var {MethodScope.Transaction} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
         );
 
         // Called as a static method: the extension form needs a using that the consumer may not have.
         w.Line(
-            "await using var __disposal = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait(__transaction, false);"
+            $"await using var {MethodScope.Disposal} = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({MethodScope.Transaction}, false);"
         );
 
         foreach (var binding in terminal.Bindings)
@@ -683,10 +683,12 @@ internal static class CommandEmitter
             terminalClr,
             terminalMat,
             terminalIsCount,
-            "__result"
+            MethodScope.Result
         );
-        w.Line($"await __transaction.CommitAsync({cancellationToken}).ConfigureAwait(false);");
-        w.Line("return __result;");
+        w.Line(
+            $"await {MethodScope.Transaction}.CommitAsync({cancellationToken}).ConfigureAwait(false);"
+        );
+        w.Line($"return {MethodScope.Result};");
 
         w.Close();
         return w.ToString().TrimEnd('\n');
@@ -926,16 +928,20 @@ internal static class CommandEmitter
             case CommandValueKind.Parameter:
             case CommandValueKind.WithRef:
                 p++;
+
                 binds.Add(
                     $"{MethodScope.Writer}.Write({p}, {ValueConversion.Bind(valueType, MethodScope.Identifier(value.Text))});"
                 );
+
                 return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
             case CommandValueKind.NumberLiteral:
                 p++;
+
                 binds.Add(
                     $"{MethodScope.Writer}.Write({p}, {LiteralValue.ToCSharp(valueType, value)});"
                 );
+
                 return new ParamValue(p, dslType);
             default: // NativeCall
                 return new NativeValue(value.Text);
@@ -1015,6 +1021,7 @@ internal static class CommandEmitter
     {
         // 003: the authored snake_case unit name becomes a PascalCase C# method.
         var methodName = Naming.ToPascalCase(command.Name);
+
         var declared = string.Join(
             ", ",
             command.Parameters.Select(x => $"{x.ClrType} {MethodScope.Identifier(x.Name)}")

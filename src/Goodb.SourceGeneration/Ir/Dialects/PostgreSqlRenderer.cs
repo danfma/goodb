@@ -18,6 +18,22 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     public override bool RendersCreateSchema => true;
 
+    /// <summary>
+    /// The columns that PostgreSQL gives every table, which no other column may be named after; a quoted name is one
+    /// of them only in this very case.
+    /// </summary>
+    public static readonly IReadOnlyCollection<string> SystemColumns = new HashSet<string>(
+        System.StringComparer.Ordinal
+    )
+    {
+        "ctid",
+        "xmin",
+        "xmax",
+        "cmin",
+        "cmax",
+        "tableoid",
+    };
+
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
     // Feature 012: PostgreSQL has a native regex match operator (~), so a `regex` constraint becomes

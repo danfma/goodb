@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Emit;
@@ -116,17 +117,6 @@ internal static class NamingConventions
 /// <summary>Build-time checks over resolved database names (FR-057).</summary>
 internal static class NameResolution
 {
-    // PostgreSQL gives every table these columns; a quoted name is one of them only in this very case.
-    private static readonly HashSet<string> SystemColumns = new(System.StringComparer.Ordinal)
-    {
-        "ctid",
-        "xmin",
-        "xmax",
-        "cmin",
-        "cmax",
-        "tableoid",
-    };
-
     /// <summary>ORM116 for each member whose column is named like a system column of PostgreSQL.</summary>
     public static IEnumerable<DiagnosticInfo> FindSystemColumns(
         EntityModel entity,
@@ -136,7 +126,7 @@ internal static class NameResolution
             .Properties.Select(x =>
                 (Member: x, Column: NamingConventions.Resolve(x.Name, x.NameOverride, convention))
             )
-            .Where(x => SystemColumns.Contains(x.Column))
+            .Where(x => PostgreSqlRenderer.SystemColumns.Contains(x.Column))
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.SystemColumnName,
                 x.Member.NameLocation,

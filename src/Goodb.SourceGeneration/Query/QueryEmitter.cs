@@ -544,6 +544,7 @@ internal static class QueryEmitter
         for (var i = 0; i < parameterOrder.Count; i++)
         {
             var name = parameterOrder[i];
+
             var value = ValueConversion.Bind(
                 ParameterType(name, query),
                 MethodScope.Identifier(name)
@@ -718,12 +719,13 @@ internal static class QueryEmitter
     private static bool NeedsCast(string dslType) =>
         DialectRenderers.All.Any(x => x.ParameterCast(dslType).Length > 0);
 
-    private static string CastVariable(string dslType) => "__castTo" + dslType;
+    private static string CastVariable(string dslType) => MethodScope.CastPrefix + dslType;
 
     private static bool NeedsCollation(string dslType) =>
         DialectRenderers.All.Any(x => x.Collation(dslType).Length > 0);
 
-    private static string CollationVariable(string dslType) => "__collate" + dslType;
+    private static string CollationVariable(string dslType) =>
+        MethodScope.CollationPrefix + dslType;
 
     // The runtime positional-placeholder builder for the dynamic path: one arm per registered dialect
     // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `Ph(++p)`.
@@ -732,6 +734,7 @@ internal static class QueryEmitter
         writer.Line(
             $"string {MethodScope.Placeholder}(int n) => {UnitWriter.SessionName}.Dialect switch"
         );
+
         writer.Line("{");
         foreach (var renderer in Ir.Dialects.DialectRenderers.All)
         {

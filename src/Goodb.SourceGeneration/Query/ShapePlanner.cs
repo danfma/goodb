@@ -187,7 +187,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             [belongsToOwner]
         );
 
-        var readerMethod = "__Read" + type;
+        var readerMethod = MethodScope.CollectionReaderPrefix + type;
         _collectionReaders.Add(EmitCollectionReader(readerMethod, type, construct, elementColumns));
 
         return ($"{ReadOnlyList}<{type}>", columns.ReadCollection(collection, readerMethod));
