@@ -40,6 +40,7 @@ internal static class PostgreSqlChangeSql
             DropForeignKey x => [ConstraintSql.Drop(x, source)],
             RenameForeignKey x => [ConstraintSql.Rename(x, source)],
             RunSql x => AsWritten(x, source),
+            DropStated => [],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
 
@@ -81,6 +82,7 @@ internal static class PostgreSqlChangeSql
                 ),
             ],
             RequireColumn x => Require(x, source),
+            FillColumn x => [Fill(change, x.ExistingRows, source)],
             MakeColumnOptional => [One($"{alterColumn} DROP NOT NULL", source)],
             _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
         };
@@ -146,10 +148,7 @@ internal static class PostgreSqlChangeSql
 
         if (change.ExistingRows is { } value)
         {
-            yield return One(
-                $"UPDATE {table} SET {column} = {Renderer.DefaultExpression(value)} WHERE {column} IS NULL",
-                source
-            );
+            yield return Fill(change, value, source);
         }
 
         yield return new ChangeSql(
@@ -160,6 +159,17 @@ internal static class PostgreSqlChangeSql
                 $"{table} has rows with no {column}.",
                 $"SELECT * FROM {table} WHERE {column} IS NULL;"
             )
+        );
+    }
+
+    private static ChangeSql Fill(ColumnChange change, ColumnLiteral value, StatementSource source)
+    {
+        var column = Renderer.Quote(change.Column);
+
+        return One(
+            $"UPDATE {Renderer.QualifyTable(change.Table)} SET {column} = {Renderer.DefaultExpression(value)} "
+                + $"WHERE {column} IS NULL",
+            source
         );
     }
 

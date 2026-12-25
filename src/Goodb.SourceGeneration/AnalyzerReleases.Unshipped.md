@@ -109,11 +109,14 @@ ORM237  | GoodbQL | Error    | Todo left in a migration
 ORM238  | GoodbQL | Error    | Invalid sql block
 ORM240  | GoodbQL | Error    | Applied migration changed
 ORM241  | GoodbQL | Error    | Applied migration without a file
+ORM242  | GoodbQL | Error    | The order of this database does not replay
+ORM243  | GoodbQL | Error    | No SQL for this database
 ORM244  | GoodbQL | Error    | Existing rows refuse
 ORM245  | GoodbQL | Error    | Destructive migration
 ORM246  | GoodbQL | Error    | History of an older shape
 ORM247  | GoodbQL | Error    | Migration without a transaction
 ORM248  | GoodbQL | Error    | Migrations of a newer language
+ORM250  | GoodbQL | Error    | Baseline refused
 ORM251  | GoodbQL | Error    | Statement failed when applied
 ORM270  | GoodbQL | Error    | Text that is not a Uuid
 ORM271  | GoodbQL | Error    | Text that is not a DateTime

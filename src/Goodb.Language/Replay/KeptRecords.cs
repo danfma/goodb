@@ -193,6 +193,9 @@ internal sealed class KeptRecords
                 entity.Kept.References.ToArray(),
                 entity.Kept.Since
             )
+            {
+                Id = entity.Id,
+            }
         );
 
     // What a target became, when it is among those that moved.

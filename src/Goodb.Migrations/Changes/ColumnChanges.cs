@@ -105,7 +105,8 @@ internal sealed class ChangeColumnType : ColumnChange
 
     public GoodbType To { get; }
 
-    private static bool Widens(GoodbType from, GoodbType to)
+    /// <summary>Whether a column of the one type becomes one of the other without a change of any value.</summary>
+    public static bool Widens(GoodbType from, GoodbType to)
     {
         if (from.Name is "Int" or "Long" && to.Name == "Decimal")
         {
@@ -152,6 +153,15 @@ internal sealed class ChangeColumnDefault : ColumnChange
 
     /// <summary>The new default, or <see langword="null"/> for none.</summary>
     public ColumnLiteral? Default { get; }
+}
+
+/// <summary>Fills the <c>NULL</c>s of a column that stays optional.</summary>
+internal sealed class FillColumn : ColumnChange
+{
+    public FillColumn(TableRef table, string column, ColumnLiteral existingRows)
+        : base(table, column) => ExistingRows = existingRows;
+
+    public ColumnLiteral ExistingRows { get; }
 }
 
 /// <summary>Makes a column required, after filling its <c>NULL</c>s with <see cref="ExistingRows"/> if it is given.</summary>

@@ -316,7 +316,12 @@ internal sealed class ReplayedDatabase
             new OnDemandList<KeptColumn>(() => columns.Values),
             new OnDemandList<KeptEntity>(() => entities.Values),
             new OnDemandList<KeptModule>(() => keptModules.Values)
-        );
+        )
+        {
+            Identities = new OnDemandList<EntityIdentity>(() =>
+                modules.SelectMany(x => x.Identities)
+            ),
+        };
     }
 
     // Puts the entity where its state says: in its table, and among the live ones of its module or among the kept.

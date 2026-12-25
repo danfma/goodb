@@ -1,0 +1,111 @@
+using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.SourceGeneration.Ir;
+
+namespace Goodb.Migrations.Translation;
+
+/// <summary>
+/// The foreign keys that the database has at one point of the migrations. Those that a statement brings are added later
+/// (031, "Order"), so that the schema of a state does not say which are there.
+/// </summary>
+internal sealed class ForeignKeysInDatabase
+{
+    private Dictionary<MemberKey, PhysicalForeignKey> _keys = [];
+
+    /// <summary>
+    /// Writes the drop of each key that cannot stay through a unit, gives the renames of those that stay, and follows
+    /// them.
+    /// </summary>
+    public void Follow(
+        IReadOnlyDictionary<int, PhysicalTable> before,
+        IReadOnlyDictionary<int, PhysicalTable> after,
+        IReadOnlyDictionary<int, ColumnComparison> columns,
+        MemberOrigins origins,
+        OrderedChanges changes,
+        List<PendingRename> renames
+    )
+    {
+        var next = new Dictionary<MemberKey, PhysicalForeignKey>();
+
+        foreach (
+            var (key, inDatabase) in _keys.OrderBy(x => x.Key.Entity).ThenBy(x => x.Key.Member)
+        )
+        {
+            var table = after.GetValueOrDefault(key.Entity);
+
+            var member = table?.References.FirstOrDefault(x =>
+                origins.Before(new(key.Entity, x)) == key.Member
+            );
+
+            var wanted = table?.ForeignKeys.FirstOrDefault(x => x.Member == member);
+
+            if (
+                table is null
+                || member is null
+                || (wanted is not null && wanted.TargetId != inDatabase.TargetId)
+                || Retypes(columns, key.Entity, member)
+                || Retypes(columns, inDatabase.TargetId, inDatabase.TargetMember)
+            )
+            {
+                changes.Add(
+                    ChangePhase.DroppedForeignKeys,
+                    new DropForeignKey(before[key.Entity].Table, inDatabase.Definition)
+                );
+
+                continue;
+            }
+
+            // A target that is between two modules leaves the key as it is.
+            next[new(key.Entity, member)] = wanted ?? inDatabase with { Member = member };
+
+            if (wanted is not null && wanted.Definition.Name != inDatabase.Definition.Name)
+            {
+                renames.Add(RenameOf(table.Table, wanted.Definition, inDatabase.Definition.Name));
+            }
+        }
+
+        _keys = next;
+    }
+
+    /// <summary>The additions of the keys that the tables are to have and the database does not.</summary>
+    public IEnumerable<DatabaseChange> Missing(IEnumerable<PhysicalTable> tables)
+    {
+        foreach (var table in tables)
+        {
+            foreach (var key in table.ForeignKeys)
+            {
+                if (_keys.TryAdd(new(table.Id, key.Member), key))
+                {
+                    yield return new AddForeignKey(table.Table, key.Definition);
+                }
+            }
+        }
+    }
+
+    /// <summary>Takes it that the database has every key of the tables, as after SQL that a person wrote.</summary>
+    public void Take(IEnumerable<PhysicalTable> tables)
+    {
+        foreach (var table in tables)
+        {
+            foreach (var key in table.ForeignKeys)
+            {
+                _keys[new(table.Id, key.Member)] = key;
+            }
+        }
+    }
+
+    private static bool Retypes(
+        IReadOnlyDictionary<int, ColumnComparison> columns,
+        int entity,
+        string member
+    ) => columns.TryGetValue(entity, out var comparison) && comparison.Retypes(member);
+
+    private static PendingRename RenameOf(TableRef table, ForeignKeyDef key, string from) =>
+        new(
+            table,
+            from,
+            key.Name,
+            IsIndex: false,
+            (was, now) => new RenameForeignKey(table, key with { Name = was }, now)
+        );
+}
