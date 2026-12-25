@@ -111,7 +111,7 @@ assignment. A `check` constraint takes none of them. The result type is the one 
 | `Float` with `Byte` … `Float` | `Float` |
 | `Double` with `Byte` … `Double` | `Double` |
 | `Decimal` with `Byte` … `Long` or `Decimal` | `Decimal` |
-| `Decimal` with `Float` or `Double` | build error |
+| `Decimal` with `Float` or `Double` | build error, in arithmetic and in comparisons |
 | `Char`, `Bool`, `Uuid`, dates, times, JSON | build error |
 
 - Unary `-` gives `Int` for `Byte`, `Short` and `Int`, and the operand's type otherwise.
