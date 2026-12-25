@@ -1,4 +1,5 @@
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Matching;
 
 namespace Goodb.Migrations.Authoring.Planning.Blocking;
 

@@ -3,7 +3,7 @@ using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration.Replay;
 
-namespace Goodb.Migrations.Authoring.Planning;
+namespace Goodb.Migrations.Authoring.Matching;
 
 /// <summary>Which entity of the project is which of the migrations, by the names of modules and entities.</summary>
 /// <param name="Pairs">Entities of both, the kept ones that come back included.</param>

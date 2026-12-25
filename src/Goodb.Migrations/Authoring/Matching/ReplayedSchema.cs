@@ -6,7 +6,7 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.Migrations.Authoring.Planning;
+namespace Goodb.Migrations.Authoring.Matching;
 
 /// <summary>What the migrations give, as <c>create</c> reads it: the live shapes, and what is kept.</summary>
 internal sealed class ReplayedSchema(SchemaState state, NamingConvention convention)

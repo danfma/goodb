@@ -3,7 +3,7 @@ using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration.Replay;
 
-namespace Goodb.Migrations.Authoring.Planning;
+namespace Goodb.Migrations.Authoring.Matching;
 
 /// <summary>An entity of the project that the migrations have too, live or kept.</summary>
 /// <param name="Source">As the migrations give it; a kept one as it comes back.</param>
