@@ -321,3 +321,19 @@ query basket_contents(id: Int) {
     by_due: { code }
   }
 }
+
+# 026: 'let', a left join, queries in parentheses and aggregates; the Decimal aggregates of SQLite are native callbacks.
+query order_totals(id: Int, factor: Decimal) {
+  from o in Order
+  let paid = (from p in o.payments select p.amount)
+  left join a in Agenda on a.id == o.id
+  where o.id == id && o.payments.Any(p => p.amount > 0)
+  select {
+    count = o.payments.Count()
+    total = paid.Sum()
+    largest = paid.Max()
+    mean = paid.Average()
+    scaled = (from p in o.payments order by p.amount select p.amount * factor)
+    agenda = a?.id
+  }
+}
