@@ -1,0 +1,67 @@
+# Feature 028: the example of the specification.
+@schema("billing")
+module billing;
+
+@min(0)
+scalar Money extending Decimal;
+
+@table("tb_clientes", schema: "public")
+entity Customer {
+  @primary @column("cod_cliente")
+  id: Long;
+
+  @column("razao_social") @max_length(120)
+  name: String;
+
+  @unique(name: "clientes_email_key")
+  email: String?;
+}
+
+@table("tb_notas", schema: "fiscal")
+@unique(customer, number)
+@check(issued_at <= due_at, name: "notas_datas")
+entity Invoice {
+  @primary id: Long;
+  number: Int;
+  issued_at: Date;
+  due_at: Date;
+  @column("cliente_ref") customer: Customer;
+  total: Money;
+}
+
+@primary(invoice, position)
+entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
+
+mutation add_customer(id: Long, name: String, email: String) {
+  insert Customer c {
+    c.id = id
+    c.name = name
+    c.email = email
+  }
+}
+
+mutation add_invoice(id: Long, number: Int, issued: Date, due: Date, customer: Long, total: Decimal) {
+  insert Invoice i {
+    i.id = id
+    i.number = number
+    i.issued_at = issued
+    i.due_at = due
+    i.customer = customer
+    i.total = total
+  }
+}
+
+mutation add_invoice_line(invoice: Long, position: Int, description: String) {
+  insert InvoiceLine l {
+    l.invoice = invoice
+    l.position = position
+    l.description = description
+  }
+}
+
+query lines_of(invoice: Long) {
+  from l in InvoiceLine
+  where l.invoice.id == invoice
+  order by l.position ascending
+  select l { position, description, invoice: { number } }
+}
