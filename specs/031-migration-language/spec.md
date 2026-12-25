@@ -1383,19 +1383,18 @@ gains a reference to `Goodb.Provider.Sqlite` in H.
 
 **For every piece**: test first; behaviour of a database is proved on the real PostgreSQL and SQLite, in
 `tests/Goodb.Providers.ConformanceTests`; no new public type beyond those named; a new diagnostic goes into
-`AnalyzerReleases.Unshipped.md`. Paths below were checked on 2026-12-25 against `main` (`858c6d6`, which has
-`fix/check-findings`, rebased) and the branch `031-language-library` (`b699b61`), where piece A is being built. `SG` is
-`src/Goodb.SourceGeneration`, `GL` is `src/Goodb.Language`.
+`AnalyzerReleases.Unshipped.md`. Paths below were checked on 2026-12-25 against `main`, piece A
+included. `SG` is `src/Goodb.SourceGeneration`, `GL` is `src/Goodb.Language`.
 
 ### Piece A
 
-**It is being built** on `031-language-library`, from a `main` without `fix/check-findings`. C, D and E start from it once it
-is in `main`.
+**It is done.** C, D and E start from it.
 
 **The project.** `GL/Goodb.Language.csproj`: `net10.0`, `IsPackable=false` (C makes it a package), no Roslyn and no
 package. `SG` compiles the same files, as `netstandard2.0`, with
 `<Compile Include="../Goodb.Language/**/*.cs" …/>` and no project reference, so **everything in `GL` must compile as
-`netstandard2.0`**. `InternalsVisibleTo`: `Goodb.Language.Tests` today. The library and
+`netstandard2.0`**. `InternalsVisibleTo`: `Goodb.Language.Tests`,
+`Goodb.Providers.ConformanceTests` (which refers to the library), `Goodb.Migrations` and `Goodb.Tool`. The library and
 `tests/Goodb.Language.Tests` are in `Goodb.slnx`.
 
 **Moves**: files keep their names, their folders and their namespaces (`Goodb.SourceGeneration.…`).
@@ -1405,9 +1404,10 @@ package. `SG` compiles the same files, as `netstandard2.0`, with
 | `Parsing/` (with `Annotations/`), `Expressions/`, `Diagnostics/` | whole |
 | `Ir/` (with `Dialects/`) | but `DialectSwitch.cs`, which writes C# and goes to `SG/Emit/` |
 | `Schema/` | but `EntityEmitter.cs`, `EntityBindingEmitter.cs` and `SchemaSnapshotEmitter.cs` |
-| `Emit/` | `NamingConvention.cs`, `EmitHelpers.cs` (less `SourceWriter`), `GeneratedName.cs`, `StableHash.cs` |
+| `Emit/` | `NamingConvention.cs`, `EmitHelpers.cs` (less `SourceWriter`), `GeneratedName.cs`, `StableHash.cs`, `ProjectFolders.cs` |
 
-`Command/`, `Query/`, `Groups/`, `GoodbGenerator.cs` and the `AnalyzerReleases` files stay. What the front end took from
+`Command/`, `Query/`, `Groups/`, `GoodbGenerator.cs` and the `AnalyzerReleases` files stay, and so does
+`Emit/LiteralValue.cs`, which writes the C# of a literal: the library only says whether a text is of a type. What the front end took from
 C# came with it: C#'s naming rules (`Emit/CSharpLexicalRules.cs`, held against Roslyn's by a test), `GeneratorConfig`.
 
 **Types that are new** (all internal): `TableLowering.BuildCreateTable` (from `EntityBindingEmitter`);
@@ -1415,19 +1415,6 @@ C# came with it: C#'s naming rules (`Emit/CSharpLexicalRules.cs`, held against R
 `ReservedNames`; the library's own `DiagnosticDescriptor`, `DiagnosticSeverity`, `TextSpan`, `LinePosition` and
 `LinePositionSpan`, under Roslyn's names, which `SG/Reporting/RoslynDiagnostics.cs` translates. Roslyn's release tracking
 no longer sees the descriptors: a test holds the `AnalyzerReleases` files against them.
-
-**Left to do on it before it lands**:
-
-- rebase over `fix/check-findings`: what that changed in `EntityBindingEmitter.BuildCreateTable` and its helpers goes into
-  `TableLowering`, and the new `Ir/Dialects/PostgreSqlArithmetic.cs` and `Expressions/WholeConstant.cs` move with their
-  folders;
-- `InternalsVisibleTo` gains `Goodb.Providers.ConformanceTests`, `Goodb.Migrations` and `Goodb.Tool`, and the conformance
-  tests get their project reference, so that C and D do not both add them;
-- `CheckSqlWriter` goes beside the dialects (`Ir/Dialects/`), and what it needs from one is **one small strategy**,
-  `ICheckSqlDialect`, in place of a `Func` and the fixed `PostgreSqlArithmetic` and `PostgreSqlRenderer`:
-  `string? StatedType(ArithmeticExpr)`, `string? StatedType(NegateExpr)` (the SQL name of the type to state) and
-  `string ComparedWhole(string sql, ComparedWholeExpr whole)`. Implementations: `PostgreSqlCheckSql`, and
-  `SqliteDefinedCheckSql`, which states what PostgreSQL does and compares as SQLite does.
 
 **Must not change.** Every generated file, byte for byte; every diagnostic's id, message, severity, location and order; the
 tracking names and the cacheability of the pipeline; `GoodbGenerator` as the only public type; the generator package, one
@@ -1468,6 +1455,13 @@ same columns all stay in the table. Which of them PostgreSQL keeps is a separate
   `TableLowering` (`IN (a, b)`, `-5`, `length(…)`) and stays as it is. A renderer gives the condition alone, without the
   constraint's name, by `string CheckCondition(ConstraintDef constraint)` on `ISqlDialectRenderer`;
   `TableConstraints.IsSame` compares PostgreSQL's, not the records.
+- Before the rest: `CheckSqlWriter` goes beside the dialects (`Ir/Dialects/`), and what it needs from one is **one small
+  strategy**, `ICheckSqlDialect`, in place of a `Func` and the fixed `PostgreSqlArithmetic` and `PostgreSqlRenderer`:
+  `string? StatedType(ArithmeticExpr)`, `string? StatedType(NegateExpr)` (the SQL name of the type to state) and
+  `string ComparedWhole(string sql, ComparedWholeExpr whole)`. Implementations: `PostgreSqlCheckSql`, and
+  `SqliteDefinedCheckSql`, which states what PostgreSQL does and compares as SQLite does.
+- `ISqlDialectRenderer.DynamicPlaceholderExpr` gives C#, which a renderer of the library need not know: it goes to `SG/Emit/`,
+  chosen by dialect.
 - `ICheckSqlDialect` gains what the rewriting did: the literals of dates and times, and the conversion of a column or a
   literal to `numeric` or `real` (the quoted long numbers included). The renderer's implementation is `SqliteCheckSql`;
   the SQLite text of every check stays byte for byte what it is. That text depends on the **whole** check, not on each
