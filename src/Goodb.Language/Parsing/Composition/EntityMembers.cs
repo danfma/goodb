@@ -1,0 +1,48 @@
+using Goodb.SourceGeneration.Diagnostics;
+
+namespace Goodb.SourceGeneration.Parsing.Composition;
+
+/// <summary>What one entity declares, before and after what it extends is composed into it.</summary>
+internal sealed class EntityMembers
+{
+    /// <summary>The words that declare them, for the texts that say where something is written.</summary>
+    public string Declaration { get; init; } = string.Empty;
+
+    public List<PropertyModel> Properties { get; } = [];
+
+    public List<ReferenceModel> References { get; } = [];
+
+    public List<ConstraintModel> Constraints { get; } = [];
+
+    /// <summary>The reports of its old forms, which wait for the entity to be whole.</summary>
+    public List<System.Action<System.Func<ConstraintModel, bool>>> Reports { get; } = [];
+
+    /// <summary>Whether something that it extends does not bring all of its members (035).</summary>
+    public bool LacksInheritedMembers { get; set; }
+
+    public static EntityMembers Of(EntityModel entity)
+    {
+        var members = new EntityMembers();
+        members.Properties.AddRange(entity.Properties);
+        members.References.AddRange(entity.References);
+        members.Constraints.AddRange(entity.Constraints);
+
+        return members;
+    }
+
+    /// <summary>Marks what a trait declares itself, before what it extends is composed into it.</summary>
+    public void DeclaredByTrait(string trait)
+    {
+        Mark(Properties, x => x with { Trait = trait });
+        Mark(References, x => x with { Trait = trait });
+        Mark(Constraints, x => x with { Trait = trait });
+    }
+
+    private static void Mark<T>(List<T> declared, System.Func<T, T> marked)
+    {
+        for (var i = 0; i < declared.Count; i++)
+        {
+            declared[i] = marked(declared[i]);
+        }
+    }
+}
