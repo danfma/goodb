@@ -27,6 +27,8 @@ internal static class ProjectSchema
 
         try
         {
+            RequireSameRelease(built);
+
             var project = context.LoadFromAssemblyPath(built.AssemblyPath);
 
             var holders = built
@@ -84,6 +86,28 @@ internal static class ProjectSchema
             .Any(x => metadata.GetString(x) == ProjectLoadContext.Shared.Name);
     }
 
+    // The copy the project would run with: two previews of one version have the same numbers in their assemblies.
+    private static void RequireSameRelease(BuiltProject built)
+    {
+        var copy = built.Dependencies.FirstOrDefault(x =>
+            Path.GetFileNameWithoutExtension(x) == ProjectLoadContext.Shared.Name
+        );
+
+        if (copy is null)
+        {
+            return;
+        }
+
+        var other = ReleaseVersion.OfFile(copy);
+        var own = ReleaseVersion.Of(typeof(SchemaSnapshotRegistry).Assembly);
+
+        if (other != own)
+        {
+            throw OtherVersion(built.Project.Name, other.ToString(), own.ToString());
+        }
+    }
+
+    // An assembly may have been built against other numbers than the copy it runs with.
     private static void RequireSameAbstractions(Assembly assembly)
     {
         var other = assembly
@@ -95,10 +119,21 @@ internal static class ProjectSchema
 
         if (other is not null)
         {
-            throw new CommandFailedException(
-                $"'{assembly.GetName().Name}' was built against Goodb.Abstractions {other.Version}, and this tool has "
-                    + $"{ProjectLoadContext.Shared.Version}. Use a tool and packages of the same version."
+            throw OtherVersion(
+                assembly.GetName().Name!,
+                $"{other.Version}",
+                $"{ProjectLoadContext.Shared.Version}"
             );
         }
     }
+
+    private static CommandFailedException OtherVersion(
+        string builtName,
+        string other,
+        string own
+    ) =>
+        new(
+            $"'{builtName}' was built against Goodb.Abstractions {other}, and this tool has {own}. "
+                + "Use a tool and packages of the same version."
+        );
 }

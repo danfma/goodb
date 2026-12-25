@@ -219,8 +219,9 @@ migrations that is not there, a database that cannot be reached, a refused `appl
 | `was built against Goodb.Abstractions …` | Install the tool from the same sources as the project |
 | `which the tool cannot load` | The project targets a newer .NET than the tool runs on, or not .NET at all |
 
-The check of `Goodb.Abstractions` compares assembly versions. Builds of the sources that give the same version are not told
-apart, so install the tool again when you update the sources.
+The check of `Goodb.Abstractions` compares versions with their prerelease part, so `0.1.0-preview.1` is not
+`0.1.0-preview.2`. The commit a build comes from is not compared: builds of the sources that give the same version are not
+told apart, so install the tool again when you update the sources.
 
 ## Limits
 

@@ -188,6 +188,56 @@ grep -q '"email"' "$work/Planner/migrations/0001_init.json" || fail "the migrati
 (cd "$work/Planner" && "$work/tools/goodb" migration create | grep -q 'No schema changes') ||
   fail "a second migration found changes"
 
+step "A project built against another build of Goodb"
+# Only Goodb.Abstractions of another version, or of another commit, put where the project has it from. It is built
+# from a copy of the sources, so that nothing of the repository is left at another version.
+mkdir -p "$work/other/src"
+cp -r "$repository/src/Goodb.Abstractions" "$repository/src/Directory.Build.props" "$repository/src/PACKAGE.md" \
+  "$work/other/src/"
+cp "$repository/Directory.Build.props" "$repository/Directory.Packages.props" "$repository/.editorconfig" \
+  "$repository/global.json" "$repository/nuget.config" "$work/other/"
+rm -rf "$work/other/src/Goodb.Abstractions/bin" "$work/other/src/Goodb.Abstractions/obj"
+used=$NUGET_PACKAGES/goodb.abstractions/$version/lib/net10.0/Goodb.Abstractions.dll
+cp "$used" "$work/abstractions.dll"
+
+# use_abstractions <version> <commit>
+use_abstractions() {
+  dotnet build "$work/other/src/Goodb.Abstractions" -c Release -nodeReuse:false -p:Version="$1" \
+    -p:SourceRevisionId="$2" -o "$work/other/$2"
+  cp "$work/other/$2/Goodb.Abstractions.dll" "$used"
+}
+
+# The numbers of the assembly are the same: only what follows them tells the two apart.
+later=${version%%-*}-preview.999
+use_abstractions "$later" 1111111111111111111111111111111111111111
+if (cd "$work/Planner" && "$work/tools/goodb" migration create --no-build >"$work/other.log" 2>&1); then
+  fail "the tool took a project built against $later"
+fi
+grep -F "$later" "$work/other.log" | grep -qF "$version" ||
+  { cat "$work/other.log"; fail "the message does not have both versions"; }
+
+use_abstractions "$version" 2222222222222222222222222222222222222222
+(cd "$work/Planner" && "$work/tools/goodb" migration create --no-build | grep -q 'No schema changes') ||
+  fail "the tool refused a build of its own version from another commit"
+cp "$work/abstractions.dll" "$used"
+
+step "A file from outside of the project folder"
+# Beside the project folder, one of them in a folder whose name starts with the one of the project.
+mkdir -p "$work/common" "$work/SharingMore"
+for schema in common/billing common/audit SharingMore/stock; do
+  module=${schema#*/}
+  printf 'module %s;\n\nentity Line {\n  @primary id: Int;\n}\n' "$module" >"$work/$schema.goql"
+done
+outside='<AdditionalFiles Include="../common/billing.goql" Link="Shared/billing.goql" />'
+outside+='<AdditionalFiles Include="../common/audit.goql;../SharingMore/stock.goql" />'
+project Sharing Exe "$(package Goodb.Provider.Sqlite)$outside"
+cat >"$work/Sharing/Program.cs" <<'EOF'
+Console.WriteLine(typeof(Sharing.Shared.Billing.Line).Namespace);
+Console.WriteLine(typeof(Sharing.Audit.Line).Namespace);
+Console.WriteLine(typeof(Sharing.Stock.Line).Namespace);
+EOF
+build Sharing
+
 step "A project that lists its files itself, in the project or in Directory.Build.targets"
 # Reached through a symbolic link: the namespaces must be of the folders of the project, not of the machine.
 cp -r "$work/Planner" "$work/Listed.real"
