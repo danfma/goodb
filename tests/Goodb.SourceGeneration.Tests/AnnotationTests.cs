@@ -328,6 +328,63 @@ public sealed class AnnotationTests
         await Assert.That(diagnostics.Length).IsEqualTo(9);
     }
 
+    // Where there is no module, what stands before the first unit is still read once.
+    [Test]
+    public async Task The_first_unit_of_a_file_without_a_module_takes_no_annotation()
+    {
+        var diagnostics = Run(
+            "@column(\"x\") query all_of() { from e in E select e }\nentity E { @primary id: Int; }"
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM095", "ORM036"]);
+    }
+
+    [Test]
+    public async Task A_check_of_a_name_alone_has_no_expression() =>
+        await Refused(Entity("@check(name: \"x\") a: String;"), "ORM118", "expression");
+
+    [Test]
+    public async Task One_reference_named_twice_is_not_a_key_of_two() =>
+        await Refused(
+            $"entity O {{ {Id} }} @primary(owner, owner) entity E {{ a: Int; owner: O; }}",
+            "ORM036",
+            "more than once"
+        );
+
+    // What the message says to write means what the converter writes.
+    [Test]
+    [Arguments("constraint range(max = 9, min = 1);", "'@range(1, 9) n: Int;'")]
+    [Arguments("constraint range(max = 10);", "'@range(10) n: Int;'")]
+    [Arguments("constraint max;", "'@max n: Int;'")]
+    public async Task An_old_bound_shows_the_values_that_were_written(
+        string statement,
+        string newText
+    ) => await Refused(Entity($"n: Int {{ {statement} }}"), "ORM105", newText);
+
+    [Test]
+    public async Task An_old_block_with_a_constraint_of_the_entity_shows_all_of_it() =>
+        await Refused(
+            Entity("b: Int; n: String { constraint max_length(5); constraint unique on (n, b); }"),
+            "ORM105",
+            "'@max_length(5) n: String;' and '@unique(n, b)' before 'entity E'"
+        );
+
+    // The text shown must build: a reference takes no constraint.
+    [Test]
+    public async Task An_old_constraint_of_a_reference_is_to_be_removed() =>
+        await Refused(
+            $"entity O {{ {Id} }} entity E {{ {Id} owner: O {{ constraint unique; annotation column(\"o\"); }} }}",
+            "ORM105",
+            "'@column(\"o\") owner: O;', without '@unique', which a reference does not take"
+        );
+
+    [Test]
+    [Arguments("constraint unique;")]
+    [Arguments("constraint primary;")]
+    public async Task An_old_key_of_an_entity_that_named_no_member_had_no_effect(
+        string statement
+    ) => await Refused(Entity(statement), "ORM105", "nothing");
+
     private static string Entity(string member) => $"entity E {{ {Id} {member} }}";
 
     private static async Task Refused(string declarations, string id, string message)

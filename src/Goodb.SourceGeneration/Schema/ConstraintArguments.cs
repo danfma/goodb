@@ -7,12 +7,12 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// The arguments a constraint takes: how many, under which names (ORM118), and written as a value of the member is
+/// The arguments a constraint takes: how many (ORM118), and written as a value of the member is
 /// (ORM058). What the text of a date, a time, a decimal or a Uuid says is checked with the other literals.
 /// </summary>
 internal static class ConstraintArguments
 {
-    /// <summary>What is wrong with how many arguments there are and how they are named, or null.</summary>
+    /// <summary>What is wrong with how many arguments there are and of what form, or null.</summary>
     public static DiagnosticInfo? ShapeProblem(ConstraintModel constraint)
     {
         var expected = constraint.Kind switch
@@ -22,26 +22,24 @@ internal static class ConstraintArguments
             ConstraintKind.Check => constraint.Check is not null
                 ? null
                 : "takes an expression, such as @check(a < b)",
-            ConstraintKind.Min or ConstraintKind.MinExclusive => IsOne(constraint, "min")
+            ConstraintKind.Min or ConstraintKind.MinExclusive => IsOne(constraint)
                 ? null
                 : "takes one bound, such as @min(5)",
-            ConstraintKind.Max or ConstraintKind.MaxExclusive => IsOne(constraint, "max")
+            ConstraintKind.Max or ConstraintKind.MaxExclusive => IsOne(constraint)
                 ? null
                 : "takes one bound, such as @max(5)",
-            ConstraintKind.Range => IsRange(constraint)
+            ConstraintKind.Range => constraint.Args.Count == 2
                 ? null
                 : "takes two bounds, such as @range(0, 10)",
             ConstraintKind.OneOf => constraint.Args.Count > 0
-            && constraint.Args.All(x => x.Name is null)
                 ? null
                 : "takes the values it allows, such as @one_of(1, 2)",
             ConstraintKind.MaxLength or ConstraintKind.MinLength or ConstraintKind.Length => IsOne(
-                constraint,
-                "value"
+                constraint
             ) && IsCount(constraint.Args[0])
                 ? null
                 : "takes a whole number of characters, such as @max_length(30)",
-            ConstraintKind.Regex => IsOne(constraint, "pattern") && constraint.Args[0].IsString
+            ConstraintKind.Regex => IsOne(constraint) && constraint.Args[0].IsString
                 ? null
                 : "takes one regular expression in quotes",
             _ => null,
@@ -121,18 +119,5 @@ internal static class ConstraintArguments
         !argument.IsString
         && int.TryParse(argument.Value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
-    private static bool IsOne(ConstraintModel constraint, string name) =>
-        constraint.Args.Count == 1
-        && (constraint.Args[0].Name is null || constraint.Args[0].Name == name);
-
-    // Both by position, or both by name.
-    private static bool IsRange(ConstraintModel constraint) =>
-        constraint.Args.Count == 2
-        && (
-            constraint.Args.All(x => x.Name is null)
-            || (
-                constraint.Args.Any(x => x.Name == "min")
-                && constraint.Args.Any(x => x.Name == "max")
-            )
-        );
+    private static bool IsOne(ConstraintModel constraint) => constraint.Args.Count == 1;
 }

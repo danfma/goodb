@@ -163,7 +163,8 @@ internal sealed partial class UnitParser
                 )
         );
 
-    // Returns those that were there; the SchemaParser reports what is wrong with how they are written.
+    // Returns those that were there. What is wrong with how they are written is not reported here: the SchemaParser
+    // reports it, except inside a group, whose body it skips.
     private List<Annotation> SkipAnnotations()
     {
         var tokens = new TokenStream(_filePath, _written, _pos, []);

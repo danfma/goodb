@@ -60,7 +60,7 @@ internal static class EntityDeclarations
 
     /// <summary>
     /// ORM013 for entities that become one table on either database. On SQLite, which has no schemas, a table is named
-    /// <c>{schema}.{entity}</c> unless <c>@schema</c> names it, and the case of ASCII letters is ignored; on
+    /// <c>{schema}.{entity}</c> unless <c>@table</c> names it, and the case of ASCII letters is ignored; on
     /// PostgreSQL it is its schema and its name.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> SharingATable(

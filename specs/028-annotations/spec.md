@@ -99,6 +99,9 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 A schema written for an earlier version does not build. `dotnet run tooling/convert-annotations/convert-annotations.cs -- <files>`
 rewrites it.
 
+The constitution asks for a deprecation of at least one MINOR version before a removal. This change does not give one:
+the owner asked for the old forms to be removed at once, each with the new text in its error, and for a converter.
+
 ## Limits
 
 - A query parameter, a `query`, a `mutation` and a `group` take no annotation.
