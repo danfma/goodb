@@ -202,7 +202,7 @@ module.exports = grammar(goodbql, {
       $._end,
     ),
 
-    // `name: Type[?] [= value];`. A collection has no column, and is not written in a migration.
+    // `name: Type[?] [= value];`. A collection of values is a column (037); one of entities has none, and is not written.
     member_declaration: $ => seq(
       optional($._annotations),
       field('name', $.identifier),
@@ -213,7 +213,10 @@ module.exports = grammar(goodbql, {
       $._end,
     ),
 
-    type_expression: $ => choice($.primitive_type, $.type_identifier),
+    type_expression: $ => choice(
+      $.primitive_type,
+      seq($.type_identifier, optional($.generic_arguments)),
+    ),
 
     // What the rows that are there take.
     value: $ => choice(

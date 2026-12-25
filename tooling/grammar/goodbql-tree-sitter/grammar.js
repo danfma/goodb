@@ -260,6 +260,8 @@ module.exports = grammar({
 
     into_clause: $ => seq('into', $.qualified_identifier),
     qualified_identifier: $ => seq($.identifier, repeat(seq('.', $.identifier))),
+    // At least two names, taken whole before the 'in' in front of them ends.
+    _member_path: $ => prec.left(12, seq($.identifier, repeat1(seq('.', $.identifier)))),
 
     order_by_clause: $ => seq(
       'order', 'by',
@@ -333,6 +335,8 @@ module.exports = grammar({
     assignment: $ => seq(
       optional(field('modifier', $.identifier)),
       choice($.member_expression, $.identifier),
+      // The key of one item of a map (037): `p.titles[language] = title`.
+      optional(seq('[', field('key', $.expression), ']')),
       choice('=', '+=', '-='),
       $.expression,
     ),
@@ -406,7 +410,8 @@ module.exports = grammar({
       $.expression,
       optional('not'),
       'in',
-      choice($.list_literal, $.identifier),
+      // A list, the name of one, or a member that is a collection of values (037).
+      choice($.list_literal, $.identifier, alias($._member_path, $.qualified_identifier)),
     )),
     list_literal: $ => seq('[', optional(seq($.expression, repeat(seq(',', $.expression)))), ']'),
 
