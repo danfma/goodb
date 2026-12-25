@@ -85,9 +85,7 @@ public sealed class SqliteDisposeDuringCallTests
 
         await holder.DisposeAsync();
         await disposing.WaitAsync(Patience);
-        // The query may give its row or find the reader closed: it only has to end.
-        await Task.WhenAny(reading, Task.Delay(Patience));
-        await Assert.That(reading.IsCompleted).IsTrue();
+        await AssertEndsAsync(reading);
         await rows.DisposeAsync();
         await AssertNoLockIsLeftAsync(database);
     }
@@ -125,14 +123,7 @@ public sealed class SqliteDisposeDuringCallTests
 
         await session.DisposeAsync().AsTask().WaitAsync(Patience);
 
-        // It ends, with the row or with an error: the reader was closed under it.
-        await Task.WhenAny(reading, Task.Delay(Patience));
-        await Assert.That(reading.IsCompleted).IsTrue();
-
-        await Assert
-            .That(reading.Exception?.InnerException is null or ObjectDisposedException)
-            .IsTrue();
-
+        await AssertEndsAsync(reading);
         await rows.DisposeAsync();
         await AssertNoLockIsLeftAsync(database);
     }
@@ -193,6 +184,19 @@ public sealed class SqliteDisposeDuringCallTests
     private static async Task ReadAsync(IDbSession session, PreparedStatement statement)
     {
         await foreach (var _ in session.QueryAsync(statement, row => row.GetValue<int>(0))) { }
+    }
+
+    // With the row, or with an error since the reader was closed under it: the session's ObjectDisposedException, or the
+    // InvalidOperationException of the driver, which it derives from, when the close comes between the row and its value.
+    private static async Task AssertEndsAsync(Task<bool> reading)
+    {
+        await Task.WhenAny(reading, Task.Delay(Patience));
+
+        await Assert.That(reading.IsCompleted).IsTrue();
+
+        await Assert
+            .That(reading.Exception?.InnerException is null or InvalidOperationException)
+            .IsTrue();
     }
 
     // Another tool, which holds its lock until disposed.
