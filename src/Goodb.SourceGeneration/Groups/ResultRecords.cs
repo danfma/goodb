@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Groups;
@@ -14,15 +15,23 @@ internal static class ResultRecords
     public static IEnumerable<string> Of(QueryModel query)
     {
         var result = GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
+        var lets = Lets(query.Body);
 
         if (query.IsShaped)
         {
-            return new[] { result }.Concat(Nested(result, query.Shape!.Nodes));
+            return new[] { result }.Concat(Nested(result, query.Shape!.Nodes, lets));
         }
 
-        var isRecord = query.IsComposed ? query.IntoType is null : query.IsProjection;
+        if (query.IsComposed)
+        {
+            var nested = query.Composition!.Members.SelectMany(x =>
+                Collection(result, x.Name, x.Value, lets)
+            );
 
-        return isRecord ? [result] : [];
+            return query.IntoType is null ? new[] { result }.Concat(nested) : nested;
+        }
+
+        return query.IsProjection ? [result] : [];
     }
 
     public static IEnumerable<string> Of(CommandModel command) =>
@@ -31,14 +40,58 @@ internal static class ResultRecords
             : [];
 
     // A member selected twice is reported as such, and is one record here.
-    private static IEnumerable<string> Nested(string parent, EquatableArray<ShapeNode> nodes) =>
+    private static IEnumerable<string> Nested(
+        string parent,
+        EquatableArray<ShapeNode> nodes,
+        IReadOnlyDictionary<string, Expression> lets
+    ) =>
         nodes
-            .Where(x => x.IsRef)
+            .Where(x => x.IsRef || x.Value is not null)
             .GroupBy(x => Naming.ToPascalCase(x.Name), System.StringComparer.Ordinal)
             .SelectMany(x =>
             {
+                var node = x.First();
+
+                if (node.Value is { } value)
+                {
+                    return Collection(parent, x.Key, value, lets);
+                }
+
                 var type = GroupName.NestedTypeName(parent, x.Key);
 
-                return new[] { type }.Concat(Nested(type, x.First().Children));
+                return new[] { type }.Concat(Nested(type, node.Children, lets));
             });
+
+    // The records of a member that is a query in parentheses; one value of each row needs none.
+    private static IEnumerable<string> Collection(
+        string parent,
+        string member,
+        Expression value,
+        IReadOnlyDictionary<string, Expression> lets
+    )
+    {
+        var written =
+            value.Unwrapped is NameExpression { Segments.Count: 1 } name
+            && lets.TryGetValue(name.Segments[0].Text, out var defined)
+                ? defined.Unwrapped
+                : value.Unwrapped;
+
+        if (written is not SubqueryExpression { Query.Select: { Value: null } select } subquery)
+        {
+            return [];
+        }
+
+        var type = GroupName.NestedTypeName(parent, member);
+        var inner = Lets(subquery.Query);
+
+        return new[] { type }.Concat(
+            select.Shape is { } shape ? Nested(type, shape.Nodes, inner) : []
+        );
+    }
+
+    private static Dictionary<string, Expression> Lets(QueryBlockModel block) =>
+        block
+            .Clauses.OfType<LetClause>()
+            .GroupBy(x => x.Name)
+            .ToDictionary(x => x.Key, x => x.First().Value);
 }

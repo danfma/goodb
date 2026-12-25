@@ -80,4 +80,9 @@ ORM130  | GoodbQL | Error    | Parameter or binding declared twice
 ORM131  | GoodbQL | Error    | Two generated types of one name
 ORM132  | GoodbQL | Error    | Check that a database cannot run
 ORM133  | GoodbQL | Error    | Entity without a column
+ORM140  | GoodbQL | Error    | Not supported yet
+ORM141  | GoodbQL | Error    | Member of an optional side without ?.
+ORM142  | GoodbQL | Error    | Needless ?.
+ORM143  | GoodbQL | Error    | Invalid use of a collection
+ORM144  | GoodbQL | Error    | Order key that distinct does not select
 ORM150  | GoodbQL | Error    | Returning that cannot tell a missing row

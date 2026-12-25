@@ -1,0 +1,265 @@
+# Feature 026: let, queries in parentheses, aggregates and joins.
+module store;
+
+entity Customer {
+  id: Int { constraint primary; }
+  name: String;
+  limit: Decimal;
+  rank: Int?;
+  orders: Set<Order>;
+}
+
+entity Order {
+  id: Int { constraint primary; }
+  customer: Customer;
+  total: Decimal;
+  quantity: Int;
+  day: Date;
+  code: String?;
+  weight: Double?;
+}
+
+entity Product {
+  id: Int { constraint primary; }
+  code: String;
+  price: Decimal;
+}
+
+mutation add_customer(id: Int, name: String, limit: Decimal) {
+  insert Customer c {
+    c.id = id
+    c.name = name
+    c.limit = limit
+  }
+}
+
+mutation rank_customer(id: Int, rank: Int) {
+  update Customer c
+  where c.id == id
+  set { c.rank = rank }
+}
+
+mutation add_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: Date, code: String) {
+  insert Order o {
+    o.id = id
+    o.customer = customer
+    o.total = total
+    o.quantity = quantity
+    o.day = day
+    o.code = code
+  }
+}
+
+mutation add_uncoded_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: Date) {
+  insert Order o {
+    o.id = id
+    o.customer = customer
+    o.total = total
+    o.quantity = quantity
+    o.day = day
+  }
+}
+
+mutation add_product(id: Int, code: String, price: Decimal) {
+  insert Product p {
+    p.id = id
+    p.code = code
+    p.price = price
+  }
+}
+
+# let
+
+query priced_orders(factor: Decimal, least: Decimal) {
+  from o in Order
+  let gross = o.total * factor
+  where gross > least
+  order by gross descending, o.id
+  select { id = o.id, gross = gross, again = gross + gross }
+}
+
+query priced_page(factor: Decimal, take: Int) {
+  from o in Order
+  let gross = o.total * factor
+  order by gross descending, o.id
+  take take
+  select { id = o.id, gross = gross }
+}
+
+query chained(n: Int) {
+  from o in Order
+  let twice = o.quantity * 2
+  let four = twice * 2
+  let unused = o.total * 100
+  where four > n
+  let label = o.code ?? "none"
+  order by o.id
+  select { id = o.id, twice = twice, sum = four + twice, label = label, size = label.Length }
+}
+
+query names_of_owners() {
+  from o in Order
+  let owner = o.customer.name
+  let shout = owner.ToUpper()
+  where shout != "BOB"
+  order by shout, o.id
+  select { id = o.id, owner = owner, shout = shout }
+}
+
+# A page, then clauses over the page.
+query cheapest_of_the_biggest(biggest: Int, over: Int) {
+  from o in Order
+  order by o.total descending
+  take biggest
+  where o.quantity > over
+  order by o.total
+  select o
+}
+
+query filtered_page(biggest: Int) {
+  from o in Order
+  order by o.id
+  take biggest
+  where o.customer.name == "ada"
+  select { id = o.id, name = o.customer.name }
+}
+
+# A query in parentheses
+
+query recent_orders(take: Int) {
+  from c in Customer
+  order by c.id
+  take take
+  select {
+    name = c.name,
+    recent = (from o in c.orders order by o.day descending take 2 select { o.id, o.day, o.total }),
+    codes = (from o in c.orders where o.code is not null order by o.code, o.id select o.code),
+    costs = (from o in c.orders order by o.id select { id = o.id, cost = o.total * o.quantity, owner = o.customer.name })
+  }
+}
+
+query shaped_orders() {
+  from c in Customer
+  let big = (from o in c.orders where o.total > 10 order by o.total select o.total)
+  order by c.id
+  select c {
+    name,
+    big = big,
+    same = big,
+    first = (from o in c.orders order by o.id take 1 select o { id, code, customer: { name } })
+  }
+}
+
+query distinct_codes() {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    codes = (from o in c.orders where o.code is not null order by o.code descending select distinct o.code),
+    all = (from o in Order order by o.id take 1 select o.total),
+    peers = (from o in Order where o.customer.id == c.id && o.quantity > 3 select o.quantity)
+  }
+}
+
+# Aggregates
+
+query totals() {
+  from c in Customer
+  order by c.id
+  select {
+    name = c.name,
+    orders = c.orders.Count(),
+    cheap = c.orders.Count(o => o.total < 1),
+    spent = c.orders.Sum(o => o.total),
+    items = c.orders.Sum(o => o.quantity),
+    mean = c.orders.Average(o => o.total),
+    units = c.orders.Average(o => o.quantity),
+    least = c.orders.Min(o => o.total),
+    most = c.orders.Max(o => o.total),
+    first = c.orders.Min(o => o.day),
+    last_code = c.orders.Max(o => o.code),
+    any = c.orders.Any(),
+    any_cheap = c.orders.Any(o => o.total < 1),
+    all_coded = c.orders.All(o => o.code == "A" || o.code == "B")
+  }
+}
+
+query limit_spent() {
+  from c in Customer
+  let spent = c.orders.Sum(o => o.total)
+  where spent <= c.limit && c.orders.Any(o => o.quantity > 1)
+  order by spent descending, c.id
+  select { name = c.name, spent = spent, left = c.limit - spent }
+}
+
+query outer_values() {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    limits = c.orders.Sum(o => c.limit),
+    ones = c.orders.Sum(o => 1),
+    top_two = (from o in c.orders order by o.total descending take 2 select o.total).Sum(),
+    top_two_large = (from o in c.orders order by o.total descending take 2 select o).Count(o => o.total > 15),
+    codes = (from o in c.orders select distinct o.code).Count(),
+    days = (from o in c.orders let next = o.quantity + 1 where next > 2 select next).Max()
+  }
+}
+
+query by_count(least: Int) {
+  from c in Customer
+  where c.orders.Count() >= least
+  order by c.orders.Count() descending, c.id
+  select c
+}
+
+query codes_used() {
+  from o in Order
+  where o.code is not null
+  order by o.code
+  select distinct { code = o.code }
+}
+
+query page_of_totals(take: Int) {
+  from c in Customer
+  let n = c.orders.Count()
+  order by n descending, c.id
+  take take
+  select { name = c.name, n = n, twice = n + n, recent = (from o in c.orders order by o.id select o.id) }
+}
+
+# Joins
+
+query priced_by_code(least: Decimal) {
+  from o in Order
+  join p in Product on o.code == p.code
+  where p.price > least
+  order by p.price, o.id
+  select { id = o.id, price = p.price, cost = p.price * o.quantity }
+}
+
+query with_price() {
+  from o in Order
+  left join p in Product on o.code == p.code
+  order by o.id
+  select { id = o.id, product = p?.id, price = p?.price, or_zero = p?.price ?? 0 }
+}
+
+query unpriced() {
+  from o in Order
+  left join p in Product on o.code == p.code
+  where p is null
+  order by o.id
+  select o
+}
+
+query spent_on_priced(take: Int) {
+  from c in Customer
+  join o in Order on o.customer.id == c.id
+  left join p in Product on p.code == o.code
+  let price = p?.price ?? 0
+  where price > 1
+  order by price descending, o.id
+  take take
+  select { name = c.name, order_id = o.id, price = price, same = (from x in c.orders where x.code == o.code order by x.id select x.id) }
+}

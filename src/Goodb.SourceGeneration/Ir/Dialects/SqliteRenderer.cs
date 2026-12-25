@@ -308,18 +308,138 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.
     protected override IReadOnlyList<string> RenderCollection(CollectionItem collection)
     {
-        var columns = collection.Columns.Select(x => "json_group_array(" + RenderExpr(x) + ")");
+        var elements = ElementRows(collection);
+        var order = AggregateOrder(elements?.Order ?? []);
+
+        var columns = collection.Columns.Select(
+            (x, i) =>
+                "json_group_array("
+                + (elements is null ? RenderExpr(x) : Quote(ElementName(i)) + order)
+                + ")"
+        );
 
         var sb = new StringBuilder("(SELECT json_array(")
             .Append(string.Join(", ", columns))
             .Append(')');
 
-        AppendSource(sb, collection.Rows);
-        AppendWhere(sb, collection.Rows.Where);
+        if (elements is { } derived)
+        {
+            sb.Append(" FROM (").Append(RenderBlock(derived.Rows)).Append(") \"__rows\"");
+        }
+        else
+        {
+            AppendSource(sb, collection.Rows);
+            AppendWhere(sb, collection.Rows.Where);
+        }
+
         sb.Append(')');
 
         return [sb.ToString(), .. Enumerable.Repeat("NULL", collection.Columns.Count - 1)];
     }
+
+    // SQLite has no lateral subquery, so the rows with the values computed for them are a step of their own, which is
+    // materialized so that each value is computed once. What needs no value is applied in that step, which keeps
+    // the order of the clauses.
+    protected override SelectBlock Lower(SelectBlock block)
+    {
+        var computed = block.Joins.OfType<ComputeJoin>().ToList();
+
+        if (computed.Count == 0)
+        {
+            return block;
+        }
+
+        var later = new HashSet<string>(
+            computed.Select(x => x.Alias),
+            System.StringComparer.Ordinal
+        );
+        var first = computed.Where(x => !SqlRewriter.Reads(x.Value).Any(later.Contains)).ToList();
+        later.ExceptWith(first.Select(x => x.Alias));
+
+        var tables = new List<SqlJoin>();
+        var rest = new List<SqlJoinClause>();
+
+        foreach (var join in block.Joins)
+        {
+            if (
+                join is SqlJoin table
+                && !SqlRewriter
+                    .Reads(table.On)
+                    .Any(x => IsComputed(x, computed) || later.Contains(x))
+            )
+            {
+                tables.Add(table);
+            }
+            else if (join is SqlJoin dependent)
+            {
+                rest.Add(dependent);
+                later.Add(dependent.Target.Alias!);
+            }
+            else if (!first.Contains(join))
+            {
+                rest.Add(join);
+            }
+        }
+
+        var applied = block
+            .Where.Where(x =>
+                !SqlRewriter.Reads(x).Any(a => IsComputed(a, computed) || later.Contains(a))
+            )
+            .ToList();
+
+        var step = new SelectBlock(block.From, [])
+        {
+            Joins = [.. tables, .. first],
+            Where = applied,
+        };
+
+        var root = block.From.Alias!;
+
+        var around = block with { Joins = rest, Where = [.. block.Where.Except(applied)] };
+
+        var lowered = BlockSealer.Seal(step, around, root, isMaterialized: true);
+        var source = (BlockSource)lowered.From;
+
+        // The values are now columns of the step, which has nothing left to compute. Those made of them are
+        // computed by a step over it.
+        var stepped = lowered with
+        {
+            From = source with { Block = source.Block with { Joins = [.. tables] } },
+        };
+
+        return Lower(stepped);
+    }
+
+    private static bool IsComputed(string alias, List<ComputeJoin> computed) =>
+        computed.Any(x => x.Alias == alias);
+
+    protected override string RenderAggregate(AggregateExpr aggregate, string value) =>
+        (aggregate.Function, aggregate.ValueType == GoodbType.Decimal) switch
+        {
+            (AggregateFunction.Count, _) => "count(*)",
+            (AggregateFunction.Sum, true) => "goodb_decimal_sum(" + value + ")",
+            (AggregateFunction.Average, true) => "goodb_decimal_avg(" + value + ")",
+            (AggregateFunction.Min, true) => "goodb_decimal_min(" + value + ")",
+            (AggregateFunction.Max, true) => "goodb_decimal_max(" + value + ")",
+            (AggregateFunction.Min, _) => "min(" + value + ")",
+            (AggregateFunction.Max, _) => "max(" + value + ")",
+            (AggregateFunction.Sum, _) => Single(aggregate, "COALESCE(sum(" + value + "), 0)"),
+            _ => Single(
+                aggregate,
+                (
+                    aggregate.ValueType.IsInteger
+                        ? "CAST(sum(" + value + ") AS REAL)"
+                        : "sum(" + value + ")"
+                )
+                    + " / count("
+                    + value
+                    + ")"
+            ),
+        };
+
+    // SQLite computes in double precision.
+    private static string Single(AggregateExpr aggregate, string value) =>
+        aggregate.Type.Name == "Float" ? "goodb_single(" + value + ")" : value;
 
     public override string DynamicPlaceholderExpr(string indexExpr) =>
         "\"@p\" + "

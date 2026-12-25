@@ -180,7 +180,11 @@ internal abstract record RowSource(string? Alias);
 internal sealed record TableSource(TableRef Table, string? Alias) : RowSource(Alias);
 
 /// <summary>A block as a source of rows: a derived table.</summary>
-internal sealed record BlockSource(SelectBlock Block, string Name) : RowSource(Name);
+/// <param name="Block">The rows.</param>
+/// <param name="Name">The name they have.</param>
+/// <param name="IsMaterialized">Whether the database has to compute them once, before the block reads them.</param>
+internal sealed record BlockSource(SelectBlock Block, string Name, bool IsMaterialized = false)
+    : RowSource(Name);
 
 /// <summary>The kind of join.</summary>
 internal enum JoinKind
@@ -246,8 +250,10 @@ internal sealed record InListExpr(SqlExpr Operand, ParamExpr List, bool Negated,
 /// <summary>
 /// Whether the joined sources, which are correlated with the row of the enclosing statement, meet every condition.
 /// </summary>
-internal sealed record ExistsExpr(IReadOnlyList<SqlJoin> Joins, IReadOnlyList<SqlExpr> Conditions)
-    : SqlExpr;
+internal sealed record ExistsExpr(
+    IReadOnlyList<SqlJoinClause> Joins,
+    IReadOnlyList<SqlExpr> Conditions
+) : SqlExpr;
 
 /// <summary>Parentheses the author wrote.</summary>
 internal sealed record GroupExpr(SqlExpr Inner) : SqlExpr;
@@ -334,11 +340,21 @@ internal abstract record SqlJoinClause;
 /// <summary>A JOIN onto a source with an ON predicate.</summary>
 internal sealed record SqlJoin(RowSource Target, JoinKind Kind, SqlExpr On) : SqlJoinClause;
 
+/// <summary>
+/// A value computed once for each row, which what follows reads as the column <paramref name="Name"/> of
+/// <paramref name="Alias"/> (026).
+/// </summary>
+internal sealed record ComputeJoin(string Alias, string Name, SqlExpr Value) : SqlJoinClause;
+
 /// <summary>What a SELECT returns, in ordinal order.</summary>
 internal abstract record SqlSelectItem;
 
 /// <summary>One ordinal: an expression with an optional output alias.</summary>
-internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem;
+internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem
+{
+    /// <summary>The type of the value, where rows are told apart by it.</summary>
+    public GoodbType? DistinctAs { get; init; }
+}
 
 /// <summary>
 /// An ORDER BY term over an expression of type <paramref name="Type"/>. <paramref name="CanBeNull"/> says whether a row
@@ -376,4 +392,43 @@ internal sealed record SelectBlock(RowSource From, IReadOnlyList<SqlSelectItem> 
     public SqlLimit? Take { get; init; }
 
     public SqlLimit? Skip { get; init; }
+
+    /// <summary>Whether equal rows are returned once.</summary>
+    public bool Distinct { get; init; }
 }
+
+/// <summary>The one value of a block of one row and one column.</summary>
+internal sealed record ScalarExpr(SelectBlock Block) : SqlExpr;
+
+/// <summary>Whether a block has a row.</summary>
+internal sealed record ExistsBlockExpr(SelectBlock Block, bool Negated) : SqlExpr;
+
+/// <summary>The aggregate functions of the language.</summary>
+internal enum AggregateFunction
+{
+    Count,
+    Sum,
+    Average,
+    Min,
+    Max,
+}
+
+/// <summary>
+/// An aggregate of the rows of its block. <paramref name="Value"/> is null for a count of rows;
+/// <paramref name="ValueType"/> is what is aggregated and <paramref name="Type"/> what comes of it.
+/// </summary>
+internal sealed record AggregateExpr(
+    AggregateFunction Function,
+    SqlExpr? Value,
+    GoodbType ValueType,
+    GoodbType Type
+) : SqlExpr;
+
+/// <summary>A condition that is false or unknown.</summary>
+internal sealed record NotTrueExpr(SqlExpr Condition) : SqlExpr;
+
+/// <summary>The constant a block selects when only the presence of its rows counts.</summary>
+internal sealed record OneExpr : SqlExpr;
+
+/// <summary>The place of a row in the order of its block, which a collection is aggregated by.</summary>
+internal sealed record RowNumberExpr(IReadOnlyList<SqlOrderExpr> OrderBy) : SqlExpr;
