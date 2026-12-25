@@ -35,10 +35,10 @@ internal static class SqlBlockScanner
         if (postgres.CloseBrace != sqlite.CloseBrace)
         {
             // Read on after the later end, so that nothing is read twice for each block that follows.
-            int? latest =
+            var latest =
                 postgres.CloseBrace is { } first && sqlite.CloseBrace is { } second
                     ? System.Math.Max(first, second)
-                    : null;
+                    : (int?)null;
 
             return new SqlBlockEnd(
                 latest,

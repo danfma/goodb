@@ -38,6 +38,8 @@ public sealed class HostileMigrationTests
     [Arguments("", "sql { SELECT $$ } ", "")]
     [Arguments("", "sql { SELECT [ } ", "]}")]
     [Arguments("", "sql { $a", "")]
+    [Arguments("sql { ", "$a(", "")]
+    [Arguments("sql(sqlite) { ", ":a(", "")]
     [Arguments("", "sql { $a$ } ; ", "")]
     [Arguments("sql(postgres) { $ab$ ", "$a ", "}")]
     [Arguments("", "sql { COMMIT; } ", "")]
@@ -72,6 +74,18 @@ public sealed class HostileMigrationTests
         var watch = Stopwatch.StartNew();
 
         SchemaParser.Parse("schema.goql", text);
+
+        await Assert.That(watch.Elapsed).IsLessThan(Budget);
+    }
+
+    // The parser of units reads annotations from a new place each time: what one of them costs is its declaration.
+    [Test]
+    public async Task Is_refused_in_time_as_units()
+    {
+        var text = string.Concat(Enumerable.Repeat("@a(1 2) scalar S extending Int;\n", 50_000));
+        var watch = Stopwatch.StartNew();
+
+        UnitParser.Parse("units.goql", text);
 
         await Assert.That(watch.Elapsed).IsLessThan(Budget);
     }

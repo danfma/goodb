@@ -548,6 +548,8 @@ internal sealed class SchemaParser
     {
         if (_members.ReadName() is not { } nameToken)
         {
+            _tokens.SkipStatement();
+
             return;
         }
 
@@ -560,6 +562,8 @@ internal sealed class SchemaParser
 
         if (_members.ReadType(nameToken) is not { } signature)
         {
+            _tokens.SkipStatement();
+
             return;
         }
 

@@ -71,10 +71,15 @@ internal readonly record struct Token(
 {
     /// <summary>
     /// Whether the token stands where a number of a schema does, with an exponent or not. A malformed one is reported
-    /// by the unit parser, and read as a number so that it has no other consequence.
+    /// by the parser of units, for a schema, and by the parser of migrations, and read as a number so that it has no
+    /// other consequence.
     /// </summary>
     public bool IsNumber =>
         Kind is TokenKind.Number or TokenKind.MalformedNumber or TokenKind.ExponentNumber;
+
+    /// <summary>What is wrong with a <see cref="TokenKind.MalformedNumber"/>.</summary>
+    public string NotANumber =>
+        $"'{Text}' is not a number; write the digits 0 to 9, with at least one after a point, such as 5 or 5.0";
 }
 
 /// <summary>

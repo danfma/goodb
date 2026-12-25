@@ -260,6 +260,9 @@ public sealed class MigrationGrammarTests
         await Assert.That(Start(sql.Location)).IsEqualTo("7,1");
         await Assert.That(Start(sql.BodyLocation)).IsEqualTo("7,6");
         await Assert.That(sql.BodyLocation.LineSpan.End.Line).IsEqualTo(8);
+        // Up to the '}', which is not part of it.
+        await Assert.That(sql.BodyLocation.LineSpan.End.Character).IsEqualTo(0);
+        await Assert.That(sql.BodyLocation.TextSpan.Length).IsEqualTo(sql.Body.Length);
         await Assert.That(sql.Body).IsEqualTo("\n  SELECT 1;\n");
     }
 
