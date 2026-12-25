@@ -28,7 +28,10 @@ everything about the files of a project. The server, completion, hover, definiti
 - **FR-001**: A rule of a schema or of a unit is written once, in `Goodb.Language`. Neither the generator nor a server
   creates a diagnostic about a unit.
 - **FR-002**: The rules do not know the emitters. They give diagnostics and a plan of neutral values: the SQL tree of each
-  statement, what each parameter is bound to, and how a result is made from the columns. A generator writes a plan as C#.
+  statement, what each parameter is bound to, and, for a shaped result, how it is made from the columns. A flat
+  projection and a `returning` carry no such plan: the generator writes them from the unit and its entity, in the order
+  of the columns of the statement. One thing of a plan is not yet neutral: the CLR type of what is read, which the model
+  holds as its C# name. A generator writes a plan as C#.
 - **FR-003**: What a statement binds is a value, not text of a language: a parameter of the unit and what is read of it,
   the result of an earlier binding, or a constant with its type (an instant included). Two values with the same content are
   equal, so that the uses of one value share one SQL parameter.

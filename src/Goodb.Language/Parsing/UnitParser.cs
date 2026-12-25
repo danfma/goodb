@@ -335,9 +335,11 @@ internal sealed partial class UnitParser
         }
 
         Expect(TokenKind.RightBrace, "'}' to close the group");
+
         queries.AddRange(
             groupQueries.Select(x => x with { Group = group, GroupLocation = groupLocation })
         );
+
         commands.AddRange(
             groupCommands.Select(x => x with { Group = group, GroupLocation = groupLocation })
         );

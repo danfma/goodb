@@ -87,8 +87,8 @@ public sealed class ParityTests
     [Test]
     public async Task The_library_alone_judges_the_units_of_a_file_that_has_a_syntax_error()
     {
-        List<(string, string)> files =
-        [
+        var files = new List<(string, string)>
+        {
             (
                 "schema/app.goql",
                 """
@@ -103,7 +103,7 @@ public sealed class ParityTests
                 query unknown() { from u in User where u.missing == 1 select u }
                 """
             ),
-        ];
+        };
 
         var settings = new GeneratorConfig("", "", NamingConvention.SnakeCase, default);
 

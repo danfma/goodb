@@ -61,6 +61,7 @@ internal static class QueryJudge
                         query.Body.SourceSegments[0].Location
                     )
                 );
+
                 continue;
             }
 

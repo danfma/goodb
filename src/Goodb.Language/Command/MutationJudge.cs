@@ -59,6 +59,7 @@ internal static class MutationJudge
                 diagnostics.Add(
                     entities.Unresolved(command.Name, command.RootEntity, command.RootLocation!)
                 );
+
                 continue;
             }
 
@@ -163,81 +164,95 @@ internal static class MutationJudge
         List<DiagnosticInfo> diagnostics
     )
     {
-        var entity = root.Model;
-        var columns = new HashSet<string>(
-            entity.Properties.Select(p => p.Name),
-            System.StringComparer.Ordinal
-        );
-
         var ok = ValidateValues(command, root, entities, diagnostics);
-
-        if (command.Conflict is { } conflict)
-        {
-            var problems = new ConflictClauseValidator(command, conflict, root).Problems();
-            diagnostics.AddRange(problems);
-
-            // The values of the 'update' block are assigned as those of an 'update' are.
-            var update = command with
-            {
-                Assignments = conflict.Assignments,
-            };
-
-            // The values are checked only once the clause is accepted: its problems are reported first.
-            ok &= problems.Count == 0 && ValidateValues(update, root, entities, diagnostics);
-        }
+        ok &= ValidateConflict(command, root, entities, diagnostics);
 
         var overruled = new FilledMemberValidator(command, root).Problems();
         diagnostics.AddRange(overruled);
         ok &= overruled.Count == 0;
 
-        var incomplete = AssignmentListValidator.Problems(command, entity);
+        var incomplete = AssignmentListValidator.Problems(command, root.Model);
         diagnostics.AddRange(incomplete);
+        ok &= incomplete.Count == 0;
 
-        if (incomplete.Count > 0)
+        return ValidateReturning(command, root.Model, diagnostics) && ok;
+    }
+
+    // What 'on conflict' says, and the values of its 'update' block, which are assigned as those of an 'update' are.
+    private static bool ValidateConflict(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        if (command.Conflict is not { } conflict)
         {
-            ok = false;
+            return true;
         }
 
-        if (command.Returning is { } returning)
+        var problems = new ConflictClauseValidator(command, conflict, root).Problems();
+        diagnostics.AddRange(problems);
+
+        var update = command with { Assignments = conflict.Assignments };
+
+        // The values are checked only once the clause is accepted: its problems are reported first.
+        return problems.Count == 0 && ValidateValues(update, root, entities, diagnostics);
+    }
+
+    // The members that 'returning' names, and the names of the record a projection declares.
+    private static bool ValidateReturning(
+        CommandModel command,
+        EntityModel entity,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        if (command.Returning is not { } returning)
         {
-            foreach (var member in returning.Members)
-            {
-                if (!columns.Contains(member.Name))
-                {
-                    diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.UnknownQueryColumn,
-                            member.Location!,
-                            command.Name,
-                            member.Name,
-                            entity.Name
-                        )
-                    );
-                    ok = false;
-                }
-            }
+            return true;
         }
 
-        if (command.Returning is { Kind: ReturningKind.Projection } projected)
-        {
-            var type = new GeneratedType(
-                command.ResultTypeName,
-                $"a result member of mutation '{command.Name}'"
-            );
+        var columns = new HashSet<string>(
+            entity.Properties.Select(x => x.Name),
+            System.StringComparer.Ordinal
+        );
 
-            var clashes = GeneratedName
-                .Check(
-                    type,
-                    projected.Members.Select(x => SelectedMembers.Declared(x, "the mutation")),
-                    areEntityMembers: true
+        var unknown = returning
+            .Members.Where(x => !columns.Contains(x.Name))
+            .Select(x =>
+                Diag(
+                    DiagnosticDescriptors.UnknownQueryColumn,
+                    x.Location!,
+                    command.Name,
+                    x.Name,
+                    entity.Name
                 )
-                .ToList();
+            )
+            .ToList();
 
-            diagnostics.AddRange(clashes);
-            ok &= clashes.Count == 0;
+        diagnostics.AddRange(unknown);
+
+        if (returning.Kind != ReturningKind.Projection)
+        {
+            return unknown.Count == 0;
         }
 
-        return ok;
+        var type = new GeneratedType(
+            command.ResultTypeName,
+            $"a result member of mutation '{command.Name}'"
+        );
+
+        var clashes = GeneratedName
+            .Check(
+                type,
+                returning.Members.Select(x => SelectedMembers.Declared(x, "the mutation")),
+                areEntityMembers: true
+            )
+            .ToList();
+
+        diagnostics.AddRange(clashes);
+
+        return unknown.Count == 0 && clashes.Count == 0;
     }
 
     // Each value on its own: the member it goes to, the parameter it comes from and their types.
@@ -250,10 +265,12 @@ internal static class MutationJudge
     {
         var entity = root.Model;
         var ok = true;
+
         var columns = new HashSet<string>(
             entity.Properties.Select(p => p.Name),
             System.StringComparer.Ordinal
         );
+
         // FR-020/021: an assignment target may be a value property OR a single reference (`alias.ref = expr`
         // writes the `<ref>_id` FK column).
         var singleRefs = new HashSet<string>(
@@ -274,6 +291,7 @@ internal static class MutationJudge
                         entity.Name
                     )
                 );
+
                 ok = false;
             }
 

@@ -108,6 +108,7 @@ internal static class MutationPlanner
         var statements = new Dictionary<CommandModel, TranslatedCommand>(
             ReferenceComparer.Instance
         );
+
         var bindings = new Dictionary<string, BindingValue?>(System.StringComparer.Ordinal);
         var errorsBefore = ErrorCount(diagnostics);
 

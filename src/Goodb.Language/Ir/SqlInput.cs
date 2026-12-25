@@ -37,7 +37,7 @@ internal abstract record ConstantInput : SqlInput
         {
             "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Decimal" =>
                 new NumberConstant(text),
-            "Bool" => new BooleanConstant(text),
+            "Bool" => new BooleanConstant(bool.Parse(text)),
             _ => OfText(type.Name, text),
         };
 
@@ -96,8 +96,8 @@ internal sealed record CharConstant(char Value) : ConstantInput;
 /// <summary>A number, as its digits.</summary>
 internal sealed record NumberConstant(string Text) : ConstantInput;
 
-/// <summary><c>true</c> or <c>false</c>, as that word.</summary>
-internal sealed record BooleanConstant(string Text) : ConstantInput;
+/// <summary>A <c>Bool</c>.</summary>
+internal sealed record BooleanConstant(bool Value) : ConstantInput;
 
 /// <summary>A <c>Uuid</c>.</summary>
 internal sealed record UuidConstant(Guid Value) : ConstantInput;

@@ -207,6 +207,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             var list = context.Alias(name, besides);
             _lists.Add(list);
             var collection = new CollectionItem(block, list);
+
             var reader = new CollectionReaderPlan(
                 type,
                 new ListResultType(planned.Type),
