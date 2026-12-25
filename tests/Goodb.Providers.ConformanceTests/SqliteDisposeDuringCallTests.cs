@@ -1,0 +1,202 @@
+using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Querying;
+using Microsoft.Data.Sqlite;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// A SQLite session disposed while one of its calls has not ended. A commit that waits is in
+/// <see cref="SqliteLockTests"/>.
+/// </summary>
+public sealed class SqliteDisposeDuringCallTests
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+
+    // Long enough for a disposal that does not wait to be done with.
+    private static readonly TimeSpan Instant = TimeSpan.FromMilliseconds(500);
+
+    public enum Waiting
+    {
+        Write,
+        WriteThatReturnsRows,
+        Begin,
+    }
+
+    private static PreparedStatement Restock => new("UPDATE \"catalog.widget\" SET quantity = 9");
+
+    private static PreparedStatement Quantities => new("SELECT quantity FROM \"catalog.widget\"");
+
+    // These wait between their attempts, so disposing the session gives them up.
+    [Test]
+    [Arguments(Waiting.Write)]
+    [Arguments(Waiting.WriteThatReturnsRows)]
+    [Arguments(Waiting.Begin)]
+    public async Task Disposing_the_session_gives_up_the_call_that_waits_for_a_lock(Waiting waiting)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        var session = await database.DataSource.OpenAsync();
+        Task call;
+
+        await using (await HoldAsync(database, "BEGIN IMMEDIATE"))
+        {
+            call = StartAsync(session, waiting);
+            await Assert.That(call.IsCompleted).IsFalse();
+
+            await session.DisposeAsync().AsTask().WaitAsync(Patience);
+            await session.DisposeAsync().AsTask().WaitAsync(Patience);
+
+            await Assert
+                .That(async () => await call.WaitAsync(Patience))
+                .Throws<ObjectDisposedException>();
+        }
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
+        await AssertNoLockIsLeftAsync(database);
+    }
+
+    // The driver waits for the lock of a read by itself, on the connection that the session holds meanwhile.
+    [Test]
+    public async Task Disposing_the_session_waits_for_the_first_step_of_a_query()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        await database.SeedAsync(Guid.NewGuid());
+        var session = await database.DataSource.OpenAsync();
+        var holder = await HoldAsync(database, "BEGIN EXCLUSIVE");
+        var rows = session.QueryAsync(Quantities, row => row.GetValue<int>(0)).GetAsyncEnumerator();
+        var reading = Task.Run(async () => await rows.MoveNextAsync());
+        await Task.Delay(Instant);
+        var disposing = Task.Run(async () => await session.DisposeAsync());
+        await Task.Delay(Instant);
+
+        await Assert.That(disposing.IsCompleted).IsFalse();
+
+        await holder.DisposeAsync();
+        await disposing.WaitAsync(Patience);
+        // The query may give its row or find the reader closed: it only has to end.
+        await Task.WhenAny(reading, Task.Delay(Patience));
+        await Assert.That(reading.IsCompleted).IsTrue();
+        await rows.DisposeAsync();
+        await AssertNoLockIsLeftAsync(database);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Disposing_the_session_while_a_later_row_is_read_leaves_no_lock(
+        bool inTransaction
+    )
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        await database.SeedAsync(Guid.NewGuid());
+        var session = await database.DataSource.OpenAsync();
+
+        if (inTransaction)
+        {
+            await session.BeginAsync();
+        }
+
+        // The second row is counted to, which takes SQLite a while.
+        var rows = session
+            .QueryAsync(
+                new(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000000) "
+                        + "SELECT i FROM n WHERE i = 1 OR i = 20000000"
+                ),
+                row => row.GetValue<int>(0)
+            )
+            .GetAsyncEnumerator();
+
+        await Assert.That(await rows.MoveNextAsync()).IsTrue();
+        var reading = Task.Run(async () => await rows.MoveNextAsync());
+        await Task.Delay(TimeSpan.FromMilliseconds(100));
+
+        await session.DisposeAsync().AsTask().WaitAsync(Patience);
+
+        // It ends, with the row or with an error: the reader was closed under it.
+        await Task.WhenAny(reading, Task.Delay(Patience));
+        await Assert.That(reading.IsCompleted).IsTrue();
+        await rows.DisposeAsync();
+        await AssertNoLockIsLeftAsync(database);
+    }
+
+    [Test]
+    public async Task Rollback_and_schema_lock_have_ended_when_they_return()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var session = await database.DataSource.OpenAsync();
+        await session.BeginAsync();
+
+        var locking = session.LockSchemaAsync().AsTask();
+        var rollingBack = session.RollbackAsync().AsTask();
+
+        await Assert.That(locking.IsCompletedSuccessfully).IsTrue();
+        await Assert.That(rollingBack.IsCompletedSuccessfully).IsTrue();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Disposed_session_stays_so(bool inTransaction)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        var session = await database.DataSource.OpenAsync();
+
+        if (inTransaction)
+        {
+            await session.BeginAsync();
+            await session.ExecuteAsync(Restock);
+        }
+
+        await session.DisposeAsync();
+        await session.DisposeAsync();
+
+        await Assert
+            .That(async () => await session.ExecuteAsync(Restock))
+            .Throws<ObjectDisposedException>();
+
+        await Assert.That(async () => await session.BeginAsync()).Throws<ObjectDisposedException>();
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
+    }
+
+    private static Task StartAsync(IDbSession session, Waiting waiting) =>
+        waiting switch
+        {
+            Waiting.Write => session.ExecuteAsync(Restock).AsTask(),
+            Waiting.WriteThatReturnsRows => ReadAsync(
+                session,
+                new($"{Restock.Sql} RETURNING quantity")
+            ),
+            _ => session.BeginAsync().AsTask(),
+        };
+
+    private static async Task ReadAsync(IDbSession session, PreparedStatement statement)
+    {
+        await foreach (var _ in session.QueryAsync(statement, row => row.GetValue<int>(0))) { }
+    }
+
+    // Another tool, which holds its lock until disposed.
+    private static async Task<SqliteConnection> HoldAsync(SqliteFileDatabase database, string begin)
+    {
+        var connection = new SqliteConnection(database.ConnectionString + "Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = begin;
+        await command.ExecuteNonQueryAsync();
+
+        return connection;
+    }
+
+    private static async Task AssertNoLockIsLeftAsync(SqliteFileDatabase database)
+    {
+        await using var next = await database.DataSource.OpenAsync();
+        await next.ExecuteAsync(new("UPDATE \"catalog.widget\" SET quantity = quantity"));
+    }
+}

@@ -7,6 +7,11 @@ namespace Goodb.Abstractions.Providers;
 /// A session runs one call at a time: finish a call, the enumeration of a query included, before the next one, and
 /// open another session for work that runs at the same time. A provider may refuse a second call. See
 /// <see cref="RollbackAsync"/> for the rollback of a commit that waits.
+/// <para>
+/// Disposing is taken at any time, also while a call has not ended, as that of a caller who stopped waiting. The session
+/// takes no further call, and the provider closes its connection no later than when the running call ends. Disposing
+/// does not cancel a commit.
+/// </para>
 /// </remarks>
 public interface IDbSession : IAsyncDisposable
 {

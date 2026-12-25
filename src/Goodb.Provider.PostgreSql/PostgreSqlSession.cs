@@ -19,10 +19,16 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
 
     public DialectId Dialect => DialectId.PostgreSql;
 
-    public async ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
+    // BEGIN travels with the next statement, so this call has ended before anyone could dispose the session. The one
+    // that still runs on a disposed session is another, and nothing must begin beside it.
+    public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
+    {
+        _running.ThrowIfDisposed();
+
         _transaction = await connection
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
 
     public async ValueTask LockSchemaAsync(CancellationToken cancellationToken = default)
     {
@@ -44,9 +50,6 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
-        // Disposing rolls back, so finding no transaction must not pass for a commit.
-        _running.ThrowIfDisposed();
-
         if (_transaction is not { } transaction)
         {
             return;
@@ -132,39 +135,38 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
     )
     {
         var owns = _running.Enter();
-        var command = default(NpgsqlCommand);
-        var reader = default(NpgsqlDataReader);
 
         try
         {
-            command = CreateCommand(statement);
-            reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var fieldReader = new PostgreSqlFieldReader(reader);
+            await using var command = CreateCommand(statement);
+            var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            try
             {
-                var row = materialize(fieldReader);
-                await LeaveAsync(owns).ConfigureAwait(false);
-                owns = false;
+                var fieldReader = new PostgreSqlFieldReader(reader);
 
-                yield return row;
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    var row = materialize(fieldReader);
+                    await LeaveAsync(owns).ConfigureAwait(false);
+                    owns = false;
 
-                owns = _running.Enter();
+                    yield return row;
+
+                    owns = _running.Enter();
+                }
+            }
+            finally
+            {
+                // The driver reads what is left of the answer here. A caller that stops early marks that as a call
+                // too, unless the session is disposed and its connection closed already.
+                owns = owns || _running.TryEnter();
+                await reader.DisposeAsync().ConfigureAwait(false);
             }
         }
         finally
         {
-            // A caller that stops early, or whose session was disposed between two rows, disposes the reader too.
-            owns = owns || _running.TryEnter();
-
-            try
-            {
-                await DisposeAsync(reader, command).ConfigureAwait(false);
-            }
-            finally
-            {
-                await LeaveAsync(owns).ConfigureAwait(false);
-            }
+            await LeaveAsync(owns).ConfigureAwait(false);
         }
     }
 
@@ -175,19 +177,6 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         if (_running.Close())
         {
             await CloseAsync().ConfigureAwait(false);
-        }
-    }
-
-    private static async ValueTask DisposeAsync(NpgsqlDataReader? reader, NpgsqlCommand? command)
-    {
-        if (reader is not null)
-        {
-            await reader.DisposeAsync().ConfigureAwait(false);
-        }
-
-        if (command is not null)
-        {
-            await command.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -249,17 +238,6 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         }
     }
 
-    // What a call was left to do is nobody's to answer for: the caller of that call has to see how its own work went,
-    // a commit above all, not how the cleaning after it did.
-    private static async ValueTask IgnoreFailureAsync(ValueTask cleaning)
-    {
-        try
-        {
-            await cleaning.ConfigureAwait(false);
-        }
-        catch (Exception) { }
-    }
-
     // The driver refuses a command that still points to a completed transaction, so the reference is dropped
     // before the disposal; disposing an active transaction rolls it back.
     private async ValueTask EndTransactionAsync()
@@ -280,5 +258,16 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         command.Transaction = _transaction;
         statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
         return command;
+    }
+
+    // What a call was left to do is nobody's to answer for: the caller of that call has to see how its own work went,
+    // a commit above all, not how the cleaning after it did.
+    private static async ValueTask IgnoreFailureAsync(ValueTask cleaning)
+    {
+        try
+        {
+            await cleaning.ConfigureAwait(false);
+        }
+        catch (Exception) { }
     }
 }
