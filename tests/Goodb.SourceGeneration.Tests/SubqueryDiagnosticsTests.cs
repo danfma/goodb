@@ -101,6 +101,25 @@ public sealed class SubqueryDiagnosticsTests
             .IsEmpty();
     }
 
+    // As many values made of one another as a query takes: opened to what they compute, they would double with each.
+    [Test]
+    public async Task A_distinct_result_of_values_made_of_one_another_is_judged_at_once()
+    {
+        var lets = string.Concat(
+            Enumerable
+                .Range(1, 31)
+                .Select(i => $"let v{i} = v{i - 1} + v{i - 1} ".Replace("v0", "a.words"))
+        );
+
+        var diagnosing = Task.Run(() =>
+            UnitRun.Diagnostics(
+                $"query q() {{ from a in Article {lets} order by v31 select distinct {{ n = v31 }} }}"
+            )
+        );
+
+        await Assert.That(await diagnosing.WaitAsync(TimeSpan.FromMinutes(1))).IsEmpty();
+    }
+
     // The key that chose the page breaks the ties of the new order where it is selected (FR-003).
     [Test]
     [Arguments("a.words * 2", "a.words * 2")]

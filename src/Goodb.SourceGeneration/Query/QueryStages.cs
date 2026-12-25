@@ -47,6 +47,8 @@ internal sealed record Selection(
 /// <summary>Puts the stages of a query together as blocks, each the source of the next one (026).</summary>
 internal sealed class QueryStages
 {
+    private static readonly SqlRewriter WithoutGroups = new(x => x) { DropsGroups = true };
+
     private readonly List<Stage> _closed = [];
 
     public Stage Current { get; private set; } = new();
@@ -142,18 +144,18 @@ internal sealed class QueryStages
     }
 
     // Two ways to write one value are the same: with parentheses, by the name of a 'let', or as a computed Decimal is
-    // selected, fitted to the type of C#.
-    private static SqlExpr Meaning(SqlExpr value, IReadOnlyDictionary<string, SqlExpr> computed)
-    {
-        var rewriter = new SqlRewriter(x =>
-            computed.TryGetValue(x.Alias!, out var named) ? Meaning(named, computed) : x
-        )
+    // selected, fitted to the type of C#. A name inside an expression stays a name: values made of one another would
+    // double with each 'let'.
+    private static SqlExpr Meaning(SqlExpr value, IReadOnlyDictionary<string, SqlExpr> computed) =>
+        WithoutGroups.Rewrite(value) switch
         {
-            DropsGroups = true,
+            FitExpr fitted => Meaning(fitted.Operand, computed),
+            ColumnExpr x when computed.TryGetValue(x.Alias!, out var named) => Meaning(
+                named,
+                computed
+            ),
+            var bare => bare,
         };
-
-        return rewriter.Rewrite(value is FitExpr fitted ? fitted.Operand : value);
-    }
 
     private static List<SqlExpr> SelectedValues(IReadOnlyList<SqlSelectItem> items) =>
         [.. items.OfType<ExpressionItem>().Select(x => x.Expr)];

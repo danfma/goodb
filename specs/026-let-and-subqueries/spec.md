@@ -111,7 +111,9 @@ query categories_with_products() {
 - **FR-035**: A sum or count that does not fit its type MUST fail, never wrap.
 - **FR-036**: A filter over a collection MUST NOT multiply the rows of the outer block.
 - **FR-037**: `select distinct` removes equal results. Its `order by` keys MUST be selected values (ORM144), and it MUST NOT hold
-  a collection or a `JsonText` value (ORM143). `Any` of a page of distinct values takes no lambda.
+  a collection or a `JsonText` value (ORM143). A key is a selected value when both are written alike, in any parentheses, or
+  when one is the name of a `let` and the other spells its value; a name inside a longer expression is not opened. A key of
+  an earlier page that is not selected chooses the page and does not order the result, if the result has keys of its own. `Any` of a page of distinct values takes no lambda.
 
 ### Joins
 
