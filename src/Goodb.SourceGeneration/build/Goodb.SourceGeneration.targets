@@ -4,6 +4,8 @@
     <CompilerVisibleProperty Include="RootNamespace" />
     <CompilerVisibleProperty Include="ProjectDir" />
     <CompilerVisibleProperty Include="GoodbNamingConvention" />
+    <!-- false: the build says nothing of the migrations and the lock (specs/031). -->
+    <CompilerVisibleProperty Include="GoodbMigrationChecks" />
     <!-- Where a file from outside of the project folder belongs, for its namespace. -->
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Link" />
   </ItemGroup>
@@ -13,13 +15,23 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(EnableDefaultGoodbItems)' != 'false'">
-    <_GoodbSchemaFile
+    <_GoodbDefaultFile
       Include="**/*.goql"
       Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
     />
+    <!-- The migrations and their lock are those of one folder of the project (specs/031). -->
+    <_GoodbDefaultFile
+      Include="migrations/*.goqm"
+      Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
+    />
+    <_GoodbDefaultFile
+      Include="migrations/migrations.lock"
+      Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
+      Condition="Exists('migrations/migrations.lock')"
+    />
     <!-- So that `dotnet watch` sees them, and Visual Studio does not take the project for up to date. -->
-    <Watch Include="@(_GoodbSchemaFile)" />
-    <UpToDateCheckInput Include="@(_GoodbSchemaFile)" />
+    <Watch Include="@(_GoodbDefaultFile)" />
+    <UpToDateCheckInput Include="@(_GoodbDefaultFile)" />
   </ItemGroup>
 
   <!-- In a target, after everything a project lists, Directory.Build.targets included: a file that is in
@@ -27,17 +39,20 @@
        What a project lists is handed over by its full path too. The compiler completes a relative one with the real
        folder, which is not ProjectDir when the project is reached through a symbolic link, and the folders of the
        machine would end up in the namespace. -->
-  <Target Name="_GoodbAddSchemaFiles" BeforeTargets="_GenerateCompileDependencyCache;CoreCompile">
+  <Target Name="_GoodbAddFiles" BeforeTargets="_GenerateCompileDependencyCache;CoreCompile">
     <ItemGroup>
-      <_GoodbListedFile Include="@(AdditionalFiles)" Condition="'%(Extension)' == '.goql'" />
+      <_GoodbListedFile
+        Include="@(AdditionalFiles)"
+        Condition="'%(Extension)' == '.goql' Or '%(Extension)' == '.goqm' Or '%(Filename)%(Extension)' == 'migrations.lock'"
+      />
       <AdditionalFiles Remove="@(_GoodbListedFile)" />
       <AdditionalFiles Include="@(_GoodbListedFile->'%(FullPath)')" />
       <AdditionalFiles
-        Include="@(_GoodbSchemaFile->'%(FullPath)')"
+        Include="@(_GoodbDefaultFile->'%(FullPath)')"
         Exclude="@(_GoodbListedFile->'%(FullPath)')"
       />
       <!-- A file that is taken away compiles the project again, listed or not. -->
-      <CoreCompileCache Include="@(_GoodbListedFile->'%(FullPath)');@(_GoodbSchemaFile->'%(FullPath)')" />
+      <CoreCompileCache Include="@(_GoodbListedFile->'%(FullPath)');@(_GoodbDefaultFile->'%(FullPath)')" />
     </ItemGroup>
   </Target>
 </Project>

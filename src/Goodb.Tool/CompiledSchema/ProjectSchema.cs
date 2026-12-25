@@ -46,10 +46,13 @@ internal static class ProjectSchema
                 RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
             }
 
-            return SchemaSnapshotRegistry.Current
-                ?? throw new CommandFailedException(
-                    $"'{built.Project.Name}' has no Goodb schema: neither it nor a project or package it refers to declares "
-                        + "an entity in a .goql file that the Goodb generator reads."
+            // A project with schema files and no table registers a snapshot too (031). The JSON artifacts would read one
+            // as "drop everything", so it is no schema to them.
+            return SchemaSnapshotRegistry.Current is { Tables.Count: > 0 } schema
+                ? schema
+                : throw new CommandFailedException(
+                    $"'{built.Project.Name}' has no Goodb schema: neither it nor a project or package it refers to "
+                        + "declares an entity in a .goql file that the Goodb generator reads."
                 );
         }
         catch (Exception exception) when (exception is not CommandFailedException)

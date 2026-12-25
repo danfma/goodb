@@ -83,6 +83,8 @@ internal static class ProjectBuild
             "--nologo",
             "-v:quiet",
             "-nodeReuse:false",
+            // The errors of the migration files would stop the commands that resolve them (031).
+            "-p:GoodbMigrationChecks=false",
         };
 
         if (request.Configuration is not null)
