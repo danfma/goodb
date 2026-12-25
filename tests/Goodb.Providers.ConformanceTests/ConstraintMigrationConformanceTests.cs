@@ -29,6 +29,7 @@ public sealed class ConstraintMigrationConformanceTests
                 new(ConstraintSnapshotKind.Check, "member_check", [], "\"age\" < \"code\"")
             )
         );
+
         database.Capture(Members([Id]));
 
         var result = await database.ApplyAsync(allowDestructive: true);

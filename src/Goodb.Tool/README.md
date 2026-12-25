@@ -22,6 +22,8 @@ goodb migration dry-run  --provider <postgres|sqlite> [--migration <id>] [--migr
   changing anything (see the schema guide).
   Processes that start together take turns on PostgreSQL (an advisory lock that `EnsureCreated` takes too), and each
   migration runs once.
+  A migration written by an earlier version with a `regex` constraint cannot be applied: it holds `CHECK` over the bare
+  pattern. Delete that migration and the ones after it, none of which has been applied, and run `create` again.
 - **status** — reports `UpToDate` / `Pending` / `Drift` / `Diverged`.
 - **dry-run** — prints the SQL a migration would run for a chosen provider, **without touching a
   database** (SQLite reports operations it cannot express).
