@@ -2041,7 +2041,11 @@ internal sealed partial class UnitParser
         return expression switch
         {
             null => null,
-            FunctionExpression x => new CommandValue(CommandValueKind.NativeCall, x.Name),
+            // A function of another library stays an expression, which refuses it by its name.
+            FunctionExpression { Library: "std" } x => new CommandValue(
+                CommandValueKind.NativeCall,
+                x.Name
+            ),
             ParameterExpression x => new CommandValue(
                 CommandValueKind.Parameter,
                 x.Name,
