@@ -50,6 +50,8 @@
 (annotation "@" @attribute)
 (annotation name: (identifier) @attribute)
 (argument name: (identifier) @property)
+(argument member: (identifier) @property)
+(argument "desc" @keyword)
 
 ; Operators
 (binary_operator) @operator
