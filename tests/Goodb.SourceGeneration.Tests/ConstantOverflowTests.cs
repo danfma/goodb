@@ -25,6 +25,11 @@ public sealed class ConstantOverflowTests
     [Arguments("2000000000 * 2 + big > 0", "Int")]
     [Arguments("big > 9223372036854775807 + 1", "Long")]
     [Arguments("big > 4000000000 * 4000000000", "Long")]
+    // What a check cannot compute in, a Decimal or a Float, is not why these are refused: C# computes them in Int.
+    [Arguments("price >= 2000000000 * 2", "Int")]
+    [Arguments("price >= +(2000000000 * 2)", "Int")]
+    // Beside a Double, the inner step fits an Int and stays one, and so does what is computed from it.
+    [Arguments("d < 1000000000 * 2 * 2", "Int")]
     public async Task A_check_refuses_a_computation_that_overflows(string check, string type)
     {
         var diagnostics = Check(check);
@@ -109,6 +114,9 @@ public sealed class ConstantOverflowTests
     [Arguments("query q() { from e in Row select { x = e.big + 2000000000 * 2 } }")]
     [Arguments("mutation m() { update Row r where r.id == 1 set { r.big = 2000000000 * 2 } }")]
     [Arguments("mutation m() { update Row r where r.id == 1 set { r.big += 2000000000 * 2 } }")]
+    // What the diagnostic says to write instead.
+    [Arguments("query q() { from e in Row select { x = 4000000000 } }")]
+    [Arguments("query q() { from e in Row where e.big > 4000000000 select e }")]
     public async Task A_unit_keeps_a_computation_that_fits_its_type(string unit)
     {
         await Assert.That(Units(unit)).IsEmpty();
