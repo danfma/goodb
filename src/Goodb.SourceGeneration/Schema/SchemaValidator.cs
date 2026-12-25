@@ -138,6 +138,12 @@ internal static class SchemaValidator
         {
             foreach (var c in p.Constraints)
             {
+                if (c.Targets.Count > 0)
+                {
+                    diagnostics.Add(TargetsOfAMember(c));
+                    continue;
+                }
+
                 if (!AppliesTo(c.Kind, p.DslType))
                 {
                     diagnostics.Add(TypeMismatch(c, p));
@@ -218,26 +224,48 @@ internal static class SchemaValidator
         }
     }
 
+    // A constraint of a member is on that member; other members would be ignored.
+    private static DiagnosticInfo TargetsOfAMember(ConstraintModel constraint)
+    {
+        var name = KindName(constraint.Kind);
+
+        var advice = constraint.Kind switch
+        {
+            ConstraintKind.Unique or ConstraintKind.Primary =>
+                $"write it on the entity, such as constraint {name} on (a, b);",
+            ConstraintKind.Check => "write check (…) without it",
+            _ => "remove it",
+        };
+
+        return Ignored(
+            constraint,
+            $"constraint '{name}' of a member takes no 'on (…)'; {advice}"
+        );
+    }
+
     // Only these have a lowering at the level of the entity; any other one would have no effect.
     private static DiagnosticInfo? IgnoredByTheEntity(ConstraintModel constraint)
     {
         var problem = constraint.Kind switch
         {
-            ConstraintKind.Check => null,
+            ConstraintKind.Check => constraint.Targets.Count == 0
+                ? null
+                : "constraint 'check' names its members in the expression and takes no 'on (…)'",
             ConstraintKind.Unique or ConstraintKind.Primary => constraint.Targets.Count > 0
                 ? null
                 : $"constraint '{KindName(constraint.Kind)}' of an entity names its members with 'on (…)'",
             _ => $"constraint '{KindName(constraint.Kind)}' belongs in the block of a member",
         };
 
-        return problem is null
-            ? null
-            : new DiagnosticInfo(
-                DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                constraint.Location,
-                new EquatableArray<string>([problem])
-            );
+        return problem is null ? null : Ignored(constraint, problem);
     }
+
+    private static DiagnosticInfo Ignored(ConstraintModel constraint, string problem) =>
+        new(
+            DiagnosticDescriptors.InvalidAnnotationOrTarget,
+            constraint.Location,
+            new EquatableArray<string>([problem])
+        );
 
     // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
     private static void CheckMemberRefs(
