@@ -189,6 +189,10 @@ A literal of a constraint has the type of its member too. A `Date` or a `Time` b
 exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,
 `max`, `range` or their exclusive forms on a `Float` or a `Double` is a number within the range of the type.
 
+A `Date` or `Time` literal in `one_of` or `check`, and a bound at the first or last value of a type, are now written
+differently in the DDL, so the next `migration create` after an upgrade replaces such a constraint. The drop counts as
+destructive: `migration apply` asks for `--allow-destructive`.
+
 A `Uuid` literal in a constraint is checked too, and written in the form SQLite stores a key in (upper case), which is what
 a `Guid` parameter is bound as. A constraint that already had one is replaced by the next `migration create`. On SQLite, a key
 that another tool stored in lower case is still another text.

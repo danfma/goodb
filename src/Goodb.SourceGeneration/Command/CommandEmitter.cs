@@ -21,6 +21,8 @@ internal static class CommandEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
 
+    private const string DialectSource = UnitWriter.SessionName + ".Dialect";
+
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
         CommandFile file,
@@ -517,7 +519,7 @@ internal static class CommandEmitter
         if (isCount)
         {
             call =
-                $"await __session.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {UnitWriter.SessionName}.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
         }
         else
         {
@@ -526,7 +528,7 @@ internal static class CommandEmitter
                 $"var {cmdVar} = new {Abs}.Querying.CompiledCommand<{clr}>({stmtVar}, {materializer});"
             );
             call =
-                $"await __session.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {UnitWriter.SessionName}.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
         }
 
         w.Line($"var {local} = {call};");
@@ -572,7 +574,7 @@ internal static class CommandEmitter
         EmitDateTimeGuards(w, terminal);
 
         w.Line(
-            "var __transaction = await __session.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
+            $"var __transaction = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
         );
 
         // Called as a static method: the extension form needs a using that the consumer may not have.
@@ -784,7 +786,7 @@ internal static class CommandEmitter
                     $"var command = new {Abs}.Querying.CompiledCommand<{clr}>(statement, static reader => {read});"
                 )
                 .Line(
-                    "return await __session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
                 )
                 .Close();
             return ws.ToString().TrimEnd('\n');
@@ -822,7 +824,7 @@ internal static class CommandEmitter
                     $"var command = new {Abs}.Querying.CompiledCommand<{resultType}>(statement, static reader => new {resultType}({string.Join(", ", args)}));"
                 )
                 .Line(
-                    "return await __session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
                 )
                 .Close();
             return wp.ToString().TrimEnd('\n');
@@ -835,7 +837,7 @@ internal static class CommandEmitter
                 $"var command = new {Abs}.Querying.CompiledCommand<{root.ClrName}>(statement, static reader => new {root.ClrName}(reader));"
             )
             .Line(
-                "return await __session.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                $"return await {UnitWriter.SessionName}.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
             )
             .Close();
         return w.ToString().TrimEnd('\n');
@@ -985,7 +987,7 @@ internal static class CommandEmitter
     )
     {
         w.Line($"var {stmtVar} = new {Abs}.Querying.PreparedStatement(");
-        DialectSwitch.WriteStatementArg(w, "    ", "__session.Dialect", statement, ",");
+        DialectSwitch.WriteStatementArg(w, "    ", DialectSource, statement, ",");
         w.Line("    writer =>").Line("    {");
         foreach (var bind in binds)
         {
@@ -1005,7 +1007,7 @@ internal static class CommandEmitter
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
         EmitStatement(w, statement, binds);
         w.Line(
-                "return await __session.ExecuteWriteAsync(statement, cancellationToken).ConfigureAwait(false);"
+                $"return await {UnitWriter.SessionName}.ExecuteWriteAsync(statement, cancellationToken).ConfigureAwait(false);"
             )
             .Close();
         return w.ToString().TrimEnd('\n');
