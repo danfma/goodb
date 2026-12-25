@@ -16,11 +16,26 @@ query users_by_email(email: String) {
 }
 ```
 
-Query clause order is:
+A query is `from`, then clauses, then `select`:
 
 ```text
-from -> where* -> order by -> skip -> take -> select
+from -> (where | let | join | left join | order by | skip | take)* -> select [distinct]
 ```
+
+Clauses apply in the order they are written. A clause after `skip` or `take` applies to the rows of the page, which keep their
+order as a tiebreaker:
+
+```goql
+query cheapest_of_the_biggest() {
+  from o in Order
+  order by o.total descending
+  take 10
+  order by o.total
+  select o
+}
+```
+
+`skip` comes before `take`, and neither is repeated without another clause in between (`ORM025`).
 
 Members are always read through their alias, such as `u.email`. See [Names](#names).
 
@@ -276,8 +291,8 @@ query user_page(offset: Int, size: Int) {
 (`ORM068`); a negative argument throws `ArgumentOutOfRangeException`. Without `order by` the page is not deterministic (`ORM067`,
 a warning).
 
-In a shape with a collection, the page counts root rows and is chosen before the children are read, so only the children of the page's
-rows are read.
+In a result with collections or queries in parentheses, the page counts root rows and is chosen before the children are read, so
+only the children of the page's rows are read.
 
 ## Shape Query
 
@@ -307,6 +322,77 @@ The result is a tree of immutable records: `Writer` is a nested record, nullable
 
 A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
 member is null for a row without one, so a record named in `into` has to declare it as nullable.
+
+## Let
+
+`let name = value` names a value that every later clause, and the result, can read. A value read more than once is computed once.
+`let` of a collection or of a query in parentheses names the query, which is read where it is used.
+
+```goql
+query spent_within_limit() {
+  from c in Customer
+  let spent = c.orders.Sum(o => o.total)
+  where spent <= c.limit
+  order by spent descending, c.id
+  select { name = c.name, left = c.limit - spent }
+}
+```
+
+## Queries In Parentheses
+
+A query in parentheses reads a collection of a row (`c.orders`) or an entity (`Order`). It can be a member of the result, with its
+own `where`, `order by`, `skip`, `take` and `distinct`, read in the same round trip:
+
+```goql
+query recent_orders() {
+  from c in Customer
+  order by c.id
+  select {
+    name = c.name,
+    recent = (from o in c.orders order by o.day descending take 3 select { o.id, o.day }),
+    codes = (from o in c.orders order by o.code select distinct o.code)
+  }
+}
+```
+
+It may use the names of the query around it; the reverse is not possible. It selects members (`{ o.id }` or `{ n = value }`), a shape
+(`o { id }`) or one value (`o.code`), and takes no `when`. A collection inside a collection is not supported (`ORM037`).
+
+## Aggregates
+
+`Any`, `All`, `Count`, `Sum`, `Average`, `Min` and `Max` take a collection of a row, a query in parentheses or a `let` of one, in
+any clause. A lambda names the row (`c.orders.Sum(o => o.total)`). `Count` and `Any` need none; `All` needs one; the others need one
+unless the query selects a single value. A filter through them never repeats the rows of the outer query.
+
+| Method | Type | Of no rows |
+|---|---|---|
+| `Any`, `All` | `Bool` | false, true |
+| `Count` | `Int` | 0 |
+| `Sum` | `Int` for `Byte`, `Short` and `Int`; otherwise the type of the values | 0 |
+| `Average` | `Double` for whole numbers; otherwise the type of the values | null |
+| `Min`, `Max` | the type of the values: numbers, texts, dates and times | null |
+
+A `Decimal` sum, minimum and maximum are exact on both databases, and an average is rounded to 12 places, half away from zero. A sum
+that does not fit its type fails.
+
+## Joins
+
+```goql
+query priced_orders() {
+  from o in Order
+  left join p in Product on o.code == p.code
+  order by o.id
+  select { id = o.id, price = p?.price }
+}
+```
+
+The `on` condition compares a member of the joined row with names read before it. The alias of a `left join` may have no row, so its
+members are read with `?.` (`ORM141`), and `?.` is written nowhere else (`ORM142`). `where p is null` keeps the rows without a
+match. Select the members of a joined row; the row as a whole is not selected.
+
+Not supported yet, and reported as such (`ORM140`): grouping, windows, traversal, a second `from`, a list parameter or a collection
+as the source of the outer query. A mutation reads no collection (`ORM140`, or `ORM065` for one named alone); `let` and `join` are syntax errors there (`ORM001`),
+as is every form of this section in a `check`.
 
 ## Into A Type Of Your Own
 

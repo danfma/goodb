@@ -62,7 +62,7 @@
           "name": "keyword.control.goodbql"
         },
         {
-          "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|on|conflict|ignore)\\b",
+          "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|on|conflict|ignore|let|join|left|distinct)\\b",
           "name": "keyword.control.goodbql"
         }
       ]
@@ -146,7 +146,7 @@
           }
         },
         {
-          "match": "(==|!=|<=|>=|\\+=|-=|=|<|>)\\s*(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|into|optional|overwrite)\\b",
+          "match": "(==|!=|<=|>=|\\+=|-=|=|<|>)\\s*(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|into|optional|overwrite|let|join|left|distinct)\\b",
           "captures": {
             "1": { "name": "keyword.operator.goodbql" },
             "2": { "name": "variable.other.goodbql" }
@@ -159,7 +159,7 @@
       "name": "entity.name.function.goodbql"
     },
     "operator": {
-      "match": "\\?\\?|\\+=|-=|==|!=|<=|>=|&&|\\|\\||[-+*/%<>=!?&|~]",
+      "match": "\\?\\?|=>|\\?\\.|\\+=|-=|==|!=|<=|>=|&&|\\|\\||[-+*/%<>=!?&|~]",
       "name": "keyword.operator.goodbql"
     },
     "identifier": {

@@ -33,7 +33,7 @@ else
 fi
 
 # 3. Edge-case fixtures must exist (spec.md Edge Cases: escaped/raw strings, special chars).
-for fx in fixtures/edge-cases.goql; do
+for fx in fixtures/edge-cases.goql fixtures/queries-026.goql; do
   [ -f "$fx" ] && echo "✓ fixture present: $fx" || fail "missing fixture: $fx"
 done
 
