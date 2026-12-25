@@ -549,6 +549,10 @@
               "name": "option_member"
             },
             {
+              "type": "SYMBOL",
+              "name": "option_number"
+            },
+            {
               "type": "SEQ",
               "members": [
                 {
@@ -582,6 +586,27 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    "option_number": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "-"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "SYMBOL",
+          "name": "number_literal"
         }
       ]
     },

@@ -117,7 +117,8 @@ module.exports = grammar({
       ';',
     ),
 
-    // The options of a collection, in parentheses after its type (034): `(order: [a desc, b])`, `(key: code)`.
+    // The options of a collection, in parentheses after its type (034): `(order: [a desc, b])`, `(key: code)`,
+    // `(index: position, start: 1)`.
     // Their names are read as names, so that a member may be called `order`, `key` or `owner`.
     collection_options: $ => seq(
       '(',
@@ -131,9 +132,13 @@ module.exports = grammar({
       ':',
       choice(
         $.option_member,
+        $.option_number,
         seq('[', $.option_member, repeat(seq(',', $.option_member)), ']'),
       ),
     ),
+
+    // The whole constant of `start:`.
+    option_number: $ => seq(optional('-'), $.number_literal),
 
     option_member: $ => seq(field('member', $.identifier), optional('desc')),
 

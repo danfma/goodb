@@ -211,6 +211,10 @@
         {
           "type": "option_member",
           "named": true
+        },
+        {
+          "type": "option_number",
+          "named": true
         }
       ]
     }
@@ -800,6 +804,21 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "option_number",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "number_literal",
+          "named": true
+        }
+      ]
     }
   },
   {
