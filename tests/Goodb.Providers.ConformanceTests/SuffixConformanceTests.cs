@@ -101,7 +101,7 @@ public sealed class SuffixConformanceTests
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
-        string[] texts = ["c", "abc", "z", "", "cz", "C"];
+        var texts = new[] { "c", "abc", "z", "", "cz", "C" };
 
         for (var i = 0; i < texts.Length; i++)
         {
@@ -131,7 +131,15 @@ public sealed class SuffixConformanceTests
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
-        (int N, decimal Price)[] rows = [(0, 0m), (1, 1m), (1, 2m), (0, 5m), (5, 0m), (2, 2.5m)];
+        var rows = new (int N, decimal Price)[]
+        {
+            (0, 0m),
+            (1, 1m),
+            (1, 2m),
+            (0, 5m),
+            (5, 0m),
+            (2, 2.5m),
+        };
 
         for (var i = 0; i < rows.Length; i++)
         {

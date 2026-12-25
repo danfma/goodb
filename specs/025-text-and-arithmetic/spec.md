@@ -57,7 +57,8 @@ fixed at build time, one text per dialect.
 - **FR-007b**: A whole number compared with a `Decimal` MUST be compared exactly, as C# does after converting it, on both databases and
   wherever a comparison is written: members, parameters, literals, lists, `min`, `max`, `check`, `update` and `delete`. SQLite would turn
   a `Decimal` into floating point beside an integer column, so the generated SQL makes the whole number a text there. An equality with a
-  column still narrows the rows with the column's index, unless the other side holds a choice (`?:`): narrowing writes
+  column still narrows the rows with the column's index, unless the other side holds a condition, as a choice (`?:`)
+  does: narrowing writes
   that side a second time, which would double the statement with every level of such comparisons. A range comparison of
   an integer column with a `Decimal` does not use one.
 - **FR-007c**: The definition of a `check`, `min`, `max`, `range` or `one_of` that compares a whole number as FR-003b or FR-007b says
