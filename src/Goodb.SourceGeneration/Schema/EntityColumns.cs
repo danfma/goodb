@@ -38,6 +38,22 @@ internal static class EntityColumns
             : null;
     }
 
+    /// <summary>
+    /// The members that make up the primary key, those marked <c>primary</c> and those of <c>primary on (…)</c>, in the
+    /// order the entity names them.
+    /// </summary>
+    internal static IReadOnlyList<string> KeyMembers(EntityModel entity) =>
+        entity
+            .Properties.Where(x => x.IsPrimary)
+            .Select(x => x.Name)
+            .Concat(
+                entity
+                    .Constraints.Where(x => x.Kind == ConstraintKind.Primary)
+                    .SelectMany(x => x.Targets)
+            )
+            .Distinct()
+            .ToList();
+
     /// <summary>The type of the key of each entity that has one, which types the columns that refer to it.</summary>
     internal static Dictionary<string, string> KeyTypes(IEnumerable<EntityModel> entities)
     {

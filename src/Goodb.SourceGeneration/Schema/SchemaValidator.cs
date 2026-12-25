@@ -66,6 +66,7 @@ internal static class SchemaValidator
                 .SelectMany(x => EntityMemberNames.Problems(x, convention))
         );
         diagnostics.AddRange(ReferencesToAbstract(entities));
+        diagnostics.AddRange(ReferencesToCompositeKeys(entities));
 
         return diagnostics;
     }
@@ -114,6 +115,49 @@ internal static class SchemaValidator
                 new EquatableArray<string>([x.Name, x.TargetEntity])
             ))
             .Distinct();
+    }
+
+    // A reference is one column, which cannot hold a key of several members. One that is inherited is reported once,
+    // where it is declared.
+    private static IEnumerable<DiagnosticInfo> ReferencesToCompositeKeys(
+        IReadOnlyList<EntityModel> entities
+    ) =>
+        entities
+            .SelectMany(EntityColumns.ToOne)
+            .Select(x => (Reference: x, Target: CompositeKeyTarget(x, entities)))
+            .Where(x => x.Target is not null)
+            .Select(x => HeldByNoColumn(x.Reference, x.Target!))
+            .Distinct();
+
+    private static EntityModel? CompositeKeyTarget(
+        ReferenceModel reference,
+        IReadOnlyList<EntityModel> entities
+    ) =>
+        entities.FirstOrDefault(x =>
+            !x.IsAbstract
+            && x.Name == reference.TargetEntity
+            && EntityColumns.KeyMembers(x).Count > 1
+        );
+
+    private static DiagnosticInfo HeldByNoColumn(ReferenceModel reference, EntityModel target)
+    {
+        var key = EntityColumns.KeyMembers(target);
+        var optional = reference.IsRequired ? string.Empty : "?";
+
+        var values = key.Select(name => target.Properties.FirstOrDefault(x => x.Name == name))
+            .Where(x => x is not null)
+            .Select(x => $"{reference.Name}_{x!.Name}: {x.DslType}{optional};");
+
+        return new DiagnosticInfo(
+            DiagnosticDescriptors.CompositeKeyReference,
+            reference.TargetLocation,
+            new EquatableArray<string>([
+                reference.Name,
+                target.Name,
+                string.Join(", ", key),
+                string.Join(" ", values),
+            ])
+        );
     }
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
