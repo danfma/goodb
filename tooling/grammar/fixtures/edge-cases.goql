@@ -32,6 +32,15 @@ entity Tag {
 }
 
 
+# A comment begins with `#` or `//` and ends with its line. Neither does inside a text.
+entity Link { // after a brace
+  @primary id: Uuid; // after a member
+  @default("https://example.com/#top") url: String;
+  @order_by(created_at desc, // between the members
+    id) notes: List<Note>;
+}
+// entity, query and mutation are words of a comment here
+
 # Edge-case operations fixture (Feature 011 / spec Edge Cases): escaped strings,
 # special characters inside string literals, and operators packed without spaces.
 

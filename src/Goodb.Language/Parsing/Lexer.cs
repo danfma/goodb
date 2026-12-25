@@ -114,7 +114,8 @@ internal static class Lexer
                 continue;
             }
 
-            if (c == '#')
+            // A comment ends with its line. A text is read as a whole, so neither mark begins one inside it.
+            if (c == '#' || (c == '/' && i + 1 < text.Length && text[i + 1] == '/'))
             {
                 while (i < text.Length && text[i] != '\n')
                 {

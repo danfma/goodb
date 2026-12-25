@@ -667,7 +667,7 @@ internal sealed class SourceEditor(string text, GoqlCode code)
             var previous = LineStart(lineStart - 1);
             var line = text[previous..lineStart].Trim();
 
-            if (!line.StartsWith('#'))
+            if (!line.StartsWith('#') && !line.StartsWith("//", StringComparison.Ordinal))
             {
                 break;
             }
@@ -686,7 +686,9 @@ internal sealed class SourceEditor(string text, GoqlCode code)
     {
         var lineStart = LineStart(at);
         var startsLine = string.IsNullOrWhiteSpace(text[lineStart..at]);
-        var hasComments = annotations.Any(x => x.Contains('#'));
+        var hasComments = annotations.Any(x =>
+            x.Contains('#') || x.Contains("//", StringComparison.Ordinal)
+        );
 
         if ((separateLine && startsLine) || hasComments)
         {

@@ -1,0 +1,56 @@
+==================
+Both marks of a comment
+==================
+
+# one
+module app; // two
+
+entity A { // three
+  @primary id: Uuid; # four
+}
+
+---
+
+(source_file
+  (comment)
+  (module_declaration
+    (identifier))
+  (comment)
+  (entity_definition
+    (identifier)
+    (comment)
+    (member_declaration
+      (annotation
+        name: (identifier))
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (comment)))
+
+==================
+A mark of comment inside a text is text
+==================
+
+module app;
+
+entity A {
+  @default("a // b # c") site: String;
+}
+
+---
+
+(source_file
+  (module_declaration
+    (identifier))
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (annotation
+        name: (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal)))))
+      name: (identifier)
+      (type_expression
+        (primitive_type)))))
