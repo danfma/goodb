@@ -14,7 +14,6 @@ namespace Goodb.SourceGeneration.Command;
 internal sealed class WithBindingValidator(
     string mutationName,
     string moduleName,
-    string filePath,
     EntityCatalog entities,
     List<DiagnosticInfo> diagnostics
 )
@@ -38,6 +37,7 @@ internal sealed class WithBindingValidator(
             {
                 isValid = Report(
                     DiagnosticDescriptors.WithBindingNotAValue,
+                    binding.NameLocation!,
                     binding.Name,
                     Returned(binding.Command)
                 );
@@ -94,6 +94,7 @@ internal sealed class WithBindingValidator(
     private bool Mismatch(Assignment assignment, BoundValue value, string member) =>
         Report(
             DiagnosticDescriptors.WithBindingTypeMismatch,
+            assignment.Value.Location,
             assignment.Value.Text,
             value.Describe(),
             assignment.Column,
@@ -108,12 +109,16 @@ internal sealed class WithBindingValidator(
             _ => "a new row without a single primary key",
         };
 
-    private bool Report(DiagnosticDescriptor descriptor, params string[] details)
+    private bool Report(
+        DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] details
+    )
     {
         diagnostics.Add(
             new DiagnosticInfo(
                 descriptor,
-                new LocationInfo(filePath, default, default),
+                location,
                 new EquatableArray<string>([mutationName, .. details])
             )
         );

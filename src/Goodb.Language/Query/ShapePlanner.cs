@@ -67,9 +67,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             members.Add(new RecordMember(member.Name, value.Type));
 
             // The generated record declares the members in this order; a user's type may not.
-            arguments.Add(
-                new ConstructionArgument(isGenerated ? null : member.Name, value.Read)
-            );
+            arguments.Add(new ConstructionArgument(isGenerated ? null : member.Name, value.Read));
         }
 
         if (isGenerated)
@@ -474,13 +472,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             ? PlanMember(node.Member, element, elementColumns)
             : (
                 new NamedResultType(type),
-                (ResultValue)Construct(
-                    type,
-                    node.Children,
-                    element,
-                    elementColumns,
-                    elementJoins
-                )
+                (ResultValue)Construct(type, node.Children, element, elementColumns, elementJoins)
             );
 
         var ownerKey = EntityColumns.SingleKey(owner.Entity.Model)!;
@@ -498,9 +490,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
 
         (string ClrType, ResultValue Read)? key =
-            reference.Kind == ReferenceKind.Map
-                ? MapKey(reference, element, elementColumns)
-                : null;
+            reference.Kind == ReferenceKind.Map ? MapKey(reference, element, elementColumns) : null;
 
         var comparesByKey = reference.Kind == ReferenceKind.Set && !node.IsSingleMember;
 
@@ -534,13 +524,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var collection = new CollectionItem(rows, source.Alias!);
 
         _collectionDeclarations.Add(
-            new CollectionReaderPlan(
-                type,
-                result,
-                elementType,
-                construct,
-                elementColumns.ClrTypes
-            )
+            new CollectionReaderPlan(type, result, elementType, construct, elementColumns.ClrTypes)
             {
                 Key = key?.Read,
                 ComparesByKey = comparesByKey,

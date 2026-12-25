@@ -17,10 +17,7 @@ internal static class KeyComparer
         MethodScope.KeyComparerPrefix + recordType + ".Instance";
 
     /// <summary>The class that compares two records of type <paramref name="recordType"/>, named after it.</summary>
-    public static string Of(
-        string recordType,
-        IReadOnlyList<ElementKeyPath> key
-    )
+    public static string Of(string recordType, IReadOnlyList<ElementKeyPath> key)
     {
         var name = MethodScope.KeyComparerPrefix + recordType;
 

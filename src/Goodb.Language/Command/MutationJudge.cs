@@ -57,7 +57,7 @@ internal static class MutationJudge
             if (entities.Find(command.RootEntity, file.ModuleName) is not { } root)
             {
                 diagnostics.Add(
-                    entities.Unresolved(command.Name, file.FilePath, command.RootEntity)
+                    entities.Unresolved(command.Name, command.RootEntity, command.RootLocation!)
                 );
                 continue;
             }
@@ -80,7 +80,11 @@ internal static class MutationJudge
                 if (entities.Find(binding.Command.RootEntity, file.ModuleName) is not { } boundRoot)
                 {
                     diagnostics.Add(
-                        entities.Unresolved(command.Name, file.FilePath, binding.Command.RootEntity)
+                        entities.Unresolved(
+                            command.Name,
+                            binding.Command.RootEntity,
+                            binding.Command.RootLocation!
+                        )
                     );
                     bindingsOk = false;
                     continue;
@@ -113,7 +117,6 @@ internal static class MutationJudge
             var bindingValues = new WithBindingValidator(
                 command.Name,
                 file.ModuleName,
-                file.FilePath,
                 entities,
                 diagnostics
             );
@@ -165,13 +168,19 @@ internal static class MutationJudge
             {
                 var root = entities.Find(x.Command.RootEntity, module)!;
 
-                return new PlannedBinding(x.Name, Step(x.Command, root, BoundResult(x.Command, root)));
+                return new PlannedBinding(
+                    x.Name,
+                    Step(x.Command, root, BoundResult(x.Command, root))
+                );
             })
             .ToList();
 
         var terminalRoot = entities.Find(terminal.RootEntity, module)!;
 
-        return new PlannedMutation(bindings, Step(terminal, terminalRoot, TerminalResult(terminal)));
+        return new PlannedMutation(
+            bindings,
+            Step(terminal, terminalRoot, TerminalResult(terminal))
+        );
     }
 
     // An insert returns a row, the whole one unless another shape is written; an update or a delete returns rows only
@@ -209,7 +218,9 @@ internal static class MutationJudge
         List<DiagnosticInfo> diagnostics
     )
     {
-        var statements = new Dictionary<CommandModel, TranslatedCommand>(ReferenceComparer.Instance);
+        var statements = new Dictionary<CommandModel, TranslatedCommand>(
+            ReferenceComparer.Instance
+        );
         var bindings = new Dictionary<string, BindingValue?>(System.StringComparer.Ordinal);
         var errorsBefore = ErrorCount(diagnostics);
 
@@ -252,7 +263,10 @@ internal static class MutationJudge
             // Bound after the values of the insert, which the statement writes first.
             var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
 
-            statements.Add(command, new TranslatedCommand(assignments, onConflict, where, scope.Binds));
+            statements.Add(
+                command,
+                new TranslatedCommand(assignments, onConflict, where, scope.Binds)
+            );
 
             if (name is not null)
             {
@@ -339,7 +353,7 @@ internal static class MutationJudge
         diagnostics.AddRange(overruled);
         ok &= overruled.Count == 0;
 
-        var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
+        var incomplete = AssignmentListValidator.Problems(command, entity);
         diagnostics.AddRange(incomplete);
 
         if (incomplete.Count > 0)
@@ -349,16 +363,16 @@ internal static class MutationJudge
 
         if (command.Returning is { } returning)
         {
-            foreach (var member in returning.Members.Select(x => x.Name))
+            foreach (var member in returning.Members)
             {
-                if (!columns.Contains(member))
+                if (!columns.Contains(member.Name))
                 {
                     diagnostics.Add(
                         Diag(
                             DiagnosticDescriptors.UnknownQueryColumn,
-                            filePath,
+                            member.Location!,
                             command.Name,
-                            member,
+                            member.Name,
                             entity.Name
                         )
                     );
@@ -418,7 +432,7 @@ internal static class MutationJudge
                 diagnostics.Add(
                     Diag(
                         DiagnosticDescriptors.UnknownQueryColumn,
-                        filePath,
+                        assignment.ColumnLocation!,
                         command.Name,
                         assignment.Column,
                         entity.Name
@@ -435,12 +449,9 @@ internal static class MutationJudge
                 diagnostics.Add(
                     Diag(
                         DiagnosticDescriptors.InvalidOperand,
-                        filePath,
+                        assignment.Value.Location,
                         $"'{assignment.Value.Text}' is a list; it is only written after 'in' and 'not in'"
-                    ) with
-                    {
-                        Location = assignment.Value.Location,
-                    }
+                    )
                 );
 
                 ok = false;
@@ -458,7 +469,7 @@ internal static class MutationJudge
             ok = false;
         }
 
-        if (!new AssignedValueValidator(command, root, entities, filePath, diagnostics).Validate())
+        if (!new AssignedValueValidator(command, root, entities, diagnostics).Validate())
         {
             ok = false;
         }
@@ -480,14 +491,9 @@ internal static class MutationJudge
 
     private static DiagnosticInfo Diag(
         DiagnosticDescriptor descriptor,
-        string filePath,
+        LocationInfo location,
         params string[] args
-    ) =>
-        new(
-            descriptor,
-            new LocationInfo(filePath, default, default),
-            new EquatableArray<string>(args)
-        );
+    ) => new(descriptor, location, new EquatableArray<string>(args));
 
     // A unit may bind two identical commands; each keeps its own filter.
     private sealed class ReferenceComparer : IEqualityComparer<CommandModel>

@@ -33,7 +33,7 @@ internal static class EntityDeclarations
             .Where(x => x.Count() > 1)
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.DuplicateEntity,
-                FileOf(x.Last().Schema),
+                NameOf(x.Last()),
                 new EquatableArray<string>([
                     x.Key.Name,
                     x.Key.ModuleName,
@@ -124,7 +124,7 @@ internal static class EntityDeclarations
             )
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.EntitiesDifferingInCase,
-                x.Last().Entity.NameLocation ?? FileOf(x.Last().Schema),
+                NameOf(x.Last()),
                 new EquatableArray<string>([
                     string.Join(" and ", x.Select(d => $"'{d.Entity.Name}'")),
                     x.First().Schema.ModuleName,
@@ -151,7 +151,7 @@ internal static class EntityDeclarations
             .Where(x => x.Count() > 1)
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.RepeatedTypeName,
-                x.Last().Entity.NameLocation ?? FileOf(x.Last().Schema),
+                NameOf(x.Last()),
                 new EquatableArray<string>([
                     x.Key.Name,
                     $"the entity of module '{x.First().Schema.ModuleName}'",
@@ -193,7 +193,7 @@ internal static class EntityDeclarations
     ) =>
         new(
             descriptor,
-            FileOf(entities.Last().Schema),
+            NameOf(entities.Last()),
             new EquatableArray<string>([
                 string.Join(
                     " and ",
@@ -241,8 +241,18 @@ internal static class EntityDeclarations
         };
     }
 
+    private static LocationInfo NameOf((SchemaModel Schema, EntityModel Entity) declared) =>
+        declared.Entity.NameLocation ?? FileOf(declared.Schema);
+
+    private static LocationInfo NameOf(
+        (SchemaModel Schema, EntityModel Entity, TableRef Table) declared
+    ) => NameOf((declared.Schema, declared.Entity));
+
+    // The module of a file, or its first entity where it names none.
     private static LocationInfo FileOf(SchemaModel schema) =>
-        new(schema.FilePath, default, default);
+        schema.ModuleLocation
+        ?? schema.Entities.Select(x => x.NameLocation).FirstOrDefault(x => x is not null)
+        ?? new LocationInfo(schema.FilePath, default, default);
 
     private static IEnumerable<(SchemaModel Schema, EntityModel Entity)> Concrete(
         IEnumerable<SchemaModel> schemas

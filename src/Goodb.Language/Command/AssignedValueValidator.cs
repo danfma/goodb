@@ -15,7 +15,6 @@ internal sealed class AssignedValueValidator(
     CommandModel command,
     CatalogEntity root,
     EntityCatalog entities,
-    string filePath,
     List<DiagnosticInfo> diagnostics
 )
 {
@@ -73,28 +72,36 @@ internal sealed class AssignedValueValidator(
         }
 
         var text = assignment.Value.Text;
+        var location = assignment.Value.Location;
 
-        var problem = assigned switch
+        return assigned switch
         {
-            "DateTime" => Report(DiagnosticDescriptors.NotAnInstant, text, assignment.Column),
-            "LocalDateTime" => Report(
-                DiagnosticDescriptors.NotALocalDateTime,
+            "DateTime" => Report(
+                DiagnosticDescriptors.NotAnInstant,
+                location,
                 text,
                 assignment.Column
             ),
-            "Decimal" => Report(DiagnosticDescriptors.NotADecimal, text, assignment.Column),
+            "LocalDateTime" => Report(
+                DiagnosticDescriptors.NotALocalDateTime,
+                location,
+                text,
+                assignment.Column
+            ),
+            "Decimal" => Report(
+                DiagnosticDescriptors.NotADecimal,
+                location,
+                text,
+                assignment.Column
+            ),
             _ => Report(
                 DiagnosticDescriptors.LiteralOfAnotherType,
+                location,
                 text,
                 NameOf(assignment.Column, assigned),
                 assignment.Column,
                 Written(assigned)
             ),
-        };
-
-        return problem with
-        {
-            Location = assignment.Value.Location,
         };
     }
 
@@ -109,7 +116,7 @@ internal sealed class AssignedValueValidator(
 
         return ValueComparison.CheckParameter(
                 command.Name,
-                filePath,
+                assignment.Value.Location,
                 assignment.Column,
                 assigned,
                 NameOf(assignment.Column, assigned),
@@ -117,6 +124,7 @@ internal sealed class AssignedValueValidator(
             )
             ?? Report(
                 DiagnosticDescriptors.ParameterOfAnotherType,
+                assignment.Value.Location,
                 command.Name,
                 parameter.DslType,
                 parameter.Name,
@@ -139,29 +147,27 @@ internal sealed class AssignedValueValidator(
             return null;
         }
 
-        var problem = (function, assigned) switch
+        return (function, assigned) switch
         {
             (null, _) => Report(
                 DiagnosticDescriptors.InvalidOperand,
+                call.Location,
                 NativeFunction.Unknown(call.Library, call.Name)
             ),
             // The function is std::now(), an instant, which each of these refusals says.
             (_, "LocalDateTime") => Report(
                 DiagnosticDescriptors.NowIsNotLocal,
+                call.Location,
                 command.Name,
                 assignment.Column
             ),
             _ => Report(
                 DiagnosticDescriptors.NowOfAnotherType,
+                call.Location,
                 command.Name,
                 NameOf(assignment.Column, assigned),
                 assignment.Column
             ),
-        };
-
-        return problem with
-        {
-            Location = call.Location,
         };
     }
 
@@ -169,12 +175,11 @@ internal sealed class AssignedValueValidator(
     private string NameOf(string column, string type) =>
         root.Model.Properties.FirstOrDefault(x => x.Name == column)?.TypeName ?? type;
 
-    private DiagnosticInfo Report(DiagnosticDescriptor descriptor, params string[] args) =>
-        new(
-            descriptor,
-            new LocationInfo(filePath, default, default),
-            new EquatableArray<string>(args)
-        );
+    private static DiagnosticInfo Report(
+        DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] args
+    ) => new(descriptor, location, new EquatableArray<string>(args));
 
     /// <summary>
     /// The type of what an assignment to <paramref name="name"/> writes; null when it is neither a member nor a single

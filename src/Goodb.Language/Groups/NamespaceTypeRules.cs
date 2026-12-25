@@ -46,14 +46,14 @@ internal static class NamespaceTypeRules
             .Select(x => new NamespaceType(
                 x.Key,
                 $"the entity '{x.Key}'",
-                InFile(x.Value),
+                x.Value,
                 TypeOrigin.Entity
             ))
             .Concat(
                 entities.Select(x => new NamespaceType(
                     x.Key + "Binding",
                     $"the binding of the entity '{x.Key}'",
-                    InFile(x.Value),
+                    x.Value,
                     TypeOrigin.Other
                 ))
             )

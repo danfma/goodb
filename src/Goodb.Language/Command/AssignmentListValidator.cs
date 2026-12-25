@@ -13,11 +13,7 @@ namespace Goodb.SourceGeneration.Command;
 /// </summary>
 internal static class AssignmentListValidator
 {
-    public static IReadOnlyList<DiagnosticInfo> Problems(
-        CommandModel command,
-        EntityModel entity,
-        string filePath
-    )
+    public static IReadOnlyList<DiagnosticInfo> Problems(CommandModel command, EntityModel entity)
     {
         if (command.Kind == CommandKind.Delete)
         {
@@ -28,16 +24,23 @@ internal static class AssignmentListValidator
         {
             var block = command.Kind == CommandKind.Insert ? "insert" : "set";
 
-            return [Report(DiagnosticDescriptors.NothingAssigned, filePath, command.Name, block)];
+            var named = command.NameLocation ?? command.RootLocation!;
+
+            return [Report(DiagnosticDescriptors.NothingAssigned, named, command.Name, block)];
         }
 
         var assigned = command.Assignments.Select(x => x.Column).ToList();
 
-        var repeated = assigned
-            .GroupBy(x => x, System.StringComparer.Ordinal)
+        var repeated = command
+            .Assignments.GroupBy(x => x.Column, System.StringComparer.Ordinal)
             .Where(x => x.Count() > 1)
             .Select(x =>
-                Report(DiagnosticDescriptors.DuplicateAssignment, filePath, command.Name, x.Key)
+                Report(
+                    DiagnosticDescriptors.DuplicateAssignment,
+                    x.ElementAt(1).ColumnLocation!,
+                    command.Name,
+                    x.Key
+                )
             );
 
         var missing =
@@ -47,7 +50,7 @@ internal static class AssignmentListValidator
                     .Select(x =>
                         Report(
                             DiagnosticDescriptors.MissingRequiredMember,
-                            filePath,
+                            command.RootLocation!,
                             entity.Name,
                             x
                         )
@@ -66,12 +69,7 @@ internal static class AssignmentListValidator
 
     private static DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,
-        string filePath,
+        LocationInfo location,
         params string[] args
-    ) =>
-        new(
-            descriptor,
-            new LocationInfo(filePath, default, default),
-            new EquatableArray<string>(args)
-        );
+    ) => new(descriptor, location, new EquatableArray<string>(args));
 }

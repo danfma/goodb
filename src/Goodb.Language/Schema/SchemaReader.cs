@@ -101,6 +101,12 @@ internal static class SchemaReader
         )
         {
             UsesBrokenAlias = parse.UsesBrokenAlias,
+            // Only a file that says something of the schema is told that it disagrees, and keeping the place of no other
+            // keeps the model of a file of units as it was when a line moves in it.
+            ModuleLocation =
+                parse.ModuleSchema is not null || parse.Entities.Count > 0
+                    ? parse.ModuleLocation
+                    : null,
         };
     }
 }

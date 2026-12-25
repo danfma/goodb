@@ -299,6 +299,7 @@ internal sealed partial class UnitParser
         }
 
         var authored = Current.Text;
+        var groupLocation = LocationOf(Current);
 
         if (!GroupName.IsSnakeCase(authored))
         {
@@ -334,8 +335,12 @@ internal sealed partial class UnitParser
         }
 
         Expect(TokenKind.RightBrace, "'}' to close the group");
-        queries.AddRange(groupQueries.Select(x => x with { Group = group }));
-        commands.AddRange(groupCommands.Select(x => x with { Group = group }));
+        queries.AddRange(
+            groupQueries.Select(x => x with { Group = group, GroupLocation = groupLocation })
+        );
+        commands.AddRange(
+            groupCommands.Select(x => x with { Group = group, GroupLocation = groupLocation })
+        );
     }
 
     private void ParseGroupedUnit(List<QueryModel> queries, List<CommandModel> commands)
@@ -1203,6 +1208,7 @@ internal sealed partial class UnitParser
             }
 
             var bindingName = Current.Text;
+            var bindingLocation = LocationOf(Current);
             RefuseReservedName(Current);
 
             RefuseRepeatedName(
@@ -1230,7 +1236,7 @@ internal sealed partial class UnitParser
                 return null;
             }
 
-            bindings.Add(new WithBinding(bindingName, bound));
+            bindings.Add(new WithBinding(bindingName, bound, bindingLocation));
             _bindingNames.Add(bindingName);
         }
 
@@ -1321,6 +1327,7 @@ internal sealed partial class UnitParser
         }
 
         var entity = EntityNamed(Current.Text);
+        var entityLocation = LocationOf(Current);
         _pos++;
 
         var aliasToken = Current;
@@ -1393,7 +1400,10 @@ internal sealed partial class UnitParser
             new EquatableArray<WhereClause>([.. filters]),
             returning,
             Conflict: conflict
-        );
+        )
+        {
+            RootLocation = entityLocation,
+        };
     }
 
     // insert's block, then the 'on conflict' clause it may have. False after reporting why it cannot be read.
@@ -2530,6 +2540,8 @@ internal sealed partial class UnitParser
                 return;
             }
 
+            var columnLocation = LocationOf(_tokens[_pos - 1]);
+
             if (Current.Kind == TokenKind.Assign)
             {
                 Removed("':=' assignment was removed; write 'alias.column = value'");
@@ -2546,7 +2558,11 @@ internal sealed partial class UnitParser
             if (value is not null)
             {
                 assignments.Add(
-                    new Assignment(column, value, operation, location) { Overwrite = overwrite }
+                    new Assignment(column, value, operation, location)
+                    {
+                        Overwrite = overwrite,
+                        ColumnLocation = columnLocation,
+                    }
                 );
             }
 

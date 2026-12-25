@@ -10,12 +10,14 @@ namespace Goodb.SourceGeneration.Groups;
 /// <param name="IsMutation">Whether it is a mutation, which is written in the class of the commands.</param>
 /// <param name="NameLocation">Where it is named.</param>
 /// <param name="Records">The names of the records it is given: its result and those nested in it.</param>
+/// <param name="GroupLocation">Where its group is named.</param>
 internal sealed record UnitDeclaration(
     GroupName? Group,
     string Name,
     bool IsMutation,
     LocationInfo? NameLocation,
-    EquatableArray<string> Records
+    EquatableArray<string> Records,
+    LocationInfo? GroupLocation = null
 );
 
 /// <summary>
@@ -39,7 +41,8 @@ internal sealed record UnitDeclarations(
                 x.Name,
                 IsMutation: false,
                 x.NameLocation,
-                new EquatableArray<string>([.. ResultRecords.Of(x)])
+                new EquatableArray<string>([.. ResultRecords.Of(x)]),
+                x.GroupLocation
             ))
             .Concat(
                 parse.Commands.Select(x => new UnitDeclaration(
@@ -47,7 +50,8 @@ internal sealed record UnitDeclarations(
                     x.Name,
                     IsMutation: true,
                     x.NameLocation,
-                    new EquatableArray<string>([.. ResultRecords.Of(x)])
+                    new EquatableArray<string>([.. ResultRecords.Of(x)]),
+                    x.GroupLocation
                 ))
             )
             .ToArray();

@@ -44,6 +44,9 @@ internal sealed record QueryModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>Where the group that holds it is named (022).</summary>
+    public LocationInfo? GroupLocation { get; init; }
+
     /// <summary>The entity being selected (the <c>from</c> subject).</summary>
     public string RootEntity => Body.Source;
 

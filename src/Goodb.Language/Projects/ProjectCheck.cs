@@ -48,10 +48,7 @@ internal static class ProjectCheck
     /// read once. Migrations have rules of their own.
     /// </param>
     /// <param name="settings">What the build would say of the project: its naming convention, folder and namespace.</param>
-    public static CheckedProject Run(
-        IReadOnlyList<ProjectFile> files,
-        GeneratorConfig settings
-    )
+    public static CheckedProject Run(IReadOnlyList<ProjectFile> files, GeneratorConfig settings)
     {
         var read = GivenFiles.ReadOnce(
             files.Where(x => x.Path.EndsWith(Extension, System.StringComparison.Ordinal)),
@@ -90,7 +87,7 @@ internal static class ProjectCheck
             NamespaceUnits
                 .Of(
                     paths.Select((x, i) => UnitDeclarations.Of(x, units[i])),
-                    declared.Select(DeclaredEntities.Of),
+                    declared.Select(DeclaredEntities.Placed),
                     settings
                 )
                 .SelectMany(x => x.Problems())
@@ -99,9 +96,7 @@ internal static class ProjectCheck
         for (var i = 0; i < paths.Count; i++)
         {
             diagnostics.AddRange(
-                QueryJudge
-                    .Judge(QueryFile.Of(paths[i], units[i]), declared, settings)
-                    .Diagnostics
+                QueryJudge.Judge(QueryFile.Of(paths[i], units[i]), declared, settings).Diagnostics
             );
 
             diagnostics.AddRange(
@@ -111,14 +106,13 @@ internal static class ProjectCheck
             );
         }
 
-        var located = diagnostics.ToLookup(x => x.Location?.FilePath, System.StringComparer.Ordinal);
+        var located = diagnostics.ToLookup(
+            x => x.Location?.FilePath,
+            System.StringComparer.Ordinal
+        );
 
         return new CheckedProject(
-            [
-                .. paths.Select(
-                    (x, i) => new CheckedFile(x, schemas[i], units[i], [.. located[x]])
-                ),
-            ],
+            [.. paths.Select((x, i) => new CheckedFile(x, schemas[i], units[i], [.. located[x]]))],
             diagnostics
         );
     }

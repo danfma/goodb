@@ -164,9 +164,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             {
                 var ((schema, generatorConfig), shared) = pair;
 
-                foreach (
-                    var diagnostic in SchemaReader.ProblemsOf(schema, generatorConfig.Naming)
-                )
+                foreach (var diagnostic in SchemaReader.ProblemsOf(schema, generatorConfig.Naming))
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
@@ -304,6 +302,33 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             }
         );
 
+        // Where the entities are named is read apart, so that moving one reruns no declaration of a group.
+        var namespaceProblems = unitDeclarations
+            .Collect()
+            .Combine(
+                schemas.Select(static (schema, _) => DeclaredEntities.Placed(schema)).Collect()
+            )
+            .Combine(config)
+            .Select(
+                static (pair, _) =>
+                    new EquatableArray<DiagnosticInfo>([
+                        .. NamespaceUnits
+                            .Of(pair.Left.Left, pair.Left.Right, pair.Right)
+                            .SelectMany(x => x.Problems()),
+                    ])
+            );
+
+        context.RegisterSourceOutput(
+            namespaceProblems,
+            static (productionContext, problems) =>
+            {
+                foreach (var diagnostic in problems)
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
+            }
+        );
+
         context.RegisterSourceOutput(
             unitDeclarations
                 .Collect()
@@ -317,11 +342,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 foreach (var scope in NamespaceUnits.Of(files, entities, generatorConfig))
                 {
-                    foreach (var diagnostic in scope.Problems())
-                    {
-                        productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
-                    }
-
                     if (GroupDeclarationEmitter.Emit(scope) is { } source)
                     {
                         productionContext.AddSource(

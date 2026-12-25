@@ -117,10 +117,7 @@ internal static class CommandStatements
         NamingConvention convention
     ) =>
         shape.Kind == ReturningKind.Entity
-            ? EntityColumns.SelectColumnNames(
-                entity,
-                convention
-            )
+            ? EntityColumns.SelectColumnNames(entity, convention)
             : shape
                 .Members.Select(m =>
                 {

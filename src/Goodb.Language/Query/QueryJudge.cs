@@ -54,7 +54,13 @@ internal static class QueryJudge
 
             if (entities.Find(query.RootEntity, file.ModuleName) is not { } root)
             {
-                diagnostics.Add(entities.Unresolved(query.Name, file.FilePath, query.RootEntity));
+                diagnostics.Add(
+                    entities.Unresolved(
+                        query.Name,
+                        query.RootEntity,
+                        query.Body.SourceSegments[0].Location
+                    )
+                );
                 continue;
             }
 

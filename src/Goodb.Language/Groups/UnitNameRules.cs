@@ -133,12 +133,7 @@ internal static class UnitNameRules
 
         if (taken is not null)
         {
-            yield return AtFile(
-                DiagnosticDescriptors.GroupTypeNameTaken,
-                first.FilePath,
-                group,
-                taken
-            );
+            yield return AtGroup(DiagnosticDescriptors.GroupTypeNameTaken, first, group, taken);
         }
     }
 
@@ -149,9 +144,9 @@ internal static class UnitNameRules
     {
         if (SessionMembers.Contains(group.PropertyName))
         {
-            yield return AtFile(
+            yield return AtGroup(
                 DiagnosticDescriptors.GroupHidesSessionMember,
-                first.FilePath,
+                first,
                 group,
                 group.PropertyName
             );
@@ -219,14 +214,9 @@ internal static class UnitNameRules
         );
 
     // For what is wrong with the name of a group, which every one of its units carries.
-    private static DiagnosticInfo AtFile(
+    private static DiagnosticInfo AtGroup(
         DiagnosticDescriptor descriptor,
-        string filePath,
+        PlacedUnit first,
         params string[] args
-    ) =>
-        new(
-            descriptor,
-            new LocationInfo(filePath, default, default),
-            new EquatableArray<string>(args)
-        );
+    ) => new(descriptor, first.Unit.GroupLocation!, new EquatableArray<string>(args));
 }

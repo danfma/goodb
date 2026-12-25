@@ -15,11 +15,11 @@ internal sealed record PlacedUnit(UnitDeclaration Unit, string FilePath);
 /// </summary>
 /// <param name="Namespace">The generated namespace.</param>
 /// <param name="Units">The units, in file order.</param>
-/// <param name="Entities">The entity types in the namespace, each with the file that declares it.</param>
+/// <param name="Entities">The entity types in the namespace, each with where it is named.</param>
 internal sealed record NamespaceUnits(
     string Namespace,
     IReadOnlyList<PlacedUnit> Units,
-    IReadOnlyDictionary<string, string> Entities
+    IReadOnlyDictionary<string, LocationInfo> Entities
 )
 {
     /// <summary>The class that declares the properties of the session: <c>{Module}Groups</c>.</summary>
@@ -50,12 +50,14 @@ internal sealed record NamespaceUnits(
     {
         var entities = declaredEntities
             .SelectMany(
-                x => x.Names,
-                (file, name) =>
+                x => x.Entities,
+                (file, entity) =>
                     (
                         Namespace: config.NamespaceOf(file.FilePath, file.ModuleName),
-                        Name: name,
-                        file.FilePath
+                        entity.Name,
+                        file.FilePath,
+                        Location: entity.Location
+                            ?? new LocationInfo(file.FilePath, default, default)
                     )
             )
             .ToLookup(x => x.Namespace, System.StringComparer.Ordinal);
@@ -80,9 +82,9 @@ internal sealed record NamespaceUnits(
                     .ToDictionary(
                         e => e.Key,
                         e =>
-                            e.Select(d => d.FilePath)
-                                .OrderBy(p => p, System.StringComparer.Ordinal)
-                                .First(),
+                            e.OrderBy(d => d.FilePath, System.StringComparer.Ordinal)
+                                .First()
+                                .Location,
                         System.StringComparer.Ordinal
                     )
             ));

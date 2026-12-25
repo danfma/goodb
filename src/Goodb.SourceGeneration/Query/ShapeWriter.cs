@@ -94,9 +94,7 @@ internal static class ShapeWriter
         var type = construction.IsUserType ? "global::" + construction.Type : construction.Type;
 
         var arguments = construction.Arguments.Select(x =>
-            x.Member is null
-                ? Value(x.Value)
-                : $"{Naming.ToPascalCase(x.Member)}: {Value(x.Value)}"
+            x.Member is null ? Value(x.Value) : $"{Naming.ToPascalCase(x.Member)}: {Value(x.Value)}"
         );
 
         return $"new {type}({string.Join(", ", arguments)})";
@@ -153,9 +151,10 @@ internal static class ShapeWriter
             );
         }
 
-        var result = reader.Type is SetResultType
-            ? $"new {KeyedSet}<{element}>(elements, {Comparer(reader, element)})"
-            : "elements";
+        var result =
+            reader.Type is SetResultType
+                ? $"new {KeyedSet}<{element}>(elements, {Comparer(reader, element)})"
+                : "elements";
 
         return (
             $"new {ArrayOf(element, "column0.Length")}",

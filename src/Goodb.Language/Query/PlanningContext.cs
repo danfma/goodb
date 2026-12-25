@@ -52,12 +52,7 @@ internal sealed class PlanningContext(
 
         if (entity is null)
         {
-            diagnostics.Add(
-                entities.Unresolved(query.Name, filePath, name) with
-                {
-                    Location = location,
-                }
-            );
+            diagnostics.Add(entities.Unresolved(query.Name, name, location));
         }
 
         return entity;

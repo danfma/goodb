@@ -23,7 +23,8 @@ internal sealed record ShapePlan(
 internal abstract record ResultType(bool IsNullable);
 
 /// <summary>A type by its name: that of a value, or of a record of the result.</summary>
-internal sealed record NamedResultType(string Name, bool IsNullable = false) : ResultType(IsNullable);
+internal sealed record NamedResultType(string Name, bool IsNullable = false)
+    : ResultType(IsNullable);
 
 /// <summary>The elements of a collection, in their order.</summary>
 internal sealed record ListResultType(ResultType Element) : ResultType(false);
