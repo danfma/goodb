@@ -36,17 +36,9 @@ internal sealed class ProviderHarness : IAsyncDisposable
         switch (provider)
         {
             case "postgres":
-            {
-                var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
-                await container.StartAsync();
-                var connectionString = container.GetConnectionString();
-                await GoodbPostgres.EnsureCreatedAsync(connectionString);
-                return new ProviderHarness(
-                    GoodbPostgres.CreateSessionFactory(connectionString),
-                    connectionString,
-                    container
+                return await StartPostgresAsync(async connectionString =>
+                    await GoodbPostgres.EnsureCreatedAsync(connectionString)
                 );
-            }
 
             case "sqlite":
             {
@@ -65,6 +57,30 @@ internal sealed class ProviderHarness : IAsyncDisposable
                     provider,
                     "Unknown provider."
                 );
+        }
+    }
+
+    /// <summary>A PostgreSQL store whose schema <paramref name="createSchema"/> creates.</summary>
+    internal static async Task<ProviderHarness> StartPostgresAsync(Func<string, Task> createSchema)
+    {
+        var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+
+        try
+        {
+            await container.StartAsync();
+            var connectionString = container.GetConnectionString();
+            await createSchema(connectionString);
+
+            return new ProviderHarness(
+                GoodbPostgres.CreateSessionFactory(connectionString),
+                connectionString,
+                container
+            );
+        }
+        catch
+        {
+            await container.DisposeAsync();
+            throw;
         }
     }
 
