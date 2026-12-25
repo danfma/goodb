@@ -1,0 +1,44 @@
+using Goodb.Migrations.Authoring.Comparison;
+
+namespace Goodb.Migrations.Authoring.Planning.Blocking;
+
+/// <summary>
+/// The entities that <c>create</c> cannot write yet (specs/031, "What <c>create</c> writes"). Nothing is written for
+/// them, nor for what would not stand without them.
+/// </summary>
+internal static class BlockedEntities
+{
+    /// <returns>The blocked entities, and what is which when the modules that cannot move stay.</returns>
+    public static (SchemaMatch Match, Blockage Blockage) Of(
+        ReplayedSchema replayed,
+        SchemaShape project
+    )
+    {
+        var blockage = new Blockage();
+        var match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
+
+        // A module that stays keeps its tables, which may keep another from moving.
+        while (ModuleMoveRule.Apply(match, blockage))
+        {
+            match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
+        }
+
+        SharedColumnRule.Apply(match, blockage);
+        DroppedTargetRule.Apply(match, blockage);
+        KeylessTargetRule.Apply(match, replayed, blockage);
+
+        // What one of these blocks holds names and keys, which may block another.
+        var known = -1;
+
+        while (known < blockage.Entities.Count)
+        {
+            known = blockage.Entities.Count;
+            SharedTableRule.Apply(match, blockage);
+            HeldNameRule.Apply(match, replayed, blockage);
+            WaitingReferenceRule.Apply(match, blockage);
+            HeldKeyRule.Apply(match, blockage);
+        }
+
+        return (match, blockage);
+    }
+}
