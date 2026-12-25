@@ -78,6 +78,12 @@ internal sealed record CommandModel(
     /// <summary>Where the entity it writes is named.</summary>
     public LocationInfo? RootLocation { get; init; }
 
+    /// <summary>
+    /// The alias (035) that stands there where <see cref="RootEntity"/> is the entity it names; null where the entity is
+    /// written by its name.
+    /// </summary>
+    public string? RootAliasName { get; init; }
+
     /// <summary>Where the group that holds it is named (022).</summary>
     public LocationInfo? GroupLocation { get; init; }
 

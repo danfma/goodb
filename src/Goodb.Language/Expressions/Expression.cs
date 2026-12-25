@@ -412,7 +412,14 @@ internal sealed record MembershipExpression(
 }
 
 /// <summary>One part of a dotted name; <paramref name="IsConditional"/> says it follows <c>?.</c>.</summary>
-internal sealed record NameSegment(string Text, LocationInfo Location, bool IsConditional = false);
+internal sealed record NameSegment(string Text, LocationInfo Location, bool IsConditional = false)
+{
+    /// <summary>
+    /// The alias (035) that stands at <see cref="Location"/> where <see cref="Text"/> is the entity it names; null
+    /// where the name written is <see cref="Text"/>.
+    /// </summary>
+    public string? AliasName { get; init; }
+}
 
 /// <summary><c>parameter =&gt; body</c>, the argument of a method of a collection; the location is the name's.</summary>
 internal sealed record LambdaExpression(string Parameter, Expression Body, LocationInfo Location)
