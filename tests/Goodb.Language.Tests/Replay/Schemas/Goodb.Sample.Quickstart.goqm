@@ -1,0 +1,15 @@
+create module app;
+
+create entity User {
+  @primary id: Uuid;
+  email: String;
+  created_at: DateTime;
+  bio: String?;
+  @concurrency version: Int;
+}
+
+create entity Post {
+  @primary id: Uuid;
+  title: String;
+  author: User;
+}

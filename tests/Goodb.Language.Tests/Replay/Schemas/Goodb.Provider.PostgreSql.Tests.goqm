@@ -1,0 +1,8 @@
+create module catalog;
+
+create entity Widget { @primary id: Uuid; name: String; quantity: Int; }
+create entity Account { @primary id: Uuid; balance: Int; @concurrency version: Int; }
+create entity StockItem { @primary id: Uuid; itemName: String; }
+create entity Document { @primary id: Uuid; data: Json; }
+create entity Author { @primary id: Uuid; name: String; }
+create entity Article { @primary id: Uuid; title: String; writer: Author; }
