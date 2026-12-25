@@ -2,7 +2,7 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.Migrations.Authoring.Planning;
+namespace Goodb.Migrations.Authoring.Matching;
 
 /// <summary>What <c>alter</c> and <c>restore</c> can make of a column.</summary>
 internal static class ColumnAlteration
