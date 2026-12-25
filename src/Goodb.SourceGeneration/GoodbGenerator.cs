@@ -48,7 +48,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             )
             .WithTrackingName(TrackingNames.Config);
 
-        // A file listed twice is read once: its sources would have the same names.
+        // A path is read once, however often it is listed: its sources would have the same names. Only a broken build
+        // gives one path two contents, and the first of them is read.
         var files = context
             .AdditionalTextsProvider.Where(static text =>
                 text.Path.EndsWith(".goql", StringComparison.Ordinal)
@@ -61,7 +62,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
             )
             .Collect()
-            .SelectMany(static (all, _) => all.Distinct());
+            .SelectMany(static (all, _) =>
+                all.GroupBy(x => x.Path, StringComparer.Ordinal).Select(x => x.First())
+            );
 
         var declaredSchemas = files
             .WithTrackingName(TrackingNames.LoadDslFiles)

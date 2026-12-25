@@ -58,6 +58,24 @@ public sealed class SourceNameTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // Only a broken build gives one path two contents.
+    [Test]
+    [Arguments("query q() { from a in A select a }", "query r() { from a in A select a }")]
+    [Arguments(
+        "mutation q(k: Int) { delete A a where a.id == k }",
+        "mutation r(k: Int) { delete A a where a.id == k }"
+    )]
+    [Arguments("entity B { @primary id: Int; }", "entity C { @primary id: Int; }")]
+    public async Task One_path_with_two_contents_is_one_file_the_first(string first, string second)
+    {
+        var result = Run(("s/a.goql", Schema), ("s/q.goql", Unit(first)), ("s/q.goql", Unit(second)));
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(Sources(result)).Contains(first.Contains('B') ? "class B" : " Q(");
+        await Assert.That(Sources(result)).DoesNotContain(first.Contains('B') ? "class C" : " R(");
+    }
+
     [Test]
     public async Task Groups_of_namespaces_that_differ_in_case_are_both_declared()
     {
