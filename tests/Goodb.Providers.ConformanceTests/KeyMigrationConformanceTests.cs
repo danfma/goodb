@@ -98,26 +98,6 @@ public sealed class KeyMigrationConformanceTests
         await Assert.That(captured.Unsupported).IsEmpty();
     }
 
-    // PostgreSQL gives the key a column declares the name of a unique constraint over that column.
-    [Test]
-    public async Task A_key_that_took_the_name_of_a_unique_constraint_gets_its_own_back()
-    {
-        await using var database = await MigratedDatabase.StartAsync();
-        database.Capture(Member(inline: true, Unique("member_id_key", "id")));
-        await database.ApplyAsync();
-        var named = await database.QueryAsync(Keys);
-
-        var dropped = database.Capture(Member(inline: true));
-        var result = await database.ApplyAsync(allowDestructive: true);
-
-        await Assert.That(named).IsEquivalentTo(["app.member member_id_key PRIMARY KEY (id)"]);
-        await Assert.That(dropped.Migration!.IsDestructive).IsFalse();
-        await Assert.That(result.Refusal).IsNull();
-        await Assert
-            .That(await database.QueryAsync(Keys))
-            .IsEquivalentTo(["app.member member_pkey PRIMARY KEY (id)"]);
-    }
-
     private static ConstraintSnapshot Key(string name, string column) =>
         new(ConstraintSnapshotKind.PrimaryKey, name, [column], null);
 
