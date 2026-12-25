@@ -21,6 +21,17 @@ public sealed class NowConformanceTests
 
     private static readonly TimeSpan Future = TimeSpan.FromMinutes(2);
 
+    private static readonly string[] ExpectedConditions =
+    [
+        "expired: 1",
+        "expired or due: 1",
+        "alive: 2",
+        "alive or due: 2",
+        "stamped before: 1",
+        "now on the left: 1",
+        "other than now: 1 2",
+    ];
+
     [Test]
     [Arguments(DateTimeKind.Utc)]
     [Arguments(DateTimeKind.Local)]
@@ -149,17 +160,6 @@ public sealed class NowConformanceTests
             .That(sqlite)
             .IsEquivalentTo(["alone: two instants", "in a transaction: two instants"]);
     }
-
-    private static readonly string[] ExpectedConditions =
-    [
-        "expired: 1",
-        "expired or due: 1",
-        "alive: 2",
-        "alive or due: 2",
-        "stamped before: 1",
-        "now on the left: 1",
-        "other than now: 1 2",
-    ];
 
     // Row 1 expired a little before now and row 2 expires a little after it.
     private static async Task Seed(ISession session, DateTimeKind kind)

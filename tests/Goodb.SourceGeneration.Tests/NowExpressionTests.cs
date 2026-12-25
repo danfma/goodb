@@ -67,6 +67,26 @@ public sealed class NowExpressionTests
         await Assert.That(diagnostics[0]).Contains(message);
     }
 
+    // An assignment holds a function to the same name as a condition does.
+    [Test]
+    [Arguments("m.at = app::now()", "ORM065", "'app::now()' does not exist")]
+    [Arguments("m.seen = app::today()", "ORM065", "'app::today()' does not exist")]
+    [Arguments("m.at = std::today()", "ORM059", "std::today")]
+    public async Task An_assignment_takes_no_function_of_another_library(
+        string assignment,
+        string id,
+        string message
+    )
+    {
+        var diagnostics = Diagnostics(
+            Schema
+                + $"\n\nmutation q() {{ update Moment m where m.id == 1 set {{ {assignment} }} }}"
+        );
+
+        await Assert.That(diagnostics.Single().Split(' ')[0]).IsEqualTo(id);
+        await Assert.That(diagnostics[0]).Contains(message);
+    }
+
     // SQLite takes no clock in a constraint.
     [Test]
     public async Task A_check_does_not_read_the_clock()

@@ -51,6 +51,46 @@ public sealed class ToolApplyConformanceTests
         await Assert.That(error).Contains("42703");
     }
 
+    // Both streams into one, as a terminal shows them.
+    [Test]
+    public async Task A_failure_is_told_after_what_was_applied_and_before_the_error()
+    {
+        await using var database = await MigratedDatabase.CreateAsync();
+        database.Capture(Members(Id));
+
+        var broken = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Check,
+            "member_missing_check",
+            [],
+            "\"missing\" > 0"
+        );
+
+        database.Capture(new(1, ["app"], [new TableSnapshot("app", "member", [Id], [broken])]));
+
+        var start = new ProcessStartInfo("/bin/sh")
+        {
+            ArgumentList =
+            {
+                "-c",
+                "exec dotnet \"$0\" migration apply --migrations-dir \"$1\" 2>&1",
+                Path.Combine(AppContext.BaseDirectory, "Goodb.Tool.dll"),
+                database.MigrationsDirectory,
+            },
+            RedirectStandardOutput = true,
+            Environment = { ["GOODB_DB"] = database.ConnectionString },
+        };
+
+        using var process = Process.Start(start)!;
+        var shown = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        var lines = shown.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        await Assert.That(lines[0]).IsEqualTo("Applied: 0001");
+        await Assert.That(lines[1]).IsEqualTo("Migration 0002 'step' failed.");
+        await Assert.That(lines[2]).StartsWith("42703");
+    }
+
     // A caller of the library keeps the exception of the database, which says which migration it stopped.
     [Test]
     public async Task A_failure_keeps_its_type_and_tells_the_migration()
@@ -74,6 +114,7 @@ public sealed class ToolApplyConformanceTests
             .Throws<PostgresException>();
 
         await Assert.That(failure!.SqlState).IsEqualTo("23505");
+
         await Assert
             .That(failure.Data[MigrationRunner.FailedMigrationKey])
             .IsEqualTo("0002 'step'");

@@ -245,26 +245,36 @@ internal static class MigrationCommands
 
         try
         {
-            return await MigrationRunner.ApplyAsync(
+            var result = await MigrationRunner.ApplyAsync(
                 dataSource,
                 migrationsDir,
                 allowDestructive,
                 applied.Add
             );
+
+            await TellAppliedAsync(applied);
+
+            return result;
         }
         catch (Exception exception)
-            when (exception.Data[MigrationRunner.FailedMigrationKey] is string failed)
         {
+            await TellAppliedAsync(applied);
+
             // Before the error itself, which is told where the command ends.
-            await Console.Error.WriteLineAsync($"Migration {failed} failed.");
+            if (exception.Data[MigrationRunner.FailedMigrationKey] is string failed)
+            {
+                await Console.Error.WriteLineAsync($"Migration {failed} failed.");
+            }
+
             throw;
         }
-        finally
+    }
+
+    private static async Task TellAppliedAsync(List<string> applied)
+    {
+        if (applied.Count > 0)
         {
-            if (applied.Count > 0)
-            {
-                await Console.Out.WriteLineAsync("Applied: " + string.Join(", ", applied));
-            }
+            await Console.Out.WriteLineAsync("Applied: " + string.Join(", ", applied));
         }
     }
 
