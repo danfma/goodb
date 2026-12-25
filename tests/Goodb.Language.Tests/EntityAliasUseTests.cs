@@ -75,7 +75,7 @@ public sealed class EntityAliasUseTests
         ProjectCheck
             .Run(
                 [new ProjectFile("schema/shop.goql", Text)],
-                new GeneratorConfig("", "", NamingConvention.SnakeCase, default)
+                new ProjectSettings("", "", NamingConvention.SnakeCase, default)
             )
             .Files[0]
             .Units;

@@ -39,7 +39,7 @@ internal static class MutationJudge
     public static JudgedMutations Judge(
         CommandFile file,
         IEnumerable<SchemaModel> schemas,
-        GeneratorConfig settings,
+        ProjectSettings settings,
         CancellationToken cancellationToken = default
     )
     {

@@ -13,7 +13,7 @@ namespace Goodb.Parity.Tests;
 // Feature 036: what is not finished is told once, by its syntax error. Nothing that only follows from it is said.
 public sealed partial class HalfWrittenTests
 {
-    private static readonly GeneratorConfig OfNoBuild = new(
+    private static readonly ProjectSettings OfNoBuild = new(
         "",
         "",
         NamingConvention.SnakeCase,

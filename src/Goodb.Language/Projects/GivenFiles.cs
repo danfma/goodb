@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 
-namespace Goodb.SourceGeneration;
+namespace Goodb.SourceGeneration.Projects;
 
 /// <summary>
 /// The files that the compiler gave, each read once: a path that is listed more than once, and the second path of a file
@@ -14,7 +14,7 @@ internal static class GivenFiles
 {
     public static ImmutableArray<T> ReadOnce<T>(
         IEnumerable<T> files,
-        GeneratorConfig config,
+        ProjectSettings config,
         Func<T, string> pathOf,
         Func<T, string> textOf
     )
@@ -41,7 +41,7 @@ internal static class GivenFiles
 
     // It ends as the file of the project does from the project folder on, and no Link puts it elsewhere. A project
     // opened through a symbolic link has two such paths for a file that it lists by its real one.
-    private static bool IsSecondPath(string path, string pathInProject, GeneratorConfig config)
+    private static bool IsSecondPath(string path, string pathInProject, ProjectSettings config)
     {
         var whole = path.Replace('\\', '/');
         var link = config.LinkOf(path)?.Replace('\\', '/');
