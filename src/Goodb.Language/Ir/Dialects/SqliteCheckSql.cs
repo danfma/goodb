@@ -19,10 +19,10 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
 
     private SqliteCheckSql(bool convertsComputed) => _convertsComputed = convertsComputed;
 
-    public static SqliteCheckSql For(SqlExpr condition) => new(ConvertsComputed(condition));
-
     /// <summary>A check whose only conversions are those of a column or a literal, as that of a bound.</summary>
     public static SqliteCheckSql ForOperands { get; } = new(false);
+
+    public static SqliteCheckSql For(SqlExpr condition) => new(ConvertsComputed(condition));
 
     /// <summary>
     /// Whether the check converts to a <c>Decimal</c> or a <c>Float</c> something that is not directly a column or a
