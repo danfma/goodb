@@ -436,12 +436,13 @@ public sealed class MigrationApplierConformanceTests
     {
         await using var database = await CreateAsync();
         await using var holder = await database.DataSource.OpenAsync();
-        await holder.BeginTransactionAsync();
+        await holder.BeginAsync();
         await holder.LockSchemaAsync();
 
         var apply = database.ApplyAsync(Initial());
 
-        await Assert.That(await Task.WhenAny(apply, Task.Delay(1000))).IsNotEqualTo(apply);
+        await Task.WhenAny(apply, Task.Delay(1000));
+        await Assert.That(apply.IsCompleted).IsFalse();
 
         await holder.CommitAsync();
 
