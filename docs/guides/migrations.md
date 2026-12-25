@@ -191,4 +191,6 @@ apart, so install the tool again when you update the sources.
 - There are no down migrations.
 - Changes that cannot be generated, such as the type of a member, are listed by `create`. When there is nothing else to
   write, it creates no migration and fails.
+- A changed `@default` is an operation (`setDefault`) that destroys nothing. A member that gains or loses `@generated` in
+  an existing table is listed as a change that cannot be generated.
 - A database that already has its tables starts with [`baseline`](existing-databases.md#migrations-the-baseline).

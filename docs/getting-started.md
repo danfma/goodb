@@ -101,12 +101,11 @@ Write units live in `.goql` files and use `mutation`:
 ```goql
 module app;
 
-mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int) {
+mutation create_user(id: Uuid, email: String, created_at: DateTime) {
   insert User u {
     u.id = id
     u.email = email
     u.created_at = created_at
-    u.version = version
   }
 }
 ```
