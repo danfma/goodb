@@ -314,8 +314,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             .Append(string.Join(", ", columns))
             .Append(')');
 
-        AppendSource(sb, collection.From, collection.Joins);
-        AppendWhere(sb, collection.Where);
+        AppendSource(sb, collection.Rows);
+        AppendWhere(sb, collection.Rows.Where);
         sb.Append(')');
 
         return [sb.ToString(), .. Enumerable.Repeat("NULL", collection.Columns.Count - 1)];

@@ -514,9 +514,12 @@ internal static class EntityBindingEmitter
         }
         else
         {
-            var select = new SelectStatement(
-                table,
-                colNames,
+            var select = new SelectBlock(
+                new TableSource(table, Alias: null),
+                [.. colNames.Select(x => new ExpressionItem(new ColumnExpr(null, x)))]
+            )
+            {
+                Where =
                 [
                     new ComparisonExpr(
                         new ColumnExpr(null, EntityColumns.ValueColumn(key, convention)),
@@ -525,10 +528,7 @@ internal static class EntityBindingEmitter
                         GoodbType.From(key.DslType)
                     ),
                 ],
-                [],
-                Limit: null,
-                Offset: null
-            );
+            };
 
             writer.Line($"return new {Stmt}(");
             DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
