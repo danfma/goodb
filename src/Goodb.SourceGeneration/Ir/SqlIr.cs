@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Schema;
 
@@ -82,16 +83,6 @@ internal sealed record ConflictResolution(IReadOnlyList<string> Key, ConflictUpd
 /// <param name="RowAlias">The name the existing row has in the assignments.</param>
 /// <param name="Assignments">What is written to it.</param>
 internal sealed record ConflictUpdate(string RowAlias, IReadOnlyList<SqlAssignment> Assignments);
-
-/// <summary>A SELECT with an optional WHERE / ORDER BY / LIMIT / OFFSET.</summary>
-internal sealed record SelectStatement(
-    TableRef Table,
-    IReadOnlyList<string> Columns,
-    IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<SqlOrderExpr> OrderBy,
-    SqlLimit? Limit,
-    SqlLimit? Offset
-) : SqlStatement;
 
 /// <summary>A DELETE with a WHERE clause and an optional <c>RETURNING</c> column list (003 FR-017).</summary>
 internal sealed record DeleteStatement(
@@ -206,8 +197,14 @@ internal sealed record SqlLimit(
 // columns, and operators per dialect.
 // ---------------------------------------------------------------------------------------------------
 
-/// <summary>An (optionally schema-qualified) table bound to an alias in a relational FROM/JOIN.</summary>
-internal sealed record FromItem(TableRef Table, string Alias);
+/// <summary>What the <c>FROM</c> of a block, or a join of it, reads rows from, and the name its columns have.</summary>
+internal abstract record RowSource(string? Alias);
+
+/// <summary>A table. Without an alias its columns are written bare, which only a block over one table can do.</summary>
+internal sealed record TableSource(TableRef Table, string? Alias) : RowSource(Alias);
+
+/// <summary>A block as a source of rows: a derived table.</summary>
+internal sealed record BlockSource(SelectBlock Block, string Name) : RowSource(Name);
 
 /// <summary>The kind of join.</summary>
 internal enum JoinKind
@@ -358,10 +355,13 @@ internal sealed record CaseExpr(SqlExpr Condition, SqlExpr Then, SqlExpr Otherwi
 
 internal sealed record CoalesceExpr(SqlExpr Value, SqlExpr Fallback) : SqlExpr;
 
-/// <summary>A JOIN onto an aliased table with an ON predicate.</summary>
-internal sealed record SqlJoin(FromItem Target, JoinKind Kind, SqlExpr On);
+/// <summary>What is added, in order, to the rows of the source of a block.</summary>
+internal abstract record SqlJoinClause;
 
-/// <summary>What a relational SELECT returns, in ordinal order.</summary>
+/// <summary>A JOIN onto a source with an ON predicate.</summary>
+internal sealed record SqlJoin(RowSource Target, JoinKind Kind, SqlExpr On) : SqlJoinClause;
+
+/// <summary>What a SELECT returns, in ordinal order.</summary>
 internal abstract record SqlSelectItem;
 
 /// <summary>One ordinal: an expression with an optional output alias.</summary>
@@ -374,42 +374,33 @@ internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlS
 internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending, GoodbType Type, bool CanBeNull);
 
 /// <summary>
-/// The children of the current row, aggregated column by column (018). It takes one ordinal of the result per
-/// column; what each ordinal holds is agreed between a dialect's renderer and its provider's
-/// <c>ICollectionReader</c> (<c>specs/018-typed-collections/spec.md</c>, "Transport contract").
+/// The rows that belong to the current row, aggregated column by column (018): each item of <paramref name="Rows"/>
+/// is one column. It takes one ordinal of the result per column; what each ordinal holds is agreed between a
+/// dialect's renderer and its provider's <c>ICollectionReader</c> (<c>specs/018-typed-collections/spec.md</c>,
+/// "Transport contract").
 /// </summary>
-internal sealed record CollectionItem(
-    FromItem From,
-    IReadOnlyList<SqlJoin> Joins,
-    IReadOnlyList<SqlExpr> Columns,
-    IReadOnlyList<SqlExpr> Where
-) : SqlSelectItem
+/// <param name="Rows">The block that reads the elements, correlated with the current row.</param>
+/// <param name="Alias">The name the collection has in the statement around it.</param>
+internal sealed record CollectionItem(SelectBlock Rows, string Alias) : SqlSelectItem
 {
-    /// <summary>The order of every column alike, which only a <c>List</c> has (030); empty for no order.</summary>
+    public IReadOnlyList<SqlExpr> Columns { get; } =
+    [.. Rows.Items.Select(x => ((ExpressionItem)x).Expr)];
+}
+
+/// <summary>
+/// A SELECT, and a source of rows for another one: a <c>FROM</c>, joins, items, a conjunctive WHERE, ORDER BY and a
+/// page. Every query is one of these, and so is what a query in parentheses reads.
+/// </summary>
+internal sealed record SelectBlock(RowSource From, IReadOnlyList<SqlSelectItem> Items)
+    : SqlStatement
+{
+    public IReadOnlyList<SqlJoinClause> Joins { get; init; } = [];
+
+    public IReadOnlyList<SqlExpr> Where { get; init; } = [];
+
     public IReadOnlyList<SqlOrderExpr> OrderBy { get; init; } = [];
-}
 
-/// <summary>
-/// A relational SELECT: an aliased FROM, zero or more JOINs, expression select-items, a conjunctive
-/// WHERE, ORDER BY, and LIMIT/OFFSET. Emitted when a query navigates relationships; the flat
-/// <see cref="SelectStatement"/> remains for single-table queries so their output stays byte-identical.
-/// </summary>
-internal sealed record JoinedSelectStatement(
-    FromItem From,
-    IReadOnlyList<SqlJoin> Joins,
-    IReadOnlyList<SqlSelectItem> Items,
-    IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<SqlOrderExpr> OrderBy,
-    SqlLimit? Limit,
-    SqlLimit? Offset
-) : SqlStatement
-{
-    /// <summary>Set when the page has to be chosen before the collections are read (016 FR-021).</summary>
-    public PageSource? Page { get; init; }
-}
+    public SqlLimit? Take { get; init; }
 
-/// <summary>
-/// The derived table that chooses a page: the joins that its conditions and keys need inside it, and the columns of
-/// the <c>FROM</c> entity that it passes on, named one by one so the order and the extras of the table do not reach it.
-/// </summary>
-internal sealed record PageSource(IReadOnlyList<SqlJoin> Joins, IReadOnlyList<string> Columns);
+    public SqlLimit? Skip { get; init; }
+}
