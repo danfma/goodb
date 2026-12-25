@@ -17,7 +17,7 @@ namespace Goodb.Provider.Sqlite;
 /// commit that SQLite makes when a statement with <c>RETURNING</c> is reset. So each attempt here goes to SQLite,
 /// which answers at once.
 /// </remarks>
-internal sealed class LockWait(SqliteConnection connection)
+internal sealed class LockWait(SqliteConnection connection, Lock connectionUse)
 {
     private const int LongestPauseInMilliseconds = 100;
 
@@ -34,14 +34,11 @@ internal sealed class LockWait(SqliteConnection connection)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Disposing the session is how a caller can close the connection while its call waits.
-            ObjectDisposedException.ThrowIf(connection.State != ConnectionState.Open, connection);
             var started = Stopwatch.GetTimestamp();
 
             try
             {
-                var code = raw.sqlite3_exec(connection.Handle, sql);
-                SqliteException.ThrowExceptionForRC(code, connection.Handle);
+                Attempt(sql);
 
                 return;
             }
@@ -50,6 +47,18 @@ internal sealed class LockWait(SqliteConnection connection)
                 await Task.Delay(pause, cancellationToken).ConfigureAwait(false);
                 _waited += Stopwatch.GetElapsedTime(started);
             }
+        }
+    }
+
+    // Under the lock of the session, so that another thread cannot roll back or close the connection in the middle
+    // of it: between two attempts it can, which is how a caller gives up a waiting call.
+    private void Attempt(string sql)
+    {
+        lock (connectionUse)
+        {
+            ObjectDisposedException.ThrowIf(connection.State != ConnectionState.Open, connection);
+            var code = raw.sqlite3_exec(connection.Handle, sql);
+            SqliteException.ThrowExceptionForRC(code, connection.Handle);
         }
     }
 

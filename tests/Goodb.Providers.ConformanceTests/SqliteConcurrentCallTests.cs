@@ -26,6 +26,9 @@ public sealed class SqliteConcurrentCallTests
     private static PreparedStatement RestockAll =>
         new("UPDATE \"catalog.widget\" SET quantity = 7 RETURNING quantity");
 
+    private static PreparedStatement RestockUncounted =>
+        new("UPDATE \"catalog.widget\" SET quantity = 7");
+
     // Run inside the transaction of the first write, a second one would be undone with it after reporting success.
     [Test]
     [Arguments(SecondCall.Write)]
@@ -118,6 +121,97 @@ public sealed class SqliteConcurrentCallTests
 
         await session.CommitAsync();
         await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(7);
+    }
+
+    // The connection is not safe for two threads. A dispose lands somewhere else in the wait each time: none of
+    // those places may give another error than the one for a disposed session.
+    [Test]
+    [NotInParallel]
+    public async Task Disposing_a_session_at_any_point_of_a_wait_gives_the_disposed_error()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Pooling=False");
+        await database.SeedAsync(Guid.NewGuid());
+        await using var reading = await database.HoldReadLockAsync();
+        var failures = new HashSet<string>();
+
+        for (var time = 0; time < 2000; time++)
+        {
+            var session = await database.DataSource.OpenAsync();
+            var writing = Task.Run(async () => await session.ExecuteAsync(RestockUncounted));
+            Thread.SpinWait(Random.Shared.Next(20_000));
+            await session.DisposeAsync();
+            failures.Add((await FailureOfAsync(writing))?.GetType().Name ?? "none");
+        }
+
+        await Assert.That(failures).IsEquivalentTo([nameof(ObjectDisposedException)]);
+    }
+
+    // A dispose that rolls back between the BEGIN of a write and its statement would leave the statement to commit
+    // on its own. The parameters of a statement are bound between the two.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Disposing_a_session_waits_for_the_statement_of_a_write(bool inTransaction)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        var session = await database.DataSource.OpenAsync();
+        using var reached = new ManualResetEventSlim();
+        using var goOn = new ManualResetEventSlim();
+
+        if (inTransaction)
+        {
+            await session.BeginAsync();
+        }
+
+        var statement = new PreparedStatement(
+            "UPDATE \"catalog.widget\" SET quantity = 7",
+            _ =>
+            {
+                reached.Set();
+                goOn.Wait(Patience);
+            }
+        );
+
+        var writing = Task.Run(async () => await session.ExecuteAsync(statement));
+        reached.Wait(Patience);
+        var disposing = Task.Run(async () => await session.DisposeAsync());
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        var disposedMeanwhile = disposing.IsCompleted;
+        goOn.Set();
+        await disposing;
+        var failure = await FailureOfAsync(writing);
+
+        await Assert.That(disposedMeanwhile).IsFalse();
+
+        // The dispose may come before the commit or after it: the call says which.
+        if (!inTransaction && failure is null)
+        {
+            await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(7);
+        }
+        else
+        {
+            await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
+        }
+
+        if (failure is not null)
+        {
+            await Assert.That(failure).IsTypeOf<ObjectDisposedException>();
+        }
+    }
+
+    private static async Task<Exception?> FailureOfAsync(Task call)
+    {
+        try
+        {
+            await call;
+            return null;
+        }
+        catch (Exception exception)
+        {
+            return exception;
+        }
     }
 
     private static async Task CallAsync(

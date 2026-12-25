@@ -14,6 +14,11 @@ namespace Goodb.Provider.Sqlite;
 /// The transaction is not one of the driver, whose BEGIN and COMMIT block the thread while they wait.</summary>
 internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 {
+    // Held for each use of the connection that another thread must not cut into: an attempt of a wait, the start of
+    // a statement, a rollback, the close. The close therefore waits for the one that runs. The rows that a query
+    // gives after its first step are read without it.
+    private readonly Lock _connectionUse = new();
+
     private bool _inTransaction;
     private int _transactionCalls;
 
@@ -34,7 +39,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
                 );
             }
 
-            await new LockWait(connection)
+            await new LockWait(connection, _connectionUse)
                 .ExecuteAsync("BEGIN IMMEDIATE", cancellationToken)
                 .ConfigureAwait(false);
 
@@ -59,7 +64,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         {
             ThrowIfRolledBackBySqlite();
 
-            await new LockWait(connection)
+            await new LockWait(connection, _connectionUse)
                 .ExecuteAsync("COMMIT", cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -101,7 +106,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         if (CommitsOnItsOwn(statement))
         {
             return await CommitWhenFreeAsync(
-                    () => CountAsync(statement, cancellationToken),
+                    () => Count(statement, cancellationToken),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -109,7 +114,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
         ThrowIfInTransactionCall();
 
-        return await CountAsync(statement, cancellationToken).ConfigureAwait(false);
+        return Count(statement, cancellationToken);
     }
 
     // A read is handed to the driver as it is, with no iterator of its own around it.
@@ -120,20 +125,26 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     ) =>
         IsWrite(statement.Sql)
             ? WriteAsync(statement, materialize, cancellationToken)
-            : StreamAsync(statement, materialize, isOwnWrite: false, cancellationToken);
+            : StreamAsync(statement, materialize, cancellationToken);
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        try
+        // The driver closes on the calling thread, so nothing is given up by not awaiting it.
+        lock (_connectionUse)
         {
-            // The transaction of a write that is still waiting counts too: closing the connection would hand it to
-            // the pool with its lock.
-            EndTransaction();
+            try
+            {
+                // The transaction of a write that is still waiting counts too: closing the connection would hand
+                // it to the pool with its lock.
+                EndTransaction();
+            }
+            finally
+            {
+                connection.Dispose();
+            }
         }
-        finally
-        {
-            await connection.DisposeAsync().ConfigureAwait(false);
-        }
+
+        return ValueTask.CompletedTask;
     }
 
     private void EndTransaction()
@@ -164,7 +175,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         !_inTransaction && IsWrite(statement.Sql);
 
     private async ValueTask<TResult> CommitWhenFreeAsync<TResult>(
-        Func<ValueTask<TResult>> write,
+        Func<TResult> write,
         CancellationToken cancellationToken
     )
     {
@@ -172,12 +183,12 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
         try
         {
-            var wait = new LockWait(connection);
+            var wait = new LockWait(connection, _connectionUse);
             await wait.ExecuteAsync("BEGIN IMMEDIATE", cancellationToken).ConfigureAwait(false);
 
             try
             {
-                var result = await write().ConfigureAwait(false);
+                var result = write();
                 await wait.ExecuteAsync("COMMIT", cancellationToken).ConfigureAwait(false);
 
                 return result;
@@ -218,24 +229,52 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     // is the one the caller has to see.
     private void RollBackUnlessSqliteDid()
     {
-        // A closed connection has nothing to roll back: the session did it before closing.
-        if (
-            connection.State == ConnectionState.Open
-            && raw.sqlite3_get_autocommit(connection.Handle) == 0
-        )
+        lock (_connectionUse)
         {
-            raw.sqlite3_exec(connection.Handle, "ROLLBACK");
+            // A closed connection has nothing to roll back: the session did it before closing.
+            if (
+                connection.State == ConnectionState.Open
+                && raw.sqlite3_get_autocommit(connection.Handle) == 0
+            )
+            {
+                raw.sqlite3_exec(connection.Handle, "ROLLBACK");
+            }
         }
     }
 
-    private async ValueTask<int> CountAsync(
+    // The driver runs a statement on the calling thread, so these are not asynchronous.
+    private int Count(PreparedStatement statement, CancellationToken cancellationToken)
+    {
+        lock (_connectionUse)
+        {
+            using var command = CreateCommand(statement);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return command.ExecuteNonQuery();
+        }
+    }
+
+    private List<TRow> ReadAll<TRow>(
         PreparedStatement statement,
+        RowMaterializer<TRow> materialize,
         CancellationToken cancellationToken
     )
     {
-        await using var command = CreateCommand(statement);
+        lock (_connectionUse)
+        {
+            using var command = CreateCommand(statement);
+            using var reader = StartReading(command, cancellationToken);
+            var fieldReader = new SqliteFieldReader(reader);
+            var all = new List<TRow>();
 
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            while (reader.Read())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                all.Add(materialize(fieldReader));
+            }
+
+            return all;
+        }
     }
 
     // Outside a transaction the rows of a write are all read before it commits, and given only after it did. Which
@@ -246,15 +285,10 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        var rows = StreamAsync(
-            statement,
-            materialize,
-            isOwnWrite: !_inTransaction,
-            cancellationToken
-        );
-
         if (_inTransaction)
         {
+            var rows = StreamAsync(statement, materialize, cancellationToken);
+
             await foreach (var row in rows.ConfigureAwait(false))
             {
                 yield return row;
@@ -263,7 +297,10 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
             yield break;
         }
 
-        var written = await CommitWhenFreeAsync(() => ReadAllAsync(rows), cancellationToken)
+        var written = await CommitWhenFreeAsync(
+                () => ReadAll(statement, materialize, cancellationToken),
+                cancellationToken
+            )
             .ConfigureAwait(false);
 
         foreach (var row in written)
@@ -275,19 +312,12 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     private async IAsyncEnumerable<TRow> StreamAsync<TRow>(
         PreparedStatement statement,
         RowMaterializer<TRow> materialize,
-        bool isOwnWrite,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        // The write of a transaction of its own is the call that the others are refused for.
-        if (!isOwnWrite)
-        {
-            ThrowIfInTransactionCall();
-        }
-
+        ThrowIfInTransactionCall();
         await using var command = CreateCommand(statement);
-        await using var reader = (SqliteDataReader)
-            await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        await using var reader = StartReading(command, cancellationToken);
         var fieldReader = new SqliteFieldReader(reader);
 
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -298,30 +328,41 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
     private SqliteCommand CreateCommand(PreparedStatement statement)
     {
-        ThrowIfRolledBackBySqlite();
-        var command = connection.CreateCommand();
-        command.CommandText = statement.Sql;
-        statement.BindParameters?.Invoke(new SqliteParameterWriter(command.Parameters));
-        return command;
+        lock (_connectionUse)
+        {
+            ThrowIfClosed();
+            ThrowIfRolledBackBySqlite();
+            var command = connection.CreateCommand();
+            command.CommandText = statement.Sql;
+            statement.BindParameters?.Invoke(new SqliteParameterWriter(command.Parameters));
+
+            return command;
+        }
     }
+
+    // The first step of a statement makes all of its changes, the rows of a RETURNING included.
+    private SqliteDataReader StartReading(
+        SqliteCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        lock (_connectionUse)
+        {
+            ThrowIfClosed();
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return command.ExecuteReader();
+        }
+    }
+
+    private void ThrowIfClosed() =>
+        ObjectDisposedException.ThrowIf(connection.State != ConnectionState.Open, connection);
 
     private static InvalidOperationException SecondCall() =>
         new(
             "The session is in the middle of a call that writes, begins or commits. A session runs one call at a "
                 + "time; open another session for a second one."
         );
-
-    private static async ValueTask<List<TRow>> ReadAllAsync<TRow>(IAsyncEnumerable<TRow> rows)
-    {
-        var all = new List<TRow>();
-
-        await foreach (var row in rows.ConfigureAwait(false))
-        {
-            all.Add(row);
-        }
-
-        return all;
-    }
 
     // The writes the generator renders start with their verb. SQL written by hand that starts otherwise, with a
     // comment or WITH, is left to the driver.
