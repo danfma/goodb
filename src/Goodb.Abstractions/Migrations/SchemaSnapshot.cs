@@ -32,7 +32,7 @@ public sealed record TableSnapshot(
 )
 {
     /// <summary>
-    /// Whether <c>db("…")</c> gave <see cref="Name"/>, which is then the whole name of the table on a dialect without
+    /// Whether <c>@table</c> gave <see cref="Name"/>, which is then the whole name of the table on a dialect without
     /// schemas. Left out of migration artifacts when not, so those written before 027 keep their content hash.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

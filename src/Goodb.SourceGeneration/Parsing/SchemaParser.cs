@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <param name="ModuleName">The declared module name (or <c>Goodb.Generated</c> when omitted).</param>
 /// <param name="Entities">The parsed entities.</param>
 /// <param name="Diagnostics">Syntax/type diagnostics collected during parsing.</param>
-/// <param name="ModuleSchema">The database schema that <c>db("…")</c> gives the module, or none.</param>
+/// <param name="ModuleSchema">The database schema that <c>@schema("…")</c> gives the module, or none.</param>
 internal readonly record struct ParseResult(
     string ModuleName,
     IReadOnlyList<EntityModel> Entities,

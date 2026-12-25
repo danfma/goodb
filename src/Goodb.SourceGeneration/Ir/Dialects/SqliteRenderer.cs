@@ -38,7 +38,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     public override string QualifyTable(TableRef table) => Quote(TableName(table));
 
     /// <summary>The name of the table of a module schema, which SQLite compares ignoring case.</summary>
-    // A name from db("…") is the whole name. A module name holds no dot, so otherwise the first one always separates
+    // A name from @table is the whole name. A module name holds no dot, so otherwise the first one always separates
     // the module from the entity (027).
     public static string TableName(TableRef table) =>
         table.Schema is null || table.IsNameExplicit ? table.Name : table.Schema + "." + table.Name;
