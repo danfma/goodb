@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -30,11 +33,15 @@ internal static class NamingConventions
             _ => NamingConvention.SnakeCase,
         };
 
-    /// <summary>Resolves a database name: the explicit <paramref name="nameOverride"/> if present, else the convention.</summary>
+    /// <summary>
+    /// Resolves a database name: the explicit <paramref name="nameOverride"/> if present, else the convention followed
+    /// by <paramref name="suffix"/>.
+    /// </summary>
     public static string Resolve(
         string identifier,
         string? nameOverride,
-        NamingConvention convention
+        NamingConvention convention,
+        string suffix = ""
     )
     {
         if (!string.IsNullOrEmpty(nameOverride))
@@ -44,8 +51,8 @@ internal static class NamingConventions
 
         return convention switch
         {
-            NamingConvention.Verbatim => identifier,
-            _ => ToSnakeCase(identifier),
+            NamingConvention.Verbatim => identifier + suffix,
+            _ => ToSnakeCase(identifier) + suffix,
         };
     }
 
@@ -116,33 +123,37 @@ internal static class NamingConventions
 internal static class NameResolution
 {
     /// <summary>
-    /// Finds value-column name collisions within an entity under the active convention: two distinct
-    /// members resolving to the same database column name (FR-057). Reported as ORM013.
+    /// Finds column name collisions within an entity: two members, values or to-one references, that come to one
+    /// column, ignoring the case of ASCII letters as SQLite does (FR-057, 027). Reported as ORM013.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> FindColumnCollisions(
         EntityModel entity,
         NamingConvention convention
     )
     {
-        var seen = new Dictionary<string, string>(System.StringComparer.Ordinal);
-        foreach (var property in entity.Properties)
+        var values = entity.Properties.Select(x =>
+            (Member: x.Name, Column: NamingConventions.Resolve(x.Name, x.NameOverride, convention))
+        );
+
+        var references = EntityColumns
+            .ToOne(entity)
+            .Select(x => (Member: x.Name, Column: EntityColumns.ForeignKeyColumn(x, convention)));
+
+        var seen = new Dictionary<string, string>(SqliteNameComparer.Instance);
+
+        foreach (var (member, column) in values.Concat(references))
         {
-            var dbName = NamingConventions.Resolve(
-                property.Name,
-                property.NameOverride,
-                convention
-            );
-            if (seen.TryGetValue(dbName, out var firstMember))
+            if (seen.TryGetValue(column, out var firstMember))
             {
                 yield return new DiagnosticInfo(
                     DiagnosticDescriptors.NameCollision,
                     null,
-                    new EquatableArray<string>([entity.Name, firstMember, property.Name, dbName])
+                    new EquatableArray<string>([entity.Name, firstMember, member, column])
                 );
             }
             else
             {
-                seen[dbName] = property.Name;
+                seen[column] = member;
             }
         }
     }

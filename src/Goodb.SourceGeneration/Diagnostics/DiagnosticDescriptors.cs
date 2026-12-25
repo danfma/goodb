@@ -74,11 +74,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor NameCollision = new(
         id: "ORM013",
         title: "Database name collision",
-        messageFormat: "Entity '{0}' members '{1}' and '{2}' both map to database name '{3}' under the active naming convention",
+        messageFormat: "Entity '{0}' members '{1}' and '{2}' both come to the column '{3}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Apply a db(\"…\") override to one of the members, or rename it, so each column has a distinct database name."
+        description: "Name the column of one of the members with annotation column(\"…\"), or rename it, so each column has a distinct database name."
     );
 
     // --- 003 LINQ-style grammar diagnostics (FR-009/FR-015) ---

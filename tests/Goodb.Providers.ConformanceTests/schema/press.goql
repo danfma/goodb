@@ -1,0 +1,59 @@
+# Feature 027: references whose columns are not <reference>_id.
+module press;
+
+entity Author db("press_authors") {
+  id: Int { constraint primary; annotation column("author_key"); }
+  name: String;
+  posts: Set<Post>;
+}
+
+entity Desk db("press_desks") {
+  id: Int { constraint primary; }
+  label: String;
+}
+
+entity Post db("press_posts") {
+  id: Int { constraint primary; }
+  title: String;
+  writer: Author { annotation column("author_ref"); }
+  desk: Desk? { annotation column("DeskKey"); }
+}
+
+mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } }
+
+mutation add_desk(id: Int, label: String) { insert Desk d { d.id = id d.label = label } }
+
+mutation add_post(id: Int, title: String, by: Int) {
+  insert Post p { p.id = id p.title = title p.writer = by }
+}
+
+mutation assign_post(id: Int, by: Int, desk: Int) {
+  update Post p
+  where p.id == id
+  set { p.writer = by p.desk = desk }
+  returning p
+}
+
+mutation add_author_and_post(id: Int, name: String, post: Int, title: String) {
+  with a = (insert Author x { x.id = id x.name = name })
+  insert Post p { p.id = post p.title = title p.writer = a }
+}
+
+mutation remove_post(id: Int) { delete Post p where p.id == id }
+
+query post_by_id(id: Int) { from Post p where p.id == id select p }
+
+query posts_by(name: String) {
+  from Post p
+  where p.writer.name == name
+  order by p.title asc
+  select { title = p.title, writer = p.writer.name }
+}
+
+query post_shapes() {
+  from Post p
+  order by p.id asc
+  select p { title, writer: { name }, desk: { label } }
+}
+
+query author_shapes() { from Author a order by a.id asc select a { name, posts: { title } } }
