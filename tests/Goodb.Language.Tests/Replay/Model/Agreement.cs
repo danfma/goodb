@@ -11,7 +11,8 @@ using NamingConvention = Goodb.SourceGeneration.Emit.NamingConvention;
 namespace Goodb.Language.Tests.Replay.Model;
 
 // Where the state of a replay says something other than the model, and where the model has two things on one table,
-// column or name. Each side is written as lines, which have to be the same.
+// column or name. Each side is written as lines, which have to be the same. It does not compare types, optionality,
+// defaults or checks, nor the constraints of a kept entity line by line, and a refusal is not judged.
 internal static class Agreement
 {
     public static IReadOnlyList<string> Differences(SchemaByIdentity model, SchemaState state)

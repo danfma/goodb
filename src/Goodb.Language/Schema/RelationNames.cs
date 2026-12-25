@@ -35,13 +35,13 @@ internal sealed class RelationNames
         TableRef table,
         string name,
         bool isIndex,
-        string over,
+        NameCoverage coverage,
         string description
     )
     {
         var scope = isIndex ? RelationScope.TableAndSchema : RelationScope.Table;
 
-        var definition = $"reserved {table.Schema}.{table.Name} {name} {over}";
+        var definition = $"reserved {table.Schema}.{table.Name} {name} {coverage}";
 
         return [.. Take(new Relation(owner, name, definition, description, scope, null, table))];
     }

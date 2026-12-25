@@ -313,4 +313,19 @@ public sealed class ReplayBindingTests
 
         await Assert.That(said).StartsWith("ORM032 0002(");
     }
+
+    // A column may be called what the name of a table or of a key is told apart by.
+    [Test]
+    [Arguments("@unique(name: \"e_pkey\") key: Int;")]
+    [Arguments("@unique(name: \"e\") table: Int;")]
+    public async Task A_kept_name_is_not_one_with_another_thing_because_of_the_name_of_a_column(
+        string member
+    )
+    {
+        var said = Replayed.Said(
+            $"create module m;\ncreate entity E {{ @primary id: Int; {member} }}\nkeep entity E;"
+        );
+
+        await Assert.That(said).StartsWith("ORM032 0001(");
+    }
 }

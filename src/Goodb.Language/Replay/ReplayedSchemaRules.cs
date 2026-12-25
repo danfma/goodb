@@ -17,6 +17,8 @@ internal sealed class ReplayedSchemaRules
     private readonly ReplayedDatabase _database;
     private readonly RelationNames _names = new();
 
+    // The tables of the live entities as these rules last saw them, to tell two of one table as ORM013 at the end of a
+    // migration. The index of the database has them at each statement, the kept ones included.
     private readonly TableIndex _tables = new();
 
     // What an entity was to those that refer to it, when the rules last saw it.
@@ -248,8 +250,10 @@ internal sealed class ReplayedSchemaRules
         var problems = new List<DiagnosticInfo>();
 
         // What the name is over tells two things of one entity apart.
-        void Take(string name, bool isIndex, string over, string description) =>
-            problems.AddRange(_names.Reserve(entity.Id, table, name, isIndex, over, description));
+        void Take(string name, bool isIndex, NameCoverage coverage, string description) =>
+            problems.AddRange(
+                _names.Reserve(entity.Id, table, name, isIndex, coverage, description)
+            );
 
         foreach (var column in _database.ColumnsOf(entity))
         {
@@ -258,7 +262,7 @@ internal sealed class ReplayedSchemaRules
                 Take(
                     unique,
                     isIndex: true,
-                    column.Column,
+                    NameCoverage.UniqueOver([column.Column]),
                     $"the 'unique' of '{entity.Name}' that stays over the kept column '{column.Column}'"
                 );
             }
@@ -271,7 +275,12 @@ internal sealed class ReplayedSchemaRules
 
         var description = $"a constraint of the kept '{entity.Name}'";
 
-        Take(table.Name, isIndex: true, "table", $"the table of the kept '{entity.Name}'");
+        Take(
+            table.Name,
+            isIndex: true,
+            NameCoverage.Table,
+            $"the table of the kept '{entity.Name}'"
+        );
 
         // A key declared as a constraint of the entity has the name that the loop below finds.
         if (
@@ -279,7 +288,12 @@ internal sealed class ReplayedSchemaRules
             && !entity.Model.Constrained().Any(x => x.Constraint.Kind == ConstraintKind.Primary)
         )
         {
-            Take(ConstraintNames.OfColumnKey(table.Name), isIndex: true, "key", description);
+            Take(
+                ConstraintNames.OfColumnKey(table.Name),
+                isIndex: true,
+                NameCoverage.Key,
+                description
+            );
         }
 
         var position = 0;
@@ -296,7 +310,12 @@ internal sealed class ReplayedSchemaRules
             )
             {
                 var name = entity.Model.NameOf(constraint, owner, _database.Convention);
-                Take(name, isIndex, OverOf(entity.Model, constraint, owner, position), description);
+                Take(
+                    name,
+                    isIndex,
+                    CoverageOf(entity.Model, constraint, owner, position),
+                    description
+                );
             }
         }
 
@@ -304,7 +323,7 @@ internal sealed class ReplayedSchemaRules
     }
 
     // A key is the one of its table, and a 'unique' is its columns; anything else is a thing of its own.
-    private string OverOf(
+    private NameCoverage CoverageOf(
         EntityModel entity,
         ConstraintModel constraint,
         PropertyModel? owner,
@@ -312,16 +331,14 @@ internal sealed class ReplayedSchemaRules
     ) =>
         constraint.Kind switch
         {
-            ConstraintKind.Primary => "key",
-            ConstraintKind.Unique when owner is not null => EntityColumns.ValueColumn(
-                owner,
-                _database.Convention
-            ),
-            ConstraintKind.Unique => string.Join(
-                ",",
+            ConstraintKind.Primary => NameCoverage.Key,
+            ConstraintKind.Unique when owner is not null => NameCoverage.UniqueOver([
+                EntityColumns.ValueColumn(owner, _database.Convention),
+            ]),
+            ConstraintKind.Unique => NameCoverage.UniqueOver(
                 constraint.Targets.Select(x => entity.ColumnOf(x, _database.Convention))
             ),
-            _ => $"#{position}",
+            _ => NameCoverage.ItsOwn(position),
         };
 
     // ORM013 for two live entities that are one table on either database.
