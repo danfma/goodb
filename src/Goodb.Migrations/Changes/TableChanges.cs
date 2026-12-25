@@ -4,18 +4,13 @@ namespace Goodb.Migrations.Changes;
 
 /// <summary>
 /// Creates a table, which is not there, with its columns and constraints. Its foreign keys are added apart, once every
-/// table they refer to exists.
+/// table they refer to exists. It may have no column yet: a later statement of its migration adds one.
 /// </summary>
 internal sealed class CreateTable : DatabaseChange
 {
     public CreateTable(CreateTableStatement table)
     {
         ArgumentNullException.ThrowIfNull(table);
-
-        if (table.Columns.Count == 0)
-        {
-            throw new ArgumentException($"Table '{table.Table.Name}' has no column.");
-        }
 
         if (table.ForeignKeys is { Count: > 0 })
         {

@@ -110,10 +110,10 @@ internal static class PhysicalLowering
                 )
             );
 
-        IReadOnlyList<EntityModel> declaredHere = hasKey ? [model, .. standIns] : [.. standIns];
+        var declaredHere = hasKey ? standIns.Prepend(model).ToList() : standIns.ToList();
 
         var lowered = TableLowering.BuildCreateTable(
-            Typed(model, declaredHere, convention),
+            WithoutUntypedChecks(model, declaredHere, convention),
             entity.Schema,
             convention,
             declaredHere
@@ -208,7 +208,7 @@ internal static class PhysicalLowering
 
     // Without the checks that do not type in the middle of a migration, as one over a member whose type a later
     // statement of the file takes it away with.
-    private static EntityModel Typed(
+    private static EntityModel WithoutUntypedChecks(
         EntityModel model,
         IReadOnlyList<EntityModel> declared,
         NamingConvention convention

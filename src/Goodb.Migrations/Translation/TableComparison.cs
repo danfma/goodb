@@ -51,7 +51,7 @@ internal static class TableComparison
             .ToList();
 
         // The names of indexes in each schema that a table is in, before it moves or after.
-        var indexes = freed
+        var indexNames = freed
             .SelectMany(x =>
                 x.Before.Constraints.Where(IsIndex)
                     .SelectMany(c =>
@@ -60,7 +60,7 @@ internal static class TableComparison
             )
             .ToHashSet();
 
-        Move(tables, indexes, changes);
+        Move(tables, indexNames, changes);
 
         var problem = default(string);
 
@@ -101,11 +101,16 @@ internal static class TableComparison
             return before;
         }
 
-        var taken = standing
+        // A table that is there and still has its older name takes it from an index as much as another index does.
+        var there = standing
             .Where(x => x.Id != before.Id && x.Table.Schema == after.Table.Schema)
+            .ToList();
+
+        var taken = there
             .SelectMany(x => x.Constraints)
             .Where(IsIndex)
             .Select(x => x.Name)
+            .Concat(there.Select(x => x.Table.Name))
             .ToHashSet();
 
         var staying = DerivedNames
@@ -147,7 +152,7 @@ internal static class TableComparison
     // An index is a name of a schema as a table is, so a table does not go to another schema under the name of one.
     private static void Move(
         IReadOnlyList<(TableRef From, TableRef To)> tables,
-        HashSet<(string? Schema, string Name)> indexes,
+        HashSet<(string? Schema, string Name)> indexNames,
         OrderedChanges changes
     )
     {
@@ -156,7 +161,7 @@ internal static class TableComparison
             .ToList();
 
         var isInTheWay = moving.Any(x =>
-            (x.From.Schema != x.To.Schema && indexes.Contains((x.To.Schema, x.From.Name)))
+            (x.From.Schema != x.To.Schema && indexNames.Contains((x.To.Schema, x.From.Name)))
             || tables.Any(y =>
                 y.From != x.From
                 && y.From.Schema == x.To.Schema

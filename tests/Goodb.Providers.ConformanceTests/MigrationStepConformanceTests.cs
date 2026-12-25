@@ -429,6 +429,41 @@ public sealed class MigrationStepConformanceTests
         );
     }
 
+    [Test]
+    public async Task An_entity_created_without_a_member_gets_it_later_in_its_file()
+    {
+        await using var database = await AppliesAsync(
+            "create module app;",
+            "create entity app.D { }\nalter entity app.D { add a: String = \"7\"; }"
+        );
+    }
+
+    [Test]
+    public async Task A_table_moves_with_its_index_to_where_a_table_still_has_that_name()
+    {
+        await using var database = await AppliesAsync(
+            "create module m; create module o;",
+            "create entity o.C { @primary id: Int; @unique(name: \"b\") x: Int?; } create entity m.B { @primary id: Int; }",
+            "rename entity o.C to m.A;\nrename entity m.B to m.C;"
+        );
+    }
+
+    // The replay holds a file to the rules of a schema at its end alone: what no database takes, and a later statement
+    // drops, is not to run.
+    [Test]
+    [Arguments("create entity app.X { @primary id: Int; @primary a: Int; }")]
+    [Arguments("create @primary(id, a) entity app.X { @primary id: Int; a: Int; }")]
+    [Arguments(
+        "create @unique(a, name: \"u\") @unique(b, name: \"u\") entity app.X { @primary id: Int; a: Int; b: Int; }"
+    )]
+    public async Task A_table_that_no_database_takes_and_is_dropped_runs_nothing(string created)
+    {
+        await using var database = await AppliesAsync(
+            "create module app;",
+            $"{created}\ndrop entity app.X;"
+        );
+    }
+
     private static async Task ShouldHoldAsync(ReplayedDirectory directory, string connectionString)
     {
         var final = directory.InFileOrder.Replay.Final;
