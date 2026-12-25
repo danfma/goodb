@@ -32,8 +32,10 @@ internal sealed class SqliteFileDatabase : IAsyncDisposable
     public static async Task<SqliteFileDatabase> CreateAsync(string options = "")
     {
         var directory = Directory.CreateTempSubdirectory("goodb-lock-");
+
         var connectionString =
             $"Data Source={Path.Combine(directory.FullName, "db.sqlite")};{options}";
+
         var database = new SqliteFileDatabase(directory, connectionString);
         await GoodbSqlite.EnsureCreatedAsync(connectionString);
 

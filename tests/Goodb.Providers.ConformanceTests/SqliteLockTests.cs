@@ -23,6 +23,9 @@ public sealed class SqliteLockTests
         Insert,
     }
 
+    private static PreparedStatement RestockAll =>
+        new("UPDATE \"catalog.widget\" SET quantity = 7 RETURNING quantity");
+
     [Test]
     [Arguments(Write.UpdateCounted)]
     [Arguments(Write.UpdateReturning)]
@@ -77,6 +80,7 @@ public sealed class SqliteLockTests
             var started = Stopwatch.StartNew();
 
             await Assert.That(await BusyCodeOf(() => RunAsync(writer, write, id))).IsEqualTo(Busy);
+
             await Assert
                 .That(started.Elapsed)
                 .IsBetween(TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(6));
@@ -107,6 +111,7 @@ public sealed class SqliteLockTests
                     await Task.Run(() => RunAsync(writer, write, id, cancellation.Token))
                 )
                 .Throws<OperationCanceledException>();
+
             await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
         }
 
@@ -241,6 +246,7 @@ public sealed class SqliteLockTests
             var begin = async () => await second.BeginTransactionAsync();
 
             await Assert.That(await BusyCodeOf(begin)).IsEqualTo(Busy);
+
             await Assert
                 .That(started.Elapsed)
                 .IsBetween(TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(6));
@@ -268,6 +274,7 @@ public sealed class SqliteLockTests
                     )
                 )
                 .Throws<OperationCanceledException>();
+
             await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
         }
 
@@ -301,6 +308,7 @@ public sealed class SqliteLockTests
         await using var database = await SqliteFileDatabase.CreateAsync(
             cancelled ? "" : "Default Timeout=2"
         );
+
         var id = Guid.NewGuid();
         await database.SeedAsync(id, Guid.NewGuid());
         await using var session = await database.Factory.OpenSessionAsync();
@@ -317,6 +325,7 @@ public sealed class SqliteLockTests
             }
 
             var started = Stopwatch.StartNew();
+
             var commit = async () =>
                 await Task.Run(async () => await transaction.CommitAsync(cancellation.Token));
 
@@ -353,6 +362,7 @@ public sealed class SqliteLockTests
         await Assert
             .That(async () => await session.SetWidgetQuantity(second, 9))
             .Throws<InvalidOperationException>();
+
         await Assert
             .That(async () => await session.GetAsync<Widget>(first))
             .Throws<InvalidOperationException>();
@@ -385,6 +395,55 @@ public sealed class SqliteLockTests
         await Assert.That(await database.QuantityOfAsync(first)).IsEqualTo(1);
         await using var other = await database.Factory.OpenSessionAsync();
         await other.SetWidgetQuantity(second, 9);
+    }
+
+    [Test]
+    public async Task Rollback_gives_up_a_commit_that_is_waiting()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await database.SeedAsync(first, second);
+        var reading = await database.HoldReadLockAsync();
+        await using var session = await database.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+        var committing = await StartWaitingToCommitAsync(session, transaction, first);
+
+        await transaction.RollbackAsync();
+
+        await Assert.That(async () => await committing).Throws<InvalidOperationException>();
+        await reading.DisposeAsync();
+        await Assert.That(await database.QuantityOfAsync(first)).IsEqualTo(1);
+        await AssertNoLockIsLeftAsync(database, session);
+    }
+
+    // Going on would commit each statement on its own, outside the transaction the caller believes to be in.
+    [Test]
+    public async Task Transaction_that_SQLite_rolled_back_by_itself_takes_no_more_statements()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        await using var session = await database.DataSource.OpenAsync();
+        await session.BeginAsync();
+        var duplicate = new PreparedStatement(
+            "INSERT OR ROLLBACK INTO \"catalog.widget\" SELECT * FROM \"catalog.widget\""
+        );
+
+        await Assert
+            .That(async () => await session.ExecuteAsync(duplicate))
+            .Throws<SqliteException>();
+
+        await Assert
+            .That(async () =>
+                await session.ExecuteAsync(new("UPDATE \"catalog.widget\" SET quantity = 7"))
+            )
+            .Throws<InvalidOperationException>();
+
+        await Assert
+            .That(async () => await session.CommitAsync())
+            .Throws<InvalidOperationException>();
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
     }
 
     // What the guide warns of: a transaction begun by another tool is deferred unless it says otherwise.
@@ -458,9 +517,6 @@ public sealed class SqliteLockTests
         var widget = await session.GetAsync<Widget>(id);
         await session.SetWidgetQuantity(id, widget!.Quantity + 1);
     }
-
-    private static PreparedStatement RestockAll =>
-        new("UPDATE \"catalog.widget\" SET quantity = 7 RETURNING quantity");
 
     private static async Task<int> RunAsync(
         ISession session,
