@@ -1,0 +1,66 @@
+==================
+Aliases
+==================
+
+alias Money = Decimal;
+alias Titles = Map<String, Title>;
+
+---
+
+(source_file
+  (alias_definition
+    name: (identifier)
+    (type_expression
+      (primitive_type)))
+  (alias_definition
+    name: (identifier)
+    (type_expression
+      (type_identifier
+        (identifier))
+      (generic_arguments
+        (type_expression
+          (primitive_type))
+        (type_expression
+          (type_identifier
+            (identifier)))))))
+
+==================
+Traits, and the words as names
+==================
+
+@unique(a, b)
+trait Stamped extending Made { a: Int; b: Int?; }
+entity alias extending Stamped { trait: Int; }
+
+---
+
+(source_file
+  (trait_definition
+    (annotation
+      name: (identifier)
+      (argument_list
+        (argument
+          (expression
+            (identifier)))
+        (argument
+          (expression
+            (identifier)))))
+    name: (identifier)
+    (extends_clause
+      (identifier))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))))
+  (entity_definition
+    (identifier)
+    (extends_clause
+      (identifier))
+    (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type)))))

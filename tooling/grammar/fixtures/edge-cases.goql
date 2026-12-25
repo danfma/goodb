@@ -179,3 +179,12 @@ mutation import_order(id: Long, overwrite: Bool) {
     overwrite.created_at = std::now()
   }
 }
+
+// 035: another name for a type, and members that entities reuse.
+alias Cents = Long;
+alias Notes = Map<String, Note>;
+
+trait Priced extending Stamped { cents: Cents; }
+trait Stamped { stamped_at: DateTime?; }
+
+entity Invoice extending Priced { @primary id: Uuid; }

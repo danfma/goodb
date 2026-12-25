@@ -21,7 +21,9 @@ module.exports = grammar({
   rules: {
     source_file: $ => repeat(choice(
       $.module_declaration,
+      $.alias_definition,
       $.scalar_definition,
+      $.trait_definition,
       $.entity_definition,
       $.query_definition,
       $.mutation_definition,
@@ -58,6 +60,28 @@ module.exports = grammar({
     ),
 
     // --- Schema (.goql) ---------------------------------------------------
+
+    // Another name for a type, a collection included (035). An annotation in front of one is read, and refused by the
+    // compiler.
+    alias_definition: $ => seq(
+      optional($._annotations),
+      'alias',
+      field('name', $.identifier),
+      '=',
+      $.type_expression,
+      ';',
+    ),
+
+    // Members that entities reuse (035).
+    trait_definition: $ => seq(
+      optional($._annotations),
+      'trait',
+      field('name', $.identifier),
+      optional($.extends_clause),
+      '{',
+      repeat($.member_declaration),
+      '}',
+    ),
 
     // Custom scalar type (012 US4): `scalar Name extending Base;`.
     scalar_definition: $ => seq(

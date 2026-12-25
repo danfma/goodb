@@ -37,6 +37,9 @@
   "extending"
   "abstract"
   "on"
+  ; 035: a name for a type, and members that entities reuse
+  "alias"
+  "trait"
   ; 023: upsert
   "conflict"
   "ignore"
@@ -81,6 +84,8 @@
 (primitive_type) @type.builtin
 (type_identifier) @type
 (entity_definition (identifier) @type)
+(alias_definition name: (identifier) @type)
+(trait_definition name: (identifier) @type)
 (into_clause (qualified_identifier) @type)
 
 ; Group names (022): a group becomes a property of the session
