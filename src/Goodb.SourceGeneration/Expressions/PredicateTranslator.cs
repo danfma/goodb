@@ -58,7 +58,10 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             NegationExpression x => Numbers.Negation(x, expected),
             BitExpression x => Numbers.Bits(x),
             PrefixExpression x => Numbers.Prefix(x, expected),
+            CallExpression x when IsAggregate(x) => scope.Aggregate(x),
             CallExpression x => Texts.Call(x),
+            SubqueryExpression x => scope.Subquery(x),
+            LambdaExpression x => Misplaced(x),
             PropertyExpression x => Texts.Property(x),
             LikeExpression x => Texts.Like(x),
             ChoiceExpression x => Choice(x, expected),
@@ -71,6 +74,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 $"Unknown expression: {expression.GetType().Name}"
             ),
         };
+
+    private bool IsAggregate(CallExpression call) =>
+        CollectionMethods.Contains(call.Method) && scope.IsCollection(call.Receiver);
+
+    private Operand? Misplaced(LambdaExpression lambda)
+    {
+        scope.Invalid(lambda.Location, "'=>' is only written in a method of a collection");
+
+        return null;
+    }
 
     // A number literal takes 'hint' when it is a value of it, and otherwise its own type (025 FR-004).
     internal Operand? Hinted(Expression expression, GoodbType? hint)
@@ -312,13 +325,19 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? NullTest(NullTestExpression test)
     {
-        if (test.Operand is not NameExpression name)
+        var isTested =
+            test.Operand is NameExpression
+            || (test.Operand is CallExpression call && IsAggregate(call));
+
+        if (!isTested)
         {
             scope.Invalid(test.Operand.Location, "only a member can be tested for 'null'");
             return null;
         }
 
-        var operand = Name(name);
+        var operand = test.Operand is NameExpression name
+            ? scope.RowPresence(name) ?? Name(name)
+            : Translate(test.Operand, expected: null);
 
         return operand is null
             ? null

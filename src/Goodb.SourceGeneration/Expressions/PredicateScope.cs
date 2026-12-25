@@ -30,6 +30,32 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual bool IsDefinition => false;
 
+    /// <summary>
+    /// What says that the row a name stands for is there, or <see langword="null"/> when it names no row that may be
+    /// missing.
+    /// </summary>
+    public virtual Operand? RowPresence(NameExpression name) => null;
+
+    /// <summary>Whether what a method is called on is a collection.</summary>
+    public virtual bool IsCollection(Expression receiver) => false;
+
+    /// <summary>A method of a collection.</summary>
+    public virtual Operand? Aggregate(CallExpression call) => NotRead(call);
+
+    /// <summary>A query in parentheses where a value is expected.</summary>
+    public virtual Operand? Subquery(SubqueryExpression subquery) => NotRead(subquery);
+
+    private Operand? NotRead(Expression expression)
+    {
+        Report(
+            DiagnosticDescriptors.UnsupportedForm,
+            expression.Location,
+            "a collection is not read here"
+        );
+
+        return null;
+    }
+
     /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
     public abstract Operand? Name(NameExpression name);
 

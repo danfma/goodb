@@ -21,7 +21,8 @@ internal sealed class ExpressionParser(
     List<DiagnosticInfo> diagnostics,
     System.Func<string, string> decodeText,
     ICollection<string> parameterNames,
-    bool inCheck
+    bool inCheck,
+    System.Func<int, (QueryBlockModel? Query, int Position)>? parseSubquery = null
 )
 {
     /// <summary>The index of the first token after what was parsed.</summary>
@@ -463,7 +464,10 @@ internal sealed class ExpressionParser(
             {
                 value = ParseCall(Receiver(name), name.Segments[name.Segments.Count - 1]);
             }
-            else if (Current.Kind == TokenKind.Dot && Next.Kind == TokenKind.Identifier)
+            else if (
+                Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
+                && Next.Kind == TokenKind.Identifier
+            )
             {
                 Position++;
                 var member = new NameSegment(Current.Text, Take());
@@ -498,7 +502,7 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightParen)
         {
-            var argument = ParseChoice();
+            var argument = StartsLambda() ? ParseLambda() : ParseChoice();
 
             if (argument is null)
             {
@@ -525,6 +529,39 @@ internal sealed class ExpressionParser(
             new EquatableArray<Expression>([.. arguments]),
             method.Location
         );
+    }
+
+    private bool StartsLambda() =>
+        Current.Kind == TokenKind.Identifier && Next.Kind == TokenKind.FatArrow;
+
+    private Expression? ParseLambda()
+    {
+        var name = Current;
+
+        if (parameterNames.Contains(name.Text))
+        {
+            return Report(
+                DiagnosticDescriptors.UnusableName,
+                name,
+                name.Text,
+                "a parameter of the unit has it"
+            );
+        }
+
+        var location = Take();
+        Position++; // '=>'
+
+        if (Current.Kind == TokenKind.LeftBrace)
+        {
+            return Fail(
+                Current,
+                "a lambda returns a value; to shape elements, write a query in parentheses"
+            );
+        }
+
+        var body = ParseChoice();
+
+        return body is null ? null : new LambdaExpression(name.Text, body, location);
     }
 
     private Expression? ParsePrimary()
@@ -568,6 +605,12 @@ internal sealed class ExpressionParser(
     {
         var open = Current;
         Position++;
+
+        if (StartsQuery())
+        {
+            return ParseQueryInParentheses(open);
+        }
+
         var inner = Parse();
 
         if (inner is null)
@@ -586,11 +629,50 @@ internal sealed class ExpressionParser(
         return new GroupedExpression(inner, TokenLocation.Between(filePath, open, close));
     }
 
+    // 'from x in' can only open a query: two names in a row are no expression.
+    // A parameter may be called 'from', so '(from in list)' and '(from not in list)' compare it.
+    private bool StartsQuery() =>
+        !inCheck
+        && IsWord("from")
+        && Next is { Kind: TokenKind.Identifier, Text: not ("in" or "not") }
+        && Position + 2 < tokens.Count
+        && tokens[Position + 2] is { Kind: TokenKind.Identifier, Text: "in" };
+
+    private Expression? ParseQueryInParentheses(Token open)
+    {
+        if (parseSubquery is null)
+        {
+            return Report(
+                DiagnosticDescriptors.UnsupportedForm,
+                Current,
+                "a query in parentheses is only written in a 'query'"
+            );
+        }
+
+        var (query, position) = parseSubquery(Position);
+        Position = position;
+
+        if (query is null)
+        {
+            return null;
+        }
+
+        if (Current.Kind != TokenKind.RightParen)
+        {
+            return Fail(Current, $"expected ')' but found '{Describe(Current)}'");
+        }
+
+        var close = Current;
+        Position++;
+
+        return new SubqueryExpression(query, TokenLocation.Between(filePath, open, close));
+    }
+
     private Expression? ParseWordOrName()
     {
         var first = Current;
 
-        if (Next.Kind != TokenKind.Dot)
+        if (Next.Kind is not (TokenKind.Dot or TokenKind.QuestionDot))
         {
             switch (first.Text)
             {
@@ -612,8 +694,9 @@ internal sealed class ExpressionParser(
         var segments = new List<NameSegment> { new(first.Text, Take()) };
         var last = first;
 
-        while (Current.Kind == TokenKind.Dot)
+        while (Current.Kind == TokenKind.Dot || (!inCheck && Current.Kind == TokenKind.QuestionDot))
         {
+            var isConditional = Current.Kind == TokenKind.QuestionDot;
             Position++;
 
             if (Current.Kind != TokenKind.Identifier)
@@ -622,7 +705,7 @@ internal sealed class ExpressionParser(
             }
 
             last = Current;
-            segments.Add(new NameSegment(last.Text, Take()));
+            segments.Add(new NameSegment(last.Text, Take(), isConditional));
         }
 
         return new NameExpression(
@@ -664,13 +747,13 @@ internal sealed class ExpressionParser(
     private Expression? Removed(string message) =>
         Report(DiagnosticDescriptors.RemovedSyntax, Current, message);
 
-    private Expression? Report(DiagnosticDescriptor descriptor, Token at, string message)
+    private Expression? Report(DiagnosticDescriptor descriptor, Token at, params string[] arguments)
     {
         diagnostics.Add(
             new DiagnosticInfo(
                 descriptor,
                 TokenLocation.Of(filePath, at),
-                new EquatableArray<string>([message])
+                new EquatableArray<string>(arguments)
             )
         );
 

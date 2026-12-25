@@ -31,6 +31,8 @@ internal readonly record struct ExactDecimal
 
     public bool IsZero => _unscaled.IsZero;
 
+    public static ExactDecimal From(long whole) => new(whole, 0);
+
     /// <summary>Reads a number written as <c>-12.5</c> or <c>1.25e3</c>.</summary>
     public static bool TryParse(ReadOnlySpan<byte> text, out ExactDecimal value)
     {

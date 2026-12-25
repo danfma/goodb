@@ -15,19 +15,23 @@ internal static class JoinPath
     /// </summary>
     public static string Add(
         NavigationPath path,
-        string rootAlias,
+        RowSymbol row,
         List<SqlJoin> joins,
         NamingConvention convention
     )
     {
-        var alias = rootAlias;
-        var mayBeAbsent = false;
+        var alias = row.SqlAlias;
+        var mayBeAbsent = row.IsOptional;
 
         foreach (var hop in path.Hops)
         {
             mayBeAbsent |= !hop.Reference.IsRequired;
 
-            var target = SourceAlias.Of(hop.Reference.Name, alias, isRoot: alias == rootAlias);
+            var target = SourceAlias.Of(
+                hop.Reference.Name,
+                alias,
+                isRoot: row.IsRoot && alias == row.SqlAlias
+            );
 
             if (joins.All(x => x.Target.Alias != target))
             {
