@@ -43,6 +43,11 @@ resolved over every file of its module before any file is parsed (`SchemaReader.
 gone after the parser. `trait Name { … }` is members that entities reuse through `extending`: the same declaration as an
 `abstract entity` (`EntityKinds` says where they differ), with no table, type or interface.
 
+**Feature 037 – Value Collections** (`specs/037-value-collections/spec.md`): a `Set`, `List`, `Bag` or `Map` of values is one
+column of its owner (a PostgreSQL array or `jsonb`, JSON text on SQLite), not a collection of entities: no key, order or owner.
+`ValueCollectionType` says what a type is one, `ValueCollectionJson` is the codec of both providers, each change is one
+statement over the stored value, and `Contains`/`ContainsKey` are `@>`/`?`. SQLite uses the `goodb_*` functions of its provider.
+
 **Feature 034 – Collections** (`specs/034-collections/spec.md`): what is about a collection stands in parentheses after its
 type (`order:`, `key:`, `owner:`; a name without quotes is a member), and `@order_by`/`@key` are errors (`ORM105`) that
 `tooling/convert-annotations` rewrites. A `Set<T>` is an `IReadOnlySet<T>` (`KeyedSet<T>` in the kernel) that compares by the

@@ -83,8 +83,9 @@ Each on PostgreSQL and SQLite.
   built at the first search (034 FR-011).
 - **FR-012**: A `DateTime` is kept to the microsecond, as in a column of its own. Two keys of a `Map` parameter that are one value at
   that precision are refused when the parameter is bound; two such elements of a `Set` are written once.
-- **FR-013**: A text with `\u0000` is refused by PostgreSQL, as in a column of its own. A text with an unpaired surrogate is not
-  kept as it is by either database, as in a column of its own.
+- **FR-013**: A text with `\u0000` is refused by PostgreSQL, as in a column of its own; SQLite keeps it, in an element and in a
+  key. A text with an unpaired surrogate MUST NOT be written as another text: both databases
+  refuse it.
 - **FR-014**: A collection of values inside a collection of entities travels as one JSON text for each element, because PostgreSQL
   has no array of arrays of different lengths.
 
