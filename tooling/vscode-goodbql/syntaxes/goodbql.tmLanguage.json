@@ -31,11 +31,28 @@
       }
     },
     "annotation": {
-      "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
-      "captures": {
-        "1": { "name": "punctuation.definition.annotation.goodbql" },
-        "2": { "name": "entity.name.function.decorator.goodbql" }
-      }
+      "patterns": [
+        {
+          "comment": "Over a List: the members that order it, each optionally followed by desc (030).",
+          "begin": "(@)(order_by)\\s*\\(",
+          "beginCaptures": {
+            "1": { "name": "punctuation.definition.annotation.goodbql" },
+            "2": { "name": "entity.name.function.decorator.goodbql" }
+          },
+          "end": "\\)",
+          "patterns": [
+            { "match": "(?<=[A-Za-z0-9_]\\s)\\s*desc\\b", "name": "keyword.control.goodbql" },
+            { "include": "#identifier" }
+          ]
+        },
+        {
+          "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "punctuation.definition.annotation.goodbql" },
+            "2": { "name": "entity.name.function.decorator.goodbql" }
+          }
+        }
+      ]
     },
     "keyword": {
       "patterns": [

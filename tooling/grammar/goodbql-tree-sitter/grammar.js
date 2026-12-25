@@ -49,8 +49,10 @@ module.exports = grammar({
     ),
 
     // Positional or named (`name: "…"`); the expression of `@check` is a (binary) expression.
+    // A member of `@order_by` may be followed by `desc` (030).
     argument: $ => choice(
       seq(field('name', $.identifier), ':', $.string_literal),
+      seq(field('member', $.identifier), 'desc'),
       $.expression,
     ),
 
