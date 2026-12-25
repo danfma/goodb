@@ -47,6 +47,8 @@ internal sealed record Selection(
 /// <summary>Puts the stages of a query together as blocks, each the source of the next one (026).</summary>
 internal sealed class QueryStages
 {
+    private static readonly SqlRewriter WithoutGroups = new(x => x) { DropsGroups = true };
+
     private readonly List<Stage> _closed = [];
 
     public Stage Current { get; private set; } = new();
@@ -124,42 +126,36 @@ internal sealed class QueryStages
     // and is not selected says nothing of the result where it has keys of its own. A key is written as it is selected.
     private List<SqlOrderExpr> OrderOfDistinct(List<SqlOrderExpr> order, Selection selection)
     {
-        var meaning = MeaningOfValues();
-        var selected = SelectedValues(selection.Items).ToLookup(x => Meaning(x, meaning));
+        var computed = All.SelectMany(x => x.Steps)
+            .OfType<ComputeJoin>()
+            .ToDictionary(x => x.Alias, x => x.Value);
+
+        var selected = SelectedValues(selection.Items).ToLookup(x => Meaning(x, computed));
         var hasOwnKeys = Current.OrderBy.Count > 0;
 
         return
         [
             .. order
                 .Where(x => !SourceOrder.Any(source => ReferenceEquals(source, x)))
-                .Select(x => (Key: x, Value: selected[Meaning(x.Expr, meaning)].FirstOrDefault()))
+                .Select(x => (Key: x, Value: selected[Meaning(x.Expr, computed)].FirstOrDefault()))
                 .Where(x => x.Value is not null || !hasOwnKeys || Current.OrderBy.Contains(x.Key))
                 .Select(x => x.Value is null ? x.Key : x.Key with { Expr = x.Value }),
         ];
     }
 
     // Two ways to write one value are the same: with parentheses, by the name of a 'let', or as a computed Decimal is
-    // selected, fitted to the type of C#.
-    private static SqlExpr Meaning(SqlExpr value, SqlRewriter meaning) =>
-        meaning.Rewrite(value is FitExpr fitted ? fitted.Operand : value);
-
-    private SqlRewriter MeaningOfValues()
-    {
-        var computed = All.SelectMany(x => x.Steps)
-            .OfType<ComputeJoin>()
-            .ToDictionary(x => x.Alias, x => x.Value);
-
-        var meaning = default(SqlRewriter);
-
-        meaning = new SqlRewriter(x =>
-            computed.TryGetValue(x.Alias!, out var value) ? meaning!.Rewrite(value) : x
-        )
+    // selected, fitted to the type of C#. A name inside an expression stays a name: values made of one another would
+    // double with each 'let'.
+    private static SqlExpr Meaning(SqlExpr value, IReadOnlyDictionary<string, SqlExpr> computed) =>
+        WithoutGroups.Rewrite(value) switch
         {
-            DropsGroups = true,
+            FitExpr fitted => Meaning(fitted.Operand, computed),
+            ColumnExpr x when computed.TryGetValue(x.Alias!, out var named) => Meaning(
+                named,
+                computed
+            ),
+            var bare => bare,
         };
-
-        return meaning;
-    }
 
     private static List<SqlExpr> SelectedValues(IReadOnlyList<SqlSelectItem> items) =>
         [.. items.OfType<ExpressionItem>().Select(x => x.Expr)];

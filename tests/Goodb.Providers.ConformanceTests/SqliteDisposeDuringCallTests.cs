@@ -198,7 +198,9 @@ public sealed class SqliteDisposeDuringCallTests
 
         using var patience = new CancellationTokenSource(Patience);
 
-        for (var asleep = 0; asleep < 5; )
+        var asleep = 0;
+
+        while (asleep < 5)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(20), patience.Token);
             asleep = thread.ThreadState.HasFlag(ThreadState.WaitSleepJoin) ? asleep + 1 : 0;
