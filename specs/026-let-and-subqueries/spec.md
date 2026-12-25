@@ -53,12 +53,12 @@ query categories_with_products() {
 ### `let`
 
 - **FR-010**: `let x = <expression>` names a value for every later clause, written bare. It MUST NOT repeat a parameter, an
-  alias, or another name in scope (ORM064).
+  alias, or another name in scope (ORM064). The same holds for an alias and for the argument of a lambda.
 - **FR-011**: A value used twice MUST be computed once per row. On SQLite the step that computes it is a
   `WITH … AS MATERIALIZED`; on PostgreSQL a lateral subquery that is not flattened.
 - **FR-012**: A `let` computes its value for the rows the earlier `where` clauses kept.
 - **FR-013**: A `let` MAY name a collection (`c.orders` or a query in parentheses). It is a definition: each use reads it again,
-  as a deferred LINQ sequence does.
+  as a deferred LINQ sequence does. Its names mean what they meant where it was named.
 - **FR-014**: A `let` MUST NOT use an optional parameter, since it has no `when`.
 
 ### Query in parentheses
@@ -74,7 +74,7 @@ query categories_with_products() {
 - **FR-024**: The whole query is one statement. A nested collection travels as in spec 018: one typed array per column on
   PostgreSQL, one JSON array per column on SQLite.
 - **FR-025**: `order by`, `skip` and `take` inside the parentheses hold for the collection of each row.
-- **FR-026**: `when` inside the parentheses is refused, and so is a collection inside a collection (ORM037).
+- **FR-026**: `when` inside the parentheses is refused (ORM140), and so is a collection inside a collection (ORM037).
 
 ### Aggregates and `distinct`
 
@@ -91,7 +91,7 @@ query categories_with_products() {
 - **FR-035**: A sum or count that does not fit its type MUST fail, never wrap.
 - **FR-036**: A filter over a collection MUST NOT multiply the rows of the outer block.
 - **FR-037**: `select distinct` removes equal results. Its `order by` keys MUST be selected values (ORM144), and it MUST NOT hold
-  a collection or a `JsonText` value.
+  a collection or a `JsonText` value (ORM143). `Any` of a page of distinct values takes no lambda.
 
 ### Joins
 

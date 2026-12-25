@@ -16,6 +16,8 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// </summary>
 internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 {
+    private const string PositionColumn = "__n";
+
     /// <summary>Delimits a bind number where the placeholder is numbered at run time.</summary>
     public const char Marker = '\u0001';
 
@@ -104,7 +106,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected virtual string NullPlacement(bool descending) => string.Empty;
 
     /// <summary>Renders what a collection puts in the select list: exactly one entry per column (018).</summary>
-    protected abstract IReadOnlyList<string> RenderCollection(CollectionItem collection);
+    protected abstract IReadOnlyList<string> RenderCollection(
+        CollectionItem collection,
+        bool numbered
+    );
 
     protected virtual string CreateSchema(string schema) =>
         "CREATE SCHEMA IF NOT EXISTS " + Quote(schema);
@@ -325,16 +330,32 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         return composer.FixedText();
     }
 
+    /// <summary>Puts a block in the form the dialect writes it in (default: the block as it is).</summary>
+    protected virtual SelectBlock Lower(SelectBlock block) => block;
+
     // Every SELECT of a statement is written here, down to the one a FROM reads.
     private void ComposeBlock(SqlComposer composer, SelectBlock block, bool numbered)
     {
-        var items = block.Items.SelectMany(x => RenderSelectItem(x, numbered));
-        composer.Append("SELECT " + string.Join(", ", items));
-        ComposeSource(composer, block.From, numbered);
+        block = Lower(block);
+
+        if (block.From is BlockSource { IsMaterialized: true } materialized)
+        {
+            composer.Append("WITH " + Quote(StepName(block)) + " AS MATERIALIZED (");
+            ComposeBlock(composer, materialized.Block, numbered);
+            composer.Append(") ");
+        }
+
+        var items = block.Items.SelectMany(x => RenderSelectItem(x, block.Distinct, numbered));
+
+        composer.Append(
+            (block.Distinct ? "SELECT DISTINCT " : "SELECT ") + string.Join(", ", items)
+        );
+
+        ComposeSource(composer, block, numbered);
 
         var joins = new StringBuilder();
         AppendJoins(joins, block.Joins, numbered);
-        AppendCollections(joins, block.Items);
+        AppendCollections(joins, block.Items, numbered);
         composer.Append(joins.ToString());
 
         ComposeWhere(composer, block.Where, numbered);
@@ -342,17 +363,45 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         ComposePage(composer, block.Take, block.Skip, numbered);
     }
 
-    private void ComposeSource(SqlComposer composer, RowSource source, bool numbered)
+    // A name of its own for each step of one chain.
+    private static string StepName(SelectBlock block)
     {
-        if (source is not BlockSource derived)
+        var depth = 0;
+
+        for (var i = block; i.From is BlockSource source; i = source.Block)
         {
-            composer.Append(" FROM " + RenderTableSource((TableSource)source));
+            depth++;
+        }
+
+        return "__step" + depth.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void ComposeSource(SqlComposer composer, SelectBlock block, bool numbered)
+    {
+        if (block.From is BlockSource { IsMaterialized: true } step)
+        {
+            composer.Append(" FROM " + Quote(StepName(block)) + " " + Quote(step.Name));
+            return;
+        }
+
+        if (block.From is not BlockSource derived)
+        {
+            composer.Append(" FROM " + RenderTableSource((TableSource)block.From));
             return;
         }
 
         composer.Append(" FROM (");
         ComposeBlock(composer, derived.Block, numbered);
         composer.Append(") " + Quote(derived.Name));
+    }
+
+    /// <summary>A block that is part of an expression or of a select item, none of which leaves parts out.</summary>
+    protected string RenderBlock(SelectBlock block, bool numbered)
+    {
+        var composer = new SqlComposer();
+        ComposeBlock(composer, block, numbered);
+
+        return composer.FixedText();
     }
 
     private void ComposePage(SqlComposer composer, SqlLimit? take, SqlLimit? skip, bool numbered)
@@ -420,6 +469,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             composer.Append(" WHERE " + string.Join(" AND ", conditions));
         }
 
+        var isFirst = true;
+
         foreach (var conditional in where.OfType<ConditionalExpr>())
         {
             var condition = RenderConjunct(conditional.Condition, where.Count, numbered);
@@ -427,8 +478,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             composer.Append(
                 always.Count > 0
                     ? new SqlFragment(" AND " + condition, conditional.Guards)
-                    : new SqlFragment(condition, conditional.Guards, ConditionKeyword: true)
+                    : new SqlFragment(
+                        condition,
+                        conditional.Guards,
+                        ConditionKeyword: true,
+                        StartsConditions: isFirst
+                    )
             );
+
+            isFirst = false;
         }
     }
 
@@ -452,39 +510,135 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         };
 
     /// <summary>Adds what the selected collections need in the FROM clause, if the dialect fetches them there.</summary>
-    protected virtual void AppendCollections(StringBuilder sb, IReadOnlyList<SqlSelectItem> items)
+    protected virtual void AppendCollections(
+        StringBuilder sb,
+        IReadOnlyList<SqlSelectItem> items,
+        bool numbered
+    )
     {
         // A dialect that fetches collections in the select list needs nothing here.
     }
 
-    /// <summary>Writes the FROM of a block that is written as one piece of text, and its joins.</summary>
-    protected void AppendSource(StringBuilder sb, SelectBlock block)
-    {
-        sb.Append(" FROM ").Append(RenderTableSource((TableSource)block.From));
-        AppendJoins(sb, block.Joins);
-    }
-
-    private void AppendJoins(
-        StringBuilder sb,
-        IReadOnlyList<SqlJoinClause> joins,
-        bool numbered = true
+    /// <summary>
+    /// The block that reads the elements of a collection, and how they are aggregated from it. It is needed where the
+    /// elements have an order that leaves some of them equal, a page or are told apart, and where a value is not a column of their own rows: SQL
+    /// takes an aggregate of nothing but outer columns for one of the outer statement.
+    /// </summary>
+    protected static (SelectBlock Rows, IReadOnlyList<string> Order)? ElementRows(
+        CollectionItem collection
     )
     {
-        foreach (var join in joins.Cast<SqlJoin>())
+        var block = collection.Rows;
+        var own = new HashSet<string>(BlockSealer.Defines(block));
+
+        var isPlain =
+            block is { Take: null, Skip: null, Distinct: false }
+            && (block.OrderBy.Count == 0 || block.IsOrderTotal)
+            && block.From is TableSource
+            && block.Joins.All(x => x is SqlJoin)
+            && collection.Columns.All(x =>
+                x is ColumnExpr { Alias: { } alias } && own.Contains(alias)
+            );
+
+        if (isPlain)
         {
+            return null;
+        }
+
+        var items = block
+            .Items.Cast<ExpressionItem>()
+            .Select((x, i) => x with { Alias = ElementName(i) })
+            .ToList();
+
+        var order = new List<string>();
+
+        if (block.Distinct)
+        {
+            // Every column makes the order one of the rows, which are all different.
+            foreach (var term in block.OrderBy)
+            {
+                var index = items.FindIndex(x => Equals(x.Expr, term.Expr));
+
+                if (index >= 0)
+                {
+                    order.Add(ElementName(index) + (term.Descending ? " DESC" : " ASC"));
+                }
+            }
+
+            order.AddRange(
+                items
+                    .Select(x => x.Alias!)
+                    .Where(x => !order.Any(o => o.StartsWith(x + " ", StringComparison.Ordinal)))
+            );
+        }
+        else if (block.OrderBy.Count > 0)
+        {
+            items.Add(new ExpressionItem(new RowNumberExpr(block.OrderBy), PositionColumn));
+            order.Add(PositionColumn);
+        }
+
+        return (block with { Items = [.. items] }, order);
+    }
+
+    protected static string ElementName(int index) =>
+        "c" + index.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>What follows the value inside the aggregate of one column of a collection.</summary>
+    protected string AggregateOrder(IReadOnlyList<string> order) =>
+        order.Count == 0 ? string.Empty : " ORDER BY " + string.Join(", ", order.Select(Term));
+
+    private string Term(string term)
+    {
+        var space = term.IndexOf(' ');
+
+        return space < 0 ? Quote(term) : Quote(term.Substring(0, space)) + term.Substring(space);
+    }
+
+    /// <summary>Writes the FROM of a block that is written as one piece of text, and its joins.</summary>
+    protected void AppendSource(StringBuilder sb, SelectBlock block, bool numbered)
+    {
+        sb.Append(" FROM ").Append(RenderTableSource((TableSource)block.From));
+        AppendJoins(sb, block.Joins, numbered);
+    }
+
+    private void AppendJoins(StringBuilder sb, IReadOnlyList<SqlJoinClause> joins, bool numbered)
+    {
+        foreach (var clause in joins)
+        {
+            if (clause is not SqlJoin join)
+            {
+                var computed = (ComputeJoin)clause;
+                sb.Append(RenderCompute(computed, RenderExpr(computed.Value, numbered)));
+                continue;
+            }
+
             sb.Append(join.Kind == JoinKind.Left ? " LEFT JOIN " : " INNER JOIN ")
-                .Append(RenderTableSource((TableSource)join.Target))
+                .Append(RenderTableSource(join.Target))
                 .Append(" ON ")
                 .Append(RenderCondition(join.On, numbered));
         }
     }
 
-    protected void AppendWhere(StringBuilder sb, IReadOnlyList<SqlExpr> where)
+    /// <summary>Writes a value computed once per row, where the dialect computes it among the joins.</summary>
+    protected virtual string RenderCompute(ComputeJoin compute, string value) =>
+        throw new NotSupportedException(
+            "The dialect computes values before the joins are written."
+        );
+
+    /// <summary>Writes an aggregate of a value already written; <paramref name="value"/> is empty for a count.</summary>
+    protected abstract string RenderAggregate(AggregateExpr aggregate, string value);
+
+    protected void AppendWhere(StringBuilder sb, IReadOnlyList<SqlExpr> where, bool numbered)
     {
         if (where.Count > 0)
         {
             sb.Append(" WHERE ")
-                .Append(string.Join(" AND ", where.Select(x => RenderConjunct(x, where.Count))));
+                .Append(
+                    string.Join(
+                        " AND ",
+                        where.Select(x => RenderConjunct(x, where.Count, numbered))
+                    )
+                );
         }
     }
 
@@ -494,12 +648,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ? "(" + sql + ")"
             : sql;
 
-    private string RenderConjunct(SqlExpr expr, int conjuncts, bool numbered = true) =>
+    private string RenderConjunct(SqlExpr expr, int conjuncts, bool numbered) =>
         Conjunct(expr, conjuncts, RenderCondition(expr, numbered));
 
     // A condition of the statement, down to the comparisons it is made of. Nothing around them compares, so they are
     // written bare, which lets the database search an index for them.
-    private string RenderCondition(SqlExpr expr, bool numbered = true) =>
+    private string RenderCondition(SqlExpr expr, bool numbered) =>
         expr switch
         {
             LogicalExpr l => RenderLogical(l, x => RenderCondition(x, numbered)),
@@ -520,21 +674,38 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ? QualifyTable(source.Table)
             : QualifyTable(source.Table) + " " + Quote(source.Alias);
 
-    private IReadOnlyList<string> RenderSelectItem(SqlSelectItem item, bool numbered) =>
+    private IReadOnlyList<string> RenderSelectItem(
+        SqlSelectItem item,
+        bool distinct,
+        bool numbered
+    ) =>
         item switch
         {
-            ExpressionItem { Alias: null } x => [RenderExpr(x.Expr, numbered)],
-            ExpressionItem x => [RenderExpr(x.Expr, numbered) + " AS " + Quote(x.Alias!)],
-            CollectionItem x => RenderCollectionInItsOrdinals(x),
+            ExpressionItem x => [RenderItem(x, distinct, numbered)],
+            CollectionItem x => RenderCollectionInItsOrdinals(x, numbered),
             _ => throw new System.NotSupportedException(
                 $"Unknown select item: {item.GetType().Name}"
             ),
         };
 
-    // One entry more or less would shift the ordinal of every member after the collection.
-    private IReadOnlyList<string> RenderCollectionInItsOrdinals(CollectionItem collection)
+    // Rows are told apart as the values are compared.
+    private string RenderItem(ExpressionItem item, bool distinct, bool numbered)
     {
-        var entries = RenderCollection(collection);
+        var sql =
+            distinct && item.DistinctAs is { } type
+                ? RenderOperand(RenderExpr(item.Expr, numbered), type)
+                : RenderExpr(item.Expr, numbered);
+
+        return item.Alias is null ? sql : sql + " AS " + Quote(item.Alias);
+    }
+
+    // One entry more or less would shift the ordinal of every member after the collection.
+    private IReadOnlyList<string> RenderCollectionInItsOrdinals(
+        CollectionItem collection,
+        bool numbered
+    )
+    {
+        var entries = RenderCollection(collection, numbered);
 
         return entries.Count == collection.Columns.Count
             ? entries
@@ -600,6 +771,18 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             InListExpr x => RenderMembership(x, numbered),
             IsNullExpr n => RenderExpr(n.Operand, numbered)
                 + (n.Negated ? " IS NOT NULL" : " IS NULL"),
+            ScalarExpr x => "(" + RenderBlock(x.Block, numbered) + ")",
+            ExistsBlockExpr x => (x.Negated ? "NOT EXISTS (" : "EXISTS (")
+                + RenderBlock(x.Block, numbered)
+                + ")",
+            AggregateExpr a => RenderAggregate(
+                a,
+                a.Value is null ? string.Empty : RenderExpr(a.Value, numbered)
+            ),
+            NotTrueExpr n => "(" + RenderExpr(n.Condition, numbered) + ") IS NOT TRUE",
+            RowNumberExpr r => "row_number() OVER ("
+                + OrderByClause(r.OrderBy, numbered).TrimStart()
+                + ")",
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expr.GetType().Name}"
             ),
@@ -720,7 +903,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         var sb = new StringBuilder();
         sb.Append("DELETE FROM ").Append(QualifyTable(delete.Table));
         AppendAlias(sb, delete.Alias);
-        AppendWhere(sb, delete.Where);
+        AppendWhere(sb, delete.Where, numbered: true);
         AppendReturning(sb, delete.Returning);
         return sb.ToString();
     }
@@ -732,7 +915,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         AppendAlias(sb, update.Alias);
         sb.Append(" SET ");
         sb.Append(RenderAssignments(update.Assignments));
-        AppendWhere(sb, update.Where);
+        AppendWhere(sb, update.Where, numbered: true);
         AppendReturning(sb, update.Returning);
         return sb.ToString();
     }
@@ -748,7 +931,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderExists(ExistsExpr exists, bool numbered)
     {
         var sb = new StringBuilder("EXISTS (SELECT 1 FROM (SELECT 1) AS \"__one\"");
-        AppendJoins(sb, exists.Joins);
+        AppendJoins(sb, exists.Joins, numbered);
 
         var conditions = exists.Conditions.Select(x =>
             RenderConjunct(x, exists.Conditions.Count, numbered)

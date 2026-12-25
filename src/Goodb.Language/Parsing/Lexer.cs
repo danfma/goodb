@@ -44,6 +44,8 @@ internal enum TokenKind
     Arrow,
     Question,
     QuestionQuestion,
+    QuestionDot,
+    FatArrow,
     Plus,
     Minus,
     Star,
@@ -193,6 +195,16 @@ internal static class Lexer
                     );
 
                     continue;
+                // Only before a name: 'a ?.5 : 1' is not written with it.
+                case '?'
+                    when i + 2 < text.Length
+                        && text[i + 1] == '.'
+                        && (char.IsLetter(text[i + 2]) || text[i + 2] == '_'):
+                    Advance(2);
+                    tokens.Add(
+                        new Token(TokenKind.QuestionDot, "?.", start, 2, startLine, startColumn)
+                    );
+                    continue;
                 case '?':
                     Advance();
                     tokens.Add(
@@ -221,6 +233,12 @@ internal static class Lexer
                     Advance();
                     tokens.Add(
                         new Token(TokenKind.RightAngle, ">", start, 1, startLine, startColumn)
+                    );
+                    continue;
+                case '=' when i + 1 < text.Length && text[i + 1] == '>':
+                    Advance(2);
+                    tokens.Add(
+                        new Token(TokenKind.FatArrow, "=>", start, 2, startLine, startColumn)
                     );
                     continue;
                 case '=' when i + 1 < text.Length && text[i + 1] == '=':

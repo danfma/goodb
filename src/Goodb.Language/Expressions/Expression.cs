@@ -18,6 +18,17 @@ internal abstract record Expression(LocationInfo Location)
     public bool Navigates =>
         DescendantsAndSelf().OfType<NameExpression>().Any(x => x.Segments.Count > 2);
 
+    /// <summary>
+    /// Whether it reads a query in parentheses, or a method of a collection, whose conditions name the row from
+    /// inside another one.
+    /// </summary>
+    public bool ReadsCollection =>
+        DescendantsAndSelf()
+            .Any(x =>
+                x is SubqueryExpression
+                || (x is CallExpression call && CollectionMethods.Contains(call.Method))
+            );
+
     /// <summary>The expression without the parentheses written around it.</summary>
     public Expression Unwrapped => this is GroupedExpression group ? group.Inner.Unwrapped : this;
 
@@ -280,15 +291,52 @@ internal sealed record MembershipExpression(
         Parameter is null ? [Operand, .. Items] : [Operand, Parameter];
 }
 
-/// <summary>One part of a dotted name.</summary>
-internal sealed record NameSegment(string Text, LocationInfo Location);
+/// <summary>One part of a dotted name; <paramref name="IsConditional"/> says it follows <c>?.</c>.</summary>
+internal sealed record NameSegment(string Text, LocationInfo Location, bool IsConditional = false);
+
+/// <summary><c>parameter =&gt; body</c>, the argument of a method of a collection; the location is the name's.</summary>
+internal sealed record LambdaExpression(string Parameter, Expression Body, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => Parameter;
+
+    public override IEnumerable<Expression> Children => [Body];
+}
+
+/// <summary>A query in parentheses.</summary>
+internal sealed record SubqueryExpression(QueryBlockModel Query, LocationInfo Location)
+    : Expression(Location)
+{
+    // Its location is part of it, so two queries are never taken to say the same.
+    protected override string Detail => Location.ToString();
+
+    public override IEnumerable<Expression> Children =>
+        Query.SourceSegments.Count > 1
+            ? Query.Expressions.Prepend(new NameExpression(Query.SourceSegments, Location))
+            : Query.Expressions;
+}
+
+/// <summary>The methods a collection has.</summary>
+internal static class CollectionMethods
+{
+    public static bool Contains(string method) =>
+        method is "Any" or "All" or "Count" or "Sum" or "Average" or "Min" or "Max";
+}
 
 /// <summary>A dotted name: a member path from an alias, a member in a <c>check</c>, or a <c>with</c> binding.</summary>
 internal sealed record NameExpression(EquatableArray<NameSegment> Segments, LocationInfo Location)
     : Expression(Location)
 {
     /// <summary>The name as it is written.</summary>
-    public string Path => string.Join(".", Segments.Select(x => x.Text));
+    public string Path =>
+        string.Concat(
+            Segments.Select(
+                (x, i) =>
+                    i == 0 ? x.Text
+                    : x.IsConditional ? "?." + x.Text
+                    : "." + x.Text
+            )
+        );
 
     protected override string Detail => Path;
 

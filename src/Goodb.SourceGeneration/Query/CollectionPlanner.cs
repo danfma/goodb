@@ -1,0 +1,732 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Query;
+
+/// <summary>Reads collections and queries in parentheses, and aggregates them (026).</summary>
+internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context)
+{
+    private const string RowsName = "__rows";
+    private const string ValueName = "__v";
+
+    /// <summary>How many queries were written so far, which tells whether a part of the statement reads one.</summary>
+    public int Count { get; private set; }
+
+    /// <summary>Reports what is wrong with a collection that nothing reads.</summary>
+    public void Check(Expression collection)
+    {
+        if (Open(collection, rowName: null) is { } opened)
+        {
+            CheckSelected(opened);
+            scope.Leave(opened.Outer);
+        }
+    }
+
+    /// <summary>
+    /// Plans the rows of a collection and leaves its names in scope, for its select list to be translated;
+    /// <see cref="UnitScope.Leave"/> ends it. Null after reporting why there are no rows.
+    /// </summary>
+    /// <param name="collection">The collection.</param>
+    /// <param name="rowName">The name of a row, where the collection is a path, which declares none.</param>
+    public CollectionRows? Open(Expression collection, string? rowName)
+    {
+        var (written, named) = Definition(collection, scope.Let, among: null);
+        var query = written is SubqueryExpression subquery ? subquery.Query : null;
+
+        var segments = written switch
+        {
+            SubqueryExpression x => x.Query.SourceSegments,
+            NameExpression x => x.Segments,
+            _ => default,
+        };
+
+        var name = query?.Alias ?? rowName ?? "__element";
+
+        var site = scope.Capture();
+        var outer = scope.Enter();
+
+        // A named collection is read with the names it was named among, whatever is declared where it is used.
+        if (named is { } names)
+        {
+            scope.Use(names);
+        }
+
+        var owned = segments.Count > 1 ? Owned(segments) : null;
+
+        var entity = segments.Count > 1 ? owned?.Entity : context.Entity(query!.Source);
+
+        if (entity is null)
+        {
+            scope.Leave(outer);
+            return null;
+        }
+
+        var joins = scope.Joins;
+        var alias = context.Alias(name, scope.Aliases);
+        scope.Declare(new RowSymbol(name, alias, entity));
+
+        var stages = new QueryStages();
+
+        if (owned is not null)
+        {
+            stages.Current.Where.Add(owned.Correlation(alias, context.Convention));
+        }
+
+        // The elements of a List come in its order (030), which the keys of the query go before.
+        if (owned?.Reference.Kind == ReferenceKind.List)
+        {
+            stages.SourceOrder = new ListOrder(
+                entity,
+                alias,
+                context.Convention,
+                context.Entities
+            ).Of(owned.Reference);
+        }
+
+        if (query is not null)
+        {
+            var uses = LetUses.Of([.. query.Clauses], query.Select.Expressions);
+            new ClausePlanner(scope, context, stages, uses).Read(query.Clauses);
+        }
+
+        scope.Joins = joins;
+        Count++;
+
+        var table = new TableSource(
+            EntityTables.Of(entity.Model, entity.DefaultSchema, context.Convention),
+            alias
+        );
+
+        return new CollectionRows(outer, site, query, stages, table, entity, name, alias);
+    }
+
+    // The path or query behind an expression, and for a 'let' of one the names it was named among.
+    private static (Expression Written, VisibleNames? Among) Definition(
+        Expression expression,
+        System.Func<string, LetSymbol?> let,
+        VisibleNames? among
+    )
+    {
+        var written = expression.Unwrapped;
+
+        return NamedCollection(written, let) is { Among: { } names } named
+            ? Definition(named.Collection!, names.Let, names)
+            : (written, among);
+    }
+
+    private static LetSymbol? NamedCollection(
+        Expression written,
+        System.Func<string, LetSymbol?> let
+    ) =>
+        written is NameExpression { Segments.Count: 1 } name
+        && let(name.Segments[0].Text) is { Collection: not null } found
+            ? found
+            : null;
+
+    public Operand? Aggregate(CallExpression call)
+    {
+        var lambda = call.Arguments.Count == 1 ? call.Arguments[0] as LambdaExpression : null;
+
+        if (call.Arguments.Count > 0 && lambda is null)
+        {
+            return Refuse(call, $"'{call.Method}' takes a lambda, as in 'x => x.total'");
+        }
+
+        if (call.Method == "All" && lambda is null)
+        {
+            return Refuse(call, "'All' takes the condition its rows are asked about");
+        }
+
+        var errorsBefore = context.Errors;
+
+        if (Open(call.Receiver, lambda?.Parameter) is not { } rows)
+        {
+            return null;
+        }
+
+        var collectionJoins = scope.Joins;
+
+        try
+        {
+            var operand = call.Method switch
+            {
+                "Any" => Exists(call, rows, lambda, negated: false),
+                "All" => Exists(call, rows, lambda, negated: true),
+                "Count" => CountRows(call, rows, lambda),
+                _ => Summary(call, rows, lambda),
+            };
+
+            return context.Errors > errorsBefore ? null : operand;
+        }
+        finally
+        {
+            scope.Leave(rows.Outer);
+            scope.Joins = collectionJoins;
+        }
+    }
+
+    private Operand? Exists(
+        CallExpression call,
+        CollectionRows rows,
+        LambdaExpression? lambda,
+        bool negated
+    )
+    {
+        // Which values a page has depends on their being told apart, so it is made of the values first.
+        if (rows.IsDistinct && rows.Stages.Current.IsPaged)
+        {
+            return ExistsValue(call, rows, lambda);
+        }
+
+        CheckSelected(rows);
+        Filter(rows, lambda, negated);
+
+        var block = rows.Stages.Assemble(
+            rows.Table,
+            rows.Alias,
+            new Selection([new ExpressionItem(new OneExpr(GoodbType.Int))], [], [])
+        );
+
+        return new Operand(new ExistsBlockExpr(Unordered(block), negated), GoodbType.Bool);
+    }
+
+    private Operand? ExistsValue(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
+    {
+        if (lambda is not null)
+        {
+            return RefuseConditionOnDistinct(call);
+        }
+
+        if (Selected(call, rows) is not { } selected)
+        {
+            return null;
+        }
+
+        var block = Over(rows, selected, [], new OneExpr(GoodbType.Int));
+
+        return new Operand(new ExistsBlockExpr(block, Negated: false), GoodbType.Bool);
+    }
+
+    private Operand? CountRows(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
+    {
+        var selected = rows.IsDistinct ? Selected(call, rows) : null;
+
+        if (rows.IsDistinct && lambda is not null)
+        {
+            return RefuseConditionOnDistinct(call);
+        }
+
+        if (!rows.IsDistinct)
+        {
+            CheckSelected(rows);
+        }
+
+        Filter(rows, lambda, negated: false);
+
+        var count = new AggregateExpr(AggregateFunction.Count, null, GoodbType.Int, GoodbType.Int);
+
+        var block =
+            rows.Stages.Current.IsPaged || rows.IsDistinct
+                ? Over(
+                    rows,
+                    selected ?? [new ExpressionItem(new OneExpr(GoodbType.Int))],
+                    [],
+                    count
+                )
+                : Unordered(
+                    rows.Stages.Assemble(
+                        rows.Table,
+                        rows.Alias,
+                        new Selection([new ExpressionItem(count)], [], [])
+                    )
+                );
+
+        return new Operand(new ScalarExpr(block), GoodbType.Int);
+    }
+
+    // The condition of a lambda, which applies to the rows of a page where there is one.
+    private void Filter(CollectionRows rows, LambdaExpression? lambda, bool negated)
+    {
+        if (lambda is null)
+        {
+            return;
+        }
+
+        if (rows.Stages.Current.IsPaged)
+        {
+            rows.Stages.Close();
+        }
+
+        scope.Joins = rows.Stages.Current.FilterJoins;
+        Bind(lambda, rows);
+
+        if (new PredicateTranslator(scope).Condition(lambda.Body) is { } condition)
+        {
+            rows.Stages.Current.Where.Add(negated ? new NotTrueExpr(condition) : condition);
+        }
+    }
+
+    // The name a lambda gives to a row, or to the value of a query that selects one. The value is read among the
+    // names of the collection, and the body of the lambda among those around the call.
+    private void Bind(LambdaExpression lambda, CollectionRows rows)
+    {
+        var value = SelectedValue(lambda, rows.Query?.Select);
+
+        scope.Use(rows.Site);
+
+        if (value is not null)
+        {
+            scope.Declare(lambda.Parameter, value);
+        }
+        else
+        {
+            scope.Declare(new RowSymbol(lambda.Parameter, rows.Alias, rows.Entity));
+        }
+    }
+
+    // What the lambda's parameter stands for, where the rows are one value each; null where it is a row.
+    private LetSymbol? SelectedValue(LambdaExpression lambda, SelectModel? select)
+    {
+        if (select?.Value is { } value)
+        {
+            var operand = new PredicateTranslator(scope).Read(value);
+            var held = operand is null ? null : operand with { Sql = new GroupExpr(operand.Sql) };
+
+            return new LetSymbol(held, null, ReadsRow: true);
+        }
+
+        if (
+            select is not null
+            && (
+                select.Composition is not null
+                || select.Shape is not null
+                || select.Projection.Count > 0
+            )
+        )
+        {
+            scope.Invalid(
+                lambda.Location,
+                "a lambda reads the rows of a query that selects them or one value of them"
+            );
+        }
+
+        return null;
+    }
+
+    // A count and a test read nothing of what a query selects, which is checked all the same.
+    private void CheckSelected(CollectionRows rows)
+    {
+        if (rows.Query is not { } query)
+        {
+            return;
+        }
+
+        var select = query.Select;
+
+        foreach (var field in select.Projection)
+        {
+            if (rows.Entity.Model.Properties.All(x => x.Name != field.Name))
+            {
+                context.Report(
+                    DiagnosticDescriptors.UnknownQueryColumn,
+                    field.Name,
+                    rows.Entity.Model.Name
+                );
+            }
+        }
+
+        if (select.Shape is { } shape)
+        {
+            new ShapeValidator(
+                context.Query.Name,
+                context.FilePath,
+                context.Entities,
+                context.Diagnostics
+            ).Validate(shape.Nodes, rows.Entity, rows.Name, isElement: true);
+        }
+
+        var values = select.Value is { } one
+            ? [one]
+            : select.Composition?.Members.Select(x => x.Value).ToList() ?? [];
+
+        var bound = scope.BindCount;
+        var joins = scope.Joins;
+        scope.Joins = [];
+        var translator = new PredicateTranslator(scope);
+
+        foreach (var value in values)
+        {
+            translator.Read(value);
+        }
+
+        scope.Forget(bound);
+        scope.Joins = joins;
+    }
+
+    private Operand? Summary(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
+    {
+        var joins = new List<SqlJoin>();
+        scope.Joins = joins;
+
+        if (lambda is not null && rows.IsDistinct)
+        {
+            return Refuse(call, $"'{call.Method}' of distinct values takes no lambda");
+        }
+
+        if (lambda is null && rows.Query?.Select.Value is null)
+        {
+            return Refuse(
+                call,
+                $"'{call.Method}' takes a lambda where the rows are not one value each"
+            );
+        }
+
+        var value = Summed(rows, lambda);
+
+        if (value is null || TypeOf(call, value.Type) is not { } type)
+        {
+            return null;
+        }
+
+        var function = call.Method switch
+        {
+            "Sum" => AggregateFunction.Sum,
+            "Average" => AggregateFunction.Average,
+            "Min" => AggregateFunction.Min,
+            _ => AggregateFunction.Max,
+        };
+
+        var sql = PredicateTranslator.Output(value);
+        var block = Aggregated(rows, joins, function, sql, value.Type, type);
+
+        return new Operand(new ScalarExpr(block), type) { CanBeNull = call.Method != "Sum" };
+    }
+
+    // What a sum and its like are made of: the body of the lambda, or else the value the query selects.
+    private Operand? Summed(CollectionRows rows, LambdaExpression? lambda)
+    {
+        if (lambda is null)
+        {
+            return new PredicateTranslator(scope).Read(rows.Query!.Select.Value!);
+        }
+
+        Bind(lambda, rows);
+
+        return new PredicateTranslator(scope).Read(lambda.Body);
+    }
+
+    private SelectBlock Aggregated(
+        CollectionRows rows,
+        IReadOnlyList<SqlJoin> joins,
+        AggregateFunction function,
+        SqlExpr value,
+        GoodbType valueType,
+        GoodbType type
+    )
+    {
+        var item = new ExpressionItem(value) { DistinctAs = valueType };
+
+        if (!rows.Stages.Current.IsPaged && !rows.IsDistinct)
+        {
+            var direct = Unordered(
+                rows.Stages.Assemble(
+                    rows.Table,
+                    rows.Alias,
+                    new Selection(
+                        [new ExpressionItem(new AggregateExpr(function, value, valueType, type))],
+                        joins,
+                        []
+                    )
+                )
+            );
+
+            // SQL takes an aggregate that reads nothing of its own rows for one of the statement around it.
+            var own = new HashSet<string>(BlockSealer.Defines(direct));
+
+            if (SqlRewriter.Reads(value).Any(own.Contains))
+            {
+                return direct;
+            }
+        }
+
+        var column = new ColumnExpr(RowsName, ValueName);
+
+        return Over(
+            rows,
+            [item with { Alias = ValueName }],
+            joins,
+            new AggregateExpr(function, column, valueType, type)
+        );
+    }
+
+    // What is read of the values the rows are made of first.
+    private SelectBlock Over(
+        CollectionRows rows,
+        IReadOnlyList<SqlSelectItem> items,
+        IReadOnlyList<SqlJoin> joins,
+        SqlExpr read
+    )
+    {
+        var values = rows.Stages.Assemble(
+            rows.Table,
+            rows.Alias,
+            new Selection(items, joins, []) { Distinct = rows.IsDistinct }
+        );
+
+        var source = rows.Stages.Current.IsPaged ? values : Unordered(values);
+
+        context.CheckDistinct(source);
+
+        return new SelectBlock(new BlockSource(source, RowsName), [new ExpressionItem(read)]);
+    }
+
+    private Operand? RefuseConditionOnDistinct(CallExpression call) =>
+        Refuse(
+            call,
+            "a condition on distinct rows is written as a 'where' of the query in parentheses"
+        );
+
+    // What a distinct query selects, which is what is told apart.
+    private List<SqlSelectItem>? Selected(CallExpression call, CollectionRows rows)
+    {
+        var select = rows.Query!.Select;
+        var translator = new PredicateTranslator(scope);
+
+        var values = select.Value is { } one
+            ? [one]
+            : select.Composition?.Members.Select(x => x.Value).ToList();
+
+        if (values is null)
+        {
+            Refuse(call, "distinct rows are told apart by the values they select");
+
+            return null;
+        }
+
+        var joins = new List<SqlJoin>();
+        scope.Joins = joins;
+        var items = new List<SqlSelectItem>();
+
+        foreach (var value in values)
+        {
+            if (translator.Read(value) is { } operand)
+            {
+                items.Add(
+                    new ExpressionItem(PredicateTranslator.Output(operand), ValueName + items.Count)
+                    {
+                        DistinctAs = operand.Type,
+                    }
+                );
+            }
+        }
+
+        rows.Stages.Current.FilterJoins.AddRange(joins);
+
+        return items;
+    }
+
+    // The type C# gives the result, or null after reporting that the values have none.
+    private GoodbType? TypeOf(CallExpression call, GoodbType value)
+    {
+        var isSupported = call.Method is "Sum" or "Average"
+            ? value.IsNumeric
+            : value.IsNumeric || value.IsText || value.IsTemporal;
+
+        if (!isSupported)
+        {
+            Refuse(call, $"'{call.Method}' does not take values of type {value}");
+
+            return null;
+        }
+
+        return call.Method switch
+        {
+            "Sum" when value.Name is "Byte" or "Short" => GoodbType.Int,
+            "Average" when value.IsInteger => GoodbType.Double,
+            _ => value,
+        };
+    }
+
+    // The order of rows that are not paged says nothing to what asks about all of them.
+    private static SelectBlock Unordered(SelectBlock block) =>
+        block.Take is null && block.Skip is null ? block with { OrderBy = [] } : block;
+
+    private Operand? Refuse(Expression expression, string message)
+    {
+        scope.Report(DiagnosticDescriptors.InvalidCollectionUse, expression.Location, message);
+
+        return null;
+    }
+
+    // The collection of a row, as 'c.orders': the elements that refer to the row the path leads to.
+    private OwnedCollection? Owned(EquatableArray<NameSegment> segments)
+    {
+        var first = segments[0];
+
+        if (scope.Row(first.Text) is not { } row)
+        {
+            scope.Report(
+                DiagnosticDescriptors.UndeclaredAlias,
+                first.Location,
+                first.Text,
+                string.Empty
+            );
+
+            return null;
+        }
+
+        if (!scope.CheckConditionalAccess(segments, row))
+        {
+            return null;
+        }
+
+        var owner = row.Entity;
+        var alias = row.SqlAlias;
+        var mayBeAbsent = row.IsOptional;
+
+        for (var i = 1; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+
+            var reference = owner.Model.References.FirstOrDefault(x => x.Name == segment.Text);
+
+            if (reference is null || context.Entities.Target(owner, reference) is not { } target)
+            {
+                context.Report(
+                    DiagnosticDescriptors.UnknownQueryColumn,
+                    segment.Text,
+                    owner.Model.Name
+                );
+
+                return null;
+            }
+
+            var isLast = i == segments.Count - 1;
+
+            if (isLast == (reference.Kind == ReferenceKind.Ref))
+            {
+                scope.Report(
+                    DiagnosticDescriptors.InvalidCollectionUse,
+                    segment.Location,
+                    isLast
+                        ? $"'{segment.Text}' is one row, not a collection"
+                        : $"'{segment.Text}' is a collection; only the last part of a path is one"
+                );
+
+                return null;
+            }
+
+            if (isLast)
+            {
+                return Elements(reference, segment, owner, alias, target);
+            }
+
+            mayBeAbsent |= !reference.IsRequired;
+            var next = SourceAlias.Of(
+                segment.Text,
+                alias,
+                isRoot: row.IsRoot && alias == row.SqlAlias
+            );
+
+            if (EntityColumns.SingleKey(target.Model) is null)
+            {
+                context.Report(
+                    DiagnosticDescriptors.JoinWithoutSingleKey,
+                    segment.Text,
+                    target.Model.Name
+                );
+
+                return null;
+            }
+
+            if (scope.Joins.All(x => x.Target.Alias != next))
+            {
+                scope.Joins.Add(
+                    ReferenceJoin.Create(
+                        reference,
+                        alias,
+                        next,
+                        target.Model,
+                        target.DefaultSchema,
+                        mayBeAbsent,
+                        context.Convention
+                    )
+                );
+            }
+
+            owner = target;
+            alias = next;
+        }
+
+        return null;
+    }
+
+    private OwnedCollection? Elements(
+        ReferenceModel collection,
+        NameSegment segment,
+        CatalogEntity owner,
+        string ownerAlias,
+        CatalogEntity target
+    )
+    {
+        if (EntityColumns.SingleKey(owner.Model) is not { } key)
+        {
+            context.Report(
+                DiagnosticDescriptors.JoinWithoutSingleKey,
+                segment.Text,
+                owner.Model.Name
+            );
+
+            return null;
+        }
+
+        // A refused List or Map is reported with the schema.
+        if (
+            !CollectionRules.CanBeRead(
+                collection,
+                target.Model,
+                x => context.Entities.Target(target, x) is not null
+            )
+        )
+        {
+            context.IsUnreadable = true;
+
+            return null;
+        }
+
+        var backlinks = Backlinks.Of(target.Model, owner.Model);
+
+        if (backlinks.Count == 1)
+        {
+            return new OwnedCollection(target, collection, backlinks[0], ownerAlias, key);
+        }
+
+        if (backlinks.Count == 0)
+        {
+            context.Report(
+                DiagnosticDescriptors.CollectionWithoutBacklink,
+                segment.Text,
+                target.Model.Name,
+                owner.Model.Name
+            );
+        }
+        else
+        {
+            context.Report(
+                DiagnosticDescriptors.AmbiguousCollectionBacklink,
+                segment.Text,
+                target.Model.Name,
+                owner.Model.Name,
+                string.Join(", ", backlinks.Select(x => x.Name))
+            );
+        }
+
+        return null;
+    }
+}
