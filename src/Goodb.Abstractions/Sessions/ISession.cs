@@ -14,6 +14,12 @@ namespace Goodb.Abstractions.Sessions;
 /// <see cref="BeginTransactionAsync"/>: every call on the session then runs inside that transaction until it
 /// is committed, rolled back or disposed. A session has at most one active transaction; open another session
 /// for an independent one.
+/// <para>
+/// A session runs one call at a time: finish a call, an <c>await foreach</c> included, before the next one, and
+/// open another session for work that runs at the same time. A provider may refuse a second call. The exception is
+/// a rollback, which gives up a commit that waits, where the provider takes it (see
+/// <see cref="ISessionTransaction.RollbackAsync"/>).
+/// </para>
 /// </remarks>
 public interface ISession : IAsyncDisposable
 {
