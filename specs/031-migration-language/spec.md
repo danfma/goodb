@@ -43,12 +43,14 @@ Two things differ from the example in the request, and the owner should confirm 
 
 ## What this depends on
 
-None of these is in `main` on 2026-12-25. They were read on their branches.
+Read on 2026-12-25. `fix/tool-reads-the-schema` reached `main` (39e0254) while this was being written. The others are not in
+`main`, and were read on their branches. The fixes of the previous migration work (`fix/migration-findings-on-main-ff`), on
+which this branch is based and which this text describes as "today", are not in `main` either.
 
 | Depends on | Branch | Needed for |
 | --- | --- | --- |
 | Annotations (`@table`, `@column`, `@unique`, …) | `028-annotations` | All phases: the syntax of members |
-| The tool reads the schema of a project | `fix/tool-reads-the-schema` | `create`, `status` |
+| The tool reads the schema of a project | in `main` | `create`, `status` |
 | Predicates, literals, `is null` | `016-line` / `025-text-and-arithmetic` | Data statements (second phase) |
 
 `@default` and `@generated`, named in the request, **do not exist** in the schema language, not even on `028-annotations`.
@@ -109,6 +111,8 @@ expressions of `@check`, and the types of references to a renamed entity.
 `@check` as SQL and not the target of a reference). The snapshot also carries **the text of the project's `.goql` files** and
 the naming convention, and the tool reads them with the same parser as the build. The tool builds the project with
 `-p:GoodbMigrationChecks=false`, so that a `todo` or two files with one number do not stop the commands that resolve them.
+A schema may be spread over several projects and packages, which the tool already adds up; they must all use the naming
+convention of the lock, or it is `ORM184`.
 
 **The replay does not see `sql`.** The rule:
 
@@ -1015,4 +1019,4 @@ database; indexes, `@default` and `@generated` in the schema language; databases
 | Q11 | A required member on an entity that exists gets `= todo` even while every table is empty in development | Accept: delete `= todo`. A value invented by the tool is worse |
 | Q12 | Data statements in a second phase, after 016 and 025 are in `main`? | Yes; `sql` serves until then |
 | Q13 | Does `create` need `--empty`, to start a hand-written migration? | Yes: it writes the number, the `module` line and the lock line |
-| Q14 | `create` reads the schema from the compiled project (which carries the `.goql` text), as `fix/tool-reads-the-schema` does, so a project whose C# no longer compiles after a schema change has to be fixed first. Read the files of the project directly instead? | Keep the compiled project: it is what finds schemas that come in packages |
+| Q14 | `create` reads the schema from the compiled project (which carries the `.goql` text), as the tool in `main` does, so a project whose C# no longer compiles after a schema change has to be fixed first. Read the files of the project directly instead? | Keep the compiled project: it is what finds schemas that come in packages |
