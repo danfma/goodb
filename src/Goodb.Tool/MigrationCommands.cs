@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
@@ -33,19 +35,27 @@ internal static class MigrationCommands
             return 1;
         }
 
-        if (!result.Created)
+        foreach (var line in Report(result))
         {
-            Console.WriteLine("No schema changes.");
-            return 0;
-        }
-
-        Console.WriteLine($"Created {result.Path}");
-        foreach (var u in result.Unsupported)
-        {
-            Console.WriteLine($"  ! unsupported (handle manually): {u.Description}");
+            Console.WriteLine(line);
         }
 
         return 0;
+    }
+
+    /// <summary>What <c>create</c> prints for a chain it could add to.</summary>
+    internal static IReadOnlyList<string> Report(CreateResult result)
+    {
+        var headline =
+            result.Created ? $"Created {result.Path}"
+            : result.Unsupported.Count > 0 ? "No migration written."
+            : "No schema changes.";
+
+        return
+        [
+            headline,
+            .. result.Unsupported.Select(x => $"  ! unsupported (handle manually): {x.Description}"),
+        ];
     }
 
     /// <summary>Apply pending migrations to the database.</summary>

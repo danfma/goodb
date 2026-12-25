@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Goodb.Providers.ConformanceTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Goodb.Core\Goodb.Core.csproj" />
     <ProjectReference Include="..\Goodb.Migrations\Goodb.Migrations.csproj" />
     <ProjectReference Include="..\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
