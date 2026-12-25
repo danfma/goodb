@@ -125,7 +125,6 @@ public sealed class SchemaOfTheProjectUseCases
         await Assert.That(diverged.Error).Contains("edited after creation");
 
         // The tool loads the program of the user; it does not run it.
-
         await Assert
             .That(Directory.GetFiles(solution.PathOf("App"), "ran", SearchOption.AllDirectories))
             .IsEmpty();
@@ -139,7 +138,6 @@ public sealed class SchemaOfTheProjectUseCases
         solution.AddProject("App", UserSolution.Tasks, references: ["Entities"]);
 
         // Nothing is built yet, and the tool is told not to build.
-
         var unbuilt = await solution.GoodbAsync(
             ".",
             "migration",
@@ -202,7 +200,6 @@ public sealed class SchemaOfTheProjectUseCases
             .Because(unchanged.Transcript);
 
         // Without a project here, status says what it could not check.
-
         var partial = await solution.GoodbAsync(
             ".",
             "migration",
