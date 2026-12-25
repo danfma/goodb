@@ -68,29 +68,10 @@ internal sealed record MigrationLock(
         }
 
         var header = lines.Count > 0 ? lines[0] : new Line(string.Empty, 1, At(path, 0, 0, 0));
-        var fields = header.Text.Split(' ');
 
-        if (
-            fields.Length > 1
-            && fields[0] == Magic
-            && int.TryParse(
-                fields[1],
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var version
-            )
-            && version > LockVersion
-        )
+        if (ConventionOf(header, out var problem) is not { } convention)
         {
-            return Refused([Newer(header.Location, version, LockVersion)]);
-        }
-
-        if (ConventionOf(fields) is not { } convention)
-        {
-            return Unreadable(
-                header.Location,
-                $"the first line has to be '{Magic} {LockVersion} {Naming}…', with snake_case or verbatim"
-            );
+            return Refused([problem!]);
         }
 
         var diagnostics = new List<DiagnosticInfo>();
@@ -159,19 +140,37 @@ internal sealed record MigrationLock(
             ? new LockEntry(name, hash, version, line.Number, line.Location)
             : null;
 
-    private static NamingConvention? ConventionOf(string[] fields)
+    // What the first line writes, or null with what is wrong with it.
+    private static NamingConvention? ConventionOf(Line header, out DiagnosticInfo? problem)
     {
+        var fields = header.Text.Split(' ');
+        var written = fields.Length > 1 && fields[0] == Magic ? fields[1] : string.Empty;
+
         if (
-            fields.Length != 3
-            || fields[0] != Magic
-            || fields[1] != LockVersion.ToString(CultureInfo.InvariantCulture)
-            || !fields[2].StartsWith(Naming, StringComparison.Ordinal)
+            int.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
+            && version > LockVersion
         )
         {
+            problem = Newer(header.Location, version, LockVersion);
+
             return null;
         }
 
-        return NamingConventions.FromWritten(fields[2].Substring(Naming.Length));
+        var convention =
+            written == LockVersion.ToString(CultureInfo.InvariantCulture)
+            && fields.Length == 3
+            && fields[2].StartsWith(Naming, StringComparison.Ordinal)
+                ? NamingConventions.FromWritten(fields[2].Substring(Naming.Length))
+                : null;
+
+        problem = convention is null
+            ? CannotRead(
+                header.Location,
+                $"the first line has to be '{Magic} {LockVersion} {Naming}…', with snake_case or verbatim"
+            )
+            : null;
+
+        return convention;
     }
 
     private static bool IsConflictMarker(Line line) =>

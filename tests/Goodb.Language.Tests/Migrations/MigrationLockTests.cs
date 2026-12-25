@@ -60,6 +60,11 @@ public sealed class MigrationLockTests
         1,
         "the first line has to be 'goodb-migrations 1 naming=…'"
     )]
+    [Arguments(
+        "goodb-migrations 01 naming=snake_case\n",
+        1,
+        "the first line has to be 'goodb-migrations 1 naming=…'"
+    )]
     [Arguments($"{Header}\n\n{Shop}\n", 2, "an empty line")]
     [Arguments($"{Header}\n{Shop}\n{Shop}\n", 3, "'create_shop' is listed twice")]
     [Arguments($"{Header}\n{Shop} \n", 2, "a line is 'name sha256:… 1'")]

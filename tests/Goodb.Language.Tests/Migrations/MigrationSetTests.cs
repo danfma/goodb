@@ -129,6 +129,16 @@ public sealed class MigrationSetTests
     }
 
     [Test]
+    public async Task Refuses_two_files_with_one_number_beside_one_with_another_form_of_name()
+    {
+        var set = Read(Header, "0001_shop", "0001_tidy", "junk");
+
+        await Assert
+            .That(string.Join(",", set.Diagnostics.Select(x => x.Descriptor.Id)))
+            .IsEqualTo("ORM234,ORM231");
+    }
+
+    [Test]
     public async Task Refuses_migrations_without_a_lock()
     {
         var set = Read(lockText: null, "0001_create_shop");

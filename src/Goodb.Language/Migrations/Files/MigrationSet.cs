@@ -43,49 +43,6 @@ internal sealed record MigrationSet(
     private const string RebaseOrLock = "Run 'goodb migration rebase' or 'lock'.";
 
     /// <summary>
-    /// Reads <paramref name="given"/>, in any order. A path that is given twice is one file, and what is neither a migration
-    /// nor a lock is not looked at.
-    /// </summary>
-    public static MigrationSet Read(IEnumerable<MigrationDirectoryFile> given)
-    {
-        var distinct = given
-            .GroupBy(x => x.Path, StringComparer.Ordinal)
-            .Select(x => x.First())
-            .OrderBy(x => x.Path, StringComparer.Ordinal)
-            .ToList();
-
-        var migrations = distinct.Where(x => MigrationDirectoryFile.IsMigration(x.Path)).ToList();
-
-        var locks = distinct.Where(x => MigrationDirectoryFile.IsLock(x.Path)).ToList();
-        var diagnostics = new List<DiagnosticInfo>();
-        var numbered = Numbered(migrations, diagnostics);
-
-        // A file without a number may be the one that a gap misses.
-        if (diagnostics.Count == 0)
-        {
-            CheckNumbers(numbered, diagnostics);
-        }
-
-        CheckRepeatedNames(numbered, diagnostics);
-        var isInOrder = diagnostics.Count == 0;
-        var files = new EquatableArray<NumberedMigration>([.. numbered]);
-        var read = TheLock(migrations, locks, diagnostics);
-
-        if (read is not null && isInOrder)
-        {
-            CheckNames(read, numbered, diagnostics);
-            CheckHashes(read, numbered, diagnostics);
-        }
-
-        return new MigrationSet(
-            files,
-            read,
-            read is not null && isInOrder ? new ReplayableMigrations(files, read.Convention) : null,
-            new EquatableArray<DiagnosticInfo>([.. diagnostics])
-        );
-    }
-
-    /// <summary>
     /// What is wrong with migrations that were written under another naming convention than <paramref name="convention"/>,
     /// that of the project; null when nothing is. A directory alone does not know the one of its project.
     /// </summary>
@@ -105,6 +62,50 @@ internal sealed record MigrationSet(
             $"The migrations were written under the naming convention {NamingConventions.Written(Lock.Convention)} "
                 + $"and the project has {NamingConventions.Written(convention)}. A project with migrations cannot "
                 + "change its GoodbNamingConvention."
+        );
+    }
+
+    /// <summary>
+    /// Reads <paramref name="given"/>, in any order. A path that is given twice is one file, and what is neither a migration
+    /// nor a lock is not looked at.
+    /// </summary>
+    public static MigrationSet Read(IEnumerable<MigrationDirectoryFile> given)
+    {
+        var distinct = given
+            .GroupBy(x => x.Path, StringComparer.Ordinal)
+            .Select(x => x.First())
+            .OrderBy(x => x.Path, StringComparer.Ordinal)
+            .ToList();
+
+        var migrations = distinct.Where(x => MigrationDirectoryFile.IsMigration(x.Path)).ToList();
+
+        var locks = distinct.Where(x => MigrationDirectoryFile.IsLock(x.Path)).ToList();
+        var diagnostics = new List<DiagnosticInfo>();
+        var numbered = Numbered(migrations, diagnostics);
+        CheckRepeatedNumbers(numbered, diagnostics);
+
+        // A file without a number may be the one that a gap misses.
+        if (numbered.Count == migrations.Count)
+        {
+            CheckGaps(numbered, diagnostics);
+        }
+
+        CheckRepeatedNames(numbered, diagnostics);
+        var isInOrder = diagnostics.Count == 0;
+        var files = new EquatableArray<NumberedMigration>([.. numbered]);
+        var read = TheLock(migrations, locks, diagnostics);
+
+        if (read is not null && isInOrder)
+        {
+            CheckNames(read, numbered, diagnostics);
+            CheckHashes(read, numbered, diagnostics);
+        }
+
+        return new MigrationSet(
+            files,
+            read,
+            read is not null && isInOrder ? new ReplayableMigrations(files, read.Convention) : null,
+            new EquatableArray<DiagnosticInfo>([.. diagnostics])
         );
     }
 
@@ -197,45 +198,49 @@ internal sealed record MigrationSet(
         ];
     }
 
-    // The numbers are 1, 2, 3 without a gap.
-    private static void CheckNumbers(
+    private static void CheckRepeatedNumbers(
         List<NumberedMigration> files,
         List<DiagnosticInfo> diagnostics
     )
+    {
+        foreach (var sharing in files.GroupBy(x => x.FileName.Number).Where(x => x.Count() > 1))
+        {
+            diagnostics.AddRange(
+                sharing
+                    .Skip(1)
+                    .Select(x =>
+                        Report(
+                            DiagnosticDescriptors.RepeatedMigrationNumber,
+                            x,
+                            sharing.First().FileName.Label,
+                            x.FileName.Label,
+                            Text(sharing.Key)
+                        )
+                    )
+            );
+        }
+    }
+
+    // The numbers are 1, 2, 3.
+    private static void CheckGaps(List<NumberedMigration> files, List<DiagnosticInfo> diagnostics)
     {
         NumberedMigration? previous = null;
 
         foreach (var file in files)
         {
-            var (number, label) = (file.FileName.Number, file.FileName.Label);
+            var number = file.FileName.Number;
+            var last = previous?.FileName.Number ?? 0;
 
-            if (previous?.FileName.Number == number)
-            {
-                diagnostics.Add(
-                    Report(
-                        DiagnosticDescriptors.RepeatedMigrationNumber,
-                        file,
-                        previous.FileName.Label,
-                        label,
-                        Text(number)
-                    )
-                );
-
-                continue;
-            }
-
-            var expected = (previous?.FileName.Number ?? 0) + 1;
-
-            if (number != expected)
+            if (number > last + 1)
             {
                 diagnostics.Add(
                     Report(
                         DiagnosticDescriptors.MissingMigrationNumber,
                         file,
-                        Text(expected),
+                        Text(last + 1),
                         previous is null
-                            ? $"{label} is the first"
-                            : $"{previous.FileName.Label} is followed by {label}"
+                            ? $"{file.FileName.Label} is the first"
+                            : $"{previous.FileName.Label} is followed by {file.FileName.Label}"
                     )
                 );
             }

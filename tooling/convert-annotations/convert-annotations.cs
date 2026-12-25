@@ -192,9 +192,15 @@ internal static class GoqlTokens
         return tokens;
     }
 
-    // "\r\n" is one end.
-    public static bool EndsLine(string text, int at) =>
-        IsLineEnd(text[at]) && !(text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n');
+    /// <summary>The line, from one, of the place <paramref name="at"/>; "\r\n" is one end.</summary>
+    public static int LineOf(string text, int at) =>
+        1
+        + Enumerable
+            .Range(0, at)
+            .Count(x =>
+                IsLineEnd(text[x])
+                && !(text[x] == '\r' && x + 1 < text.Length && text[x + 1] == '\n')
+            );
 
     // Where C# ends a line, as the generator ends a comment.
     public static bool IsLineEnd(char c) => c is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029';
@@ -566,7 +572,7 @@ internal sealed class Findings(string text, List<Note> notes)
     public void Leave(int at, string why) => Note(at, "left as it was: " + why);
 
     public void Note(int at, string message) =>
-        notes.Add(new Note(1 + text.AsSpan(0, at).Count('\n'), message));
+        notes.Add(new Note(GoqlTokens.LineOf(text, at), message));
 }
 
 /// <summary>The annotation that generates what an old form did, or null, with the reason noted.</summary>
@@ -1476,7 +1482,7 @@ internal static class GoqlFile
             && (last.Value.Length < 4 || !last.Value.EndsWith("*/", StringComparison.Ordinal))
         )
         {
-            var line = 1 + Enumerable.Range(0, last.Start).Count(x => GoqlTokens.EndsLine(text, x));
+            var line = GoqlTokens.LineOf(text, last.Start);
             notes.Add(new Note(line, "this comment is not closed: nothing after it was read"));
         }
     }
