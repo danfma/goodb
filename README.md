@@ -57,8 +57,12 @@ entity Post {
   @primary id: Uuid;
   title: String;
   author: User;
+  tags: Set<String>;
 }
 ```
+
+`posts` is the other side of `author` and has no column; `tags`, a collection of values, is a column of `Post`
+([schema guide](docs/guides/goodbql-schema.md#collections-of-values)).
 
 and the queries and mutations over them, in the same file or another one of the module:
 

@@ -14,6 +14,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Capability | Status | Notes |
 | --- | --- | --- |
 | Entities, value types, optional members, references and collections in `.goql` files | **Implemented** | See the [schema guide](guides/goodbql-schema.md). A `List` has its `order` or its `index`, the member that keeps the position of each element and that an insert fills, and a `Map` its `key`, written in parentheses after the type, with `owner` where the element refers back more than once. A `Set` is an `IReadOnlySet` over the key of its elements; `Bag` is a list without an order. A shape may take one member of the elements. |
+| Collections of values (`Set<String>`, `Map<String, String>`) as a column of their owner | **Implemented** | See the [schema guide](guides/goodbql-schema.md#collections-of-values). Read, written by one statement, and searched on PostgreSQL and SQLite. A table of their own, `struct` elements, optional ones and reading one item do not exist yet. |
 | Constraints (`primary`, `concurrency`, `unique`, `check`, bounds, lengths, allowed values), composite ones included | **Implemented** | Goodb counts a `concurrency` member: 0 at the insert, `+ 1` in every `update`. The condition on the version stays in the `where` of the mutation. |
 | Custom scalars and abstract entities (`extending`) | **Implemented** | |
 | `alias` and `trait` | **Implemented** | Reading an abstract entity and other layouts of its tables are not: a specification of their own. |

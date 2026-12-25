@@ -677,6 +677,49 @@ On an `update` or a `delete`, the row may not be there:
 
 An `insert`, with or without `on conflict … update`, always gives a row, so its result is not nullable.
 
+## Collections Of Values
+
+[A collection of values](goodbql-schema.md#collections-of-values) is a column, and these statements read, write and search it.
+`Set<V>`, `List<V>`, `Bag<V>` and `Map<K, V>` are also types of a parameter, with the C# types of the member.
+
+```goql
+mutation retag(id: Long, tags: Set<String>, tag: String, language: String, title: String) {
+  update Product p where p.id == id set {
+    p.tags += tag
+    p.titles[language] = title
+  }
+}
+
+query tagged(tag: String) {
+  from p in Product
+  where p.tags.Contains(tag) && p.titles.ContainsKey("en")
+  select p { id, tags, images = p.images.Count() }
+}
+```
+
+**Writing.** Each statement computes the new value from the stored one, so two that run at once keep the items of both.
+
+| Written | Does |
+| --- | --- |
+| `p.tags = tags` | writes the whole collection, from a parameter of the same kind and types |
+| `p.tags += x` | a `Set` adds what is not there; a `List` or a `Bag` appends. `x` is one value or a parameter of the collection type |
+| `p.tags -= x` | removes every item equal to `x`, or to one of the items of `x` |
+| `p.titles[key] = value` | sets one item of a `Map` |
+| `p.titles -= key` | removes one item of a `Map`, whether or not it was there |
+
+An `insert` that leaves the member out writes an empty collection. One statement assigns a member once.
+
+**Searching.** `p.tags.Contains(x)` and `x in p.tags` are the same, on a `Set`, a `List` and a `Bag`; `p.titles.ContainsKey(k)`
+asks a `Map`; `Count()` counts items or entries. Collections are not compared with `==`, sorted by or grouped by.
+
+On PostgreSQL the searches are `@>` and `?`, which a GIN index serves. GoodbQL does not declare that index; create it in a
+migration with a `sql` block:
+
+```sql
+CREATE INDEX product_tags ON app.product USING gin (tags);
+CREATE INDEX product_titles ON app.product USING gin (titles);
+```
+
 ## Upsert
 
 An `insert` can say what to do when a row with its key already exists:
