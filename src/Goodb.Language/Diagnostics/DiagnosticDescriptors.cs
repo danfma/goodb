@@ -1077,6 +1077,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A <c>Set</c> whose elements nothing tells apart (034 FR-007).</summary>
+    public static readonly DiagnosticDescriptor SetOfElementWithoutKey = new(
+        id: "ORM302",
+        title: "Set of an element without a key",
+        messageFormat: "'{0}' cannot be a Set: '{1}' has no primary key to tell its elements by; name a member of it with 'key:', or declare the collection a Bag",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A shape of a <c>Set</c> that leaves out a member of its key (034 FR-008).</summary>
+    public static readonly DiagnosticDescriptor SetShapeWithoutKey = new(
+        id: "ORM303",
+        title: "Shape of a Set without its key",
+        messageFormat: "Query '{0}' selects the Set '{1}' without {2}, of the key of '{3}'; select it, or declare the collection a Bag",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A reference targets an entity whose primary key has several members.</summary>
     public static readonly DiagnosticDescriptor CompositeKeyReference = new(
         id: "ORM165",

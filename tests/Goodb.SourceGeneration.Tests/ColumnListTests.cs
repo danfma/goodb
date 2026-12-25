@@ -40,7 +40,7 @@ public sealed partial class ColumnListTests
     public async Task The_derived_table_of_a_page_names_every_column_the_entity_declares()
     {
         var generated = UnitRun.Generated(
-            "query q() { from a in Article order by a.words take 2 select a { title, tags: { label } } }"
+            "query q() { from a in Article order by a.words take 2 select a { title, tags: { id, label } } }"
         );
 
         await Assert

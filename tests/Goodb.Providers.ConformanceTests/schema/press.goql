@@ -61,4 +61,4 @@ query post_shapes() {
   select p { title, writer: { name }, desk: { label } }
 }
 
-query author_shapes() { from a in Author order by a.id ascending select a { name, posts: { title } } }
+query author_shapes() { from a in Author order by a.id ascending select a { name, posts: { id, title } } }

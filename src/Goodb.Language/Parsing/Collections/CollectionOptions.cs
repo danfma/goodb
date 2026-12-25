@@ -26,7 +26,7 @@ internal static class CollectionOptions
             [ReferenceKind.List],
             "a member, or a list of them in brackets, each optionally followed by 'desc'"
         ),
-        new(Key, [ReferenceKind.Map], "one member of the element"),
+        new(Key, [ReferenceKind.Set, ReferenceKind.Map], "one member of the element"),
         new(Owner, Every, "one reference of the element"),
     ];
 

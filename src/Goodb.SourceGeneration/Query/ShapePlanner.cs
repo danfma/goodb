@@ -17,6 +17,10 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
 {
     private const string ReadOnlyList = "global::System.Collections.Generic.IReadOnlyList";
 
+    private const string ReadOnlySet = "global::System.Collections.Generic.IReadOnlySet";
+
+    private const string KeyedSet = "global::Goodb.Abstractions.Querying.KeyedSet";
+
     private const string Dictionary = "global::System.Collections.Generic.Dictionary";
 
     private const string ReadOnlyDictionary =
@@ -192,10 +196,12 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             GoodbType.From(ownerKey.DslType)
         );
 
-        var result =
-            reference.Kind == ReferenceKind.Map
-                ? MapResult(type, construct, reference, element, elementColumns)
-                : ListResult(type, construct);
+        var result = reference.Kind switch
+        {
+            ReferenceKind.Map => MapResult(type, construct, reference, element, elementColumns),
+            ReferenceKind.Set => SetResult(type, construct, reference, target),
+            _ => ListResult(type, construct),
+        };
 
         var collection = new CollectionItem(
             source,
@@ -246,6 +252,24 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             $"elements[i] = {construct};"
         );
 
+    // The class that compares the elements is written beside the reader that gives it to the set.
+    private CollectionResult SetResult(
+        string type,
+        string construct,
+        ReferenceModel reference,
+        CatalogEntity target
+    )
+    {
+        var (declaration, comparer) = KeyComparer.Of(type, reference, target, entities);
+        _collectionReaders.Add(declaration);
+
+        return ListResult(type, construct) with
+        {
+            Type = $"{ReadOnlySet}<{type}>",
+            Return = $"new {KeyedSet}<{type}>(elements, {comparer})",
+        };
+    }
+
     private static string EmitCollectionReader(
         string method,
         CollectionResult result,
@@ -266,7 +290,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             .Open($"for (var i = 0; i < {result.Length}; i++)")
             .Line(result.Store)
             .Close()
-            .Line("return elements;")
+            .Line($"return {result.Return};")
             .Close();
 
         return writer.ToString().TrimEnd('\n');
@@ -283,5 +307,9 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);
 
     /// <summary>How a collection is typed, and how its reader creates and fills it.</summary>
-    private sealed record CollectionResult(string Type, string Create, string Length, string Store);
+    private sealed record CollectionResult(string Type, string Create, string Length, string Store)
+    {
+        /// <summary>What the reader gives back once the elements are stored.</summary>
+        public string Return { get; init; } = "elements";
+    }
 }

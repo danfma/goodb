@@ -40,6 +40,29 @@ entity Folder {
   successors: Set<Folder>(owner: previous);
 }
 
+# A Set compared by a member that is not the primary key.
+entity Shelf {
+  @primary id: Int;
+  labels: Set<Label>(key: code);
+  slots: Set<Slot>;
+}
+
+@unique(shelf, code)
+entity Label {
+  @primary id: Int;
+  shelf: Shelf;
+  code: String;
+  text: String;
+}
+
+# A Set of elements whose key has several members, the reference to the owner among them.
+@primary(shelf, number)
+entity Slot {
+  shelf: Shelf;
+  number: Int;
+  text: String;
+}
+
 mutation add_user(id: Int, name: String) { insert User u { u.id = id u.name = name } }
 
 mutation add_post(id: Int, writer: Int, editor: Int, title: String) {
@@ -66,4 +89,18 @@ query teams() { from t in Team order by t.id select t { id, assigned: { id } } }
 
 query folders() {
   from f in Folder order by f.id select f { id, children: { id, name }, successors: { id } }
+}
+
+mutation add_shelf(id: Int) { insert Shelf s { s.id = id } }
+
+mutation add_label(id: Int, shelf: Int, code: String, text: String) {
+  insert Label l { l.id = id l.shelf = shelf l.code = code l.text = text }
+}
+
+mutation add_slot(shelf: Int, number: Int, text: String) {
+  insert Slot s { s.shelf = shelf s.number = number s.text = text }
+}
+
+query shelves() {
+  from s in Shelf order by s.id select s { id, labels: { code, text }, slots: { shelf: { id }, number, text } }
 }

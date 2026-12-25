@@ -29,6 +29,7 @@ internal static class MethodScope
     public const string CastPrefix = ReservedPrefix + "castTo";
     public const string CollationPrefix = ReservedPrefix + "collate";
     public const string CollectionReaderPrefix = ReservedPrefix + "Read";
+    public const string KeyComparerPrefix = ReservedPrefix + "KeyOf";
 
     private const string PublicCancellationToken = "cancellationToken";
 

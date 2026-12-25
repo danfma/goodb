@@ -228,7 +228,7 @@ public sealed class LocalDateTimeConformanceTests
 
                 return
                 [
-                    $"{Text(copied)} {Text(entity!.Ends)} {Text(card.Ends)} {Text(shop.Visits[0].Ends)}",
+                    $"{Text(copied)} {Text(entity!.Ends)} {Text(card.Ends)} {Text(shop.Visits.Single(x => x.Id == 1).Ends)}",
                 ];
             },
             "- - - -"

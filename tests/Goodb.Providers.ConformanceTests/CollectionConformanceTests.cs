@@ -60,7 +60,7 @@ public sealed class CollectionConformanceTests
             }
         );
 
-        var element = (await Single(session.BatchSamples(batch))).Samples[0];
+        var element = (await Single(session.BatchSamples(batch))).Samples.Single();
 
         await Assert.That(element.Single.Equals(value)).IsTrue();
         await Assert.That(element.Ratio.Equals(value)).IsTrue();
@@ -385,6 +385,7 @@ public sealed class CollectionConformanceTests
 
     private static BatchSamplesResultSamples ElementOf(Sample entity) =>
         new(
+            entity.Id,
             entity.Text,
             entity.Letter,
             entity.Tiny,

@@ -215,7 +215,11 @@ public sealed class CollectionOrderTests
     [Arguments("Bag")]
     public async Task A_set_and_a_bag_are_aggregated_in_no_order(string kind)
     {
-        var generated = Generated($"items: {kind}<Line>;", Query);
+        // A Set selects the key that compares its elements (034).
+        var generated = Generated(
+            $"items: {kind}<Line>;",
+            "query read() { from o in Order select o { items: { code, id } } }"
+        );
 
         await Assert.That(generated).Contains("""array_agg("items"."code") AS c0""");
         await Assert.That(generated).Contains("""json_group_array("items"."code")""");

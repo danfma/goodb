@@ -121,7 +121,8 @@ internal sealed class ShapeValidator(
                 target.Model.Name,
                 entity.Model.Name
             ),
-            1 => Validate(node.Children, target, nestedType, isElement: true),
+            1 => Validate(node.Children, target, nestedType, isElement: true)
+                && HasKey(node, reference, target),
             _ => Report(
                 DiagnosticDescriptors.AmbiguousCollectionBacklink,
                 node.Name,
@@ -131,6 +132,25 @@ internal sealed class ShapeValidator(
                 backlinks[0].Name
             ),
         };
+    }
+
+    // What compares the elements of a Set is read with them.
+    private bool HasKey(ShapeNode node, ReferenceModel collection, CatalogEntity element)
+    {
+        if (collection.Kind != ReferenceKind.Set)
+        {
+            return true;
+        }
+
+        var leftOut = SetShapeRules.LeftOut(collection, element, node.Children, entities);
+
+        return leftOut.Count == 0
+            || Report(
+                DiagnosticDescriptors.SetShapeWithoutKey,
+                node.Name,
+                string.Join(" and ", leftOut.Select(x => $"'{x}'")),
+                element.Model.Name
+            );
     }
 
     private bool ReportUnknown(ShapeNode node, EntityModel entity) =>

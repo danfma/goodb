@@ -64,7 +64,7 @@ public sealed class ShapeEmitTests
           where a.id == id
           select a {
             title,
-            tags: { label, votes }
+            tags: { id, label, votes }
           }
         }
         """;
@@ -134,18 +134,20 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "public sealed record ArticleTagsResult(string Title, global::System.Collections.Generic.IReadOnlyList<ArticleTagsResultTags> Tags);"
+                "public sealed record ArticleTagsResult(string Title, global::System.Collections.Generic.IReadOnlySet<ArticleTagsResultTags> Tags);"
             );
         await Assert
             .That(generated)
-            .Contains("public sealed record ArticleTagsResultTags(string Label, int Votes);");
+            .Contains(
+                "public sealed record ArticleTagsResultTags(global::System.Guid Id, string Label, int Votes);"
+            );
 
         // PostgreSQL: one typed array per column.
         await Assert
             .That(generated)
             .Contains(
-                "SELECT \"a\".\"title\", \"tags\".c0, \"tags\".c1 FROM \"app\".\"article\" \"a\" "
-                    + "CROSS JOIN LATERAL (SELECT array_agg(\"tags\".\"label\") AS c0, array_agg(\"tags\".\"votes\") AS c1 "
+                "SELECT \"a\".\"title\", \"tags\".c0, \"tags\".c1, \"tags\".c2 FROM \"app\".\"article\" \"a\" "
+                    + "CROSS JOIN LATERAL (SELECT array_agg(\"tags\".\"id\") AS c0, array_agg(\"tags\".\"label\") AS c1, array_agg(\"tags\".\"votes\") AS c2 "
                     + "FROM \"app\".\"tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\") \"tags\" "
                     + "WHERE \"a\".\"id\" = $1"
             );
@@ -154,8 +156,8 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "SELECT \"a\".\"title\", (SELECT json_array(json_group_array(\"tags\".\"label\"), json_group_array(\"tags\".\"votes\")) "
-                    + "FROM \"app.tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\"), NULL "
+                "SELECT \"a\".\"title\", (SELECT json_array(json_group_array(\"tags\".\"id\"), json_group_array(\"tags\".\"label\"), json_group_array(\"tags\".\"votes\")) "
+                    + "FROM \"app.tag\" \"tags\" WHERE \"tags\".\"article_id\" = \"a\".\"id\"), NULL, NULL "
                     + "FROM \"app.article\" \"a\" WHERE \"a\".\"id\" = @p1"
             );
 
@@ -164,10 +166,12 @@ public sealed class ShapeEmitTests
             .Contains(
                 "static reader => new ArticleTagsResult(reader.GetValue<string>(0), __ReadArticleTagsResultTags(reader.GetCollection(1)))"
             );
-        await Assert.That(generated).Contains("var column1 = rows.ReadColumn<int>();");
+        await Assert.That(generated).Contains("var column2 = rows.ReadColumn<int>();");
         await Assert
             .That(generated)
-            .Contains("elements[i] = new ArticleTagsResultTags(column0[i], column1[i]);");
+            .Contains(
+                "elements[i] = new ArticleTagsResultTags(column0[i], column1[i], column2[i]);"
+            );
     }
 
     [Test]
@@ -181,7 +185,7 @@ public sealed class ShapeEmitTests
             query article_tags(id: Uuid) {
               from a in Article
               where a.id == id
-              select a { tags: { label, votes }, title }
+              select a { tags: { id, label, votes }, title }
             }
             """
         );
@@ -189,7 +193,7 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "new ArticleTagsResult(__ReadArticleTagsResultTags(reader.GetCollection(0)), reader.GetValue<string>(2))"
+                "new ArticleTagsResult(__ReadArticleTagsResultTags(reader.GetCollection(0)), reader.GetValue<string>(3))"
             );
     }
 

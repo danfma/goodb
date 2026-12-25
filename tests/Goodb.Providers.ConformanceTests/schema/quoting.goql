@@ -204,7 +204,7 @@ query quote_page(offset: Int, size: Int) {
   order by q.id descending
   skip offset
   take size
-  select q { id, lines: { id }, discounts: { amount }, notes: { text } }
+  select q { id, lines: { id }, discounts: { amount }, notes: { id, text } }
 }
 
 query line_siblings(id: Long) {
@@ -232,7 +232,7 @@ query quote_discounts(id: Long) {
     by_rate: { amount },
     by_letter: { amount },
     switches: { label },
-    notes: { text },
+    notes: { id, text },
     tags: { text },
     customer
   }

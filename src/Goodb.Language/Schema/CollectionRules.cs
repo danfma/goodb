@@ -7,8 +7,8 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// What a <c>List</c> needs to have an order and a <c>Map</c> to have a key (030). The other collections need
-/// nothing here.
+/// What a <c>List</c> needs to have an order and a <c>Map</c> to have a key (030), a <c>Set</c> to tell its elements
+/// apart, and any collection to name its owner (034). A <c>Bag</c> needs nothing else.
 /// </summary>
 internal static class CollectionRules
 {
@@ -45,6 +45,12 @@ internal static class CollectionRules
                     .All(name => IsColumn(name, element, hasTarget)),
             ReferenceKind.Map => collection.Key is not null
                 && !KeyProblems(collection, element).Any(),
+            ReferenceKind.Set => collection.Key is null
+                ? EntityColumns.KeyMemberNames(element).Count > 0
+                    && EntityColumns
+                        .KeyMemberNames(element)
+                        .All(name => IsColumn(name, element, hasTarget))
+                : !KeyProblems(collection, element).Any(),
             _ => true,
         };
 
@@ -82,7 +88,14 @@ internal static class CollectionRules
                     yield return problem;
                 }
             }
-            else if (collection.Kind == ReferenceKind.Map)
+            else if (collection.Kind == ReferenceKind.Set && collection.Key is null)
+            {
+                if (WithoutKey(collection, element) is { } keyless)
+                {
+                    yield return keyless;
+                }
+            }
+            else if (collection.Kind is ReferenceKind.Map or ReferenceKind.Set)
             {
                 var problems = KeyProblems(collection, element).ToList();
 
@@ -195,21 +208,25 @@ internal static class CollectionRules
             ? $"'{name}' is a reference; name a value member of '{element.Name}'"
             : $"'{element.Name}' has no member '{name}'";
 
+    private static DiagnosticInfo? WithoutKey(ReferenceModel set, EntityModel element) =>
+        set.IsOptionRefused || EntityColumns.KeyMemberNames(element).Count > 0
+            ? null
+            : Report(
+                DiagnosticDescriptors.SetOfElementWithoutKey,
+                set.NameLocation,
+                set.Name,
+                element.Name
+            );
+
+    // Of a Map, or of a Set that says 'key:'.
     private static IEnumerable<DiagnosticInfo> KeyProblems(
         ReferenceModel collection,
         EntityModel element
     )
     {
-        var keyType = collection.KeyType!;
-
-        if (!TypeMap.TryMap(keyType, out _) || !GoodbType.From(keyType).CanIdentify)
+        if (collection.KeyType is { } declared && !CanBeKey(declared))
         {
-            yield return Report(
-                DiagnosticDescriptors.UnusableKeyType,
-                collection.NameLocation,
-                collection.Name,
-                keyType
-            );
+            yield return UnusableType(collection, declared);
 
             yield break;
         }
@@ -226,13 +243,23 @@ internal static class CollectionRules
                 collection.NameLocation,
                 collection.Name,
                 element.Name,
-                keyType
+                collection.KeyType!
             );
 
             yield break;
         }
 
-        if (KeyMemberProblem(key.Member, keyType, element) is { } problem)
+        var member = element.Properties.FirstOrDefault(x => x.Name == key.Member);
+
+        // A Set has no type of its own for the key, so the member's has to be one.
+        if (collection.KeyType is null && member is not null && !CanBeKey(member.DslType))
+        {
+            yield return UnusableType(collection, member.DslType);
+
+            yield break;
+        }
+
+        if (KeyMemberProblem(key.Member, collection.KeyType, element) is { } problem)
         {
             yield return Report(
                 DiagnosticDescriptors.UnusableKeyMember,
@@ -244,7 +271,18 @@ internal static class CollectionRules
         }
     }
 
-    private static string? KeyMemberProblem(string name, string keyType, EntityModel element)
+    private static bool CanBeKey(string dslType) =>
+        TypeMap.TryMap(dslType, out _) && GoodbType.From(dslType).CanIdentify;
+
+    private static DiagnosticInfo UnusableType(ReferenceModel collection, string dslType) =>
+        Report(
+            DiagnosticDescriptors.UnusableKeyType,
+            collection.NameLocation,
+            collection.Name,
+            dslType
+        );
+
+    private static string? KeyMemberProblem(string name, string? keyType, EntityModel element)
     {
         if (element.Properties.FirstOrDefault(x => x.Name == name) is not { } member)
         {
@@ -256,7 +294,7 @@ internal static class CollectionRules
             return $"'{name}' is optional, and every element needs its key";
         }
 
-        return member.DslType == keyType
+        return keyType is null || member.DslType == keyType
             ? null
             : $"'{name}' is a {member.DslType}, and the keys are {keyType}";
     }

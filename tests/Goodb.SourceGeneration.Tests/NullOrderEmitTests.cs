@@ -35,7 +35,7 @@ public sealed class NullOrderEmitTests
           from c in Crate
           order by c.rank descending, c.name
           take 2
-          select c { name, contents: { label } }
+          select c { name, contents: { id, label } }
         }
         """;
 
