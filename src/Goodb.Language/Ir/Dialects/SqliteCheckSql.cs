@@ -1,0 +1,79 @@
+using System;
+using System.Text.RegularExpressions;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Ir.Dialects;
+
+/// <summary>
+/// The text of one check as SQLite reads it. Its conversions depend on the whole check: where one of them converts
+/// something computed, every whole number is converted as a statement converts it.
+/// </summary>
+internal sealed class SqliteCheckSql : PostgreSqlCheckSql
+{
+    // What a conversion is rewritten for when the check converts nothing computed: a column, a text or a number.
+    private static readonly Regex ColumnOrLiteral = new(
+        @"^(?:""[^""]*""|'(?:[^']|'')*'|(?:- )?\d+(?:\.\d+)?)$"
+    );
+
+    private readonly bool _convertsComputed;
+
+    private SqliteCheckSql(bool convertsComputed) => _convertsComputed = convertsComputed;
+
+    public static SqliteCheckSql For(SqlExpr condition) => new(ConvertsComputed(condition));
+
+    /// <summary>A check whose only conversions are those of a column or a literal, as that of a bound.</summary>
+    public static SqliteCheckSql ForOperands { get; } = new(false);
+
+    /// <summary>
+    /// Whether the check converts to a <c>Decimal</c> or a <c>Float</c> something that is not directly a column or a
+    /// literal; a column in parentheses counts.
+    /// </summary>
+    public static bool ConvertsComputed(SqlExpr condition)
+    {
+        var probe = new Probe();
+        CheckSqlWriter.Write(condition, probe);
+
+        return probe.Found;
+    }
+
+    public override string ComparedWhole(string sql, ComparedWholeExpr whole) =>
+        _convertsComputed
+            ? SqliteRenderer.Instance.DefinedWhole(sql, whole)
+            : Converted(sql, whole.To);
+
+    // The COLLATE is needed because a CAST of a column keeps that column's collation.
+    public override string Converted(string sql, GoodbType to) =>
+        to.Name switch
+        {
+            "Decimal" when ColumnOrLiteral.IsMatch(sql) => "CAST("
+                + sql
+                + " AS TEXT) COLLATE "
+                + SqliteRenderer.DecimalCollation,
+            "Float" when ColumnOrLiteral.IsMatch(sql) => "goodb_single(" + sql + ")",
+            _ => base.Converted(sql, to),
+        };
+
+    public override string Instant(long utcTicks) =>
+        SqliteRenderer.BareLiterals(base.Instant(utcTicks));
+
+    public override string WallClock(long ticks) =>
+        SqliteRenderer.BareLiterals(base.WallClock(ticks));
+
+    public override string Date(DateTime date) => SqliteRenderer.BareLiterals(base.Date(date));
+
+    public override string Time(long ticks) => SqliteRenderer.BareLiterals(base.Time(ticks));
+
+    // Written as PostgreSQL has it, to see which conversions the writer comes to.
+    private sealed class Probe : PostgreSqlCheckSql
+    {
+        public bool Found { get; private set; }
+
+        public override string ComparedWhole(string sql, ComparedWholeExpr whole)
+        {
+            Found |=
+                whole.To != GoodbType.Double && whole.Operand is not (ColumnExpr or LiteralExpr);
+
+            return base.ComparedWhole(sql, whole);
+        }
+    }
+}

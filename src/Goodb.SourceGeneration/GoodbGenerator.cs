@@ -159,16 +159,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 var @namespace = generatorConfig.NamespaceOf(schema.FilePath, schema.ModuleName);
 
-                // The module maps to a database schema (FR-045); its name follows the active convention.
-                var schemaName = NamingConventions.Resolve(
-                    schema.ModuleName,
-                    null,
-                    generatorConfig.Naming
-                );
-
                 // A reference only reaches entities of its own file (ORM002), so a namesake in another module never
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
+
+                // Of this file alone: its bindings are emitted per file and must stay so.
+                var tables = DatabaseLowering.Lower([schema], generatorConfig.Naming).Tables;
+                var lowered = 0;
 
                 foreach (var entity in schema.Entities)
                 {
@@ -178,6 +175,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     {
                         continue;
                     }
+
+                    var createTable = tables[lowered++];
 
                     foreach (
                         var problem in ColumnNameRules
@@ -204,9 +203,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         EntityBindingEmitter.Emit(
                             @namespace,
                             entity,
-                            schemaName,
-                            generatorConfig.Naming,
-                            schema.Entities
+                            createTable,
+                            generatorConfig.Naming
                         )
                     );
                 }
@@ -222,41 +220,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             {
                 var (allSchemas, generatorConfig) = pair;
 
-                var tables = new List<CreateTableStatement>();
-
-                foreach (var schema in allSchemas)
-                {
-                    if (!schema.IsValid)
-                    {
-                        continue;
-                    }
-
-                    var schemaName = NamingConventions.Resolve(
-                        schema.ModuleName,
-                        null,
-                        generatorConfig.Naming
-                    );
-
-                    foreach (var entity in schema.Entities)
-                    {
-                        if (entity.IsAbstract)
-                        {
-                            continue;
-                        }
-
-                        tables.Add(
-                            TableLowering.BuildCreateTable(
-                                entity,
-                                schemaName,
-                                generatorConfig.Naming,
-                                schema.Entities
-                            ) with
-                            {
-                                Entity = $"{schema.ModuleName}.{entity.Name}",
-                            }
-                        );
-                    }
-                }
+                var tables = DatabaseLowering
+                    .Lower([.. allSchemas.Where(x => x.IsValid)], generatorConfig.Naming)
+                    .Tables;
 
                 var source = SchemaSnapshotEmitter.Emit(tables);
                 if (source is not null)

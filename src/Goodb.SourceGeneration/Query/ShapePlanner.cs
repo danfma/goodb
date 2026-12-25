@@ -182,7 +182,11 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model).Single();
 
         var belongsToOwner = new ComparisonExpr(
-            new ColumnExpr(source.Alias, EntityColumns.ForeignKeyColumn(backlink, convention)),
+            new ColumnExpr(
+                source.Alias,
+                EntityColumns.ForeignKeyColumn(backlink, convention),
+                GoodbType.From(ownerKey.DslType)
+            ),
             ComparisonOperator.Equal,
             ColumnOf(owner, ownerKey),
             GoodbType.From(ownerKey.DslType)
@@ -269,7 +273,11 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     }
 
     private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
-        new(owner.Alias, EntityColumns.ValueColumn(property, convention));
+        new(
+            owner.Alias,
+            EntityColumns.ValueColumn(property, convention),
+            GoodbType.From(property.DslType)
+        );
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
     private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);

@@ -69,14 +69,12 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         return "SELECT 1 WHERE to_regclass('" + table + "') IS NOT NULL";
     }
 
-    // Feature 012: PostgreSQL has a native regex match operator (~), so a `regex` constraint becomes
-    // a CHECK. SQLite has no native REGEXP and inherits the base (no enforcement).
-    protected override string RenderRegexConstraint(ConstraintDef constraint)
-    {
-        var col = Quote(constraint.Columns[0]);
-        var pattern = (constraint.CheckSql ?? string.Empty).Replace("'", "''");
-        return "CONSTRAINT " + Quote(constraint.Name) + " CHECK (" + col + " ~ '" + pattern + "')";
-    }
+    // PostgreSQL has a native regex match operator, so a `regex` constraint becomes a CHECK.
+    protected override string RenderPattern(string column, string pattern) =>
+        Quote(column) + " ~ '" + pattern.Replace("'", "''") + "'";
+
+    protected override ICheckSqlDialect CheckDialect(SqlExpr? expression) =>
+        PostgreSqlCheckSql.Instance;
 
     protected override string Placeholder(int index) =>
         "$" + index.ToString(CultureInfo.InvariantCulture);
@@ -212,11 +210,6 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             "now" => "now()",
             _ => func + "()",
         };
-
-    public override string DynamicPlaceholderExpr(string indexExpr) =>
-        "\"$\" + "
-        + indexExpr
-        + ".ToString(global::System.Globalization.CultureInfo.InvariantCulture)";
 
     // GoodbQL value type → PostgreSQL column type (FR-020). Falls back to text.
     private static readonly Dictionary<string, string> SqlMap = new(System.StringComparer.Ordinal)

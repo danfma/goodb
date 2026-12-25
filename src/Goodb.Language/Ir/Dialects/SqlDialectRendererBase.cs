@@ -39,8 +39,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     public abstract string TypeName(string dslType);
 
-    public abstract string DynamicPlaceholderExpr(string indexExpr);
-
     /// <summary>The positional placeholder for a one-based parameter index (e.g. <c>$1</c> or <c>?</c>).</summary>
     protected abstract string Placeholder(int index);
 
@@ -284,41 +282,54 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderForeignKey(ForeignKeyDef foreignKey) =>
         "CONSTRAINT "
         + Quote(foreignKey.Name)
-        + " FOREIGN KEY ("
-        + Quote(foreignKey.Column)
-        + ") REFERENCES "
-        + QualifyTable(foreignKey.References)
-        + " ("
-        + Quote(foreignKey.ReferencedColumn)
-        + ")";
+        + " "
+        + KeyClauses.ForeignKey(
+            [Quote(foreignKey.Column)],
+            QualifyTable(foreignKey.References),
+            Quote(foreignKey.ReferencedColumn)
+        );
 
     /// <summary>Renders one table-level constraint. Shared across dialects (named inline constraints).</summary>
     protected virtual string RenderConstraint(ConstraintDef constraint)
     {
         var name = "CONSTRAINT " + Quote(constraint.Name) + " ";
+
         switch (constraint.Kind)
         {
             case ConstraintIrKind.PrimaryKey:
-                return name + "PRIMARY KEY (" + RenderColumnList(constraint.Columns) + ")";
+                return name + KeyClauses.PrimaryKey(constraint.Columns.Select(Quote));
             case ConstraintIrKind.Unique:
-                return name + "UNIQUE (" + RenderColumnList(constraint.Columns) + ")";
+                return name + KeyClauses.Unique(constraint.Columns.Select(Quote));
             case ConstraintIrKind.Check:
-                return name + "CHECK (" + constraint.CheckSql + ")";
             case ConstraintIrKind.Regex:
-                return RenderRegexConstraint(constraint);
+                var condition = CheckCondition(constraint);
+
+                return condition.Length == 0 ? string.Empty : name + "CHECK (" + condition + ")";
             default:
                 return string.Empty;
         }
     }
 
-    /// <summary>
-    /// Renders a regex constraint. Default: no DB-level enforcement (returned empty), for dialects
-    /// without a native regex operator (e.g. SQLite). PostgreSQL overrides this to a <c>~</c> CHECK.
-    /// </summary>
-    protected virtual string RenderRegexConstraint(ConstraintDef constraint) => string.Empty;
+    public string CheckCondition(ConstraintDef constraint) =>
+        constraint.Condition switch
+        {
+            PatternCondition x => RenderPattern(constraint.Columns[0], x.Pattern),
+            ExpressionCondition x => CheckSqlWriter.Write(x.Expression, CheckDialect(x.Expression)),
+            { } x => BoundCheckSqlWriter.Write(x, CheckDialect(null)),
+            null => throw new System.InvalidOperationException(
+                $"Constraint '{constraint.Name}' holds no condition."
+            ),
+        };
 
-    private string RenderColumnList(IReadOnlyList<string> columns) =>
-        string.Join(", ", columns.Select(Quote));
+    /// <summary>How the checks of this dialect are written; <paramref name="expression"/> is that of a
+    /// <c>@check</c>, and <see langword="null"/> for a check of another annotation.</summary>
+    protected abstract ICheckSqlDialect CheckDialect(SqlExpr? expression);
+
+    /// <summary>
+    /// The condition of a regular expression over a column. Default: empty, no database-level enforcement, for a
+    /// dialect without a regular expression operator (SQLite).
+    /// </summary>
+    protected virtual string RenderPattern(string column, string pattern) => string.Empty;
 
     private string RenderFixedSelect(SqlStatement statement)
     {

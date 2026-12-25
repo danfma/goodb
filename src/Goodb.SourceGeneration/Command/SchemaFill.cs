@@ -49,7 +49,7 @@ internal static class SchemaFill
         var type = GoodbType.From(member.DslType);
 
         var sum = new ArithmeticExpr(
-            new ColumnExpr(rowAlias, column),
+            new ColumnExpr(rowAlias, column, type),
             ArithmeticOperator.Add,
             new OneExpr(type),
             type

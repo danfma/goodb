@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Abstractions.Migrations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations;
 
@@ -17,7 +18,7 @@ internal static class DeclaredConstraints
             .Columns.Where(x => x.PrimaryKey)
             .Select(x => new ConstraintSnapshot(
                 ConstraintSnapshotKind.PrimaryKey,
-                PostgreSqlNames.OfColumnKey(table.Name),
+                ConstraintNames.OfColumnKey(table.Name),
                 [x.Name],
                 null
             ));

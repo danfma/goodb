@@ -16,6 +16,9 @@ internal static class ConstraintNames
     /// <summary>What PostgreSQL keeps of a name: two names that keep the same are one name.</summary>
     public static string AsStored(string name) => Start(name, NameBytes);
 
+    /// <summary>Whether PostgreSQL keeps the whole of a name.</summary>
+    public static bool Fits(string name) => Encoding.UTF8.GetByteCount(name) <= NameBytes;
+
     /// <summary>
     /// The name PostgreSQL gives the key a column declares: <c>{table}_pkey</c>, with the table name cut so that the
     /// whole fits.
@@ -46,8 +49,11 @@ internal static class ConstraintNames
         var length = Math.Min(name.Length, bytes);
 
         while (
-            Encoding.UTF8.GetByteCount(name.Substring(0, length)) > bytes
-            || char.IsHighSurrogate(name[length - 1])
+            length > 0
+            && (
+                Encoding.UTF8.GetByteCount(name.Substring(0, length)) > bytes
+                || char.IsHighSurrogate(name[length - 1])
+            )
         )
         {
             length--;

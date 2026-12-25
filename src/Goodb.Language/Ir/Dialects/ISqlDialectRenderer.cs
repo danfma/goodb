@@ -34,15 +34,14 @@ internal interface ISqlDialectRenderer
     /// </summary>
     string ParameterCast(string dslType);
 
+    /// <summary>
+    /// The condition of a check or regular expression constraint, without its name; empty where the dialect does not
+    /// enforce it.
+    /// </summary>
+    string CheckCondition(ConstraintDef constraint);
+
     /// <summary>Renders a statement node to this dialect's SQL text (the single string boundary).</summary>
     string Render(SqlStatement statement);
-
-    /// <summary>
-    /// The C# <em>expression</em> (as source text) that builds a positional placeholder at runtime from the
-    /// integer index variable <paramref name="indexExpr"/> — used by the dynamic optional-filter path
-    /// (fragment selection, not SQL compilation). PostgreSQL ⇒ <c>"$" + n</c>; SQLite ⇒ <c>"?"</c>.
-    /// </summary>
-    string DynamicPlaceholderExpr(string indexExpr);
 
     /// <summary>
     /// Renders a statement as fragments. With <paramref name="placeholders"/> false, a parameter is written as its

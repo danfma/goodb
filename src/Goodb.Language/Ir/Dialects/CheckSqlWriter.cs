@@ -2,10 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
-using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.SourceGeneration.Schema;
+namespace Goodb.SourceGeneration.Ir.Dialects;
 
 /// <summary>
 /// Writes a check as the text that has been in databases and migrations since 012: one space between every token,
@@ -13,49 +12,34 @@ namespace Goodb.SourceGeneration.Schema;
 /// unchanged schema (016 SC-004). The exceptions are a unary <c>+</c>, which is not written, and a type that
 /// <see cref="PostgreSqlArithmetic"/> says a database needs.
 /// </summary>
-/// <remarks>
-/// The text is neutral: PostgreSQL runs it and the SQLite renderers rewrite the few forms they read otherwise. How a
-/// whole number compared as another type is written is given by the caller.
-/// </remarks>
+/// <remarks>What a database reads otherwise is asked of its <see cref="ICheckSqlDialect"/>.</remarks>
 internal sealed class CheckSqlWriter
 {
-    private readonly PostgreSqlArithmetic _arithmetic;
+    private readonly ICheckSqlDialect _dialect;
 
-    private readonly Func<string, ComparedWholeExpr, string> _comparedWhole;
+    private CheckSqlWriter(ICheckSqlDialect dialect) => _dialect = dialect;
 
-    private CheckSqlWriter(
-        PostgreSqlArithmetic arithmetic,
-        Func<string, ComparedWholeExpr, string> comparedWhole
-    )
-    {
-        _arithmetic = arithmetic;
-        _comparedWhole = comparedWhole;
-    }
-
-    public static string Write(
-        SqlExpr condition,
-        IReadOnlyDictionary<string, GoodbType> columns,
-        Func<string, ComparedWholeExpr, string> comparedWhole
-    ) => new CheckSqlWriter(new PostgreSqlArithmetic(columns), comparedWhole).Text(condition);
+    public static string Write(SqlExpr condition, ICheckSqlDialect dialect) =>
+        new CheckSqlWriter(dialect).Text(condition);
 
     private string Text(SqlExpr expression) =>
         expression switch
         {
             ColumnExpr x => "\"" + x.Column + "\"",
             LiteralExpr x => Literal(x),
-            InstantExpr x => InstantLiteral.Sql(x.UtcTicks),
-            WallClockExpr x => LocalDateTimeLiteral.Sql(x.Ticks),
-            DateExpr x => DateLiteral.Sql(x.Date),
-            TimeExpr x => TimeLiteral.Sql(x.Ticks),
+            InstantExpr x => _dialect.Instant(x.UtcTicks),
+            WallClockExpr x => _dialect.WallClock(x.Ticks),
+            DateExpr x => _dialect.Date(x.Date),
+            TimeExpr x => _dialect.Time(x.Ticks),
             GroupExpr x => "( " + Text(x.Inner) + " )",
             ComparedWholeExpr x => ComparedWhole(x),
             NotExpr x => "NOT " + Text(x.Operand),
-            ArithmeticExpr x => Stated(_arithmetic.StatedType(x), Arithmetic(x.Left))
+            ArithmeticExpr x => Stated(_dialect.StatedType(x), Arithmetic(x.Left))
                 + " "
                 + ArithmeticTranslator.Symbol(x.Operator)
                 + " "
                 + Arithmetic(x.Right),
-            NegateExpr x => "- " + Stated(_arithmetic.StatedType(x), Arithmetic(x.Operand)),
+            NegateExpr x => "- " + Stated(_dialect.StatedType(x), Arithmetic(x.Operand)),
             BitExpr x => Text(x.Left)
                 + " "
                 + ArithmeticTranslator.Symbol(x.Operator)
@@ -96,28 +80,11 @@ internal sealed class CheckSqlWriter
             _ => Text(operand),
         };
 
-    private static string Stated(GoodbType? type, string sql) =>
-        type is { } stated
-            ? "CAST(" + sql + " AS " + PostgreSqlRenderer.Instance.TypeName(stated.Name) + ")"
-            : sql;
+    private static string Stated(string? type, string sql) =>
+        type is null ? sql : "CAST(" + sql + " AS " + type + ")";
 
     private string ComparedWhole(ComparedWholeExpr whole) =>
-        _comparedWhole(Text(whole.Operand), whole);
-
-    /// <summary>
-    /// A whole number compared as <paramref name="type"/>. The text is what PostgreSQL needs; SQLite reads
-    /// <c>double precision</c> the same way, and its renderers rewrite the other two forms.
-    /// </summary>
-    public static string AsNumber(string sql, GoodbType type) =>
-        "CAST("
-        + sql
-        + type.Name switch
-        {
-            "Decimal" => " AS numeric)",
-            "Float" => " AS real)",
-            "Double" => " AS double precision)",
-            _ => throw new NotSupportedException($"A check cannot compare as {type}."),
-        };
+        _dialect.ComparedWhole(Text(whole.Operand), whole);
 
     private static string Comparison(ComparisonExpr comparison, Func<SqlExpr, string> side) =>
         side(comparison.Left)
@@ -157,7 +124,7 @@ internal sealed class CheckSqlWriter
     // already written as one.
     private string AsExactNumber(SqlExpr side) =>
         Unwrapped(side) is LiteralExpr literal
-            ? AsNumber("'" + literal.Text + "'", GoodbType.Decimal)
+            ? _dialect.Converted("'" + literal.Text + "'", GoodbType.Decimal)
             : Text(side);
 
     private static string Literal(LiteralExpr literal) =>

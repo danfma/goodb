@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <PackageReference Include="TUnit" />
+    <!-- With the reference to the generator: LoweringConformanceTests compiles the schemas of the other projects. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Testcontainers.PostgreSql" />
   </ItemGroup>
 
@@ -26,7 +28,6 @@
     <ProjectReference
       Include="../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj"
       OutputItemType="Analyzer"
-      ReferenceOutputAssembly="false"
     />
   </ItemGroup>
 

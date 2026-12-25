@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Schema;
@@ -11,10 +10,10 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// C#: <c>smallint</c> or <c>integer</c> where the result can leave it, and an exact <c>numeric</c> for a
 /// <c>Double</c>. A definition holds its literals as written, so nothing else gives them a type.
 /// </summary>
-internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType> columns)
+internal static class PostgreSqlArithmetic
 {
     /// <summary>The type to write for an operand, or <see langword="null"/> where the text needs none.</summary>
-    public GoodbType? StatedType(ArithmeticExpr arithmetic)
+    public static GoodbType? StatedType(ArithmeticExpr arithmetic)
     {
         var (natural, range) = Natural(arithmetic);
 
@@ -23,7 +22,7 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
 
     /// <inheritdoc cref="StatedType(ArithmeticExpr)"/>
     // The sign of a number is the same before and after it is converted, so only a whole number needs a word.
-    public GoodbType? StatedType(NegateExpr negation)
+    public static GoodbType? StatedType(NegateExpr negation)
     {
         var (natural, range) = Natural(negation);
 
@@ -42,7 +41,7 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
         return isTooNarrow ? type : null;
     }
 
-    private (PostgreSqlNumber Natural, Range Range) Natural(ArithmeticExpr arithmetic)
+    private static (PostgreSqlNumber Natural, Range Range) Natural(ArithmeticExpr arithmetic)
     {
         var left = Computed(arithmetic.Left);
         var right = Computed(arithmetic.Right);
@@ -53,7 +52,7 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
         );
     }
 
-    private (PostgreSqlNumber Natural, Range Range) Natural(NegateExpr negation)
+    private static (PostgreSqlNumber Natural, Range Range) Natural(NegateExpr negation)
     {
         var operand = Computed(negation.Operand);
 
@@ -62,12 +61,12 @@ internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType
 
     // What PostgreSQL computes an operand as, once the types that the check writes are written, and the values it
     // can have.
-    private (PostgreSqlNumber Number, Range Range) Computed(SqlExpr expression)
+    private static (PostgreSqlNumber Number, Range Range) Computed(SqlExpr expression)
     {
         switch (expression)
         {
             case ColumnExpr x:
-                return OfColumn(columns[x.Column]);
+                return OfColumn(x.Type);
             case LiteralExpr x:
                 return OfLiteral(x.Text);
             case GroupExpr x:

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
+using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.MigrationDdl;
 
@@ -41,7 +42,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 
     public override DialectId Dialect => DialectId.Sqlite;
 
-    protected override IReadOnlyDictionary<string, string> TypeMap => DdlTypeMap.Sqlite;
+    private protected override ISqlDialectRenderer Schema => SqliteRenderer.Instance;
 
     protected override bool RendersCreateSchema => false;
 
