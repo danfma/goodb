@@ -4,7 +4,8 @@
 
 ## Before starting
 
-`028-annotations` and `fix/tool-reads-the-schema` have to be in `main`. The data statements (phase G) also need
+`028-annotations` and the fixes of `fix/migration-findings-on-main-ff` have to be in `main` (the reading of a project's
+schema, from `fix/tool-reads-the-schema`, is already there). The data statements (phase G) also need
 `016`/`025`.
 
 ## Structure
