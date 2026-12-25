@@ -1,0 +1,53 @@
+module clock;
+
+# std::now() where a query or a command compares or assigns a value.
+scalar Stamp extending DateTime;
+
+entity Lease {
+  @primary id: Int;
+  expires_at: DateTime;
+  stamp: Stamp;
+  seen_at: DateTime?;
+  touched_at: DateTime?;
+}
+
+mutation add_lease(id: Int, at: DateTime) {
+  insert Lease l { l.id = id l.expires_at = at l.stamp = at }
+}
+
+query expired() { from l in Lease where l.expires_at < std::now() order by l.id select l }
+query expired_or_due() { from l in Lease where l.expires_at <= std::now() order by l.id select l }
+query alive() { from l in Lease where l.expires_at > std::now() order by l.id select l }
+query alive_or_due() { from l in Lease where l.expires_at >= std::now() order by l.id select l }
+query stamped_before() { from l in Lease where l.stamp < std::now() order by l.id select l }
+query now_on_the_left() { from l in Lease where std::now() > l.expires_at order by l.id select l }
+query other_than_now() { from l in Lease where l.expires_at != std::now() order by l.id select l }
+query leases() { from l in Lease order by l.id select l }
+
+mutation see_expired() {
+  update Lease l where l.expires_at < std::now() set { l.seen_at = std::now() }
+}
+
+mutation delete_expired() { delete Lease l where l.expires_at < std::now() }
+
+mutation mark_expired() {
+  update Lease l
+  where l.id > 0
+  set {
+    l.seen_at = l.expires_at < std::now() ? std::now() : l.seen_at
+    l.touched_at = l.touched_at ?? std::now()
+  }
+}
+
+mutation reseen(id: Int, at: DateTime) {
+  insert Lease l { l.id = id l.expires_at = at l.stamp = at }
+  on conflict (l.id) update {
+    l.seen_at = l.expires_at < std::now() ? std::now() : l.seen_at
+  }
+}
+
+mutation touch_all() {
+  update Lease l where l.id > 0 set { l.seen_at = std::now(), l.touched_at = l.touched_at ?? std::now() }
+}
+
+mutation touch(id: Int) { update Lease l where l.id == id set { l.touched_at = std::now() } }

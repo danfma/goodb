@@ -65,6 +65,8 @@ internal readonly record struct GoodbType
 
     public static GoodbType Double { get; } = new("Double");
 
+    public static GoodbType DateTime { get; } = new("DateTime");
+
     /// <summary>The type written as <paramref name="name"/>; an unknown name is reported where it is declared.</summary>
     public static GoodbType From(string name)
     {

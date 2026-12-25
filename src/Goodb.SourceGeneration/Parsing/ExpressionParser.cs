@@ -644,9 +644,50 @@ internal sealed class ExpressionParser(
         return new GroupedExpression(inner, TokenLocation.Between(filePath, open, close));
     }
 
+    // 'std::now()', which has no argument.
+    private Expression? ParseFunction()
+    {
+        var library = Current;
+        Position += 2; // the library and '::'
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            return Fail(Current, "expected a native function name after '::'");
+        }
+
+        var name = Current.Text;
+        Position++;
+
+        if (Current.Kind != TokenKind.LeftParen)
+        {
+            return Fail(Current, "expected '(' after the native function name");
+        }
+
+        Position++;
+
+        if (Current.Kind != TokenKind.RightParen)
+        {
+            return Fail(Current, "expected ')' to close the native function call");
+        }
+
+        var close = Current;
+        Position++;
+
+        return new FunctionExpression(
+            library.Text,
+            name,
+            TokenLocation.Between(filePath, library, close)
+        );
+    }
+
     private Expression? ParseWordOrName()
     {
         var first = Current;
+
+        if (!inCheck && Next.Kind == TokenKind.DoubleColon)
+        {
+            return ParseFunction();
+        }
 
         if (Next.Kind != TokenKind.Dot)
         {

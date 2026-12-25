@@ -66,6 +66,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             MembershipExpression x => Membership(x),
             NameExpression x => Name(x),
             ParameterExpression x => scope.Parameter(x),
+            FunctionExpression x => Function(x),
             LiteralExpression x => Literal(x, expected, against),
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expression.GetType().Name}"
@@ -164,6 +165,22 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return receiver is null
             ? null
             : Texts.Length(receiver, name.Segments[name.Segments.Count - 1].Location);
+    }
+
+    // std::now() is the only function, and it is an instant.
+    private Operand? Function(FunctionExpression call)
+    {
+        if (call is not { Library: "std", Name: "now" })
+        {
+            scope.Invalid(
+                call.Location,
+                $"'{call.Library}::{call.Name}()' does not exist; the only function is std::now()"
+            );
+
+            return null;
+        }
+
+        return new Operand(new NowExpr(), GoodbType.DateTime) { Input = "std::now()" };
     }
 
     private Operand? Choice(ChoiceExpression choice, GoodbType? expected)
