@@ -24,11 +24,14 @@ public static class ToolDatabase
         await using var dataSource = Goodb.Provider.PostgreSql.GoodbPostgres.CreateDataSource(
             connectionString
         );
+
         await using var db = await dataSource.OpenAsync();
         await db.BeginAsync();
+
         var sql =
             "SELECT table_name || '.' || column_name FROM information_schema.columns "
             + $"WHERE table_schema = '{schema}' ORDER BY 1";
+
         var columns = new List<string>();
 
         await foreach (

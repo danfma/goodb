@@ -152,6 +152,7 @@ public sealed class WrongUseUseCases
             </Project>
             """
         );
+
         solution.AddProject(
             "App",
             UserSolution.Tasks,
@@ -176,6 +177,7 @@ public sealed class WrongUseUseCases
             "App/schema/app.goql",
             UserSolution.Tasks.Replace("title: String", "title: Int", StringComparison.Ordinal)
         );
+
         var run = await solution.GoodbAsync("App", "migration", "create");
 
         await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);

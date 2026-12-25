@@ -11,7 +11,7 @@ internal static class CommandWords
 {
     private static readonly string[] HelpOptions = ["-h", "--help", "--version"];
 
-    public static bool Name(IReadOnlyList<string> args, IReadOnlyList<string> commands)
+    public static bool Recognizes(IReadOnlyList<string> args, IReadOnlyList<string> commands)
     {
         if (args.Count == 0 || HelpOptions.Contains(args[0]))
         {

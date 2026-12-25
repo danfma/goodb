@@ -10,6 +10,7 @@ public sealed class InstalledToolUseCases
         using var solution = new UserSolution();
         solution.AddProject("App", UserSolution.Tasks);
         var version = "1.0.0-test." + Guid.NewGuid().ToString("N");
+
         await ProcessRun.RequireAsync(
             "dotnet",
             Repository.Root,
@@ -34,6 +35,7 @@ public sealed class InstalledToolUseCases
             </configuration>
             """
         );
+
         var installed = await ProcessRun.StartAsync(
             "dotnet",
             solution.Root,
@@ -52,6 +54,7 @@ public sealed class InstalledToolUseCases
             ],
             new Dictionary<string, string?> { ["NUGET_PACKAGES"] = solution.PathOf("packages") }
         );
+
         await Assert.That(installed.ExitCode).IsEqualTo(0).Because(installed.Transcript);
         File.Delete(solution.PathOf("nuget.config"));
 
@@ -66,6 +69,7 @@ public sealed class InstalledToolUseCases
         );
 
         await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Transcript);
+
         await Assert
             .That(File.Exists(solution.PathOf("App", "migrations", "0001_init.json")))
             .IsTrue();

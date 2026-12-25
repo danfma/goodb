@@ -1,0 +1,100 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Goodb.Tool.CommandLine;
+
+namespace Goodb.Tool.Projects;
+
+/// <summary>The frameworks a project targets, as MSBuild names them.</summary>
+/// <param name="Several">The list of a project that targets several; empty otherwise.</param>
+/// <param name="Identifier">The family of the framework.</param>
+/// <param name="Version">Its version, without the leading <c>v</c>.</param>
+internal sealed record TargetFramework(string Several, string Identifier, string Version);
+
+/// <summary>Asks MSBuild about a project, with the configuration and framework of a request.</summary>
+internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest request)
+{
+    public async Task<TargetFramework> TargetFrameworkAsync()
+    {
+        using var answer = await QueryAsync(
+            "-getProperty:TargetFrameworks,TargetFrameworkIdentifier,TargetFrameworkVersion"
+        );
+
+        return new TargetFramework(
+            Property(answer, "TargetFrameworks"),
+            Property(answer, "TargetFrameworkIdentifier"),
+            Property(answer, "TargetFrameworkVersion").TrimStart('v')
+        );
+    }
+
+    /// <summary>Where the assembly of the project and those it runs with are, whether they are there or not.</summary>
+    public async Task<BuiltProject> LocateAsync()
+    {
+        // Resolves the references without building them, and takes those of packages from where they are.
+        using var answer = await QueryAsync(
+            "-target:ResolveAssemblyReferences",
+            "-property:BuildProjectReferences=false",
+            "-property:CopyLocalLockFileAssemblies=true",
+            "-getProperty:TargetPath",
+            "-getItem:ReferenceCopyLocalPaths"
+        );
+
+        var dependencies = answer
+            .RootElement.GetProperty("Items")
+            .GetProperty("ReferenceCopyLocalPaths")
+            .EnumerateArray()
+            .Where(x => Metadata(x, "Extension") == ".dll" && Metadata(x, "Culture").Length == 0)
+            .Select(x => Metadata(x, "FullPath"))
+            .ToList();
+
+        return new BuiltProject(project, Property(answer, "TargetPath"), dependencies);
+    }
+
+    private async Task<JsonDocument> QueryAsync(params string[] queries)
+    {
+        List<string> arguments = ["msbuild", project, "-nologo", "-nodeReuse:false", .. queries];
+
+        if (request.Configuration is not null)
+        {
+            arguments.Add($"-property:Configuration={request.Configuration}");
+        }
+
+        if (request.Framework is not null)
+        {
+            arguments.Add($"-property:TargetFramework={request.Framework}");
+        }
+
+        var run = await DotnetCli.RunAsync(project, arguments);
+
+        if (run.ExitCode != 0)
+        {
+            var hint = request.NoBuild ? " With --no-build it has to be restored and built." : "";
+
+            throw new CommandFailedException(
+                $"{run.Transcript}\nMSBuild could not read '{project.Name}'.{hint}",
+                run.ExitCode
+            );
+        }
+
+        // Warnings may come before the answer, which starts on a line of its own.
+        var answer = run.Output.Split('\n').SkipWhile(x => x.TrimEnd() != "{");
+
+        try
+        {
+            return JsonDocument.Parse(string.Join('\n', answer));
+        }
+        catch (JsonException)
+        {
+            throw new CommandFailedException(
+                $"{run.Transcript}\nMSBuild did not answer about '{project.Name}' as expected."
+            );
+        }
+    }
+
+    private static string Property(JsonDocument answer, string name) =>
+        answer.RootElement.GetProperty("Properties").GetProperty(name).GetString() ?? "";
+
+    private static string Metadata(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) ? value.GetString() ?? "" : "";
+}

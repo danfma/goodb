@@ -14,6 +14,7 @@ namespace Goodb.Tool.CompiledSchema;
 internal sealed class ProjectLoadContext : AssemblyLoadContext
 {
     private readonly AssemblyDependencyResolver _resolver;
+
     private readonly Dictionary<string, string> _dependencies = new(
         StringComparer.OrdinalIgnoreCase
     );

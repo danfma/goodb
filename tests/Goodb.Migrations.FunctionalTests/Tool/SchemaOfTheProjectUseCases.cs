@@ -22,8 +22,14 @@ public sealed class SchemaOfTheProjectUseCases
         solution.AddProject("App", UserSolution.Tasks);
         var database = await ToolDatabase.CreateAsync();
 
+        var none = await solution.GoodbAsync("App", "migration", "status", "-c", database);
+        await Assert.That(none.ExitCode).IsEqualTo(0).Because(none.Transcript);
+        await Assert.That(none.Output).Contains("State: Drift");
+        await Assert.That(none.Error).Contains("There is no folder of migrations");
+
         var first = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
         await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Transcript);
+
         await Assert
             .That(File.Exists(solution.PathOf("App", "migrations", "0001_init.json")))
             .IsTrue();
@@ -49,16 +55,19 @@ public sealed class SchemaOfTheProjectUseCases
         var current = await solution.GoodbAsync("App", "migration", "status", "-c", database);
         await Assert.That(current.Output).Contains("State: UpToDate").Because(current.Transcript);
         await Assert.That(current.Output).DoesNotContain("not checked");
+
         await Assert
             .That(await ToolDatabase.ColumnsAsync(database, "planner"))
             .Contains("task.done");
 
         var file = solution.PathOf("App", "migrations", "0001_init.json");
         var migration = await File.ReadAllTextAsync(file);
+
         await File.WriteAllTextAsync(
             file,
             migration.Replace("\"init\"", "\"edited\"", StringComparison.Ordinal)
         );
+
         var diverged = await solution.GoodbAsync("App", "migration", "status", "-c", database);
         await Assert.That(diverged.ExitCode).IsNotEqualTo(0).Because(diverged.Transcript);
         await Assert.That(diverged.Error).Contains("edited after creation");
@@ -85,6 +94,7 @@ public sealed class SchemaOfTheProjectUseCases
             "App",
             "--no-build"
         );
+
         await Assert.That(unbuilt.ExitCode).IsNotEqualTo(0).Because(unbuilt.Transcript);
         await Assert.That(unbuilt.Error).Contains("--no-build");
 
@@ -100,6 +110,7 @@ public sealed class SchemaOfTheProjectUseCases
             "--configuration",
             "Release"
         );
+
         await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
 
         // --migrations-dir is relative to the folder of the caller, not of the project.
@@ -108,6 +119,7 @@ public sealed class SchemaOfTheProjectUseCases
         var migration = await File.ReadAllTextAsync(file);
         await Assert.That(migration).Contains("\"agenda\"");
         await Assert.That(migration).Contains("\"planner\"");
+
         await Assert
             .That(migration.IndexOf("\"agenda\"", StringComparison.Ordinal))
             .IsLessThan(migration.IndexOf("\"planner\"", StringComparison.Ordinal));
@@ -115,11 +127,13 @@ public sealed class SchemaOfTheProjectUseCases
         var database = await ToolDatabase.CreateAsync();
         var applied = await solution.GoodbAsync(".", "migration", "apply", "-c", database);
         await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
+
         await Assert
             .That(await ToolDatabase.ColumnsAsync(database, "agenda"))
             .IsEquivalentTo(BothModules);
 
         var unchanged = await solution.GoodbAsync(".", "migration", "create", "--project", "App");
+
         await Assert
             .That(unchanged.Output)
             .Contains("No schema changes")
@@ -130,5 +144,71 @@ public sealed class SchemaOfTheProjectUseCases
         await Assert.That(partial.ExitCode).IsEqualTo(0).Because(partial.Transcript);
         await Assert.That(partial.Output).Contains("State: UpToDate");
         await Assert.That(partial.Output).Contains("Drift: not checked");
+    }
+
+    [Test]
+    public async Task A_schema_that_comes_in_a_package_is_read_too()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("Entities", Calendar, executable: false);
+        solution.AddProject("App", UserSolution.Tasks);
+
+        // The package does not ask for Goodb.Abstractions, which is not published: the app refers to it.
+        var library = solution.PathOf("Entities", "Entities.csproj");
+        var project = await File.ReadAllTextAsync(library);
+
+        await File.WriteAllTextAsync(
+            library,
+            project.Replace(
+                "Goodb.Abstractions.csproj\"",
+                "Goodb.Abstractions.csproj\" PrivateAssets=\"all\"",
+                StringComparison.Ordinal
+            )
+        );
+
+        await ProcessRun.RequireAsync(
+            "dotnet",
+            solution.PathOf("Entities"),
+            "pack",
+            "-o",
+            solution.PathOf("feed")
+        );
+
+        solution.Write(
+            "nuget.config",
+            """
+            <configuration>
+              <packageSources>
+                <add key="local" value="feed" />
+              </packageSources>
+              <config>
+                <add key="globalPackagesFolder" value="packages" />
+              </config>
+            </configuration>
+            """
+        );
+
+        var app = solution.PathOf("App", "App.csproj");
+        var application = await File.ReadAllTextAsync(app);
+
+        await File.WriteAllTextAsync(
+            app,
+            application.Replace(
+                "</Project>",
+                """<ItemGroup><PackageReference Include="Entities" Version="1.0.0" /></ItemGroup></Project>""",
+                StringComparison.Ordinal
+            )
+        );
+
+        var created = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
+
+        await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
+
+        var migration = await File.ReadAllTextAsync(
+            solution.PathOf("App", "migrations", "0001_init.json")
+        );
+
+        await Assert.That(migration).Contains("\"agenda\"");
+        await Assert.That(migration).Contains("\"planner\"");
     }
 }

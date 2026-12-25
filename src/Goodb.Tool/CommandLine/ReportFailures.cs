@@ -29,6 +29,7 @@ internal sealed class ReportFailures(ConsoleAppFilter next) : ConsoleAppFilter(n
             await Console.Error.WriteLineAsync(
                 "A migration file cannot be read: " + exception.Message
             );
+
             Environment.ExitCode = 1;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
