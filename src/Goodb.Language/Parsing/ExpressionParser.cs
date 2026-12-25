@@ -681,8 +681,10 @@ internal sealed class ExpressionParser(
             last = Current;
             segments.Add(new NameSegment(last.Text, Take()));
 
-            // The first segment is the alias.
-            if (segments.Count > MaxPathMembers + 1)
+            // The first segment is the alias, and a name before '(' is that of a method.
+            var methods = Current.Kind == TokenKind.LeftParen ? 1 : 0;
+
+            if (segments.Count - 1 - methods > MaxPathMembers)
             {
                 return Fail(
                     last,
