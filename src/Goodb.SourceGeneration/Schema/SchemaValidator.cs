@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -41,7 +42,31 @@ internal static class SchemaValidator
         }
 
         ValidateConstraintNames(entities, diagnostics);
+        diagnostics.AddRange(ReferencesToAbstract(entities));
+
         return diagnostics;
+    }
+
+    // An abstract entity has no table for a column or a collection to point to. A reference that is inherited is
+    // reported once, where it is declared.
+    private static IEnumerable<DiagnosticInfo> ReferencesToAbstract(
+        IReadOnlyList<EntityModel> entities
+    )
+    {
+        var templates = new HashSet<string>(
+            entities.Where(x => x.IsAbstract).Select(x => x.Name),
+            System.StringComparer.Ordinal
+        );
+
+        return entities
+            .SelectMany(x => x.References)
+            .Where(x => templates.Contains(x.TargetEntity))
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.AbstractReferenceTarget,
+                x.TargetLocation,
+                new EquatableArray<string>([x.Name, x.TargetEntity])
+            ))
+            .Distinct();
     }
 
     // Feature 012 (ORM032): explicit `as {name}` constraint names must be unique within the module.
@@ -153,7 +178,7 @@ internal static class SchemaValidator
         List<DiagnosticInfo> diagnostics
     ) => CheckDefinition.Condition(constraint, entity, NamingConvention.SnakeCase, diagnostics);
 
-    // A literal that bounds a DateTime or a Decimal has to be one; a check types its own.
+    // A literal that bounds a member as an argument has to be of its type; a check types its own.
     private static void CheckArgumentLiterals(
         ConstraintModel constraint,
         PropertyModel member,
@@ -162,41 +187,67 @@ internal static class SchemaValidator
     {
         foreach (var argument in constraint.Args)
         {
+            var text = argument.Value;
+
             var descriptor = member.DslType switch
             {
-                "DateTime" when !InstantLiteral.TryParse(argument.Value, out _) =>
+                "DateTime" when !InstantLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.NotAnInstant,
-                "LocalDateTime" when !LocalDateTimeLiteral.TryParse(argument.Value, out _) =>
+                "LocalDateTime" when !LocalDateTimeLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.NotALocalDateTime,
-                "Decimal" when !DecimalLiteral.TryParse(argument.Value, out _) =>
+                "Decimal" when !DecimalLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.NotADecimal,
-                "Uuid" when !UuidLiteral.TryParse(argument.Value, out _) =>
+                "Date" when !DateLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                "Time" when !TimeLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                "Uuid" when !UuidLiteral.TryParse(text, out _) =>
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                "Float"
+                or "Double"
+                    when IsBound(constraint.Kind) && !RealLiteral.IsInRange(text, member.DslType) =>
                     DiagnosticDescriptors.LiteralOfAnotherType,
                 _ => null,
             };
 
-            if (descriptor is not null)
+            if (descriptor is null)
             {
-                diagnostics.Add(
-                    new DiagnosticInfo(
-                        descriptor,
-                        constraint.Location,
-                        new EquatableArray<string>(
-                            descriptor == DiagnosticDescriptors.LiteralOfAnotherType
-                                ?
-                                [
-                                    argument.Value,
-                                    member.DslType,
-                                    member.Name,
-                                    "write a Uuid in quotes",
-                                ]
-                                : [argument.Value, member.Name]
-                        )
-                    )
-                );
+                continue;
             }
+
+            string[] args =
+                descriptor == DiagnosticDescriptors.LiteralOfAnotherType
+                    ? [text, member.DslType, member.Name, HowToWrite(member.DslType)]
+                    : [text, member.Name];
+
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    descriptor,
+                    constraint.Location,
+                    new EquatableArray<string>(args)
+                )
+            );
         }
     }
+
+    /// <summary>How a literal of the type is written in a constraint, for the diagnostic.</summary>
+    public static string HowToWrite(string dslType) =>
+        dslType switch
+        {
+            "Uuid" => "write a Uuid in quotes",
+            "Date" => "write \"yyyy-MM-dd\"",
+            "Time" => "write \"HH:mm:ss\"",
+            _ => "write a number in the range of the type",
+        };
+
+    // Whether the arguments of the constraint limit the value of the member by order.
+    private static bool IsBound(ConstraintKind kind) =>
+        kind
+            is ConstraintKind.Max
+                or ConstraintKind.Min
+                or ConstraintKind.MaxExclusive
+                or ConstraintKind.MinExclusive
+                or ConstraintKind.Range;
 
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
         new(

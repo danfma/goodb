@@ -22,6 +22,8 @@ internal static class QueryEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
 
+    private const string DialectSource = UnitWriter.SessionName + ".Dialect";
+
     /// <summary>Emits the query class source and collects any semantic diagnostics.</summary>
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
@@ -56,20 +58,17 @@ internal static class QueryEmitter
                 continue;
             }
 
-            var receiver = Naming.SessionReceiver(query.Parameters.Select(x => x.Name));
-
             var method = EmitMethod(
                 query,
                 plan,
                 root,
                 convention,
                 entities,
-                receiver,
                 out var projection,
                 out var helpers
             );
 
-            units.Add(new EmittedUnit(query.Group, receiver, method, helpers));
+            units.Add(new EmittedUnit(query.Group, method, helpers));
 
             if (projection is not null)
             {
@@ -107,7 +106,6 @@ internal static class QueryEmitter
         CatalogEntity root,
         NamingConvention convention,
         EntityCatalog entities,
-        string receiver,
         out string? projection,
         out string? helpers
     )
@@ -177,7 +175,7 @@ internal static class QueryEmitter
 
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
 
-        // Inside the extension block the receiver `session` is implicit — no `this` parameter.
+        // Inside the extension block the receiver is implicit — no `this` parameter.
         var writer = new SourceWriter().Open(
             $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
         );
@@ -185,7 +183,6 @@ internal static class QueryEmitter
         UnitWriter.WriteGroupSession(
             writer,
             query.Group,
-            receiver,
             PreparedStatementWriter.IsConditional(plan.Statement)
         );
 
@@ -199,13 +196,19 @@ internal static class QueryEmitter
             );
         }
 
-        PreparedStatementWriter.Write(writer, "__statement", plan.Statement, plan.Binds, receiver);
+        PreparedStatementWriter.Write(
+            writer,
+            "__statement",
+            plan.Statement,
+            plan.Binds,
+            UnitWriter.SessionName
+        );
 
         writer
             .Line(
                 $"var __query = new {Abs}.Querying.CompiledQuery<{resultType}>(__statement, {materializer});"
             )
-            .Line($"return {receiver}.QueryAsync(__query, cancellationToken);")
+            .Line($"return {UnitWriter.SessionName}.QueryAsync(__query, cancellationToken);")
             .Close();
 
         return writer.ToString().TrimEnd('\n');

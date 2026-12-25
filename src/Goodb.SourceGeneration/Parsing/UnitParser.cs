@@ -40,9 +40,6 @@ internal sealed partial class UnitParser
     private readonly HashSet<string> _parameterNames = new(System.StringComparer.Ordinal);
     private int _pos;
 
-    // The '{' of the mutation being parsed.
-    private int _bodyStart;
-
     private UnitParser(string filePath, string source, List<Token> tokens)
     {
         _filePath = filePath;
@@ -84,6 +81,11 @@ internal sealed partial class UnitParser
 
             Expect(TokenKind.Semicolon, "';' after the module declaration");
         }
+        else if (Current.Kind != TokenKind.EndOfFile)
+        {
+            // Said here for every file, whatever it declares: the schema side reads the same text.
+            _diagnostics.Add(Located(DiagnosticDescriptors.MissingModule, Current));
+        }
 
         while (Current.Kind != TokenKind.EndOfFile)
         {
@@ -99,7 +101,7 @@ internal sealed partial class UnitParser
             }
             else
             {
-                ParseUnit(queries, commands);
+                ParseUnit(queries, commands, inGroup: false);
             }
         }
 
@@ -144,12 +146,11 @@ internal sealed partial class UnitParser
             if (IsKeyword("group"))
             {
                 _diagnostics.Add(Located(DiagnosticDescriptors.NestedGroup, Current, authored));
-                _pos++; // consumed first: recovery stops at a unit keyword, 'group' included
-                RecoverToUnitEnd();
+                _pos = EndOfUnit(_pos, inGroup: true);
             }
             else
             {
-                ParseUnit(groupQueries, groupCommands);
+                ParseUnit(groupQueries, groupCommands, inGroup: true);
             }
         }
 
@@ -158,7 +159,112 @@ internal sealed partial class UnitParser
         commands.AddRange(groupCommands.Select(x => x with { Group = group }));
     }
 
-    private void ParseUnit(List<QueryModel> queries, List<CommandModel> commands)
+    // Parses one unit. One that has an error is skipped whole, wherever its parser stopped, and the syntax errors
+    // that follow from its first one are dropped.
+    private void ParseUnit(List<QueryModel> queries, List<CommandModel> commands, bool inGroup)
+    {
+        var start = _pos;
+        var reported = _diagnostics.Count;
+
+        ParseDeclaredUnit(queries, commands);
+
+        if (_diagnostics.Count > reported)
+        {
+            DropSyntaxErrorsAfter(reported);
+            _pos = EndOfUnit(start, inGroup);
+        }
+    }
+
+    private void DropSyntaxErrorsAfter(int first)
+    {
+        for (var i = _diagnostics.Count - 1; i > first; i--)
+        {
+            if (_diagnostics[i].Descriptor == DiagnosticDescriptors.SyntaxError)
+            {
+                _diagnostics.RemoveAt(i);
+            }
+        }
+    }
+
+    // Where the unit that starts at `start` ends: after the brace that closes its body, or before what belongs to
+    // someone else, which is the next declaration or, in a group, the group's own '}'.
+    private int EndOfUnit(int start, bool inGroup)
+    {
+        // A nested group holds declarations of its own, so only its braces say where it ends.
+        var isGroup = _tokens[start].Text == "group";
+        var depth = 0;
+        var i = start + 1;
+
+        for (; _tokens[i].Kind != TokenKind.EndOfFile; i++)
+        {
+            if (_tokens[i].Kind == TokenKind.LeftBrace)
+            {
+                depth++;
+            }
+            else if (_tokens[i].Kind == TokenKind.RightBrace)
+            {
+                if (depth == 0)
+                {
+                    break;
+                }
+
+                if (--depth == 0)
+                {
+                    i++;
+                    break;
+                }
+            }
+            else if (!isGroup && StartsDeclaration(i, depth))
+            {
+                break;
+            }
+        }
+
+        // A unit that lacks its '{' leaves its '}' behind. In a group, the last of a run of them is the group's.
+        while (IsRightBrace(i) && (!inGroup || IsRightBrace(i + 1)))
+        {
+            i++;
+        }
+
+        return i;
+    }
+
+    private bool IsRightBrace(int index) => _tokens[index].Kind == TokenKind.RightBrace;
+
+    // Outside braces a declaration keyword is enough, unless it names a parameter or a unit. Inside them, only the whole header
+    // of a unit is one: the unit before it lacks its '}'.
+    private bool StartsDeclaration(int index, int depth)
+    {
+        var token = _tokens[index];
+
+        if (
+            token.Kind != TokenKind.Identifier
+            || token.Text
+                is not (
+                    "query"
+                    or "mutation"
+                    or "command"
+                    or "group"
+                    or "entity"
+                    or "abstract"
+                    or "scalar"
+                )
+        )
+        {
+            return false;
+        }
+
+        if (depth == 0)
+        {
+            return _tokens[index + 1].Kind is not (TokenKind.Colon or TokenKind.LeftParen);
+        }
+
+        return token.Text is "query" or "mutation"
+            && _tokens[index + 1].Kind == TokenKind.Identifier
+            && _tokens[index + 2].Kind == TokenKind.LeftParen;
+    }
+
+    private void ParseDeclaredUnit(List<QueryModel> queries, List<CommandModel> commands)
     {
         if (IsKeyword("query"))
         {
@@ -180,20 +286,14 @@ internal sealed partial class UnitParser
         }
         else if (IsKeyword("command"))
         {
-            // Removed 002 form (FR-015): name the construct + replacement, then recover. Consume the
-            // 'command' keyword FIRST (parity with ParseQuery/ParseMutation) — otherwise RecoverToUnitEnd
-            // sees 'command' as a unit boundary and returns without advancing, spinning this loop forever.
+            // Removed 002 form (FR-015): name the construct + replacement.
             Removed(
                 "'command' was removed; write 'mutation name(...) { insert|update|delete … }' instead"
             );
-
-            _pos++;
-            RecoverToUnitEnd();
         }
         else
         {
             Error($"unexpected '{Describe(Current)}'; expected 'query' or 'mutation'");
-            RecoverToUnitEnd();
         }
     }
 
@@ -204,7 +304,6 @@ internal sealed partial class UnitParser
         if (Current.Kind != TokenKind.Identifier)
         {
             Error("expected a query name after 'query'");
-            RecoverToUnitEnd();
             return null;
         }
 
@@ -213,7 +312,6 @@ internal sealed partial class UnitParser
 
         if (!Expect(TokenKind.LeftParen, "'(' to open the parameter list"))
         {
-            RecoverToUnitEnd();
             return null;
         }
 
@@ -226,19 +324,16 @@ internal sealed partial class UnitParser
             Removed(
                 "the '= select …;' form was removed; write 'query name(...) { from Entity alias … select … }' instead"
             );
-            RecoverToUnitEnd();
             return null;
         }
 
         if (!Expect(TokenKind.LeftBrace, "'{' to open the query body"))
         {
-            RecoverToUnitEnd();
             return null;
         }
 
         if (!ExpectKeyword("from") || ParseSource() is not var (alias, entity))
         {
-            RecoverToUnitEnd();
             return null;
         }
 
@@ -248,7 +343,6 @@ internal sealed partial class UnitParser
         {
             if (!ParseQueryClause(alias, body))
             {
-                RecoverToUnitEnd();
                 return null;
             }
         }
@@ -444,7 +538,6 @@ internal sealed partial class UnitParser
         if (Current.Kind != TokenKind.Identifier)
         {
             Error("expected a mutation name after 'mutation'");
-            RecoverToUnitEnd();
             return null;
         }
 
@@ -453,7 +546,6 @@ internal sealed partial class UnitParser
 
         if (!Expect(TokenKind.LeftParen, "'(' to open the parameter list"))
         {
-            RecoverToUnitEnd();
             return null;
         }
 
@@ -468,17 +560,13 @@ internal sealed partial class UnitParser
             Removed(
                 "the '= insert …;' form was removed; write 'mutation name(...) { insert Entity alias { … } }' instead"
             );
-            RecoverToUnitEnd();
             return null;
         }
 
         if (!Expect(TokenKind.LeftBrace, "'{' to open the mutation body"))
         {
-            RecoverToUnitEnd();
             return null;
         }
-
-        _bodyStart = _pos - 1;
 
         // 003 (FR-021/FR-022): zero or more `with name = ( command )` bindings, then the terminal command.
         // Each binding runs as its own statement; its result is referable downstream by name (WithRef value).
@@ -490,7 +578,6 @@ internal sealed partial class UnitParser
             if (Current.Kind != TokenKind.Identifier || IsReserved(Current.Text))
             {
                 Error($"expected a binding name after 'with' but found '{Describe(Current)}'");
-                RecoverToUnitEnd();
                 return null;
             }
 
@@ -511,14 +598,12 @@ internal sealed partial class UnitParser
                 || !Expect(TokenKind.LeftParen, "'(' to open the bound command")
             )
             {
-                RecoverToUnitEnd();
                 return null;
             }
 
             var bound = ParseCommandCore(bindingName, parameters);
             if (bound is null || !Expect(TokenKind.RightParen, "')' to close the bound command"))
             {
-                RecoverToUnitEnd();
                 return null;
             }
 
@@ -529,7 +614,6 @@ internal sealed partial class UnitParser
         var terminal = ParseCommandCore(name, parameters);
         if (terminal is null)
         {
-            RecoverToUnitEnd();
             return null;
         }
 
@@ -542,7 +626,6 @@ internal sealed partial class UnitParser
             }
 
             Error($"unexpected '{Describe(Current)}' after the mutation's terminal command");
-            RecoverToUnitEnd();
             return null;
         }
 

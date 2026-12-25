@@ -53,13 +53,6 @@ internal static class Naming
             ? "@" + name
             : name;
 
-    /// <summary>
-    /// The name of the session inside the <c>extension</c> block of a unit: <c>session</c>, unless the unit has a
-    /// parameter or a binding with that name.
-    /// </summary>
-    public static string SessionReceiver(IEnumerable<string> names) =>
-        names.Contains("session") ? "__session" : "session";
-
     /// <summary>Converts a GoodbQL identifier (e.g. <c>created_at</c>) to PascalCase (<c>CreatedAt</c>).</summary>
     public static string ToPascalCase(string name)
     {

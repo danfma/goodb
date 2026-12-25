@@ -9,20 +9,8 @@ internal sealed partial class UnitParser
     private bool IsOnConflict() => IsKeyword("on") && Peek().Text == "conflict";
 
     // conflict := 'on' 'conflict' '(' member (',' member)* ')' ('update' block | 'ignore')
-    // Returns null after reporting why the clause cannot be read; the rest of the mutation is then skipped.
+    // Returns null after reporting why the clause cannot be read.
     private ConflictClause? ParseConflict(string alias)
-    {
-        var clause = ReadConflict(alias);
-
-        if (clause is null)
-        {
-            SkipMutation();
-        }
-
-        return clause;
-    }
-
-    private ConflictClause? ReadConflict(string alias)
     {
         var location = LocationOf(Current);
         _pos += 2; // 'on' 'conflict'
@@ -87,11 +75,9 @@ internal sealed partial class UnitParser
         }
 
         var start = _pos;
-        var reported = _diagnostics.Count;
         ParseAssignmentBlock(alias, assignments);
 
-        // A block that could not be read leaves the parser inside it.
-        return _diagnostics.Count == reported && !RefusePreviousRow(alias, start, _pos);
+        return !RefusePreviousRow(alias, start, _pos);
     }
 
     private bool RefuseCondition()
@@ -170,30 +156,6 @@ internal sealed partial class UnitParser
 
     private void Unsupported(string message) => Unsupported(Current, message);
 
-    // Recovery then starts at the end of the mutation, so that the rest of it is not reported as well.
-    private void Unsupported(Token token, string message)
-    {
+    private void Unsupported(Token token, string message) =>
         _diagnostics.Add(Located(DiagnosticDescriptors.UnsupportedUpsert, token, message));
-        SkipMutation();
-    }
-
-    private void SkipMutation()
-    {
-        var depth = 0;
-
-        for (_pos = _bodyStart; Current.Kind != TokenKind.EndOfFile; _pos++)
-        {
-            depth += Current.Kind switch
-            {
-                TokenKind.LeftBrace => 1,
-                TokenKind.RightBrace => -1,
-                _ => 0,
-            };
-
-            if (depth == 0)
-            {
-                return;
-            }
-        }
-    }
 }

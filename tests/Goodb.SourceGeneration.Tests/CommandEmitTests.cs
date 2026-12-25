@@ -56,7 +56,7 @@ public sealed class CommandEmitTests
         await Assert.That(generated).Contains("public static partial class CatalogCommands");
         await Assert
             .That(generated)
-            .Contains("extension(global::Goodb.Abstractions.Sessions.ISession session)");
+            .Contains("extension(global::Goodb.Abstractions.Sessions.ISession __session)");
         await Assert
             .That(generated)
             .Contains(
@@ -262,8 +262,7 @@ public sealed class CommandEmitTests
             .Contains(
                 "INSERT INTO \"app\".\"user\" (\"id\", \"name\") VALUES ($1, $2) RETURNING \"id\""
             );
-        await Assert.That(generated).Contains("var u = await session.ExecuteCommandAsync(");
-
+        await Assert.That(generated).Contains("var u = await __session.ExecuteCommandAsync(");
         await Assert
             .That(generated)
             .Contains(
@@ -278,7 +277,7 @@ public sealed class CommandEmitTests
             );
         await Assert.That(generated).Contains("__writer.Write(3, u);");
         // The statements succeed or fail together, inside the caller's transaction or one of the unit's own (017).
-        await Assert.That(generated).Contains("await session.JoinOrBeginTransactionAsync(");
+        await Assert.That(generated).Contains("await __session.JoinOrBeginTransactionAsync(");
         await Assert.That(generated).Contains("await __transaction.CommitAsync(");
     }
 }

@@ -160,4 +160,52 @@ public sealed class RendererTests
         await Assert.That(sql).Contains("\"at\" <= '9999-12-31 23:59:59.999999'");
         await Assert.That(sql).Contains("\"note\" <> 'infinity'");
     }
+
+    [Test]
+    [Arguments("DATE '2024-01-31'", "'2024-01-31'")]
+    [Arguments("TIME '08:00:00'", "'08:00:00'")]
+    [Arguments("TIME '18:00:00.500000'", "'18:00:00.5000000'")]
+    public async Task Sqlite_check_literal_of_a_date_or_a_time_is_the_text_it_is_stored_as(
+        string literal,
+        string stored
+    )
+    {
+        var constraint = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Check,
+            "t_at_check",
+            ["at"],
+            $"\"at\" > {literal} AND \"note\" <> 'DATE ''2024-01-31'''"
+        );
+
+        var sql = Sqlite.Render(
+            new CreateTableOperation(Fixtures.Table("s", "t", [], [constraint]))
+        );
+
+        await Assert.That(sql).Contains($"\"at\" > {stored} AND");
+        await Assert.That(sql).Contains("\"note\" <> 'DATE ''2024-01-31'''");
+    }
+
+    [Test]
+    [Arguments("TIMESTAMP WITH TIME ZONE '-infinity'", "'0001-01-01 00:00:00.000000'")]
+    [Arguments("TIMESTAMP '-infinity'", "'0001-01-01 00:00:00.000000'")]
+    [Arguments("DATE '-infinity'", "'0001-01-01'")]
+    [Arguments("DATE 'infinity'", "'9999-12-31'")]
+    public async Task Sqlite_check_literal_of_an_infinity_is_the_value_it_stands_for(
+        string literal,
+        string stored
+    )
+    {
+        var constraint = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Check,
+            "t_at_check",
+            ["at"],
+            $"\"at\" >= {literal}"
+        );
+
+        var sql = Sqlite.Render(
+            new CreateTableOperation(Fixtures.Table("s", "t", [], [constraint]))
+        );
+
+        await Assert.That(sql).Contains($"\"at\" >= {stored})");
+    }
 }

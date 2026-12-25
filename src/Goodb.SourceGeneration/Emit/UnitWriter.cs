@@ -6,15 +6,9 @@ namespace Goodb.SourceGeneration.Emit;
 
 /// <summary>The C# of one unit: its method, and the static members that the method reads rows with.</summary>
 /// <param name="Group">The group that holds the unit, or null.</param>
-/// <param name="Receiver">The name the session has in the method (see <see cref="Naming.SessionReceiver"/>).</param>
 /// <param name="Method">The method of the unit.</param>
 /// <param name="Helpers">The static members that the method reads rows with, or null.</param>
-internal sealed record EmittedUnit(
-    GroupName? Group,
-    string Receiver,
-    string Method,
-    string? Helpers
-);
+internal sealed record EmittedUnit(GroupName? Group, string Method, string? Helpers);
 
 /// <summary>
 /// Frames the units of one file: those outside a group go in extension blocks of <c>ISession</c>, and those of a
@@ -23,6 +17,12 @@ internal sealed record EmittedUnit(
 internal static class UnitWriter
 {
     public const string SessionType = "global::Goodb.Abstractions.Sessions.ISession";
+
+    /// <summary>
+    /// The session in generated code. A unit names its parameters and <c>with</c> bindings freely, and they share the
+    /// scope of the method, so this is not <c>session</c>.
+    /// </summary>
+    public const string SessionName = "__session";
 
     public static void Write(
         SourceWriter writer,
@@ -34,10 +34,15 @@ internal static class UnitWriter
 
         if (loose.Count > 0)
         {
-            writer.Open($"public static partial class {className}");
-            // C# 14 extension blocks (FR-058): let the generated surface grow to extension properties/static
-            // members without a breaking shape change. The receiver is in scope for every member.
-            ExtensionBlocks.Write(writer, loose.Select(x => (x.Receiver, x.Method)));
+            writer
+                .Open($"public static partial class {className}")
+                // C# 14 extension block (FR-058): lets the generated surface grow to extension
+                // properties/static members without a breaking shape change. The receiver is in
+                // scope for every member, so the method bodies reference it directly.
+                .Open($"extension({SessionType} {SessionName})");
+
+            WriteBlocks(writer, loose.Select(x => x.Method));
+            writer.Close(); // close the extension block
 
             // Collection readers (018) are plain static methods on the query class — in
             // scope for the materializer lambdas, but outside the extension block.
@@ -55,20 +60,18 @@ internal static class UnitWriter
     }
 
     /// <summary>
-    /// Declares <paramref name="receiver"/> in a method of a group, where the session is what the struct was built
-    /// with: under another name when a parameter took <c>session</c>, or as a local when a local function reads it,
-    /// which a struct does not let it do with that value.
+    /// Declares the session as a local in a method of a group that reads it from a local function, which a struct
+    /// does not let read the value it was built with.
     /// </summary>
     public static void WriteGroupSession(
         SourceWriter writer,
         GroupName? group,
-        string receiver,
         bool isReadByLocalFunction
     )
     {
-        if (group is not null && (receiver != "session" || isReadByLocalFunction))
+        if (group is not null && isReadByLocalFunction)
         {
-            writer.Line($"var {receiver} = Session;");
+            writer.Line($"var {SessionName} = Session;");
         }
     }
 

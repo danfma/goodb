@@ -124,7 +124,7 @@ internal static class CheckDefinition
                 _ => null,
             };
 
-            if (expected?.Name == "Uuid" && member is not null)
+            if (expected?.Name is "Uuid" or "Date" or "Time" && member is not null)
             {
                 Report(
                     DiagnosticDescriptors.LiteralOfAnotherType,
@@ -132,7 +132,7 @@ internal static class CheckDefinition
                     literal.Text,
                     expected.Value.Name,
                     member.Name,
-                    "write a Uuid in quotes"
+                    SchemaValidator.HowToWrite(expected.Value.Name)
                 );
 
                 return;
@@ -175,6 +175,16 @@ internal static class CheckDefinition
             )
             {
                 return new WallClockExpr(clock);
+            }
+
+            if (type.Name == "Date" && DateLiteral.TryParse(literal.Text, out var date))
+            {
+                return new DateExpr(date);
+            }
+
+            if (type.Name == "Time" && TimeLiteral.TryParse(literal.Text, out var time))
+            {
+                return new TimeExpr(time);
             }
 
             // SQLite stores a key in upper case; PostgreSQL reads any case.

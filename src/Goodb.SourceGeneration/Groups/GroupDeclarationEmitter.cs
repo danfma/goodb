@@ -25,11 +25,13 @@ internal static class GroupDeclarationEmitter
             .Line($"namespace {scope.Namespace};")
             .Line()
             .Open($"public static partial class {scope.DeclaringClass}")
-            .Open($"extension({UnitWriter.SessionType} session)");
+            .Open($"extension({UnitWriter.SessionType} {UnitWriter.SessionName})");
 
         foreach (var group in groups)
         {
-            writer.Line($"public {group.TypeName} {group.PropertyName} => new(session);");
+            writer.Line(
+                $"public {group.TypeName} {group.PropertyName} => new({UnitWriter.SessionName});"
+            );
         }
 
         writer.Close().Close();
@@ -39,9 +41,9 @@ internal static class GroupDeclarationEmitter
             writer
                 .Line()
                 .Open(
-                    $"public readonly partial struct {group.TypeName}({UnitWriter.SessionType} session)"
+                    $"public readonly partial struct {group.TypeName}({UnitWriter.SessionType} {UnitWriter.SessionName})"
                 )
-                .Line($"public {UnitWriter.SessionType} Session => session;")
+                .Line($"public {UnitWriter.SessionType} Session => {UnitWriter.SessionName};")
                 .Close();
         }
 

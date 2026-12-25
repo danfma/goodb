@@ -65,3 +65,5 @@ ORM091  | GoodbQL | Error    | Conflict key assigned on conflict
 ORM092  | GoodbQL | Error    | Ignore in a binding
 ORM093  | GoodbQL | Error    | Upsert form not supported
 ORM094  | GoodbQL | Error    | Update on conflict of a versioned entity
+ORM095  | GoodbQL | Error    | Missing module declaration
+ORM096  | GoodbQL | Error    | Reference to an abstract entity

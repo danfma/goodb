@@ -17,7 +17,14 @@ internal static class JsonDocumentText
     {
         var position = 0;
 
-        return ReadValue(text, ref position) && Peek(text, ref position) == '\0';
+        if (!ReadValue(text, ref position))
+        {
+            return false;
+        }
+
+        SkipWhiteSpace(text, ref position);
+
+        return position == text.Length;
     }
 
     private static bool ReadValue(string text, ref int position)
@@ -62,11 +69,16 @@ internal static class JsonDocumentText
     // The next character that is not white space, or '\0' at the end.
     private static char Peek(string text, ref int position)
     {
+        SkipWhiteSpace(text, ref position);
+
+        return position < text.Length ? text[position] : '\0';
+    }
+
+    private static void SkipWhiteSpace(string text, ref int position)
+    {
         while (position < text.Length && text[position] is ' ' or '\t' or '\r' or '\n')
         {
             position++;
         }
-
-        return position < text.Length ? text[position] : '\0';
     }
 }

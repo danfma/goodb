@@ -210,6 +210,12 @@ internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 /// <summary>A date and time without a zone written in a <c>check</c> definition.</summary>
 internal sealed record WallClockExpr(long Ticks) : SqlExpr;
 
+/// <summary>A date written in a check.</summary>
+internal sealed record DateExpr(System.DateTime Date) : SqlExpr;
+
+/// <summary>A time of day written in a check.</summary>
+internal sealed record TimeExpr(long Ticks) : SqlExpr;
+
 /// <summary>A comparison of two operands of type <paramref name="Type"/>.</summary>
 internal sealed record ComparisonExpr(
     SqlExpr Left,

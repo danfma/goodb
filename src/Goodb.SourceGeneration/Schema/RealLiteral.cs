@@ -15,7 +15,11 @@ internal static class RealLiteral
 
         // Depending on the runtime, a number too large is refused or read as an infinity.
         return dslType == "Float"
-            ? float.TryParse(text, style, invariant, out var single) && !float.IsInfinity(single)
-            : double.TryParse(text, style, invariant, out var real) && !double.IsInfinity(real);
+            ? float.TryParse(text, style, invariant, out var single)
+                && !float.IsInfinity(single)
+                && !float.IsNaN(single)
+            : double.TryParse(text, style, invariant, out var real)
+                && !double.IsInfinity(real)
+                && !double.IsNaN(real);
     }
 }

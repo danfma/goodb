@@ -80,7 +80,7 @@
       "name": "string.quoted.double.goodbql"
     },
     "number": {
-      "match": "\\b\\d+(\\.\\d+)?\\b",
+      "match": "(-(?=\\d))?\\b\\d+(\\.\\d+)?\\b",
       "name": "constant.numeric.goodbql"
     },
     "parameter": {

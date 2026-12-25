@@ -33,6 +33,8 @@ internal static class LiteralTypes
             "DateTime" => InstantLiteral.TryParse(text, out _),
             "LocalDateTime" => LocalDateTimeLiteral.TryParse(text, out _),
             "Uuid" => UuidLiteral.TryParse(text, out _),
+            "Date" => DateLiteral.TryParse(text, out _),
+            "Time" => TimeLiteral.TryParse(text, out _),
             _ => type.IsTemporal,
         };
 

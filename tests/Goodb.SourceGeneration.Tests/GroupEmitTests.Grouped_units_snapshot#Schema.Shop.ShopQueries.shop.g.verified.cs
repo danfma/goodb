@@ -6,12 +6,12 @@ namespace Schema.Shop;
 
 public static partial class ShopQueries
 {
-    extension(global::Goodb.Abstractions.Sessions.ISession session)
+    extension(global::Goodb.Abstractions.Sessions.ISession __session)
     {
         public global::System.Collections.Generic.IAsyncEnumerable<Product> AllNamed(string name, global::System.Threading.CancellationToken cancellationToken = default)
         {
             var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
-                session.Dialect switch
+                __session.Dialect switch
                 {
                     global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
                         """
@@ -21,14 +21,14 @@ public static partial class ShopQueries
                         """
                         SELECT "id", "name" FROM "shop_product" WHERE "name" = @p1
                         """,
-                    _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + session.Dialect + "."),
+                    _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
                 },
                 __writer =>
                 {
                     __writer.Write(1, name);
                 });
             var __query = new global::Goodb.Abstractions.Querying.CompiledQuery<Product>(__statement, static reader => new Product(reader));
-            return session.QueryAsync(__query, cancellationToken);
+            return __session.QueryAsync(__query, cancellationToken);
         }
     }
 }
@@ -38,7 +38,7 @@ public readonly partial struct ProductsGroup
     public global::System.Collections.Generic.IAsyncEnumerable<Product> ById(int id, global::System.Threading.CancellationToken cancellationToken = default)
     {
         var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
-            session.Dialect switch
+            __session.Dialect switch
             {
                 global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
                     """
@@ -48,32 +48,32 @@ public readonly partial struct ProductsGroup
                     """
                     SELECT "id", "name" FROM "shop_product" WHERE "id" = @p1
                     """,
-                _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + session.Dialect + "."),
+                _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
             },
             __writer =>
             {
                 __writer.Write(1, id);
             });
         var __query = new global::Goodb.Abstractions.Querying.CompiledQuery<Product>(__statement, static reader => new Product(reader));
-        return session.QueryAsync(__query, cancellationToken);
+        return __session.QueryAsync(__query, cancellationToken);
     }
     public global::System.Collections.Generic.IAsyncEnumerable<Product> Search(string? name = default, global::System.Threading.CancellationToken cancellationToken = default)
     {
-        var session = Session;
+        var __session = Session;
         var __sql = new global::System.Text.StringBuilder();
         var __p = 0;
-        string __Ph(int n) => session.Dialect switch
+        string __Ph(int n) => __session.Dialect switch
         {
             global::Goodb.Abstractions.Providers.DialectId.PostgreSql => "$" + n.ToString(global::System.Globalization.CultureInfo.InvariantCulture),
             global::Goodb.Abstractions.Providers.DialectId.Sqlite => "@p" + n.ToString(global::System.Globalization.CultureInfo.InvariantCulture),
-            _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + session.Dialect + "."),
+            _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
         };
         var __keyword = " WHERE ";
-        __sql.Append(session.Dialect switch
+        __sql.Append(__session.Dialect switch
         {
             global::Goodb.Abstractions.Providers.DialectId.PostgreSql => "SELECT \"id\", \"name\" FROM \"shop\".\"product\"",
             global::Goodb.Abstractions.Providers.DialectId.Sqlite => "SELECT \"id\", \"name\" FROM \"shop_product\"",
-            _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + session.Dialect + "."),
+            _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
         });
         if (name != null)
         {
@@ -88,7 +88,7 @@ public readonly partial struct ProductsGroup
             if (name != null) { __writer.Write(++__i, name); }
         });
         var __query = new global::Goodb.Abstractions.Querying.CompiledQuery<Product>(__statement, static reader => new Product(reader));
-        return session.QueryAsync(__query, cancellationToken);
+        return __session.QueryAsync(__query, cancellationToken);
     }
 }
 

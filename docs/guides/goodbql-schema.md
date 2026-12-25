@@ -15,6 +15,7 @@ A module maps to a database schema and contributes to the generated namespace. W
 Two modules may declare entities of the same name. A name then means the entity of the module that uses it:
 
 - A query, a mutation and each of its `with` bindings read the entity of their file's `module`.
+- A file declares its module first (`ORM095`).
 - A reference points to the entity of its own module. A reference reaches only entities declared in the same file (`ORM002`).
 - A unit whose module has no entity of that name gets the entity of the one module that declares it. When several do, the build
   fails (`ORM043`) and names them: write the unit in the module whose entity it means.
@@ -24,6 +25,8 @@ Two modules may declare entities of the same name. A name then means the entity 
 A module declares an entity once, over all its files (`ORM013`); an `abstract entity` is the exception, since every file
 that extends it declares it. SQLite has no schemas, so there a table is named `{module}_{entity}`: two entities that come
 to the same name, such as `C` of module `a_b` and `B_C` of module `a`, are `ORM013` too.
+
+An `abstract entity` has no table, so no reference or collection targets one (`ORM096`).
 
 ```dql
 entity User {
@@ -179,15 +182,23 @@ member's type, so both databases receive the same thing:
 | --- | --- |
 | `String` | `"text"` |
 | `Char` | `"x"`, one character |
-| `Byte`, `Short`, `Int`, `Long` | `42`, within the range of the type |
-| `Float`, `Double` | `1.5` |
-| `Decimal` | `1.5`, or `"-1.5"` in quotes |
+| `Byte`, `Short`, `Int`, `Long` | `42` or `-42`, within the range of the type |
+| `Float`, `Double` | `1.5` or `-1.5` |
+| `Decimal` | `1.5` or `-1.5`, in quotes or not |
 | `Uuid` | `"0f8fad5b-d9cb-469f-a165-70867728950e"` |
 | `DateTime` | `"2024-01-31T13:45:00Z"`, with its offset |
 | `LocalDateTime` | `"2024-01-31T13:45:00"`, without one |
 | `Date` | `"2024-01-31"` |
 | `Time` | `"13:45:00"`, cut to the microsecond |
 | `Json`, `JsonText` | A JSON document in quotes; a literal cannot hold `"`, so only numbers, words, arrays and `{}` |
+
+A literal of a constraint has the type of its member too. A `Date` or a `Time` bound, in `min`, `max`, `range`, their
+exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,
+`max`, `range` or their exclusive forms on a `Float` or a `Double` is a number within the range of the type.
+
+A `Date` or `Time` literal in `one_of` or `check`, and a bound at the first or last value of a type, are now written
+differently in the DDL, so the next `migration create` after an upgrade replaces such a constraint. The drop counts as
+destructive: `migration apply` asks for `--allow-destructive`.
 
 A `Uuid` literal in a constraint is checked too, and written in the form SQLite stores a key in (upper case), which is what
 a `Guid` parameter is bound as. A constraint that already had one is replaced by the next `migration create`. On SQLite, a key
@@ -196,8 +207,8 @@ that another tool stored in lower case is still another text.
 `std::now()` is an instant: it goes into a `DateTime`, or into a `String` as the text each database writes it. On any other
 member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
 
-A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal,
-and neither has a negative number other than a `Decimal`: pass a parameter.
+A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal:
+pass a parameter.
 
 A parameter has the type of the member. The one exception is a narrower number of the same family, which loses nothing:
 `Byte`, `Short` and `Int` go into the larger integers, and `Float` into `Double`. Anything else is `ORM058`.

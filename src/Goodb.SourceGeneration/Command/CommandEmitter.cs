@@ -16,13 +16,15 @@ namespace Goodb.SourceGeneration.Command;
 /// Emits, per GoodbQL command file, a <c>partial static</c> <c>{Module}Commands</c> class of extension
 /// methods on <c>ISession</c> (one per authored command), each carrying build-time SQL on a
 /// <c>CompiledCommand&lt;T&gt;</c> (FR-002/FR-005). The SQL is emitted as a per-dialect variant switch keyed
-/// by <c>session.Dialect</c> (005 D3); the parameter binder is dialect-neutral (positional add order).
+/// by <c>__session.Dialect</c> (005 D3); the parameter binder is dialect-neutral (positional add order).
 /// Database names are schema-qualified + convention-resolved. Semantic errors are ORM010/011/012; the
 /// offending command is skipped while valid siblings still emit.
 /// </summary>
 internal static class CommandEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
+
+    private const string DialectSource = UnitWriter.SessionName + ".Dialect";
 
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
@@ -117,7 +119,7 @@ internal static class CommandEmitter
                 out var projection
             );
 
-            units.Add(new EmittedUnit(command.Group, Receiver(command), method, Helpers: null));
+            units.Add(new EmittedUnit(command.Group, method, Helpers: null));
 
             if (projection is not null)
             {
@@ -622,7 +624,7 @@ internal static class CommandEmitter
         if (isCount)
         {
             call =
-                $"await {session}.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {UnitWriter.SessionName}.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
         }
         else
         {
@@ -632,7 +634,7 @@ internal static class CommandEmitter
             );
 
             call =
-                $"await {session}.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {UnitWriter.SessionName}.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
         }
 
         w.Line($"var {Naming.Identifier(local)} = {call};");
@@ -685,7 +687,7 @@ internal static class CommandEmitter
         EmitDateTimeGuards(w, terminal);
 
         w.Line(
-            $"var __transaction = await {Receiver(terminal)}.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
+            $"var __transaction = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
         );
 
         // Called as a static method: the extension form needs a using that the consumer may not have.
@@ -745,7 +747,7 @@ internal static class CommandEmitter
                 bmat,
                 bIsCount,
                 binding.Name,
-                Receiver(terminal)
+                UnitWriter.SessionName
             );
         }
 
@@ -766,7 +768,7 @@ internal static class CommandEmitter
             terminalMat,
             terminalIsCount,
             "__result",
-            Receiver(terminal),
+            UnitWriter.SessionName,
             MayReturnNoRow(terminal)
         );
 
@@ -852,14 +854,14 @@ internal static class CommandEmitter
         var optional = mayReturnNoRow ? "?" : string.Empty;
 
         var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}{optional}>");
-        EmitStatement(w, statement, binds, Receiver(command));
+        EmitStatement(w, statement, binds, UnitWriter.SessionName);
 
         if (mayReturnNoRow)
         {
             w.Line(
                     $"var __query = new {Abs}.Querying.CompiledQuery<{clr}?>(__statement, {materializer});"
                 )
-                .Line($"return {FirstRow(Receiver(command), "__query")};")
+                .Line($"return {FirstRow(UnitWriter.SessionName, "__query")};")
                 .Close();
         }
         else
@@ -868,7 +870,7 @@ internal static class CommandEmitter
                     $"var __command = new {Abs}.Querying.CompiledCommand<{clr}>(__statement, {materializer});"
                 )
                 .Line(
-                    $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
+                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
                 )
                 .Close();
         }
@@ -879,11 +881,6 @@ internal static class CommandEmitter
     // Null when no row came back.
     private static string FirstRow(string session, string query) =>
         $"await {session}.QuerySingleOrDefaultAsync({query}, cancellationToken).ConfigureAwait(false)";
-
-    private static string Receiver(CommandModel command) =>
-        Naming.SessionReceiver(
-            command.Parameters.Select(x => x.Name).Concat(command.Bindings.Select(x => x.Name))
-        );
 
     // A bound date and time of the wrong kind is refused when its statement is bound; in a mutation with bindings
     // the statements before it would already have run, so every one is checked first.
@@ -951,13 +948,6 @@ internal static class CommandEmitter
             $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
         );
 
-        UnitWriter.WriteGroupSession(
-            writer,
-            command.Group,
-            Receiver(command),
-            isReadByLocalFunction: false
-        );
-
         return writer;
     }
 
@@ -976,10 +966,10 @@ internal static class CommandEmitter
     )
     {
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
-        EmitStatement(w, statement, binds, Receiver(command));
+        EmitStatement(w, statement, binds, UnitWriter.SessionName);
 
         w.Line(
-                $"return await {Receiver(command)}.ExecuteWriteAsync(__statement, cancellationToken).ConfigureAwait(false);"
+                $"return await {UnitWriter.SessionName}.ExecuteWriteAsync(__statement, cancellationToken).ConfigureAwait(false);"
             )
             .Close();
 
