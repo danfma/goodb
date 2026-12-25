@@ -15,6 +15,10 @@ public sealed class SqliteLockTests
     private const int Busy = 5;
 
     private static readonly TimeSpan Held = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan CancelledAfter = TimeSpan.FromMilliseconds(500);
+
+    // Less than the second that one blocked attempt of the driver would add to a wait.
+    private static readonly TimeSpan Slack = TimeSpan.FromMilliseconds(900);
 
     public enum Write
     {
@@ -65,6 +69,7 @@ public sealed class SqliteLockTests
     }
 
     [Test]
+    [NotInParallel]
     [Arguments(Write.UpdateCounted)]
     [Arguments(Write.UpdateReturning)]
     [Arguments(Write.Insert)]
@@ -83,7 +88,7 @@ public sealed class SqliteLockTests
 
             await Assert
                 .That(started.Elapsed)
-                .IsBetween(TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(6));
+                .IsBetween(TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(2) + Slack);
         }
 
         await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
@@ -91,6 +96,7 @@ public sealed class SqliteLockTests
     }
 
     [Test]
+    [NotInParallel]
     [Arguments(Write.UpdateCounted)]
     [Arguments(Write.UpdateReturning)]
     [Arguments(Write.Insert)]
@@ -103,7 +109,7 @@ public sealed class SqliteLockTests
 
         await using (await database.HoldReadLockAsync())
         {
-            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            using var cancellation = new CancellationTokenSource(CancelledAfter);
             var started = Stopwatch.StartNew();
 
             await Assert
@@ -112,7 +118,7 @@ public sealed class SqliteLockTests
                 )
                 .Throws<OperationCanceledException>();
 
-            await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
+            await Assert.That(started.Elapsed).IsLessThan(CancelledAfter + Slack);
         }
 
         await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
@@ -234,6 +240,7 @@ public sealed class SqliteLockTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task Begin_ends_at_the_default_timeout()
     {
         await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=2");
@@ -249,13 +256,14 @@ public sealed class SqliteLockTests
 
             await Assert
                 .That(started.Elapsed)
-                .IsBetween(TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(6));
+                .IsBetween(TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(2) + Slack);
         }
 
         await AssertNoLockIsLeftAsync(database, second);
     }
 
     [Test]
+    [NotInParallel]
     public async Task Cancelled_token_ends_the_wait_to_begin()
     {
         await using var database = await SqliteFileDatabase.CreateAsync();
@@ -264,7 +272,7 @@ public sealed class SqliteLockTests
 
         await using (await first.BeginTransactionAsync())
         {
-            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            using var cancellation = new CancellationTokenSource(CancelledAfter);
             var started = Stopwatch.StartNew();
 
             await Assert
@@ -275,10 +283,31 @@ public sealed class SqliteLockTests
                 )
                 .Throws<OperationCanceledException>();
 
-            await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
+            await Assert.That(started.Elapsed).IsLessThan(CancelledAfter + Slack);
         }
 
         await AssertNoLockIsLeftAsync(database, second);
+    }
+
+    // With a busy timeout of SQLite itself, an attempt would block its thread and not see the token.
+    [Test]
+    public async Task Connection_of_a_session_has_no_busy_timeout_of_SQLite()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var session = await database.DataSource.OpenAsync();
+        var timeouts = new List<int>();
+
+        await foreach (
+            var timeout in session.QueryAsync(
+                new("PRAGMA busy_timeout"),
+                static row => row.GetValue<int>(0)
+            )
+        )
+        {
+            timeouts.Add(timeout);
+        }
+
+        await Assert.That(timeouts).IsEquivalentTo([0]);
     }
 
     [Test]
@@ -301,6 +330,7 @@ public sealed class SqliteLockTests
     }
 
     [Test]
+    [NotInParallel]
     [Arguments(false)]
     [Arguments(true)]
     public async Task Commit_that_gives_up_is_an_error_and_keeps_nothing(bool cancelled)
@@ -321,7 +351,7 @@ public sealed class SqliteLockTests
 
             if (cancelled)
             {
-                cancellation.CancelAfter(TimeSpan.FromMilliseconds(500));
+                cancellation.CancelAfter(CancelledAfter);
             }
 
             var started = Stopwatch.StartNew();
@@ -338,7 +368,9 @@ public sealed class SqliteLockTests
                 await Assert.That(commit).Throws<SqliteException>();
             }
 
-            await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(6));
+            await Assert
+                .That(started.Elapsed)
+                .IsLessThan((cancelled ? CancelledAfter : TimeSpan.FromSeconds(2)) + Slack);
         }
 
         await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
