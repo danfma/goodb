@@ -424,7 +424,7 @@ internal sealed class QueryPlanner(
         new(
             query.Alias,
             EntityColumns.ForeignKeyColumn(reference, convention),
-            GoodbType.From(entities.Target(root, reference)?.KeyType ?? "Uuid")
+            GoodbType.From(entities.Target(root, reference)!.KeyType)
         );
 
     /// <summary>What the clauses of the query translated to.</summary>

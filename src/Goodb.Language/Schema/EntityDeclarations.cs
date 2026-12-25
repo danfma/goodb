@@ -166,7 +166,7 @@ internal static class EntityDeclarations
                     x.Entity,
                     Table: EntityTables.Of(
                         x.Entity,
-                        NamingConventions.Resolve(x.Schema.ModuleName, null, convention),
+                        EntityTables.SchemaOf(x.Schema, convention),
                         convention
                     )
                 )

@@ -162,6 +162,16 @@ public sealed class SchemaNameEmitTests
         await Assert.That(diagnostics.Select(x => x.Id)).Contains("ORM109");
     }
 
+    [Test]
+    public async Task A_schema_of_several_lines_is_refused_once()
+    {
+        var diagnostics = Diagnostics(
+            $"@schema(\"a\nb\") module sales; entity A {{ {Id} }} entity B {{ {Id} }}"
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM036"]);
+    }
+
     private static string Generate(params string[] sources)
     {
         var text = new StringBuilder();

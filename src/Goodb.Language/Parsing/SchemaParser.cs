@@ -237,7 +237,7 @@ internal sealed class SchemaParser
             IsAbstract: isAbstract,
             Extends: new EquatableArray<string>([.. extends]),
             Constraints: new EquatableArray<ConstraintModel>([.. flattened.Constraints]),
-            SchemaOverride: declared.Schema ?? schema ?? _moduleSchema,
+            SchemaOverride: declared.Schema ?? schema,
             NameLocation: _tokens.LocationOf(nameToken)
         );
 

@@ -22,20 +22,6 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
     /// <summary>A check whose only conversions are those of a column or a literal, as that of a bound.</summary>
     public static SqliteCheckSql ForOperands { get; } = new(false);
 
-    public static SqliteCheckSql For(SqlExpr condition) => new(ConvertsComputed(condition));
-
-    /// <summary>
-    /// Whether the check converts to a <c>Decimal</c> or a <c>Float</c> something that is not directly a column or a
-    /// literal; a column in parentheses counts.
-    /// </summary>
-    public static bool ConvertsComputed(SqlExpr condition)
-    {
-        var probe = new Probe();
-        CheckSqlWriter.Write(condition, probe);
-
-        return probe.Found;
-    }
-
     public override string ComparedWhole(string sql, ComparedWholeExpr whole) =>
         _convertsComputed
             ? SqliteRenderer.Instance.DefinedWhole(sql, whole)
@@ -62,6 +48,20 @@ internal sealed class SqliteCheckSql : PostgreSqlCheckSql
     public override string Date(DateTime date) => SqliteRenderer.BareLiterals(base.Date(date));
 
     public override string Time(long ticks) => SqliteRenderer.BareLiterals(base.Time(ticks));
+
+    public static SqliteCheckSql For(SqlExpr condition) => new(ConvertsComputed(condition));
+
+    /// <summary>
+    /// Whether the check converts to a <c>Decimal</c> or a <c>Float</c> something that is not directly a column or a
+    /// literal; a column in parentheses counts.
+    /// </summary>
+    public static bool ConvertsComputed(SqlExpr condition)
+    {
+        var probe = new Probe();
+        CheckSqlWriter.Write(condition, probe);
+
+        return probe.Found;
+    }
 
     // Written as PostgreSQL has it, to see which conversions the writer comes to.
     private sealed class Probe : PostgreSqlCheckSql

@@ -89,7 +89,7 @@ internal sealed record ScalarTypeModel(
 /// <param name="IsAbstract">Whether the entity is abstract (emits no table; Feature 012 US5).</param>
 /// <param name="Extends">Base entity names this entity extends/composes (Feature 012 US5).</param>
 /// <param name="Constraints">Entity-level constraints (multi-field / <c>check</c>; Feature 012 US2).</param>
-/// <param name="SchemaOverride">The database schema that <c>@table</c> or <c>@schema</c> gives the entity, or none.</param>
+/// <param name="SchemaOverride">The database schema that its <c>@table</c> gives the entity, or none: then it is that of its module.</param>
 /// <param name="NameLocation">Where the entity is named.</param>
 internal sealed record EntityModel(
     string Name,

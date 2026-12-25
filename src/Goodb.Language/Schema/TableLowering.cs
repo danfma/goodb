@@ -269,28 +269,21 @@ internal static class TableLowering
                     continue;
                 }
 
-                if (ec.Targets.Count == 0)
-                {
-                    continue;
-                }
+                var cols = ec
+                    .Targets.Select(x =>
+                        colByMember.TryGetValue(x, out var column)
+                            ? column
+                            : throw new System.InvalidOperationException(
+                                $"A constraint of '{entity.Name}' names '{x}', which is no member with a column."
+                            )
+                    )
+                    .ToList();
 
-                var cols = new List<string>();
-                var resolved = true;
-                foreach (var t in ec.Targets)
+                if (cols.Count == 0)
                 {
-                    if (colByMember.TryGetValue(t, out var cc))
-                    {
-                        cols.Add(cc);
-                    }
-                    else
-                    {
-                        resolved = false;
-                    }
-                }
-
-                if (!resolved || cols.Count == 0)
-                {
-                    continue;
+                    throw new System.InvalidOperationException(
+                        $"A constraint of '{entity.Name}' names no member."
+                    );
                 }
 
                 var joined = string.Join("_", cols);
@@ -358,9 +351,13 @@ internal static class TableLowering
             IsNameWritten = constraint.SqlName is not null,
         };
 
-    // The argument of a constraint at a place; "0" when absent.
+    // The argument of a constraint at a place.
     private static string Arg(ConstraintModel c, int place) =>
-        c.Args.Count > place ? c.Args[place].Value : "0";
+        c.Args.Count > place
+            ? c.Args[place].Value
+            : throw new System.InvalidOperationException(
+                $"A '{c.Kind}' has no argument {place + 1}."
+            );
 
     // A value column, with the value that an insert has for it when the command gives none.
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)

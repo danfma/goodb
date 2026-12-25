@@ -163,15 +163,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
 
-                // Of this file alone: its bindings are emitted per file and must stay so.
-                var tables = DatabaseLowering.Lower([schema], generatorConfig.Naming).Tables;
-
-                // Abstract entities (US5) emit no type and no table.
-                var tabled = DatabaseLowering
-                    .Tabled(schema)
-                    .Zip(tables, (entity, table) => (entity, table));
-
-                foreach (var (entity, createTable) in tabled)
+                // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
+                // no type and no table.
+                foreach (
+                    var (entity, createTable) in DatabaseLowering.TablesOf(
+                        schema,
+                        generatorConfig.Naming
+                    )
+                )
                 {
                     foreach (
                         var problem in ColumnNameRules
