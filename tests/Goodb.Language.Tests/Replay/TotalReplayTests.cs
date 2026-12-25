@@ -101,6 +101,12 @@ public sealed class TotalReplayTests
                     $"create entity E{i} {{ @primary id: Int; a: A?; }} "
                     + $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 1};"
             ),
+            ["module renames with kept columns"] = Time(
+                A,
+                i =>
+                    $"create entity E{i} {{ @primary id: Int; a: A?; }} alter entity E{i} {{ keep a; }} "
+                    + (i % 10 == 0 ? $"rename module {(i == 0 ? "m" : "n" + i)} to n{i + 10};" : "")
+            ),
             ["kept entities"] = Time(
                 A,
                 i => $"create entity E{i} {{ @primary id: Int; a: A?; }} keep entity E{i};",
