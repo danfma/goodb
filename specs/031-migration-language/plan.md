@@ -4,9 +4,8 @@
 
 ## Before starting
 
-`028-annotations` and the fixes of `fix/migration-findings-on-main-ff` have to be in `main` (the reading of a project's
-schema, from `fix/tool-reads-the-schema`, is already there). The data statements (phase G) also need
-`016`/`025`.
+Everything the specification depends on is in `main` (checked on 2026-12-25, after 032). The data statements also need
+literals of dates, times and `Uuid` in `where` (piece K of the [phases](spec.md#phases)).
 
 ## Structure
 
@@ -14,7 +13,7 @@ schema, from `fix/tool-reads-the-schema`, is already there). The data statements
 src/Goodb.Language/          netstandard2.0, no Roslyn
   Syntax/                    lexer, the schema parser, the unit parser, the migration parser, the sql-block scanner
   Modeling/                  entity model, validation, naming, lowering to tables and constraints
-  Replay/                    applying statements to a model; the diagnostics ORM180-189, ORM197, ORM198
+  Replay/                    applying statements to a model; the diagnostics ORM230-239, ORM247, ORM248
   Sql/                       SQL IR and dialect renderers
 src/Goodb.SourceGeneration/  compiles the same sources as Goodb.Language; maps diagnostics and locations to Roslyn
 src/Goodb.Migrations/        net10.0; references Goodb.Language
@@ -54,27 +53,16 @@ gets its own position and diagnostic types; C# emission stays in the generator.
 1. The parser already exists; `insert`/`update`/`delete` without the unit around them.
 2. The validators of `CommandEmitter` (assignments, filters, required members) move out of the C# emitter into `Modeling`.
 3. A catalog built from the replayed model instead of from schema files.
-4. **New**: a literal as an SQL value. Today a literal becomes a C# expression bound as a parameter. Each dialect has to
-   write it as the provider would store it.
+4. A literal as an SQL value. In `where` and in assignments a literal becomes a C# expression bound as a parameter; for
+   `@default` the generator already writes it into the SQL as each provider stores it (`ColumnDefaults`, `RenderFilled`,
+   029). Data statements use that.
 
 ## Phases
 
-Each ends green on both databases, test first.
-
-| Phase | What | Proof |
-| --- | --- | --- |
-| A | Extract `Goodb.Language`; `//` comments | Generated output is byte-identical; all generator tests unchanged |
-| B | Migration parser and `sql` scanner | Each row of the scanner table; disagreeing dialects refused; every error with its location |
-| C | Replay and build checks; snapshot gains member names | Replay of `create` output equals the schema, over every schema of the repository |
-| D | `create`, lock | The "What `create` writes" table, one test per row; a second `create` writes nothing |
-| E | SQL, `apply`, history, `status`, `script`; remove the JSON pieces | PostgreSQL: catalog equals `EnsureCreated` (SC-001); rows survive (SC-002) |
-| F | SQLite `apply`, with the rebuild | Same on SQLite; every refusal of the rebuild; cascading children survive |
-| G | `rebase`, `baseline`, `mark` | The three stories as tests, with a real Git repository |
-| H | Data statements | A row written by a migration is found by a query, per type and database |
-| I | Grammars (tree-sitter, TextMate, VS Code, Zed), guides | `tooling/grammar` fixtures |
+In the specification: [Phases](spec.md#phases). Each piece is test first and ends green on both databases.
 
 The random-schema harness of the earlier migration work (two schemas, migrate A to B, compare the catalog with a created B)
-should be rewritten as a test of phases D to F: the person's edits aside, it is the check of SC-001 and SC-002.
+should be rewritten as a test of pieces F, G and I: the person's edits aside, it is the check of SC-001 and SC-002.
 
 ## Risks
 
@@ -82,8 +70,8 @@ should be rewritten as a test of phases D to F: the person's edits aside, it is 
 | --- | --- |
 | Derived names change in a later generator and an old directory gives other SQL | Golden fixtures of names (FR-009) |
 | A SQLite rebuild loses something | Compare the real table first; refuse on anything unknown; test cascades |
-| Npgsql splits or rewrites a hand-written body | A probe sent a multi-statement body with `$$`, `@>`, `:` and `$1` inside a string unharmed; phase E keeps such a test |
-| Phase A is large and touches the generator | It changes no behaviour and goes alone |
+| Npgsql splits or rewrites a hand-written body | A probe sent a multi-statement body with `$$`, `@>`, `:` and `$1` inside a string unharmed; piece G keeps such a test |
+| Piece A is large and touches the generator | It changes no behaviour and goes alone |
 
 ## Facts checked while writing the spec
 
@@ -95,4 +83,7 @@ On PostgreSQL 17 and the SQLite of the provider's packages (3.54.0 reported), wi
 - SQLite runs `DROP NOT NULL` on a table with rows; cannot drop a `unique` constraint; ignores
   `PRAGMA foreign_keys` inside a transaction; with foreign keys on, `DROP TABLE` of a referenced table removed the rows of a
   child with `ON DELETE CASCADE`.
+- SQLite 3.54.0 has no `RENAME CONSTRAINT` and no `SET DEFAULT`; it adds a column with a non-constant default only to
+  an empty table.
+- PostgreSQL 17 keeps one of two `unique` over the same columns in `CREATE TABLE`, the first written.
 - Git conflicts on two appends to the lock, and on an edit of its last line against an append.
