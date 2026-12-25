@@ -13,7 +13,11 @@ internal sealed record TranslatedCommand(
     IReadOnlyList<SqlAssignment> OnConflict,
     IReadOnlyList<SqlExpr> Where,
     IReadOnlyList<SqlBind> Binds
-);
+)
+{
+    /// <summary>The positions that an insert computes, which its assignments do not give.</summary>
+    public IReadOnlyList<SqlAssignment> Positions { get; init; } = [];
+}
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
 internal static class CommandStatements
@@ -39,6 +43,7 @@ internal static class CommandStatements
 
             var written = translated
                 .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
+                .Concat(translated.Positions)
                 .ToList();
 
             return new InsertStatement(

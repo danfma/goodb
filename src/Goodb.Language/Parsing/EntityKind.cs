@@ -1,4 +1,3 @@
-using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -36,23 +35,6 @@ internal static class EntityKinds
             EntityKind.Trait => DeclarationKind.Trait,
             _ => DeclarationKind.Entity,
         };
-
-    /// <summary>Why a member cannot be of a declaration of this kind, which has no table.</summary>
-    public static DiagnosticInfo RefusedAsTarget(this EntityKind kind, ReferenceModel member) =>
-        kind == EntityKind.Trait
-            ? new(
-                DiagnosticDescriptors.TraitAsType,
-                member.TargetLocation,
-                new EquatableArray<string>([
-                    $"Member '{member.Name}' cannot be of type",
-                    member.TypeName,
-                ])
-            )
-            : new(
-                DiagnosticDescriptors.AbstractReferenceTarget,
-                member.TargetLocation,
-                new EquatableArray<string>([member.Name, member.TypeName])
-            );
 
     /// <summary>A trait is no entity, so it extends traits alone.</summary>
     public static bool MayExtend(this EntityKind kind, EntityKind extended) =>

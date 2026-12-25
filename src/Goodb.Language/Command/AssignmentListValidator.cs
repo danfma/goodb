@@ -13,7 +13,11 @@ namespace Goodb.SourceGeneration.Command;
 /// </summary>
 internal static class AssignmentListValidator
 {
-    public static IReadOnlyList<DiagnosticInfo> Problems(CommandModel command, EntityModel entity)
+    public static IReadOnlyList<DiagnosticInfo> Problems(
+        CommandModel command,
+        EntityModel entity,
+        IReadOnlyList<ListPosition> positions
+    )
     {
         if (command.Kind == CommandKind.Delete)
         {
@@ -47,6 +51,10 @@ internal static class AssignmentListValidator
             command.Kind == CommandKind.Insert
                 ? Required(entity)
                     .Except(assigned, System.StringComparer.Ordinal)
+                    .Except(
+                        SchemaFill.LeftOut(command, positions).Select(x => x.Member),
+                        System.StringComparer.Ordinal
+                    )
                     .Select(x =>
                         Report(
                             DiagnosticDescriptors.MissingRequiredMember,

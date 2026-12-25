@@ -171,7 +171,11 @@ internal static class MutationJudge
         diagnostics.AddRange(overruled);
         ok &= overruled.Count == 0;
 
-        var incomplete = AssignmentListValidator.Problems(command, root.Model);
+        var incomplete = AssignmentListValidator.Problems(
+            command,
+            root.Model,
+            entities.PositionsOf(root)
+        );
         diagnostics.AddRange(incomplete);
         ok &= incomplete.Count == 0;
 
@@ -191,7 +195,13 @@ internal static class MutationJudge
             return true;
         }
 
-        var problems = new ConflictClauseValidator(command, conflict, root).Problems();
+        var problems = new ConflictClauseValidator(
+            command,
+            conflict,
+            root,
+            entities.PositionsOf(root)
+        ).Problems();
+
         diagnostics.AddRange(problems);
 
         var update = command with { Assignments = conflict.Assignments };

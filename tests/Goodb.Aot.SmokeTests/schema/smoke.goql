@@ -285,6 +285,7 @@ entity Basket {
   by_code: Map<String, BasketLine>(key: code);
   by_position: Map<Int, BasketLine>(key: position);
   by_due: Map<Date, BasketLine>(key: due);
+  numbered: List<BasketLine>(index: position);
 }
 
 @unique(basket, code)
@@ -339,4 +340,16 @@ query order_totals(id: Int, factor: Decimal) {
     scaled = (from p in o.payments order by p.amount select p.amount * factor)
     agenda = a?.id
   }
+}
+
+# A position that the statement computes, after those of the basket.
+mutation add_basket_line(id: Int, basket: Int, code: String, due: Date, price: Decimal) {
+  insert BasketLine l {
+    l.id = id
+    l.basket = basket
+    l.code = code
+    l.due = due
+    l.price = price
+  }
+  returning l.position
 }

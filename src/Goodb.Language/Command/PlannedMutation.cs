@@ -13,12 +13,14 @@ namespace Goodb.SourceGeneration.Command;
 /// </param>
 /// <param name="Statement">The statement.</param>
 /// <param name="Binds">The values it binds, in the order of its parameter numbers.</param>
+/// <param name="Positions">The members of the entity that a list keeps the position of its elements in (034).</param>
 internal sealed record PlannedCommand(
     CommandModel Command,
     CatalogEntity Root,
     ReturningShape? Result,
     SqlStatement Statement,
-    IReadOnlyList<SqlBind> Binds
+    IReadOnlyList<SqlBind> Binds,
+    IReadOnlyList<ListPosition> Positions
 );
 
 /// <summary>The result of an earlier statement, under its name.</summary>

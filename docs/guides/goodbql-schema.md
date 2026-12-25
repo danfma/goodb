@@ -620,7 +620,8 @@ table; a member that gains or loses `@generated` in an existing table is reporte
 key, a computed column and a value from a trigger are not supported.
 
 `@default(value)` takes a literal of the type of the member, checked as the values of `@min` and `@one_of` are, or
-`std::now()` for a `DateTime`. The insert writes the value, so it holds over a table without the default; the DDL and the
+`std::now()` for a `DateTime`. The member of the [`index`](#list-with-an-index) of a `List` is filled too, by the next
+position. The insert writes the value, so it holds over a table without the default; the DDL and the
 migrations also give it to the column, so a required member with a default can be added to a table that has rows. A JSON
 default cannot contain a string, because a literal cannot hold a double quote there.
 
@@ -759,7 +760,7 @@ There are four kinds of collection.
 | Kind | In a result | Order | Options |
 | --- | --- | --- | --- |
 | `Set<T>` | `IReadOnlySet<T>`, compared by key | none | `key`, `owner` |
-| `List<T>` | `IReadOnlyList<T>` | the one of `order` | `order`, `owner` |
+| `List<T>` | `IReadOnlyList<T>` | the one of `order` or `index` | `order` or `index`, `start`, `owner` |
 | `Bag<T>` | `IReadOnlyList<T>` | none | `owner` |
 | `Map<K, V>` | `IReadOnlyDictionary<K, …>` | none | `key`, `owner` |
 
@@ -784,7 +785,8 @@ entity Note { @primary id: Long; invoice: Invoice; text: String; }
 entity Mark { @primary id: Long; invoice: Invoice; text: String; }
 ```
 
-The options are only about reading: nothing of them is in the database, and no migration changes because of them. The
+Nothing of the options is in the database, and no migration changes because of them. They are about reading, save that
+[`index`](#list-with-an-index) also says what an `insert` writes. The
 `@unique` that a `key` asks for is an ordinary constraint. An option that the collection does not take, one written twice,
 a quoted name, and options on a member that is no collection do not build (`ORM300`).
 
@@ -843,10 +845,99 @@ Several go in brackets.
   descending, texts by the collation of the database.
 - A shape does not have to select the members that order: the statement uses them all the same.
 - A shape cannot give a collection an order of its own.
-- A `List` without `order` is `ORM175`.
+- A `List` has `order` or [`index`](#list-with-an-index), one of them (`ORM310`). Without either it is `ORM175`.
 
 The database sorts the elements of each parent. Where the collection is large, an index over the reference and the members of
 `order` can serve both the filter and the order; Goodb does not create it.
+
+### List With An Index
+
+`index` names a member of the element that keeps its position. `start` says the first position of an owner; it is 0 when not
+written.
+
+```goql
+entity Invoice {
+  @primary id: Long;
+  lines: List<InvoiceLine>(index: position);
+  notes: List<Note>(index: seq, start: 1);
+}
+
+entity InvoiceLine { @primary @generated id: Long; invoice: Invoice; position: Int; description: String; }
+
+entity Note { @primary @generated id: Long; invoice: Invoice; seq: Short; text: String; }
+```
+
+A read orders the elements by the member, ascending, and then by the primary key.
+
+**The member** is declared in the element, or inherited by it; it is never created. It is a required `Short`, `Int` or
+`Long`, not part of the primary key, without `@default`, `@generated` or `@concurrency` (`ORM311`). `@column`, constraints
+and the other annotations work on it as on any member.
+
+**An `insert` of the element that leaves the member out gets the next position**: the highest of the owner plus 1, or `start`
+for the first. The statement computes it, on both databases, so nothing is read first:
+
+```sql
+INSERT INTO "billing"."invoice_line" ("invoice_id", "description", "position")
+VALUES ($1, $2, COALESCE((SELECT max("position") + 1 FROM "billing"."invoice_line" WHERE "invoice_id" = $1), 0))
+```
+
+```goql
+mutation add_line(invoice: Long, description: String) {
+  insert InvoiceLine l { l.invoice = invoice l.description = description }
+  returning l.position
+}
+```
+
+- An `insert` that assigns the position writes that value; it needs no `overwrite`.
+- In an upsert, only the row that is inserted gets a position. The `update` block leaves the stored one unless it assigns it.
+  A conflict target that includes the position, in an `insert` that leaves it out, does not build (`ORM314`).
+- Where the reference to the owner is optional, the elements without an owner are one list of their own.
+- The start must be a whole number that the type of the member holds (`ORM312`). A constraint of the member that refuses it
+  is found by the database.
+
+**Nothing else maintains the positions.** A gap stays a gap, and a `delete` or an `update` of one element changes no other.
+To open room, shift the later elements yourself:
+
+```goql
+mutation open_room(invoice: Long, at: Int) {
+  update InvoiceLine l
+  where l.invoice.id == invoice && l.position >= at
+  set { l.position = l.position + 1 }
+}
+```
+
+A position does not have to be unique, and Goodb neither asks for a `@unique` nor creates one. Where you declare
+`@unique(invoice, position)`, the statement above can fail on both databases, which check the constraint row by row.
+
+**Two inserts at once may take the same position** on PostgreSQL: at the default isolation level neither sees the row of the
+other. Both rows are kept, and the primary key decides which comes first. Where that matters, update the owner first, in the
+same transaction, so that the second insert waits for the first:
+
+```goql
+# With a member 'changed_at: DateTime?' in Invoice.
+mutation touch_invoice(id: Long) {
+  update Invoice i
+  where i.id == id
+  set { i.changed_at = std::now() }
+}
+```
+
+```csharp
+await using var transaction = await session.BeginTransactionAsync();
+await session.TouchInvoice(invoiceId);
+await session.AddLine(invoiceId, "Consulting");
+await transaction.CommitAsync();
+```
+
+With a `@unique(invoice, position)` the second insert fails instead. SQLite runs one writer at a time, so this does not arise.
+
+**One member, one list.** An insert has to know which value to write, so `ORM313` refuses a list with `index` whose element
+has no single reference to the owner (say which with [`owner`](#owner)), and two lists that fill one member of an element
+through two references or with two starts.
+
+**Limits.** Past the largest value of the type, PostgreSQL refuses the insert. SQLite holds no column to a range: a `Short` or
+an `Int` is stored and fails when it is read, as with other computed values. There is no access by position, such as
+`lines[2]`.
 
 ### Map
 

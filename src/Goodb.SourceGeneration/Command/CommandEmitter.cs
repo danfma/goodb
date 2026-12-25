@@ -39,14 +39,12 @@ internal static class CommandEmitter
             var command = mutation.Terminal.Command;
             var method = EmitMethod(mutation, out var projection);
 
+            var steps = mutation.Bindings.Select(x => x.Step).Append(mutation.Terminal).ToList();
+
             var documentation = FilledDocumentation.Of(
                 command,
-                x =>
-                    mutation
-                        .Bindings.Select(b => b.Step)
-                        .Append(mutation.Terminal)
-                        .First(s => ReferenceEquals(s.Command, x))
-                        .Root
+                x => steps.First(s => ReferenceEquals(s.Command, x)).Root,
+                x => steps.First(s => ReferenceEquals(s.Root, x)).Positions
             );
 
             var documented = documentation is null ? method : documentation + "\n" + method;

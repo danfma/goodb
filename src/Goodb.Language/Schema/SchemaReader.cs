@@ -84,8 +84,8 @@ internal static class SchemaReader
         var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
         diagnostics.AddRange(names.Problems);
 
-        // Without the members that a broken alias leaves out, the rules would find only what follows from that.
-        if (!parse.UsesBrokenAlias)
+        // Without the members that a broken alias or a refused trait leaves out, the rules would find only what follows from that.
+        if (!parse.LeavesMembersOut)
         {
             diagnostics.AddRange(
                 SchemaValidator.Validate(parse.Entities, convention, names.Module.Traits)
@@ -100,7 +100,7 @@ internal static class SchemaReader
             parse.ModuleSchema
         )
         {
-            UsesBrokenAlias = parse.UsesBrokenAlias,
+            LeavesMembersOut = parse.LeavesMembersOut,
             // Only a file that says something of the schema is told that it disagrees, and keeping the place of no other
             // keeps the model of a file of units as it was when a line moves in it.
             ModuleLocation =

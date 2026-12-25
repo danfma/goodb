@@ -58,7 +58,8 @@ file does not declare means what that name means there.
 
 - **FR-009**: A trait has no table, is not queried, is no type of a member (and so no target of a reference or of a
   collection) and cannot be named by an alias: each is `ORM324`, which says what a trait is. Reusing the name of another
-  declaration is `ORM323`.
+  declaration is `ORM323`. What extends a trait that is refused lacks its members and says nothing more; the removed
+  forms (`ORM105`) written inside of it are still reported.
 - **FR-010**: Its members are those an `abstract entity` takes: values, references, collections and computed ones, with
   their annotations. `@unique(…)`, `@primary(…)` and `@check(…)` about several members stand before the trait. `@table` is
   `ORM036`. `@primary` on a member of a trait makes it the key of each entity that takes it; the trait itself is never
@@ -90,7 +91,8 @@ names stays valid. The migration language (031) names neither: the lowering give
 | `ORM324` | Trait used as a type |
 
 While a file uses a broken alias, the rules that need the whole of its entities are not run over it, since what they
-would find follows from the alias. `ORM325` to `ORM329` are not used. `ORM034` (inheritance) and `ORM036` (annotation or target) are reused where the rule is
+would find follows from the alias. The same holds
+for a file that extends a refused trait. `ORM325` to `ORM329` are not used. `ORM034` (inheritance) and `ORM036` (annotation or target) are reused where the rule is
 that of the abstract entities.
 
 ## Out of scope

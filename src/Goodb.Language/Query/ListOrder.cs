@@ -26,7 +26,7 @@ internal sealed class ListOrder(
     // Ended by the key of the element, so that no two elements compare as equal.
     private IReadOnlyList<SqlOrderExpr> Declared(ReferenceModel list)
     {
-        var members = list.Order!.Members;
+        var members = list.ReadingOrder!;
 
         var declared = members.Select(x => Term(x.Name, x.Descending));
 

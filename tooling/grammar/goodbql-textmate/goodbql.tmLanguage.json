@@ -50,6 +50,7 @@
         { "include": "#comment" },
         { "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)", "name": "variable.parameter.goodbql" },
         { "match": "(?<=[A-Za-z0-9_]\\s)\\s*desc\\b", "name": "keyword.control.goodbql" },
+        { "include": "#number" },
         { "include": "#identifier" }
       ]
     },

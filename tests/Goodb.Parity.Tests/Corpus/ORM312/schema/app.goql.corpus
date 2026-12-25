@@ -1,0 +1,4 @@
+module app;
+
+entity Owner { @primary id: Long; lines: List<Line>(index: position, start: 3000000000); }
+entity Line { @primary id: Long; owner: Owner; text: String; position: Int; }

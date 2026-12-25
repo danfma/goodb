@@ -51,6 +51,11 @@ internal sealed class EntityCatalog
 
     private readonly Dictionary<(string Module, string Name), CatalogEntity> _templates = new();
 
+    private readonly Dictionary<
+        (string Module, string Name),
+        IReadOnlyList<ListPosition>
+    > _positions = new();
+
     /// <summary>The catalog as the units of <paramref name="unitNamespace"/> see it.</summary>
     public EntityCatalog(
         IEnumerable<SchemaModel> schemas,
@@ -76,6 +81,12 @@ internal sealed class EntityCatalog
             .Distinct()
             .ToDictionary(x => x, x => config.NamespaceOf(x.FilePath, x.ModuleName));
 
+        // A list reaches the entities of its own file alone.
+        var positions = namespaces.Keys.ToDictionary(
+            x => x,
+            x => ListPosition.ByElement(x.Entities)
+        );
+
         foreach (var (schema, entity) in declarations)
         {
             var @namespace = namespaces[schema];
@@ -88,12 +99,17 @@ internal sealed class EntityCatalog
                 isInScope ? entity.Name : $"global::{@namespace}.{entity.Name}",
                 config.Naming
             );
+
+            if (!entity.IsTemplate && positions[schema].TryGetValue(entity.Name, out var kept))
+            {
+                _positions[(schema.ModuleName, entity.Name)] = kept;
+            }
         }
     }
 
     /// <summary>
-    /// Whether what was asked for is an entity that lacks members for a broken alias: what would be found wrong with a
-    /// unit that reaches it follows from the alias (035).
+    /// Whether what was asked for is an entity that lacks members for a broken alias or a refused trait: what would be
+    /// found wrong with a unit that reaches it follows from that (035).
     /// </summary>
     public bool ReachedLackingEntity { get; private set; }
 
@@ -114,6 +130,12 @@ internal sealed class EntityCatalog
 
         return found;
     }
+
+    /// <summary>The members of <paramref name="entity"/> that a list keeps the position of its elements in.</summary>
+    public IReadOnlyList<ListPosition> PositionsOf(CatalogEntity entity) =>
+        _positions.TryGetValue((entity.Module, entity.Model.Name), out var positions)
+            ? positions
+            : [];
 
     /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>

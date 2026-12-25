@@ -73,6 +73,8 @@ Each read on PostgreSQL and SQLite.
   | Option | Value | `Set` | `List` | `Bag` | `Map` |
   | --- | --- | --- | --- | --- | --- |
   | `order` | `member [desc]`, or `[member [desc], …]` | | yes | | |
+  | `index` | one member | | yes | | |
+  | `start` | a whole constant, beside `index` | | yes | | |
   | `key` | one member | yes | | | yes |
   | `owner` | one reference of the element | yes | yes | yes | yes |
 
@@ -118,6 +120,65 @@ Each read on PostgreSQL and SQLite.
   reference, give optional values.
 - **FR-017**: A `Set` takes only the member that is its whole key (ORM304).
 
+### Index (amendment)
+
+`index:` names the member that keeps the position of each element in a `List`.
+
+```goql
+entity Invoice {
+  @primary id: Long;
+  lines: List<InvoiceLine>(index: position);
+  notes: List<Note>(index: seq, start: 1);
+}
+```
+
+A read orders the list by that member, ascending, and then by the primary key of the element. An `insert` of the element that
+leaves the member out gets the next position of its owner. Nothing else maintains it.
+
+#### User Story 5 - A list keeps the position of its elements (Priority: P1)
+
+Each on PostgreSQL and SQLite.
+
+1. **Given** `index: position`, **Then** the list is read by `position` and then by the primary key.
+2. **Given** inserts that leave `position` out, **Then** each gets the highest position of its owner plus 1, the first `start`,
+   in one statement: in an upsert that inserts, in a `with` block, with `returning`, and with an owner that is a parameter,
+   an expression or the result of a binding.
+3. **Given** an insert that assigns `position`, **Then** that value is written.
+4. **Given** an element deleted or moved, **Then** no other element changes.
+5. **Given** two transactions that insert at once on PostgreSQL, **Then** both rows are kept; they may have one position, and
+   the primary key orders them. With a `@unique` over the owner and the position, the second one is refused.
+
+#### Requirements
+
+- **FR-018**: A `List` has `index:` or `order:`, one of them (ORM310, or ORM175 with neither).
+- **FR-019**: The member of `index:` MUST be a value member that the element declares or inherits, required, of type `Short`,
+  `Int` or `Long` (a custom scalar over one included), not part of the primary key, and without `@default`, `@generated` or
+  `@concurrency` (ORM311). It is never created. Its other annotations (`@column`, constraints, `@unique`) work as on any
+  member.
+- **FR-020**: `start:` is a whole constant, 0 when not written. A value of another form is ORM300; one that the type of the
+  member does not hold, or `start:` without `index:`, is ORM312. Whether it satisfies the constraints of the member is for the
+  database to say, as for any value.
+- **FR-021**: An `insert` of the element that does not assign the member writes, in the same statement,
+  `COALESCE((SELECT max(position) + 1 FROM element WHERE owner = …), start)`. Assigning it needs no `overwrite`. The
+  `update` block of an upsert does not write it unless it says so.
+- **FR-022**: The owner is the reference of the element that the list uses (`owner:`, or the only one). A list with `index:`
+  whose element has no such reference, or more than one, and two lists that fill one member of an element through two
+  references or with two starts, fail the build (ORM313): an insert could not tell which value to write. Two lists through one
+  reference with one start fill the member alike, and are allowed.
+- **FR-023**: For an optional owner, the elements without an owner count as one list: an insert that leaves the reference out
+  takes the next position among them, and one whose value may be NULL compares it NULL-safely.
+- **FR-024**: A conflict target that includes the member, in an `insert` that leaves it out, fails the build (ORM314): the next
+  position is one that no element of the owner has, so the conflict could only happen by chance, with a row of another owner or
+  of a concurrent insert, which the `update` would then change.
+- **FR-025**: No uniqueness is asked for or created. A gap stays. `update` and `delete` change no other element.
+- **FR-026**: Two inserts at once may take one position: on PostgreSQL, at its default isolation level, neither sees the row
+  of the other. Both rows are kept, unless a `@unique` over the owner and the position refuses the second. Where it matters,
+  the transaction updates or locks the owner before it inserts; elements without an owner (FR-023) have no such row.
+- **FR-027**: The highest position plus 1 is computed by the database. Past the largest value of the member, PostgreSQL refuses
+  the insert; SQLite holds no column to a range, so a `Short` or an `Int` is stored and fails when it is read, as with other
+  computed values, and past the largest `Long` it stores a floating-point number, which is no next position.
+- **FR-028**: The language has no access by position (`lines[n]`).
+
 ## Diagnostics
 
 | Number | Says |
@@ -128,6 +189,11 @@ Each read on PostgreSQL and SQLite.
 | ORM302 | A `Set` of an element without a key |
 | ORM303 | A shape of a `Set` that leaves out a member of its key |
 | ORM304 | A member that cannot stand alone for the elements of a collection |
+| ORM310 | A `List` with both `index:` and `order:` |
+| ORM311 | A member that cannot keep the position |
+| ORM312 | A `start:` that the member cannot hold, or without `index:` |
+| ORM313 | A position that an insert could not compute |
+| ORM314 | A conflict target with a position that the insert leaves out |
 
 ## Compatibility
 
@@ -139,7 +205,8 @@ key no longer builds. Nothing of this is in the database, so the migrations and 
 
 ## Out of scope
 
-- The options `index`, `start`, `table`, `schema`, `from`, `value` and `inverse`: they are unknown options until a specification
+- The options `table`, `schema`, `from`, `value` and `inverse`: they are unknown options until a specification
   gives them a meaning.
 - Options in the declaration of an alias of a collection: `ORM300` sends them to the member that uses it.
+- Moving elements, keeping positions without gaps, and access by position.
 - One member of a to-one reference.

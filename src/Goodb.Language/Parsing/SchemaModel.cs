@@ -21,12 +21,12 @@ internal sealed record SchemaModel(
     public LocationInfo? ModuleLocation { get; init; }
 
     /// <summary>
-    /// Whether something of the file is left out for naming an alias that is reported in another place (035).
+    /// Whether something of the file is left out for naming an alias or a trait that is reported in another place (035).
     /// </summary>
-    public bool UsesBrokenAlias { get; init; }
+    public bool LeavesMembersOut { get; init; }
 
     /// <summary>Whether the schema is free of error-severity diagnostics and safe to emit.</summary>
-    public bool IsValid => Diagnostics.Count == 0 && !UsesBrokenAlias;
+    public bool IsValid => Diagnostics.Count == 0 && !LeavesMembersOut;
 }
 
 /// <summary>The standard-library kind of a constraint (Feature 012, EdgeQL-inspired).</summary>
@@ -115,7 +115,9 @@ internal sealed record EntityModel(
     LocationInfo? NameLocation = null
 )
 {
-    /// <summary>Whether a broken alias left out a member of it, its own or an inherited one (035).</summary>
+    /// <summary>
+    /// Whether a broken alias or a refused trait left out a member of it, its own or an inherited one (035).
+    /// </summary>
     public bool LacksMembers { get; init; }
 
     /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>
@@ -231,6 +233,19 @@ internal sealed record ReferenceModel(
     /// <summary>The <c>order:</c> of a <c>List</c>; null without one.</summary>
     public CollectionOrder? Order { get; init; }
 
+    /// <summary>The <c>index:</c> of a <c>List</c>; null without one.</summary>
+    public CollectionIndex? Index { get; init; }
+
+    /// <summary>The <c>start:</c> beside an <c>index:</c>; null without one.</summary>
+    public CollectionStart? Start { get; init; }
+
+    /// <summary>
+    /// The members that order the elements in a read: the one of <c>index:</c>, ascending, or those of <c>order:</c>;
+    /// null without either.
+    /// </summary>
+    public IReadOnlyList<OrderMember>? ReadingOrder =>
+        Index is { } index ? [new OrderMember(index.Member, Descending: false)] : Order?.Members;
+
     /// <summary>The <c>key:</c> of a collection; null without one.</summary>
     public CollectionKey? Key { get; init; }
 
@@ -250,6 +265,28 @@ internal sealed record CollectionOrder(EquatableArray<OrderMember> Members, Loca
 /// <param name="Name">The member of the element.</param>
 /// <param name="Descending">Whether <c>desc</c> follows it.</param>
 internal sealed record OrderMember(string Name, bool Descending);
+
+/// <summary>The member that keeps the position of the elements of a <c>List</c>.</summary>
+/// <param name="Member">The member of the element.</param>
+/// <param name="Location">Where the option stands.</param>
+internal sealed record CollectionIndex(string Member, LocationInfo Location);
+
+/// <summary>The first position of a list, as written: a whole number, with its sign.</summary>
+/// <param name="Constant">The digits.</param>
+/// <param name="Location">Where the option stands.</param>
+internal sealed record CollectionStart(string Constant, LocationInfo Location)
+{
+    /// <summary>The number, or null when no position could hold it.</summary>
+    public long? Value =>
+        long.TryParse(
+            Constant,
+            System.Globalization.NumberStyles.AllowLeadingSign,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var value
+        )
+            ? value
+            : null;
+}
 
 /// <summary>The key of a collection.</summary>
 /// <param name="Member">The member of the element.</param>

@@ -250,6 +250,43 @@ entity Invoice {
         (primitive_type)))))
 
 ==================
+The index of a List and where it starts (034)
+==================
+
+entity Invoice {
+  notes: List<Note>(index: seq, start: -1);
+  start: Int;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (type_identifier
+              (identifier)))))
+      (collection_options
+        (collection_option
+          (identifier)
+          (option_member
+            (identifier)))
+        (collection_option
+          (identifier)
+          (option_number
+            (number_literal)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))
+
+==================
 One member of the elements instead of an object (034)
 ==================
 

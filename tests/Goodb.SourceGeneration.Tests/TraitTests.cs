@@ -132,6 +132,12 @@ public sealed class TraitTests
     [Arguments("alias U = List<T>;")]
     [Arguments("query q() { from t in T select t }")]
     [Arguments("mutation m() { delete T t where t.x == 1 }")]
+    [Arguments(
+        "entity E { @primary id: Int; } query q() { from e in E join t in T on t.x == e.id select e }"
+    )]
+    [Arguments(
+        "entity E { @primary id: Int; } query q() { from e in E where (from t in T select t).Any() select e }"
+    )]
     public async Task A_trait_is_no_type(string use)
     {
         var result = GeneratedOutput.Run($"module app; trait T {{ x: Int; }} {use}");

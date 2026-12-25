@@ -1,0 +1,6 @@
+module app;
+
+entity Owner { @primary id: Long; lines: List<Line>(index: position); }
+entity Line { @primary id: Long; owner: Owner; text: String; position: Int; }
+
+mutation add(id: Long, owner: Long) { insert Line l { l.id = id l.owner = owner l.text = "a" } on conflict (l.owner, l.position) ignore }
