@@ -190,7 +190,8 @@ members, and reports a migration that holds them as edited after creation.
 
 `create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
 not record the members. They are recorded by the next migration that `create` writes. It does not record the entity of a
-table either: two entities that exchange their table names are not reported.
+table either: two entities that exchange their table names are reported only where a column of the two holds members of different
+names.
 
 ## Exit Codes
 
