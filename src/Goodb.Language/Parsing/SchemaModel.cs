@@ -188,27 +188,27 @@ internal sealed record ReferenceModel(
     LocationInfo? NameLocation = null
 )
 {
-    /// <summary>The <c>@order_by</c> of a <c>List</c>; null without one.</summary>
+    /// <summary>The <c>order:</c> of a <c>List</c>; null without one.</summary>
     public CollectionOrder? Order { get; init; }
 
-    /// <summary>The <c>@key</c> of a <c>Map</c>; null without one.</summary>
+    /// <summary>The <c>key:</c> of a collection; null without one.</summary>
     public CollectionKey? Key { get; init; }
 
-    /// <summary>Whether the <c>@order_by</c> or the <c>@key</c> it needs was written and refused.</summary>
-    public bool IsAnnotationRefused { get; init; }
+    /// <summary>Whether an option was written and refused, which may be the one the collection needs.</summary>
+    public bool IsOptionRefused { get; init; }
 }
 
 /// <summary>The order of a <c>List</c>.</summary>
 /// <param name="Members">The members of the element, the first deciding first.</param>
-/// <param name="Location">Where the annotation stands.</param>
+/// <param name="Location">Where the option stands.</param>
 internal sealed record CollectionOrder(EquatableArray<OrderMember> Members, LocationInfo Location);
 
-/// <summary>One member of <c>@order_by</c>.</summary>
+/// <summary>One member of <c>order:</c>.</summary>
 /// <param name="Name">The member of the element.</param>
 /// <param name="Descending">Whether <c>desc</c> follows it.</param>
 internal sealed record OrderMember(string Name, bool Descending);
 
 /// <summary>The key of a collection.</summary>
 /// <param name="Member">The member of the element.</param>
-/// <param name="Location">Where the annotation stands.</param>
+/// <param name="Location">Where the option stands.</param>
 internal sealed record CollectionKey(string Member, LocationInfo Location);

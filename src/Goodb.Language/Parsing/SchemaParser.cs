@@ -758,13 +758,20 @@ internal sealed class SchemaParser
         var targetToken = _tokens.Advance();
         _tokens.Expect(TokenKind.RightAngle, "'>' to close the collection type");
 
-        var declared = DeclarationAnnotations.Read(
+        var removed = annotations.Where(x => RemovedCollectionAnnotation.Is(x.Name)).ToList();
+
+        DeclarationAnnotations.Read(
             _tokens,
-            annotations,
-            new AnnotationTarget(DeclarationKind.Collection, name, entity) { Collection = kind }
+            [.. annotations.Except(removed)],
+            new AnnotationTarget(DeclarationKind.Collection, name, entity)
         );
 
-        var options = ReadOptions(kind, name);
+        var options = CollectionOptions.Read(
+            _tokens,
+            removed,
+            kind,
+            $"{name}: {_tokens.TextFrom(first)}"
+        );
 
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
@@ -789,42 +796,11 @@ internal sealed class SchemaParser
                 NameLocation: _tokens.LocationOf(nameToken)
             )
             {
-                Order = options.Order ?? declared.Order,
-                Key = options.Key ?? declared.Key,
-                IsAnnotationRefused =
-                    options.IsRefused
-                    || (
-                        declared.Order is null
-                        && declared.Key is null
-                        && annotations.Any(x => AnnotationCatalog.Find(x.Name)?.Collection == kind)
-                    ),
+                Order = options.Order,
+                Key = options.Key,
+                IsOptionRefused = options.IsRefused,
             }
         );
-    }
-
-    // What stands in parentheses after the type of a collection, if anything does.
-    private DeclaredOptions ReadOptions(ReferenceKind kind, string member)
-    {
-        if (_tokens.Current.Kind != TokenKind.LeftParen)
-        {
-            return new DeclaredOptions();
-        }
-
-        var location = _tokens.LocationOf(_tokens.Current);
-
-        if (CollectionOptionsReader.Read(_tokens) is not { } options)
-        {
-            return new DeclaredOptions(IsRefused: true);
-        }
-
-        if (options.Count == 0)
-        {
-            CollectionOptions.RefuseNone(_tokens, location, kind);
-
-            return new DeclaredOptions(IsRefused: true);
-        }
-
-        return CollectionOptions.Read(_tokens, options, kind, member);
     }
 
     private RemovedBlock ReadRemovedBlock()

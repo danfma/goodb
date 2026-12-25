@@ -101,7 +101,7 @@ internal static class CollectionRules
         if (collection.Order is not { } order)
         {
             // One that was written and refused is reported once, not as missing too.
-            if (collection.IsAnnotationRefused)
+            if (collection.IsOptionRefused)
             {
                 yield break;
             }
@@ -186,7 +186,7 @@ internal static class CollectionRules
 
         if (collection.Key is not { } key)
         {
-            if (collection.IsAnnotationRefused)
+            if (collection.IsOptionRefused)
             {
                 yield break;
             }

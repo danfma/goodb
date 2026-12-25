@@ -145,6 +145,68 @@ public sealed class AnnotationConverterTests
 
     [Test]
     [Arguments(
+        "entity E { @order_by(at) lines: List<L>; @key(code) by: Map<String, L>; }",
+        "entity E { lines: List<L>(order: at); by: Map<String, L>(key: code); }"
+    )]
+    [Arguments(
+        "entity E {\n  @order_by(group desc, at)\n  lines: List<L>;\n}\n",
+        "entity E {\n  lines: List<L>(order: [group desc, at]);\n}\n"
+    )]
+    [Arguments(
+        "entity E {\r\n  // by day\r\n  @order_by(at desc) // newest\r\n  lines: List<L>;\r\n}\r\n",
+        "entity E {\r\n  // by day\r\n  // newest\r\n  lines: List<L>(order: at desc);\r\n}\r\n"
+    )]
+    [Arguments(
+        "entity E {\n  @order_by(at desc, // between\n    id) lines: List<L>;\n}\n",
+        "entity E {\n  lines: List<L>(order: [at desc, // between\n    id]);\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  @order_by(at // last\n  )\n  lines: List<L>;\n}\n",
+        "entity E {\n  lines: List<L>(order: at // last\n  );\n}\n"
+    )]
+    [Arguments(
+        "entity E { @order_by(at) lines: List<L>(owner: e); }",
+        "entity E { lines: List<L>(order: at, owner: e); }"
+    )]
+    public async Task Moves_the_annotations_of_a_collection_into_its_parentheses(
+        string old,
+        string expected
+    )
+    {
+        var (exitCode, converted) = Convert("schema.goql", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("entity E { @order_by(at) lines: Set<L>; }")]
+    [Arguments("entity E { @key(code) lines: Bag<L>; }")]
+    [Arguments("entity E { @key(code) name: String; }")]
+    [Arguments("entity E { @order_by(\"at\") lines: List<L>; }")]
+    [Arguments("entity E { @key(a, b) lines: Map<Int, L>; }")]
+    public async Task Leaves_and_reports_an_annotation_it_cannot_move(string text)
+    {
+        var (exitCode, converted) = Convert("schema.goql", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(
+        "var a = \"entity E { @order_by(at) lines: List<L>; }\";",
+        "var a = \"entity E { lines: List<L>(order: at); }\";"
+    )]
+    public async Task Moves_the_annotations_in_a_C_sharp_string(string old, string expected)
+    {
+        var (_, converted) = Convert("Tests.cs", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments(
         "entity E { @primary id: Int; db: String; }\nquery q(id: Int) { from E e select e { a: { b } } }\n"
     )]
     [Arguments("@schema(\"s\")\nmodule m;\n@unique(a, b)\nentity E { a: Int; b: Int; }\n")]

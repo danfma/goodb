@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Parsing.Collections;
 
@@ -19,12 +20,69 @@ internal static class CollectionOptions
         new(Key, [ReferenceKind.Map], "one member of the element"),
     ];
 
-    /// <summary>What the options of <paramref name="member"/> say, reporting those that say nothing there.</summary>
+    /// <summary>
+    /// What stands in parentheses at the current token, if anything does, and what the removed annotations in front of
+    /// the member said, reporting what says nothing there.
+    /// </summary>
+    /// <param name="tokens">The tokens, after the type of the collection.</param>
+    /// <param name="annotations">The <c>@order_by</c> and <c>@key</c> in front of the member.</param>
+    /// <param name="kind">The kind of the collection.</param>
+    /// <param name="declaration">The member and its type, as in <c>notes: Set&lt;Note&gt;</c>.</param>
     public static DeclaredOptions Read(
         TokenStream tokens,
-        IReadOnlyList<WrittenOption> options,
+        IReadOnlyList<Annotation> annotations,
         ReferenceKind kind,
-        string member
+        string declaration
+    )
+    {
+        var location = tokens.LocationOf(tokens.Current);
+        var hasParentheses = tokens.Current.Kind == TokenKind.LeftParen;
+        var written = hasParentheses ? CollectionOptionsReader.Read(tokens) : [];
+
+        if (hasParentheses && written is { Count: 0 })
+        {
+            Report(
+                tokens,
+                location,
+                $"there is no option between the parentheses; a {kind} takes {TakenBy(kind)}"
+            );
+        }
+
+        var declared =
+            written is null || (hasParentheses && written.Count == 0)
+                ? new DeclaredOptions(IsRefused: true)
+                : Declare(tokens, written, kind);
+
+        return RemovedCollectionAnnotation.Declare(
+            tokens,
+            annotations,
+            written ?? [],
+            kind,
+            declaration,
+            declared
+        );
+    }
+
+    /// <summary>Whether <paramref name="kind"/> takes the option <paramref name="name"/>.</summary>
+    public static bool Takes(ReferenceKind kind, string name) =>
+        All.Any(x => x.Name == name && x.IsOf(kind));
+
+    /// <summary>What options that are written well say.</summary>
+    public static DeclaredOptions With(DeclaredOptions declared, WrittenOption option) =>
+        option.Name == Order
+            ? declared with
+            {
+                Order = OrderOf(option),
+            }
+            : declared with
+            {
+                Key = new CollectionKey(option.Values[0].Text, option.Location),
+            };
+
+    private static DeclaredOptions Declare(
+        TokenStream tokens,
+        IReadOnlyList<WrittenOption> options,
+        ReferenceKind kind
     )
     {
         var declared = new DeclaredOptions();
@@ -33,26 +91,16 @@ internal static class CollectionOptions
         foreach (var option in options)
         {
             var definition = All.FirstOrDefault(x => x.Name == option.Name && x.IsOf(kind));
-            var fault = Fault(definition, option, seen);
 
-            if (fault is not null)
+            if (Fault(definition, option, seen) is { } fault)
             {
                 Report(tokens, option.Location, $"{fault}; a {kind} takes {TakenBy(kind)}");
                 declared = declared with { IsRefused = true };
-
-                continue;
             }
-
-            declared =
-                option.Name == Order
-                    ? declared with
-                    {
-                        Order = OrderOf(option),
-                    }
-                    : declared with
-                    {
-                        Key = new CollectionKey(option.Values[0].Text, option.Location),
-                    };
+            else
+            {
+                declared = With(declared, option);
+            }
         }
 
         return declared;
@@ -64,14 +112,6 @@ internal static class CollectionOptions
             tokens,
             location,
             $"'{member}' is no collection, so it takes no options; they are {string.Join(", ", All.Select(x => $"'{x.Name}' ({string.Join(", ", x.Kinds)})"))}"
-        );
-
-    /// <summary>Reports parentheses with nothing in them.</summary>
-    public static void RefuseNone(TokenStream tokens, LocationInfo location, ReferenceKind kind) =>
-        Report(
-            tokens,
-            location,
-            $"there is no option between the parentheses; a {kind} takes {TakenBy(kind)}"
         );
 
     private static string? Fault(

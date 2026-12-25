@@ -12,7 +12,12 @@ internal sealed record WrittenOption(
     IReadOnlyList<WrittenValue> Values,
     bool IsBracketed,
     LocationInfo Location
-);
+)
+{
+    /// <summary>The option as it is written again, in a message that shows a declaration.</summary>
+    public override string ToString() =>
+        IsBracketed ? $"{Name}: [{string.Join(", ", Values)}]" : $"{Name}: {Values[0]}";
+}
 
 /// <summary>A value of an option, as written.</summary>
 /// <param name="Text">The identifier, the number or the content of the text.</param>
@@ -21,4 +26,7 @@ internal sealed record WrittenOption(
 internal sealed record WrittenValue(string Text, TokenKind Kind, bool IsDescending)
 {
     public bool IsName => Kind == TokenKind.Identifier;
+
+    public override string ToString() =>
+        (Kind == TokenKind.String ? $"\"{Text}\"" : Text) + (IsDescending ? " desc" : string.Empty);
 }

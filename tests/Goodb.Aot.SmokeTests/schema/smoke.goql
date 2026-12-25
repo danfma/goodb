@@ -274,14 +274,10 @@ mutation close_ticket(id: Int) {
 # An ordered collection and keyed ones: the generic dictionaries of a value key and of a text key.
 entity Basket {
   @primary id: Int;
-  @order_by(price desc)
-  lines: List<BasketLine>;
-  @key(code)
-  by_code: Map<String, BasketLine>;
-  @key(position)
-  by_position: Map<Int, BasketLine>;
-  @key(due)
-  by_due: Map<Date, BasketLine>;
+  lines: List<BasketLine>(order: price desc);
+  by_code: Map<String, BasketLine>(key: code);
+  by_position: Map<Int, BasketLine>(key: position);
+  by_due: Map<Date, BasketLine>(key: due);
 }
 
 @unique(basket, code)

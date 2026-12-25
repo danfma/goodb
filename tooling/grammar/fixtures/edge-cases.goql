@@ -36,8 +36,8 @@ entity Tag {
 entity Link { // after a brace
   @primary id: Uuid; // after a member
   @default("https://example.com/#top") url: String;
-  @order_by(created_at desc, // between the members
-    id) notes: List<Note>;
+  notes: List<Note>(order: [created_at desc, // between the members
+    id]);
 }
 // entity, query and mutation are words of a comment here
 

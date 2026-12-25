@@ -1,6 +1,6 @@
 // Rewrites the schema forms that annotations replaced (GoodbQL 028): `{ constraint …; annotation …; }`, `db(…)` and
-// `constraint … on (…)` of an entity. Comments, blank lines and everything outside those declarations are kept, and a
-// converted file is left as it is.
+// `constraint … on (…)` of an entity; and `@order_by` and `@key`, which the options of a collection replaced (034).
+// Comments, blank lines and everything outside those declarations are kept, and a converted file is left as it is.
 //
 //   dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 //
@@ -742,6 +742,41 @@ internal sealed class SourceEditor(string text, GoqlCode code)
         return [.. above, .. inside];
     }
 
+    /// <summary>Takes out an annotation, and its line when nothing else is on it.</summary>
+    public void RemoveAnnotation(int start, int end)
+    {
+        var lineStart = LineStart(start);
+        var lineEnd = LineEnd(end);
+
+        if (
+            string.IsNullOrWhiteSpace(text[lineStart..start])
+            && string.IsNullOrWhiteSpace(text[end..lineEnd])
+        )
+        {
+            var next = lineEnd < text.Length ? text.IndexOf('\n', lineEnd) + 1 : text.Length;
+            Replace(lineStart, next, string.Empty);
+
+            return;
+        }
+
+        RemoveWithinLine(start, end);
+    }
+
+    /// <summary>
+    /// What stands between two places, to be written somewhere else: without the blanks around it, and with a line break
+    /// after a comment that would take what follows.
+    /// </summary>
+    public string Moved(int start, int end)
+    {
+        var moved = text[start..end].Trim();
+
+        return
+            GoqlTokens.Of(moved) is [.., { Kind: Lexeme.Comment } last]
+            && !last.Value.StartsWith("/*", StringComparison.Ordinal)
+            ? moved + NewLine() + IndentOf(LineStart(start))
+            : moved;
+    }
+
     /// <summary>Puts annotations in front of the declaration that starts at <paramref name="at"/>.</summary>
     public void Before(int at, List<string> annotations, bool separateLine)
     {
@@ -947,6 +982,159 @@ internal static class ValueTypes
     public static bool Contains(GoqlCode code, int i) => Names.Any(x => code.Is(i, x));
 }
 
+/// <summary>Moves the <c>@order_by</c> and <c>@key</c> of a member into the parentheses after its type.</summary>
+internal sealed class CollectionAnnotations(GoqlCode code, Findings findings, SourceEditor editor)
+{
+    public static bool StartAt(GoqlCode code, int i) =>
+        code.Is(i, "@") && (code.Is(i + 1, "order_by") || code.Is(i + 1, "key"));
+
+    /// <summary>Converts the annotations of the member that start at <paramref name="first"/>.</summary>
+    /// <returns>The last token that was dealt with.</returns>
+    public int Convert(int first)
+    {
+        var annotations = new List<(int At, int Close)>();
+        var cursor = first;
+
+        while (code.Is(cursor, "@"))
+        {
+            var close = code.Is(cursor + 2, "(") ? Closing(cursor + 2) : cursor + 1;
+
+            if (StartAt(code, cursor))
+            {
+                annotations.Add((cursor, close));
+            }
+
+            cursor = close + 1;
+        }
+
+        var last = cursor - 1;
+
+        if (WhyLeft(annotations, cursor) is { } why)
+        {
+            findings.Leave(code[first].Start, why);
+
+            return last;
+        }
+
+        var options = annotations
+            .OrderBy(x => code.Is(x.At + 1, "key"))
+            .Select(x => Option(x.At, x.Close))
+            .ToList();
+
+        var closingAngle = Enumerable
+            .Range(cursor, code.Count - cursor)
+            .First(i => code.Is(i, ">"));
+
+        var written = string.Join(", ", options);
+
+        if (code.Is(closingAngle + 1, "("))
+        {
+            var separator = code.Is(closingAngle + 2, ")") ? string.Empty : ", ";
+            var open = code[closingAngle + 1].End;
+            editor.Replace(open, open, written + separator);
+        }
+        else
+        {
+            var end = code[closingAngle].End;
+            editor.Replace(end, end, $"({written})");
+        }
+
+        foreach (var (at, close) in annotations)
+        {
+            editor.RemoveAnnotation(code[at].Start, code[close].End);
+        }
+
+        return last;
+    }
+
+    private string? WhyLeft(List<(int At, int Close)> annotations, int member)
+    {
+        var kind =
+            code.Word(member) && code.Is(member + 1, ":") && code.Is(member + 3, "<")
+                ? code[member + 2].Value
+                : null;
+
+        foreach (var (at, close) in annotations)
+        {
+            var name = code[at + 1].Value;
+            var takes = name == "order_by" ? "List" : "Map";
+
+            if (kind != takes)
+            {
+                return $"'@{name}' is not before a {takes}, and was an error";
+            }
+
+            if (!NamesMembers(at + 3, close, many: name == "order_by"))
+            {
+                return $"'@{name}' was not given what it takes";
+            }
+        }
+
+        return Enumerable.Range(member, code.Count - member).Any(i => code.Is(i, ">"))
+            ? null
+            : "the type of the member is not closed";
+    }
+
+    // 'name', or for an order 'name [desc], …'.
+    private bool NamesMembers(int from, int close, bool many)
+    {
+        var cursor = from;
+
+        while (cursor < close && code.Word(cursor))
+        {
+            cursor += many && code.Is(cursor + 1, "desc") ? 2 : 1;
+
+            if (cursor == close)
+            {
+                return true;
+            }
+
+            if (!many || !code.Is(cursor, ","))
+            {
+                return false;
+            }
+
+            cursor++;
+        }
+
+        return false;
+    }
+
+    private string Option(int at, int close)
+    {
+        var members = editor.Moved(code[at + 2].End, code[close].Start);
+
+        if (code.Is(at + 1, "key"))
+        {
+            return $"key: {members}";
+        }
+
+        var isList = Enumerable.Range(at + 3, close - at - 3).Any(i => code.Is(i, ","));
+
+        return isList ? $"order: [{members}]" : $"order: {members}";
+    }
+
+    private int Closing(int open)
+    {
+        var depth = 0;
+
+        for (var i = open; i < code.Count; i++)
+        {
+            depth +=
+                code.Is(i, "(") ? 1
+                : code.Is(i, ")") ? -1
+                : 0;
+
+            if (depth == 0)
+            {
+                return i;
+            }
+        }
+
+        return code.Count - 1;
+    }
+}
+
 /// <summary>Finds the old forms of one GoodbQL text and says what replaces them.</summary>
 internal sealed class GoqlDocument
 {
@@ -991,7 +1179,11 @@ internal sealed class GoqlDocument
                 continue;
             }
 
-            if (
+            if (CollectionAnnotations.StartAt(_code, i))
+            {
+                Skip(i, new CollectionAnnotations(_code, _findings, _editor).Convert(i));
+            }
+            else if (
                 _code.Is(i, "module")
                 && _code.Word(i + 1)
                 && _code.Is(i + 2, "db")
@@ -1836,6 +2028,8 @@ internal static class CSharpFile
 
     private static bool MayHoldOldForms(string literal) =>
         literal.Contains("constraint", StringComparison.Ordinal)
+        || literal.Contains("@order_by", StringComparison.Ordinal)
+        || literal.Contains("@key", StringComparison.Ordinal)
         || literal.Contains("annotation", StringComparison.Ordinal)
         || literal.Contains("db(", StringComparison.Ordinal);
 

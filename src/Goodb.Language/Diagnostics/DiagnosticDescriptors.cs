@@ -987,17 +987,17 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>List</c> without <c>@order_by</c> (030 FR-001).</summary>
+    /// <summary>A <c>List</c> without <c>order:</c> (030 FR-001).</summary>
     public static readonly DiagnosticDescriptor ListWithoutOrder = new(
         id: "ORM175",
         title: "List without an order",
-        messageFormat: "'{0}' is a List, which has an order: write '@order_by({2})' before it, naming members of '{1}'; a Set has no order",
+        messageFormat: "'{0}' is a List, which has an order: write '{0}: List<{1}>(order: {2})', naming members of '{1}'; a Set has no order",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>A member of <c>@order_by</c> that cannot order (030 FR-002).</summary>
+    /// <summary>A member of <c>order:</c> that cannot order (030 FR-002).</summary>
     public static readonly DiagnosticDescriptor UnorderableMember = new(
         id: "ORM176",
         title: "Member that cannot order a list",
@@ -1007,17 +1007,17 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>Map</c> without <c>@key</c> (030 FR-005).</summary>
+    /// <summary>A <c>Map</c> without <c>key:</c> (030 FR-005).</summary>
     public static readonly DiagnosticDescriptor MapWithoutKey = new(
         id: "ORM177",
         title: "Map without a key",
-        messageFormat: "'{0}' is a Map, which has a key: write '@key(member)' before it, naming a required {2} member of '{1}'",
+        messageFormat: "'{0}' is a Map, which has a key: write '{0}: Map<{2}, {1}>(key: member)', naming a required {2} member of '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>@key</c> over a member that cannot be one (030 FR-006).</summary>
+    /// <summary>A <c>key:</c> that names a member that cannot be one (030 FR-006).</summary>
     public static readonly DiagnosticDescriptor UnusableKeyMember = new(
         id: "ORM178",
         title: "Member that cannot be the key of a map",
@@ -1051,7 +1051,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ListOfElementWithoutKey = new(
         id: "ORM181",
         title: "List of an element without a primary key",
-        messageFormat: "'{0}' cannot be a List: '{1}' has no primary key, which ends the order; declare one, or use a Set",
+        messageFormat: "'{0}' cannot be a List: '{1}' has no primary key, which ends the order; declare one, or use a Bag",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

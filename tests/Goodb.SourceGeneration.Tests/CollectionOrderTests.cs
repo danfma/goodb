@@ -4,7 +4,7 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary><c>@order_by</c> and <c>@key</c> (030): what the build refuses, and what the statements say.</summary>
+/// <summary><c>order:</c> and <c>key:</c> (030, 034): what the build refuses, and what the statements say.</summary>
 public sealed class CollectionOrderTests
 {
     private const string Line = """
@@ -32,66 +32,24 @@ public sealed class CollectionOrderTests
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM175 ");
-        await Assert.That(diagnostics[0]).Contains("@order_by(id)");
+        await Assert.That(diagnostics[0]).Contains("(order: id)");
         await Assert.That(diagnostics[0]).Contains("Set");
     }
 
     [Test]
-    [Arguments("@order_by(missing)", "no member 'missing'")]
-    [Arguments("@order_by(order)", "'order' is a reference")]
-    [Arguments("@order_by(done)", "Bool")]
-    [Arguments("@order_by(data)", "Json")]
-    [Arguments("@order_by(text)", "JsonText")]
-    [Arguments("@order_by(position, position desc)", "more than once")]
-    public async Task A_member_that_cannot_order_is_refused(string annotation, string says)
+    [Arguments("missing", "no member 'missing'")]
+    [Arguments("order", "'order' is a reference")]
+    [Arguments("done", "Bool")]
+    [Arguments("data", "Json")]
+    [Arguments("text", "JsonText")]
+    [Arguments("[position, position desc]", "more than once")]
+    public async Task A_member_that_cannot_order_is_refused(string order, string says)
     {
-        var diagnostics = Of($"{annotation} items: List<Line>;");
+        var diagnostics = Of($"items: List<Line>(order: {order});");
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM176 ");
         await Assert.That(diagnostics[0]).Contains(says);
-    }
-
-    [Test]
-    [Arguments("@order_by items: List<Line>;")]
-    [Arguments("@order_by() items: List<Line>;")]
-    [Arguments("@order_by(\"position\") items: List<Line>;")]
-    [Arguments("@order_by(name: \"x\") items: List<Line>;")]
-    [Arguments("@key(code, id) items: Map<String, Line>;")]
-    [Arguments("@key items: Map<String, Line>;")]
-    public async Task Wrong_arguments_are_refused(string member)
-    {
-        var diagnostics = Of(member);
-
-        await Assert.That(diagnostics.Select(x => x.Split(' ')[0])).Contains("ORM109");
-    }
-
-    [Test]
-    [Arguments("@order_by(position asc)")]
-    [Arguments("@order_by(position descending)")]
-    public async Task Only_desc_follows_a_member(string annotation)
-    {
-        var diagnostics = Of($"{annotation} items: List<Line>;");
-
-        await Assert.That(diagnostics).Count().IsGreaterThan(0);
-        await Assert.That(diagnostics[0]).StartsWith("ORM001 ");
-        await Assert.That(diagnostics[0]).Contains("desc");
-    }
-
-    [Test]
-    [Arguments("@order_by(position) items: Set<Line>;")]
-    [Arguments("@order_by(position) items: Bag<Line>;")]
-    [Arguments("@order_by(position) @key(code) items: Map<String, Line>;")]
-    [Arguments("@key(code) items: Set<Line>;")]
-    [Arguments("@key(code) @order_by(id) items: List<Line>;")]
-    [Arguments("@key(code) name: String;")]
-    [Arguments("@order_by(code) name: String;")]
-    [Arguments("@order_by(code) owner: Other;")]
-    public async Task An_annotation_of_another_collection_is_refused(string member)
-    {
-        var diagnostics = Of(member, unique: "@unique(order, code)");
-
-        await Assert.That(diagnostics.Select(x => x.Split(' ')[0])).Contains("ORM036");
     }
 
     [Test]
@@ -100,7 +58,7 @@ public sealed class CollectionOrderTests
         var diagnostics = Filled.Diagnostics(
             """
             module app;
-            entity Order { @primary id: Long; @order_by(position) items: List<Line>; }
+            entity Order { @primary id: Long; items: List<Line>(order: position); }
             entity Line { order: Order; position: Int; }
             """
         );
@@ -119,7 +77,7 @@ public sealed class CollectionOrderTests
     public async Task A_list_over_a_refused_key_does_not_stop_the_generator(string line)
     {
         var diagnostics = Filled.Diagnostics(
-            $"module app;\nentity Order {{ @primary id: Long; @order_by(position) items: List<Line>; }}\n{line}",
+            $"module app;\nentity Order {{ @primary id: Long; items: List<Line>(order: position); }}\n{line}",
             "query read() { from o in Order select o { items: { position } } }"
         );
 
@@ -136,14 +94,14 @@ public sealed class CollectionOrderTests
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM177 ");
-        await Assert.That(diagnostics[0]).Contains("@key(");
+        await Assert.That(diagnostics[0]).Contains("(key: member)");
     }
 
     [Test]
-    [Arguments("@key(missing) items: Map<String, Line>;", "no member 'missing'")]
-    [Arguments("@key(order) items: Map<Long, Line>;", "is a reference")]
-    [Arguments("@key(note) items: Map<String, Line>;", "optional")]
-    [Arguments("@key(position) items: Map<String, Line>;", "Int")]
+    [Arguments("items: Map<String, Line>(key: missing);", "no member 'missing'")]
+    [Arguments("items: Map<Long, Line>(key: order);", "is a reference")]
+    [Arguments("items: Map<String, Line>(key: note);", "optional")]
+    [Arguments("items: Map<String, Line>(key: position);", "Int")]
     public async Task A_member_that_cannot_be_the_key_is_refused(string member, string says)
     {
         var diagnostics = Of(member, unique: "@unique(order, position)");
@@ -154,9 +112,9 @@ public sealed class CollectionOrderTests
     }
 
     [Test]
-    [Arguments("@key(data) items: Map<Json, Line>;")]
-    [Arguments("@key(text) items: Map<JsonText, Line>;")]
-    [Arguments("@key(code) items: Map<Other, Line>;")]
+    [Arguments("items: Map<Json, Line>(key: data);")]
+    [Arguments("items: Map<JsonText, Line>(key: text);")]
+    [Arguments("items: Map<Other, Line>(key: code);")]
     public async Task A_type_that_cannot_be_a_key_is_refused(string member)
     {
         var diagnostics = Of(member);
@@ -171,7 +129,7 @@ public sealed class CollectionOrderTests
     [Arguments("@unique(order, code, position)")]
     public async Task A_key_that_two_elements_can_share_shows_the_unique_to_add(string unique)
     {
-        var diagnostics = Of("@key(code) items: Map<String, Line>;", unique);
+        var diagnostics = Of("items: Map<String, Line>(key: code);", unique);
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM179 ");
@@ -179,10 +137,10 @@ public sealed class CollectionOrderTests
     }
 
     [Test]
-    [Arguments("@key(code) items: Map<String, Line>;", "@unique(order, code)")]
-    [Arguments("@key(code) items: Map<String, Line>;", "@unique(code, order)")]
-    [Arguments("@key(code) items: Map<String, Line>;", "@unique(code)")]
-    [Arguments("@key(id) items: Map<Long, Line>;", "")]
+    [Arguments("items: Map<String, Line>(key: code);", "@unique(order, code)")]
+    [Arguments("items: Map<String, Line>(key: code);", "@unique(code, order)")]
+    [Arguments("items: Map<String, Line>(key: code);", "@unique(code)")]
+    [Arguments("items: Map<Long, Line>(key: id);", "")]
     public async Task A_key_that_is_unique_in_its_owner_is_taken(string member, string unique)
     {
         await Assert.That(Of(member, unique)).IsEmpty();
@@ -194,7 +152,7 @@ public sealed class CollectionOrderTests
         const string Schema = """
             module app;
             scalar Sku extending String;
-            entity Order { @primary id: Long; @key(sku) items: Map<Sku, Line>; @key(sku) more: Map<String, Line>; }
+            entity Order { @primary id: Long; items: Map<Sku, Line>(key: sku); more: Map<String, Line>(key: sku); }
             @primary(order, sku)
             entity Line { order: Order; sku: Sku; }
             """;
@@ -226,7 +184,7 @@ public sealed class CollectionOrderTests
     public async Task Every_column_of_a_list_is_aggregated_in_one_order_ending_in_the_key()
     {
         var generated = Generated(
-            "@order_by(position desc) items: List<Line>;",
+            "items: List<Line>(order: position desc);",
             "query read() { from o in Order select o { items: { code, note } } }"
         );
 
@@ -266,7 +224,7 @@ public sealed class CollectionOrderTests
     [Test]
     public async Task A_map_is_a_dictionary_whose_elements_do_not_show_a_key_left_out()
     {
-        var schema = Schema("@key(code) items: Map<String, Line>;", "@unique(order, code)");
+        var schema = Schema("items: Map<String, Line>(key: code);", "@unique(order, code)");
         const string Units = "query read() { from o in Order select o { items: { position } } }";
         var generated = Filled.Generated(schema, Units);
 
@@ -281,7 +239,7 @@ public sealed class CollectionOrderTests
         await Assert.That(Filled.CompileErrors(schema, Units)).IsEmpty();
     }
 
-    // The migrations have nothing to see in either annotation.
+    // The migrations have nothing to see in either option.
     [Test]
     public async Task The_snapshot_of_the_schema_does_not_change()
     {
@@ -289,7 +247,7 @@ public sealed class CollectionOrderTests
 
         var annotated = Snapshot(
             Schema(
-                "@order_by(position) items: List<Line>; @key(code) mapped: Map<String, Line>;",
+                "items: List<Line>(order: position); mapped: Map<String, Line>(key: code);",
                 "@unique(order, code)"
             )
         );
