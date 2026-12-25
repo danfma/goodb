@@ -228,6 +228,18 @@ internal sealed record NegateExpr(SqlExpr Operand, GoodbType Type) : SqlExpr;
 internal sealed record CastExpr(SqlExpr Operand, GoodbType From, GoodbType To) : SqlExpr;
 
 /// <summary>
+/// A whole number of type <paramref name="From"/> where it is compared as <paramref name="To"/>, a type whose values
+/// it cannot all be told from without being told how. <paramref name="IsComputed"/> says whether it, or what it is
+/// compared with, is computed by the database.
+/// </summary>
+internal sealed record ComparedWholeExpr(
+    SqlExpr Operand,
+    GoodbType From,
+    GoodbType To,
+    bool IsComputed
+) : SqlExpr;
+
+/// <summary>
 /// A computed <c>Decimal</c> that leaves the statement, stored or returned: rounded, when it has to be, to the 28
 /// digits that a <c>decimal</c> holds.
 /// </summary>

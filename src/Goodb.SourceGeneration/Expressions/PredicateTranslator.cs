@@ -113,13 +113,15 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         LocationInfo location
     ) => Numbers.Compound(member, operation, value, location);
 
-    // SQLite keeps a Decimal as text, so what it computes or binds as another number is made text before it meets
-    // one; a column of another type beside a computed Decimal too, or SQLite would compare them as doubles.
+    // Each database compares a whole number with a Decimal in its own way, so the renderers are told which it is.
     private static SqlExpr Compared(Operand operand, Operand other, GoodbType compared) =>
-        compared == GoodbType.Decimal
-        && operand.Type != compared
-        && (IsComputed(operand.Sql) || IsComputed(other.Sql))
-            ? new CastExpr(operand.Sql, operand.Type, compared)
+        compared == GoodbType.Decimal && operand.Type.IsInteger
+            ? new ComparedWholeExpr(
+                operand.Sql,
+                operand.Type,
+                compared,
+                IsComputed(operand.Sql) || IsComputed(other.Sql)
+            )
             : operand.Sql;
 
     private static bool IsComputed(SqlExpr sql) =>

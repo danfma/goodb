@@ -16,6 +16,9 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     private const string TimestampPattern =
         @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6})(?:\+00)?'";
 
+    // As the generator's SqliteRenderer: a whole number compared as a Decimal, and string literals left alone.
+    private const string WholeAsNumberPattern = @"('(?:[^']|'')*')|CAST\((""[^""]*"") AS numeric\)";
+
     public override DialectId Dialect => DialectId.Sqlite;
 
     protected override IReadOnlyDictionary<string, string> TypeMap => DdlTypeMap.Sqlite;
@@ -28,8 +31,18 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     // As the generator's SqliteRenderer: a date and time is stored without its type or offset.
     protected override string RenderConstraint(ConstraintSnapshot constraint) =>
         constraint.Kind == ConstraintSnapshotKind.Check
-            ? Regex.Replace(base.RenderConstraint(constraint), TimestampPattern, "'$1'")
+            ? ForSqlite(base.RenderConstraint(constraint))
             : base.RenderConstraint(constraint);
+
+    private static string ForSqlite(string check) =>
+        Regex.Replace(
+            Regex.Replace(check, TimestampPattern, "'$1'"),
+            WholeAsNumberPattern,
+            x =>
+                x.Groups[1].Success
+                    ? x.Value
+                    : "CAST(" + x.Groups[2].Value + " AS TEXT) COLLATE goodb_decimal"
+        );
 
     public override string? Render(MigrationOperation operation) =>
         operation switch

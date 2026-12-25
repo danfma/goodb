@@ -103,6 +103,67 @@ public sealed class DifferentialConformanceTests
         await Assert.That(await Ids(session.SquaresApart())).IsEqualTo("4");
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_whole_number_compares_with_a_decimal_exactly(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        const decimal barelyOne = 1.0000000000000000001m;
+        await session.AddTally(1, 1, barelyOne);
+        await session.AddTally(2, 2, 2m);
+
+        await Assert.That(await Ids(session.TalliesEqual())).IsEqualTo("2");
+        await Assert.That(await Ids(session.TalliesAbove())).IsEqualTo("1");
+        await Assert.That(await Ids(session.TalliesOf(barelyOne))).IsEqualTo("");
+        await Assert.That(await Ids(session.TalliesOf(2.0m))).IsEqualTo("2");
+        await Assert.That(await Ids(session.TalliesNotOf(barelyOne))).IsEqualTo("1 2");
+        await Assert.That(await Ids(session.TalliesBelow(barelyOne))).IsEqualTo("1");
+        await Assert.That(await Ids(session.ShortAndLongTalliesOf(barelyOne))).IsEqualTo("");
+        await Assert.That(await Ids(session.ShortAndLongTalliesOf(1m))).IsEqualTo("1 2");
+        await Assert.That(await Ids(session.TalliesIn([barelyOne, 2m]))).IsEqualTo("2");
+        await Assert.That(await Ids(session.TalliesIn([]))).IsEqualTo("");
+        await Assert.That(await Ids(session.TalliesOutside([barelyOne, 2m]))).IsEqualTo("1");
+        await Assert.That(await Ids(session.TalliesOfOptional([1m, 2m]))).IsEqualTo("1 2");
+        await Assert.That(await Ids(session.TalliesOfOptional([1m, 2m], x: 2m))).IsEqualTo("2");
+
+        await Assert.That(await Ids(session.TalliesOfOptional([1m], x: barelyOne))).IsEqualTo("");
+
+        var flags = await session.TallyFlags(barelyOne).ToListAsync();
+
+        await Assert
+            .That(string.Join(" ", flags.Select(x => $"{x.Id}:{x.IsIt}:{x.IsOne}:{x.Unlike}")))
+            .IsEqualTo("1:False:False:True 2:False:True:True");
+
+        await Assert.That(await session.RaiseTallies(barelyOne)).IsEqualTo(0);
+        await Assert.That(await session.DeleteTallies(barelyOne)).IsEqualTo(0);
+        await Assert.That(await session.DeleteTallies(1m)).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_constraint_compares_a_whole_number_with_a_decimal_exactly(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddQuota(1, 1, 1.0000000000000000001m, 2, 4, 1);
+        await session.AddQuota(2, 1, 2m, 2, 4, 3);
+
+        await Refused(() => session.AddQuota(3, 1, 1m, 2, 4, 1));
+        await Refused(() => session.AddQuota(4, 1, 2m, 1, 4, 1));
+        await Refused(() => session.AddQuota(5, 1, 2m, 2, 5, 1));
+        await Refused(() => session.AddQuota(6, 1, 2m, 2, 4, 0));
+        await Refused(() => session.AddQuota(7, 1, 2m, 2, 4, 4));
+    }
+
+    private static async Task Refused<T>(Func<ValueTask<T>> write) =>
+        await Assert.That(async () => await write()).ThrowsException();
+
+    private static async Task<string> Ids(IAsyncEnumerable<Tally> tallies) =>
+        string.Join(" ", (await tallies.ToListAsync()).Select(x => x.Id));
+
     private static async Task<string> Ids(IAsyncEnumerable<Magnitude> magnitudes) =>
         string.Join(" ", (await magnitudes.ToListAsync()).Select(x => x.Id));
 

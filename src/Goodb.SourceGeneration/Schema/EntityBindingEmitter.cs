@@ -148,7 +148,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} <= {Literal(Arg(c, "max", 0), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "max", 0))} <= {Literal(Arg(c, "max", 0), property)}",
                             table,
                             col,
                             "max"
@@ -159,7 +159,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} >= {Literal(Arg(c, "min", 0), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "min", 0))} >= {Literal(Arg(c, "min", 0), property)}",
                             table,
                             col,
                             "min"
@@ -170,7 +170,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} < {Literal(Arg(c, "max", 0), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "max", 0))} < {Literal(Arg(c, "max", 0), property)}",
                             table,
                             col,
                             "maxx"
@@ -181,7 +181,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} > {Literal(Arg(c, "min", 0), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "min", 0))} > {Literal(Arg(c, "min", 0), property)}",
                             table,
                             col,
                             "minx"
@@ -222,7 +222,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} >= {Literal(Arg(c, "min", 0), property)} AND {qcol} <= {Literal(Arg(c, "max", 1), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "min", 0))} >= {Literal(Arg(c, "min", 0), property)} AND {Bounded(qcol, property, Arg(c, "max", 1))} <= {Literal(Arg(c, "max", 1), property)}",
                             table,
                             col,
                             "range"
@@ -232,7 +232,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} IN ({OneOfValues(c, property)})",
+                            $"{Bounded(qcol, property, c.Args.Select(x => x.Value).ToArray())} IN ({OneOfValues(c, property)})",
                             table,
                             col,
                             "oneof"
@@ -353,6 +353,16 @@ internal static class EntityBindingEmitter
         return string.Join(", ", parts);
     }
 
+    // A bound of a whole number that no double holds is compared as a Decimal, which SQLite would otherwise not do.
+    private static string Bounded(string column, PropertyModel member, params string[] bounds)
+    {
+        var isLong =
+            GoodbType.From(member.DslType).IsInteger
+            && bounds.Any(x => x.Contains(".") && DecimalLiteral.Sql(x) != x);
+
+        return isLong ? CheckSqlWriter.AsNumber(column, GoodbType.Decimal) : column;
+    }
+
     // A bound of a constraint, as written; SchemaValidator has refused a date and time that is not of its type.
     private static string Literal(string value, PropertyModel member) =>
         member.DslType switch
@@ -363,6 +373,9 @@ internal static class EntityBindingEmitter
             "LocalDateTime" when LocalDateTimeLiteral.TryParse(value, out var ticks) =>
                 LocalDateTimeLiteral.Sql(ticks),
             "Decimal" => DecimalLiteral.Sql(value),
+            "Byte" or "Short" or "Int" or "Long" when value.Contains(".") => DecimalLiteral.Sql(
+                value
+            ),
             _ => value,
         };
 

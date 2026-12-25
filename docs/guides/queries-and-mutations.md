@@ -126,6 +126,10 @@ Both databases give the same digits. `+ - * %` are exact, and `/` is rounded to 
 that is stored or returned is rounded, only when it is longer, to the 28 significant digits a `decimal` holds. SQLite computes with
 functions the provider registers on every connection (`goodb_decimal_*`), so SQL run by another tool on the same file does not have them.
 
+A whole number compared with a `Decimal` is compared exactly, as in C#: `a.n == @x` with `@x = 1.0000000000000000001` is false for `n = 1`.
+On SQLite, an equality or `in` with an integer column still uses the column's index; `<`, `<=`, `>`, `>=` between an integer column and a
+`Decimal` do not.
+
 ### Where The Databases Differ
 
 | Case | PostgreSQL | SQLite |
