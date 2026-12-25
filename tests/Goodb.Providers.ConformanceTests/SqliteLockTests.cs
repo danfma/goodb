@@ -448,6 +448,30 @@ public sealed class SqliteLockTests
         await AssertNoLockIsLeftAsync(database, session);
     }
 
+    // The second commit is refused, and the transaction is still the one that waits: it can be given up.
+    [Test]
+    public async Task Second_commit_leaves_the_waiting_one_its_transaction()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await database.SeedAsync(first, second);
+        var reading = await database.HoldReadLockAsync();
+        await using var session = await database.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+        var committing = await StartWaitingToCommitAsync(session, transaction, first);
+
+        await Assert
+            .That(async () => await transaction.CommitAsync())
+            .Throws<InvalidOperationException>();
+
+        await transaction.RollbackAsync();
+
+        await Assert.That(async () => await committing).Throws<InvalidOperationException>();
+        await reading.DisposeAsync();
+        await Assert.That(await database.QuantityOfAsync(first)).IsEqualTo(1);
+        await AssertNoLockIsLeftAsync(database, session);
+    }
+
     // Going on would commit each statement on its own, outside the transaction the caller believes to be in.
     [Test]
     public async Task Transaction_that_SQLite_rolled_back_by_itself_takes_no_more_statements()

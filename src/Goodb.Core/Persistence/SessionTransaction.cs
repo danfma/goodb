@@ -11,6 +11,7 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
 {
     private bool _completed;
     private bool _rollbackOnly;
+    private bool _isCommitting;
 
     public ISession Session => session;
 
@@ -18,12 +19,21 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
     {
         ThrowIfNotCommittable();
 
+        // Refused here: the finally of a second commit would end the transaction of the first.
+        if (_isCommitting)
+        {
+            throw new InvalidOperationException("The transaction is already being committed.");
+        }
+
+        _isCommitting = true;
+
         try
         {
             await db.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
+            _isCommitting = false;
             End();
         }
     }
@@ -36,10 +46,13 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         {
             await db.RollbackAsync(cancellationToken).ConfigureAwait(false);
         }
-        finally
+        catch when (!_isCommitting)
         {
             End();
+            throw;
         }
+
+        End();
     }
 
     public async ValueTask DisposeAsync()
@@ -129,7 +142,8 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         }
     }
 
-    // A rollback can give up a commit that waits, so both come here, and the session may have begun another
+    // A rollback that fails while a commit waits does not come here: the commit goes on, and ends the transaction as
+    // it turns out. A rollback can give up a commit that waits, so both come here, and the session may have begun another
     // transaction by the time the second one does: that one is not this one's to end.
     private void End()
     {

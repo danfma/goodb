@@ -81,7 +81,9 @@ open another session for work that runs at the same time.
 
 - **PostgreSQL** refuses a second call with `NpgsqlOperationInProgressException`: two calls at once, and also a call, a
   `CommitAsync` or a `BeginTransactionAsync` while a query is still being enumerated (the last one throws
-  `InvalidOperationException`).
+  `InvalidOperationException`). A rollback called while a `CommitAsync` waits is refused too: the commit goes on, and the
+  transaction stays active until it ends. Refused during a query, a commit or a rollback discards the transaction: it is
+  rolled back, and the query cannot be read further.
 - **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
   PostgreSQL. While a call that writes outside a transaction, `BeginTransactionAsync` or `CommitAsync` has not ended,
   another call on the same session throws `InvalidOperationException`; only a rollback or disposing the session is taken.
