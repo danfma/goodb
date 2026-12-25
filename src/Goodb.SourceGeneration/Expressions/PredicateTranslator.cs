@@ -116,13 +116,20 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     // Each database compares a whole number with a wider number in its own way, so the renderers are told which it is.
     private static SqlExpr Compared(Operand operand, Operand other, GoodbType compared) =>
         operand.Type.NeedsConversionToCompareAs(compared)
-            ? new ComparedWholeExpr(
+            ? Converted(
                 operand.Sql,
                 operand.Type,
                 compared,
                 IsComputed(operand.Sql) || IsComputed(other.Sql)
             )
             : operand.Sql;
+
+    // The author's parentheses stay around the conversion, so that what is converted is what a renderer looks for: a
+    // column, which a check names and an index is on.
+    private static SqlExpr Converted(SqlExpr sql, GoodbType from, GoodbType to, bool isComputed) =>
+        sql is GroupExpr group
+            ? new GroupExpr(Converted(group.Inner, from, to, isComputed))
+            : new ComparedWholeExpr(sql, from, to, isComputed);
 
     private static bool IsComputed(SqlExpr sql) =>
         sql switch

@@ -166,7 +166,8 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
 - **Other tools** can open the file and read the rows, but cannot evaluate an expression, an index or a constraint that names
   the collation: a `where` or `order by` on the column, and a write to a table that has an index or a check on it, fail with
   `no such collation sequence: goodb_decimal`.
-- **A value computed beyond what a `decimal` holds**, in size or in digits, compares and sorts by its number.
+- **A value computed beyond what a `decimal` holds**, in size or in digits, compares and sorts by its number. Earlier
+  versions ordered it as text; a database that indexed such a value needs `REINDEX goodb_decimal`.
 - **Text that is not a number**, written by another tool, sorts after every number, by its bytes. Reading such a row fails.
 - **Tables created by earlier versions** have the column without the collation. Filters and `order by` are numeric all the same,
   because they name it, but those tables keep their old indexes and constraints, which compare text: a filter cannot use the

@@ -161,6 +161,7 @@ internal static class PreparedStatementWriter
             writer.Open(
                 $"{(i == 0 ? "if" : "else if")} ({session}.Dialect == {DialectId}.{dialect})"
             );
+
             WriteText(writer, [dialects[i]], session);
             writer.Close();
             values.AddRange(numbers[i].Select(x => new BoundHere(binds[x - 1], dialect)));
