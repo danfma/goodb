@@ -345,8 +345,8 @@ static bool read_body(Source *source, bool is_postgres, uint32_t *end) {
   return false;
 }
 
-// Past blanks and the comments of a migration.
-static void skip_trivia(TSLexer *lexer) {
+// Past blanks and the comments of a migration; false at a '/' that starts no comment, which is already consumed.
+static bool skip_trivia(TSLexer *lexer) {
   for (;;) {
     int32_t current = lexer->lookahead;
 
@@ -360,10 +360,10 @@ static void skip_trivia(TSLexer *lexer) {
       lexer->advance(lexer, false);
 
       if (lexer->lookahead != '/') {
-        return;
+        return false;
       }
     } else if (current != '#') {
-      return;
+      return true;
     }
 
     while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
@@ -375,7 +375,9 @@ static void skip_trivia(TSLexer *lexer) {
 // Whether 'sql' and the '{' or '(' of a block come next. The token is empty: what is read here is read again.
 static bool is_before_sql_block(TSLexer *lexer) {
   lexer->mark_end(lexer);
-  skip_trivia(lexer);
+  if (!skip_trivia(lexer)) {
+    return false;
+  }
 
   for (const char *c = "sql"; *c != '\0'; c++) {
     if (lexer->lookahead != *c) {
@@ -389,9 +391,7 @@ static bool is_before_sql_block(TSLexer *lexer) {
     return false;
   }
 
-  skip_trivia(lexer);
-
-  return lexer->lookahead == '{' || lexer->lookahead == '(';
+  return skip_trivia(lexer) && (lexer->lookahead == '{' || lexer->lookahead == '(');
 }
 
 void *tree_sitter_goodbql_migration_external_scanner_create(void) { return NULL; }

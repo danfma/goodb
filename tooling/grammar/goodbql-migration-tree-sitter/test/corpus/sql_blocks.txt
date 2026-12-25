@@ -467,3 +467,39 @@ todo;
 
 (source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
 
+==================
+A block after a statement without its ';'
+==================
+
+drop entity A sql(postgres) { SELECT $$ " $$ }
+todo;
+
+---
+
+(source_file (disposal_statement (entity_name name: (identifier))) (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+A block after a comment and no ';'
+==================
+
+rename entity A to B # why
+// and how
+sql { SELECT "}" }
+todo;
+
+---
+
+(source_file (rename_entity (entity_name name: (identifier)) (entity_name name: (identifier))) (comment) (comment) (sql_block body: (sql_body)) (todo_statement))
+
+==================
+There is no block comment
+:error
+==================
+
+/* not a comment */
+todo;
+
+---
+
+
+
