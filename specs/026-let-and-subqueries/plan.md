@@ -61,6 +61,8 @@ A collection `let` is a definition and is inlined at each use.
 ### Collections and aggregates
 
 - A collection with no order, page, `distinct` or computed element keeps the SQL of 018.
+- The order of a `List` (030) is total, so it is stated inside each aggregate, also after the keys of a query. A `join` can give
+  an element twice, which makes the order no longer total.
 - Otherwise the elements come from a derived table (`SELECT <values>, row_number() OVER (ORDER BY …) AS "__n" … ORDER BY … LIMIT …`)
   and every `array_agg` / `json_group_array` is `ORDER BY "__n"`, a unique key, so the columns stay aligned.
 - An aggregate is a block with one item. When its selector reads no column of the inner rows, the values are computed in a derived

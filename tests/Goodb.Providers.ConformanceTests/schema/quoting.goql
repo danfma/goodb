@@ -334,3 +334,11 @@ query quote_pairs(size: Int) {
     their_count = next?.lines.Count()
   }
 }
+
+query quote_crossed(id: Long) {
+  from q in Quote
+  where q.id == id
+  select {
+    pairs = (from l in q.lines join p in Product on p.id > 0 select { l.id, position = l.position, p.name })
+  }
+}

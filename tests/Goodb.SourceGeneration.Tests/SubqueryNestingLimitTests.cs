@@ -132,6 +132,68 @@ public sealed class SubqueryNestingLimitTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // The name a lambda gives to the value of a query is that value, written again at each use.
+    [Test]
+    public async Task A_value_deep_as_its_uses_and_its_body_together_is_reported()
+    {
+        var sum = string.Join(" + ", Enumerable.Repeat("1", 480));
+        var inner = $"(from d in x.all select d.id).Sum(v => v + {sum})";
+
+        await AssertReported(
+            $"query q() {{ from x in A select {{ n = (from b in x.all select {inner}).Sum(w => w + {sum}) }} }}"
+        );
+    }
+
+    [Test]
+    public async Task A_value_that_each_level_writes_thirty_times_is_reported()
+    {
+        var value = "x.id";
+
+        for (var i = 1; i <= 5; i++)
+        {
+            var uses = string.Join(" + ", Enumerable.Repeat($"v{i}", 30));
+            value = $"(from b{i} in x.all select {value}).Sum(v{i} => {uses})";
+        }
+
+        await AssertReported($"query q() {{ from x in A select {{ n = {value} }} }}");
+    }
+
+    // The keys of an order are written again in every page that follows it.
+    [Test]
+    public async Task A_key_that_each_page_of_each_level_writes_again_is_reported()
+    {
+        var key = "x.id";
+
+        for (var i = 1; i <= 5; i++)
+        {
+            var pages = Repeated($"take 1 where b{i}.id > 0 ", 32);
+            key = $"(from b{i} in x.all order by {key}, b{i}.id {pages}select b{i}.id).Sum()";
+        }
+
+        await AssertReported($"query q() {{ from x in A select {{ n = {key} }} }}");
+    }
+
+    // An alias of a value written where it is read, itself read twice, would double what is written with each pair.
+    [Test]
+    public async Task A_value_read_twice_through_another_name_is_computed_once()
+    {
+        var terms = string.Join(" + ", Enumerable.Repeat("p0", 10));
+        var result = Run(
+            Schema
+                + "query q() { from x in A let p0 = x.id + 1 "
+                + Chain(
+                    14,
+                    i =>
+                        $"let s{i} = {terms.Replace("p0", $"p{i - 1}", System.StringComparison.Ordinal)} let p{i} = s{i} "
+                )
+                + "where p14 > 0 && p14 > x.id select x }"
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(result.GeneratedTrees.Sum(x => x.Length)).IsLessThan(200_000);
+    }
+
     private static async Task AssertReported(string query)
     {
         var result = Run(Schema + query);

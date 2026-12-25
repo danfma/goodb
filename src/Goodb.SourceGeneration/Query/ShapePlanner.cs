@@ -484,6 +484,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 ? MapResult(type, construct, reference, element, elementColumns)
                 : ListResult(type, construct);
 
+        var order = new ListOrder(target, source.Alias!, Convention, Entities).OwnOrder(reference);
+
         var rows = new SelectBlock(
             source,
             [.. elementColumns.Expressions.Select(x => new ExpressionItem(x))]
@@ -491,11 +493,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         {
             Joins = elementJoins,
             Where = [belongsToOwner],
-            OrderBy =
-                reference.Kind == ReferenceKind.List
-                    ? new ListOrder(target, source.Alias!, Convention, Entities).Of(reference)
-                    : [],
-            IsOrderTotal = reference.Kind == ReferenceKind.List,
+            OrderBy = order,
+            IsOrderTotal = order.Count > 0,
         };
 
         var collection = new CollectionItem(rows, source.Alias!);

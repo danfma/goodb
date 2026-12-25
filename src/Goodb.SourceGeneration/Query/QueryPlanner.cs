@@ -32,7 +32,7 @@ internal sealed class QueryPlanner(PlanningContext context)
     public PlannedQuery? Plan()
     {
         var errorsBefore = context.Errors;
-        var isReadable = CheckResult();
+        context.IsUnreadable |= !CheckResult();
 
         var scope = new UnitScope(
             new UnitContext(
@@ -66,13 +66,13 @@ internal sealed class QueryPlanner(PlanningContext context)
         planner.Read(clauses.Take(last + 1));
 
         var children = collections.Count;
-        var shape = isReadable ? Records(scope) : null;
+        var shape = context.IsUnreadable ? null : Records(scope);
         var readsChildren = collections.Count > children || ComputesChildren(stages);
 
         planner.Read(clauses.Skip(last + 1));
 
         // A shape over a refused declaration is not readable, and that is reported with the schema.
-        if (context.Errors > errorsBefore || !isReadable || context.IsUnreadable)
+        if (context.Errors > errorsBefore || context.IsUnreadable)
         {
             return null;
         }

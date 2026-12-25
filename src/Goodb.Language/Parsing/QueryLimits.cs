@@ -13,11 +13,15 @@ namespace Goodb.SourceGeneration.Parsing;
 /// </summary>
 internal sealed class QueryLimits
 {
+    /// <summary>How deep queries in parentheses and aggregates nest, in the text or through names.</summary>
+    public const int MaxQueryNesting = 8;
+
     private const int MaxLetChain = 32;
     private const int MaxPages = 32;
 
-    // The parts a collection has once every collection it names is written in it.
-    private const int MaxExpandedParts = 4096;
+    // The parts a query has once everything that is written more than once is counted each time: a collection named by
+    // 'let', the value a lambda gives a name to, and the keys of an order in the pages after it.
+    private const int MaxParts = 65_536;
 
     private LocationInfo? _where;
     private string? _problem;
@@ -34,9 +38,11 @@ internal sealed class QueryLimits
         return limits._problem is { } message ? (limits._where!, message) : null;
     }
 
-    private Extent Block(QueryBlockModel block, Dictionary<string, Extent> lets, LocationInfo at)
+    // Adds the names of the block to those in 'names'.
+    private Extent Block(QueryBlockModel block, Dictionary<string, Extent> names, LocationInfo at)
     {
-        var total = default(Extent);
+        var total = Extent.None;
+        var keys = 0;
         var pages = 0;
         var isPaged = false;
 
@@ -53,31 +59,52 @@ internal sealed class QueryLimits
                 continue;
             }
 
-            if (isPaged && ++pages > MaxPages)
+            if (isPaged)
             {
-                Refuse(at, $"clauses follow a page at most {MaxPages} times");
-                return total;
-            }
+                if (++pages > MaxPages)
+                {
+                    Refuse(at, $"clauses follow a page at most {MaxPages} times");
 
-            isPaged = false;
+                    return total;
+                }
+
+                // The rows of the page keep their order, so its keys are written again for them.
+                total = total.WithParts(keys);
+                isPaged = false;
+            }
 
             foreach (var expression in clause.Expressions)
             {
-                var extent = Read(expression, lets);
+                var extent = Read(expression, names);
 
                 if (clause is LetClause let)
                 {
-                    Name(let, extent, lets);
+                    Name(let, extent, names);
                 }
 
+                keys = clause is OrderClause ? Extent.Sum(keys, extent.Parts) : keys;
                 total = total.Beside(extent);
             }
         }
 
-        return block.Select.Expressions.Aggregate(total, (all, x) => all.Beside(Read(x, lets)));
+        Extent? selected = null;
+
+        foreach (var expression in block.Select.Expressions)
+        {
+            var extent = Read(expression, names);
+            selected = ReferenceEquals(expression, block.Select.Value) ? extent : selected;
+            total = total.Beside(extent);
+        }
+
+        CheckParts(total, at);
+
+        return total with
+        {
+            Selected = selected,
+        };
     }
 
-    private void Name(LetClause let, Extent value, Dictionary<string, Extent> lets)
+    private void Name(LetClause let, Extent value, Dictionary<string, Extent> names)
     {
         var chain = value.Chain + 1;
 
@@ -90,9 +117,7 @@ internal sealed class QueryLimits
         }
 
         // A collection is read again wherever it is used; a value is one column or is written once.
-        var isCollection = let.Value.Unwrapped is SubqueryExpression or NameExpression;
-
-        lets[let.Name] = isCollection
+        names[let.Name] = let.NamesCollection
             ? value with
             {
                 Chain = chain,
@@ -100,9 +125,9 @@ internal sealed class QueryLimits
             : new Extent(value.Height, chain, Queries: 0, Parts: 1);
     }
 
-    private Extent Read(Expression expression, Dictionary<string, Extent> lets)
+    private Extent Read(Expression expression, Dictionary<string, Extent> names)
     {
-        var extent = Measure(expression, lets);
+        var extent = Measure(expression, names);
 
         if (extent.Height > ExpressionParser.MaxHeight)
         {
@@ -112,58 +137,95 @@ internal sealed class QueryLimits
             );
         }
 
-        if (extent.Queries > UnitParser.MaxQueryNesting)
+        if (extent.Queries > MaxQueryNesting)
         {
             Refuse(
                 expression.Location,
-                $"queries and aggregates nest at most {UnitParser.MaxQueryNesting} deep"
+                $"queries and aggregates nest at most {MaxQueryNesting} deep"
             );
         }
 
-        if (extent.Parts > MaxExpandedParts)
-        {
-            Refuse(
-                expression.Location,
-                $"with the collections it names, a query has at most {MaxExpandedParts} parts"
-            );
-        }
+        CheckParts(extent, expression.Location);
 
         return extent;
     }
 
-    private Extent Measure(Expression expression, Dictionary<string, Extent> lets)
+    private void CheckParts(Extent extent, LocationInfo location)
     {
-        if (expression is NameExpression name)
+        if (extent.Parts > MaxParts)
         {
-            return lets.TryGetValue(name.Segments[0].Text, out var named)
-                ? named
-                : new Extent(1, 0, 0, 1);
-        }
-
-        if (expression is SubqueryExpression subquery)
-        {
-            var inner = Block(
-                subquery.Query,
-                new Dictionary<string, Extent>(lets, StringComparer.Ordinal),
-                subquery.Location
+            Refuse(
+                location,
+                $"with all that is written more than once, a query has at most {MaxParts} parts"
             );
-
-            return inner.Within(queries: 1);
         }
+    }
 
-        var parts = expression.Children.Aggregate(
-            default(Extent),
-            (all, x) => all.Beside(Measure(x, lets))
-        );
+    private Extent Measure(Expression expression, Dictionary<string, Extent> names)
+    {
+        switch (expression)
+        {
+            case NameExpression name:
+                return names.TryGetValue(name.Segments[0].Text, out var named)
+                    ? named
+                    : new Extent(1, 0, 0, 1);
+
+            case SubqueryExpression subquery:
+                var inside = new Dictionary<string, Extent>(names, StringComparer.Ordinal);
+
+                var block = Block(subquery.Query, inside, subquery.Location);
+
+                return block.Within(queries: 1) with
+                {
+                    Selected = block.Selected,
+                };
+
+            case GroupedExpression group:
+                var inner = Measure(group.Inner, names);
+
+                return inner.Within(queries: 0) with
+                {
+                    Selected = inner.Selected,
+                };
+
+            case CallExpression call when CollectionMethods.Contains(call.Method):
+                return Aggregate(call, names);
+
+            default:
+                return Parts(expression.Children, names).Within(queries: 0);
+        }
+    }
+
+    private Extent Aggregate(CallExpression call, Dictionary<string, Extent> names)
+    {
+        var receiver = Measure(call.Receiver, names);
+        var parts = receiver;
+
+        // The parameter of a lambda over a query that selects one value is that value, written at each use.
+        if (call.Arguments.Count == 1 && call.Arguments[0] is LambdaExpression lambda)
+        {
+            var inside = receiver.Selected is null
+                ? names
+                : new Dictionary<string, Extent>(names, StringComparer.Ordinal)
+                {
+                    [lambda.Parameter] = receiver.Selected,
+                };
+
+            parts = parts.Beside(Measure(lambda.Body, inside));
+        }
+        else
+        {
+            parts = parts.Beside(Parts(call.Arguments, names));
+        }
 
         // An aggregate of a query in parentheses reads the one collection that the query is.
-        var readsCollection =
-            expression is CallExpression call
-            && CollectionMethods.Contains(call.Method)
-            && call.Receiver.Unwrapped is not SubqueryExpression;
+        var isOfQuery = call.Receiver.Unwrapped is SubqueryExpression;
 
-        return parts.Within(queries: readsCollection ? 1 : 0);
+        return parts.Within(queries: isOfQuery ? 0 : 1);
     }
+
+    private Extent Parts(IEnumerable<Expression> expressions, Dictionary<string, Extent> names) =>
+        expressions.Aggregate(Extent.None, (all, x) => all.Beside(Measure(x, names)));
 
     private void Refuse(LocationInfo location, string message)
     {
@@ -171,19 +233,34 @@ internal sealed class QueryLimits
         _problem ??= message;
     }
 
-    /// <summary>How far a part of a query goes: down, through names, through queries and in all.</summary>
-    private readonly record struct Extent(int Height, int Chain, int Queries, int Parts)
+    /// <summary>
+    /// How far a part of a query goes: down, through names, through queries and in all, and, of a query that selects
+    /// one value, how far that value goes.
+    /// </summary>
+    private sealed record Extent(
+        int Height,
+        int Chain,
+        int Queries,
+        int Parts,
+        Extent? Selected = null
+    )
     {
+        public static readonly Extent None = new(0, 0, 0, 0);
+
+        // Capped, so that what doubles with each name does not overflow on the way to being refused.
+        public static int Sum(int one, int other) => Math.Min(one + other, MaxParts + 1);
+
         public Extent Beside(Extent other) =>
             new(
                 Math.Max(Height, other.Height),
                 Math.Max(Chain, other.Chain),
                 Math.Max(Queries, other.Queries),
-                Parts + other.Parts
+                Sum(Parts, other.Parts)
             );
 
-        // Capped, so that what doubles with each name does not overflow on the way to being refused.
+        public Extent WithParts(int more) => this with { Parts = Sum(Parts, more) };
+
         public Extent Within(int queries) =>
-            new(Height + 1, Chain, Queries + queries, Math.Min(Parts + 1, MaxExpandedParts + 1));
+            new(Height + 1, Chain, Queries + queries, Sum(Parts, 1));
     }
 }

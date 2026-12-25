@@ -22,6 +22,9 @@ internal sealed class Stage
 
     public SqlLimit? Skip { get; set; }
 
+    /// <summary>Whether a <c>join</c> may give a row of the source more than once.</summary>
+    public bool MayRepeatRows { get; set; }
+
     public bool IsPaged => Take is not null || Skip is not null;
 }
 
@@ -108,7 +111,8 @@ internal sealed class QueryStages
             Take = Current.Take,
             Skip = Current.Skip,
             Distinct = selection.Distinct,
-            IsOrderTotal = SourceOrder.Count > 0,
+            // A row that a join gives twice has one place in the order of the source and two among the rows.
+            IsOrderTotal = SourceOrder.Count > 0 && !All.Any(x => x.MayRepeatRows),
         };
 
         return Over(rows, block, alias);
