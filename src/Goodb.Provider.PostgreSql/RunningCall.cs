@@ -8,12 +8,18 @@ namespace Goodb.Provider.PostgreSql;
 /// <remarks>
 /// A struct, so that a session allocates nothing for it. It changes in place: its field is not to be read-only, and it
 /// is not to be copied.
+/// <para>
+/// One mark, for a session runs one call at a time. It leans on the driver to refuse the second one: two calls made at
+/// once, where the second starts on the driver after the first ended there and before its mark is gone, are not covered.
+/// </para>
 /// </remarks>
 internal struct RunningCall
 {
     private int _state;
 
     public bool IsCommit => (State)Volatile.Read(ref _state) == State.Committing;
+
+    public bool IsDisposed => IsDisposedState((State)Volatile.Read(ref _state));
 
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ThrowIfDisposed() => ThrowIfDisposed((State)Volatile.Read(ref _state));
@@ -96,7 +102,7 @@ internal struct RunningCall
         {
             var state = (State)Volatile.Read(ref _state);
 
-            if (state is State.ClosePending or State.Closed)
+            if (IsDisposedState(state))
             {
                 return false;
             }
@@ -119,11 +125,10 @@ internal struct RunningCall
         return found;
     }
 
+    private static bool IsDisposedState(State state) => state is State.ClosePending or State.Closed;
+
     private static void ThrowIfDisposed(State state) =>
-        ObjectDisposedException.ThrowIf(
-            state is State.ClosePending or State.Closed,
-            typeof(PostgreSqlSession)
-        );
+        ObjectDisposedException.ThrowIf(IsDisposedState(state), typeof(PostgreSqlSession));
 
     private State Exchange(State next, State expected) =>
         (State)Interlocked.CompareExchange(ref _state, (int)next, (int)expected);

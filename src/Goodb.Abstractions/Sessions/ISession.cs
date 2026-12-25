@@ -22,7 +22,7 @@ namespace Goodb.Abstractions.Sessions;
 /// </para>
 /// <para>
 /// A session can be disposed while a call of it has not ended, as when a caller stops waiting for it. It takes no
-/// further call, and the call may go on: its connection is closed no later than when it ends.
+/// further statement, and the call may go on: its connection is closed no later than when it ends.
 /// </para>
 /// </remarks>
 public interface ISession : IAsyncDisposable
