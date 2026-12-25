@@ -63,6 +63,15 @@ public sealed class AnnotationConverterTests
         "entity E { n: Int { constraint one_of(-1e1, 2E2); } r: Double { constraint max(2.5e-3); } }",
         "entity E { @one_of(-1e1, 2E2) n: Int; @max(2.5e-3) r: Double; }"
     )]
+    // A comma after the last one was read by the compiler of those forms.
+    [Arguments(
+        "entity E { n: Int { constraint one_of(1, 2,); } }",
+        "entity E { @one_of(1, 2) n: Int; }"
+    )]
+    [Arguments(
+        "entity E { a: Int; b: Int; constraint unique on (a, b,); }",
+        "@unique(a, b) entity E { a: Int; b: Int; }"
+    )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
         var (exitCode, converted) = Convert("schema.goql", old);
@@ -381,6 +390,37 @@ public sealed class AnnotationConverterTests
         "scalar S extending Int { constraint max(max = ); }",
         "'max' has an argument that is no value"
     )]
+    [Arguments(
+        "entity E { a: Int { constraint one_of(1 2); } }",
+        "'one_of' has arguments without a ',' between them"
+    )]
+    [Arguments(
+        "entity E { a: String { constraint one_of(\"a\"\"b\"); } }",
+        "'one_of' has arguments without a ',' between them"
+    )]
+    [Arguments(
+        "entity E { a: Int { constraint range(min = 1 max = 2); } }",
+        "'range' has arguments without a ',' between them"
+    )]
+    [Arguments(
+        "scalar S extending Int { constraint one_of(1 -2); }",
+        "'one_of' has arguments without a ',' between them"
+    )]
+    [Arguments(
+        "entity E { a: Int; b: Int; constraint unique on (a b); }",
+        "'unique' has an 'on (…)' that is no list of members"
+    )]
+    [Arguments(
+        "entity E { a: Int; b: Int; constraint primary on (a.b); }",
+        "'primary' has an 'on (…)' that is no list of members"
+    )]
+    [Arguments(
+        "entity E { a: Int; b: Int; constraint unique on (a,, b); }",
+        "'unique' has an 'on (…)' that is no list of members"
+    )]
+    [Arguments("entity E db(\"a\" \"b\") { a: Int; }", "db(…) after an entity takes")]
+    [Arguments("entity E db(\"a\", \"b\",) { a: Int; }", "db(…) after an entity takes")]
+    [Arguments("module m db(\"a\",);", "db(…) after 'module' takes one name")]
     public async Task Leaves_and_reports_what_it_cannot_write(string old, string note)
     {
         var (exitCode, converted, output) = Run("schema.goql", old);

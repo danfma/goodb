@@ -227,6 +227,12 @@ internal sealed record Statement(
     int End
 )
 {
+    /// <summary>Whether a value of the arguments is followed by another with no ',' between them.</summary>
+    public bool HasJoinedArguments { get; init; }
+
+    /// <summary>Whether <c>on (…)</c> is other than names with a ',' between them.</summary>
+    public bool HasMalformedTargets { get; init; }
+
     /// <summary>Where the expression of a check stands, comments included.</summary>
     public (int Start, int End) ExpressionSpan { get; init; }
 
@@ -363,13 +369,13 @@ internal sealed class OldStatements(string text, GoqlCode code)
 
         if (
             ReadParenthesized(start + 2, isCheck: isConstraint && name == "check")
-            is not var (arguments, expression, afterArguments)
+            is not var (arguments, expression, afterArguments, joined)
         )
         {
             return null;
         }
 
-        var (targets, afterTargets) = ReadTargets(afterArguments);
+        var (targets, afterTargets, malformed) = ReadTargets(afterArguments);
 
         var sqlName =
             code.Is(afterTargets, "as") && afterTargets + 1 < code.Count
@@ -391,6 +397,8 @@ internal sealed class OldStatements(string text, GoqlCode code)
                     code[end].End
                 )
                 {
+                    HasJoinedArguments = joined,
+                    HasMalformedTargets = malformed,
                     ExpressionSpan = SpanOf(expression, start + 3),
                 },
                 end + 1
@@ -403,17 +411,28 @@ internal sealed class OldStatements(string text, GoqlCode code)
             ? default
             : (code[first].Start, code[first].Start + expression.Length);
 
-    /// <summary>The names of <c>db(…)</c>, and where its <c>)</c> is, or -1 when it is not closed.</summary>
+    /// <summary>
+    /// The names of <c>db(…)</c>, and where its <c>)</c> is, or -1 when it is not closed. No names when a ',' is
+    /// missing or left over.
+    /// </summary>
     public (List<string> Names, int Close) DatabaseNames(int db)
     {
         var names = new List<string>();
 
-        for (var i = db + 2; i < code.Count; i++)
+        var first = db + 2;
+        var isList = true;
+
+        for (var i = first; i < code.Count; i++)
         {
             if (code.Is(i, ")"))
             {
-                return (names, i);
+                // Name, ',', name: the last thing is a name.
+                isList &= i == first || (i - first) % 2 == 1;
+
+                return (isList ? names : [], i);
             }
+
+            isList &= code.Is(i, ",") == ((i - first) % 2 == 1);
 
             if (code[i].Kind == Lexeme.Text)
             {
@@ -431,12 +450,13 @@ internal sealed class OldStatements(string text, GoqlCode code)
     private (
         List<(string? Name, Token Value)> Arguments,
         string Expression,
-        int Next
+        int Next,
+        bool Joined
     )? ReadParenthesized(int open, bool isCheck)
     {
         if (!code.Is(open, "("))
         {
-            return ([], string.Empty, open);
+            return ([], string.Empty, open, false);
         }
 
         var first = open + 1;
@@ -457,18 +477,24 @@ internal sealed class OldStatements(string text, GoqlCode code)
 
         if (!isCheck)
         {
-            return (Arguments(first, next - 1), string.Empty, next);
+            var (arguments, joined) = Arguments(first, next - 1);
+
+            return (arguments, string.Empty, next, joined);
         }
 
         var expression =
             next - 1 > first ? text[code[first].Start..code[next - 2].End] : string.Empty;
 
-        return ([], expression, next);
+        return ([], expression, next, false);
     }
 
-    private List<(string? Name, Token Value)> Arguments(int first, int close)
+    private (List<(string? Name, Token Value)> Arguments, bool Joined) Arguments(
+        int first,
+        int close
+    )
     {
         var arguments = new List<(string?, Token)>();
+        var joined = false;
 
         for (var i = first; i < close; i++)
         {
@@ -482,32 +508,39 @@ internal sealed class OldStatements(string text, GoqlCode code)
             }
 
             arguments.Add((name, value));
-            i += code.Is(i + 1, ",") ? 1 : 0;
+            var separated = code.Is(i + 1, ",");
+            joined |= !separated && i + 1 < close;
+            i += separated ? 1 : 0;
         }
 
-        return arguments;
+        return (arguments, joined);
     }
 
-    private (List<string> Targets, int Next) ReadTargets(int on)
+    private (List<string> Targets, int Next, bool Malformed) ReadTargets(int on)
     {
         var targets = new List<string>();
 
         if (!code.Is(on, "on") || !code.Is(on + 1, "("))
         {
-            return (targets, on);
+            return (targets, on, false);
         }
 
-        var cursor = on + 2;
+        var first = on + 2;
+        var cursor = first;
+        var malformed = false;
 
         for (; cursor < code.Count && !code.Is(cursor, ")"); cursor++)
         {
+            // Name, ',', name; a ',' after the last one was read.
+            malformed |= (cursor - first) % 2 == 0 ? !code.Word(cursor) : !code.Is(cursor, ",");
+
             if (!code.Is(cursor, ","))
             {
                 targets.Add(code[cursor].Value);
             }
         }
 
-        return (targets, cursor + 1);
+        return (targets, cursor + 1, malformed);
     }
 }
 
@@ -537,9 +570,22 @@ internal sealed class NewAnnotations(string text, Findings findings)
             return Call("check", [statement.Expression], statement.SqlName);
         }
 
-        var values = targets ? [.. statement.Targets] : Values(statement);
+        var values = targets ? Members(statement) : Values(statement);
 
         return values is null ? null : Call(statement.Name, values, statement.SqlName);
+    }
+
+    // Written as annotations, what has no ',' between it would be read as a list it never was.
+    private List<string>? Members(Statement statement)
+    {
+        if (!statement.HasMalformedTargets)
+        {
+            return [.. statement.Targets];
+        }
+
+        Refuse(statement, "has an 'on (…)' that is no list of members");
+
+        return null;
     }
 
     // An empty name has always meant no name of its own: nothing replaces it.
@@ -580,6 +626,13 @@ internal sealed class NewAnnotations(string text, Findings findings)
         if (arguments.Any(x => x.Value.Kind == Lexeme.Punctuation))
         {
             Refuse(statement, "has an argument that is no value");
+
+            return null;
+        }
+
+        if (statement.HasJoinedArguments)
+        {
+            Refuse(statement, "has arguments without a ',' between them");
 
             return null;
         }
