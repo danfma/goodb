@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Emit;
 

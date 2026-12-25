@@ -48,8 +48,10 @@ everything about the files of a project. The server, completion, hover, definiti
   the library, behind `MigrationSet` and `MigrationReplay`.
 - **FR-007**: A file with a syntax error still has judged every unit that the parser kept. Not generating code for such a
   file is a decision of the generator, and stays as it was: it reports the syntax errors of the file and nothing about its
-  units. So for a project without syntax errors the entry and the generator give the same diagnostics, and with them the
-  entry gives at least those of the generator.
+  units. In the same way, the entry says nothing of a unit that reaches an entity that lacks members (035) and judges the
+  others, where the generator, which writes one class for the queries of a file and one for its mutations, says nothing of
+  any of them. For a project without either, the entry and the generator give the same diagnostics; with them, the entry
+  gives at least those of the generator.
 
 The shape of the entry:
 

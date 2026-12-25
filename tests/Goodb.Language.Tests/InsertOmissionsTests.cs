@@ -1,0 +1,84 @@
+using System.Linq;
+using System.Threading.Tasks;
+using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Command;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Projects;
+using Goodb.SourceGeneration.Schema;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Language.Tests;
+
+// Feature 036: one answer to who fills what an insert leaves out, which the rules, the statement and the documentation
+// of the generated method read.
+public sealed class InsertOmissionsTests
+{
+    private const string Text = """
+        module shop;
+
+        entity Album {
+          @primary id: Int;
+        }
+
+        entity Playlist {
+          @primary id: Int;
+          tracks: List<Track>(index: rank);
+        }
+
+        entity Track {
+          @primary @generated id: Int;
+          playlist: Playlist;
+          album: Album;
+          rank: Int;
+          @default(0) plays: Int;
+          @concurrency version: Int;
+          title: String;
+          note: String?;
+        }
+
+        mutation add(list: Int) { insert Track t { t.playlist = list } }
+
+        mutation rename(id: Int) { update Track t where t.id == id set { t.title = "a" } }
+        """;
+
+    [Test]
+    public async Task Each_member_left_out_is_of_the_one_that_fills_it()
+    {
+        var omitted = Of("add");
+
+        await Assert.That(omitted.ByDatabase.Select(x => x.Name)).IsEquivalentTo(["id"]);
+
+        await Assert
+            .That(omitted.BySchema.Select(x => x.Name))
+            .IsEquivalentTo(["plays", "version"]);
+
+        await Assert.That(omitted.ByPosition.Select(x => x.Member.Name)).IsEquivalentTo(["rank"]);
+        await Assert.That(omitted.ByNobody).IsEquivalentTo(["title", "album"]);
+    }
+
+    [Test]
+    public async Task An_update_leaves_nothing_out()
+    {
+        await Assert.That(Of("rename")).IsEqualTo(InsertOmissions.None);
+    }
+
+    private static InsertOmissions Of(string mutation)
+    {
+        var file = ProjectCheck
+            .Run(
+                [new ProjectFile("schema/shop.goql", Text)],
+                new GeneratorConfig("", "", NamingConvention.SnakeCase, default)
+            )
+            .Files[0];
+
+        var entity = file.Schema.Entities.Single(x => x.Name == "Track");
+
+        return InsertOmissions.Of(
+            file.Units.Commands.Single(x => x.Name == mutation),
+            entity,
+            ListPosition.ByElement(file.Schema.Entities)["Track"]
+        );
+    }
+}

@@ -47,7 +47,7 @@ internal static class MutationPlanner
                 result,
                 CommandStatements.Of(command, root, convention, result, translated),
                 translated.Binds,
-                entities.PositionsOf(root)
+                translated.Omitted
             );
         }
 
@@ -152,17 +152,20 @@ internal static class MutationPlanner
             // Bound after the values of the insert, which the statement writes first.
             var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
 
-            var positions =
-                command.Kind == CommandKind.Insert
-                    ? SchemaFill
-                        .OfPositions(command, root, entities, convention, assignments)
-                        .ToList()
-                    : [];
+            var omitted = InsertOmissions.Of(command, root.Model, entities.PositionsOf(root));
 
-            var translated = new TranslatedCommand(assignments, onConflict, where, scope.Binds)
-            {
-                Positions = positions,
-            };
+            var positions = SchemaFill
+                .OfPositions(omitted, root, entities, convention, assignments)
+                .ToList();
+
+            var translated = new TranslatedCommand(
+                assignments,
+                onConflict,
+                where,
+                scope.Binds,
+                positions,
+                omitted
+            );
 
             statements.Add(command, translated);
 

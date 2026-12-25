@@ -4,9 +4,19 @@ using System.Globalization;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Migrations.Files;
+
+/// <summary>A line of the file as it is, whatever it says.</summary>
+/// <param name="Text">The line, without its end.</param>
+/// <param name="Number">Which line it is, from one.</param>
+/// <param name="Location">Where the line is.</param>
+internal sealed record LockLine(string Text, int Number, LocationInfo Location);
+
+/// <summary>What one line gave: a migration, or why it cannot be read. One of the two is null.</summary>
+/// <param name="Entry">The migration that the line names.</param>
+/// <param name="Problem"><c>ORM234</c> or <c>ORM248</c>.</param>
+internal sealed record LockLineReading(LockEntry? Entry, DiagnosticInfo? Problem);
 
 /// <summary>One line of the lock.</summary>
 /// <param name="Name">The name of the migration, without its number.</param>
@@ -45,7 +55,8 @@ internal sealed record MigrationLock(
     // The version of the lock itself, not of the language of its migrations.
     private const int LockVersion = 1;
 
-    private const string Magic = "goodb-migrations";
+    /// <summary>The word that the first line starts with.</summary>
+    public const string Magic = "goodb-migrations";
     private const string Naming = "naming=";
 
     private static readonly string[] ConflictMarkers = ["<<<<<<<", "|||||||", "=======", ">>>>>>>"];
@@ -71,7 +82,7 @@ internal sealed record MigrationLock(
             );
         }
 
-        var header = lines.Count > 0 ? lines[0] : new Line(string.Empty, 1, At(path, 0, 0, 0));
+        var header = lines.Count > 0 ? lines[0] : new LockLine(string.Empty, 1, At(path, 0, 0, 0));
 
         if (ConventionOf(header, out var problem) is not { } convention)
         {
@@ -89,8 +100,40 @@ internal sealed record MigrationLock(
             );
     }
 
+    /// <summary>Reads a line that is not the first one, by itself.</summary>
+    public static LockLineReading ReadEntry(LockLine line)
+    {
+        var fields = line.Text.Split(' ');
+
+        if (line.Text.Length == 0)
+        {
+            return new LockLineReading(null, CannotRead(line.Location, "an empty line"));
+        }
+
+        if (
+            fields.Length > 1
+            && MigrationLanguageVersion.From(fields[fields.Length - 1]) is { IsKnown: false } newer
+        )
+        {
+            return new LockLineReading(
+                null,
+                Newer(line.Location, newer, MigrationLanguageVersion.Current)
+            );
+        }
+
+        return EntryOf(fields, line) is { } entry
+            ? new LockLineReading(entry, null)
+            : new LockLineReading(
+                null,
+                CannotRead(
+                    line.Location,
+                    $"a line is 'name sha256:… {MigrationLanguageVersion.Current}'"
+                )
+            );
+    }
+
     private static List<LockEntry> EntriesOf(
-        IEnumerable<Line> lines,
+        IEnumerable<LockLine> lines,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -99,28 +142,11 @@ internal sealed record MigrationLock(
 
         foreach (var line in lines)
         {
-            var parts = line.Text.Split(' ');
+            var reading = ReadEntry(line);
 
-            if (line.Text.Length == 0)
+            if (reading.Entry is not { } entry)
             {
-                diagnostics.Add(CannotRead(line.Location, "an empty line"));
-            }
-            else if (
-                parts.Length > 1
-                && MigrationLanguageVersion.From(parts[parts.Length - 1])
-                    is { IsKnown: false } newer
-            )
-            {
-                diagnostics.Add(Newer(line.Location, newer, MigrationLanguageVersion.Current));
-            }
-            else if (EntryOf(parts, line) is not { } entry)
-            {
-                diagnostics.Add(
-                    CannotRead(
-                        line.Location,
-                        $"a line is 'name sha256:… {MigrationLanguageVersion.Current}'"
-                    )
-                );
+                diagnostics.Add(reading.Problem!);
             }
             else if (!names.Add(entry.Name))
             {
@@ -136,7 +162,7 @@ internal sealed record MigrationLock(
     }
 
     // The entry that the fields of a line write, or null.
-    private static LockEntry? EntryOf(string[] fields, Line line) =>
+    private static LockEntry? EntryOf(string[] fields, LockLine line) =>
         fields.Length == 3
         && MigrationName.From(fields[0]) is { } name
         && MigrationHash.From(fields[1]) is { } hash
@@ -144,8 +170,8 @@ internal sealed record MigrationLock(
             ? new LockEntry(name, hash, version, line.Number, line.Location)
             : null;
 
-    // What the first line writes, or null with what is wrong with it.
-    private static NamingConvention? ConventionOf(Line header, out DiagnosticInfo? problem)
+    /// <summary>What the first line writes, or null with what is wrong with it.</summary>
+    public static NamingConvention? ConventionOf(LockLine header, out DiagnosticInfo? problem)
     {
         var fields = header.Text.Split(' ');
         var written = fields.Length > 1 && fields[0] == Magic ? fields[1] : string.Empty;
@@ -177,13 +203,13 @@ internal sealed record MigrationLock(
         return convention;
     }
 
-    private static bool IsConflictMarker(Line line) =>
+    private static bool IsConflictMarker(LockLine line) =>
         ConflictMarkers.Any(x => line.Text.StartsWith(x, StringComparison.Ordinal));
 
-    // Without the line ends; the empty lines that end the file are not lines of it.
-    private static List<Line> LinesOf(string path, string text)
+    /// <summary>The lines of a file. The empty ones that end it are not lines of it.</summary>
+    public static IReadOnlyList<LockLine> LinesOf(string path, string text)
     {
-        var lines = new List<Line>();
+        var lines = new List<LockLine>();
         var start = text.Length > 0 && text[0] == '\uFEFF' ? 1 : 0;
 
         while (start < text.Length)
@@ -193,7 +219,7 @@ internal sealed record MigrationLock(
             var length = end > start && text[end - 1] == '\r' ? end - start - 1 : end - start;
 
             lines.Add(
-                new Line(
+                new LockLine(
                     text.Substring(start, length),
                     lines.Count + 1,
                     At(path, lines.Count, start, length)
@@ -240,6 +266,4 @@ internal sealed record MigrationLock(
                 known.ToString(CultureInfo.InvariantCulture),
             ])
         );
-
-    private sealed record Line(string Text, int Number, LocationInfo Location);
 }

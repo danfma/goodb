@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Files;
 using Goodb.Migrations.Authoring.Planning;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
@@ -88,11 +89,7 @@ internal sealed class MigrationAuthor
             convention
         );
 
-        var broken = after
-            .Diagnostics.Where(x =>
-                x.IsError && x.Descriptor != DiagnosticDescriptors.UndecidedChange
-            )
-            .ToList();
+        var broken = after.Diagnostics.Where(ReplayedDirectory.KeepsFromWriting).ToList();
 
         if (broken.Count > 0)
         {

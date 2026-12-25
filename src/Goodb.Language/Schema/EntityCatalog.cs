@@ -66,55 +66,53 @@ internal sealed class EntityCatalog
         string unitNamespace
     )
     {
-        var declarations = schemas
-            .SelectMany(x => x.Entities, (schema, entity) => (Schema: schema, Entity: entity))
-            .ToList();
+        var files = schemas.ToList();
 
         var homonyms = new HashSet<string>(
-            declarations
+            files
+                .SelectMany(
+                    x => x.Entities,
+                    (schema, entity) => (schema.ModuleName, Entity: entity)
+                )
                 .Where(x => !x.Entity.IsTemplate)
                 .GroupBy(x => x.Entity.Name, System.StringComparer.Ordinal)
-                .Where(x => x.Select(d => d.Schema.ModuleName).Distinct().Count() > 1)
+                .Where(x => x.Select(d => d.ModuleName).Distinct().Count() > 1)
                 .Select(x => x.Key),
             System.StringComparer.Ordinal
         );
 
-        var namespaces = declarations
-            .Select(x => x.Schema)
-            .Distinct()
-            .ToDictionary(x => x, x => config.NamespaceOf(x.FilePath, x.ModuleName));
-
-        // A list reaches the entities of its own file alone.
-        var positions = namespaces.Keys.ToDictionary(
-            x => x,
-            x => ListPosition.ByElement(x.Entities)
-        );
-
-        foreach (var (schema, entity) in declarations)
+        // File by file, so that nothing is looked up by a schema, whose hash is that of all it declares.
+        foreach (var schema in files)
         {
-            var @namespace = namespaces[schema];
+            var @namespace = config.NamespaceOf(schema.FilePath, schema.ModuleName);
 
-            var isInScope = @namespace == unitNamespace && !homonyms.Contains(entity.Name);
+            // A list reaches the entities of its own file alone.
+            var positions = ListPosition.ByElement(schema.Entities);
 
-            Add(
-                schema,
-                entity,
-                isInScope ? entity.Name : $"global::{@namespace}.{entity.Name}",
-                config.Naming
-            );
-
-            if (!entity.IsTemplate && positions[schema].TryGetValue(entity.Name, out var kept))
+            foreach (var entity in schema.Entities)
             {
-                _positions[(schema.ModuleName, entity.Name)] = kept;
+                var isInScope = @namespace == unitNamespace && !homonyms.Contains(entity.Name);
+
+                Add(
+                    schema,
+                    entity,
+                    isInScope ? entity.Name : $"global::{@namespace}.{entity.Name}",
+                    config.Naming
+                );
+
+                if (!entity.IsTemplate && positions.TryGetValue(entity.Name, out var kept))
+                {
+                    _positions[(schema.ModuleName, entity.Name)] = kept;
+                }
             }
         }
     }
 
     /// <summary>
-    /// Whether what was asked for is an entity that lacks members for a broken alias or a refused trait: what would be
-    /// found wrong with a unit that reaches it follows from that (035).
+    /// How many times what was asked for was an entity that lacks members for a broken alias or a refused trait: what
+    /// would be found wrong with a unit that reaches one follows from that (035).
     /// </summary>
-    public bool ReachedLackingEntity { get; private set; }
+    public int LackingEntitiesReached { get; private set; }
 
     /// <summary>The entity <paramref name="name"/> means in <paramref name="module"/>, if it means exactly one.</summary>
     public CatalogEntity? Find(string name, string module)
@@ -129,7 +127,10 @@ internal sealed class EntityCatalog
             : byModule.Count == 1 ? byModule.Values.First()
             : null;
 
-        ReachedLackingEntity |= found is { Model.LacksMembers: true };
+        if (found is { Model.LacksMembers: true })
+        {
+            LackingEntitiesReached++;
+        }
 
         return found;
     }

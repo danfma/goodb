@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;

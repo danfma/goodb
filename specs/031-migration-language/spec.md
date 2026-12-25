@@ -876,7 +876,27 @@ ORM236 migrations/0002_add_mobile.goqm(4): Customer.phone already exists; 0002_a
 Nothing was changed. Edit one of the two files and run rebase again.
 ```
 
-`--onto` defaults to the default branch of `origin`. Without Git: `rebase --move add_mobile`. After a rebase `create` shows
+It refuses, and changes nothing, when the files or the locks cannot be read whole (a name that is not one of a migration,
+two files with one name, another naming convention, a newer language), and when it does not know an order:
+
+- the other lock lists a migration that no file here has: merge that branch first;
+- two of mine have **one number** (`ORM231`);
+- the lock lists two of mine **in another order than their numbers** (`ORM234`). So it is after the second commit of a
+  `git rebase` when each of two commits brought a migration: the first one was renumbered above the second. Rename the
+  files, and put the lines of the lock in that order;
+- a line of the lock cannot be read (`ORM234`, at that line), since writing the lock again would lose it, and the order
+  it gives.
+
+A migration of mine that has no line in the lock is taken in the order of its number, which is all there is to know it by.
+Taking a line out by hand while a conflict is resolved therefore takes out what the lock said about its order: the result
+names the files that were renumbered.
+
+A name is all that says whose a migration is. The lock never gets a new hash for a file that the other lock lists: it stays the
+one of that lock, or the one that `migration lock` wrote here for the file as it is, and one that differs is `ORM235`. A
+line of mine whose file is gone leaves the lock, and the result names it. Stopped half way, `rebase` is run again and
+finishes.
+
+`--onto` defaults to the default branch of `origin`, as it was fetched last. Without Git: `rebase --move add_mobile`. After a rebase `create` shows
 whatever the merged schema still differs in.
 
 Two migrations with the **same name** from two branches are either one path (Git reports an add/add conflict) or two numbers

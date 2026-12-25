@@ -46,13 +46,13 @@ internal static class DatabaseLowering
     public static IEnumerable<EntityTable> TablesOf(SchemaModel module, NamingConvention convention)
     {
         var schema = EntityTables.SchemaOf(module, convention);
-        var reachable = module.Reachable;
+        var targets = ReferenceTargets.Of(module.Reachable);
 
         return module
             .Entities.Where(x => !x.IsTemplate)
             .Select(entity => new EntityTable(
                 entity,
-                TableLowering.BuildCreateTable(entity, schema, convention, reachable) with
+                TableLowering.BuildCreateTable(entity, schema, convention, targets) with
                 {
                     Entity = $"{module.ModuleName}.{entity.Name}",
                 }

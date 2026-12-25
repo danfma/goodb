@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -16,17 +17,17 @@ internal static class EntityShapes
     /// <param name="entity">An entity that passed the rules of a schema.</param>
     /// <param name="module">The name of its module.</param>
     /// <param name="moduleSchema">The database schema of the module.</param>
-    /// <param name="declared">The entities that its references reach.</param>
+    /// <param name="targets">The entities that its references reach.</param>
     /// <param name="convention">The naming convention.</param>
     public static EntityShape Of(
         EntityModel entity,
         string module,
         string moduleSchema,
-        IReadOnlyList<EntityModel> declared,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
-        var table = TableLowering.BuildCreateTable(entity, moduleSchema, convention, declared);
+        var table = TableLowering.BuildCreateTable(entity, moduleSchema, convention, targets);
 
         var members = table
             .Columns.Where(x => x.Member is not null)

@@ -114,6 +114,52 @@ public sealed class ParityTests
         await Assert.That(library.Select(Id)).IsEquivalentTo(["ORM001", "ORM011"]);
     }
 
+    [Test]
+    public async Task The_library_alone_judges_the_units_beside_one_that_reaches_a_lacking_entity()
+    {
+        var files = new List<(string, string)>
+        {
+            (
+                "schema/app.goql",
+                """
+                module app;
+
+                alias Loop = Loop;
+
+                entity Whole {
+                  @primary id: Int;
+                }
+
+                entity Lacking {
+                  @primary id: Int;
+                  value: Loop;
+                }
+
+                query lacking() { from l in Lacking where l.value == 1 select l }
+
+                query unknown() { from w in Whole where w.missing == 1 select w }
+
+                mutation remove_lacking() { delete Lacking l where l.value == 1 }
+
+                mutation remove_unknown() { delete Whole w where w.gone == 1 }
+                """
+            ),
+        };
+
+        var settings = new GeneratorConfig("", "", NamingConvention.SnakeCase, default);
+
+        var generator = Reports.OfTheGenerator(files, settings);
+        var library = Reports.OfTheLibrary(files, settings);
+
+        await Assert.That(generator.Count).IsEqualTo(1);
+
+        await Assert
+            .That(library.Except(generator).Select(Id))
+            .IsEquivalentTo(["ORM011", "ORM011"]);
+
+        await Assert.That(generator.Except(library)).IsEmpty();
+    }
+
     private static async Task AssertSame(
         IReadOnlyList<(string Path, string Text)> files,
         GeneratorConfig settings

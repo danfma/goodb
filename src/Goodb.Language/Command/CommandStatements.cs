@@ -8,16 +8,20 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>What a command writes and filters by, with the values it binds.</summary>
+/// <param name="Assignments">What it assigns.</param>
+/// <param name="OnConflict">What its <c>on conflict … update</c> assigns.</param>
+/// <param name="Where">The conditions it filters by.</param>
+/// <param name="Binds">The values it binds.</param>
+/// <param name="Positions">The positions that an insert computes, which its assignments do not give.</param>
+/// <param name="Omitted">What an insert leaves out; nothing for another command.</param>
 internal sealed record TranslatedCommand(
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlAssignment> OnConflict,
     IReadOnlyList<SqlExpr> Where,
-    IReadOnlyList<SqlBind> Binds
-)
-{
-    /// <summary>The positions that an insert computes, which its assignments do not give.</summary>
-    public IReadOnlyList<SqlAssignment> Positions { get; init; } = [];
-}
+    IReadOnlyList<SqlBind> Binds,
+    IReadOnlyList<SqlAssignment> Positions,
+    InsertOmissions Omitted
+);
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
 internal static class CommandStatements
@@ -42,7 +46,7 @@ internal static class CommandStatements
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
             var written = translated
-                .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
+                .Assignments.Concat(SchemaFill.OfInsert(translated.Omitted, convention))
                 .Concat(translated.Positions)
                 .ToList();
 

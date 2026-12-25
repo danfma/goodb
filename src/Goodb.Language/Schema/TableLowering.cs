@@ -20,10 +20,9 @@ internal static class TableLowering
         EntityModel entity,
         string schema,
         NamingConvention convention,
-        IReadOnlyList<EntityModel> declared
+        ReferenceTargets targets
     )
     {
-        var refPkDslTypes = EntityColumns.KeyTypes(declared);
         var tableRef = EntityTables.Of(entity, schema, convention);
         var ddlColumns = entity.Properties.Select(p => ValueColumn(p, convention)).ToList();
 
@@ -32,7 +31,7 @@ internal static class TableLowering
             ddlColumns.Add(
                 new ColumnDef(
                     EntityColumns.ForeignKeyColumn(reference, convention),
-                    GoodbType.From(EntityColumns.ForeignKeyDslType(reference, refPkDslTypes)),
+                    GoodbType.From(EntityColumns.ForeignKeyDslType(reference, targets.KeyTypes)),
                     reference.IsRequired,
                     false,
                     Member: reference.Name
@@ -46,10 +45,10 @@ internal static class TableLowering
                 ddlColumns,
                 BuildTableConstraints(
                     entity,
-                    EntityColumns.ConstraintMembers(entity, refPkDslTypes, convention),
+                    EntityColumns.ConstraintMembers(entity, targets.KeyTypes, convention),
                     convention
                 ),
-                ForeignKeys.Of(entity, declared, schema, convention)
+                ForeignKeys.Of(entity, targets.Entities, schema, convention)
             )
         );
     }

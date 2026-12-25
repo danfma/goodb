@@ -1,0 +1,191 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Files;
+using Goodb.Migrations.Authoring.Rebasing;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Migrations.Files;
+
+namespace Goodb.Migrations.Authoring;
+
+/// <summary>
+/// <c>goodb migration rebase</c> (specs/031, "Rebase"): numbers the migrations of this branch after those of another
+/// and writes the lock again. Everything is replayed in the new order before anything is written. It reads no schema.
+/// </summary>
+internal sealed class MigrationRebase
+{
+    // Nothing applied knows a migration by its number.
+    private const string RenameByHand =
+        "so their order is not known. Rename the files to numbers that are free, in the order they have to run, with "
+        + "the lines of the lock in that order, then run rebase again.";
+
+    private readonly MigrationDirectory _directory;
+
+    public MigrationRebase(MigrationDirectory directory) => _directory = directory;
+
+    /// <summary>Puts what <paramref name="otherLock"/> does not list after what it does.</summary>
+    public RebaseResult Onto(string otherLock) => Make(PlanOnto(otherLock));
+
+    /// <summary>The same, with the lock of the default branch.</summary>
+    public RebaseResult Onto(ILockOfBranch branches) => Onto(branches.ReadDefault());
+
+    /// <summary>The same, with the lock of that branch.</summary>
+    public RebaseResult Onto(ILockOfBranch branches, BranchName branch) =>
+        Onto(branches.Read(branch));
+
+    /// <summary>Puts the migration of that name after all the others.</summary>
+    public RebaseResult Move(MigrationName name) => Make(PlanMove(name));
+
+    /// <summary>What <see cref="Onto(string)"/> would do, without doing it.</summary>
+    public RebasePlan PlanOnto(string otherLock)
+    {
+        var (files, own) = Read();
+        var reading = MigrationLock.Read(MigrationLock.FileName, otherLock);
+
+        if (reading.Lock is not { } other)
+        {
+            return Refused(null, [.. reading.Diagnostics]);
+        }
+
+        var problems = files
+            .Problems(other.Convention)
+            .Concat(own.HeaderProblems(other.Convention))
+            .Concat(own.UnreadableLines())
+            .ToList();
+
+        if (problems.Count > 0)
+        {
+            return Refused(null, problems);
+        }
+
+        var byName = files.Numbered.ToDictionary(x => x.FileName.Name);
+        var missing = other.Entries.Where(x => !byName.ContainsKey(x.Name)).ToList();
+
+        if (missing.Count > 0)
+        {
+            return Refused(MergeFirst(missing), []);
+        }
+
+        var listed = new HashSet<MigrationName>(other.Entries.Select(x => x.Name));
+        var mine = files.Numbered.Where(x => !listed.Contains(x.FileName.Name)).ToList();
+        var tied = MigrationFiles.SharingNumbers(mine);
+
+        if (tied.Count > 0)
+        {
+            return Refused($"Migrations that are new here have one number, {RenameByHand}", tied);
+        }
+
+        var reversed = own.OrderProblems([.. mine.Select(x => x.FileName.Name)]).ToList();
+
+        if (reversed.Count > 0)
+        {
+            return Refused(null, reversed);
+        }
+
+        var theirs = other.Entries.Select(x => Listed(byName[x.Name], x, own));
+        var order = theirs.Concat(mine.Select(x => PlacedMigration.Of(x))).ToList();
+
+        return RebasePlanner.Plan(order, own, other.Convention);
+    }
+
+    /// <summary>What <see cref="Move"/> would do, without doing it.</summary>
+    public RebasePlan PlanMove(MigrationName name)
+    {
+        var (files, own) = Read();
+        var (convention, unreadable) = own.Convention();
+
+        if (convention is not { } written)
+        {
+            return Refused(null, unreadable);
+        }
+
+        var problems = files
+            .Problems(written)
+            .Concat(own.UnreadableLines())
+            .Concat(own.FilelessLines(files))
+            .ToList();
+
+        if (problems.Count > 0)
+        {
+            return Refused(null, problems);
+        }
+
+        if (files.Numbered.FirstOrDefault(x => x.FileName.Name == name) is not { } moved)
+        {
+            return Refused($"There is no migration named '{name}'.", []);
+        }
+
+        var others = files.Numbered.Where(x => x != moved).ToList();
+        var tied = MigrationFiles.SharingNumbers(others);
+
+        if (tied.Count > 0)
+        {
+            return Refused($"Other migrations have one number, {RenameByHand}", tied);
+        }
+
+        var reversed = own.OrderProblems([.. others.Select(x => x.FileName.Name)]).ToList();
+
+        if (reversed.Count > 0)
+        {
+            return Refused(null, reversed);
+        }
+
+        // One that stays keeps the hash of its line, so that a change to it is still told.
+        var staying = others.Select(x =>
+            own.LineOf(x.FileName.Name, MigrationHash.Of(x.Text)) is { } line
+                ? new PlacedMigration(x, line.Hash, line.Hash, line.LanguageVersion)
+                : PlacedMigration.Of(x)
+        );
+
+        return RebasePlanner.Plan([.. staying, PlacedMigration.Of(moved)], own, written);
+    }
+
+    /// <summary>Makes one change of a plan.</summary>
+    public void Make(DirectoryChange change) => change.ApplyTo(_directory);
+
+    private RebaseResult Onto(BranchLock read) =>
+        read.Text is { } text ? Onto(text) : RebaseResult.Refused(read.Problem);
+
+    private RebaseResult Make(RebasePlan plan)
+    {
+        foreach (var change in plan.Changes)
+        {
+            Make(change);
+        }
+
+        return plan.Result;
+    }
+
+    private (MigrationFiles Files, OwnLock Lock) Read()
+    {
+        var all = _directory.Read();
+        var locked = all.Where(x => MigrationDirectoryFile.IsLock(x.Path)).ToList();
+
+        var own = locked is [var one]
+            ? OwnLock.From(one.Path, one.Text)
+            : OwnLock.From(MigrationLock.FileName, text: null);
+
+        return (MigrationFiles.Of(all), own);
+    }
+
+    // The line of the other lock, as it is. A hash that was rewritten here for the file as it is stays too: rebase
+    // computes no hash for a file that the other lock lists.
+    private static PlacedMigration Listed(NumberedMigration file, LockEntry other, OwnLock own)
+    {
+        var current = MigrationHash.Of(file.Text);
+        var isRewrittenHere = own.LineOf(other.Name, current)?.Hash == current;
+
+        return new PlacedMigration(
+            file,
+            isRewrittenHere ? current : other.Hash,
+            other.Hash,
+            other.LanguageVersion
+        );
+    }
+
+    private static string MergeFirst(IEnumerable<LockEntry> missing) =>
+        $"The lock of the other branch lists {string.Join(", ", missing.Select(x => $"'{x.Name}'"))}, which no file "
+        + "here has. Merge that branch first, then run rebase again.";
+
+    private static RebasePlan Refused(string? refusal, IReadOnlyList<DiagnosticInfo> diagnostics) =>
+        RebasePlan.Refused(RebaseResult.Refused(refusal, diagnostics));
+}

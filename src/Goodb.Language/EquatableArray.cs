@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
-namespace Goodb.SourceGeneration.Parsing;
+namespace Goodb.SourceGeneration;
 
 /// <summary>
 /// A small immutable array wrapper with value (element-wise) equality, so incremental-generator

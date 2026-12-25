@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Migrations.Files;
 
@@ -214,7 +213,8 @@ internal sealed record MigrationSet(
                             x,
                             sharing.First().FileName.Label,
                             x.FileName.Label,
-                            Text(sharing.Key)
+                            Text(sharing.Key),
+                            "Run 'goodb migration rebase'."
                         )
                     )
             );

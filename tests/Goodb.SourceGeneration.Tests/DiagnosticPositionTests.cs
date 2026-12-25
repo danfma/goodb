@@ -9,6 +9,9 @@ namespace Goodb.SourceGeneration.Tests;
 // Feature 036: what is wrong with something written in a file is reported where it is written.
 public sealed class DiagnosticPositionTests
 {
+    // The unit stands on the line after the schema and a blank line.
+    private const int UnitLine = 18;
+
     private const string Schema = """
         module shop;
 
@@ -85,6 +88,103 @@ public sealed class DiagnosticPositionTests
     }
 
     [Test]
+    [Arguments(
+        "ORM058",
+        "mutation m() { insert Product p { p.id = 1, p.name = \"a\", p.price = \"x\" } }",
+        69,
+        3
+    )]
+    [Arguments(
+        "ORM058",
+        "mutation m(t: String) { update Product p where p.id == 1 set { p.price = t } }",
+        74,
+        1
+    )]
+    [Arguments(
+        "ORM048",
+        "mutation m(at: LocalDateTime) { update Product p where p.id == 1 set { p.created = at } }",
+        84,
+        2
+    )]
+    [Arguments("ORM026", "mutation m() { insert Product p { p.id = 1, p.name = \"a\" } }", 23, 7)]
+    [Arguments(
+        "ORM026",
+        "mutation m() { with x = (insert Product p { p.id = 1, p.name = \"a\" } returning p.id) delete Product q where q.id == x }",
+        33,
+        7
+    )]
+    [Arguments(
+        "ORM028",
+        "mutation m() { insert Product p { p.id = 1, p.name = \"a\", p.name = \"b\", p.price = 1 } }",
+        61,
+        4
+    )]
+    [Arguments(
+        "ORM045",
+        "mutation m() { with x = (insert Product p { p.id = 1, p.name = \"a\", p.price = 1 } returning p) delete Product q where q.id == 1 }",
+        21,
+        1
+    )]
+    [Arguments(
+        "ORM044",
+        "mutation m() { with x = (insert Product p { p.id = 1, p.name = \"a\", p.price = 1 } returning p.name) update Product q where q.id == 1 set { q.price = x } }",
+        150,
+        1
+    )]
+    [Arguments(
+        "ORM011",
+        "mutation m() { update Product p where p.id == 1 set { p.colour = 2 } }",
+        57,
+        6
+    )]
+    [Arguments("ORM010", "query q() { from p in Missing select p }", 23, 7)]
+    [Arguments("ORM010", "mutation m() { delete Missing p where p.id == 1 }", 23, 7)]
+    [Arguments("ORM055", "group dialect { query q() { from p in Product select p } }", 7, 7)]
+    [Arguments(
+        "ORM011",
+        "query q() { from p in Product where (from o in Product select { o.nope }).Any() select p }",
+        67,
+        4
+    )]
+    public async Task A_diagnostic_of_a_unit_has_its_file_line_column_and_length(
+        string id,
+        string unit,
+        int column,
+        int length
+    )
+    {
+        var text = Schema + "\n\n" + unit + "\n";
+
+        var found = Run(new TestAdditionalText("schema/shop.goql", text))
+            .Where(x => x.Id == id)
+            .ToList();
+
+        await Assert.That(found).IsNotEmpty();
+
+        await Assert
+            .That(Place(found[0]))
+            .IsEqualTo($"schema/shop.goql {UnitLine}:{column}+{length}");
+    }
+
+    [Test]
+    public async Task A_clash_of_the_schema_of_a_module_is_at_the_name_of_the_module()
+    {
+        var found = Run(
+                new TestAdditionalText(
+                    "schema/a.goql",
+                    "module shop;\n\nentity A {\n  @primary id: Int;\n}\n"
+                ),
+                new TestAdditionalText(
+                    "schema/b.goql",
+                    "@schema(\"other\") module shop;\n\nentity B {\n  @primary id: Int;\n}\n"
+                )
+            )
+            .Single(x => x.Id == "ORM100");
+
+        await Assert.That(Place(found)).IsEqualTo("schema/b.goql 1:25+4");
+    }
+
+    [Test]
     [Arguments("ORM013", "module shop;\n\nentity A {\n  @primary id: Int;\n}\n", "A")]
     [Arguments(
         "ORM100",
@@ -138,6 +238,15 @@ public sealed class DiagnosticPositionTests
 
         await Assert.That(found.Count).IsEqualTo(1);
         await Assert.That(Written(found[0], text)).IsEqualTo("Twice");
+    }
+
+    // Lines and columns counted from one, as an editor shows them.
+    private static string Place(Diagnostic diagnostic)
+    {
+        var span = diagnostic.Location.GetLineSpan();
+        var start = span.StartLinePosition;
+
+        return $"{span.Path} {start.Line + 1}:{start.Character + 1}+{diagnostic.Location.SourceSpan.Length}";
     }
 
     private static string Written(Diagnostic diagnostic, string text) =>

@@ -35,9 +35,10 @@ internal sealed record CheckedProject(
 
 /// <summary>
 /// Says everything that is wrong with the schema and the units of a project, from the files given: the single entry of
-/// what is not a build. It holds the files to the rules that the generator holds them to, with one difference: a file with
-/// a syntax error still has judged every unit that the parser kept, where the generator writes no code for it and so says
-/// nothing of its units.
+/// what is not a build. It holds the files to the rules that the generator holds them to, with two differences, both
+/// where the generator writes a file as a whole and so says nothing of units it could say something of: a file with a
+/// syntax error still has judged every unit that the parser kept, and a unit that reaches an entity that lacks members
+/// (035) silences no unit but itself.
 /// </summary>
 internal static class ProjectCheck
 {

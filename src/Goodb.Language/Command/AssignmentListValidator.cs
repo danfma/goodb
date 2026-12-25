@@ -28,12 +28,11 @@ internal static class AssignmentListValidator
         {
             var block = command.Kind == CommandKind.Insert ? "insert" : "set";
 
+            // The command of a 'with' binding has no name of its own: its entity stands for it.
             var named = command.NameLocation ?? command.RootLocation!;
 
             return [Report(DiagnosticDescriptors.NothingAssigned, named, command.Name, block)];
         }
-
-        var assigned = command.Assignments.Select(x => x.Column).ToList();
 
         var repeated = command
             .Assignments.GroupBy(x => x.Column, System.StringComparer.Ordinal)
@@ -47,33 +46,19 @@ internal static class AssignmentListValidator
                 )
             );
 
-        var missing =
-            command.Kind == CommandKind.Insert
-                ? Required(entity)
-                    .Except(assigned, System.StringComparer.Ordinal)
-                    .Except(
-                        SchemaFill.LeftOut(command, positions).Select(x => x.Member),
-                        System.StringComparer.Ordinal
-                    )
-                    .Select(x =>
-                        Report(
-                            DiagnosticDescriptors.MissingRequiredMember,
-                            command.RootLocation!,
-                            entity.Name,
-                            x
-                        )
-                    )
-                : [];
+        var missing = InsertOmissions
+            .Of(command, entity, positions)
+            .ByNobody.Select(x =>
+                Report(
+                    DiagnosticDescriptors.MissingRequiredMember,
+                    command.RootLocation!,
+                    entity.Name,
+                    x
+                )
+            );
 
         return [.. repeated, .. missing];
     }
-
-    // The members and references whose column is NOT NULL and that nothing else fills.
-    private static IEnumerable<string> Required(EntityModel entity) =>
-        entity
-            .Properties.Where(x => !x.IsNullable && x.Fill == MemberFill.None)
-            .Select(x => x.Name)
-            .Concat(EntityColumns.ToOne(entity).Where(x => x.IsRequired).Select(x => x.Name));
 
     private static DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,
