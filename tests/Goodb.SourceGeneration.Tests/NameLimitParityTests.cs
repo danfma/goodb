@@ -31,6 +31,7 @@ public sealed class NameLimitParityTests
         var diff = SchemaDiffer.Diff(Unique(recorded), Unique("short_key"));
 
         await Assert.That(GeneratedUniqueName(column) != recorded).IsEqualTo(tooLong);
+
         await Assert
             .That(diff.Operations.Any(x => x is RenameConstraintOperation))
             .IsEqualTo(tooLong);

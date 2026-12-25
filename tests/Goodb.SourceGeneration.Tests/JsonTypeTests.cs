@@ -47,11 +47,18 @@ public sealed class JsonTypeTests
     [Arguments("raw: JsonText; constraint check (raw != \"\");")]
     [Arguments("data: Json; constraint check ((data) < \"{}\");")]
     [Arguments("data: Json; constraint check (\"{}\" >= data);")]
-    [Arguments("data: Json { constraint primary; }")]
     [Arguments("data: Json { constraint concurrency; }")]
     public async Task Constraint_the_type_does_not_support_reports_ORM030(string members)
     {
         var ids = DiagnosticIds($"entity Bad {{ id: Uuid {{ constraint primary; }} {members} }}");
+
+        await Assert.That(ids).IsEquivalentTo(["ORM030"]);
+    }
+
+    [Test]
+    public async Task A_Json_primary_key_reports_ORM030()
+    {
+        var ids = DiagnosticIds("entity Bad { data: Json { constraint primary; } }");
 
         await Assert.That(ids).IsEquivalentTo(["ORM030"]);
     }

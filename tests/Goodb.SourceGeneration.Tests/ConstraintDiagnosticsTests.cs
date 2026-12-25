@@ -73,6 +73,104 @@ public sealed class ConstraintDiagnosticsTests
         await Assert.That(ids).DoesNotContain("ORM036");
     }
 
+    // PostgreSQL keeps 63 bytes of a name.
+    [Test]
+    [Arguments(63, "1", "2", true)]
+    [Arguments(62, "1", "2", false)]
+    [Arguments(62, "é1", "é2", true)]
+    public async Task Names_that_are_one_name_once_cut_report_ORM032(
+        int common,
+        string first,
+        string second,
+        bool duplicate
+    )
+    {
+        var name = new string('n', common);
+
+        var ids = DiagnosticIds(
+            $$"""module d; entity E { id: Int { constraint primary; } a: Int { constraint min(0) as {{name}}{{first}}; constraint max(9) as {{name}}{{second}}; } }"""
+        );
+
+        await Assert.That(ids.Contains("ORM032")).IsEqualTo(duplicate);
+    }
+
+    [Test]
+    [Arguments(
+        "first_member_whose_column_is_cut_by_postgres_to_the_name_of_another_one_1: Int; first_member_whose_column_is_cut_by_postgres_to_the_name_of_another_one_2: Int;"
+    )]
+    [Arguments("owner: E?; holder: Int? { annotation column(\"owner_id\"); }")]
+    public async Task Members_that_are_one_column_report_ORM013(string members)
+    {
+        var ids = DiagnosticIds(
+            $$"""module d; entity E { id: Int { constraint primary; } {{members}} }"""
+        );
+
+        await Assert.That(ids).Contains("ORM013");
+    }
+
+    // The key of the reference is a C# member of that name too, which is what is reported.
+    [Test]
+    public async Task A_member_named_like_the_key_of_a_reference_is_refused()
+    {
+        var ids = DiagnosticIds(
+            """module d; entity E { id: Int { constraint primary; } owner: E?; owner_id: Int?; }"""
+        );
+
+        await Assert.That(ids).IsEquivalentTo(["ORM028"]);
+    }
+
+    [Test]
+    public async Task Entities_whose_tables_are_one_name_once_cut_report_ORM013()
+    {
+        var name = "An" + new string('a', 70);
+
+        var ids = DiagnosticIds(
+            $$"""module d; entity {{name}}b { id: Int { constraint primary; } } entity {{name}}c { id: Int { constraint primary; } }"""
+        );
+
+        await Assert.That(ids).Contains("ORM013");
+    }
+
+    [Test]
+    [Arguments("Date", "min(\"tomorrow\")")]
+    [Arguments("Date", "max(5)")]
+    [Arguments("Time", "range(\"08:00\", \"25:00\")")]
+    public async Task A_bound_that_is_no_date_or_time_is_refused(string type, string constraint)
+    {
+        var ids = DiagnosticIds(
+            $$"""module d; entity E { id: Int { constraint primary; } at: {{type}} { constraint {{constraint}}; } }"""
+        );
+
+        await Assert.That(ids).Contains("ORM058");
+    }
+
+    // A concurrency member starts at 0, which no column of these types takes.
+    [Test]
+    [Arguments("Bool")]
+    [Arguments("Uuid")]
+    [Arguments("DateTime")]
+    [Arguments("LocalDateTime")]
+    [Arguments("Date")]
+    [Arguments("Time")]
+    public async Task A_concurrency_member_that_cannot_start_at_zero_reports_ORM030(string type)
+    {
+        var ids = DiagnosticIds(
+            $$"""module d; entity E { id: Int { constraint primary; } version: {{type}} { constraint concurrency; } }"""
+        );
+
+        await Assert.That(ids).Contains("ORM030");
+    }
+
+    [Test]
+    public async Task Two_entities_of_one_written_table_name_report_one_ORM013()
+    {
+        var ids = DiagnosticIds(
+            """module d; entity UserA { id: Int { constraint primary; } } entity User_a { id: Int { constraint primary; } }"""
+        );
+
+        await Assert.That(ids.Count(x => x == "ORM013")).IsEqualTo(1);
+    }
+
     [Test]
     public async Task Removed_modifier_reports_ORM035()
     {
