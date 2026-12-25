@@ -1,0 +1,138 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.Migrations.Authoring.Planning.Blocking;
+
+/// <summary>
+/// A kept table and a kept column hold the names of their keys and 'unique's in their database schema, which nothing
+/// else of the schema may then take. The names of the checks of a table matter in that table alone.
+/// </summary>
+internal static class HeldNameRule
+{
+    public static void Apply(SchemaMatch match, ReplayedSchema replayed, Blockage blockage)
+    {
+        var held = HeldNames(match, replayed, blockage).ToList();
+
+        var free = match
+            .NewEntities.Concat(match.Pairs.Select(x => x.Target))
+            .Where(x => !blockage.Holds(x.QualifiedName))
+            .ToList();
+
+        foreach (var entity in free)
+        {
+            foreach (var constraint in entity.Constraints.Where(IsIndex))
+            {
+                var holder = held.FirstOrDefault(x =>
+                    MemberDeclarations.IsSameName(x.Schema, entity.Table.Schema!)
+                    && MemberDeclarations.IsSameName(x.Name, constraint.DatabaseName)
+                    && !(x.Entity == entity.QualifiedName && constraint.Members.Contains(x.Member))
+                );
+
+                if (holder is not null)
+                {
+                    blockage.Block(
+                        entity.QualifiedName,
+                        $"\"{constraint.DatabaseName}\" is the name of a constraint that `{holder.Entity}` keeps: "
+                            + "give the one of the schema another with `name:`."
+                    );
+                }
+            }
+        }
+    }
+
+    // The names that stay: those of kept tables, and of each 'unique' that a column keeps or is about to.
+    private static IEnumerable<HeldName> HeldNames(
+        SchemaMatch match,
+        ReplayedSchema replayed,
+        Blockage blockage
+    )
+    {
+        var left = match.GoneEntities.Concat(match.LeftBehind).ToList();
+
+        return OfKeptTables(left)
+            .Concat(OfKeptColumns(match, replayed, blockage, left))
+            .Concat(OfLeavingMembers(match))
+            .Concat(OfBlockedEntities(match, blockage));
+    }
+
+    private static IEnumerable<HeldName> OfKeptTables(IEnumerable<EntityShape> left) =>
+        left.SelectMany(entity =>
+            entity
+                .Constraints.Where(IsIndex)
+                .Select(x => new HeldName(
+                    entity.Table.Schema!,
+                    entity.QualifiedName,
+                    Member: null,
+                    x.DatabaseName
+                ))
+        );
+
+    // A column that comes back in this migration gives its name up.
+    private static IEnumerable<HeldName> OfKeptColumns(
+        SchemaMatch match,
+        ReplayedSchema replayed,
+        Blockage blockage,
+        IEnumerable<EntityShape> left
+    )
+    {
+        var schemas = left.Concat(match.Pairs.Select(x => x.Target))
+            .ToDictionary(x => x.QualifiedName, x => x.Table.Schema!);
+
+        return replayed
+            .KeptColumns.Where(x => !ComesBack(match, blockage, x))
+            .SelectMany(x => x.Uniques, (column, unique) => (Column: column, Unique: unique))
+            .Select(x =>
+                (
+                    x.Column,
+                    x.Unique,
+                    Entity: QualifiedEntityName.From(x.Column.Module, x.Column.Entity)
+                )
+            )
+            .Where(x => schemas.ContainsKey(x.Entity))
+            .Select(x => new HeldName(schemas[x.Entity], x.Entity, x.Column.Member, x.Unique));
+    }
+
+    private static IEnumerable<HeldName> OfLeavingMembers(SchemaMatch match) =>
+        match.Pairs.SelectMany(pair =>
+            pair.Difference.GoneMembers.SelectMany(member =>
+                pair.Source.ConstraintsOf(member.Name)
+                    .Where(x => x.Role == ConstraintRole.Unique)
+                    .Select(x => new HeldName(
+                        pair.Target.Table.Schema!,
+                        pair.QualifiedName,
+                        member.Name,
+                        x.DatabaseName
+                    ))
+            )
+        );
+
+    // A blocked entity stays as it is, live or kept, with its names.
+    private static IEnumerable<HeldName> OfBlockedEntities(SchemaMatch match, Blockage blockage) =>
+        match
+            .Pairs.Where(x => blockage.Holds(x.QualifiedName))
+            .SelectMany(pair =>
+                pair.Source.Constraints.Where(IsIndex)
+                    .SelectMany(x =>
+                        x.Members.Select(member => new HeldName(
+                            pair.Source.Table.Schema!,
+                            pair.QualifiedName,
+                            member,
+                            x.DatabaseName
+                        ))
+                    )
+            );
+
+    private static bool ComesBack(SchemaMatch match, Blockage blockage, KeptColumn column) =>
+        match.Pairs.Any(x =>
+            x.Module == column.Module
+            && x.Name == column.Entity
+            && !blockage.Holds(x.QualifiedName)
+            && x.Target.Member(column.Member) is not null
+        );
+
+    private static bool IsIndex(ComparedConstraint constraint) =>
+        constraint.Role is ConstraintRole.PrimaryKey or ConstraintRole.Unique;
+}
