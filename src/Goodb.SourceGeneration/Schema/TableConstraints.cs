@@ -70,21 +70,11 @@ internal static class TableConstraints
                 continue;
             }
 
-            var name = constraint.Name;
-            var number = 0;
-
-            while (
-                written.Contains(name)
-                || (generated.TryGetValue(name, out var taken) && !SayTheSame(taken, constraint))
-            )
-            {
-                number++;
-
-                name = ConstraintNames.Of(
-                    constraint.Name,
-                    number.ToString(CultureInfo.InvariantCulture)
+            var name = NamesFor(constraint)
+                .First(x =>
+                    !written.Contains(x)
+                    && (!generated.TryGetValue(x, out var taken) || SayTheSame(taken, constraint))
                 );
-            }
 
             if (!generated.ContainsKey(name))
             {
@@ -95,6 +85,20 @@ internal static class TableConstraints
         }
 
         return result;
+    }
+
+    // The name the generator gave, and then the same with a number.
+    private static IEnumerable<string> NamesFor(ConstraintDef constraint)
+    {
+        yield return constraint.Name;
+
+        for (var number = 1; ; number++)
+        {
+            yield return ConstraintNames.Of(
+                constraint.Name,
+                number.ToString(CultureInfo.InvariantCulture)
+            );
+        }
     }
 
     private static bool IsUniqueOver(ConstraintDef constraint, IReadOnlyList<string> columns) =>

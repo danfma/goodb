@@ -214,6 +214,78 @@ public sealed class KeyMigrationConformanceTests
             .IsEquivalentTo(["app.member second UNIQUE (id)"]);
     }
 
+    // The database has the second as a constraint of its own, and a foreign key of another tool depends on it.
+    [Test]
+    public async Task The_second_of_two_unique_constraints_stays_where_a_foreign_key_depends_on_it()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Member(inline: false, Unique("first", "id"), Unique("second", "id")));
+        await database.ApplyAsync();
+
+        await database.QueryAsync(
+            "ALTER TABLE app.member DROP CONSTRAINT first;"
+                + "ALTER TABLE app.member ADD CONSTRAINT second UNIQUE (id);"
+                + "CREATE TABLE app.card (member_id integer CONSTRAINT card_member REFERENCES app.member (id));"
+                + "ALTER TABLE app.member ADD CONSTRAINT first UNIQUE (id)"
+        );
+
+        database.Capture(Member(inline: false, Unique("second", "id")));
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                "app.card card_member FOREIGN KEY (member_id) REFERENCES app.member(id)",
+                "app.member second UNIQUE (id)",
+            ]);
+    }
+
+    // PostgreSQL gave the key of one table the name of its unique constraint, as the key of another has its own.
+    [Test]
+    public async Task A_key_takes_its_name_back_after_another_table_gives_it_up()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Repeating("member_pkey", "id"));
+        await database.ApplyAsync();
+
+        database.Capture(Repeating("card_pkey", "code"));
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                "app.card card_pkey PRIMARY KEY (id)",
+                "app.member member_id_key UNIQUE (code)",
+                "app.member member_pkey PRIMARY KEY (id)",
+            ]);
+    }
+
+    // PostgreSQL holds the long name cut to 63 bytes, which is the name the other constraint takes.
+    [Test]
+    public async Task A_long_name_steps_aside_for_the_constraint_that_takes_what_is_left_of_it()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        var cut = new string('n', 63);
+        database.Capture(Uniques(card: "card_pkey", member: cut + "_member_id_key"));
+        await database.ApplyAsync();
+
+        database.Capture(Uniques(card: cut, member: "member_id_key"));
+        var result = await database.ApplyAsync();
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                $"app.card {cut} PRIMARY KEY (id)",
+                "app.member member_id_key UNIQUE (id)",
+            ]);
+    }
+
     // A foreign key added when the unique constraint was there first depends on it, and it then has to stay.
     [Test]
     public async Task A_key_is_renamed_where_a_foreign_key_depends_on_the_repeated_constraint()
@@ -372,6 +444,39 @@ public sealed class KeyMigrationConformanceTests
                 {
                     IsNameExplicit = true,
                 },
+            ]
+        );
+
+    private static SchemaSnapshot Uniques(string card, string member) =>
+        new(
+            1,
+            ["app"],
+            [
+                Keyed("card", card),
+                new TableSnapshot(
+                    "app",
+                    "member",
+                    [new ColumnSnapshot("id", "Int", true, false, null)],
+                    [Unique(member, "id")]
+                ),
+            ]
+        );
+
+    private static SchemaSnapshot Repeating(string cardKey, string uniqueColumn) =>
+        new(
+            1,
+            ["app"],
+            [
+                Keyed("card", cardKey),
+                new TableSnapshot(
+                    "app",
+                    "member",
+                    [
+                        new ColumnSnapshot("id", "Int", true, true, null),
+                        new ColumnSnapshot("code", "Int", true, false, null),
+                    ],
+                    [Unique("member_id_key", uniqueColumn)]
+                ),
             ]
         );
 

@@ -63,7 +63,14 @@
     It renames a primary key that keeps its columns, and a constraint recorded under a name longer than 63 bytes.
   - `isPrimaryKey` on a drop or a rename: PostgreSQL acts on the table's primary key, whatever it is called.
   - `isRepeatedUnique` on a drop: a `unique` that repeats another constraint over the same columns, dropped only where the
-    database has a unique constraint of that name that no foreign key depends on. It is not destructive. Both are left out of the artifact when false.
+    database has a unique constraint of that name that no foreign key depends on. It is not destructive.
+  - `isRepeatedUnique` on an addition: a `unique` that repeated another until now, added only where the database has no
+    constraint of that name.
+  - Both are left out of the artifact when false.
+  - Two cases are left to the developer, and only a database migrated before repeated constraints were recognized can
+    have them. A repeated `unique` whose name goes to other columns while a foreign key depends on it: PostgreSQL
+    refuses the addition because the name exists, and the foreign key has to be made again first. A repeated `unique`
+    that leaves the schema by itself: it stays in the database, where it changes nothing but keeps its name.
   - A rename of a key to its own name gives the key back a name that it took from a repeated `unique`.
   - A `Regex` constraint → `CHECK ("column" ~ 'pattern')` (PostgreSQL); left out on SQLite.
 - A primary key of one column is the same constraint whether the snapshot marks it on the column or lists it: moving it

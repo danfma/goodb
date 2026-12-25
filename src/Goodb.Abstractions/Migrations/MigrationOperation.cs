@@ -86,6 +86,13 @@ public sealed record AddConstraintOperation(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsNameExplicit { get; init; }
 
+    /// <summary>
+    /// Whether the constraint is a unique one that repeated another over the same columns until now. PostgreSQL may
+    /// have kept both, so it is added only where the database has no constraint of that name.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsRepeatedUnique { get; init; }
+
     /// <inheritdoc />
     public override bool IsDestructive => false;
 }

@@ -56,8 +56,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 $"DROP TABLE {QualifyTable(op.Schema, op.Name, op.IsNameExplicit)}",
             AddColumnOperation op =>
                 $"ALTER TABLE {QualifyTable(op.Schema, op.Table, op.IsNameExplicit)} ADD COLUMN {RenderColumn(op.Column)}",
-            AddConstraintOperation op =>
-                $"ALTER TABLE {QualifyTable(op.Schema, op.Table, op.IsNameExplicit)} ADD {RenderConstraint(op.Constraint)}",
+            AddConstraintOperation op => RenderAddConstraint(op),
             DropColumnOperation op =>
                 $"ALTER TABLE {QualifyTable(op.Schema, op.Table, op.IsNameExplicit)} DROP COLUMN {Quote(op.Column)}",
             DropConstraintOperation op => RenderDropConstraint(op),
@@ -142,6 +141,14 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                     x
                 );
             });
+    }
+
+    private string? RenderAddConstraint(AddConstraintOperation add)
+    {
+        var table = QualifyTable(add.Schema, add.Table, add.IsNameExplicit);
+        var addition = $"ALTER TABLE {table} ADD {RenderConstraint(add.Constraint)}";
+
+        return add.IsRepeatedUnique ? AddIfAbsent(table, add.Constraint.Name, addition) : addition;
     }
 
     private MigrationStatement ForeignKeyStatement(

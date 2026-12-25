@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Goodb.Abstractions.Migrations;
 
 namespace Goodb.Migrations;
@@ -15,8 +14,6 @@ namespace Goodb.Migrations;
 /// </summary>
 public static class SchemaDiffer
 {
-    private const int PostgreSqlNameBytes = 63;
-
     /// <summary>Diffs <paramref name="before"/> → <paramref name="after"/> into neutral operations.</summary>
     public static SchemaDiff Diff(SchemaSnapshot before, SchemaSnapshot after)
     {
@@ -110,8 +107,8 @@ public static class SchemaDiffer
         DropRepeated(change, dropped, ops);
     }
 
-    // What repeated a constraint that goes or changes its name goes too, where the database has it as its own. So does
-    // one whose name the schema now gives to something else.
+    // What repeated a constraint that goes or changes its name goes too, where the database has it as its own, unless
+    // the schema keeps it. So does one whose name the schema now gives to something else.
     private static void DropRepeated(
         TableChange change,
         IReadOnlyList<ConstraintSnapshot> dropped,
@@ -126,38 +123,32 @@ public static class SchemaDiffer
             StringComparer.Ordinal
         );
 
-        var repeated = DeclaredConstraints.Repeated(change.Before);
-
-        var redefined = repeated
-            .Where(c =>
-                change.ConstraintsAfter.TryGetValue(c.Name, out var now)
-                && !ConstraintEquals(c, now)
-            )
-            .ToList();
-
-        // A key that stays may bear such a name in the database, and takes its own back.
         ops.AddRange(
             change
-                .DeclaredBefore.Where(key =>
-                    IsKey(key)
-                    && change.ConstraintsAfter.ContainsKey(key.Name)
-                    && redefined.Any(c => c.Columns.SequenceEqual(key.Columns))
-                )
-                .Select(key =>
-                    Rename(change.After, key.Name, key.Name) with
-                    {
-                        IsPrimaryKey = true,
-                    }
-                )
-        );
-
-        ops.AddRange(
-            repeated
-                .Where(c =>
-                    redefined.Contains(c) || touched.Contains(DeclaredConstraints.Columns(c))
+                .RepeatedBefore.Where(c =>
+                    change.Redefines(c)
+                    || (
+                        touched.Contains(DeclaredConstraints.Columns(c))
+                        && !change.ConstraintsAfter.ContainsKey(c.Name)
+                    )
                 )
                 .Select(c => Drop(change.After, c.Name) with { IsRepeatedUnique = true })
         );
+    }
+
+    // A key that stays may bear in the database the name of a unique constraint that repeated it. It takes its own back
+    // when the schema gives that name to something else.
+    private static IEnumerable<MigrationOperation> KeysThatTakeTheirNameBack(TableChange change)
+    {
+        var redefined = change.RepeatedBefore.Where(change.Redefines).ToList();
+
+        return change
+            .DeclaredBefore.Where(key =>
+                IsKey(key)
+                && change.ConstraintsAfter.ContainsKey(key.Name)
+                && redefined.Any(c => c.Columns.SequenceEqual(key.Columns))
+            )
+            .Select(key => Rename(change.After, key.Name, key.Name) with { IsPrimaryKey = true });
     }
 
     private static bool IsKey(ConstraintSnapshot constraint) =>
@@ -187,10 +178,16 @@ public static class SchemaDiffer
             )
             .ToList();
 
-        var taken = new HashSet<(string?, string)>(renames.Select(x => (x.Schema, x.NewName)));
+        var taken = new HashSet<(string?, string)>(
+            renames.Select(x => (x.Schema, PostgreSqlNames.AsStored(x.NewName)))
+        );
+
+        bool StepsAside(RenameConstraintOperation x) =>
+            taken.Contains((x.Schema, PostgreSqlNames.AsStored(x.ConstraintName)));
+
         var last = new List<RenameConstraintOperation>();
 
-        foreach (var x in renames.Where(x => taken.Contains((x.Schema, x.ConstraintName))))
+        foreach (var x in renames.Where(StepsAside))
         {
             var aside = $"goodb_renaming_{last.Count + 1}";
 
@@ -198,8 +195,9 @@ public static class SchemaDiffer
             last.Add(x with { ConstraintName = aside });
         }
 
-        ops.AddRange(renames.Where(x => !taken.Contains((x.Schema, x.ConstraintName))));
+        ops.AddRange(renames.Where(x => !StepsAside(x)));
         ops.AddRange(last);
+        ops.AddRange(changes.SelectMany(KeysThatTakeTheirNameBack));
     }
 
     private static void DiffTable(
@@ -222,7 +220,7 @@ public static class SchemaDiffer
             )
         )
         {
-            ops.Add(Addition(after, c));
+            ops.Add(Addition(after, c) with { IsRepeatedUnique = change.Repeated(c) });
         }
 
         // Changed constraints (same name, different definition) come back once their columns are there.
@@ -256,14 +254,13 @@ public static class SchemaDiffer
         {
             var isKey = old.Kind == ConstraintSnapshotKind.PrimaryKey;
 
-            if (!isKey && Encoding.UTF8.GetByteCount(old.Name) <= PostgreSqlNameBytes)
+            if (!isKey && PostgreSqlNames.Fits(old.Name))
             {
                 continue;
             }
 
             var same = added.FirstOrDefault(x =>
-                (isKey || Encoding.UTF8.GetByteCount(x.Name) <= PostgreSqlNameBytes)
-                && ConstraintEquals(old, x)
+                (isKey || PostgreSqlNames.Fits(x.Name)) && ConstraintEquals(old, x)
             );
 
             if (same is not null)
@@ -405,6 +402,7 @@ public static class SchemaDiffer
         TableSnapshot After,
         IReadOnlyList<ConstraintSnapshot> DeclaredBefore,
         IReadOnlyList<ConstraintSnapshot> DeclaredAfter,
+        IReadOnlyList<ConstraintSnapshot> RepeatedBefore,
         Dictionary<string, ConstraintSnapshot> ConstraintsBefore,
         Dictionary<string, ConstraintSnapshot> ConstraintsAfter,
         Dictionary<string, string> Renamed
@@ -420,11 +418,21 @@ public static class SchemaDiffer
                 after,
                 declaredBefore,
                 declaredAfter,
+                DeclaredConstraints.Repeated(before),
                 Index(declaredBefore, c => c.Name),
                 Index(declaredAfter, c => c.Name),
                 Renames(declaredBefore, declaredAfter)
             );
         }
+
+        // Whether the schema gives the name of a constraint to something else.
+        public bool Redefines(ConstraintSnapshot constraint) =>
+            ConstraintsAfter.TryGetValue(constraint.Name, out var now)
+            && !ConstraintEquals(constraint, now);
+
+        // Whether the constraint repeated another until now, so that the database may have it already.
+        public bool Repeated(ConstraintSnapshot constraint) =>
+            RepeatedBefore.Any(x => x.Name == constraint.Name && ConstraintEquals(x, constraint));
 
         // A column added as the key declares its key itself.
         public bool ComesWithItsColumn(ConstraintSnapshot constraint) =>

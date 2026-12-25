@@ -161,6 +161,7 @@ internal static class EntityBindingEmitter
                                 IsNameWritten = c.SqlName is not null,
                             }
                         );
+
                         break;
                     case ConstraintKind.Max:
                         AddCheck(
@@ -269,6 +270,7 @@ internal static class EntityBindingEmitter
                                 IsNameWritten = c.SqlName is not null,
                             }
                         );
+
                         break;
                     case ConstraintKind.Check:
                         AddCheck(
@@ -303,6 +305,7 @@ internal static class EntityBindingEmitter
                             IsNameWritten = ec.SqlName is not null,
                         }
                     );
+
                     continue;
                 }
 

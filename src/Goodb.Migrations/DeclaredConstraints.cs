@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using Goodb.Abstractions.Migrations;
 
 namespace Goodb.Migrations;
@@ -12,16 +11,13 @@ namespace Goodb.Migrations;
 /// </summary>
 internal static class DeclaredConstraints
 {
-    // What PostgreSQL leaves of a table name to make `{table}_pkey` fit the 63 bytes of a name.
-    private const int TableBytesInKeyName = 58;
-
     public static IReadOnlyList<ConstraintSnapshot> Of(TableSnapshot table)
     {
         var keys = table
             .Columns.Where(x => x.PrimaryKey)
             .Select(x => new ConstraintSnapshot(
                 ConstraintSnapshotKind.PrimaryKey,
-                ColumnKeyName(table.Name),
+                PostgreSqlNames.OfColumnKey(table.Name),
                 [x.Name],
                 null
             ));
@@ -60,25 +56,4 @@ internal static class DeclaredConstraints
 
     public static string Columns(ConstraintSnapshot constraint) =>
         string.Join('\0', constraint.Columns);
-
-    // The name PostgreSQL gives the key a column declares.
-    private static string ColumnKeyName(string table)
-    {
-        var bytes = 0;
-        var kept = new StringBuilder(table.Length);
-
-        foreach (var rune in table.EnumerateRunes())
-        {
-            bytes += rune.Utf8SequenceLength;
-
-            if (bytes > TableBytesInKeyName)
-            {
-                break;
-            }
-
-            kept.Append(rune.ToString());
-        }
-
-        return kept.Append("_pkey").ToString();
-    }
 }

@@ -451,6 +451,7 @@ public static class MigrationRunner
         // No pending: check for uncaptured drift (current model vs the head's recorded snapshot).
         var head = chain.Head?.PostSnapshot ?? SchemaSnapshotRegistry.Empty;
         var drift = SchemaDiffer.Diff(head, current);
+
         if (!drift.IsEmpty || drift.Unsupported.Count > 0)
         {
             return new StatusResult(
