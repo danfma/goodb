@@ -11,8 +11,13 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class ReferenceKeyAdvice
 {
-    // Each entity whose key refers to two others doubles the values: past this there is nothing anyone would write.
-    private const int MaxValues = 32;
+    // Each entity whose key refers to two others doubles the parts: past this there is nothing anyone would write.
+    private const int MaxParts = 32;
+
+    // A longer path is not followed, so that no schema can take the recursion past the stack.
+    private const int MaxFollowedEntities = 32;
+
+    private const string NavigationRemark = ". A navigation cannot use them yet.";
 
     public static string For(
         ReferenceModel reference,
@@ -22,12 +27,12 @@ internal static class ReferenceKeyAdvice
     {
         // One more than the limit tells that the key is over it, without walking the rest.
         var parts = Parts(reference.Name, target, entities, ImmutableList.Create(target.Name))
-            .Take(MaxValues + 1)
+            .Take(MaxParts + 1)
             .ToList();
 
-        if (parts.Count > MaxValues)
+        if (parts.Count > MaxParts)
         {
-            return $"no value member can be suggested, since the key comes to more than {MaxValues} values";
+            return $"no value member can be suggested, since the key comes to more than {MaxParts} parts";
         }
 
         var optional = reference.IsRequired ? string.Empty : "?";
@@ -42,12 +47,12 @@ internal static class ReferenceKeyAdvice
 
         if (gaps.Count == 0)
         {
-            return $"declare them here as value members, such as '{values}'";
+            return $"declare them here as value members, such as '{values}'{NavigationRemark}";
         }
 
         return values.Length == 0
             ? $"no value member can be suggested {reasons}"
-            : $"declare them here as value members, such as '{values}', with no declaration {reasons}";
+            : $"declare them here as value members, such as '{values}', with no declaration {reasons}{NavigationRemark}";
     }
 
     // 'path' holds the entities followed to reach 'entity', itself included.
@@ -78,6 +83,14 @@ internal static class ReferenceKeyAdvice
                     yield return part;
                 }
             }
+            else
+            {
+                // Every member gives a part, so that the count of the parts bounds the walk.
+                yield return new KeyGap(
+                    name,
+                    $"'{entity.Name}' has no value or reference '{member}'"
+                );
+            }
         }
     }
 
@@ -105,9 +118,8 @@ internal static class ReferenceKeyAdvice
             return [new KeyGap(name, $"'{target.Name}' has no primary key")];
         }
 
-        // A longer path is not followed, so that no schema can take the recursion past the stack.
-        return path.Count == MaxValues
-            ? [new KeyGap(name, $"its key goes through more than {MaxValues} entities")]
+        return path.Count == MaxFollowedEntities
+            ? [new KeyGap(name, $"its key goes through more than {MaxFollowedEntities} entities")]
             : Parts(name, target, entities, path.Add(target.Name));
     }
 
