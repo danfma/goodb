@@ -137,6 +137,9 @@ How far an expression goes is limited, so that the compiler and both databases c
 - a chain such as `a && b && c`, `a + b + c` or `a.Trim().Trim()` makes an expression at most 512 levels deep, so about 500
   operations in a row. A longer list of values is written `x in [...]` or passed as a list parameter.
 
+The limits are those of one expression. Repeated `where` clauses are joined by `AND` and not counted together, and SQLite
+refuses a statement whose conditions are more than 1000 levels deep.
+
 | Form | Meaning |
 | --- | --- |
 | `==` `!=` `<` `<=` `>` `>=` | Comparison of members, parameters and literals of compatible types. |

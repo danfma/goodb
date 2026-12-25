@@ -139,6 +139,21 @@ public sealed class NestingLimitTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // What is written around a chain adds levels that no link of the chain counts.
+    [Test]
+    [Arguments("(", ") == true")]
+    [Arguments("x.id == 0 ? false : (", ")")]
+    public async Task A_long_chain_inside_many_levels_is_reported(string open, string close)
+    {
+        var chain = string.Join(" && ", Enumerable.Repeat("x.id == 1", 500));
+        var expression = Repeated(open, 40) + chain + Repeated(close, 40);
+
+        var result = Run($"{Schema}query q() {{ from x in A where {expression} select x }}");
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+    }
+
     [Test]
     public async Task Parentheses_within_the_limit_build()
     {

@@ -28,6 +28,12 @@ internal readonly record struct SourceFile
 
     private string Key => _stem.ToUpperInvariant();
 
+    /// <summary>
+    /// The name of the file. When its stem is in <paramref name="shared"/>, a hash of its origin is added.
+    /// </summary>
+    public string HintName(EquatableArray<string> shared) =>
+        shared.Contains(Key) ? $"{_stem}.{StableHash.Of(_origin)}.g.cs" : _stem + ".g.cs";
+
     public static SourceFile Entity(string @namespace, string entity, string schemaPath) =>
         new($"{@namespace}.{entity}", "entity:" + schemaPath);
 
@@ -59,12 +65,6 @@ internal readonly record struct SourceFile
                 .Select(x => x.Key)
                 .OrderBy(x => x, StringComparer.Ordinal),
         ]);
-
-    /// <summary>
-    /// The name of the file. When its stem is in <paramref name="shared"/>, a hash of its origin is added.
-    /// </summary>
-    public string HintName(EquatableArray<string> shared) =>
-        shared.Contains(Key) ? $"{_stem}.{StableHash.Of(_origin)}.g.cs" : _stem + ".g.cs";
 
     private static string Accepted(string stem)
     {
