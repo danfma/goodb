@@ -575,6 +575,9 @@ internal sealed class SchemaParser
 
         var block = EndMember(entity, name, _tokens.TextFrom(typeToken), annotations, isReference);
 
+        // A key of several members, written in the block of one, is of the entity.
+        members.Constraints.AddRange(new RemovedBlock(block.OfTheEntity()).Constraints());
+
         // Known value type → property; lowercase unknown → likely a mistyped value type (ORM003);
         // PascalCase → single reference (validated against the entity set → ORM002 if undefined).
         if (TypeMap.TryMap(valueType, out var clrType))
@@ -593,7 +596,6 @@ internal sealed class SchemaParser
                 .. block.OfTheMember().Constraints(),
             ];
 
-            members.Constraints.AddRange(new RemovedBlock(block.OfTheEntity()).Constraints());
             members.Properties.Add(
                 new PropertyModel(
                     name,
@@ -695,8 +697,6 @@ internal sealed class SchemaParser
         }
     }
 
-    // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
-    // reference cannot take.
     // A scalar has no column and no members, so what named either is left out of the text to write.
     private static string NewScalarText(
         string name,
@@ -725,6 +725,8 @@ internal sealed class SchemaParser
             ? text
             : $"{text}, without '{string.Join(" ", refused.Select(x => x.NewText))}', which {declaration} does not take";
 
+    // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
+    // reference cannot take.
     private static string NewMemberText(
         string entity,
         string declaration,

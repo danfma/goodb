@@ -325,6 +325,17 @@ public sealed class AnnotationTests
     }
 
     [Test]
+    public async Task A_key_written_in_the_block_of_a_reference_is_checked_too()
+    {
+        var diagnostics = Run(
+            "module app;\nentity O { @primary id: Int; }\n"
+                + "entity E { @primary id: Int; o: O { constraint unique on (o, nope); } }"
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM105", "ORM031"]);
+    }
+
+    [Test]
     public async Task An_old_module_shows_the_new_text()
     {
         var diagnostics = Run("module app db(\"s\");\nentity E { @primary id: Int; }").Diagnostics;

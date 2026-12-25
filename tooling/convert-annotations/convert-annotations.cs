@@ -23,18 +23,9 @@ foreach (var path in args.SelectMany(FilesOf))
     var bytes = File.ReadAllBytes(path);
     var hasMark = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
 
-    var strict = new UTF8Encoding(
-        encoderShouldEmitUTF8Identifier: false,
-        throwOnInvalidBytes: true
-    );
+    var text = Utf8TextOf(bytes.AsSpan(hasMark ? 3 : 0));
 
-    string text;
-
-    try
-    {
-        text = strict.GetString(bytes, hasMark ? 3 : 0, bytes.Length - (hasMark ? 3 : 0));
-    }
-    catch (DecoderFallbackException)
+    if (text is null)
     {
         // Decoding with replacements would write them back over what the file says.
         Console.WriteLine($"{path}:1: not UTF-8, left as it is");
@@ -66,6 +57,23 @@ foreach (var path in args.SelectMany(FilesOf))
 }
 
 return left == 0 ? 0 : 1;
+
+static string? Utf8TextOf(ReadOnlySpan<byte> bytes)
+{
+    var strict = new UTF8Encoding(
+        encoderShouldEmitUTF8Identifier: false,
+        throwOnInvalidBytes: true
+    );
+
+    try
+    {
+        return strict.GetString(bytes);
+    }
+    catch (DecoderFallbackException)
+    {
+        return null;
+    }
+}
 
 static IEnumerable<string> FilesOf(string path) =>
     Directory.Exists(path)
