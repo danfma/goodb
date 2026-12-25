@@ -364,6 +364,11 @@ internal sealed class SchemaParser
             return "nothing, as it had no effect on an entity";
         }
 
+        if (removed.IsRefused)
+        {
+            return $"nothing, as '@{removed.Name}' does not take what was said here";
+        }
+
         if (
             removed.Constraint is
             { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: 0 }
@@ -739,9 +744,17 @@ internal sealed class SchemaParser
     {
         var unsaid = block.Statements.Where(x => x.HasNoAnnotation).Select(x => x.Name).ToList();
 
-        return unsaid.Count == 0
-            ? text
-            : $"{text}, without '{string.Join(" ", unsaid)}', which no annotation says";
+        var said =
+            unsaid.Count == 0
+                ? text
+                : $"{text}, without '{string.Join(" ", unsaid)}', which no annotation says";
+
+        return said
+            + string.Concat(
+                block
+                    .Statements.Where(x => x.IsRefused)
+                    .Select(x => $", without '{x.Name}', whose arguments '@{x.Name}' does not take")
+            );
     }
 
     // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
@@ -755,12 +768,17 @@ internal sealed class SchemaParser
     )
     {
         var staying = block.OfTheMember().Statements;
-        var refused = staying.Where(x => isReference && x.Constraint is not null).ToList();
+        var refused = staying
+            .Where(x => isReference && x.Constraint is not null && !x.IsRefused)
+            .ToList();
 
         var member =
             $"'{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))}{declaration}'";
 
-        var moved = string.Join(" ", block.OfTheEntity().Select(x => x.NewText));
+        var moved = string.Join(
+            " ",
+            block.OfTheEntity().Select(x => x.NewText).Where(x => x.Length > 0)
+        );
         var text = moved.Length == 0 ? member : $"{member} and '{moved}' before 'entity {entity}'";
 
         return WithoutTheUnsaid(Without(text, refused, "a reference"), block);
@@ -994,6 +1012,7 @@ internal sealed class SchemaParser
             annotations
                 .Select(x => x.Text)
                 .Concat(block.Statements.Select(x => x.NewText).Where(x => x.Length > 0))
+                .Distinct()
                 .Select(x => x + " ")
         );
 

@@ -54,4 +54,56 @@ public sealed class RemovedFormSuggestionTests
         await Assert.That(diagnostics.Single()).DoesNotContain("@foo");
         await Assert.That(diagnostics.Single()).Contains("no annotation");
     }
+
+    // What an annotation does not take is not suggested: written, it would be refused.
+    [Test]
+    [Arguments("a: Int { annotation column(\"a\", \"extra\"); }", "column")]
+    [Arguments("a: Int { annotation column(5); }", "column")]
+    [Arguments("a: Int { annotation column; }", "column")]
+    [Arguments("a: Int { constraint max; }", "max")]
+    [Arguments("a: Int { constraint range(max = 10); }", "range")]
+    [Arguments("a: Int { constraint concurrency(1); }", "concurrency")]
+    [Arguments("a: String { constraint max_length(-1); }", "max_length")]
+    [Arguments("a: Int { constraint min(0) as \"\"; }", "min")]
+    public async Task What_the_annotation_does_not_take_is_not_suggested(string member, string name)
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {member} }}");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain($"@{name} a:");
+        await Assert.That(removed).DoesNotContain($"@{name}(");
+        await Assert.That(removed).Contains($"without '{name}', whose arguments '@{name}'");
+    }
+
+    // A '@max' without its value is what is left after the syntax error.
+    [Test]
+    public async Task An_old_statement_with_a_missing_value_is_not_suggested()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} a: Int {{ constraint max(max = ); }} }}"
+        );
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .DoesNotContain("@max a:");
+    }
+
+    [Test]
+    public async Task A_check_without_an_expression_is_not_suggested_to_the_entity()
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} constraint check; }}");
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .Contains("write nothing, as '@check' does not take what was said here");
+    }
+
+    [Test]
+    public async Task A_modifier_written_twice_is_suggested_once()
+    {
+        var diagnostics = Filled.Diagnostics("module d; entity E { id: Int primary primary; }");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).Contains("'@primary id: Int;'");
+    }
 }

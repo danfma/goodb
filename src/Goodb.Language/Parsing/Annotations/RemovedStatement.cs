@@ -11,13 +11,15 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Constraint">What a <c>constraint</c> declares, or <see langword="null"/>.</param>
 /// <param name="Column">The column that <c>annotation column("…")</c> named.</param>
 /// <param name="NewText">The annotation that says the same, or empty when there is nothing to write.</param>
+/// <param name="IsRefused">Whether the annotation of the name does not take what was said, so that none is written.</param>
 /// <param name="Location">Where the name stands.</param>
 internal sealed record RemovedStatement(
     string Name,
     ConstraintModel? Constraint,
     string? Column,
     string NewText,
-    Diagnostics.LocationInfo Location
+    Diagnostics.LocationInfo Location,
+    bool IsRefused = false
 )
 {
     /// <summary>Whether no annotation has the name, so that none says what this said.</summary>
@@ -62,8 +64,7 @@ internal sealed record RemovedStatement(
                 ? arguments.FirstOrDefault()?.Value
                 : null;
 
-        return new RemovedStatement(
-            name.Text,
+        var constraint =
             isConstraint && AnnotationCatalog.Find(name.Text)?.Constraint is { } kind
                 ? new ConstraintModel(
                     kind,
@@ -78,13 +79,46 @@ internal sealed record RemovedStatement(
                     sqlName,
                     location
                 )
-                : null,
+                : null;
+
+        var isSaid = column?.Length != 0 && AnnotationCatalog.Find(name.Text) is not null;
+        var isRefused = isSaid && !IsTaken(name.Text, constraint, arguments, sqlName);
+
+        return new RemovedStatement(
+            name.Text,
+            constraint,
             column,
-            column?.Length == 0 || AnnotationCatalog.Find(name.Text) is null
-                ? string.Empty
-                : Written(name.Text, arguments, expressionText, targets, sqlName),
-            location
+            isSaid && !isRefused
+                ? Written(name.Text, arguments, expressionText, targets, sqlName)
+                : string.Empty,
+            location,
+            isRefused
         );
+    }
+
+    // Whether the annotation that would be written is one the compiler reads. An entity ignores a 'constraint' that no
+    // annotation replaces, and an 'annotation' other than 'column' says nothing that one of the name would.
+    private static bool IsTaken(
+        string name,
+        ConstraintModel? constraint,
+        List<AnnotationArgument> arguments,
+        string? sqlName
+    )
+    {
+        if (sqlName?.Length == 0)
+        {
+            return false;
+        }
+
+        if (constraint is null)
+        {
+            return name == AnnotationCatalog.Column
+                && arguments is [{ Kind: TokenKind.String, Name: null }];
+        }
+
+        // A key is written with its targets alone.
+        return constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+            || ConstraintShape.Expected(constraint) is null;
     }
 
     private static string Written(
