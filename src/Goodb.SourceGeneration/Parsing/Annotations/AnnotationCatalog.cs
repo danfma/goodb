@@ -5,13 +5,13 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <summary>An annotation that exists.</summary>
 /// <param name="Name">Its name after <c>@</c>.</param>
 /// <param name="Constraint">The constraint it declares, or <see langword="null"/> when it declares none.</param>
-/// <param name="Fewest">The fewest positional arguments it takes over a member.</param>
-/// <param name="Most">The most it takes there.</param>
+/// <param name="IsArgumentRequired">
+/// Whether one that declares no constraint needs its positional argument. None of those takes a second.
+/// </param>
 internal sealed record AnnotationDefinition(
     string Name,
     ConstraintKind? Constraint,
-    int Fewest,
-    int Most
+    bool IsArgumentRequired = false
 );
 
 /// <summary>The annotations of GoodbQL.</summary>
@@ -23,23 +23,23 @@ internal static class AnnotationCatalog
 
     private static readonly AnnotationDefinition[] All =
     [
-        new("primary", ConstraintKind.Primary, 0, 0),
-        new("concurrency", ConstraintKind.Concurrency, 0, 0),
-        new("unique", ConstraintKind.Unique, 0, 0),
-        new("check", ConstraintKind.Check, 0, 0),
-        new("one_of", ConstraintKind.OneOf, 1, int.MaxValue),
-        new("max", ConstraintKind.Max, 1, 1),
-        new("min", ConstraintKind.Min, 1, 1),
-        new("max_exclusive", ConstraintKind.MaxExclusive, 1, 1),
-        new("min_exclusive", ConstraintKind.MinExclusive, 1, 1),
-        new("max_length", ConstraintKind.MaxLength, 1, 1),
-        new("min_length", ConstraintKind.MinLength, 1, 1),
-        new("length", ConstraintKind.Length, 1, 1),
-        new("range", ConstraintKind.Range, 2, 2),
-        new("regex", ConstraintKind.Regex, 1, 1),
-        new(Column, null, 1, 1),
-        new(Table, null, 0, 1),
-        new(Schema, null, 1, 1),
+        new("primary", ConstraintKind.Primary),
+        new("concurrency", ConstraintKind.Concurrency),
+        new("unique", ConstraintKind.Unique),
+        new("check", ConstraintKind.Check),
+        new("one_of", ConstraintKind.OneOf),
+        new("max", ConstraintKind.Max),
+        new("min", ConstraintKind.Min),
+        new("max_exclusive", ConstraintKind.MaxExclusive),
+        new("min_exclusive", ConstraintKind.MinExclusive),
+        new("max_length", ConstraintKind.MaxLength),
+        new("min_length", ConstraintKind.MinLength),
+        new("length", ConstraintKind.Length),
+        new("range", ConstraintKind.Range),
+        new("regex", ConstraintKind.Regex),
+        new(Column, null, IsArgumentRequired: true),
+        new(Table, null),
+        new(Schema, null, IsArgumentRequired: true),
     ];
 
     public static AnnotationDefinition? Find(string name) =>

@@ -1,5 +1,4 @@
 using System.Linq;
-using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -16,7 +15,7 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
         Statements
             .Select(x => x.Constraint)
             .OfType<ConstraintModel>()
-            .Where(x => ConstraintArguments.ShapeProblem(x) is null);
+            .Where(x => ConstraintShape.Expected(x) is null);
 
     /// <summary>The statements that belong to the entity: a key with <c>on (…)</c>.</summary>
     public IReadOnlyList<RemovedStatement> OfTheEntity() => [.. Statements.Where(IsKeyOfTheEntity)];

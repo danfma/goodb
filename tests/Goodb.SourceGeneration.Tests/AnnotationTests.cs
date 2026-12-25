@@ -290,6 +290,39 @@ public sealed class AnnotationTests
     public async Task An_old_declaration_shows_the_new_text(string declaration, string newText) =>
         await Refused(declaration, "ORM105", newText);
 
+    // Neither takes what stood in the old form, so the text to write leaves it out: it would be refused.
+    [Test]
+    [Arguments("abstract entity E db(\"t\") { id: Int; }", "'abstract entity E'")]
+    [Arguments("abstract entity E db(\"s\", \"t\") { id: Int; }", "'abstract entity E'")]
+    [Arguments(
+        "scalar S extending Int { constraint min(0); annotation column(\"c\"); }",
+        "'@min(0) scalar S extending Int;', without '@column(\"c\")', which a scalar does not take"
+    )]
+    [Arguments(
+        "scalar S extending Int { constraint unique on (a, b); }",
+        "'scalar S extending Int;', without '@unique(a, b)', which a scalar does not take"
+    )]
+    public async Task An_old_declaration_suggests_only_what_it_takes(
+        string declaration,
+        string newText
+    )
+    {
+        var diagnostics = Run($"module app;\n{declaration}").Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM105"]);
+        await Assert.That(Message(diagnostics[0])).Contains(newText);
+    }
+
+    [Test]
+    public async Task A_key_of_several_members_in_the_block_of_one_is_of_the_entity()
+    {
+        var diagnostics = Run(
+            "module app;\nentity E { a: Int { constraint primary on (a, b); } b: Int; }"
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM105"]);
+    }
+
     [Test]
     public async Task An_old_module_shows_the_new_text()
     {

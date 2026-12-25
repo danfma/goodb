@@ -51,7 +51,7 @@ internal sealed record ConstraintArg(string Value, bool IsString = false);
 /// <c>@check(start &lt;= end)</c>.
 /// </summary>
 /// <param name="Kind">The standard-library constraint kind.</param>
-/// <param name="Args">Call arguments (positional or named); empty for zero-arg constraints.</param>
+/// <param name="Args">Positional arguments; empty for zero-arg constraints.</param>
 /// <param name="Targets">Member names for an entity-level <c>@primary(…)</c> or <c>@unique(…)</c>; empty for member-level.</param>
 /// <param name="Check">The expression of a <c>@check</c>; null otherwise.</param>
 /// <param name="SqlName">Explicit SQL constraint name from <c>name:</c>; null ⇒ deterministic default.</param>

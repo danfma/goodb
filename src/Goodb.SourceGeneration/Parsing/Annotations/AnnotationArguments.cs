@@ -87,29 +87,20 @@ internal static class AnnotationArguments
             return null;
         }
 
-        if (positional.Count < definition.Fewest || positional.Count > definition.Most)
+        if (positional.Count > 1 || (definition.IsArgumentRequired && positional.Count == 0))
         {
-            return $"it takes {Count(definition)}";
+            return definition.IsArgumentRequired
+                ? "it takes one argument"
+                : "it takes one argument at most";
         }
 
-        if (
-            definition.Name
-                is AnnotationCatalog.Column
-                    or AnnotationCatalog.Schema
-                    or AnnotationCatalog.Table
-            && positional.Any(x => x.Kind != TokenKind.String)
-        )
+        // Only '@column', '@schema' and '@table' declare no constraint, and each takes database names.
+        if (positional.Any(x => x.Kind != TokenKind.String))
         {
             return "a database name is a text";
         }
 
-        if (
-            definition.Name
-                is AnnotationCatalog.Column
-                    or AnnotationCatalog.Schema
-                    or AnnotationCatalog.Table
-            && positional.Any(x => x.Value.Length == 0)
-        )
+        if (positional.Any(x => x.Value.Length == 0))
         {
             return "a database name cannot be empty";
         }
@@ -118,14 +109,4 @@ internal static class AnnotationArguments
             ? "it takes a table, a 'schema:' or both"
             : null;
     }
-
-    private static string Count(AnnotationDefinition definition) =>
-        definition switch
-        {
-            { Most: 0 } => "no argument",
-            { Most: int.MaxValue } => "one argument or more",
-            { Fewest: 0 } => "one argument at most",
-            { Fewest: 1 } => "one argument",
-            _ => $"{definition.Fewest} arguments",
-        };
 }

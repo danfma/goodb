@@ -45,10 +45,7 @@ internal static class TableShapeRules
             .ToList();
 
         var keys = members
-            .Where(x =>
-                GoodbType.From(x.DslType).CanIdentify
-                && !x.Constraints.Any(c => c.Targets.Count > 0)
-            )
+            .Where(x => GoodbType.From(x.DslType).CanIdentify)
             .Select(x => x.NameLocation)
             .Concat(declared.Select(x => (LocationInfo?)x.Location))
             .ToList();

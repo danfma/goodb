@@ -268,8 +268,8 @@ internal static class EntityBindingEmitter
             }
         }
 
-        // Entity-level constraints (Feature 012 US2): composite UNIQUE / PRIMARY KEY over `on (…)`
-        // members, plus a cross-field `check (…)` expression.
+        // Entity-level constraints (Feature 012 US2): composite UNIQUE / PRIMARY KEY over the
+        // members they name, plus a cross-field `@check` expression.
         if (entity.Constraints.Count > 0)
         {
             foreach (var ec in entity.Constraints)

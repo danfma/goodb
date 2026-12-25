@@ -15,35 +15,7 @@ internal static class ConstraintArguments
     /// <summary>What is wrong with how many arguments there are and of what form, or null.</summary>
     public static DiagnosticInfo? ShapeProblem(ConstraintModel constraint)
     {
-        var expected = constraint.Kind switch
-        {
-            ConstraintKind.Primary or ConstraintKind.Concurrency or ConstraintKind.Unique =>
-                constraint.Args.Count == 0 ? null : "takes no argument",
-            ConstraintKind.Check => constraint.Check is not null
-                ? null
-                : "takes an expression, such as @check(a < b)",
-            ConstraintKind.Min or ConstraintKind.MinExclusive => IsOne(constraint)
-                ? null
-                : "takes one bound, such as @min(5)",
-            ConstraintKind.Max or ConstraintKind.MaxExclusive => IsOne(constraint)
-                ? null
-                : "takes one bound, such as @max(5)",
-            ConstraintKind.Range => constraint.Args.Count == 2
-                ? null
-                : "takes two bounds, such as @range(0, 10)",
-            ConstraintKind.OneOf => constraint.Args.Count > 0
-                ? null
-                : "takes the values it allows, such as @one_of(1, 2)",
-            ConstraintKind.MaxLength or ConstraintKind.MinLength or ConstraintKind.Length => IsOne(
-                constraint
-            ) && IsCount(constraint.Args[0])
-                ? null
-                : "takes a whole number of characters, such as @max_length(30)",
-            ConstraintKind.Regex => IsOne(constraint) && constraint.Args[0].IsString
-                ? null
-                : "takes one regular expression in quotes",
-            _ => null,
-        };
+        var expected = ConstraintShape.Expected(constraint);
 
         return expected is null
             ? null
@@ -114,10 +86,4 @@ internal static class ConstraintArguments
         && argument.Value.Length > 0
         && !char.IsLetter(argument.Value[0])
         && argument.Value[0] != '_';
-
-    private static bool IsCount(ConstraintArg argument) =>
-        !argument.IsString
-        && int.TryParse(argument.Value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
-
-    private static bool IsOne(ConstraintModel constraint) => constraint.Args.Count == 1;
 }

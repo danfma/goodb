@@ -6,7 +6,7 @@
 
 Feature 012 is a **breaking (MAJOR)** change to the GoodbQL schema language. This guide lists every
 change and how to migrate your `.goql` files. The compiler flags removed syntax with
-source-located diagnostics (`ORM003`, `ORM035`) pointing at the new form.
+source-located diagnostics (`ORM003`, `ORM105`) pointing at the new form.
 
 ## 1. Value types are now PascalCase
 
@@ -31,23 +31,22 @@ The lowercase type aliases are removed. Rename every value type:
 A leftover lowercase type now reports **ORM003**. Built-in type names are reserved (an entity may not
 be named `Date`, `String`, etc.).
 
-## 2. Member rules move from modifiers to constraint blocks
+## 2. Member rules move from modifiers to annotations
 
-The trailing `primary` / `concurrency` / `db("…")` modifiers are removed. Use a `{ … }` block:
+The trailing `primary` / `concurrency` / `db("…")` modifiers are removed. Write annotations in front of the member:
 
 | Old (removed) | New |
 |---------------|-----|
-| `id: uuid primary;` | `id: Uuid { constraint primary; }` |
-| `version: int concurrency;` | `version: Int { constraint concurrency; }` |
-| `email: str db("email_col");` | `email: String { annotation column("email_col"); }` |
+| `id: uuid primary;` | `@primary id: Uuid;` |
+| `version: int concurrency;` | `@concurrency version: Int;` |
+| `email: str db("email_col");` | `@column("email_col") email: String;` |
 
-A leftover modifier reports **ORM035** with the suggested new form. A member with no rules keeps the
-plain `name: Type;` form.
+A leftover modifier reports **ORM105** with the new text. A member with no rules keeps the plain `name: Type;` form.
 
-## 3. Constraints (function-call / C#-attribute style)
+## 3. Constraints
 
-Declared inside a member block or at the entity level. Optional parentheses for zero-arg; positional
-or named arguments.
+Written in front of a member, a scalar or an entity. Parentheses are left out when there is no argument; values are
+positional.
 
 ```dqls
 @unique(email, name: "users_email_alt") # entity-level / multi-field
@@ -67,9 +66,9 @@ entity User {
 Standard library: `unique`, `check`, `one_of`, `max`, `min`, `max_exclusive`, `min_exclusive`,
 `max_length`, `min_length`, `length`, `range`, `regex`, plus `primary` / `concurrency`.
 
-- `as {name}` pins the SQL constraint name (else a deterministic default). Duplicate `as` names in a
+- `name: "…"` pins the SQL constraint name (else a deterministic default). Duplicate names in a
   module report **ORM032**.
-- A type-incompatible constraint reports **ORM030**; an unknown constraint **ORM029**; a missing
+- A type-incompatible constraint reports **ORM030**; an unknown annotation **ORM106**; a missing
   referenced member **ORM031**.
 - `check` references the entity's own columns only — there is no relationship navigation.
 
@@ -79,8 +78,8 @@ Standard library: `unique`, `check`, `one_of`, `max`, `min`, `max_exclusive`, `m
 @column("note_title") title: String;
 ```
 
-`column("…")` sets the database column name (replaces `db("…")`). Unknown annotation names report
-**ORM036**. Constraints/annotations on reference/collection members are not supported in v1 (ORM036).
+`@column("…")` sets the database column name (replaces `db("…")`). Unknown annotation names report
+**ORM106**. Constraints on reference and collection members are not supported (ORM036).
 
 ## 5. Custom scalar types
 

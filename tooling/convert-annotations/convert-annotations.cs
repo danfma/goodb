@@ -23,11 +23,25 @@ foreach (var path in args.SelectMany(FilesOf))
     var bytes = File.ReadAllBytes(path);
     var hasMark = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
 
-    var text = new UTF8Encoding().GetString(
-        bytes,
-        hasMark ? 3 : 0,
-        bytes.Length - (hasMark ? 3 : 0)
+    var strict = new UTF8Encoding(
+        encoderShouldEmitUTF8Identifier: false,
+        throwOnInvalidBytes: true
     );
+
+    string text;
+
+    try
+    {
+        text = strict.GetString(bytes, hasMark ? 3 : 0, bytes.Length - (hasMark ? 3 : 0));
+    }
+    catch (DecoderFallbackException)
+    {
+        // Decoding with replacements would write them back over what the file says.
+        Console.WriteLine($"{path}:1: not UTF-8, left as it is");
+        left++;
+
+        continue;
+    }
 
     var notes = new List<Note>();
 
@@ -528,6 +542,7 @@ internal sealed class NewAnnotations(string text, Findings findings)
     {
         var arguments = statement.Arguments;
         var byPlace = arguments.All(x => x.Name is null);
+
         string[] bounds = statement.Name switch
         {
             "min" or "min_exclusive" => ["min"],

@@ -211,7 +211,7 @@ internal sealed class SchemaParser
             new AnnotationTarget(kind, name)
         );
 
-        var (table, schema) = ParseRemovedTable(name);
+        var (table, schema) = ParseRemovedTable(name, isAbstract);
 
         if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
         {
@@ -270,7 +270,7 @@ internal sealed class SchemaParser
     }
 
     // The `db("table")` or `db("schema", "table")` that '@table' replaced.
-    private (string? Table, string? Schema) ParseRemovedTable(string entity)
+    private (string? Table, string? Schema) ParseRemovedTable(string entity, bool isAbstract)
     {
         if (RemovedDatabaseName.Read(_tokens, most: 2) is not { } removed)
         {
@@ -282,6 +282,8 @@ internal sealed class SchemaParser
 
         var newText = (table, schema) switch
         {
+            // It has no table of its own, so the name there said nothing and '@table' would be refused.
+            _ when isAbstract => $"'abstract entity {entity}'",
             (null, _) => $"'entity {entity}'",
             (_, null) => $"'@table(\"{table}\")' before 'entity {entity}'",
             _ => $"'@table(\"{table}\", schema: \"{schema}\")' before 'entity {entity}'",
@@ -497,13 +499,9 @@ internal sealed class SchemaParser
         {
             var location = _tokens.LocationOf(_tokens.Current);
             var block = ReadRemovedBlock();
-            constraints.AddRange(block.Constraints());
+            constraints.AddRange(block.OfTheMember().Constraints());
 
-            ReportRemoved(
-                location,
-                "{ … }",
-                $"'{Joined(annotations, block)}scalar {name} extending {baseType};'"
-            );
+            ReportRemoved(location, "{ … }", NewScalarText(name, baseType, annotations, block));
         }
         else
         {
@@ -592,9 +590,10 @@ internal sealed class SchemaParser
             [
                 .. (IEnumerable<ConstraintModel>?)scalar?.Constraints ?? [],
                 .. declared.Constraints,
-                .. block.Constraints(),
+                .. block.OfTheMember().Constraints(),
             ];
 
+            members.Constraints.AddRange(new RemovedBlock(block.OfTheEntity()).Constraints());
             members.Properties.Add(
                 new PropertyModel(
                     name,
@@ -698,6 +697,34 @@ internal sealed class SchemaParser
 
     // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
     // reference cannot take.
+    // A scalar has no column and no members, so what named either is left out of the text to write.
+    private static string NewScalarText(
+        string name,
+        string baseType,
+        IReadOnlyList<Annotation> annotations,
+        RemovedBlock block
+    )
+    {
+        var refused = block
+            .Statements.Where(x => x.Column is { Length: > 0 })
+            .Concat(block.OfTheEntity())
+            .ToList();
+
+        var staying = new RemovedBlock([.. block.Statements.Except(refused)]);
+        var text = $"'{Joined(annotations, staying)}scalar {name} extending {baseType};'";
+
+        return Without(text, refused, "a scalar");
+    }
+
+    private static string Without(
+        string text,
+        List<RemovedStatement> refused,
+        string declaration
+    ) =>
+        refused.Count == 0
+            ? text
+            : $"{text}, without '{string.Join(" ", refused.Select(x => x.NewText))}', which {declaration} does not take";
+
     private static string NewMemberText(
         string entity,
         string declaration,
@@ -715,9 +742,7 @@ internal sealed class SchemaParser
         var moved = string.Join(" ", block.OfTheEntity().Select(x => x.NewText));
         var text = moved.Length == 0 ? member : $"{member} and '{moved}' before 'entity {entity}'";
 
-        return refused.Count == 0
-            ? text
-            : $"{text}, without '{string.Join(" ", refused.Select(x => x.NewText))}', which a reference does not take";
+        return Without(text, refused, "a reference");
     }
 
     private void ParseCollectionReference(

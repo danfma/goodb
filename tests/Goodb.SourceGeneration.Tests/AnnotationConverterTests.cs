@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Text;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -331,6 +332,24 @@ public sealed class AnnotationConverterTests
         await Assert.That(output.Split("schema.goql:").Length).IsEqualTo(2);
     }
 
+    [Test]
+    public async Task A_file_that_is_not_utf8_is_left_as_it_is()
+    {
+        // 'é' of Latin-1, which decoding with replacement would write back as U+FFFD.
+        byte[] bytes =
+        [
+            .. "# caf"u8,
+            0xE9,
+            .. "\nscalar S extending Int { constraint min(0); }\n"u8,
+        ];
+
+        var (exitCode, converted, output) = Run("a.goql", bytes);
+
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(converted.SequenceEqual(bytes)).IsTrue();
+        await Assert.That(output).Contains("not UTF-8");
+    }
+
     private static (int ExitCode, string Converted) Convert(string name, string text)
     {
         var (exitCode, converted, _) = Run(name, text);
@@ -340,12 +359,19 @@ public sealed class AnnotationConverterTests
 
     private static (int ExitCode, string Converted, string Output) Run(string name, string text)
     {
+        var (exitCode, converted, output) = Run(name, Encoding.UTF8.GetBytes(text));
+
+        return (exitCode, Encoding.UTF8.GetString(converted), output);
+    }
+
+    private static (int ExitCode, byte[] Converted, string Output) Run(string name, byte[] content)
+    {
         var directory = Directory.CreateTempSubdirectory("goodb-convert-");
 
         try
         {
             var file = Path.Combine(directory.FullName, name);
-            File.WriteAllText(file, text);
+            File.WriteAllBytes(file, content);
 
             var start = new ProcessStartInfo("dotnet", ["run", Script(), "--", file])
             {
@@ -363,7 +389,7 @@ public sealed class AnnotationConverterTests
                 throw new InvalidOperationException(output + error.GetAwaiter().GetResult());
             }
 
-            return (process.ExitCode, File.ReadAllText(file), output);
+            return (process.ExitCode, File.ReadAllBytes(file), output);
         }
         finally
         {
