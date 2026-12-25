@@ -10,12 +10,26 @@ module sales;
 #                          ^ keyword
 #                                    ^ type.builtin
 
-@table("people") abstract entity Person {
+abstract entity Audited {
+# <- keyword
+#        ^ keyword
+#               ^ type
+  name: String;
+# ^ property
+#       ^ type.builtin
+}
+# <- punctuation.bracket
+
+abstract entity Owned { }
+
+@table("people") entity Person extending Audited, Owned {
 #^ attribute
 #      ^ string
 #                ^ keyword
-#                         ^ keyword
-#                                ^ type
+#                       ^ type
+#                              ^ keyword
+#                                        ^ type
+#                                                 ^ type
   @primary id: Uuid;
 #  ^ attribute
 #          ^ property
@@ -27,21 +41,11 @@ module sales;
   code: Code;
 # ^ property
 #       ^ type
-  peers: Set<Person>;
-# ^ property
-#        ^ type
-#            ^ type
-}
-# <- punctuation.bracket
-
-@order_by(name desc) entity User extending Person, Audited {
-#^ attribute
-#         ^ property
-#              ^ keyword
-#                           ^ type
-#                                          ^ type
-#                                                  ^ type
-  name: String;
-# ^ property
-#       ^ type.builtin
+  @order_by(name desc) reports: List<Person>;
+#  ^ attribute
+#           ^ property
+#                ^ keyword
+#                      ^ property
+#                               ^ type
+#                                    ^ type
 }
