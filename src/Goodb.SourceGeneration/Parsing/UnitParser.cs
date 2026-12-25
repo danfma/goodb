@@ -195,7 +195,8 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
-            if (IsKeyword("group"))
+            // A bare 'group' opens nothing: it is a unit that does not parse, and what follows it is still read.
+            if (IsKeyword("group") && IsNamedBlock(_pos))
             {
                 _diagnostics.Add(Located(DiagnosticDescriptors.NestedGroup, Current, authored));
                 _pos = EndOfUnit(_pos, inGroup: true);
@@ -279,8 +280,10 @@ internal sealed partial class UnitParser
     // someone else, which is the next declaration or, in a group, the group's own '}'.
     private int EndOfUnit(int start, bool inGroup)
     {
-        // A nested group holds declarations of its own, so only its braces say where it ends.
-        var isGroup = _tokens[start].Text == "group";
+        // A group holds declarations of its own, so only its braces say where it ends.
+        var isGroup =
+            _tokens[start].Text == "group"
+            && (IsNamedBlock(start) || _tokens[start + 1].Kind == TokenKind.LeftBrace);
         var depth = 0;
         var i = start + 1;
 
@@ -317,6 +320,11 @@ internal sealed partial class UnitParser
 
         return i;
     }
+
+    // Whether the token at `index` is followed by a name and the brace that opens its body.
+    private bool IsNamedBlock(int index) =>
+        _tokens[index + 1].Kind == TokenKind.Identifier
+        && _tokens[index + 2].Kind == TokenKind.LeftBrace;
 
     private bool IsRightBrace(int index) => _tokens[index].Kind == TokenKind.RightBrace;
 
@@ -685,6 +693,13 @@ internal sealed partial class UnitParser
 
             var bindingName = Current.Text;
             RefuseReservedName(Current);
+
+            RefuseRepeatedName(
+                Current,
+                isParameter: parameters.Any(x => x.Name == bindingName),
+                isBinding: _bindingNames.Contains(bindingName)
+            );
+
             CheckBindingName(Current);
             _pos++;
             if (
@@ -1012,22 +1027,6 @@ internal sealed partial class UnitParser
         {
             ReportName(token, name, reason);
         }
-        else if (_parameterNames.Contains(name))
-        {
-            ReportName(
-                token,
-                name,
-                $"the parameter '{name}' and the 'with' binding '{name}' are two names of one scope; rename one of them"
-            );
-        }
-        else if (_bindingNames.Contains(name))
-        {
-            ReportName(
-                token,
-                name,
-                $"two 'with' bindings are named '{name}' in one scope; rename one of them"
-            );
-        }
         else if (_boundAliases.TryGetValue(name, out var subject))
         {
             ReportName(token, name, SharedByAlias(subject, "'with' binding", name));
@@ -1055,6 +1054,22 @@ internal sealed partial class UnitParser
         }
     }
 
+    // Parameters and bindings are all declared in the scope of the generated method, where a name means one thing.
+    private void RefuseRepeatedName(Token name, bool isParameter, bool isBinding)
+    {
+        var first =
+            isParameter ? "a parameter"
+            : isBinding ? "a binding"
+            : null;
+
+        if (first is not null)
+        {
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.RepeatedUnitName, name, name.Text, first)
+            );
+        }
+    }
+
     // parameters := name ':' ['optional'] type (',' …)* ')' (FR-010, FR-022, FR-023)
     private List<QueryParameter> ParseParameters()
     {
@@ -1072,6 +1087,13 @@ internal sealed partial class UnitParser
             var declaration = Current;
 
             RefuseReservedName(declaration);
+
+            RefuseRepeatedName(
+                declaration,
+                isParameter: parameters.Any(x => x.Name == declaration.Text),
+                isBinding: false
+            );
+
             _pos++;
             Expect(TokenKind.Colon, "':' between the parameter name and its type");
 
@@ -1146,7 +1168,6 @@ internal sealed partial class UnitParser
     // The generated method declares the parameters as written, so what C# cannot declare is refused here.
     private void CheckDeclarations(List<QueryParameter> parameters, List<Token> declarations)
     {
-        var names = new HashSet<string>(System.StringComparer.Ordinal);
         var optionalSeen = false;
 
         for (var i = 0; i < parameters.Count; i++)
@@ -1156,10 +1177,6 @@ internal sealed partial class UnitParser
             if (ReservedName(parameter.Name) is { } reason)
             {
                 ReportName(declarations[i], parameter.Name, reason);
-            }
-            else if (!names.Add(parameter.Name))
-            {
-                ReportName(declarations[i], parameter.Name, "it is declared twice");
             }
 
             if (optionalSeen && !parameter.IsOptional)

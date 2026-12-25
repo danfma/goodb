@@ -852,7 +852,7 @@ internal static class CommandEmitter
                 .Members.Select(m =>
                 {
                     var prop = entity.Properties.First(x => x.Name == m.Name);
-                    return Col(prop.Name, prop.NameOverride, convention);
+                    return EntityColumns.ValueColumn(prop, convention);
                 })
                 .ToList();
 

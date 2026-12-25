@@ -32,6 +32,9 @@ public sealed class CheckExpressionTests
         "at >= \"2020-01-01T00:00:00Z\"",
         "\"at\" >= TIMESTAMP WITH TIME ZONE '2020-01-01 00:00:00.000000+00'"
     )]
+    [Arguments("a + b * 2 > -a % 3", "\"a\" + \"b\" * 2 > - \"a\" % 3")]
+    [Arguments("(a & 1) == 0 || a | b > ~b", "( \"a\" & 1 ) = 0 OR \"a\" | \"b\" > ~ \"b\"")]
+    [Arguments("+a > 0 && ~a + 1 < 0", "+ \"a\" > 0 AND ( ~ \"a\" ) + 1 < 0")]
     [Arguments("a in [1, 2]", "\"a\" IN ( 1 , 2 )")]
     [Arguments("name not in [\"x\"]", "\"name\" NOT IN ( 'x' )")]
     public async Task The_definition_is_written_as_before(string expression, string sql)
@@ -49,7 +52,6 @@ public sealed class CheckExpressionTests
     [Arguments("a == null")]
     [Arguments("a = b")]
     [Arguments("!a == b")]
-    [Arguments("a + b > 0")]
     [Arguments("a == x")]
     [Arguments("other.a > 0")]
     [Arguments("a == \"one\"")]

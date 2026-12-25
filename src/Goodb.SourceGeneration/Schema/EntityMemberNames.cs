@@ -40,9 +40,7 @@ internal static class EntityMemberNames
             property.Name,
             Naming.ToPascalCase(property.Name),
             property.NameLocation,
-            KeepingColumn(
-                NamingConventions.Resolve(property.Name, property.NameOverride, convention)
-            )
+            KeepingColumn(EntityColumns.ValueColumn(property, convention))
         );
 
     private static DeclaredMember Declared(

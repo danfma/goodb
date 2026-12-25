@@ -30,6 +30,9 @@ internal enum TokenKind
     BangEqual,
     AmpAmp,
     PipePipe,
+    Amp,
+    Pipe,
+    Tilde,
     Bang,
     LeftParen,
     RightParen,
@@ -244,6 +247,18 @@ internal static class Lexer
                     tokens.Add(
                         new Token(TokenKind.PipePipe, "||", start, 2, startLine, startColumn)
                     );
+                    continue;
+                case '&' or '|' or '~':
+                    Advance();
+
+                    var bitwise = c switch
+                    {
+                        '&' => TokenKind.Amp,
+                        '|' => TokenKind.Pipe,
+                        _ => TokenKind.Tilde,
+                    };
+
+                    tokens.Add(new Token(bitwise, c.ToString(), start, 1, startLine, startColumn));
                     continue;
                 case '(':
                     Advance();

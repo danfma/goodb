@@ -24,6 +24,10 @@ internal readonly record struct GroupName
     public static string ResultTypeName(GroupName? group, string methodName) =>
         group?.PropertyName + methodName + "Result";
 
+    /// <summary>The record of a nested shape: it carries the names of the records around it.</summary>
+    public static string NestedTypeName(string parentType, string member) =>
+        parentType + Naming.ToPascalCase(member);
+
     /// <summary>
     /// Any name but an empty one: the parser reports a name that is not snake_case (ORM052) and goes on parsing
     /// the group.

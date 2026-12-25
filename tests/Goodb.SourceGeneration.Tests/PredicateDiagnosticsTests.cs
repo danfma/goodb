@@ -30,7 +30,7 @@ public sealed class PredicateDiagnosticsTests
     }
 
     [Test]
-    [Arguments("a.title == words", "ORM065 '==':")]
+    [Arguments("a.title == words", "ORM058 '==':")]
     [Arguments("a.words == \"one\"", "ORM065 '\"one\"':")]
     [Arguments("a.words > 1.5", "ORM065 '1.5':")]
     [Arguments("a.words == 3000000000", "ORM065 '3000000000':")]

@@ -8,22 +8,22 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ComparisonTypeTests
 {
     [Test]
-    [Arguments("a.price == a.rating")]
-    [Arguments("a.rating < a.price")]
-    [Arguments("a.price == d")]
-    [Arguments("d != a.price")]
-    [Arguments("a.price > f")]
-    [Arguments("a.price in list")]
-    [Arguments("a.price not in list")]
-    [Arguments("a.rating in decimals")]
-    [Arguments("a.price + 1 > (a.rating ?? 1)")]
-    [Arguments("(a.done ? a.rating : a.rating) == a.price")]
-    public async Task A_decimal_and_a_real_number_are_not_compared(string predicate)
+    [Arguments("a.price == a.rating", "ORM065")]
+    [Arguments("a.rating < a.price", "ORM065")]
+    [Arguments("a.price == d", "ORM058")]
+    [Arguments("d != a.price", "ORM058")]
+    [Arguments("a.price > f", "ORM058")]
+    [Arguments("a.price in list", "ORM058")]
+    [Arguments("a.price not in list", "ORM058")]
+    [Arguments("a.rating in decimals", "ORM058")]
+    [Arguments("a.price + 1 > (a.rating ?? 1)", "ORM065")]
+    [Arguments("(a.done ? a.rating : a.rating) == a.price", "ORM065")]
+    public async Task A_decimal_and_a_real_number_are_not_compared(string predicate, string id)
     {
         var diagnostics = Diagnose(predicate);
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith("ORM065 ");
+        await Assert.That(diagnostics[0]).StartsWith($"{id} ");
     }
 
     [Test]

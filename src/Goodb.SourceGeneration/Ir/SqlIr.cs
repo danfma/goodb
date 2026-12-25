@@ -268,6 +268,12 @@ internal sealed record ArithmeticExpr(
 /// <summary>Unary minus.</summary>
 internal sealed record NegateExpr(SqlExpr Operand, GoodbType Type) : SqlExpr;
 
+/// <summary><c>&amp;</c> or <c>|</c> of two whole numbers, which only a <c>check</c> holds.</summary>
+internal sealed record BitExpr(SqlExpr Left, char Operator, SqlExpr Right) : SqlExpr;
+
+/// <summary><c>+</c> or <c>~</c> before a number, which only a <c>check</c> holds.</summary>
+internal sealed record PrefixExpr(char Symbol, SqlExpr Operand) : SqlExpr;
+
 /// <summary>A number of type <paramref name="From"/> used as one of type <paramref name="To"/>.</summary>
 internal sealed record CastExpr(SqlExpr Operand, GoodbType From, GoodbType To) : SqlExpr;
 

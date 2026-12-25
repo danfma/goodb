@@ -10,8 +10,9 @@ namespace Goodb.SourceGeneration.Parsing;
 /// Parses the expressions of units and of <c>check</c> (016 FR-001 to FR-008, 025 FR-001). From the tightest:
 /// <c>.name(…)</c>, <c>! -</c>, <c>* / %</c>, <c>+ -</c>, comparison, <c>&amp;&amp;</c>, <c>||</c>, <c>??</c>,
 /// <c>?:</c>. Comparisons do not chain. The expression ends at the first token that cannot continue it, which the
-/// caller reads next. A <c>check</c> does not compute, so <paramref name="computes"/> is false there and arithmetic,
-/// calls, <c>like</c>, <c>??</c> and <c>?:</c> are not read.
+/// caller reads next. A <c>check</c> has no calls, <c>like</c>, <c>??</c> or <c>?:</c>, so <paramref name="computes"/>
+/// is false there. It alone has <c>&amp; |</c>, which bind between comparison and <c>+ -</c> as in both databases, and
+/// the prefixes <c>~</c> and <c>+</c>.
 /// </summary>
 internal sealed class ExpressionParser(
     string filePath,
@@ -118,7 +119,7 @@ internal sealed class ExpressionParser(
     private Expression? ParseComparison()
     {
         var start = Current;
-        var left = ParseAdditive();
+        var left = ParseOperand();
 
         if (left is null)
         {
@@ -167,7 +168,7 @@ internal sealed class ExpressionParser(
         }
 
         var rightStart = Current;
-        var right = ParseAdditive();
+        var right = ParseOperand();
 
         if (right is null)
         {
@@ -329,14 +330,6 @@ internal sealed class ExpressionParser(
             return Removed($"'{Current.Text}' is not a word of the language; write '{spelling}'");
         }
 
-        if (!computes && (AdditiveAt(Current) ?? MultiplicativeAt(Current)) is not null)
-        {
-            return Fail(
-                Current,
-                $"arithmetic ('{Current.Text}') is not supported in an expression"
-            );
-        }
-
         return expression;
     }
 
@@ -358,11 +351,28 @@ internal sealed class ExpressionParser(
         };
     }
 
+    // One side of a comparison.
+    private Expression? ParseOperand()
+    {
+        var left = ParseAdditive();
+
+        while (!computes && left is not null && Current.Kind is TokenKind.Amp or TokenKind.Pipe)
+        {
+            var symbol = Current.Text[0];
+            var location = Take();
+            var right = ParseAdditive();
+
+            left = right is null ? null : new BitExpression(left, symbol, right, location);
+        }
+
+        return left;
+    }
+
     private Expression? ParseAdditive()
     {
         var left = ParseMultiplicative();
 
-        while (computes && left is not null && AdditiveAt(Current) is { } operation)
+        while (left is not null && AdditiveAt(Current) is { } operation)
         {
             var location = Take();
             var right = ParseMultiplicative();
@@ -379,7 +389,7 @@ internal sealed class ExpressionParser(
     {
         var left = ParseUnary();
 
-        while (computes && left is not null && MultiplicativeAt(Current) is { } operation)
+        while (left is not null && MultiplicativeAt(Current) is { } operation)
         {
             var location = Take();
             var right = ParseUnary();
@@ -395,7 +405,16 @@ internal sealed class ExpressionParser(
     private Expression? ParseUnary()
     {
         // '- 1' is a literal, which ParsePrimary reads.
-        if (computes && Current.Kind == TokenKind.Minus && !Next.IsNumber)
+        if (!computes && Current.Kind is TokenKind.Tilde or TokenKind.Plus)
+        {
+            var symbol = Current.Text[0];
+            var location = Take();
+            var prefixed = ParseUnary();
+
+            return prefixed is null ? null : new PrefixExpression(symbol, prefixed, location);
+        }
+
+        if (Current.Kind == TokenKind.Minus && !Next.IsNumber)
         {
             var location = Take();
             var negated = ParseUnary();

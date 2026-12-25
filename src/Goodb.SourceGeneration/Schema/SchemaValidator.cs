@@ -55,6 +55,12 @@ internal static class SchemaValidator
 
         ValidateConstraintNames(entities, diagnostics);
 
+        diagnostics.AddRange(entities.Where(x => !x.IsAbstract).SelectMany(UnusableTypeName));
+
+        diagnostics.AddRange(
+            entities.Where(x => !x.IsAbstract).SelectMany(TableShapeRules.Problems)
+        );
+
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
             entities
@@ -64,6 +70,30 @@ internal static class SchemaValidator
         diagnostics.AddRange(ReferencesToAbstract(entities));
 
         return diagnostics;
+    }
+
+    // The entity is a class of its own name, which declares Equals and GetHashCode when it has a key.
+    private static IEnumerable<DiagnosticInfo> UnusableTypeName(EntityModel entity)
+    {
+        var problem =
+            !GeneratedName.CanNameType(entity.Name) ? "C# keeps that word for itself"
+            : EntityEmitter.HasIdentity(entity) && entity.Name is "Equals" or "GetHashCode"
+                ? "its class declares a method of that name"
+            : null;
+
+        if (problem is not null)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.NameCSharpCannotTake,
+                entity.NameLocation,
+                new EquatableArray<string>([
+                    entity.Name,
+                    "an entity",
+                    problem,
+                    "rename it; db(\"…\") names its table",
+                ])
+            );
+        }
     }
 
     // An abstract entity has no table for a column or a collection to point to. A reference that is inherited is
@@ -138,6 +168,12 @@ internal static class SchemaValidator
         {
             foreach (var c in p.Constraints)
             {
+                if (c.Targets.Count > 0)
+                {
+                    diagnostics.Add(TargetsOfAMember(c));
+                    continue;
+                }
+
                 if (!AppliesTo(c.Kind, GoodbType.From(p.DslType)))
                 {
                     diagnostics.Add(TypeMismatch(c, p));
@@ -215,26 +251,45 @@ internal static class SchemaValidator
         }
     }
 
+    // A constraint of a member is on that member; other members would be ignored.
+    private static DiagnosticInfo TargetsOfAMember(ConstraintModel constraint)
+    {
+        var name = KindName(constraint.Kind);
+
+        var advice = constraint.Kind switch
+        {
+            ConstraintKind.Unique or ConstraintKind.Primary =>
+                $"write it on the entity, such as constraint {name} on (a, b);",
+            ConstraintKind.Check => "write check (…) without it",
+            _ => "remove it",
+        };
+
+        return Ignored(constraint, $"constraint '{name}' of a member takes no 'on (…)'; {advice}");
+    }
+
     // Only these have a lowering at the level of the entity; any other one would have no effect.
     private static DiagnosticInfo? IgnoredByTheEntity(ConstraintModel constraint)
     {
         var problem = constraint.Kind switch
         {
-            ConstraintKind.Check => null,
+            ConstraintKind.Check => constraint.Targets.Count == 0
+                ? null
+                : "constraint 'check' names its members in the expression and takes no 'on (…)'",
             ConstraintKind.Unique or ConstraintKind.Primary => constraint.Targets.Count > 0
                 ? null
                 : $"constraint '{KindName(constraint.Kind)}' of an entity names its members with 'on (…)'",
             _ => $"constraint '{KindName(constraint.Kind)}' belongs in the block of a member",
         };
 
-        return problem is null
-            ? null
-            : new DiagnosticInfo(
-                DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                constraint.Location,
-                new EquatableArray<string>([problem])
-            );
+        return problem is null ? null : Ignored(constraint, problem);
     }
+
+    private static DiagnosticInfo Ignored(ConstraintModel constraint, string problem) =>
+        new(
+            DiagnosticDescriptors.InvalidAnnotationOrTarget,
+            constraint.Location,
+            new EquatableArray<string>([problem])
+        );
 
     private static void CheckCondition(
         ConstraintModel constraint,
@@ -357,7 +412,9 @@ internal static class SchemaValidator
             or ConstraintKind.MaxExclusive
             or ConstraintKind.MinExclusive
             or ConstraintKind.Range => type.IsNumeric || type.IsTemporal,
-            ConstraintKind.Primary or ConstraintKind.Concurrency => type.CanIdentify,
+            ConstraintKind.Primary => type.CanIdentify,
+            // The column starts at 0, which no other type takes on PostgreSQL.
+            ConstraintKind.Concurrency => type.IsNumeric || type.IsText,
             // CheckDefinition types the operands.
             ConstraintKind.Check => true,
             // unique/one_of compare the member's value.

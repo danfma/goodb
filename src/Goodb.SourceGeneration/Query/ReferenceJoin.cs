@@ -33,10 +33,7 @@ internal static class ReferenceJoin
             new ComparisonExpr(
                 new ColumnExpr(ownerAlias, EntityColumns.ForeignKeyColumn(reference, convention)),
                 ComparisonOperator.Equal,
-                new ColumnExpr(
-                    alias,
-                    NamingConventions.Resolve(key.Name, key.NameOverride, convention)
-                ),
+                new ColumnExpr(alias, EntityColumns.ValueColumn(key, convention)),
                 GoodbType.From(key.DslType)
             )
         );

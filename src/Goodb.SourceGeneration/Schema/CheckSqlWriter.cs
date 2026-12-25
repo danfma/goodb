@@ -25,6 +25,16 @@ internal static class CheckSqlWriter
             GroupExpr x => "( " + Write(x.Inner) + " )",
             ComparedWholeExpr x => AsNumber(Write(x.Operand), x.To),
             NotExpr x => "NOT " + Write(x.Operand),
+            ArithmeticExpr x => Arithmetic(x.Left)
+                + " "
+                + ArithmeticTranslator.Symbol(x.Operator)
+                + " "
+                + Arithmetic(x.Right),
+            NegateExpr x => "- " + Arithmetic(x.Operand),
+            BitExpr x => Write(x.Left) + " " + x.Operator + " " + Write(x.Right),
+            PrefixExpr x => x.Symbol + " " + Arithmetic(x.Operand),
+            // A wider number needs no word in a definition: each database widens as it computes.
+            CastExpr x => Write(x.Operand),
             LogicalExpr x => Write(x.Left)
                 + (x.Operator == LogicalOperator.And ? " AND " : " OR ")
                 + Write(x.Right),
@@ -44,6 +54,10 @@ internal static class CheckSqlWriter
                 $"A check cannot hold {expression.GetType().Name}."
             ),
         };
+
+    // PostgreSQL binds '~' less tightly than arithmetic, and SQLite more tightly.
+    private static string Arithmetic(SqlExpr operand) =>
+        operand is PrefixExpr { Symbol: '~' } ? "( " + Write(operand) + " )" : Write(operand);
 
     /// <summary>
     /// A whole number compared as <paramref name="type"/>. The text is what PostgreSQL needs; SQLite reads

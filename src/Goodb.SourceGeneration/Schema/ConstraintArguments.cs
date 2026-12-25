@@ -98,7 +98,7 @@ internal static class ConstraintArguments
             _ => true,
         };
 
-    private static string HowToWrite(string dslType) =>
+    public static string HowToWrite(string dslType) =>
         dslType switch
         {
             "String" or "Char" => "write it in quotes",

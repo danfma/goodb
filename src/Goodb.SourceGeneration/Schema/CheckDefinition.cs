@@ -64,6 +64,8 @@ internal static class CheckDefinition
     {
         public override bool DatabaseParsesText => true;
 
+        public override bool IsDefinition => true;
+
         protected override string Subject => entity;
 
         public override Operand? Name(NameExpression name)
@@ -142,13 +144,65 @@ internal static class CheckDefinition
                 return;
             }
 
-            if (descriptor is null || member is null)
+            // A number that the type of a numeric member cannot hold is refused for that, not for its kind.
+            var isOutOfReach =
+                literal.Kind == LiteralKind.Number
+                && member is not null
+                && GoodbType.From(member.DslType).IsNumeric;
+
+            if (member is null || isOutOfReach && descriptor is null)
             {
                 base.Refused(literal, expected, member);
                 return;
             }
 
+            if (descriptor is null)
+            {
+                var type = expected?.Name ?? member.DslType;
+
+                Report(
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                    literal.Location,
+                    literal.Text,
+                    type,
+                    member.Name,
+                    // A check has no word for true or false.
+                    type == "Bool"
+                        ? $"write check ({member.Name}) or check (!{member.Name})"
+                        : ConstraintArguments.HowToWrite(type)
+                );
+
+                return;
+            }
+
             Report(descriptor, literal.Location, literal.Text, member.Name);
+        }
+
+        public override void Invalid(LocationInfo location, string message) =>
+            Report(DiagnosticDescriptors.UnrunnableCheck, location, entity, message);
+
+        public override void Incomparable(
+            Operand left,
+            Operand right,
+            LocationInfo location,
+            string problem
+        )
+        {
+            if (left.Member is null || right.Member is null)
+            {
+                base.Incomparable(left, right, location, problem);
+                return;
+            }
+
+            Report(
+                DiagnosticDescriptors.ComparedMembersOfOtherTypes,
+                location,
+                entity,
+                left.Type,
+                left.Member.Name,
+                right.Type,
+                right.Member.Name
+            );
         }
 
         public override void Unsupported(

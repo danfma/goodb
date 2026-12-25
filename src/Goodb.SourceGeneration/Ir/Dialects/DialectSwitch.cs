@@ -47,7 +47,7 @@ internal static class DialectSwitch
             var fence = new string('"', RawFence(sql));
             writer.Line(armIndent + DialectIdType + "." + renderer.EnumMember + " =>");
             writer.Line(sqlIndent + fence);
-            writer.Line(sqlIndent + sql.Replace("\n", "\n" + sqlIndent));
+            writer.Content(sqlIndent, sql);
             writer.Line(sqlIndent + fence + ",");
         }
 

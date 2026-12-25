@@ -127,6 +127,56 @@ public sealed class DeclarationClashTests
             .Contains("'app.users' on PostgreSQL");
     }
 
+    // The files generated for them have one name, whatever the case, and the generator threw on the second one.
+    [Test]
+    [Arguments("module app; entity A", "module app; entity a", "ORM013")]
+    [Arguments("module app; entity Ab", "module App; entity ab", "ORM013")]
+    [Arguments("module app; entity Ab db(\"one\")", "module app; entity AB db(\"two\")", "ORM131")]
+    public async Task Entities_that_differ_in_case_alone_are_reported(
+        string one,
+        string two,
+        string id
+    )
+    {
+        const string body = " { id: Int { constraint primary; } }";
+
+        var result = Run(new("schema/one.goql", one + body), new("schema/two.goql", two + body));
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+    }
+
+    // PostgreSQL refuses the second one, or IF NOT EXISTS leaves its index out without a word.
+    [Test]
+    public async Task One_constraint_name_in_two_files_of_a_module_is_reported()
+    {
+        const string body = """
+             { id: Int { constraint primary; } n: Int; constraint unique on (n) as one_n; }
+            """;
+
+        var result = Run(
+            new("schema/one.goql", "module app; entity A" + body),
+            new("schema/two.goql", "module app; entity B" + body)
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
+    }
+
+    [Test]
+    public async Task One_constraint_name_in_two_modules_is_accepted()
+    {
+        const string body = """
+             { id: Int { constraint primary; } n: Int; constraint check (n > 0) as positive; }
+            """;
+
+        var result = Run(
+            new("schema/one.goql", "module app; entity A" + body),
+            new("schema/two.goql", "module web; entity A db(\"web_a\")" + body)
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>
         GeneratorTestHarness
             .CreateDriver(files)

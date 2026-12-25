@@ -15,16 +15,12 @@ public sealed class ReferenceJoinKeyTests
     private const string SeveralColumns =
         "entity Target { a: Int; b: Int; name: String; constraint primary on (a, b); }";
 
-    private const string SeveralMembers =
-        "entity Target { a: Int { constraint primary; } b: Int { constraint primary; } name: String; }";
-
     private const string NoKey = "entity Target { name: String; }";
 
     private const string Owner = "entity Owner { id: Int { constraint primary; } target: Target; }";
 
     [Test]
     [Arguments(SeveralColumns)]
-    [Arguments(SeveralMembers)]
     [Arguments(NoKey)]
     public async Task A_filter_through_a_reference_needs_a_single_column_key(string target)
     {

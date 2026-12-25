@@ -132,39 +132,45 @@ public sealed class ParameterSyntaxTests
     }
 
     [Test]
-    [Arguments("query q(a: String) { from a in Article select a }", "a")]
-    [Arguments("mutation m(a: String) { insert Tag a { a.label = \"x\" } }", "a")]
-    [Arguments("mutation m(a: Uuid) { delete Article a where a.id == a }", "a")]
+    [Arguments("query q(a: String) { from a in Article select a }", "a", "ORM064")]
+    [Arguments("mutation m(a: String) { insert Tag a { a.label = \"x\" } }", "a", "ORM064")]
+    [Arguments("mutation m(a: Uuid) { delete Article a where a.id == a }", "a", "ORM064")]
     [Arguments(
         "mutation m(a: Uuid, n: String) { with w = (insert Author a { a.id = a a.name = n }) delete Tag t where t.id == w }",
-        "a"
+        "a",
+        "ORM064"
     )]
     [Arguments(
         "mutation m(w: Uuid, n: String) { with w = (insert Author x { x.id = w x.name = n }) delete Tag t where t.id == w }",
-        "w"
+        "w",
+        "ORM130"
     )]
     [Arguments(
         "mutation m(id: Uuid, n: String) { with t = (insert Author x { x.id = id x.name = n }) delete Tag t where t.id == id }",
-        "t"
+        "t",
+        "ORM064"
     )]
     [Arguments(
         "mutation m(id: Uuid, n: String) { with a = (insert Author x { x.id = id x.name = n }) with x = (insert Author y { y.id = id y.name = n }) delete Tag t where t.id == id }",
-        "x"
+        "x",
+        "ORM064"
     )]
     [Arguments(
         "mutation m(id: Uuid, n: String) { with a = (insert Author a { a.id = id a.name = n }) delete Tag t where t.id == id }",
-        "a"
+        "a",
+        "ORM064"
     )]
     [Arguments(
         "mutation m(id: Uuid, n: String) { with w = (insert Author x { x.id = id x.name = n }) with w = (insert Author y { y.id = id y.name = n }) delete Tag t where t.id == id }",
-        "w"
+        "w",
+        "ORM130"
     )]
-    public async Task Two_names_of_one_scope_are_refused(string unit, string name)
+    public async Task Two_names_of_one_scope_are_refused(string unit, string name, string id)
     {
         var diagnostics = UnitRun.Diagnostics(unit);
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith($"ORM064 '{name}':");
+        await Assert.That(diagnostics[0]).StartsWith($"{id} '{name}':");
         await Assert.That(UnitRun.Generated(unit)).DoesNotContain("static partial class App");
     }
 
@@ -320,7 +326,7 @@ public sealed class ParameterSyntaxTests
         var diagnostics = UnitRun.Diagnostics(unit);
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
-        await Assert.That(diagnostics[0]).StartsWith($"ORM064 '{at}':");
+        await Assert.That(diagnostics[0]).StartsWith($"ORM130 '{at}':");
     }
 
     [Test]

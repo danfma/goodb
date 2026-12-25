@@ -180,8 +180,14 @@ same document with its keys in another order is different.
 ## Check Constraints
 
 `constraint check (…)` takes the same [predicates](queries-and-mutations.md#predicates) as `where`, over the members of the entity,
-with no parameters. Unlike `where`, it accepts a text literal for a date, time or UUID, which the database reads. A single `=` and
-arithmetic are not accepted.
+with no parameters. Unlike `where`, it accepts a text literal for a date, time or UUID, which the database reads. A single `=` is not
+accepted.
+
+A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * /` over `Double`. `&` and `|` bind between
+comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
+differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
+number with a fraction, `+` of two texts, a condition that is not one, and calls, `like`, `??` and `? :`. A text that does
+not parse is a syntax error (`ORM001`, `ORM020`).
 
 A literal compared with a `DateTime` or a `Decimal` follows the rules of those types, below.
 
@@ -316,7 +322,23 @@ exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL a
 Bounds and allowed values may be negative (`range(-5, 5)`). A numeric member takes unquoted numbers, a `String` or a `Char`
 quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constraint with more or fewer arguments than it
 takes, or with a length that is not a whole number, is `ORM118`. At the level of the entity only `check`, and `unique` and
-`primary` with `on (…)`, exist; any other constraint there is `ORM036`.
+`primary` with `on (…)`, exist; any other constraint there is `ORM036`. A constraint of a member is
+on that member alone, so `on (…)` there is `ORM036` too, as is one on an entity's `check`.
+
+A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
+`ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number (but not a `Decimal` with a `Float` or a `Double`), and
+`String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`.
+
+## Tables The Build Refuses
+
+| Code | Case |
+| --- | --- |
+| `ORM030` | A concurrency token that is not a number, a `String` or a `Char`: its column starts at `0` |
+| `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two of a module, such as two `check`s on one member or two entity `check`s without `as` |
+| `ORM036` | More than one primary key (several members are one key with `constraint primary on (a, b)`), an optional member in a key, a member twice in `on (…)`, or a line break in a database name |
+| `ORM013` | An entity declared twice in a module, or two entities that would be one table |
+| `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |
+| `ORM133` | An entity with no value and no reference to one entity |
 
 A `Time` is held to the microsecond on both databases, parameters included: the seventh decimal of a `TimeOnly` is dropped.
 

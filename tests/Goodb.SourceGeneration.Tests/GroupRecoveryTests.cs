@@ -68,6 +68,32 @@ public sealed class GroupRecoveryTests
         await Assert.That(Report($"module shop;\n{broken}\n{After}")).Count().IsEqualTo(1);
     }
 
+    // A bare `group` opens nothing, so the unit after it is read, and what is wrong with it is reported.
+    [Test]
+    [Arguments("group")]
+    [Arguments("group products")]
+    public async Task The_unit_after_a_bare_group_is_still_read(string bare)
+    {
+        var goql =
+            $"module shop;\ngroup products {{\n  {bare}\n  query q2() {{ from w in Widget select x }}\n}}\n{After}";
+
+        var diagnostics = Report(goql);
+
+        await Assert.That(diagnostics).Count().IsEqualTo(2);
+        await Assert.That(diagnostics[0]).Contains("ORM001");
+        await Assert.That(diagnostics[1]).Contains("ORM022");
+    }
+
+    [Test]
+    [Arguments("group inner { query a() { from w in Widget select w } }")]
+    [Arguments("group { query a() { from w in Widget select w } }")]
+    public async Task A_group_inside_a_group_is_skipped_by_its_braces(string nested)
+    {
+        var goql = $"module shop;\ngroup products {{\n  {nested}\n}}\n{After}";
+
+        await Assert.That(Report(goql)).Count().IsEqualTo(1);
+    }
+
     [Test]
     [Arguments("group")]
     [Arguments("scalar")]

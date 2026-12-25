@@ -56,6 +56,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             NullTestExpression x => NullTest(x),
             ArithmeticExpression x => Numbers.Arithmetic(x, expected),
             NegationExpression x => Numbers.Negation(x, expected),
+            BitExpression x => Numbers.Bits(x),
+            PrefixExpression x => Numbers.Prefix(x, expected),
             CallExpression x => Texts.Call(x),
             PropertyExpression x => Texts.Property(x),
             LikeExpression x => Texts.Like(x),
@@ -367,7 +369,9 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         if (!operand.Type.IsCompatibleWith(list.Type))
         {
-            scope.Invalid(
+            scope.Incomparable(
+                operand,
+                list,
                 parameter.Location,
                 $"a value of type {operand.Type} cannot be in a list of {list.Type}{WithoutCast(operand.Type, list.Type)}"
             );
@@ -462,12 +466,19 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         if (!left.Type.IsCompatibleWith(right.Type))
         {
-            scope.Invalid(
-                comparison.Location,
-                $"a value of type {left.Type} cannot be compared with a value of type {right.Type}{WithoutCast(left.Type, right.Type)}"
-            );
+            if (scope.BoundAsText(left, right) is not { } asText)
+            {
+                scope.Incomparable(
+                    left,
+                    right,
+                    comparison.Location,
+                    $"a value of type {left.Type} cannot be compared with a value of type {right.Type}{WithoutCast(left.Type, right.Type)}"
+                );
 
-            return null;
+                return null;
+            }
+
+            (left, right) = asText;
         }
 
         var isEquality =

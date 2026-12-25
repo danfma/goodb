@@ -92,7 +92,6 @@ public sealed class TextDiagnosticsTests
     [Test]
     [Arguments("name.Contains(\"a\")")]
     [Arguments("name like \"a%\"")]
-    [Arguments("size + 1 > 0")]
     [Arguments("name.Length > 0")]
     [Arguments("size > 0 ? name == \"a\" : size == 0")]
     public async Task A_check_takes_nothing_of_this(string check)

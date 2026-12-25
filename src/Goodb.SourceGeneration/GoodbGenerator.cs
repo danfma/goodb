@@ -73,7 +73,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 var clashes = EntityDeclarations
                     .Repeated(allSchemas)
                     .Concat(EntityDeclarations.DisagreeingOnSchema(allSchemas))
-                    .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming));
+                    .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming))
+                    .Concat(
+                        EntityDeclarations.DifferingInCaseAlone(allSchemas, generatorConfig.Naming)
+                    )
+                    .Concat(RelationNameRules.Problems(allSchemas, generatorConfig.Naming));
 
                 foreach (var diagnostic in clashes)
                 {
@@ -131,10 +135,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     }
 
                     foreach (
-                        var problem in NameResolution
+                        var problem in ColumnNameRules
                             .FindColumnCollisions(entity, generatorConfig.Naming)
                             .Concat(
-                                NameResolution.FindSystemColumns(entity, generatorConfig.Naming)
+                                ColumnNameRules.FindSystemColumns(entity, generatorConfig.Naming)
                             )
                     )
                     {
@@ -308,7 +312,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 foreach (var scope in NamespaceUnits.Of(files, entities, generatorConfig))
                 {
-                    foreach (var diagnostic in UnitNameRules.Check(scope))
+                    foreach (
+                        var diagnostic in UnitNameRules
+                            .Check(scope)
+                            .Concat(NamespaceTypeRules.Check(scope))
+                    )
                     {
                         productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                     }

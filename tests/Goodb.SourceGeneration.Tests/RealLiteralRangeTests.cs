@@ -55,7 +55,7 @@ public sealed class RealLiteralRangeTests
             Schema
             + $"entity Limit {{ id: Int {{ constraint primary; }} v: Float; constraint check (v < {BeyondFloat}); }}";
 
-        await Assert.That(Diagnostics(source)).Contains("ORM065");
+        await Assert.That(Diagnostics(source)).Contains("ORM132");
     }
 
     [Test]

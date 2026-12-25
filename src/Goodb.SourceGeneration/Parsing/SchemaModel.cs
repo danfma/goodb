@@ -106,6 +106,7 @@ internal sealed record ScalarTypeModel(
 /// <param name="Constraints">Entity-level constraints (multi-field / <c>check</c>; Feature 012 US2).</param>
 /// <param name="Annotations">Entity-level annotations (Feature 012).</param>
 /// <param name="SchemaOverride">The database schema that <c>db("…")</c> gives the entity or its module, or none.</param>
+/// <param name="NameLocation">Where the entity is named.</param>
 internal sealed record EntityModel(
     string Name,
     EquatableArray<PropertyModel> Properties,
@@ -115,7 +116,8 @@ internal sealed record EntityModel(
     EquatableArray<string> Extends = default,
     EquatableArray<ConstraintModel> Constraints = default,
     EquatableArray<AnnotationModel> Annotations = default,
-    string? SchemaOverride = null
+    string? SchemaOverride = null,
+    LocationInfo? NameLocation = null
 );
 
 /// <summary>A declared value property.</summary>

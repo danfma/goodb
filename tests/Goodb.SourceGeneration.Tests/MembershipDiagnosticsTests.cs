@@ -9,7 +9,7 @@ public sealed class MembershipDiagnosticsTests
 {
     [Test]
     [Arguments("a.words in [\"one\"]", "ORM065 '\"one\"':")]
-    [Arguments("a.words in titles", "ORM065 'titles':")]
+    [Arguments("a.words in titles", "ORM058 'titles':")]
     [Arguments("a.words in words", "ORM065 'words':")]
     [Arguments("a.words == numbers", "ORM065 'numbers':")]
     [Arguments("numbers is null", "ORM065")]

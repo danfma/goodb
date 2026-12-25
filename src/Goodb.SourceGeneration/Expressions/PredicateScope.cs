@@ -25,6 +25,11 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// <summary>Whether a text literal may stand for a date, a time or a UUID, which the database then parses.</summary>
     public virtual bool DatabaseParsesText => false;
 
+    /// <summary>
+    /// Whether the expression becomes part of a table definition, where each database computes it as it is written.
+    /// </summary>
+    public virtual bool IsDefinition => false;
+
     /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
     public abstract Operand? Name(NameExpression name);
 
@@ -101,7 +106,21 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         LocationInfo location
     );
 
-    public void Invalid(LocationInfo location, string message) =>
+    /// <summary>
+    /// The two sides with what the caller gave read as text of the member's type, or <see langword="null"/> when they
+    /// are no such pair. A document is bound as its text.
+    /// </summary>
+    public virtual (Operand Left, Operand Right)? BoundAsText(Operand left, Operand right) => null;
+
+    /// <summary>Reports two sides whose types do not compare.</summary>
+    public virtual void Incomparable(
+        Operand left,
+        Operand right,
+        LocationInfo location,
+        string problem
+    ) => Invalid(location, problem);
+
+    public virtual void Invalid(LocationInfo location, string message) =>
         Report(DiagnosticDescriptors.InvalidOperand, location, message);
 
     public void Report(

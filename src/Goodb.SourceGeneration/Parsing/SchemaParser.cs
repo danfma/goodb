@@ -314,7 +314,8 @@ internal sealed class SchemaParser
             Extends: new EquatableArray<string>([.. extends]),
             Constraints: new EquatableArray<ConstraintModel>([.. finalConstraints]),
             Annotations: new EquatableArray<AnnotationModel>([.. finalAnnotations]),
-            SchemaOverride: schemaOverride
+            SchemaOverride: schemaOverride,
+            NameLocation: LocationOf(nameToken)
         );
         _entitiesByName[name] = model;
         return model;

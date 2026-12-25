@@ -24,7 +24,7 @@ fixed at build time, one text per dialect.
 - **FR-001**: From the loosest: `c ? a : b`; `??` (right associative); `||`; `&&`; comparison (with `in`, `is` and `like`, which do not
   chain); `+ -`; `* / %`; unary `! -`; postfix `.name` and `.name(…)`.
 - **FR-002**: These expressions are accepted in `where`, in the members of a composition (`select { x = … }`), in `order by` and on the
-  right side of an assignment. A `check` keeps the rules of 016: it takes none of what this feature adds.
+  right side of an assignment. A `check` keeps the rules of 016: it takes none of what this feature adds, except the arithmetic over whole numbers and `Double` that `main` allows in a check, with `& | ~` over whole numbers. `Decimal` and `Float` arithmetic stays refused there (`ORM132`), as SQLite would compute it in another way.
 
 ### Numbers
 

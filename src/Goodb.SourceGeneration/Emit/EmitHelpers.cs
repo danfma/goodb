@@ -155,8 +155,34 @@ internal sealed class SourceWriter
     {
         var fence = new string('"', RawFence(content));
         Line(indent + fence);
-        Line(indent + content);
+        Content(indent, content);
         Line(indent + fence + trailing);
+        return this;
+    }
+
+    /// <summary>
+    /// Writes the content of a raw string literal, which may hold line breaks: each of its lines takes the
+    /// indentation of the fences, which C# removes again.
+    /// </summary>
+    public SourceWriter Content(string indent, string content)
+    {
+        var margin = new string(' ', _indent * 4) + indent;
+        var text = new StringBuilder(margin);
+
+        for (var i = 0; i < content.Length; i++)
+        {
+            text.Append(content[i]);
+
+            if (
+                SyntaxFacts.IsNewLine(content[i])
+                && !(content[i] == '\r' && i + 1 < content.Length && content[i + 1] == '\n')
+            )
+            {
+                text.Append(margin);
+            }
+        }
+
+        _sb.Append(text).Append('\n');
         return this;
     }
 

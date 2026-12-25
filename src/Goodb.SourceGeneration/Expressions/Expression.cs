@@ -144,6 +144,28 @@ internal sealed record NegationExpression(Expression Operand, LocationInfo Locat
     public override IEnumerable<Expression> Children => [Operand];
 }
 
+/// <summary><c>&amp;</c> or <c>|</c> between two whole numbers, which only a <c>check</c> writes.</summary>
+internal sealed record BitExpression(
+    Expression Left,
+    char Operator,
+    Expression Right,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => Operator.ToString();
+
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+/// <summary><c>+</c> or <c>~</c> before a value, which only a <c>check</c> writes.</summary>
+internal sealed record PrefixExpression(char Symbol, Expression Operand, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => Symbol.ToString();
+
+    public override IEnumerable<Expression> Children => [Operand];
+}
+
 /// <summary><c>receiver.Method(arguments)</c>; the location is the method's name.</summary>
 internal sealed record CallExpression(
     Expression Receiver,

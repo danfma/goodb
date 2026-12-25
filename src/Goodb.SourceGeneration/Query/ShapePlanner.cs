@@ -101,7 +101,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     {
         var reference = owner.Entity.Model.References.First(x => x.Name == node.Name);
         var target = entities.Target(owner.Entity, reference)!;
-        var type = recordType + Naming.ToPascalCase(node.Name);
+        var type = GroupName.NestedTypeName(recordType, node.Name);
 
         var alias = SourceAlias.Of(node.Name, owner.Alias, owner.IsRoot);
 
@@ -222,10 +222,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     }
 
     private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
-        new(
-            owner.Alias,
-            NamingConventions.Resolve(property.Name, property.NameOverride, convention)
-        );
+        new(owner.Alias, EntityColumns.ValueColumn(property, convention));
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
     private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);

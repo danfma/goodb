@@ -41,6 +41,22 @@ internal static class GeneratedName
         "ToString",
     };
 
+    // Contextual keywords that are refused as the name of a type, or read as something else where one is used.
+    private static readonly HashSet<string> WordsNoTypeTakes = new(System.StringComparer.Ordinal)
+    {
+        "extension",
+        "file",
+        "partial",
+        "record",
+        "required",
+        "scoped",
+        "var",
+    };
+
+    /// <summary>Whether C# takes the name as that of a type.</summary>
+    public static bool CanNameType(string name) =>
+        SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None && !WordsNoTypeTakes.Contains(name);
+
     /// <summary>Whether C# has such a name at all: <c>_</c> and <c>_1</c> leave none in PascalCase.</summary>
     public static bool IsIdentifier(string csharpName) => SyntaxFacts.IsValidIdentifier(csharpName);
 

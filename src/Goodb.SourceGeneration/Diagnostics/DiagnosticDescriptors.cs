@@ -607,6 +607,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A check compares two members whose types do not compare.</summary>
+    public static readonly DiagnosticDescriptor ComparedMembersOfOtherTypes = new(
+        id: "ORM058",
+        title: "Value of another type than the member",
+        messageFormat: "A check of '{0}' compares the {1} '{2}' with the {3} '{4}', and the two types do not compare",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A filter compares a member with a parameter of a type that does not compare with it.</summary>
+    public static readonly DiagnosticDescriptor ComparedParameterOfAnotherType = new(
+        id: "ORM058",
+        title: "Value of another type than the member",
+        messageFormat: "'{0}' compares '{1}', which is {2}, with the {3} parameter '{4}', and the two types do not compare",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary><c>into</c> follows a <c>select</c> that is not a composition.</summary>
     public static readonly DiagnosticDescriptor IntoWithoutComposition = new(
         id: "ORM059",
@@ -802,6 +822,66 @@ internal static class DiagnosticDescriptors
         id: "ORM057",
         title: "Two units of one name",
         messageFormat: "The units '{0}' and '{1}' are both '{2}' in C#; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A parameter or <c>with</c> binding has the name of one declared before it in the unit.</summary>
+    public static readonly DiagnosticDescriptor RepeatedUnitName = new(
+        id: "ORM130",
+        title: "Parameter or binding declared twice",
+        messageFormat: "'{0}' is already {1} of this unit; give this one another name",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two of the types the build writes in one namespace have one name.</summary>
+    public static readonly DiagnosticDescriptor RepeatedTypeName = new(
+        id: "ORM131",
+        title: "Two generated types of one name",
+        messageFormat: "'{0}' is the name of two types of this namespace: {1} and {2}; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two entities of a module have names that differ in case alone.</summary>
+    public static readonly DiagnosticDescriptor EntitiesDifferingInCase = new(
+        id: "ORM131",
+        title: "Two generated types of one name",
+        messageFormat: "Entities {0} of module '{1}' differ in case alone, and the files generated for them would have one name; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A check is not an expression that both databases run alike.</summary>
+    public static readonly DiagnosticDescriptor UnrunnableCheck = new(
+        id: "ORM132",
+        title: "Check that a database cannot run",
+        messageFormat: "A check of '{0}' cannot run on both databases: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two tables or constraints of one module would have one name in the database.</summary>
+    public static readonly DiagnosticDescriptor RepeatedRelationName = new(
+        id: "ORM032",
+        title: "Duplicate constraint name",
+        messageFormat: "'{0}' would name both {1} and {2} in the database; name a constraint with 'as'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A concrete entity has no value and no reference to one entity.</summary>
+    public static readonly DiagnosticDescriptor EntityWithoutColumn = new(
+        id: "ORM133",
+        title: "Entity without a column",
+        messageFormat: "Entity '{0}' has no column, and SQLite creates no table without one; give it a member, such as an id",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -124,7 +124,7 @@ internal static class UnitNameRules
     )
     {
         var takenByEntity = new[] { group.TypeName, scope.DeclaringClass }.FirstOrDefault(
-            scope.Entities.Contains
+            scope.Entities.ContainsKey
         );
 
         // A member cannot have the name of the class that declares it.

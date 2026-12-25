@@ -87,6 +87,62 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         };
     }
 
+    public override (Operand Left, Operand Right)? BoundAsText(Operand left, Operand right)
+    {
+        if (AsTextOf(left, right) is { } rightText)
+        {
+            return (left, rightText);
+        }
+
+        return AsTextOf(right, left) is { } leftText ? (leftText, right) : null;
+    }
+
+    // ORM058 names the member and the parameter; other pairs are said by their types.
+    public override void Incomparable(
+        Operand left,
+        Operand right,
+        LocationInfo location,
+        string problem
+    )
+    {
+        var (member, value) = left.Member is null ? (right, left) : (left, right);
+
+        if (member.Member is null || !IsParameter(value))
+        {
+            Invalid(location, problem);
+            return;
+        }
+
+        Report(
+            DiagnosticDescriptors.ComparedParameterOfAnotherType,
+            location,
+            unit.Name,
+            member.Member.Name,
+            member.Type,
+            value.Type,
+            value.Input!
+        );
+    }
+
+    // A parameter that is compared with a member of a text or a document type is bound as that type.
+    private Operand? AsTextOf(Operand member, Operand value) =>
+        member.Member is not null
+        && IsParameter(value)
+        && value.Sql is ParamExpr bind
+        && IsTextOrDocument(member.Type)
+        && IsTextOrDocument(value.Type)
+            ? value with
+            {
+                Sql = bind with { Type = member.Type },
+                Type = member.Type,
+            }
+            : null;
+
+    private bool IsParameter(Operand value) =>
+        value.Input is { } name && unit.Parameters.Any(x => x.Name == name);
+
+    private static bool IsTextOrDocument(GoodbType type) => type.IsText || type.IsJson;
+
     public override bool EndsInLength(NameExpression name)
     {
         var segments = name.Segments;
@@ -130,7 +186,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 parameter,
                 $"'{parameter.Name}' is a list; it is only written after 'in' and 'not in'"
             ),
-            var declared => Bound(declared),
+            var declared => Bound(declared) with { Input = declared.Name },
         };
 
     public override Operand? ListParameter(ParameterExpression parameter) =>
@@ -141,7 +197,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 parameter,
                 $"'{parameter.Name}' is not a list; declare it as 'List<{declared.DslType}>'"
             ),
-            var declared => Bound(declared),
+            var declared => Bound(declared) with { Input = declared.Name },
         };
 
     private QueryParameter? Declared(ParameterExpression parameter)

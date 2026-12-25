@@ -53,4 +53,29 @@ public sealed class NamingDiagnosticTests
 
         await Assert.That(result.Diagnostics.Any(d => d.Id == "ORM013")).IsFalse();
     }
+
+    [Test]
+    [Arguments("  userId: Int;\n  owner: Int { annotation column(\"user_id\"); }")]
+    [Arguments("  owner: Int { annotation column(\"user_id\"); }\n  userId: Int;")]
+    [Arguments("  user_key: Other;\n  owner: Int { annotation column(\"user_key_id\"); }")]
+    [Arguments("  owner: Int { annotation column(\"user_key_id\"); }\n  user_key: Other;")]
+    public async Task A_column_collision_is_reported_at_the_second_member(string members)
+    {
+        var schema =
+            "module shop;\nentity Other { id: Int { constraint primary; } }\n"
+            + "entity Thing {\n  id: Uuid { constraint primary; }\n"
+            + members
+            + "\n}\n";
+
+        var result = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/shop.goql", schema))
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        var span = result.Diagnostics.Single(x => x.Id == "ORM013").Location.GetLineSpan();
+
+        await Assert.That(span.Path).IsEqualTo("schema/shop.goql");
+        await Assert.That(span.StartLinePosition.Line).IsEqualTo(5);
+        await Assert.That(span.StartLinePosition.Character).IsEqualTo(2);
+    }
 }

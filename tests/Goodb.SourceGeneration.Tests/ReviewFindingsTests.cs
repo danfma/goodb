@@ -50,7 +50,7 @@ public sealed class ReviewFindingsTests
     public async Task A_check_that_does_not_parse_is_reported_once()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "entity Price { id: Uuid { constraint primary; } a: Int; constraint check (a + 1 > 0); }"
+            "entity Price { id: Uuid { constraint primary; } a: Int; constraint check (a ^ 1 > 0); }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
