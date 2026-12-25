@@ -1,0 +1,48 @@
+# Entities with a key of several members, which no single reference can point to.
+module composite;
+
+entity Shelf {
+  @primary id: Int;
+  slots: Set<Slot>;
+}
+
+# Elements with a composite key are read through their reference to an entity with a key of one column.
+@primary(row, column)
+@unique(shelf, label)
+entity Slot {
+  row: Int;
+  column: Int;
+  shelf: Shelf;
+  label: String;
+}
+
+# Holds the key of a slot as values, since no reference can.
+@unique(slot_row, slot_column)
+entity Reservation {
+  @primary id: Int;
+  slot_row: Int;
+  slot_column: Int;
+}
+
+mutation add_shelf(id: Int) { insert Shelf s { s.id = id } }
+
+mutation add_slot(row: Int, column: Int, shelf: Int, label: String) {
+  insert Slot s { s.row = row, s.column = column, s.shelf = shelf, s.label = label }
+}
+
+mutation reserve(id: Int, row: Int, column: Int) {
+  insert Reservation r { r.id = id, r.slot_row = row, r.slot_column = column }
+}
+
+query shelves() {
+  from s in Shelf
+  order by s.id
+  select s { id, slots: { row, column, label } }
+}
+
+query slots_of_shelf(shelf: Int) {
+  from s in Slot
+  where s.shelf.id == shelf
+  order by s.row
+  select s { row, column, shelf: { id } }
+}

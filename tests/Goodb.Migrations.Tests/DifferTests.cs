@@ -70,4 +70,38 @@ public sealed class DifferTests
         await Assert.That(diff.Operations.Count).IsEqualTo(0);
         await Assert.That(diff.Unsupported.Count).IsEqualTo(1);
     }
+
+    // A written name stays when the expression changes, so the name alone does not say that the check is the same.
+    [Test]
+    public async Task A_changed_expression_under_the_same_name_is_dropped_and_added_again()
+    {
+        var diff = SchemaDiffer.Diff(Checked("\"n\" < 9"), Checked("\"n\" < 5"));
+
+        await Assert.That(diff.Unsupported).IsEmpty();
+
+        await Assert
+            .That(diff.Operations.Select(x => x.GetType()))
+            .IsEquivalentTo([typeof(DropConstraintOperation), typeof(AddConstraintOperation)]);
+
+        await Assert
+            .That(diff.Operations.OfType<DropConstraintOperation>().Single().ConstraintName)
+            .IsEqualTo("n_limit");
+
+        await Assert
+            .That(diff.Operations.OfType<AddConstraintOperation>().Single().Constraint.CheckSql)
+            .IsEqualTo("\"n\" < 5");
+    }
+
+    private static SchemaSnapshot Checked(string limit) =>
+        Fixtures.Snapshot(
+            Fixtures.Table(
+                "app",
+                "t",
+                [Fixtures.Col("id", "Int", pk: true), Fixtures.Col("n", "Int")],
+                [
+                    new(ConstraintSnapshotKind.Check, "n_positive", [], "\"n\" > 0"),
+                    new(ConstraintSnapshotKind.Check, "n_limit", [], limit),
+                ]
+            )
+        );
 }
