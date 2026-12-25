@@ -67,7 +67,10 @@ public sealed class LiteralConformanceTests
             ];
         });
 
-        var expected = new[] { "1 abcdef01-2222-3333-4444-555555555555 2024-02-29 12:00:00.0000000" };
+        var expected = new[]
+        {
+            "1 abcdef01-2222-3333-4444-555555555555 2024-02-29 12:00:00.0000000",
+        };
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);
