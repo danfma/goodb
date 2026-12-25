@@ -47,12 +47,14 @@ public sealed class ExchangedNameConformanceTests
 
         // The keys go aside too: their names are of the schema, as those of the tables are.
         await database.ExecuteAsync("ALTER TABLE x.item RENAME CONSTRAINT item_pkey TO aside_pkey");
+
         await database.RunAsync(
             new RenameTable(first, "aside"),
             new MoveTable(first with { Name = "aside" }, "y"),
             new MoveTable(second, "x"),
             new RenameTable(first with { Schema = "y", Name = "aside" }, "item")
         );
+
         await database.ExecuteAsync("ALTER TABLE y.item RENAME CONSTRAINT aside_pkey TO item_pkey");
 
         await Assert.That(refused.SqlState).IsEqualTo(DuplicateTable);

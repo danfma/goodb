@@ -29,8 +29,15 @@ internal readonly record struct MigrationFileName
     public string FileName => Label + Extension;
 
     /// <summary>The name of the file of the migration that has that number and that name.</summary>
-    public static MigrationFileName Of(int number, MigrationName name) =>
-        new(number, name, $"{Numbered(number)}_{name}");
+    public static MigrationFileName Of(int number, MigrationName name)
+    {
+        if (number <= 0)
+        {
+            throw new System.ArgumentException("A migration is numbered from 1.", nameof(number));
+        }
+
+        return new(number, name, $"{Numbered(number)}_{name}");
+    }
 
     /// <summary>A number as the name of a file writes it.</summary>
     public static string Numbered(int number) =>

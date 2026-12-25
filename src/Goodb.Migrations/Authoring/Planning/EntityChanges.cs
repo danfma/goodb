@@ -211,24 +211,39 @@ internal sealed class EntityChanges
 
         if (isStaged)
         {
-            var optional = DeclarationText.Member(
-                Target.Model,
-                member.Name,
-                isNullable: true,
-                hasDefault: false
-            );
-
-            _changes.Add(
-                BlockPosition.Addition,
-                new ChangeLine($"add {optional};", comments),
-                member: member.Name
-            );
-
+            AddOptional(member, comments);
             Finish(member, isRequired, constraints);
 
             return;
         }
 
+        AddAsDeclared(member, comments, isDeclared, isRequired);
+    }
+
+    // The first stage of a member that the rows are filled for before it is as the project declares it.
+    private void AddOptional(MemberShape member, IReadOnlyList<string> comments)
+    {
+        var optional = DeclarationText.Member(
+            Target.Model,
+            member.Name,
+            isNullable: true,
+            hasDefault: false
+        );
+
+        _changes.Add(
+            BlockPosition.Addition,
+            new ChangeLine($"add {optional};", comments),
+            member: member.Name
+        );
+    }
+
+    private void AddAsDeclared(
+        MemberShape member,
+        List<string> comments,
+        bool isDeclared,
+        bool isRequired
+    )
+    {
         var isFilled = !isDeclared && isRequired;
         var text = DeclarationText.Member(Target.Model, member.Name);
 

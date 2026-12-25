@@ -16,6 +16,7 @@ internal sealed record RandomSchema(
 )
 {
     private static readonly string[] EntityNames = ["Alpha", "Beta", "Gamma", "Delta"];
+
     private static readonly string[] MemberNames =
     [
         "code",
@@ -25,8 +26,11 @@ internal sealed record RandomSchema(
         "owner",
         "peer",
     ];
+
     private static readonly string[] Columns = ["col_a", "col_b", "name", "rank_of"];
+
     private static readonly string[] Tables = ["t1", "t2", "alpha", "beta"];
+
     private static readonly string[] Types =
     [
         "Int",
