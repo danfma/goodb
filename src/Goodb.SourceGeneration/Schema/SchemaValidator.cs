@@ -397,9 +397,8 @@ internal static class SchemaValidator
             or ConstraintKind.MaxExclusive
             or ConstraintKind.MinExclusive
             or ConstraintKind.Range => IsOrderedType(dslType),
-            ConstraintKind.Primary or ConstraintKind.Concurrency => ValueComparison.CanIdentify(
-                dslType
-            ),
+            ConstraintKind.Primary => ValueComparison.CanIdentify(dslType),
+            ConstraintKind.Concurrency => ValueComparison.CanCountVersions(dslType),
             // CheckMemberRefs looks at the operators of the expression.
             ConstraintKind.Check => true,
             // unique/one_of compare the member's value.

@@ -127,6 +127,23 @@ public sealed class ConstraintDiagnosticsTests
         await Assert.That(ids).Contains("ORM058");
     }
 
+    // A concurrency member starts at 0, which no column of these types takes.
+    [Test]
+    [Arguments("Bool")]
+    [Arguments("Uuid")]
+    [Arguments("DateTime")]
+    [Arguments("LocalDateTime")]
+    [Arguments("Date")]
+    [Arguments("Time")]
+    public async Task A_concurrency_member_that_cannot_start_at_zero_reports_ORM030(string type)
+    {
+        var ids = DiagnosticIds(
+            $$"""module d; entity E { id: Int { constraint primary; } version: {{type}} { constraint concurrency; } }"""
+        );
+
+        await Assert.That(ids).Contains("ORM030");
+    }
+
     [Test]
     public async Task Removed_modifier_reports_ORM035()
     {

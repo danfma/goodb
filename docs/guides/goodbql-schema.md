@@ -222,7 +222,8 @@ id: Uuid { constraint primary; }
 version: Int { constraint concurrency; }
 ```
 
-The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write paths.
+The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write paths. It starts at 0, so it is not a
+`Bool`, a `Uuid` or a date or time (`ORM030`).
 
 An entity has one primary key. A key of one member may also be declared on the entity, `constraint primary on (code);`, and
 means the same. A key of several members is declared there, `constraint primary on (order_id, line);`; such an entity has no

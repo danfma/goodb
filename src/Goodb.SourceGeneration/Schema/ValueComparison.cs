@@ -9,7 +9,14 @@ internal static class ValueComparison
     /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>
     public static bool IsComparable(string dslType) => dslType != "JsonText";
 
-    /// <summary>Whether values of the type can identify a row or its version. A whole document cannot.</summary>
+    /// <summary>
+    /// Whether a member of the type can count the versions of a row: it starts at 0, which the database has to take.
+    /// </summary>
+    public static bool CanCountVersions(string dslType) =>
+        CanIdentify(dslType)
+        && dslType is not ("Bool" or "Uuid" or "DateTime" or "LocalDateTime" or "Date" or "Time");
+
+    /// <summary>Whether values of the type can identify a row. A whole document cannot.</summary>
     public static bool CanIdentify(string dslType) => dslType is not ("Json" or "JsonText");
 
     /// <summary>
