@@ -98,6 +98,61 @@ public sealed class KeyMigrationConformanceTests
         await Assert.That(captured.Unsupported).IsEmpty();
     }
 
+    [Test]
+    public async Task A_key_moves_to_a_new_column()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Member(inline: true));
+        await database.ApplyAsync();
+
+        database.Capture(
+            new(
+                1,
+                ["app"],
+                [
+                    new TableSnapshot(
+                        "app",
+                        "member",
+                        [new ColumnSnapshot("code", "Int", true, true, null)],
+                        []
+                    ),
+                ]
+            )
+        );
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo(["app.member member_pkey PRIMARY KEY (code)"]);
+    }
+
+    // Each takes the name the other gives up.
+    [Test]
+    public async Task Two_keys_exchange_their_names()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Pair("first_identity", "second_identity"));
+        await database.ApplyAsync();
+
+        database.Capture(Pair("second_identity", "first_identity"));
+        var result = await database.ApplyAsync();
+
+        await Assert.That(result.Refusal).IsNull();
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                "app.card second_identity PRIMARY KEY (id)",
+                "app.member first_identity PRIMARY KEY (id)",
+            ]);
+    }
+
+    private static SchemaSnapshot Pair(string card, string member) =>
+        new(1, ["app"], [Keyed("card", card), Keyed("member", member)]);
+
+    private static TableSnapshot Keyed(string table, string key) =>
+        new("app", table, [new ColumnSnapshot("id", "Int", true, false, null)], [Key(key, "id")]);
+
     private static ConstraintSnapshot Key(string name, string column) =>
         new(ConstraintSnapshotKind.PrimaryKey, name, [column], null);
 

@@ -55,15 +55,7 @@ public static class SchemaDiffer
             ops.Add(new DropTableOperation(t.Schema, t.Name));
         }
 
-        foreach (var change in changes)
-        {
-            foreach (var (from, to) in change.Renamed)
-            {
-                ops.Add(
-                    new RenameConstraintOperation(change.After.Schema, change.After.Name, from, to)
-                );
-            }
-        }
+        RenameConstraints(changes, ops);
 
         // New schemas (ordered).
         var beforeSchemas = new HashSet<string>(before.Schemas, StringComparer.Ordinal);
@@ -110,6 +102,41 @@ public static class SchemaDiffer
         }
     }
 
+    // A name may pass from one constraint to another, as two keys that exchange theirs. A constraint whose name is
+    // taken steps aside under a name of its own first, so that the one that takes it finds it free.
+    private static void RenameConstraints(
+        IReadOnlyList<TableChange> changes,
+        List<MigrationOperation> ops
+    )
+    {
+        var renames = changes
+            .SelectMany(
+                change => change.Renamed,
+                (change, x) =>
+                    new RenameConstraintOperation(
+                        change.After.Schema,
+                        change.After.Name,
+                        x.Key,
+                        x.Value
+                    )
+            )
+            .ToList();
+
+        var taken = new HashSet<(string?, string)>(renames.Select(x => (x.Schema, x.NewName)));
+        var last = new List<RenameConstraintOperation>();
+
+        foreach (var x in renames.Where(x => taken.Contains((x.Schema, x.ConstraintName))))
+        {
+            var aside = $"goodb_renaming_{last.Count + 1}";
+
+            ops.Add(x with { NewName = aside });
+            last.Add(x with { ConstraintName = aside });
+        }
+
+        ops.AddRange(renames.Where(x => !taken.Contains((x.Schema, x.ConstraintName))));
+        ops.AddRange(last);
+    }
+
     private static void DiffTable(
         TableChange change,
         List<MigrationOperation> ops,
@@ -121,22 +148,12 @@ public static class SchemaDiffer
 
         DiffColumns(before, after, ops, unsupported);
 
-        // A column added as the key declares its key itself.
-        var addedKeys = new HashSet<string>(
-            after
-                .Columns.Where(x => x.PrimaryKey && before.Columns.All(b => b.Name != x.Name))
-                .Select(x => x.Name),
-            StringComparer.Ordinal
-        );
-
         // Added constraints.
         foreach (
             var c in change.DeclaredAfter.Where(c =>
                 !beforeCons.ContainsKey(c.Name)
                 && !change.Renamed.ContainsValue(c.Name)
-                && !(
-                    c.Kind == ConstraintSnapshotKind.PrimaryKey && addedKeys.Contains(c.Columns[0])
-                )
+                && !change.ComesWithItsColumn(c)
             )
         )
         {
@@ -144,7 +161,11 @@ public static class SchemaDiffer
         }
 
         // Changed constraints (same name, different definition) come back once their columns are there.
-        foreach (var c in change.DeclaredAfter.Where(c => beforeCons.ContainsKey(c.Name)))
+        foreach (
+            var c in change.DeclaredAfter.Where(c =>
+                beforeCons.ContainsKey(c.Name) && !change.ComesWithItsColumn(c)
+            )
+        )
         {
             if (!ConstraintEquals(beforeCons[c.Name], c))
             {
@@ -299,5 +320,14 @@ public static class SchemaDiffer
                 Renames(declaredBefore, declaredAfter)
             );
         }
+
+        // A column added as the key declares its key itself.
+        public bool ComesWithItsColumn(ConstraintSnapshot constraint) =>
+            constraint.Kind == ConstraintSnapshotKind.PrimaryKey
+            && After.Columns.Any(x =>
+                x.PrimaryKey
+                && x.Name == constraint.Columns[0]
+                && Before.Columns.All(b => b.Name != x.Name)
+            );
     }
 }
