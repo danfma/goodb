@@ -13,8 +13,14 @@ public sealed class GeneratedTypeNameTests
     private const string Key = "id: Int { constraint primary; }";
 
     [Test]
-    [Arguments("entity QResult { K } entity A { K } query q() { from A a select { x = a.id } }", "QResult")]
-    [Arguments("entity QResult { K } entity A { K } query q() { from A a select { a.id } }", "QResult")]
+    [Arguments(
+        "entity QResult { K } entity A { K } query q() { from A a select { x = a.id } }",
+        "QResult"
+    )]
+    [Arguments(
+        "entity QResult { K } entity A { K } query q() { from A a select { a.id } }",
+        "QResult"
+    )]
     [Arguments("entity AppQueries { K } query q() { from AppQueries a select a }", "AppQueries")]
     [Arguments(
         "entity AppCommands { K } mutation m(x: Int) { delete AppCommands a where a.id == x }",
@@ -67,7 +73,9 @@ public sealed class GeneratedTypeNameTests
 
     // A type that is not written takes no name.
     [Test]
-    [Arguments("entity AppQueries { K } mutation m(x: Int) { delete AppQueries a where a.id == x }")]
+    [Arguments(
+        "entity AppQueries { K } mutation m(x: Int) { delete AppQueries a where a.id == x }"
+    )]
     [Arguments("entity AppCommands { K } query q() { from AppCommands a select a }")]
     [Arguments("entity QResult { K } query q() { from QResult a select a }")]
     public async Task A_name_no_type_takes_is_free(string declarations)
@@ -94,7 +102,9 @@ public sealed class GeneratedTypeNameTests
         var diagnostics = Diagnostics($"entity {name} {{ K }}");
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM115"]);
-        await Assert.That(diagnostics[0].Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(1);
+        await Assert
+            .That(diagnostics[0].Location.GetLineSpan().StartLinePosition.Line)
+            .IsEqualTo(1);
     }
 
     [Test]
@@ -112,9 +122,7 @@ public sealed class GeneratedTypeNameTests
     {
         var name = entity.Split(' ')[1];
 
-        await Assert
-            .That(Errors($"{entity} query q() {{ from {name} a select a }}"))
-            .IsEmpty();
+        await Assert.That(Errors($"{entity} query q() {{ from {name} a select a }}")).IsEmpty();
     }
 
     private static string Source(string declarations) =>

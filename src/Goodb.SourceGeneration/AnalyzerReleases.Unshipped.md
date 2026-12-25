@@ -62,3 +62,5 @@ ORM117  | GoodbQL | Error    | Name reserved for generated code
 ORM118  | GoodbQL | Error    | Wrong arguments of a constraint
 ORM130  | GoodbQL | Error    | Parameter or binding declared twice
 ORM131  | GoodbQL | Error    | Two generated types of one name
+ORM132  | GoodbQL | Error    | Check that a database cannot run
+ORM133  | GoodbQL | Error    | Entity without a column

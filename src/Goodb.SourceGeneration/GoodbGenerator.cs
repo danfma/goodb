@@ -121,6 +121,25 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
 
+                var tables = schema
+                    .Entities.Where(x => !x.IsAbstract)
+                    .Select(x =>
+                        (
+                            Entity: x,
+                            Table: EntityBindingEmitter.BuildCreateTable(
+                                x,
+                                schemaName,
+                                generatorConfig.Naming,
+                                schema.Entities
+                            )
+                        )
+                    );
+
+                foreach (var problem in RelationNameRules.Problems(tables))
+                {
+                    productionContext.ReportDiagnostic(problem.ToDiagnostic());
+                }
+
                 foreach (var entity in schema.Entities)
                 {
                     // Abstract entities (US5) are inheritance templates: their members/constraints are

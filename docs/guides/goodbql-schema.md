@@ -268,6 +268,19 @@ A comparison in a `check` follows the same rule: a member is compared with a lit
 `ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number, and
 `String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`.
 
+The whole of a `check` has to be a condition that both databases run alike, or the build refuses it (`ORM132`): `&&`, `||`
+and `!` join conditions and `Bool` members; a comparison is not chained; `+ - * / %` take numbers (`%` no `Float` or
+`Double`), and `& | ~` whole numbers. There is no `true`, `false`, `null`, `in`, `like` or function.
+
+## Tables The Build Refuses
+
+| Code | Case |
+| --- | --- |
+| `ORM030` | A concurrency token that is not a number, a `String` or a `Char`: its column starts at `0` |
+| `ORM032` | Two tables or constraints that would have one name in the database, such as two `check`s on one member or two entity `check`s without `as` |
+| `ORM036` | More than one primary key (several members are one key with `constraint primary on (a, b)`), an optional member in a key, a member twice in `on (…)`, or a line break in a database name |
+| `ORM133` | An entity with no value and no reference to one entity |
+
 A `Time` is held to the microsecond on both databases, parameters included: the seventh decimal of a `TimeOnly` is dropped.
 
 A `Date` or `Time` literal in `one_of` or `check`, and a bound at the first or last value of a type, are now written

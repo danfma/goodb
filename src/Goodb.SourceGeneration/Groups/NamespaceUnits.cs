@@ -74,7 +74,10 @@ internal sealed record NamespaceUnits(
                     .GroupBy(e => e.Name, System.StringComparer.Ordinal)
                     .ToDictionary(
                         e => e.Key,
-                        e => e.Select(d => d.FilePath).OrderBy(p => p, System.StringComparer.Ordinal).First(),
+                        e =>
+                            e.Select(d => d.FilePath)
+                                .OrderBy(p => p, System.StringComparer.Ordinal)
+                                .First(),
                         System.StringComparer.Ordinal
                     )
             ));

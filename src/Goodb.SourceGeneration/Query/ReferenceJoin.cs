@@ -36,11 +36,7 @@ internal static class ReferenceJoin
                     key.DslType
                 ),
                 "=",
-                new ColumnExpr(
-                    alias,
-                    EntityColumns.ValueColumn(key, convention),
-                    key.DslType
-                )
+                new ColumnExpr(alias, EntityColumns.ValueColumn(key, convention), key.DslType)
             )
         );
     }

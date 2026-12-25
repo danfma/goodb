@@ -1,0 +1,26 @@
+# Checks of every shape the build takes (ORM132 refuses the others), and a literal over two lines.
+module guards;
+
+entity Guarded {
+  id: Int { constraint primary; }
+  n: Int;
+  m: Int;
+  d: Double;
+  price: Decimal;
+  s: String { constraint one_of("a
+b", "c"); }
+  b: Bool;
+  day: Date;
+  version: Char { constraint concurrency; }
+  constraint check (n > 1 && (m < 2 || !b)) as guarded_flag;
+  constraint check (!!b == b && b == (n > 1) && (n > 1) == (m > -100)) as guarded_bool;
+  constraint check (n + m * 2 - 1 > n / 2 % 3 && -n < 1 + n * 2 && +n > 0) as guarded_sum;
+  constraint check ((n & 1) >= 0 && (n | 1) > ~m && d * 2 > price + n) as guarded_bits;
+  constraint check ((day) > "2000-01-01" && price < "500" && "a" == "a") as guarded_text;
+}
+
+mutation add_guarded(id: Int, n: Int, s: String, b: Bool) {
+  insert Guarded g { g.id = id g.n = n g.m = 1 g.d = 100.0 g.price = 1.5 g.s = s g.b = b g.day = "2024-01-02" }
+}
+
+query guarded_ids() { from Guarded g order by g.id asc select g }

@@ -156,7 +156,9 @@ public sealed class ParameterTypeConformanceTests
 
         var agreed = postgres
             .Zip(sqlite)
-            .Where(x => x.First == x.Second && !x.First.EndsWith("failed", StringComparison.Ordinal));
+            .Where(x =>
+                x.First == x.Second && !x.First.EndsWith("failed", StringComparison.Ordinal)
+            );
 
         await Assert.That(agreed).IsEmpty();
         await Assert.That(postgres.Count).IsGreaterThan(200);
@@ -175,8 +177,7 @@ public sealed class ParameterTypeConformanceTests
             || (texts.Contains(member) && texts.Contains(parameter));
 
         var mixed =
-            (member, parameter)
-            is ("DateTime", "LocalDateTime") or ("LocalDateTime", "DateTime");
+            (member, parameter) is ("DateTime", "LocalDateTime") or ("LocalDateTime", "DateTime");
 
         return !compares && !mixed;
     }
