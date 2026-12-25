@@ -229,7 +229,7 @@ public sealed class CompositeKeyReferenceTests
             "k: C0;"
         );
 
-        await Assert.That(message).Contains("more than 32 values");
+        await Assert.That(message).Contains("more than 32 parts");
         await Assert.That(message).DoesNotContain("k_a");
     }
 
@@ -240,16 +240,68 @@ public sealed class CompositeKeyReferenceTests
         var chain = string.Join(
             " ",
             Enumerable
-                .Range(0, 2_000)
+                .Range(0, 100)
                 .Select(x => $"@primary(a, n) entity C{x} {{ a: C{x + 1}; n: Int; }}")
         );
 
         var message = MessageOfTheReference(
-            $"{chain} entity C2000 {{ @primary id: Int; }}",
+            $"{chain} entity C100 {{ @primary id: Int; }}",
             "k: C0;"
         );
 
-        await Assert.That(message).Contains("more than 32 values");
+        await Assert.That(message).Contains("more than 32 parts");
+    }
+
+    // ORM031 reports the name; the advice must not pass over it in silence.
+    [Test]
+    [Arguments("@primary(y, z) entity K { n: Int; }", "no value member can be suggested")]
+    [Arguments("@primary(n, z) entity K { n: Int; }", "'k_n: Int;'")]
+    public async Task A_part_that_is_no_member_says_why(string entity, string advice)
+    {
+        var message = MessageOfTheReference(entity, "k: K;");
+
+        await Assert.That(message).Contains(advice);
+        await Assert.That(message).Contains("'K' has no value or reference 'z'");
+        await Assert.That(message).DoesNotContain("''");
+    }
+
+    // Every branch of the chain ends in nothing, so that only a count of the gaps can stop the walk.
+    [Test]
+    [Timeout(30_000)]
+    public async Task A_chain_that_ends_in_no_member_is_not_walked_to_its_end(
+        CancellationToken cancellation
+    )
+    {
+        var chain = string.Join(
+            " ",
+            Enumerable
+                .Range(0, 30)
+                .Select(x => $"@primary(a, b) entity C{x} {{ a: C{x + 1}; b: C{x + 1}; }}")
+        );
+
+        var message = await Task.Run(
+                () =>
+                    MessageOfTheReference(
+                        $"{chain} @primary(y, z) entity C30 {{ n: Int; }}",
+                        "k: C0;"
+                    ),
+                cancellation
+            )
+            .WaitAsync(cancellation);
+
+        await Assert.That(message).Contains("more than 32 parts");
+    }
+
+    // A sentence about the members to declare has no place when there are none.
+    [Test]
+    public async Task Nothing_is_said_of_navigation_without_a_member_to_declare()
+    {
+        var message = MessageOfTheReference(
+            "@primary(o, p) entity K { o: Inner; p: Inner; } entity Inner { x: Int; }",
+            "k: K;"
+        );
+
+        await Assert.That(message).DoesNotContain("navigation");
     }
 
     // The diagnostic of the reference 'k' of 'U'; the entities of the key have diagnostics of their own.

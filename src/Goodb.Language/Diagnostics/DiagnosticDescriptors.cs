@@ -1061,7 +1061,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor CompositeKeyReference = new(
         id: "ORM165",
         title: "Reference to an entity with a composite key",
-        messageFormat: "Reference '{0}' targets '{1}', whose primary key has several members ({2}), which the one column of a reference cannot hold; {3}. A navigation cannot use them yet.",
+        messageFormat: "Reference '{0}' targets '{1}', whose primary key has several members ({2}), which the one column of a reference cannot hold; {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
