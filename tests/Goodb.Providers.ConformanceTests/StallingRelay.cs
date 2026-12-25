@@ -1,0 +1,120 @@
+using System.Net;
+using System.Net.Sockets;
+using Npgsql;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>
+/// The wire between a client and its real PostgreSQL server, which can hold back what the server answers. It is how a
+/// statement that no lock of the database can stall, as a rollback, is kept waiting.
+/// </summary>
+internal sealed class StallingRelay : IAsyncDisposable
+{
+    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource _closing = new();
+    private readonly string _host;
+    private readonly int _port;
+    private readonly Task _accepting;
+    private volatile TaskCompletionSource? _stall;
+
+    private StallingRelay(string host, int port)
+    {
+        _host = host;
+        _port = port;
+        _listener.Start();
+        _accepting = AcceptAsync();
+    }
+
+    /// <summary>A relay to the server of <paramref name="connectionString"/>.</summary>
+    public static StallingRelay To(string connectionString)
+    {
+        var server = new NpgsqlConnectionStringBuilder(connectionString);
+
+        return new StallingRelay(server.Host!, server.Port);
+    }
+
+    /// <summary>The same database, reached through this relay.</summary>
+    public string Through(string connectionString)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Host = IPAddress.Loopback.ToString(),
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port,
+            SslMode = SslMode.Disable,
+        };
+
+        return builder.ConnectionString;
+    }
+
+    public void Stall() =>
+        _stall = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void Resume() => _stall?.TrySetResult();
+
+    public async ValueTask DisposeAsync()
+    {
+        Resume();
+        await _closing.CancelAsync();
+        _listener.Stop();
+        await _accepting;
+        _closing.Dispose();
+    }
+
+    private async Task AcceptAsync()
+    {
+        var links = new List<Task>();
+
+        try
+        {
+            while (true)
+            {
+                var client = await _listener.AcceptTcpClientAsync(_closing.Token);
+                links.Add(LinkAsync(client));
+            }
+        }
+        catch (OperationCanceledException) { }
+
+        await Task.WhenAll(links);
+    }
+
+    private async Task LinkAsync(TcpClient client)
+    {
+        using var near = client;
+        using var far = new TcpClient();
+
+        try
+        {
+            await far.ConnectAsync(_host, _port, _closing.Token);
+
+            await Task.WhenAny(
+                PumpAsync(near.GetStream(), far.GetStream(), stalls: false),
+                PumpAsync(far.GetStream(), near.GetStream(), stalls: true)
+            );
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task PumpAsync(NetworkStream from, NetworkStream to, bool stalls)
+    {
+        var buffer = new byte[8192];
+
+        try
+        {
+            int read;
+
+            while ((read = await from.ReadAsync(buffer, _closing.Token)) > 0)
+            {
+                if (stalls && _stall is { } stall)
+                {
+                    await stall.Task;
+                }
+
+                await to.WriteAsync(buffer.AsMemory(0, read), _closing.Token);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or OperationCanceledException)
+        {
+            // One end hung up, or the relay is closing: the link is over.
+        }
+    }
+}

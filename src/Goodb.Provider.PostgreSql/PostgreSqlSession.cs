@@ -13,8 +13,9 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
     // "goodb" in ASCII. Every version has to take the same key, so it must not change.
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(444234163298)";
 
+    private readonly RunningCall _running = new();
+
     private NpgsqlTransaction? _transaction;
-    private volatile CommitProgress _commit;
 
     public DialectId Dialect => DialectId.PostgreSql;
 
@@ -25,42 +26,54 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
 
     public async ValueTask LockSchemaAsync(CancellationToken cancellationToken = default)
     {
-        await using var command = CreateCommand(new PreparedStatement(SchemaLock));
+        var owns = _running.Enter();
 
-        // The one that holds it may take longer than a statement is given: only the token ends the wait.
-        command.CommandTimeout = 0;
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var command = CreateCommand(new PreparedStatement(SchemaLock));
+
+            // The one that holds it may take longer than a statement is given: only the token ends the wait.
+            command.CommandTimeout = 0;
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is null)
+        // Disposing rolls back, so finding no transaction must not pass for a commit.
+        _running.ThrowIfDisposed();
+
+        if (_transaction is not { } transaction)
         {
             return;
         }
 
-        // Refused here: the finally of a second commit would drop the transaction of the first.
-        if (
-            Interlocked.CompareExchange(ref _commit, CommitProgress.Running, CommitProgress.None)
-            != CommitProgress.None
-        )
-        {
-            throw new InvalidOperationException("The transaction is already being committed.");
-        }
+        var owns = _running.EnterCommit();
 
         try
         {
-            await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            await LeaveCommitAsync().ConfigureAwait(false);
+            try
+            {
+                await DiscardTransactionAsync(owns).ConfigureAwait(false);
+            }
+            finally
+            {
+                await LeaveAsync(owns).ConfigureAwait(false);
+            }
         }
     }
 
     public async ValueTask RollbackAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is null)
+        if (_transaction is not { } transaction)
         {
             return;
         }
@@ -68,19 +81,27 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         // The driver refuses a rollback while a commit waits. That commit goes on, so the transaction is still the
         // one of this session: dropping it would not undo it. Asked before the call, for the commit may end before the
         // filter below runs.
-        var commitIsWaiting = _commit != CommitProgress.None;
+        var commitIsWaiting = _running.IsCommit;
+        var owns = _running.Enter();
 
         try
         {
-            await _transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch when (!commitIsWaiting)
-        {
-            await EndTransactionAsync().ConfigureAwait(false);
-            throw;
-        }
+            try
+            {
+                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch when (!commitIsWaiting)
+            {
+                await DiscardTransactionAsync(owns).ConfigureAwait(false);
+                throw;
+            }
 
-        await EndTransactionAsync().ConfigureAwait(false);
+            await DiscardTransactionAsync(owns).ConfigureAwait(false);
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
     }
 
     public async ValueTask<int> ExecuteAsync(
@@ -88,43 +109,136 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         CancellationToken cancellationToken = default
     )
     {
-        await using var command = CreateCommand(statement);
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var owns = _running.Enter();
+
+        try
+        {
+            await using var command = CreateCommand(statement);
+
+            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await LeaveAsync(owns).ConfigureAwait(false);
+        }
     }
 
+    // A call runs from one row asked for to the next, not while the caller holds a row: the first one includes the
+    // start of the statement, the last one what the driver still reads when the reader is disposed.
     public async IAsyncEnumerable<TRow> QueryAsync<TRow>(
         PreparedStatement statement,
         RowMaterializer<TRow> materialize,
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     )
     {
-        await using var command = CreateCommand(statement);
-        await using var reader = await command
-            .ExecuteReaderAsync(cancellationToken)
-            .ConfigureAwait(false);
-        var fieldReader = new PostgreSqlFieldReader(reader);
+        var owns = _running.Enter();
+        var command = default(NpgsqlCommand);
+        var reader = default(NpgsqlDataReader);
 
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        try
         {
-            yield return materialize(fieldReader);
+            command = CreateCommand(statement);
+            reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var fieldReader = new PostgreSqlFieldReader(reader);
+
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var row = materialize(fieldReader);
+                await LeaveAsync(owns).ConfigureAwait(false);
+                owns = false;
+
+                yield return row;
+
+                owns = _running.Enter();
+            }
+        }
+        finally
+        {
+            // A caller that stops early, or whose session was disposed between two rows, disposes the reader too.
+            owns = owns || _running.TryEnter();
+
+            try
+            {
+                await DisposeAsync(reader, command).ConfigureAwait(false);
+            }
+            finally
+            {
+                await LeaveAsync(owns).ConfigureAwait(false);
+            }
         }
     }
 
+    // While a call runs, neither throws nor waits: that call closes the connection when it ends. Nothing is
+    // cancelled, so a statement outside a transaction is committed as it would have been.
     public async ValueTask DisposeAsync()
     {
-        // The driver refuses to close a connection while a commit waits on it, and never gives it back to the pool
-        // then: that commit closes it when it ends.
-        if (
-            Interlocked.CompareExchange(
-                ref _commit,
-                CommitProgress.RunningForADisposedSession,
-                CommitProgress.Running
-            ) != CommitProgress.None
-        )
+        if (_running.Close())
+        {
+            await CloseAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static async ValueTask DisposeAsync(NpgsqlDataReader? reader, NpgsqlCommand? command)
+    {
+        if (reader is not null)
+        {
+            await reader.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (command is not null)
+        {
+            await command.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask LeaveAsync(bool owns)
+    {
+        if (!owns)
         {
             return;
         }
 
+        while (true)
+        {
+            switch (_running.Leave())
+            {
+                case RunningCall.LeftToDo.RollBack:
+                    await IgnoreFailureAsync(EndTransactionAsync()).ConfigureAwait(false);
+                    break;
+
+                case RunningCall.LeftToDo.Close:
+                    await IgnoreFailureAsync(CloseAsync()).ConfigureAwait(false);
+                    return;
+
+                default:
+                    return;
+            }
+        }
+    }
+
+    // A commit or a rollback ends the transaction, also when the driver refused it because another call runs. Then
+    // that call ends it, for the driver cannot until it has ended.
+    private async ValueTask DiscardTransactionAsync(bool owns)
+    {
+        if (owns)
+        {
+            await EndTransactionAsync().ConfigureAwait(false);
+        }
+        else if (_running.TakeRollback())
+        {
+            try
+            {
+                await EndTransactionAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await LeaveAsync(owns: true).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async ValueTask CloseAsync()
+    {
         try
         {
             await EndTransactionAsync().ConfigureAwait(false);
@@ -135,21 +249,15 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         }
     }
 
-    private async ValueTask LeaveCommitAsync()
+    // What a call was left to do is nobody's to answer for: the caller of that call has to see how its own work went,
+    // a commit above all, not how the cleaning after it did.
+    private static async ValueTask IgnoreFailureAsync(ValueTask cleaning)
     {
         try
         {
-            await EndTransactionAsync().ConfigureAwait(false);
+            await cleaning.ConfigureAwait(false);
         }
-        finally
-        {
-            var progress = Interlocked.Exchange(ref _commit, CommitProgress.None);
-
-            if (progress == CommitProgress.RunningForADisposedSession)
-            {
-                await connection.DisposeAsync().ConfigureAwait(false);
-            }
-        }
+        catch (Exception) { }
     }
 
     // The driver refuses a command that still points to a completed transaction, so the reference is dropped
@@ -172,12 +280,5 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         command.Transaction = _transaction;
         statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
         return command;
-    }
-
-    private enum CommitProgress
-    {
-        None,
-        Running,
-        RunningForADisposedSession,
     }
 }
