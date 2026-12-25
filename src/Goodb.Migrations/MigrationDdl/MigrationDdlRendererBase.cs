@@ -16,7 +16,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     public abstract DialectId Dialect { get; }
 
     /// <summary>The generator's renderer of the dialect, which has the SQL name of each type.</summary>
-    private protected abstract ISqlDialectRenderer Schema { get; }
+    private protected abstract ISqlDialectRenderer SchemaRenderer { get; }
 
     /// <summary>Whether the dialect has a CREATE SCHEMA concept (false folds schema into the table name).</summary>
     protected abstract bool RendersCreateSchema { get; }
@@ -203,7 +203,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
     protected string RenderColumn(ColumnSnapshot c, ConstraintSnapshot? key)
     {
-        var sql = $"{Quote(c.Name)} {Schema.TypeName(c.DslType)}";
+        var sql = $"{Quote(c.Name)} {SchemaRenderer.TypeName(c.DslType)}";
         if (c.NotNull)
         {
             sql += " NOT NULL";

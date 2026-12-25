@@ -22,6 +22,7 @@ public sealed class ConstraintNameTests
         var name = Repeated(letter, count);
 
         await Assert.That(ConstraintNames.AsStored(name)).IsEqualTo(Repeated(letter, kept));
+
         await Assert
             .That(ConstraintNames.Fits(name))
             .IsEqualTo(Encoding.UTF8.GetByteCount(name) <= 63);

@@ -20,6 +20,7 @@ public sealed class DatabaseLoweringTests
         await Assert
             .That(string.Join(",", database.Tables.Select(x => x.Entity)))
             .IsEqualTo("shop.Order,shop.Line,stock.Box,shop.Buyer");
+
         await Assert
             .That(string.Join(",", database.Schemas.Select(x => x.Schema)))
             .IsEqualTo("shop,stock");
@@ -35,6 +36,7 @@ public sealed class DatabaseLoweringTests
         await Assert
             .That(string.Join(",", database.Tables.Select(x => x.Entity)))
             .IsEqualTo("app.Note");
+
         await Assert
             .That(string.Join(",", database.Tables[0].Columns.Select(x => x.Name)))
             .IsEqualTo("at,id");

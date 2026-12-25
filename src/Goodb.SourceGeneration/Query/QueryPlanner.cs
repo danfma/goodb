@@ -405,17 +405,12 @@ internal sealed class QueryPlanner(
     private IReadOnlyList<SqlSelectItem> RootItems() =>
         [.. RootExpressions().Select(x => new ExpressionItem(x))];
 
-    // In the order of EntityColumns.SelectColumnNames, which the materializer of the entity reads.
     private IEnumerable<ColumnExpr> RootExpressions() =>
         query.IsProjection
             ? query.ProjectionFields.Select(x =>
                 RootColumn(entity.Properties.First(p => p.Name == x.Name))
             )
-            :
-            [
-                .. entity.Properties.Select(RootColumn),
-                .. EntityColumns.ToOne(entity).Select(RootColumn),
-            ];
+            : EntityColumns.InSelectOrder(entity, RootColumn, RootColumn);
 
     private ColumnExpr RootColumn(PropertyModel property) =>
         new(

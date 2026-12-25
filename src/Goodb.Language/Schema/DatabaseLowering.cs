@@ -35,8 +35,14 @@ internal static class DatabaseLowering
         return new DatabaseTables(schemas, tables);
     }
 
-    // An abstract entity is a template: its members are in the entities that extend it, and it has no table. A
-    // reference reaches only the entities that its module declares.
+    /// <summary>
+    /// The entities of a module that have a table, in the order of the tables. An abstract entity is a template: its
+    /// members are in the entities that extend it.
+    /// </summary>
+    public static IEnumerable<EntityModel> Tabled(SchemaModel module) =>
+        module.Entities.Where(x => !x.IsAbstract);
+
+    // A reference reaches only the entities that its module declares.
     private static IEnumerable<CreateTableStatement> TablesOf(
         SchemaModel module,
         NamingConvention convention
@@ -45,8 +51,7 @@ internal static class DatabaseLowering
         // The module is a database schema (FR-045); its name follows the convention.
         var schema = NamingConventions.Resolve(module.ModuleName, null, convention);
 
-        return module
-            .Entities.Where(x => !x.IsAbstract)
+        return Tabled(module)
             .Select(entity =>
                 TableLowering.BuildCreateTable(entity, schema, convention, module.Entities) with
                 {

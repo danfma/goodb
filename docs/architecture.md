@@ -9,6 +9,7 @@ src/
 ├── Goodb.Abstractions/        stable kernel contracts and low-level types
 ├── Goodb.Core/                runtime engine, sessions, diagnostics, schema apply
 ├── Goodb.Language/            front end of GoodbQL, without Roslyn: parsers, model, validation, naming, SQL
+├── Goodb.Migrations/          migration engine
 ├── Goodb.SourceGeneration/    the source generator: C# emission and diagnostics for Roslyn
 ├── Goodb.Provider.PostgreSql/ PostgreSQL provider adapter
 ├── Goodb.Spatial.PostgreSql/  PostGIS/spatial companion package
@@ -33,6 +34,7 @@ The intended dependency direction is inward:
 
 ```text
 providers/tools/samples -> core/source generation -> abstractions
+tool -> migrations -> language, abstractions
 ```
 
 `Goodb.Abstractions` contains stable contracts and dependency-light types. Providers adapt concrete engines to those contracts. Generated code binds consumer projects to the public/generated-code contract, so generated shapes are treated as compatibility surface.
@@ -55,7 +57,9 @@ needs a second assembly fails to load where only the generator is handed over. T
 - A new diagnostic goes into `AnalyzerReleases.Unshipped.md` of the generator as before. A test of `Goodb.Language`, not
   Roslyn's analyzer, checks that it did.
 
-Its types are internal and keep the `Goodb.SourceGeneration` namespaces they had in the generator. It is not packed yet.
+Its types are internal and keep the `Goodb.SourceGeneration` namespaces they had in the generator. It is a package
+because `Goodb.Migrations` refers to it: the engine takes from it the column types, the key clauses and the byte limit of
+names.
 
 ## Abstraction Groups
 

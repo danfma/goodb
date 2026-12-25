@@ -68,9 +68,11 @@ public sealed class CheckConditionTests
             .TableConstraints!.Single();
 
         await Assert.That(constraint.Condition!.GetType().Name).IsEqualTo(condition);
+
         await Assert
             .That(PostgreSqlRenderer.Instance.CheckCondition(constraint))
             .IsEqualTo(postgres);
+
         await Assert.That(SqliteRenderer.Instance.CheckCondition(constraint)).IsEqualTo(sqlite);
     }
 
@@ -102,9 +104,11 @@ public sealed class CheckConditionTests
             .TableConstraints!.Single();
 
         await Assert.That(constraint.Condition).IsTypeOf<ExpressionCondition>();
+
         await Assert
             .That(PostgreSqlRenderer.Instance.CheckCondition(constraint))
             .IsEqualTo(postgres);
+
         await Assert.That(SqliteRenderer.Instance.CheckCondition(constraint)).IsEqualTo(sqlite);
     }
 }

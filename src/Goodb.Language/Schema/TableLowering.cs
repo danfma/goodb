@@ -54,10 +54,8 @@ internal static class TableLowering
         );
     }
 
-    // Feature 012 (Slice 2): lower member-level constraints to table-level DDL constraints.
-    // Covered here: `unique` → UNIQUE; numeric bounds + length → CHECK. `primary`/`concurrency` stay
-    // on the column (handled above). `one_of`/`regex`/`check`-expr + entity-level constraints are not
-    // yet lowered (later slices). What a check holds is a CheckCondition, whose text each renderer writes.
+    // The table-level constraints of the members and of the entity (012). `primary` and `concurrency` stay on the
+    // column, handled above. What a check holds is a CheckCondition, whose text each renderer writes.
     private static List<ConstraintDef>? BuildTableConstraints(
         EntityModel entity,
         IReadOnlyList<PropertyModel> members,
