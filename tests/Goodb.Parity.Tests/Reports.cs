@@ -1,6 +1,12 @@
 using Goodb.SourceGeneration;
+using Goodb.SourceGeneration.Command;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Groups;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Projects;
+using Goodb.SourceGeneration.Query;
+using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -55,23 +61,7 @@ internal static class Reports
         Sorted(
             ProjectCheck
                 .Run([.. files.Select(x => new ProjectFile(x.Path, x.Text))], settings)
-                .Diagnostics.Select(x =>
-                {
-                    var place = x.Location!;
-
-                    return Line(
-                        x.Descriptor.Id,
-                        x.Descriptor.DefaultSeverity.ToString(),
-                        string.Format(
-                            System.Globalization.CultureInfo.InvariantCulture,
-                            x.Descriptor.MessageFormat,
-                            [.. x.MessageArgs]
-                        ),
-                        place.FilePath,
-                        $"{place.TextSpan.Start}+{place.TextSpan.Length}",
-                        $"{place.LineSpan.Start.Line},{place.LineSpan.Start.Character}-{place.LineSpan.End.Line},{place.LineSpan.End.Character}"
-                    );
-                })
+                .Diagnostics.Select(Line)
         );
 
     /// <summary>
@@ -89,8 +79,59 @@ internal static class Reports
                 .Select(x => x.Path),
         ];
 
-    public static bool IsAbout(string line, IReadOnlyList<string> files) =>
-        files.Contains(line.Split(" | ")[3], StringComparer.Ordinal);
+    /// <summary>
+    /// What the rules of units say of the units of the broken files: all that the generator may leave unsaid. A rule of
+    /// a schema is not among them, wherever it is written.
+    /// </summary>
+    public static IReadOnlyList<string> OfTheUnitsOfBrokenFiles(
+        IReadOnlyList<(string Path, string Text)> files,
+        GeneratorConfig settings
+    )
+    {
+        var project = ProjectCheck.Run(
+            [.. files.Select(x => new ProjectFile(x.Path, x.Text))],
+            settings
+        );
+
+        var declared = EntityDeclarations.FirstOfEach(project.Files.Select(x => x.Schema)).ToList();
+
+        var broken = project.Files.Where(x => x.Units.Diagnostics.Count > 0).ToList();
+
+        var judged = broken.SelectMany(x =>
+            QueryJudge
+                .Judge(QueryFile.Of(x.Path, x.Units), declared, settings)
+                .Diagnostics.Concat(
+                    MutationJudge
+                        .Judge(CommandFile.Of(x.Path, x.Units), declared, settings)
+                        .Diagnostics
+                )
+        );
+
+        var named = NamespaceUnits
+            .Of(
+                project.Files.Select(x => UnitDeclarations.Of(x.Path, x.Units)),
+                declared.Select(DeclaredEntities.Placed),
+                settings
+            )
+            .SelectMany(x => x.Problems())
+            .Where(x => broken.Any(file => file.Path == x.Location?.FilePath));
+
+        return Sorted(judged.Concat(named).Select(Line));
+    }
+
+    private static string Line(DiagnosticInfo diagnostic)
+    {
+        var place = diagnostic.Location!;
+
+        return Line(
+            diagnostic.Descriptor.Id,
+            diagnostic.Descriptor.DefaultSeverity.ToString(),
+            diagnostic.Message,
+            place.FilePath,
+            $"{place.TextSpan.Start}+{place.TextSpan.Length}",
+            $"{place.LineSpan.Start.Line},{place.LineSpan.Start.Character}-{place.LineSpan.End.Line},{place.LineSpan.End.Character}"
+        );
+    }
 
     private static string Line(params string[] parts) => string.Join(" | ", parts);
 
@@ -122,7 +163,15 @@ internal static class Reports
 
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Values.Empty;
 
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Values.Empty;
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) =>
+            settings.LinkOf(textFile.Path) is { } link
+                ? new Values(
+                    new Dictionary<string, string?>
+                    {
+                        ["build_metadata.AdditionalFiles.Link"] = link,
+                    }
+                )
+                : Values.Empty;
     }
 
     private sealed class Values(Dictionary<string, string?> values) : AnalyzerConfigOptions
