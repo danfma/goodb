@@ -9,8 +9,9 @@ namespace Goodb.Abstractions.Providers;
 /// <see cref="RollbackAsync"/> for the rollback of a commit that waits.
 /// <para>
 /// Disposing is taken at any time, also while a call has not ended, as that of a caller who stopped waiting. The session
-/// takes no further call, and the provider closes its connection no later than when the running call ends. Disposing
-/// does not cancel a commit.
+/// takes no further statement, and the provider closes its connection no later than when the running call ends. Whether
+/// a commit that waits goes on or is given up depends on the provider; its result says which. A commit or a rollback that
+/// finds the transaction gone with the session does nothing, so its success says nothing about what was kept.
 /// </para>
 /// </remarks>
 public interface IDbSession : IAsyncDisposable

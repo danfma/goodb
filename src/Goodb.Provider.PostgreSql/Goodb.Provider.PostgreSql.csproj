@@ -10,6 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- One test builds a session over a connection of its own, to make closing it fail. -->
     <InternalsVisibleTo Include="Goodb.Providers.ConformanceTests" />
   </ItemGroup>
 

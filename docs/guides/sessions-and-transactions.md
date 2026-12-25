@@ -102,8 +102,10 @@ open another session for work that runs at the same time.
 ## Disposing While A Call Runs
 
 A caller that stops waiting for a call (`Task.WaitAsync` with a time limit, `Task.WhenAny`) and leaves its `await using`
-disposes a session that is still busy. The session is disposed at once and takes no further call, but the call itself
-goes on.
+disposes a session that is still busy. The session is disposed at once and takes no further statement, but the call itself
+may go on. Once the transaction is gone with the session, a `CommitAsync` or `RollbackAsync` of the session's provider
+(`IDbSession`) does nothing: its success does not say that anything was kept. The transaction of an `ISession` refuses
+them as already completed.
 
 - **PostgreSQL**: disposing neither throws nor waits, and cancels nothing. The running call keeps the connection and
   gives it back to the pool when it ends. So a pool can be short of one connection for as long as that call takes: up to

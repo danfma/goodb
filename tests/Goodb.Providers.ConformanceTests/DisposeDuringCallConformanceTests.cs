@@ -180,6 +180,11 @@ public sealed class DisposeDuringCallConformanceTests
         await scene.ReleaseAsync();
         await Assert.That(await ((Task<int>)running).WaitAsync(Patience)).IsEqualTo(1);
         await AssertTakesNoCallAsync(session);
+
+        // With the transaction gone, ending it does nothing, as on a session that never began one.
+        await session.CommitAsync();
+        await session.RollbackAsync();
+        await AssertQuantityAsync(scene, 1);
     }
 
     // Between two rows no call runs, so the session is closed where it is disposed.
@@ -209,6 +214,36 @@ public sealed class DisposeDuringCallConformanceTests
         await Assert.That(async () => await rows.MoveNextAsync()).Throws<ObjectDisposedException>();
 
         await rows.DisposeAsync();
+        await AssertConnectionIsBackAsync(scene);
+    }
+
+    // No call runs, so the disposal closes: the driver reads the rest of the answer first. The caller's loop goes on
+    // meanwhile, and must not touch the reader that is being closed.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Next_row_asked_while_the_session_closes_leaves_the_close_alone(
+        bool inTransaction
+    )
+    {
+        await using var scene = await Scene.CreateAsync();
+        var session = await scene.DataSource.OpenAsync();
+
+        if (inTransaction)
+        {
+            await session.BeginAsync();
+        }
+
+        var rows = await scene.StartReadingTwoRowsAsync(session);
+        var disposing = session.DisposeAsync().AsTask();
+        await Assert.That(disposing.IsCompleted).IsFalse();
+
+        await Assert
+            .That(async () => await rows.MoveNextAsync().AsTask().WaitAsync(Patience))
+            .Throws<ObjectDisposedException>();
+
+        await scene.ReleaseAsync();
+        await disposing.WaitAsync(Patience);
         await AssertConnectionIsBackAsync(scene);
     }
 
@@ -382,7 +417,9 @@ public sealed class DisposeDuringCallConformanceTests
                     );
 
                 case Waiting.ReadOfALaterRow:
-                    return await StartSecondRowAsync(session);
+                    var rows = await StartReadingTwoRowsAsync(session);
+
+                    return await BlockedAsync(ReadNextAndLeaveAsync(rows));
 
                 case Waiting.Write:
                     await HoldRowAsync();
@@ -448,14 +485,15 @@ public sealed class DisposeDuringCallConformanceTests
             throw new InvalidOperationException("There is no row.");
         }
 
-        // The first row is large enough to reach the client before the second one, which waits for the lock.
-        private async Task<Task> StartSecondRowAsync(IDbSession session)
+        /// <summary>A query on its first row, with a later one that waits for a lock.</summary>
+        public async Task<IAsyncEnumerator<string>> StartReadingTwoRowsAsync(IDbSession session)
         {
             await HoldAsync(
                 $"SELECT pg_advisory_lock({RowGate})",
                 $"SELECT pg_advisory_unlock({RowGate})"
             );
 
+            // The first row is large enough to reach the client before the second one, which waits for the lock.
             var rows = session
                 .QueryAsync(
                     new(
@@ -468,7 +506,7 @@ public sealed class DisposeDuringCallConformanceTests
 
             await Assert.That(await rows.MoveNextAsync()).IsTrue();
 
-            return await BlockedAsync(ReadNextAndLeaveAsync(rows));
+            return rows;
         }
 
         private static async Task ReadNextAndLeaveAsync(IAsyncEnumerator<string> rows)

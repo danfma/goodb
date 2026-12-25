@@ -100,10 +100,15 @@ internal sealed class StallingRelay : IAsyncDisposable
 
         try
         {
-            int read;
-
-            while ((read = await from.ReadAsync(buffer, _closing.Token)) > 0)
+            while (true)
             {
+                var read = await from.ReadAsync(buffer, _closing.Token);
+
+                if (read == 0)
+                {
+                    break;
+                }
+
                 if (stalls && _stall is { } stall)
                 {
                     await stall.Task;

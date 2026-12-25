@@ -158,10 +158,15 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
             }
             finally
             {
-                // The driver reads what is left of the answer here. A caller that stops early marks that as a call
-                // too, unless the session is disposed and its connection closed already.
+                // The driver reads what is left of the answer here, which a caller that stops early marks as a call
+                // too. On a session disposed between two rows the close deals with the reader, and may still be at
+                // it: two on one reader would leave the connection stuck.
                 owns = owns || _running.TryEnter();
-                await reader.DisposeAsync().ConfigureAwait(false);
+
+                if (owns || !_running.IsDisposed)
+                {
+                    await reader.DisposeAsync().ConfigureAwait(false);
+                }
             }
         }
         finally
