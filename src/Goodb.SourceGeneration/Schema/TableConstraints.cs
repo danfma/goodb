@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -9,7 +7,7 @@ namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
 /// The constraints a table is created with, out of those its entity declares, so that each of them is one the database
-/// keeps, under a name of its own.
+/// keeps.
 /// </summary>
 internal static class TableConstraints
 {
@@ -45,67 +43,25 @@ internal static class TableConstraints
         return table with
         {
             Columns = columns,
-            TableConstraints = kept.Count > 0 ? Named(kept) : null,
+            TableConstraints = kept.Count > 0 ? Distinct(kept) : null,
         };
     }
 
-    // Two constraints of the generator can come to one name, as two checks of an entity, or to a written one: one that
-    // says the same as another is left out, and one that says something else takes a number.
-    private static List<ConstraintDef> Named(List<ConstraintDef> constraints)
-    {
-        var written = new HashSet<string>(
-            constraints.Where(x => x.IsNameWritten).Select(x => ConstraintNames.AsStored(x.Name)),
-            SqliteNameComparer.Instance
-        );
+    // What the generator names alike and says the same is one constraint. Two that say something else keep their one
+    // name, which RelationNameRules reports: a number would depend on the order of the declarations, and a new
+    // constraint before them would change what the names in the database mean.
+    private static List<ConstraintDef> Distinct(IReadOnlyList<ConstraintDef> constraints) =>
+        constraints
+            .Where((x, i) => x.IsNameWritten || !constraints.Take(i).Any(y => IsSame(y, x)))
+            .ToList();
 
-        var generated = new Dictionary<string, ConstraintDef>(SqliteNameComparer.Instance);
-        var result = new List<ConstraintDef>(constraints.Count);
-
-        foreach (var constraint in constraints)
-        {
-            if (constraint.IsNameWritten)
-            {
-                result.Add(constraint);
-
-                continue;
-            }
-
-            var name = NamesFor(constraint)
-                .First(x =>
-                    !written.Contains(x)
-                    && (!generated.TryGetValue(x, out var taken) || SayTheSame(taken, constraint))
-                );
-
-            if (!generated.ContainsKey(name))
-            {
-                var named = constraint with { Name = name };
-                generated.Add(name, named);
-                result.Add(named);
-            }
-        }
-
-        return result;
-    }
-
-    // The name the generator gave, and then the same with a number.
-    private static IEnumerable<string> NamesFor(ConstraintDef constraint)
-    {
-        yield return constraint.Name;
-
-        for (var number = 1; ; number++)
-        {
-            yield return ConstraintNames.Of(
-                constraint.Name,
-                number.ToString(CultureInfo.InvariantCulture)
-            );
-        }
-    }
+    private static bool IsSame(ConstraintDef first, ConstraintDef second) =>
+        !first.IsNameWritten
+        && SqliteNameComparer.Instance.Equals(first.Name, second.Name)
+        && first.Kind == second.Kind
+        && first.CheckSql == second.CheckSql
+        && first.Columns.SequenceEqual(second.Columns);
 
     private static bool IsUniqueOver(ConstraintDef constraint, IReadOnlyList<string> columns) =>
         constraint.Kind == ConstraintIrKind.Unique && constraint.Columns.SequenceEqual(columns);
-
-    private static bool SayTheSame(ConstraintDef first, ConstraintDef second) =>
-        first.Kind == second.Kind
-        && first.CheckSql == second.CheckSql
-        && first.Columns.SequenceEqual(second.Columns);
 }

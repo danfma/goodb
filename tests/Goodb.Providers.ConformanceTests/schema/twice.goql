@@ -1,17 +1,18 @@
-# Constraints whose default names are the same: two checks of an entity, two of a member, and one key said twice.
+# Constraints of one kind on one thing, told apart by their names: two checks of an entity, two of a member, and one
+# key said twice.
 module twice;
 
 entity Booking {
   id: Int { constraint primary; }
   nights: Int {
     constraint check (nights > 0);
-    constraint check (nights < 30);
+    constraint check (nights < 30) as short_stay;
   }
   guests: Int;
   code: Int { constraint unique; }
   constraint unique on (code);
   constraint check (guests > 0);
-  constraint check (guests < 10);
+  constraint check (guests < 10) as small_party;
 }
 
 mutation add_booking(id: Int, nights: Int, guests: Int, code: Int) {
@@ -30,11 +31,11 @@ entity Ticket {
   id: Int { constraint primary; constraint unique; }
 }
 
-# A name written for a generated one, and a name written for a unique constraint that repeats the key.
+# A name written as the generator would give it, and a name written for a unique constraint that repeats the key.
 entity Seat {
   id: Int { constraint primary; constraint unique as seat_identity; }
   row: Int;
-  constraint check (row > 0);
+  constraint check (row > 0) as seat_row;
   constraint check (row < 9) as seat_check;
 }
 

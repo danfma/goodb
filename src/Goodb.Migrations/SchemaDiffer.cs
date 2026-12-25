@@ -108,7 +108,7 @@ public static class SchemaDiffer
     }
 
     // What repeated a constraint that goes or changes its name goes too, where the database has it as its own, unless
-    // the schema keeps it. So does one whose name the schema now gives to something else.
+    // the schema now has it as a constraint of its own. So does one whose name the schema gives to something else.
     private static void DropRepeated(
         TableChange change,
         IReadOnlyList<ConstraintSnapshot> dropped,
@@ -138,7 +138,9 @@ public static class SchemaDiffer
 
     // A key that stays may bear in the database the name of a unique constraint that repeated it. It takes its own back
     // when the schema gives that name to something else.
-    private static IEnumerable<MigrationOperation> KeysThatTakeTheirNameBack(TableChange change)
+    private static IEnumerable<RenameConstraintOperation> KeysThatTakeTheirNameBack(
+        TableChange change
+    )
     {
         var redefined = change.RepeatedBefore.Where(change.Redefines).ToList();
 
@@ -155,7 +157,8 @@ public static class SchemaDiffer
         constraint.Kind == ConstraintSnapshotKind.PrimaryKey;
 
     // A name may pass from one constraint to another, as two keys that exchange theirs. A constraint whose name is
-    // taken steps aside under a name of its own first, so that the one that takes it finds it free.
+    // taken steps aside under a name of its own first, so that the one that takes it finds it free. So does a key that
+    // takes its own name back, since the one it bears may be taken too.
     private static void RenameConstraints(
         IReadOnlyList<TableChange> changes,
         List<MigrationOperation> ops
@@ -176,6 +179,7 @@ public static class SchemaDiffer
                         IsPrimaryKey = IsKey(change.ConstraintsBefore[x.Key]),
                     }
             )
+            .Concat(changes.SelectMany(KeysThatTakeTheirNameBack))
             .ToList();
 
         var taken = new HashSet<(string?, string)>(
@@ -197,7 +201,6 @@ public static class SchemaDiffer
 
         ops.AddRange(renames.Where(x => !StepsAside(x)));
         ops.AddRange(last);
-        ops.AddRange(changes.SelectMany(KeysThatTakeTheirNameBack));
     }
 
     private static void DiffTable(
@@ -220,7 +223,7 @@ public static class SchemaDiffer
             )
         )
         {
-            ops.Add(Addition(after, c) with { IsRepeatedUnique = change.Repeated(c) });
+            ops.Add(Addition(after, c) with { IsRepeatedUnique = change.WasRepeated(c) });
         }
 
         // Changed constraints (same name, different definition) come back once their columns are there.
@@ -239,14 +242,18 @@ public static class SchemaDiffer
 
     // Constraints that keep what they say under another name, and are renamed rather than made again. A key is one,
     // which the foreign keys that refer to it depend on. So is a constraint recorded before the generator shortened
-    // names: the database holds its long name cut.
+    // names: the database holds its long name cut. One that repeated another until now is not a new name.
     private static Dictionary<string, string> Renames(
         IReadOnlyList<ConstraintSnapshot> before,
+        IReadOnlyList<ConstraintSnapshot> repeatedBefore,
         IReadOnlyList<ConstraintSnapshot> after
     )
     {
         var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
-        var added = after.Where(x => before.All(b => b.Name != x.Name)).ToList();
+
+        var added = after
+            .Where(x => before.All(b => b.Name != x.Name) && !Lists(repeatedBefore, x))
+            .ToList();
 
         foreach (
             var old in before.Where(x => x.References is null && after.All(a => a.Name != x.Name))
@@ -328,6 +335,11 @@ public static class SchemaDiffer
         && string.Equals(a.CheckSql, b.CheckSql, StringComparison.Ordinal)
         && Unmarked(a.References) == Unmarked(b.References)
         && a.Columns.SequenceEqual(b.Columns, StringComparer.Ordinal);
+
+    private static bool Lists(
+        IReadOnlyList<ConstraintSnapshot> constraints,
+        ConstraintSnapshot constraint
+    ) => constraints.Any(x => x.Name == constraint.Name && ConstraintEquals(x, constraint));
 
     // A regex recorded before it had its own kind is a Check that holds the pattern, and is the same constraint.
     private static bool SameKind(ConstraintSnapshotKind before, ConstraintSnapshotKind after) =>
@@ -412,16 +424,17 @@ public static class SchemaDiffer
         {
             var declaredBefore = DeclaredConstraints.Of(before);
             var declaredAfter = DeclaredConstraints.Of(after);
+            var repeatedBefore = DeclaredConstraints.Repeated(before);
 
             return new TableChange(
                 before,
                 after,
                 declaredBefore,
                 declaredAfter,
-                DeclaredConstraints.Repeated(before),
+                repeatedBefore,
                 Index(declaredBefore, c => c.Name),
                 Index(declaredAfter, c => c.Name),
-                Renames(declaredBefore, declaredAfter)
+                Renames(declaredBefore, repeatedBefore, declaredAfter)
             );
         }
 
@@ -431,8 +444,7 @@ public static class SchemaDiffer
             && !ConstraintEquals(constraint, now);
 
         // Whether the constraint repeated another until now, so that the database may have it already.
-        public bool Repeated(ConstraintSnapshot constraint) =>
-            RepeatedBefore.Any(x => x.Name == constraint.Name && ConstraintEquals(x, constraint));
+        public bool WasRepeated(ConstraintSnapshot constraint) => Lists(RepeatedBefore, constraint);
 
         // A column added as the key declares its key itself.
         public bool ComesWithItsColumn(ConstraintSnapshot constraint) =>

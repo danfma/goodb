@@ -18,6 +18,23 @@ public sealed class SchemaKeyAndNameTests
         "entity A { K b_c: Int { constraint unique; } } entity A_b { K c: Int { constraint unique; } }",
         "a_b_c_key"
     )]
+    [Arguments(
+        "entity A { K n: Int; constraint check (n > 0); constraint check (n < 9); }",
+        "a_check"
+    )]
+    [Arguments(
+        "entity A { K n: Int { constraint check (n > 0); constraint check (n < 9); } }",
+        "a_n_check"
+    )]
+    [Arguments("entity A { K n: Int { constraint min(1); constraint min(2); } }", "a_n_min")]
+    [Arguments(
+        "entity T { K a_b: Int; c: Int; b_c: Int; constraint unique on (a_b, c); constraint unique on (a, b_c); a: Int; }",
+        "t_a_b_c_key"
+    )]
+    [Arguments(
+        "entity A { K n: Int; constraint check (n > 0); constraint check (n < 9) as a_check; }",
+        "a_check"
+    )]
     [Arguments("entity A { K n: Int { constraint unique as a; } }", "a")]
     [Arguments("entity A { K n: Int { constraint unique as a_pkey; } }", "a_pkey")]
     [Arguments("entity A { K n: Int { constraint unique as B; } } entity B { K }", "b")]
@@ -29,38 +46,6 @@ public sealed class SchemaKeyAndNameTests
         await Assert
             .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture).ToLowerInvariant())
             .Contains($"'{name}'");
-    }
-
-    // Two constraints of the generator that come to one name are both created: the second takes a number.
-    [Test]
-    [Arguments(
-        "entity A { K n: Int; constraint check (n > 0); constraint check (n < 9); }",
-        "a_check_1"
-    )]
-    [Arguments(
-        "entity A { K n: Int { constraint check (n > 0); constraint check (n < 9); } }",
-        "a_n_check_1"
-    )]
-    [Arguments("entity A { K n: Int { constraint min(1); constraint min(2); } }", "a_n_min_1")]
-    [Arguments(
-        "entity A db(\"Members\") { K n: Int { annotation column(\"Code\"); constraint min(1); constraint min(2); } }",
-        "Members_Code_min_1"
-    )]
-    [Arguments(
-        "entity T { K a_b: Int; c: Int; b_c: Int; constraint unique on (a_b, c); constraint unique on (a, b_c); a: Int; }",
-        "t_a_b_c_key_1"
-    )]
-    public async Task Constraints_of_one_derived_name_are_numbered(string schema, string name)
-    {
-        var result = GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", Source(schema)))
-            .RunGenerators(CSharpCompilation.Create("Tests"))
-            .GetRunResult();
-
-        await Assert.That(result.Diagnostics).IsEmpty();
-        await Assert
-            .That(string.Concat(result.GeneratedTrees.Select(x => x.ToString())))
-            .Contains(name);
     }
 
     // Moving a key of one member between the member and the entity is no change, however long the table name.

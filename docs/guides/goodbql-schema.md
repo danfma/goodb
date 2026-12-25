@@ -233,9 +233,9 @@ between them. A name given with `as` is used as written, so two that are the sam
 and a build error (`ORM032`). The same holds for two columns of an entity, the key of a reference (`owner_id`) among them,
 and for two tables of a module (`ORM013`).
 
-Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. The second one that
-says something else takes a number (`booking_check`, `booking_check_1`); one that repeats another is left out.
-A name given with `as` is never numbered: the generated one that comes to it takes the number.
+Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. One that repeats
+another is left out. When they say different things it is a build error (`ORM032`), and one of them needs a name with `as`.
+The generator does not number them, because a number would change with the order of the declarations.
 
 A `unique` over the columns of the key adds nothing, and PostgreSQL keeps one constraint for both, so it is left out. When
 a member declares the key without a name and the `unique` has one, the key takes that name.

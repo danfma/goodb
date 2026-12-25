@@ -286,6 +286,48 @@ public sealed class KeyMigrationConformanceTests
             ]);
     }
 
+    // The database has both, so the long name cannot be changed to the other.
+    [Test]
+    public async Task A_long_name_goes_when_the_constraint_that_repeated_it_stays()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        var first = new string('n', 63) + "_member_id_key";
+        database.Capture(Member(inline: false, Unique(first, "id"), Unique("second", "id")));
+        await database.ApplyAsync();
+        await database.QueryAsync("ALTER TABLE app.member ADD CONSTRAINT second UNIQUE (id)");
+
+        database.Capture(Member(inline: false, Unique("second", "id")));
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo(["app.member second UNIQUE (id)"]);
+    }
+
+    // PostgreSQL gave the key the name of the unique constraint that repeated it, which another constraint now takes.
+    [Test]
+    public async Task A_key_gives_up_the_name_that_a_long_one_is_changed_to()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        var @long = new string('n', 63) + "_member_code_key";
+        database.Capture(Coded(Unique("taken", "id"), Unique(@long, "code")));
+        await database.ApplyAsync();
+
+        database.Capture(Coded(Unique("taken", "code")));
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                "app.member member_pkey PRIMARY KEY (id)",
+                "app.member taken UNIQUE (code)",
+            ]);
+    }
+
     // A foreign key added when the unique constraint was there first depends on it, and it then has to stay.
     [Test]
     public async Task A_key_is_renamed_where_a_foreign_key_depends_on_the_repeated_constraint()
@@ -462,12 +504,21 @@ public sealed class KeyMigrationConformanceTests
             ]
         );
 
-    private static SchemaSnapshot Repeating(string cardKey, string uniqueColumn) =>
+    private static SchemaSnapshot Repeating(string cardKey, string uniqueColumn)
+    {
+        var member = Coded(Unique("member_id_key", uniqueColumn));
+
+        return member with
+        {
+            Tables = [Keyed("card", cardKey), .. member.Tables],
+        };
+    }
+
+    private static SchemaSnapshot Coded(params ConstraintSnapshot[] constraints) =>
         new(
             1,
             ["app"],
             [
-                Keyed("card", cardKey),
                 new TableSnapshot(
                     "app",
                     "member",
@@ -475,7 +526,7 @@ public sealed class KeyMigrationConformanceTests
                         new ColumnSnapshot("id", "Int", true, true, null),
                         new ColumnSnapshot("code", "Int", true, false, null),
                     ],
-                    [Unique("member_id_key", uniqueColumn)]
+                    constraints
                 ),
             ]
         );

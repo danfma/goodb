@@ -6,7 +6,7 @@ using TUnit.Core;
 
 namespace Goodb.Providers.ConformanceTests;
 
-/// <summary>Constraints the generator would give one name are all there, and hold.</summary>
+/// <summary>Constraints that differ only in the names written for them are all there, and hold.</summary>
 public sealed class SameNameConformanceTests
 {
     [Test]
@@ -68,7 +68,7 @@ public sealed class SameNameConformanceTests
     }
 
     [Test]
-    public async Task A_written_name_is_kept_beside_the_generated_one_and_names_the_key_it_repeats()
+    public async Task A_written_name_stays_on_what_it_was_written_on_and_names_the_key_it_repeats()
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres");
         await using var connection = new NpgsqlConnection(harness.ConnectionString);
@@ -81,9 +81,8 @@ public sealed class SameNameConformanceTests
 
         await Assert
             .That(await command.ExecuteScalarAsync())
-            .IsEqualTo("seat_check,seat_check_1,seat_identity");
+            .IsEqualTo("seat_check,seat_identity,seat_row");
 
-        // The written name stays on what it was written on, and the generated one that came to it takes the number.
         command.CommandText =
             "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
             + "WHERE conrelid = 'twice.seat'::regclass AND conname = 'seat_check'";
