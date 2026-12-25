@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
@@ -34,10 +35,12 @@ internal static class QueryJudge
     /// <param name="file">The queries of the file.</param>
     /// <param name="schemas">The schemas of every file, each entity declared once.</param>
     /// <param name="settings">The settings of the project.</param>
+    /// <param name="cancellationToken">Looked at before each unit.</param>
     public static JudgedQueries Judge(
         QueryFile file,
         IEnumerable<SchemaModel> schemas,
-        GeneratorConfig settings
+        GeneratorConfig settings,
+        CancellationToken cancellationToken = default
     )
     {
         var entities = new EntityCatalog(
@@ -52,6 +55,8 @@ internal static class QueryJudge
 
         foreach (var query in file.Queries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var reachedBefore = entities.LackingEntitiesReached;
             var found = new List<DiagnosticInfo>();
             var judged = Judge(query, file, entities, settings, found);

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
@@ -34,10 +35,12 @@ internal static class MutationJudge
     /// <param name="file">The mutations of the file.</param>
     /// <param name="schemas">The schemas of every file, each entity declared once.</param>
     /// <param name="settings">The settings of the project.</param>
+    /// <param name="cancellationToken">Looked at before each unit.</param>
     public static JudgedMutations Judge(
         CommandFile file,
         IEnumerable<SchemaModel> schemas,
-        GeneratorConfig settings
+        GeneratorConfig settings,
+        CancellationToken cancellationToken = default
     )
     {
         var entities = new EntityCatalog(
@@ -52,6 +55,8 @@ internal static class MutationJudge
 
         foreach (var command in file.Commands)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var reachedBefore = entities.LackingEntitiesReached;
             var found = new List<DiagnosticInfo>();
             var plan = Judge(command, file.ModuleName, entities, settings.Naming, found);
