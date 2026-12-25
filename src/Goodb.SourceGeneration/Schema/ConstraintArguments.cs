@@ -104,6 +104,9 @@ internal static class ConstraintArguments
             "String" or "Char" => "write it in quotes",
             "Bool" => "write true or false",
             "Json" => "write a JSON document in quotes",
+            "Uuid" => "write a Uuid in quotes",
+            "Date" => "write \"yyyy-MM-dd\"",
+            "Time" => "write \"HH:mm:ss\"",
             _ => "write a number in the range of the type",
         };
 

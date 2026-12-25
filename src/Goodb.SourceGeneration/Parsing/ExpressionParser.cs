@@ -10,8 +10,8 @@ namespace Goodb.SourceGeneration.Parsing;
 /// Parses the expressions of units and of <c>check</c> (016 FR-001 to FR-008, 025 FR-001). From the tightest:
 /// <c>.name(…)</c>, <c>! -</c>, <c>* / %</c>, <c>+ -</c>, comparison, <c>&amp;&amp;</c>, <c>||</c>, <c>??</c>,
 /// <c>?:</c>. Comparisons do not chain. The expression ends at the first token that cannot continue it, which the
-/// caller reads next. A <c>check</c> has no calls, <c>like</c>, <c>??</c> or <c>?:</c>, so <paramref name="computes"/>
-/// is false there. It alone has <c>&amp; |</c>, which bind between comparison and <c>+ -</c> as in both databases, and
+/// caller reads next. A <c>check</c> has no calls, <c>like</c>, <c>??</c> or <c>?:</c>, so <paramref name="inCheck"/>
+/// says so. It alone has <c>&amp; |</c>, which bind between comparison and <c>+ -</c> as in both databases, and
 /// the prefixes <c>~</c> and <c>+</c>.
 /// </summary>
 internal sealed class ExpressionParser(
@@ -21,7 +21,7 @@ internal sealed class ExpressionParser(
     List<DiagnosticInfo> diagnostics,
     System.Func<string, string> decodeText,
     ICollection<string> parameterNames,
-    bool computes
+    bool inCheck
 )
 {
     /// <summary>The index of the first token after what was parsed.</summary>
@@ -32,7 +32,7 @@ internal sealed class ExpressionParser(
     private Token Next => tokens[System.Math.Min(Position + 1, tokens.Count - 1)];
 
     /// <summary>Returns the expression, or <see langword="null"/> after reporting why there is none.</summary>
-    public Expression? Parse() => computes ? ParseChoice() : ParseOr();
+    public Expression? Parse() => inCheck ? ParseOr() : ParseChoice();
 
     private Expression? ParseChoice()
     {
@@ -241,7 +241,7 @@ internal sealed class ExpressionParser(
         }
 
         // A 'check' takes no parameter; in a unit, a name alone after 'in' can only be one.
-        if (Current.Kind == TokenKind.Parameter || (computes && StartsName()))
+        if (Current.Kind == TokenKind.Parameter || (!inCheck && StartsName()))
         {
             var name = Current.Text;
             var parameter = new ParameterExpression(name, Take());
@@ -356,13 +356,13 @@ internal sealed class ExpressionParser(
     {
         var left = ParseAdditive();
 
-        while (!computes && left is not null && Current.Kind is TokenKind.Amp or TokenKind.Pipe)
+        while (inCheck && left is not null && Current.Kind is TokenKind.Amp or TokenKind.Pipe)
         {
-            var symbol = Current.Text[0];
+            var operation = Current.Kind == TokenKind.Amp ? BitOperator.And : BitOperator.Or;
             var location = Take();
             var right = ParseAdditive();
 
-            left = right is null ? null : new BitExpression(left, symbol, right, location);
+            left = right is null ? null : new BitExpression(left, operation, right, location);
         }
 
         return left;
@@ -405,13 +405,15 @@ internal sealed class ExpressionParser(
     private Expression? ParseUnary()
     {
         // '- 1' is a literal, which ParsePrimary reads.
-        if (!computes && Current.Kind is TokenKind.Tilde or TokenKind.Plus)
+        if (inCheck && Current.Kind is TokenKind.Tilde or TokenKind.Plus)
         {
-            var symbol = Current.Text[0];
+            var operation =
+                Current.Kind == TokenKind.Tilde ? PrefixOperator.Complement : PrefixOperator.Plus;
+
             var location = Take();
             var prefixed = ParseUnary();
 
-            return prefixed is null ? null : new PrefixExpression(symbol, prefixed, location);
+            return prefixed is null ? null : new PrefixExpression(operation, prefixed, location);
         }
 
         if (Current.Kind == TokenKind.Minus && !Next.IsNumber)
@@ -452,7 +454,7 @@ internal sealed class ExpressionParser(
     {
         var value = ParsePrimary();
 
-        while (computes && value is not null)
+        while (!inCheck && value is not null)
         {
             if (
                 Current.Kind == TokenKind.LeftParen
@@ -638,7 +640,7 @@ internal sealed class ExpressionParser(
     private bool StartsTest() =>
         OperatorAt(Current) is not null || IsWord("is") || StartsMembership() || StartsLike();
 
-    private bool StartsLike() => computes && IsWord("like");
+    private bool StartsLike() => !inCheck && IsWord("like");
 
     private bool StartsMembership() =>
         IsWord("in") || (IsWord("not") && Next.Kind == TokenKind.Identifier && Next.Text == "in");

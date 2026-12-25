@@ -95,7 +95,7 @@ internal static class CheckDefinition
                 return null;
             }
 
-            var column = NamingConventions.Resolve(member.Name, member.NameOverride, convention);
+            var column = EntityColumns.ValueColumn(member, convention);
 
             return new Operand(
                 new ColumnExpr(null, column),
@@ -129,20 +129,6 @@ internal static class CheckDefinition
                 "Decimal" => DiagnosticDescriptors.NotADecimal,
                 _ => null,
             };
-
-            if (expected?.Name is "Uuid" or "Date" or "Time" && member is not null)
-            {
-                Report(
-                    DiagnosticDescriptors.LiteralOfAnotherType,
-                    literal.Location,
-                    literal.Text,
-                    expected.Value.Name,
-                    member.Name,
-                    SchemaValidator.HowToWrite(expected.Value.Name)
-                );
-
-                return;
-            }
 
             // A number that the type of a numeric member cannot hold is refused for that, not for its kind.
             var isOutOfReach =

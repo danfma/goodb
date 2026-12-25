@@ -6,6 +6,7 @@ entity Guarded {
   n: Int;
   m: Int;
   d: Double;
+  big: Long;
   price: Decimal;
   s: String { constraint one_of("a
 b", "c"); }
@@ -17,10 +18,12 @@ b", "c"); }
   constraint check (n + m * 2 - 1 > n / 2 % 3 && -n < 1 + n * 2 && +n > 0) as guarded_sum;
   constraint check ((n & 1) >= 0 && (n | 1) > ~m && d * 2 > n + m) as guarded_bits;
   constraint check ((day) > "2000-01-01" && price < 500 && "a" == "a") as guarded_text;
+  constraint check (~m + big == 0 && ~m + d > 97.0) as guarded_complement;
+  constraint check (+price > 0 && +price < 500 && +1.5 >= price && +m < price && ~m < price) as guarded_plus;
 }
 
 mutation add_guarded(id: Int, n: Int, s: String, b: Bool) {
-  insert Guarded g { g.id = id g.n = n g.m = 1 g.d = 100.0 g.price = 1.5 g.s = s g.b = b g.day = "2024-01-02" }
+  insert Guarded g { g.id = id g.n = n g.m = 1 g.big = 2 g.d = 100.0 g.price = 1.5 g.s = s g.b = b g.day = "2024-01-02" }
 }
 
 query guarded_ids() { from g in Guarded order by g.id ascending select g }

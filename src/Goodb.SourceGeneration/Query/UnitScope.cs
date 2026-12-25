@@ -71,11 +71,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         var alias = JoinPath.Add(path, unit.Alias, Joins, unit.Convention);
 
-        var column = NamingConventions.Resolve(
-            path.Member.Name,
-            path.Member.NameOverride,
-            unit.Convention
-        );
+        var column = EntityColumns.ValueColumn(path.Member, unit.Convention);
 
         return new Operand(
             new ColumnExpr(QualifiesRoot || path.Hops.Count > 0 ? alias : null, column),
@@ -186,7 +182,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 parameter,
                 $"'{parameter.Name}' is a list; it is only written after 'in' and 'not in'"
             ),
-            var declared => Bound(declared) with { Input = declared.Name },
+            var declared => Bound(declared),
         };
 
     public override Operand? ListParameter(ParameterExpression parameter) =>
@@ -197,7 +193,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 parameter,
                 $"'{parameter.Name}' is not a list; declare it as 'List<{declared.DslType}>'"
             ),
-            var declared => Bound(declared) with { Input = declared.Name },
+            var declared => Bound(declared),
         };
 
     private QueryParameter? Declared(ParameterExpression parameter)

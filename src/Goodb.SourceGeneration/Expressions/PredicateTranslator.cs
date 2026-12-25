@@ -550,6 +550,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             LiteralExpression => true,
             GroupedExpression x => IsWritten(x.Inner),
             NegationExpression x => IsWritten(x.Operand),
+            PrefixExpression x => IsWritten(x.Operand),
+            BitExpression x => IsWritten(x.Left) && IsWritten(x.Right),
             ArithmeticExpression x => IsWritten(x.Left) && IsWritten(x.Right),
             ChoiceExpression x => IsWritten(x.Then) && IsWritten(x.Otherwise),
             _ => false,

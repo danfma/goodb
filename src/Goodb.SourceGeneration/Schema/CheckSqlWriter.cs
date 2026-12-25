@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>
 /// Writes a check as the text that has been in databases and migrations since 012: one space between every token,
 /// authored parentheses kept, and the sign of a number apart. Changing it would change the definition of an
-/// unchanged schema (016 SC-004).
+/// unchanged schema (016 SC-004). The one exception is a unary <c>+</c>, which is not written.
 /// </summary>
 internal static class CheckSqlWriter
 {
@@ -31,8 +31,14 @@ internal static class CheckSqlWriter
                 + " "
                 + Arithmetic(x.Right),
             NegateExpr x => "- " + Arithmetic(x.Operand),
-            BitExpr x => Write(x.Left) + " " + x.Operator + " " + Write(x.Right),
-            PrefixExpr x => x.Symbol + " " + Arithmetic(x.Operand),
+            BitExpr x => Write(x.Left)
+                + " "
+                + ArithmeticTranslator.Symbol(x.Operator)
+                + " "
+                + Write(x.Right),
+            ComplementExpr x => ArithmeticTranslator.Symbol(PrefixOperator.Complement)
+                + " "
+                + Arithmetic(x.Operand),
             // A wider number needs no word in a definition: each database widens as it computes.
             CastExpr x => Write(x.Operand),
             LogicalExpr x => Write(x.Left)
@@ -55,9 +61,15 @@ internal static class CheckSqlWriter
             ),
         };
 
-    // PostgreSQL binds '~' less tightly than arithmetic, and SQLite more tightly.
+    // PostgreSQL binds '~' less tightly than arithmetic, and SQLite more tightly. A widened operand is written as
+    // what it widens, so the cast around it does not hide the '~'.
     private static string Arithmetic(SqlExpr operand) =>
-        operand is PrefixExpr { Symbol: '~' } ? "( " + Write(operand) + " )" : Write(operand);
+        operand switch
+        {
+            CastExpr cast => Arithmetic(cast.Operand),
+            ComplementExpr => "( " + Write(operand) + " )",
+            _ => Write(operand),
+        };
 
     /// <summary>
     /// A whole number compared as <paramref name="type"/>. The text is what PostgreSQL needs; SQLite reads

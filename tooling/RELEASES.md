@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Schema — unary `+` in a `check`
+
+- The `+` is no longer part of the definition: SQLite compared `+column` without the type of the column, so a `Decimal`
+  check took and refused the wrong rows. A schema that has one gets a migration that replaces that constraint, which needs
+  `--allow-destructive`.
+
 ### Language — `returning` on `update` and `delete` (breaking)
 
 - The generated method returns a nullable result, and `null` means that no row matched; it used to throw. `returning` of one

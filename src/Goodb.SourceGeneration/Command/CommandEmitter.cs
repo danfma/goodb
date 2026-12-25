@@ -592,7 +592,7 @@ internal static class CommandEmitter
 
     private static string KeyColumn(string name, EntityModel entity, NamingConvention convention) =>
         entity.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            ? Col(property.Name, property.NameOverride, convention)
+            ? EntityColumns.ValueColumn(property, convention)
             : EntityColumns.ForeignKeyColumn(
                 EntityColumns.ToOne(entity).First(x => x.Name == name),
                 convention
@@ -1006,9 +1006,6 @@ internal static class CommandEmitter
 
         return w.ToString().TrimEnd('\n');
     }
-
-    private static string Col(string name, string? nameOverride, NamingConvention convention) =>
-        NamingConventions.Resolve(name, nameOverride, convention);
 
     private static DiagnosticInfo Diag(
         Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,

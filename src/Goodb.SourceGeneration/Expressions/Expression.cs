@@ -144,24 +144,39 @@ internal sealed record NegationExpression(Expression Operand, LocationInfo Locat
     public override IEnumerable<Expression> Children => [Operand];
 }
 
+internal enum BitOperator
+{
+    And,
+    Or,
+}
+
+internal enum PrefixOperator
+{
+    Plus,
+    Complement,
+}
+
 /// <summary><c>&amp;</c> or <c>|</c> between two whole numbers, which only a <c>check</c> writes.</summary>
 internal sealed record BitExpression(
     Expression Left,
-    char Operator,
+    BitOperator Operator,
     Expression Right,
     LocationInfo Location
 ) : Expression(Location)
 {
-    protected override string Detail => Operator.ToString();
+    protected override string Detail => ArithmeticTranslator.Symbol(Operator);
 
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
 /// <summary><c>+</c> or <c>~</c> before a value, which only a <c>check</c> writes.</summary>
-internal sealed record PrefixExpression(char Symbol, Expression Operand, LocationInfo Location)
-    : Expression(Location)
+internal sealed record PrefixExpression(
+    PrefixOperator Operator,
+    Expression Operand,
+    LocationInfo Location
+) : Expression(Location)
 {
-    protected override string Detail => Symbol.ToString();
+    protected override string Detail => ArithmeticTranslator.Symbol(Operator);
 
     public override IEnumerable<Expression> Children => [Operand];
 }

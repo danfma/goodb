@@ -412,7 +412,7 @@ internal sealed class QueryPlanner(
         [.. RootColumns().Select(x => new ExpressionItem(new ColumnExpr(query.Alias, x)))];
 
     private string ColumnName(PropertyModel property) =>
-        NamingConventions.Resolve(property.Name, property.NameOverride, convention);
+        EntityColumns.ValueColumn(property, convention);
 
     /// <summary>What the clauses of the query translated to.</summary>
     private sealed record Clauses(

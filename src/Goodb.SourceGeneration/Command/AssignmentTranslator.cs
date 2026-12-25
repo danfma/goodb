@@ -108,7 +108,7 @@ internal sealed class AssignmentTranslator(
             var type = GoodbType.From(property.DslType);
 
             return new Target(
-                NamingConventions.Resolve(property.Name, property.NameOverride, convention),
+                EntityColumns.ValueColumn(property, convention),
                 type,
                 type,
                 property.IsNullable,

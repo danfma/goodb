@@ -40,6 +40,7 @@ public sealed class CheckConditionTests
     [Arguments("n * 2 > \"5\"")]
     [Arguments("s == t + 1")]
     [Arguments("(n > 1) == n")]
+    [Arguments("n / +0 == 1")]
     public async Task What_a_database_would_refuse_or_misread_is_refused(string check)
     {
         await Assert.That(Ids(check)).Contains("ORM132");
@@ -60,6 +61,10 @@ public sealed class CheckConditionTests
     [Arguments("s != \"\" && \"a\" == \"a\" && 1 > 0")]
     [Arguments("(day) > \"2024-01-01\" && price < 5")]
     [Arguments("((n)) == 1")]
+    [Arguments("price > +0")]
+    [Arguments("+price > 0")]
+    [Arguments("+1.5 > price")]
+    [Arguments("price < +1.5")]
     public async Task A_condition_both_databases_run_is_accepted(string check)
     {
         await Assert.That(Ids(check)).IsEmpty();

@@ -1849,7 +1849,7 @@ internal sealed partial class UnitParser
             _diagnostics,
             DecodeText,
             _parameterNames,
-            computes: true
+            inCheck: false
         );
 
         var expression = parser.Parse();

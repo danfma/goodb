@@ -340,7 +340,13 @@ internal static class SchemaValidator
 
             var args =
                 descriptor == DiagnosticDescriptors.LiteralOfAnotherType
-                    ? new[] { text, member.DslType, member.Name, HowToWrite(member.DslType) }
+                    ? new[]
+                    {
+                        text,
+                        member.DslType,
+                        member.Name,
+                        ConstraintArguments.HowToWrite(member.DslType),
+                    }
                     : new[] { text, member.Name };
 
             diagnostics.Add(
@@ -352,16 +358,6 @@ internal static class SchemaValidator
             );
         }
     }
-
-    /// <summary>How a literal of the type is written in a constraint, for the diagnostic.</summary>
-    public static string HowToWrite(string dslType) =>
-        dslType switch
-        {
-            "Uuid" => "write a Uuid in quotes",
-            "Date" => "write \"yyyy-MM-dd\"",
-            "Time" => "write \"HH:mm:ss\"",
-            _ => "write a number in the range of the type",
-        };
 
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
         new(

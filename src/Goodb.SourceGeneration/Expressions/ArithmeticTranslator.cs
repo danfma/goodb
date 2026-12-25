@@ -218,7 +218,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         {
             scope.Invalid(
                 bits.Location,
-                $"'{bits.Operator}' takes whole numbers, not a {left.Type} and a {right.Type}"
+                $"'{Symbol(bits.Operator)}' takes whole numbers, not a {left.Type} and a {right.Type}"
             );
 
             return null;
@@ -232,7 +232,10 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         };
     }
 
-    /// <summary><c>~</c> of a whole number, or <c>+</c> of a number.</summary>
+    /// <summary>
+    /// <c>~</c> of a whole number, or <c>+</c> of a number. <c>+</c> computes nothing, so it takes every number and
+    /// is not written: SQLite would compare <c>+column</c> without the type of the column.
+    /// </summary>
     public Operand? Prefix(PrefixExpression prefix, GoodbType? expected)
     {
         var operand = expressions.Hinted(prefix.Operand, expected);
@@ -242,7 +245,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             return null;
         }
 
-        var isComplement = prefix.Symbol == '~';
+        var isComplement = prefix.Operator == PrefixOperator.Complement;
 
         if (isComplement ? !operand.Type.IsInteger : !operand.Type.IsNumeric)
         {
@@ -250,27 +253,29 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
             scope.Invalid(
                 prefix.Location,
-                $"'{prefix.Symbol}' takes {wanted}, not a {operand.Type}"
+                $"'{Symbol(prefix.Operator)}' takes {wanted}, not a {operand.Type}"
             );
 
             return null;
         }
 
-        var type = operand.Type.Promoted(GoodbType.Int)!.Value;
-
-        if (!ComputesAlike(type))
+        if (!isComplement)
         {
-            scope.Invalid(prefix.Location, NotAlike(prefix.Symbol.ToString(), type));
-            return null;
+            return operand;
         }
 
         return operand with
         {
-            Sql = new PrefixExpr(prefix.Symbol, operand.Sql),
-            Type = type,
+            Sql = new ComplementExpr(operand.Sql),
+            Type = operand.Type.Promoted(GoodbType.Int)!.Value,
             Member = null,
         };
     }
+
+    public static string Symbol(BitOperator operation) => operation == BitOperator.And ? "&" : "|";
+
+    public static string Symbol(PrefixOperator operation) =>
+        operation == PrefixOperator.Complement ? "~" : "+";
 
     // SQLite computes a Decimal, which it stores as text, in floating point, and a Float in double precision.
     private static bool ComputesAlike(GoodbType type) => type.IsInteger || type == GoodbType.Double;
@@ -291,6 +296,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         expression switch
         {
             GroupedExpression group => IsZero(group.Inner),
+            PrefixExpression { Operator: PrefixOperator.Plus } plus => IsZero(plus.Operand),
             LiteralExpression { Kind: LiteralKind.Number } literal => decimal.TryParse(
                 literal.Text,
                 NumberStyles.Float,

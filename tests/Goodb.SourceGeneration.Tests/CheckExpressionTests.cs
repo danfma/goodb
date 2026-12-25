@@ -34,7 +34,9 @@ public sealed class CheckExpressionTests
     )]
     [Arguments("a + b * 2 > -a % 3", "\"a\" + \"b\" * 2 > - \"a\" % 3")]
     [Arguments("(a & 1) == 0 || a | b > ~b", "( \"a\" & 1 ) = 0 OR \"a\" | \"b\" > ~ \"b\"")]
-    [Arguments("+a > 0 && ~a + 1 < 0", "+ \"a\" > 0 AND ( ~ \"a\" ) + 1 < 0")]
+    // A '+' is not written: before a column it would take away the type SQLite compares it by.
+    [Arguments("+a > 0 && ~a + 1 < 0", "\"a\" > 0 AND ( ~ \"a\" ) + 1 < 0")]
+    [Arguments("~a + big < 0", "( ~ \"a\" ) + \"big\" < 0")]
     [Arguments("a in [1, 2]", "\"a\" IN ( 1 , 2 )")]
     [Arguments("name not in [\"x\"]", "\"name\" NOT IN ( 'x' )")]
     public async Task The_definition_is_written_as_before(string expression, string sql)
@@ -69,6 +71,7 @@ public sealed class CheckExpressionTests
               id: Uuid { constraint primary; }
               a: Int;
               b: Int;
+              big: Long;
               price: Decimal;
               name: String;
               done: Bool;

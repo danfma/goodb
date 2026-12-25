@@ -985,7 +985,7 @@ internal sealed class SchemaParser
             _diagnostics,
             TextLiteral.DecodeSchema,
             [],
-            computes: false
+            inCheck: true
         );
 
         var expression = parser.Parse();

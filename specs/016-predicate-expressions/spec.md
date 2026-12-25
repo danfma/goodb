@@ -238,6 +238,8 @@ A developer filters by membership, with a fixed list or one supplied by the call
 - **SC-002**: 100% of the three silent failures listed in Context either work or fail the build with a located message.
 - **SC-003**: Converting the repository's schema files changes zero generated method signatures.
 - **SC-004**: Zero existing `check` definitions change, so upgrading produces no new migration for an unchanged schema.
+  One exception: a `check` that writes a unary `+` is now defined without it, because SQLite compares `+column`
+  without the type of the column.
 - **SC-005**: Every rejected form in this document produces a message that states the replacement and points at the exact location.
 - **SC-006**: Existing performance budgets and ahead-of-time compilation checks pass with no new warnings.
 - **SC-007**: On PostgreSQL, the plan for a page of a shaped query reads the children of the page's rows only.
