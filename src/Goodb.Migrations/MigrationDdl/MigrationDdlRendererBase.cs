@@ -47,9 +47,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     public virtual string? Render(MigrationOperation operation) =>
         operation switch
         {
-            CreateSchemaOperation op => RendersCreateSchema
-                ? CreateSchema(op.Schema)
-                : null,
+            CreateSchemaOperation op => RendersCreateSchema ? CreateSchema(op.Schema) : null,
             CreateTableOperation op => RenderCreateTable(op.Table),
             DropTableOperation op =>
                 $"DROP TABLE {QualifyTable(op.Schema, op.Name, op.IsNameExplicit)}",
