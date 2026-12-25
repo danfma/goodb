@@ -90,13 +90,7 @@ internal static class MigrationCommands
         var migrations = ExistingMigrations(migrationsDir);
 
         await using var ds = GoodbPostgres.CreateDataSource(cs);
-        var result = await MigrationRunner.ApplyAsync(ds, migrations, allowDestructive);
-
-        // What was applied stays applied, whatever a later migration is refused for.
-        if (result.Applied.Count > 0)
-        {
-            await Console.Out.WriteLineAsync("Applied: " + string.Join(", ", result.Applied));
-        }
+        var result = await ApplyAndTellAsync(ds, migrations, allowDestructive);
 
         if (result.Refusal is not null)
         {
@@ -237,6 +231,33 @@ internal static class MigrationCommands
         Console.Write(MigrationRunner.DryRun(target, dialect));
 
         return 0;
+    }
+
+    // What was applied stays applied, whatever a later migration is refused for or fails with.
+    private static async Task<ApplyResult> ApplyAndTellAsync(
+        IDataSource dataSource,
+        string migrationsDir,
+        bool allowDestructive
+    )
+    {
+        var applied = new List<string>();
+
+        try
+        {
+            return await MigrationRunner.ApplyAsync(
+                dataSource,
+                migrationsDir,
+                allowDestructive,
+                applied.Add
+            );
+        }
+        finally
+        {
+            if (applied.Count > 0)
+            {
+                await Console.Out.WriteLineAsync("Applied: " + string.Join(", ", applied));
+            }
+        }
     }
 
     private static async Task<SchemaSnapshot> SchemaAsync(ProjectRequest request) =>
