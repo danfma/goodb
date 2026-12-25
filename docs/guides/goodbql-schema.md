@@ -261,7 +261,8 @@ exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL a
 Bounds and allowed values may be negative (`range(-5, 5)`). A numeric member takes unquoted numbers, a `String` or a `Char`
 quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constraint with more or fewer arguments than it
 takes, or with a length that is not a whole number, is `ORM118`. At the level of the entity only `check`, and `unique` and
-`primary` with `on (…)`, exist; any other constraint there is `ORM036`.
+`primary` with `on (…)`, exist; any other constraint there is `ORM036`. A constraint of a member is
+on that member alone, so `on (…)` there is `ORM036` too, as is one on an entity's `check`.
 
 A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
 `ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number, and
