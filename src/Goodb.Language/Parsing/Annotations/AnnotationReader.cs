@@ -70,7 +70,10 @@ internal static class AnnotationReader
     private static bool NamesAnnotation(TokenStream tokens) =>
         tokens.Current.Kind == TokenKind.Identifier
         && tokens.Peek.Kind != TokenKind.Colon
-        && AnnotationCatalog.Find(tokens.Current.Text) is not null;
+        && (
+            AnnotationCatalog.Find(tokens.Current.Text) is not null
+            || RemovedAnnotationNames.Is(tokens.Current.Text)
+        );
 
     // The name alone, without the '@' that the token spans.
     private static Token NameOf(Token at) =>
@@ -101,7 +104,11 @@ internal static class AnnotationReader
         {
             var isRead =
                 (name.Text != "check" || TryReadCheck(tokens, out check))
-                && ReadArguments(tokens, arguments, name.Text == AnnotationCatalog.OrderBy);
+                && ReadArguments(
+                    tokens,
+                    arguments,
+                    RemovedAnnotationNames.TakesDirection(name.Text)
+                );
 
             endsInComma =
                 tokens.Previous.Kind == TokenKind.Comma

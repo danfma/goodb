@@ -28,6 +28,19 @@ entity Invoice {
 create @primary(invoice, position)
 entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 
+create module authoring;
+
+create entity User { @primary id: Int; name: String; }
+create entity Post { @primary id: Int; writer: User; editor: User?; title: String; }
+create entity Team { @primary id: Int; }
+create entity Job { @primary id: Int; assignee: Team; reviewer: Team; }
+create entity Folder { @primary id: Int; name: String; parent: Folder?; previous: Folder?; }
+create entity Shelf { @primary id: Int; }
+create @unique(shelf, code)
+entity Label { @primary id: Int; code: String; text: String; note: String?; shelf: Shelf; }
+create @primary(shelf, number)
+entity Slot { number: Int; text: String; shelf: Shelf; }
+
 create module bounds;
 
 create entity Shift {

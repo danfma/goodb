@@ -250,7 +250,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor AmbiguousCollectionBacklink = new(
         id: "ORM039",
         title: "Collection with more than one reference back to its owner",
-        messageFormat: "Query '{0}' selects the collection '{1}', but entity '{2}' refers to '{3}' more than once ({4}), so its elements are ambiguous; read them with a query of their own",
+        messageFormat: "Query '{0}' selects the collection '{1}', but entity '{2}' refers to '{3}' more than once ({4}), so say whose elements it holds after its type, as in '(owner: {5})'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -977,17 +977,17 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>List</c> without <c>@order_by</c> (030 FR-001).</summary>
+    /// <summary>A <c>List</c> without <c>order:</c> (030 FR-001).</summary>
     public static readonly DiagnosticDescriptor ListWithoutOrder = new(
         id: "ORM175",
         title: "List without an order",
-        messageFormat: "'{0}' is a List, which has an order: write '@order_by({2})' before it, naming members of '{1}'; a Set has no order",
+        messageFormat: "'{0}' is a List, which has an order: write '{0}: List<{1}>(order: {2})', naming members of '{1}'; a Set has no order",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>A member of <c>@order_by</c> that cannot order (030 FR-002).</summary>
+    /// <summary>A member of <c>order:</c> that cannot order (030 FR-002).</summary>
     public static readonly DiagnosticDescriptor UnorderableMember = new(
         id: "ORM176",
         title: "Member that cannot order a list",
@@ -997,20 +997,20 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>Map</c> without <c>@key</c> (030 FR-005).</summary>
+    /// <summary>A <c>Map</c> without <c>key:</c> (030 FR-005).</summary>
     public static readonly DiagnosticDescriptor MapWithoutKey = new(
         id: "ORM177",
         title: "Map without a key",
-        messageFormat: "'{0}' is a Map, which has a key: write '@key(member)' before it, naming a required {2} member of '{1}'",
+        messageFormat: "'{0}' is a Map, which has a key: write '{0}: Map<{2}, {1}>(key: member)', naming a required {2} member of '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>A <c>@key</c> over a member that cannot be one (030 FR-006).</summary>
+    /// <summary>A <c>key:</c> that names a member that cannot be one (030 FR-006).</summary>
     public static readonly DiagnosticDescriptor UnusableKeyMember = new(
         id: "ORM178",
-        title: "Member that cannot be the key of a map",
+        title: "Member that cannot be the key of a collection",
         messageFormat: "'{0}' cannot be keyed by '{1}': {2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -1020,7 +1020,7 @@ internal static class DiagnosticDescriptors
     /// <summary>A <c>Map</c> whose key is not unique in its owner (030 FR-008).</summary>
     public static readonly DiagnosticDescriptor SharedMapKey = new(
         id: "ORM179",
-        title: "Map key that two elements can share",
+        title: "Key that two elements can share",
         messageFormat: "Two elements of '{0}' could have the same '{1}': write '@unique({2}, {1})' before 'entity {3}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -1030,7 +1030,7 @@ internal static class DiagnosticDescriptors
     /// <summary>A <c>Map</c> of a key type that cannot identify (030 FR-007).</summary>
     public static readonly DiagnosticDescriptor UnusableKeyType = new(
         id: "ORM180",
-        title: "Type that cannot be the key of a map",
+        title: "Type that cannot be the key of a collection",
         messageFormat: "'{0}' cannot have keys of type '{1}': a key is of a value type that a primary key takes",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -1041,7 +1041,57 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor ListOfElementWithoutKey = new(
         id: "ORM181",
         title: "List of an element without a primary key",
-        messageFormat: "'{0}' cannot be a List: '{1}' has no primary key, which ends the order; declare one, or use a Set",
+        messageFormat: "'{0}' cannot be a List: '{1}' has no primary key, which ends the order; declare one, or use a Bag",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An option that a collection does not take, or a value an option does not take (034 FR-002).</summary>
+    public static readonly DiagnosticDescriptor InvalidCollectionOption = new(
+        id: "ORM300",
+        title: "Invalid option of a collection",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An <c>owner:</c> that names no reference of the element back to the entity (034 FR-005).</summary>
+    public static readonly DiagnosticDescriptor OwnerThatIsNoBacklink = new(
+        id: "ORM301",
+        title: "Owner that is no reference back",
+        messageFormat: "'{0}' cannot be owned through '{1}', which is no reference of '{2}' to '{3}': {4}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>Set</c> whose elements nothing tells apart (034 FR-007).</summary>
+    public static readonly DiagnosticDescriptor SetOfElementWithoutKey = new(
+        id: "ORM302",
+        title: "Set of an element without a key",
+        messageFormat: "'{0}' cannot be a Set: '{1}' has no primary key to tell its elements by; name a member of it with 'key:', or declare the collection a Bag",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A shape of a <c>Set</c> that leaves out a member of its key (034 FR-008).</summary>
+    public static readonly DiagnosticDescriptor SetShapeWithoutKey = new(
+        id: "ORM303",
+        title: "Shape of a Set without its key",
+        messageFormat: "Query '{0}' selects the Set '{1}' without {2}, of the key of '{3}'; select it, or declare the collection a Bag",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member that cannot stand alone for the elements of a collection (034 FR-015).</summary>
+    public static readonly DiagnosticDescriptor MemberThatCannotStandAlone = new(
+        id: "ORM304",
+        title: "Member that cannot stand for the elements",
+        messageFormat: "Query '{0}' cannot take '{1}' for the elements of '{2}': {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -1,0 +1,67 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Emit;
+
+namespace Goodb.SourceGeneration.Query;
+
+/// <summary>The C# that compares the elements of one <c>Set</c> by their key, and by nothing else (034).</summary>
+internal static class KeyComparer
+{
+    private const string Comparer = "global::System.Collections.Generic.IEqualityComparer";
+
+    // What 'HashCode.Combine' takes at once.
+    private const int MostCombined = 8;
+
+    /// <summary>
+    /// The class that compares two records of type <paramref name="recordType"/>, named after it, and the expression of
+    /// its one instance.
+    /// </summary>
+    public static (string Declaration, string Instance) Of(
+        string recordType,
+        IReadOnlyList<ElementKeyPath> key
+    )
+    {
+        var name = MethodScope.KeyComparerPrefix + recordType;
+
+        var paths = key.Select(PropertyOf).ToList();
+
+        var equal = string.Join(" && ", paths.Select(x => $"x.{x}.Equals(y.{x})"));
+
+        var writer = new SourceWriter()
+            .Open($"private sealed class {name} : {Comparer}<{recordType}>")
+            .Line($"public static readonly {name} Instance = new();")
+            .Line()
+            .Line($"public bool Equals({recordType}? x, {recordType}? y) =>")
+            .Line(
+                $"    global::System.Object.ReferenceEquals(x, y) || (x is not null && y is not null && {equal});"
+            )
+            .Line()
+            .Line(
+                $"public int GetHashCode({recordType} element) => {HashOf([.. paths.Select(x => "element." + x)])};"
+            )
+            .Close();
+
+        return (writer.ToString().TrimEnd('\n'), name + ".Instance");
+    }
+
+    // A reference of the key is compared by the key of its target, which the shape of a Set selects with it.
+    private static string PropertyOf(ElementKeyPath path) =>
+        path.TargetId is null
+            ? Naming.ToPascalCase(path.Member)
+            : $"{Naming.ToPascalCase(path.Member)}.{Naming.ToPascalCase(path.TargetId)}";
+
+    private static string HashOf(IReadOnlyList<string> values)
+    {
+        if (values.Count == 1)
+        {
+            return values[0] + ".GetHashCode()";
+        }
+
+        var combined =
+            values.Count <= MostCombined
+                ? values
+                : [.. values.Take(MostCombined - 1), HashOf([.. values.Skip(MostCombined - 1)])];
+
+        return $"global::System.HashCode.Combine({string.Join(", ", combined)})";
+    }
+}

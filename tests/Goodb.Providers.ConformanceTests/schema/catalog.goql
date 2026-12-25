@@ -136,7 +136,7 @@ query article_with_tags(id: Uuid) {
   where a.id == id
   select a {
     title,
-    tags: { label }
+    tags: { id, label }
   }
 }
 
@@ -330,7 +330,7 @@ query batch_samples(id: Uuid) {
   where b.id == id
   select b {
     name,
-    samples: { text, letter, tiny, small, whole, large, single, ratio, amount, flag, code, moment, day, hour, document, maybe_text, maybe_whole, maybe_amount, maybe_flag, maybe_moment, maybe_letter, maybe_tiny, maybe_small, maybe_large, maybe_single, maybe_ratio, maybe_code, maybe_day, maybe_hour, maybe_document }
+    samples: { id, text, letter, tiny, small, whole, large, single, ratio, amount, flag, code, moment, day, hour, document, maybe_text, maybe_whole, maybe_amount, maybe_flag, maybe_moment, maybe_letter, maybe_tiny, maybe_small, maybe_large, maybe_single, maybe_ratio, maybe_code, maybe_day, maybe_hour, maybe_document }
   }
 }
 
@@ -339,7 +339,7 @@ query batch_inspections(id: Uuid) {
   where b.id == id
   select b {
     name,
-    samples: { whole, inspector: { name, level, company: { name } } }
+    samples: { id, whole, inspector: { name, level, company: { name } } }
   }
 }
 
@@ -349,7 +349,7 @@ query batches_by_name(name: String) {
   order by b.id ascending
   select b {
     id,
-    samples: { whole }
+    samples: { id, whole }
   }
 }
 
@@ -376,7 +376,7 @@ query batch_overview(id: Uuid) {
   from b in Batch
   where b.id == id
   select b {
-    samples: { whole, amount },
+    samples: { id, whole, amount },
     labels: { text, id },
     name
   }
@@ -387,7 +387,7 @@ query sample_colleagues(whole: Int) {
   from s in Sample
   where s.whole == whole
   select s {
-    inspector: { name, samples: { whole } },
+    inspector: { name, samples: { id, whole } },
     whole
   }
 }
@@ -414,7 +414,7 @@ query section_tree(id: Uuid) {
   select sections {
     title,
     parent: { title },
-    sections: { title, parent: { title } }
+    sections: { id, title, parent: { title } }
   }
 }
 
@@ -504,7 +504,7 @@ query search_memos(data: optional Json) {
 query batch_memos(id: Uuid) {
   from b in Batch
   where b.id == id
-  select b { memos: { raw, maybe_raw, data } }
+  select b { memos: { id, raw, maybe_raw, data } }
 }
 
 # Feature 016: parameters called like the locals of the generated method, or like a C# keyword.
@@ -669,7 +669,7 @@ query tagged_articles(writer: optional String, title: optional String) {
   where a.writer.name == writer when writer
   where a.title == title when title
   order by a.title
-  select a { title, tags: { label } }
+  select a { title, tags: { id, label } }
 }
 
 # The page window (016, FR-014).
@@ -712,14 +712,14 @@ query article_page(offset: Int, size: Int, writer: optional String) {
   order by a.title descending
   skip offset
   take size
-  select a { title, tags: { label } }
+  select a { title, tags: { id, label } }
 }
 
 query articles_after(offset: Int) {
   from a in Article
   order by a.title
   skip offset
-  select a { title, writer: { name }, tags: { label } }
+  select a { title, writer: { name }, tags: { id, label } }
 }
 
 # Membership in a list the caller supplies, one unit per value type (016, FR-009).
@@ -971,13 +971,13 @@ query crates_descending() {
 query crate_shapes_ascending() {
   from c in Crate
   order by c.rank, c.name
-  select c { name, rank, contents: { label } }
+  select c { name, rank, contents: { id, label } }
 }
 
 query crate_shapes_descending() {
   from c in Crate
   order by c.rank descending, c.name
-  select c { name, rank, contents: { label } }
+  select c { name, rank, contents: { id, label } }
 }
 
 query crate_ranks_ascending() {
@@ -1013,7 +1013,7 @@ query crate_shape_page_ascending(offset: Int, size: Int) {
   order by c.rank, c.name
   skip offset
   take size
-  select c { name, rank, contents: { label } }
+  select c { name, rank, contents: { id, label } }
 }
 
 query crate_shape_page_descending(offset: Int, size: Int) {
@@ -1021,7 +1021,7 @@ query crate_shape_page_descending(offset: Int, size: Int) {
   order by c.rank descending, c.name
   skip offset
   take size
-  select c { name, rank, contents: { label } }
+  select c { name, rank, contents: { id, label } }
 }
 
 # The members are written in another order than the record declares them, and both have the same type.

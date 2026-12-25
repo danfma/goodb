@@ -170,7 +170,7 @@ query item_prices_above(x: Decimal) {
 query product_items(id: Int) {
   from p in Product
   where p.id == id
-  select p { items: { cost } }
+  select p { items: { id, cost } }
 }
 
 mutation add_tariff(id: Decimal, label: String) {
@@ -309,7 +309,7 @@ query price_page_with_items(offset: Int, size: Int) {
   order by p.price descending
   skip offset
   take size
-  select p { id, items: { cost } }
+  select p { id, items: { id, cost } }
 }
 
 query priced_under_stock() {

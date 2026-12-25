@@ -300,7 +300,7 @@ public sealed class TypedPredicateConformanceTests
             costs.Add(
                 row.Items.Count == 0
                     ? "-"
-                    : row.Items[0].Cost.ToString("G29", CultureInfo.InvariantCulture)
+                    : row.Items.First().Cost.ToString("G29", CultureInfo.InvariantCulture)
             );
         }
 

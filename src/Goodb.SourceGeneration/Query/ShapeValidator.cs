@@ -56,8 +56,7 @@ internal sealed class ShapeValidator(
         {
             isValid &= node.IsRef
                 ? ValidateReference(node, entity, recordType, isElement)
-                : entity.Model.Properties.Any(x => x.Name == node.Name)
-                    || ReportUnknown(node, entity.Model);
+                : IsProperty(node.Name, entity.Model) || ReportUnknown(node, entity.Model);
         }
 
         return isValid;
@@ -74,6 +73,15 @@ internal sealed class ShapeValidator(
 
         var reference = entity.Model.References.FirstOrDefault(x => x.Name == node.Name);
 
+        if (reference is null && node.IsSingleMember && IsProperty(node.Name, entity.Model))
+        {
+            return ReportNotAlone(
+                node,
+                entity.Model,
+                $"'{node.Name}' is no collection; one member can stand only for the elements of one"
+            );
+        }
+
         if (reference is null || entities.Target(entity, reference) is not { } target)
         {
             return ReportUnknown(node, entity.Model);
@@ -81,6 +89,15 @@ internal sealed class ShapeValidator(
 
         if (reference.Kind == ReferenceKind.Ref)
         {
+            if (node.IsSingleMember)
+            {
+                return ReportNotAlone(
+                    node,
+                    target.Model,
+                    "one member can stand only for the elements of a collection"
+                );
+            }
+
             return EntityColumns.SingleKey(target.Model) is null
                 ? ReportMissingKey(node, target.Model)
                 : Validate(node.Children, target, nestedType, isElement);
@@ -108,26 +125,83 @@ internal sealed class ShapeValidator(
             return ReportMissingKey(node, entity.Model);
         }
 
-        var backlinks = Backlinks.Of(target.Model, entity.Model);
+        var backlinks = Backlinks.Of(target.Model, entity.Model, reference);
 
         return backlinks.Count switch
         {
+            // An 'owner:' that names nothing, or was not read, is reported with the schema.
+            0 when reference.Owner is not null => false,
+            > 1 when reference.IsOptionRefused => false,
             0 => Report(
                 DiagnosticDescriptors.CollectionWithoutBacklink,
                 node.Name,
                 target.Model.Name,
                 entity.Model.Name
             ),
-            1 => Validate(node.Children, target, nestedType, isElement: true),
+            1 when node.IsSingleMember => CanStandAlone(node, reference, target),
+            1 => Validate(node.Children, target, nestedType, isElement: true)
+                && HasKey(node, reference, target),
             _ => Report(
                 DiagnosticDescriptors.AmbiguousCollectionBacklink,
                 node.Name,
                 target.Model.Name,
                 entity.Model.Name,
-                string.Join(", ", backlinks.Select(x => x.Name))
+                string.Join(", ", backlinks.Select(x => x.Name)),
+                backlinks[0].Name
             ),
         };
     }
+
+    // What compares the elements of a Set is read with them.
+    private bool HasKey(ShapeNode node, ReferenceModel collection, CatalogEntity element)
+    {
+        if (collection.Kind != ReferenceKind.Set)
+        {
+            return true;
+        }
+
+        if (ElementKeyPath.Of(collection, element, entities) is not { } key)
+        {
+            return false;
+        }
+
+        var leftOut = SetShapeRules.LeftOut(key, node.Children);
+
+        return leftOut.Count == 0
+            || Report(
+                DiagnosticDescriptors.SetShapeWithoutKey,
+                node.Name,
+                string.Join(" and ", leftOut.Select(x => $"'{x}'")),
+                element.Model.Name
+            );
+    }
+
+    private bool CanStandAlone(ShapeNode node, ReferenceModel collection, CatalogEntity element)
+    {
+        if (
+            element.Model.Properties.All(x => x.Name != node.Member[0])
+            && element.Model.References.All(x => x.Name != node.Member[0])
+        )
+        {
+            return Report(
+                DiagnosticDescriptors.UnknownQueryColumn,
+                node.Member[0],
+                element.Model.Name
+            );
+        }
+
+        var refusal = SingleMemberRules.Refusal(collection, element, node.Member, entities);
+
+        return refusal is null || ReportNotAlone(node, element.Model, refusal);
+    }
+
+    private bool ReportNotAlone(ShapeNode node, EntityModel element, string why) =>
+        Report(
+            DiagnosticDescriptors.MemberThatCannotStandAlone,
+            string.Join(".", node.Member),
+            element.Name,
+            why
+        );
 
     private bool ReportUnknown(ShapeNode node, EntityModel entity) =>
         Report(DiagnosticDescriptors.UnknownQueryColumn, node.Name, entity.Name);
@@ -147,4 +221,7 @@ internal sealed class ShapeValidator(
 
         return false;
     }
+
+    private static bool IsProperty(string name, EntityModel entity) =>
+        entity.Properties.Any(x => x.Name == name);
 }

@@ -215,6 +215,15 @@ public sealed class LongerWayReplayTests
             }
 
             create entity edge.Invoice { stamped_at: DateTime?; cents: Long; @primary id: Uuid; }
+            create entity edge.Ledger { @primary id: Long; }
+            create @unique(ledger, code)
+            entity edge.LedgerLine {
+              @primary id: Long;
+              ledger: Ledger;
+              group: Int;
+              position: Int;
+              code: String;
+            }
             """,
             """
             module edge;

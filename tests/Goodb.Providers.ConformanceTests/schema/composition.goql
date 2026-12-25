@@ -23,7 +23,7 @@ abstract entity Party { @primary id: Key; name: String; }
 
 entity Publisher extending Party, Versioned, Audited, Labelled {
   balance: Money;
-  @key(locale) titles: Titles;
+  titles: Titles(key: locale);
 }
 
 @unique(publisher, locale)

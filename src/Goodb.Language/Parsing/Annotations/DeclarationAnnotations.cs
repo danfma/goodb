@@ -41,17 +41,6 @@ internal static class DeclarationAnnotations
                     Default = DefaultOf(positional[0], annotation.Location),
                 };
             }
-            else if (definition.Name == AnnotationCatalog.OrderBy)
-            {
-                declared = declared with { Order = OrderOf(positional, annotation) };
-            }
-            else if (definition.Name == AnnotationCatalog.Key)
-            {
-                declared = declared with
-                {
-                    Key = new MapKey(positional[0].Value, annotation.Location),
-                };
-            }
             else if (definition.Name == AnnotationCatalog.Column)
             {
                 declared = declared with { Column = TextLiteral.DecodeSchema(positional[0].Value) };
@@ -101,6 +90,13 @@ internal static class DeclarationAnnotations
         HashSet<string> seen
     )
     {
+        if (RemovedAnnotationNames.Is(annotation.Name))
+        {
+            RemovedAnnotationNames.Refuse(tokens, annotation);
+
+            return null;
+        }
+
         if (AnnotationCatalog.Find(annotation.Name) is not { } definition)
         {
             tokens.Report(
@@ -191,17 +187,6 @@ internal static class DeclarationAnnotations
             annotation.Location
         );
     }
-
-    private static CollectionOrder OrderOf(
-        IReadOnlyList<AnnotationArgument> members,
-        Annotation annotation
-    ) =>
-        new(
-            new EquatableArray<OrderMember>([
-                .. members.Select(x => new OrderMember(x.Value, x.IsDescending)),
-            ]),
-            annotation.Location
-        );
 
     /// <summary>The value that <c>@default</c> takes, and the <c>=</c> of a migration.</summary>
     public static MemberDefault DefaultOf(AnnotationArgument argument, LocationInfo location) =>

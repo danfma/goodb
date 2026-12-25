@@ -4,41 +4,26 @@ scalar Sku extending String;
 
 # Inherited by Quote, with the order of its collection (030).
 abstract entity Itemized {
-  @order_by(position)
-  lines: List<QuoteLine>;
+  lines: List<QuoteLine>(order: position);
 }
 
 entity Quote extending Itemized {
   @primary id: Long;
   customer: String;
-  @order_by(rank desc, position)
-  by_rank: List<QuoteLine>;
-  @order_by(weight)
-  by_weight: List<QuoteLine>;
-  @order_by(remark desc)
-  by_remark: List<QuoteLine>;
-  @order_by(title desc, id desc)
-  by_title: List<QuoteLine>;
-  @order_by(label)
-  steps: List<QuoteStep>;
-  @key(code)
-  discounts: Map<String, Discount>;
-  @key(id)
-  by_id: Map<Long, Discount>;
-  @key(tier)
-  by_tier: Map<Int, Discount>;
-  @key(day)
-  by_day: Map<Date, Discount>;
-  @key(stamp)
-  by_stamp: Map<DateTime, Discount>;
-  @key(token)
-  by_token: Map<Uuid, Discount>;
-  @key(rate)
-  by_rate: Map<Decimal, Discount>;
-  @key(letter)
-  by_letter: Map<Char, Discount>;
-  @key(on)
-  switches: Map<Bool, Switch>;
+  by_rank: List<QuoteLine>(order: [rank desc, position]);
+  by_weight: List<QuoteLine>(order: weight);
+  by_remark: List<QuoteLine>(order: remark desc);
+  by_title: List<QuoteLine>(order: [title desc, id desc]);
+  steps: List<QuoteStep>(order: label);
+  discounts: Map<String, Discount>(key: code);
+  by_id: Map<Long, Discount>(key: id);
+  by_tier: Map<Int, Discount>(key: tier);
+  by_day: Map<Date, Discount>(key: day);
+  by_stamp: Map<DateTime, Discount>(key: stamp);
+  by_token: Map<Uuid, Discount>(key: token);
+  by_rate: Map<Decimal, Discount>(key: rate);
+  by_letter: Map<Char, Discount>(key: letter);
+  switches: Map<Bool, Switch>(key: on);
   notes: Set<QuoteNote>;
   tags: Bag<QuoteNote>;
 }
@@ -106,8 +91,7 @@ entity Topic {
   parent: Topic?;
   position: Int;
   title: String;
-  @order_by(position)
-  children: List<Topic>;
+  children: List<Topic>(order: position);
 }
 
 mutation create_quote(id: Long, customer: String) {
@@ -220,7 +204,7 @@ query quote_page(offset: Int, size: Int) {
   order by q.id descending
   skip offset
   take size
-  select q { id, lines: { id }, discounts: { amount }, notes: { text } }
+  select q { id, lines: { id }, discounts: { amount }, notes: { id, text } }
 }
 
 query line_siblings(id: Long) {
@@ -248,7 +232,7 @@ query quote_discounts(id: Long) {
     by_rate: { amount },
     by_letter: { amount },
     switches: { label },
-    notes: { text },
+    notes: { id, text },
     tags: { text },
     customer
   }

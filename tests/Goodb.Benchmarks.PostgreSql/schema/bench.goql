@@ -12,7 +12,7 @@ entity Post {
   @primary id: Uuid;
   title: String;
   category: String;
-  comments: Set<Comment>;
+  comments: Bag<Comment>;
 }
 
 entity Comment {

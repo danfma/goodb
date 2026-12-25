@@ -75,6 +75,6 @@ query list_with_items(id: Uuid) {
   where l.id == id
   select l {
     name,
-    items: { title, done }
+    items: { id, title, done }
   }
 }

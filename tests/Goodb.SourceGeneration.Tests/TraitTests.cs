@@ -126,7 +126,7 @@ public sealed class TraitTests
     [Arguments("entity E { @primary id: Int; t: T; }")]
     [Arguments("entity E { @primary id: Int; t: T?; }")]
     [Arguments("entity E { @primary id: Int; all: Set<T>; }")]
-    [Arguments("entity E { @primary id: Int; @key(x) all: Map<Int, T>; }")]
+    [Arguments("entity E { @primary id: Int; all: Map<Int, T>(key: x); }")]
     [Arguments("abstract entity E { t: T; }")]
     [Arguments("alias U = T;")]
     [Arguments("alias U = List<T>;")]

@@ -22,14 +22,14 @@ public sealed class AliasTests
           text: String;
           price: Decimal;
           discount: Decimal?;
-          @key(locale) siblings: Map<Locale, Title>;
+          siblings: Map<Locale, Title>(key: locale);
         }
 
         entity Page {
           @primary id: Uuid;
-          @order_by(text) ordered: List<Title>;
+          ordered: List<Title>(order: text);
           titles: Set<Title>;
-          @key(locale) by_locale: Map<Locale, Title>;
+          by_locale: Map<Locale, Title>(key: locale);
         }
 
         query by_id(id: Uuid) { from t in Title where t.id == id select t }
@@ -56,14 +56,14 @@ public sealed class AliasTests
           text: Text;
           price: Money;
           discount: Money?;
-          @key(locale) siblings: Siblings;
+          siblings: Siblings(key: locale);
         }
 
         entity Page {
           @primary id: Key;
-          @order_by(text) ordered: List<Entry>;
+          ordered: List<Entry>(order: text);
           titles: Titles;
-          @key(locale) by_locale: Map<Language, Entry>;
+          by_locale: Map<Language, Entry>(key: locale);
         }
 
         query by_id(id: Key) { from t in Entry where t.id == id select t }

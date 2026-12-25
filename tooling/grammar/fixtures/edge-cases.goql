@@ -22,7 +22,7 @@ entity Note extending Timestamped {
   @column("note_title") title: String?;
   @max_length(4000) body: String;
   author: Username;
-  tags: Set<Tag>;
+  tags: Set<Tag>(key: name);
   @concurrency version: Int;
 }
 
@@ -36,8 +36,8 @@ entity Tag {
 entity Link { // after a brace
   @primary id: Uuid; // after a member
   @default("https://example.com/#top") url: String;
-  @order_by(created_at desc, // between the members
-    id) notes: List<Note>;
+  notes: List<Note>(order: [created_at desc, // between the members
+    id]);
 }
 // entity, query and mutation are words of a comment here
 
@@ -188,3 +188,25 @@ trait Stamped { stamped_at: DateTime?; }
 trait Priced extending Stamped { cents: Cents; }
 
 entity Invoice extending Priced { @primary id: Uuid; }
+
+# 034: the options of a collection, whose names are still names, and one member of its elements.
+entity Ledger {
+  @primary id: Long;
+  order: List<LedgerLine>(order: [group desc, position], owner: ledger);
+  key: Map<String, LedgerLine>(key: code, owner: ledger);
+}
+
+@unique(ledger, code)
+entity LedgerLine {
+  @primary id: Long;
+  ledger: Ledger;
+  group: Int;
+  position: Int;
+  code: String;
+}
+
+query ledger_codes(owner: Long) {
+  from l in Ledger
+  where l.id == owner
+  select l { l.id, order: code, key: ledger.id }
+}

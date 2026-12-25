@@ -31,7 +31,7 @@ query depositor_page(after: Int, size: Int) {
   order by d.id ascending
   skip after
   take size
-  select d { name, crates: { code, stock } }
+  select d { name, crates: { id, code, stock } }
 }
 
 query crates_held_by(name: String) {

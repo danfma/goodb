@@ -37,7 +37,7 @@ mutation remove_purchase(id: Int) { delete Purchase p where p.id == id }
 
 mutation add_jotting(id: Int, body: String) { insert Jotting j { j.id = id j.body = body } }
 
-query buyers() { from b in Buyer order by b.id ascending select b { name, purchases: { label } } }
+query buyers() { from b in Buyer order by b.id ascending select b { name, purchases: { id, label } } }
 
 query purchases_of(name: String) {
   from p in Purchase

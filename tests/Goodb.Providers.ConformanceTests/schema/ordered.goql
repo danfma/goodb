@@ -67,5 +67,5 @@ query first_pieces(n: Int) {
   from p in Piece
   order by p.pages descending, p.editor.name ascending
   take n
-  select p { id, title, note, code, pages, maker: { id, name }, editor: { id, name }, marks: { label } }
+  select p { id, title, note, code, pages, maker: { id, name }, editor: { id, name }, marks: { id, label } }
 }

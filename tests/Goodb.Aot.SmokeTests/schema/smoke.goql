@@ -115,7 +115,14 @@ query payments_above(amount: Decimal) {
 query order_payments(id: Int) {
   from o in Order
   where o.id == id
-  select o { payments: { at } }
+  select o { payments: { id, at } }
+}
+
+# A set of the one member that is its key.
+query order_payment_ids(id: Int) {
+  from o in Order
+  where o.id == id
+  select o { payments: id }
 }
 
 # Wall-clock times: bound, read directly, absent and through a collection.
@@ -158,7 +165,7 @@ query appointments_in(starts: List<LocalDateTime>) {
 query agenda_appointments(id: Int) {
   from a in Agenda
   where a.id == id
-  select a { appointments: { starts, cancelled } }
+  select a { appointments: { id, starts, cancelled } }
 }
 
 # Expressions: the Decimal functions of SQLite are native callbacks, and text functions differ per dialect.
@@ -274,14 +281,10 @@ mutation close_ticket(id: Int) {
 # An ordered collection and keyed ones: the generic dictionaries of a value key and of a text key.
 entity Basket {
   @primary id: Int;
-  @order_by(price desc)
-  lines: List<BasketLine>;
-  @key(code)
-  by_code: Map<String, BasketLine>;
-  @key(position)
-  by_position: Map<Int, BasketLine>;
-  @key(due)
-  by_due: Map<Date, BasketLine>;
+  lines: List<BasketLine>(order: price desc);
+  by_code: Map<String, BasketLine>(key: code);
+  by_position: Map<Int, BasketLine>(key: position);
+  by_due: Map<Date, BasketLine>(key: due);
 }
 
 @unique(basket, code)
@@ -315,9 +318,9 @@ query basket_contents(id: Int) {
   from b in Basket
   where b.id == id
   select b {
-    lines: { position },
+    lines: position,
     by_code: { price },
     by_position: { code },
-    by_due: { code }
+    by_due: code
   }
 }

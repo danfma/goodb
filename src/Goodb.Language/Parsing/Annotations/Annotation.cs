@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Kind">The kind of token the value is.</param>
 internal sealed record AnnotationArgument(string? Name, string Value, TokenKind Kind)
 {
-    /// <summary>Whether <c>desc</c> follows it, which only a member of <c>@order_by</c> takes.</summary>
+    /// <summary>Whether <c>desc</c> follows it, which only a member of the removed <c>@order_by</c> takes.</summary>
     public bool IsDescending { get; init; }
 
     /// <summary>Where the value stands.</summary>

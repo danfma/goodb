@@ -134,7 +134,7 @@ query resource_schedule(id: Uuid) {
   where r.id == id
   select r {
     name,
-    bookings: { day, slot }
+    bookings: { id, day, slot }
   }
 }
 
@@ -144,7 +144,7 @@ query booking_participants(id: Uuid) {
   where b.id == id
   select b {
     slot,
-    participants: { name }
+    participants: { id, name }
   }
 }
 

@@ -87,7 +87,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             provider,
             "payments",
             await Payments(session),
-            "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc"
+            "18@10:00Utc 100@10:00Utc 10:00Utc 10:00Utc 10:00Utc own:True ids:3/True/False"
         )
         && Matches(
             provider,
@@ -263,15 +263,30 @@ static async Task<string> Payments(ISession session)
         }
     }
 
+    var own = false;
+
     await foreach (var row in session.OrderPayments(order))
     {
         foreach (var payment in row.Payments)
         {
             read.Append(CultureInfo.InvariantCulture, $"{payment.At:HH:mm}{payment.At.Kind} ");
         }
+
+        // The generated comparer of the key, through the index of the set.
+        own = row.Payments.SetEquals([.. row.Payments]);
     }
 
-    return read.ToString().TrimEnd();
+    read.Append(CultureInfo.InvariantCulture, $"own:{own}");
+
+    await foreach (var row in session.OrderPaymentIds(order))
+    {
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $" ids:{row.Payments.Count}/{row.Payments.Contains(first)}/{row.Payments.Contains(first - 1)}"
+        );
+    }
+
+    return read.ToString();
 }
 
 // A Decimal changed in place and computed with: the same digits on both providers.
@@ -315,11 +330,11 @@ static async Task<string> Basket(ISession session)
 
     await foreach (var row in session.BasketContents(basket))
     {
-        read.Append(string.Join(',', row.Lines.Select(x => x.Position)));
+        read.Append(string.Join(',', row.Lines));
 
         read.Append(
             CultureInfo.InvariantCulture,
-            $" {row.ByCode["b"].Price:G29}/{row.ByCode["a"].Price:G29} {row.ByPosition[2].Code} {row.ByDue[due.AddDays(2)].Code}"
+            $" {row.ByCode["b"].Price:G29}/{row.ByCode["a"].Price:G29} {row.ByPosition[2].Code} {row.ByDue[due.AddDays(2)]}"
         );
     }
 

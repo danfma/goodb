@@ -38,7 +38,7 @@ public sealed class CommentTests
         entity Customer {
           @primary id: Uuid;
           @default("new") status: String;
-          @order_by(total desc) orders: List<Order>;
+          orders: List<Order>(order: total desc);
         }
 
         group orders {

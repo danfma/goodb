@@ -2,6 +2,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Collections;
 using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -751,6 +752,16 @@ internal sealed class SchemaParser
         CountBrokenScalar(signature.ResolvedType);
         var name = nameToken.Text;
 
+        if (_tokens.Current.Kind == TokenKind.LeftParen)
+        {
+            var location = _tokens.LocationOf(_tokens.Current);
+
+            if (CollectionOptionsReader.Read(_tokens) is not null)
+            {
+                CollectionOptions.Refuse(_tokens, location, name);
+            }
+        }
+
         var block = EndMember(
             members,
             name,
@@ -1055,10 +1066,24 @@ internal sealed class SchemaParser
         var name = reference.Name;
         var kind = reference.Kind;
 
-        var declared = DeclarationAnnotations.Read(
+        var removed = annotations.Where(x => RemovedAnnotationNames.Is(x.Name)).ToList();
+
+        DeclarationAnnotations.Read(
             _tokens,
-            annotations,
-            new AnnotationTarget(DeclarationKind.Collection, name, entity) { Collection = kind }
+            [.. annotations.Except(removed)],
+            new AnnotationTarget(DeclarationKind.Collection, name, entity)
+        );
+
+        var declaration = $"{name}: {_tokens.TextFrom(first)}";
+        var (parentheses, declared) = CollectionOptions.Read(_tokens, kind);
+
+        var options = RemovedCollectionAnnotation.Declare(
+            _tokens,
+            removed,
+            parentheses,
+            kind,
+            declaration,
+            declared
         );
 
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
@@ -1076,12 +1101,10 @@ internal sealed class SchemaParser
         members.References.Add(
             reference with
             {
-                Order = declared.Order,
-                Key = declared.Key,
-                IsAnnotationRefused =
-                    declared.Order is null
-                    && declared.Key is null
-                    && annotations.Any(x => AnnotationCatalog.Find(x.Name)?.Collection == kind),
+                Order = options.Order,
+                Key = options.Key,
+                Owner = options.Owner,
+                IsOptionRefused = options.IsRefused,
             }
         );
     }

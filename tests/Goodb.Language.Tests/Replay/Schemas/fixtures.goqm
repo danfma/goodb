@@ -32,3 +32,6 @@ create entity Order {
   overwrite: Bool;
 }
 create entity Invoice { stamped_at: DateTime?; cents: Long; @primary id: Uuid; }
+create entity Ledger { @primary id: Long; }
+create @unique(ledger, code)
+entity LedgerLine { @primary id: Long; ledger: Ledger; group: Int; position: Int; code: String; }

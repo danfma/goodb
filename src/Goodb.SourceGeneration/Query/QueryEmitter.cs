@@ -130,8 +130,8 @@ internal static class QueryEmitter
             projection = string.Join("\n", shape!.Records);
             materializer = shape.Materializer;
             helpers =
-                shape.CollectionReaders.Count > 0
-                    ? string.Join("\n", shape.CollectionReaders)
+                shape.CollectionDeclarations.Count > 0
+                    ? string.Join("\n", shape.CollectionDeclarations)
                     : null;
         }
         else if (query.IsComposed)
