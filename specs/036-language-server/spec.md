@@ -80,7 +80,8 @@ The types are internal, as everything of the library is; a consumer is named in 
     position in the conflict key, a generated key that is never met). What is wrong with the assignments that were read
     is still said.
   - A unit whose parameter list lost a parameter is not told of names it cannot find (ORM012, ORM024) or of a `when`
-    that names none (ORM069).
+    that names none (ORM069). A parameter whose type is none (`x: In`) is lost in this sense, so that its uses are not
+    told that the types do not compare.
   - Where the text ends right after an expression, what was to follow may have been part of it: it is not told that a
     `when` is missing (ORM061), that a value or a collection is not a condition or reads no member (ORM065, ORM071,
     ORM143), or, for a path that may end in a method without its `(`, of an unknown member (ORM011).
