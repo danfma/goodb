@@ -34,7 +34,7 @@ public sealed record CreateResult(
     string? Refusal
 );
 
-/// <summary>Result of <see cref="MigrationRunner.ApplyAsync"/>.</summary>
+/// <summary>Result of <see cref="MigrationRunner.ApplyAsync(IDataSource, string, bool, CancellationToken)"/>.</summary>
 public sealed record ApplyResult(
     IReadOnlyList<string> Applied,
     bool BlockedDestructive,
@@ -119,10 +119,27 @@ public static class MigrationRunner
     }
 
     /// <summary>Applies pending migrations to the target database in order, transactionally.</summary>
-    public static async ValueTask<ApplyResult> ApplyAsync(
+    public static ValueTask<ApplyResult> ApplyAsync(
         IDataSource dataSource,
         string migrationsDir,
         bool allowDestructive = false,
+        CancellationToken ct = default
+    ) => ApplyAsync(dataSource, migrationsDir, allowDestructive, static _ => { }, ct);
+
+    /// <summary>The same, telling the caller of each migration as it is committed.</summary>
+    /// <param name="dataSource">The database.</param>
+    /// <param name="migrationsDir">Directory holding migration artifacts.</param>
+    /// <param name="allowDestructive">Whether a migration that drops something may run.</param>
+    /// <param name="onApplied">
+    /// Told the id of each migration once it is committed, so that a caller knows what stays applied when a later one
+    /// throws and there is no result to read it from.
+    /// </param>
+    /// <param name="ct">Cancellation token.</param>
+    public static async ValueTask<ApplyResult> ApplyAsync(
+        IDataSource dataSource,
+        string migrationsDir,
+        bool allowDestructive,
+        Action<string> onApplied,
         CancellationToken ct = default
     )
     {
@@ -185,6 +202,7 @@ public static class MigrationRunner
             if (ran)
             {
                 done.Add(migration.Id);
+                onApplied(migration.Id);
             }
         }
 
