@@ -176,6 +176,7 @@ internal static class MutationJudge
             root.Model,
             entities.PositionsOf(root)
         );
+
         diagnostics.AddRange(incomplete);
         ok &= incomplete.Count == 0;
 

@@ -44,7 +44,7 @@ internal static class CommandEmitter
             var documentation = FilledDocumentation.Of(
                 command,
                 x => steps.First(s => ReferenceEquals(s.Command, x)).Root,
-                x => steps.First(s => ReferenceEquals(s.Root, x)).Positions
+                x => steps.First(s => ReferenceEquals(s.Root, x)).PositionMembers
             );
 
             var documented = documentation is null ? method : documentation + "\n" + method;
