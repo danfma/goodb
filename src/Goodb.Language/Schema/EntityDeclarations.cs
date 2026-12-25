@@ -222,22 +222,17 @@ internal static class EntityDeclarations
             .ToList();
     }
 
-    // Adds what it keeps to what is already declared.
+    // Adds what it keeps to what is already declared. ToLookup asks once for each entity, in order.
     private static SchemaModel Without(SchemaModel schema, HashSet<(string, string)> declared)
     {
-        var kept = new List<EntityModel>();
-
-        foreach (var entity in schema.Entities)
-        {
-            if (entity.IsTemplate || declared.Add(GeneratedFileKey(schema, entity)))
-            {
-                kept.Add(entity);
-            }
-        }
+        var isKept = schema.Entities.ToLookup(x =>
+            x.IsTemplate || declared.Add(GeneratedFileKey(schema, x))
+        );
 
         return schema with
         {
-            Entities = new EquatableArray<EntityModel>([.. kept]),
+            Entities = new EquatableArray<EntityModel>([.. isKept[true]]),
+            Repeated = new EquatableArray<EntityModel>([.. schema.Repeated, .. isKept[false]]),
         };
     }
 
