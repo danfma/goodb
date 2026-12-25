@@ -33,6 +33,15 @@ internal sealed record RemovedStatement(
             is { Kind: ConstraintKind.Check }
                 or { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: > 0 };
 
+    /// <summary>What the annotation declares: a key is written without the values that the old form had.</summary>
+    public ConstraintModel? AsAnnotation =>
+        Constraint is { Kind: ConstraintKind.Primary or ConstraintKind.Unique }
+            ? Constraint with
+            {
+                Args = new EquatableArray<ConstraintArg>([]),
+            }
+            : Constraint;
+
     /// <summary>The statement with no annotation written for it.</summary>
     public RemovedStatement Refused(string reason) =>
         this with
@@ -45,7 +54,7 @@ internal sealed record RemovedStatement(
     /// The statement as it is, or refused when it is about the entity and <paramref name="takes"/> does not take it.
     /// </summary>
     public RemovedStatement HeldTo(System.Func<ConstraintModel, bool> takes) =>
-        Refusal is null && IsAboutTheEntity && !takes(Constraint!)
+        Refusal is null && IsAboutTheEntity && !takes(AsAnnotation!)
             ? Refused($"as '@{Name}' does not take what was said here")
             : this;
 

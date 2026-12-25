@@ -217,7 +217,20 @@ internal static class SchemaValidator
             return false;
         }
 
-        return !OfEntity(upToIt, keyTypes).Except(OfEntity(without, keyTypes)).Any();
+        // A key is judged as it would be written, whatever the entity holds of the old form. A check stays with the
+        // member or the entity that declares it.
+        var withIt =
+            constraint.Kind == ConstraintKind.Check
+                ? upToIt
+                : without with
+                {
+                    Constraints = new EquatableArray<ConstraintModel>([
+                        .. without.Constraints,
+                        constraint,
+                    ]),
+                };
+
+        return !OfEntity(withIt, keyTypes).Except(OfEntity(without, keyTypes)).Any();
     }
 
     private static bool HasKey(EntityModel entity) =>
@@ -227,7 +240,7 @@ internal static class SchemaValidator
     private static EquatableArray<ConstraintModel> Without(
         IEnumerable<ConstraintModel> constraints,
         ConstraintModel removed
-    ) => new([.. constraints.Where(x => x != removed)]);
+    ) => new([.. constraints.Where(x => x.Kind != removed.Kind || x.Location != removed.Location)]);
 
     private static IEnumerable<DiagnosticInfo> OfEntity(
         EntityModel entity,

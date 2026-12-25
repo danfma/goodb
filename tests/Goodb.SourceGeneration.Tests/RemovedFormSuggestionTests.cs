@@ -298,4 +298,45 @@ public sealed class RemovedFormSuggestionTests
             .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
             .DoesNotContain("@check(");
     }
+
+    // The annotation of a key has no place for the values that the old form took.
+    [Test]
+    [Arguments("constraint unique(\"x\") on (a, b);", "'@unique(a, b)'", true)]
+    [Arguments("constraint primary(\"x\") on (a, b);", "'@primary(a, b)'", true)]
+    [Arguments("c: Int { constraint unique(\"x\") on (a, b); }", "'@unique(a, b)'", true)]
+    [Arguments("c: Int { constraint unique(\"x\") on (a, nope); }", "@unique(a, nope)", false)]
+    public async Task A_key_is_judged_as_its_annotation_is_written(
+        string statement,
+        string annotation,
+        bool isSuggested
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ a: Int; b: Int; {statement} }}"
+        );
+
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed.Contains(annotation)).IsEqualTo(isSuggested);
+    }
+
+    [Test]
+    [Arguments(
+        "c: Int { constraint primary(\"x\") on (a, b); constraint primary(\"y\") on (a, c); }"
+    )]
+    [Arguments("c: Int { constraint primary(\"x\") on (a, b); } constraint primary on (a, c);")]
+    public async Task The_first_of_two_keys_with_old_values_is_suggested_alone(string statements)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ a: Int; b: Int; {statements} }}"
+        );
+
+        var removed = string.Join(
+            "\n",
+            diagnostics.Where(x => x.StartsWith("ORM105 ", StringComparison.Ordinal))
+        );
+
+        await Assert.That(removed).Contains("'@primary(a, b)'");
+        await Assert.That(removed).DoesNotContain("@primary(a, c)");
+    }
 }
