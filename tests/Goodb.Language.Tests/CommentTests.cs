@@ -185,6 +185,33 @@ public sealed class CommentTests
             .IsEqualTo("this comment is not closed; end it with '*/'");
     }
 
+    // Whoever reads a schema alone is told, since what follows the '/*' was not read.
+    [Test]
+    public async Task A_schema_read_alone_is_told_of_a_comment_that_is_not_closed()
+    {
+        var text = "module shop;\nentity A { @primary id: Uuid; }\n  /* open\n";
+
+        var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
+
+        await Assert.That(schema.IsValid).IsFalse();
+
+        await Assert
+            .That(schema.Diagnostics.Single())
+            .IsEqualTo(UnitParser.Parse("shop.goql", text).Diagnostics.Single());
+    }
+
+    [Test]
+    public async Task A_schema_read_alone_is_told_of_a_malformed_number()
+    {
+        var text = "module shop;\nentity A { @primary id: Int; @max(5.) n: Int; }\n";
+
+        var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
+
+        await Assert
+            .That(schema.Diagnostics.Single())
+            .IsEqualTo(UnitParser.Parse("shop.goql", text).Diagnostics.Single());
+    }
+
     // The line ends of C#: a file may use any of them.
     [Test]
     [MethodDataSource(nameof(LineBreaks))]

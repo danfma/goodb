@@ -154,25 +154,9 @@ internal sealed class TokenStream
         }
     }
 
-    /// <summary>
-    /// An error for a comment that is not closed and for each number that is none, wherever they stand. The parser of units
-    /// says them of a schema.
-    /// </summary>
-    public void ReportMalformedTokens()
-    {
-        if (_unclosedComment is { } comment)
-        {
-            Report(DiagnosticDescriptors.SyntaxError, LocationOf(comment), Lexer.UnclosedComment);
-        }
-
-        foreach (var token in _tokens)
-        {
-            if (token.Kind == TokenKind.MalformedNumber)
-            {
-                Report(DiagnosticDescriptors.SyntaxError, LocationOf(token), token.NotANumber);
-            }
-        }
-    }
+    /// <summary>Reports what is wrong with the text itself. The parser of units says it of a schema.</summary>
+    public void ReportMalformedTokens() =>
+        _diagnostics.AddRange(LexicalProblems.Of(_filePath, _tokens, _unclosedComment));
 
     public LocationInfo LocationOf(Token token) => TokenLocation.Of(_filePath, token);
 
