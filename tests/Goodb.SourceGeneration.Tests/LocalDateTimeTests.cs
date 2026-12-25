@@ -50,7 +50,9 @@ public sealed class LocalDateTimeTests
     )]
     [Arguments("query q() { from e in Event where e.local < e.instant select e }")]
     [Arguments("query q() { from e in Event select { at = e.id > 0 ? e.local : e.instant } }")]
-    [Arguments("query q(@at: DateTime) { from e in Event order by e.id > 0 ? @at : e.local select e }")]
+    [Arguments(
+        "query q(@at: DateTime) { from e in Event order by e.id > 0 ? @at : e.local select e }"
+    )]
     public async Task Parameter_of_the_other_type_reports_ORM048(string unit) =>
         await AssertReports(Run(Schema + unit), "ORM048");
 
