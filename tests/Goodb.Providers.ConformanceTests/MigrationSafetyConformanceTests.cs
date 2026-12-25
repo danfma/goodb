@@ -310,6 +310,51 @@ public sealed class MigrationSafetyConformanceTests
         await Assert.That(await database.RunWithPsqlAsync(script)).Contains("duplicate key value");
     }
 
+    // The index waits for the transactions that hold a snapshot, so a script that waited in one statement would end
+    // neither.
+    [Test]
+    public async Task A_script_waits_for_an_apply_that_builds_an_index_beside_writers()
+    {
+        await using var database = await CreateAsync();
+        var first = Initial();
+        await database.ApplyAsync(first);
+
+        var index = Prepared(
+            2,
+            "index",
+            "index",
+            withoutTransaction: true,
+            Sql("CREATE INDEX CONCURRENTLY item_a ON app.item (a)")
+        );
+
+        var sequence = MigrationSequence.Of([first, index]);
+        var script = MigrationScript.Write(sequence, ToolVersion, from: 2).Script!;
+        await using var writer = await database.DataSource.OpenAsync();
+        await writer.BeginAsync();
+        await writer.ExecuteAsync(new("INSERT INTO app.item VALUES (1, 1)"));
+
+        var applying = Task.Run(() => database.ApplyAsync(first, index));
+        await database.WaitUntilAsync(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                + "AND query LIKE 'CREATE INDEX%' AND wait_event_type = 'Lock'"
+        );
+
+        var scripted = Task.Run(() => database.RunWithPsqlAsync(script, stopsAtAnError: true));
+        await database.WaitUntilAsync(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                + "AND application_name = 'psql'"
+        );
+
+        await writer.CommitAsync();
+
+        await Assert.That((await applying).Refusal).IsNull();
+        await Assert.That(await scripted).Contains("index is applied already");
+
+        await Assert
+            .That(await database.RecordedAsync())
+            .IsEquivalentTo(["create|1|apply", "index|2|apply"]);
+    }
+
     private static PreparedMigration Double(int number) =>
         Migration(number, "double", Sql("UPDATE public.amount SET a = a * 2"));
 
