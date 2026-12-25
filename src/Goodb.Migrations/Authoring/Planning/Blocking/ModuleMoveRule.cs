@@ -8,12 +8,20 @@ namespace Goodb.Migrations.Authoring.Planning.Blocking;
 /// </summary>
 internal static class ModuleMoveRule
 {
-    public static void Apply(SchemaMatch match, Blockage blockage)
+    /// <returns>Whether another module is left in place.</returns>
+    public static bool Apply(SchemaMatch match, Blockage blockage)
     {
+        var unmoved = blockage.UnmovedModules.Count;
+
         // What is kept, comes back or is about to be kept.
         var kept = match
             .LeftBehind.Concat(match.Pairs.Where(x => x.IsRestored).Select(x => x.Source))
             .Concat(match.GoneEntities)
+            .Concat(
+                match
+                    .Pairs.Where(x => blockage.UnmovedModules.Contains(x.Module))
+                    .Select(x => x.Source)
+            )
             .ToList();
 
         var live = match
@@ -21,7 +29,11 @@ internal static class ModuleMoveRule
             .Select(x => x.Source)
             .Concat(match.GoneEntities);
 
-        foreach (var entity in live.Where(x => match.Moved.Contains(x.Module)))
+        var moving = live.Where(x =>
+            match.Moved.Contains(x.Module) && !blockage.UnmovedModules.Contains(x.Module)
+        );
+
+        foreach (var entity in moving.ToList())
         {
             var taken = kept.FirstOrDefault(x =>
                 x.QualifiedName != entity.QualifiedName && entity.CollidesOnTableWith(x)
@@ -54,5 +66,7 @@ internal static class ModuleMoveRule
                 blockage.Block(name, reason);
             }
         }
+
+        return blockage.UnmovedModules.Count > unmoved;
     }
 }

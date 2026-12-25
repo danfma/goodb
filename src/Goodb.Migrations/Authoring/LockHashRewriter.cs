@@ -19,7 +19,7 @@ internal sealed class LockHashRewriter
     {
         var files = _directory.Read();
         var set = MigrationSet.Read(files);
-        var errors = set.Diagnostics.Where(AuthoringResult.IsError).ToList();
+        var errors = set.Diagnostics.Where(x => x.IsError).ToList();
 
         if (errors.Count > 0 || set.Lock is not { } read)
         {

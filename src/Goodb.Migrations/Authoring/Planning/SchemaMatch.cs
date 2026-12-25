@@ -21,14 +21,21 @@ internal sealed record SchemaMatch(
 {
     /// <param name="replayed">What the migrations give.</param>
     /// <param name="project">The schema of the project.</param>
-    public static SchemaMatch Between(ReplayedSchema replayed, SchemaShape project)
+    /// <param name="stationary">The modules that stay where they are, though the project moves them.</param>
+    public static SchemaMatch Between(
+        ReplayedSchema replayed,
+        SchemaShape project,
+        IReadOnlySet<string> stationary
+    )
     {
         var pairs = new List<EntityPair>();
         var added = new List<EntityShape>();
 
         // A module that moves takes its tables with it before anything else is written.
         var live = new SchemaShape([
-            .. replayed.Live.Modules.Select(x => replayed.Moved(x, project.Module(x.Name))),
+            .. replayed.Live.Modules.Select(x =>
+                stationary.Contains(x.Name) ? x : replayed.Moved(x, project.Module(x.Name))
+            ),
         ]);
 
         foreach (var target in project.Entities)
@@ -41,7 +48,7 @@ internal sealed record SchemaMatch(
             }
             else if (replayed.Kept(target.Module, target.Name) is { } kept)
             {
-                var shape = replayed.ShapeOf(kept, project.Module(target.Module)!.DatabaseSchema);
+                var shape = replayed.ShapeOf(kept, SchemaAfter(target.Module));
                 pairs.Add(new EntityPair(shape, target, kept, columns));
             }
             else
@@ -52,7 +59,7 @@ internal sealed record SchemaMatch(
 
         // A module that the project declares with another database schema takes what is kept of it there too.
         string SchemaAfter(string module) =>
-            project.Module(module) is { IsDeclared: true } declared
+            !stationary.Contains(module) && project.Module(module) is { IsDeclared: true } declared
                 ? declared.DatabaseSchema
                 : replayed.SchemaOf(module);
 

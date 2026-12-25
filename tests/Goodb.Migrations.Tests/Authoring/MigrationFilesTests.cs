@@ -252,7 +252,11 @@ public class MigrationFilesTests
 
         await Assert
             .That(() =>
-                new MigrationDirectory(directory.Migrations).Add("0001_one.goqm", "other", "lock")
+                new MigrationDirectory(directory.Migrations).Add(
+                    MigrationFileName.From("0001_one.goqm")!.Value,
+                    "other",
+                    "lock"
+                )
             )
             .Throws<IOException>();
 
@@ -269,7 +273,11 @@ public class MigrationFilesTests
 
         await Assert
             .That(() =>
-                new MigrationDirectory(directory.Migrations).Add("0001_one.goqm", "text", "lock")
+                new MigrationDirectory(directory.Migrations).Add(
+                    MigrationFileName.From("0001_one.goqm")!.Value,
+                    "text",
+                    "lock"
+                )
             )
             .Throws<System.Exception>();
 

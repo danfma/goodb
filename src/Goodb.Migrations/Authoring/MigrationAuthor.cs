@@ -42,7 +42,7 @@ internal sealed class MigrationAuthor
             .Concat(NameProblems(name, number, replayed.Set))
             .ToList();
 
-        if (problems.Any(AuthoringResult.IsError))
+        if (problems.Any(x => x.IsError))
         {
             return new AuthoringResult(problems);
         }
@@ -90,7 +90,7 @@ internal sealed class MigrationAuthor
 
         var broken = after
             .Diagnostics.Where(x =>
-                AuthoringResult.IsError(x) && x.Descriptor != DiagnosticDescriptors.UndecidedChange
+                x.IsError && x.Descriptor != DiagnosticDescriptors.UndecidedChange
             )
             .ToList();
 
@@ -99,7 +99,7 @@ internal sealed class MigrationAuthor
             return new AuthoringResult(broken);
         }
 
-        var path = _directory.Add(migration.FileName.FileName, migration.Text, lockText);
+        var path = _directory.Add(migration.FileName, migration.Text, lockText);
 
         return new AuthoringResult(warnings, path);
     }
@@ -170,7 +170,7 @@ internal sealed class MigrationAuthor
 
     private static DiagnosticInfo RepeatedName(string message) =>
         new(
-            DiagnosticDescriptors.RepeatedMigrationName,
+            DiagnosticDescriptors.UnusableMigrationName,
             Location: null,
             new EquatableArray<string>([message])
         );

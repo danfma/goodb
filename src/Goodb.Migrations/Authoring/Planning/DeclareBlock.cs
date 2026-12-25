@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -14,15 +15,14 @@ internal sealed class DeclareBlock
     private readonly List<Statement> _statements = [];
 
     /// <summary>Adds a statement of one line about an entity, written with the name that the block reads it by.</summary>
-    /// <param name="module">The module of the entity.</param>
-    /// <param name="entity">Its name.</param>
+    /// <param name="entity">The entity.</param>
     /// <param name="statement">The statement, given that name.</param>
-    public void Add(string module, string entity, Func<string, ChangeLine> statement) =>
-        _statements.Add(new Statement(module, entity, statement, []));
+    public void Add(QualifiedEntityName entity, Func<string, ChangeLine> statement) =>
+        _statements.Add(new Statement(entity, statement, []));
 
     /// <summary>Adds an <c>alter entity</c> with those changes.</summary>
-    public void Alter(string module, string entity, IReadOnlyList<ChangeLine> changes) =>
-        _statements.Add(new Statement(module, entity, Head: null, changes));
+    public void Alter(QualifiedEntityName entity, IReadOnlyList<ChangeLine> changes) =>
+        _statements.Add(new Statement(entity, Head: null, changes));
 
     public void WriteTo(MigrationScript script)
     {
@@ -31,7 +31,7 @@ internal sealed class DeclareBlock
             return;
         }
 
-        var module = _statements[0].Module;
+        var module = _statements[0].Entity.Module;
 
         var lines = new List<string>
         {
@@ -53,9 +53,9 @@ internal sealed class DeclareBlock
     private static IEnumerable<string> Lines(string module, Statement statement)
     {
         var name =
-            statement.Module == module
-                ? statement.Entity
-                : $"{statement.Module}.{statement.Entity}";
+            statement.Entity.Module == module
+                ? statement.Entity.Entity
+                : statement.Entity.ToString();
 
         return statement.Head is { } head
             ? head(name).Lines
@@ -68,8 +68,7 @@ internal sealed class DeclareBlock
 
     // A statement of one line, or an 'alter entity' with its changes.
     private sealed record Statement(
-        string Module,
-        string Entity,
+        QualifiedEntityName Entity,
         Func<string, ChangeLine>? Head,
         IReadOnlyList<ChangeLine> Changes
     );

@@ -28,7 +28,7 @@ internal sealed record ReplayedDirectory(
             diagnostics.Add(problem);
         }
 
-        if (diagnostics.Any(AuthoringResult.IsError))
+        if (diagnostics.Any(x => x.IsError))
         {
             return new ReplayedDirectory(set, SchemaState.Empty, diagnostics);
         }

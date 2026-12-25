@@ -8,7 +8,6 @@ namespace Goodb.Migrations.Authoring.Planning;
 internal enum BlockPosition
 {
     Removal,
-    Table,
     Alteration,
     Restoration,
     Addition,

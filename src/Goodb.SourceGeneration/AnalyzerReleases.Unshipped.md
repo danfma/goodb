@@ -101,7 +101,7 @@ ORM181  | GoodbQL | Error    | List of an element without a primary key
 ORM230  | GoodbQL | Error    | Migration syntax error
 ORM231  | GoodbQL | Error    | Two migrations with one number
 ORM232  | GoodbQL | Error    | Gap in the numbers of migrations
-ORM233  | GoodbQL | Error    | Two migrations with one name
+ORM233  | GoodbQL | Error    | A migration name that cannot be used
 ORM234  | GoodbQL | Error    | Lock and migrations disagree
 ORM235  | GoodbQL | Warning  | Stale hash in the lock of migrations
 ORM236  | GoodbQL | Error    | Statement that does not fit the schema

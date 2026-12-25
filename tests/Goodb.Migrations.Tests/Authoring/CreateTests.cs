@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using static Goodb.Migrations.Tests.Authoring.Schemas;
 
@@ -701,5 +702,42 @@ public class CreateTests
                 )
             )
             .Contains("// rename entity Old to New;");
+    }
+
+    [Test]
+    public async Task The_tables_of_a_module_that_cannot_move_stay_taken()
+    {
+        var text = Created(
+            [
+                "create module a; create entity X { @primary id: Int; } create @schema(\"s\") module b; create entity X { @primary id: Int; }",
+                "module b; keep entity X;",
+            ],
+            "@schema(\"s\") module a; entity X { @primary id: Int; }",
+            "@schema(\"a\") module c; entity X { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("// `X` has the table of `a.X`");
+        await Assert.That(text).DoesNotContain("create entity X");
+    }
+
+    [Test]
+    public async Task A_module_that_takes_the_schema_of_one_that_leaves_it_is_written_after_it()
+    {
+        string[] migrations =
+        [
+            "create module a; create entity X { @primary id: Int; } create @schema(\"s\") module b; create entity X { @primary id: Int; }",
+        ];
+
+        var text = Created(
+            migrations,
+            "@schema(\"s\") module a; entity X { @primary id: Int; }",
+            "@schema(\"t\") module b; entity X { @primary id: Int; }"
+        );
+
+        var leaving = text.IndexOf("alter @schema(\"t\") module b;", StringComparison.Ordinal);
+        var taking = text.IndexOf("alter @schema(\"s\") module a;", StringComparison.Ordinal);
+
+        await Assert.That(leaving).IsGreaterThanOrEqualTo(0);
+        await Assert.That(taking).IsGreaterThan(leaving);
     }
 }

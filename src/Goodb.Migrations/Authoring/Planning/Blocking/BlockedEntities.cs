@@ -1,3 +1,5 @@
+using Goodb.Migrations.Authoring.Comparison;
+
 namespace Goodb.Migrations.Authoring.Planning.Blocking;
 
 /// <summary>
@@ -6,10 +8,21 @@ namespace Goodb.Migrations.Authoring.Planning.Blocking;
 /// </summary>
 internal static class BlockedEntities
 {
-    public static Blockage Of(SchemaMatch match, ReplayedSchema replayed)
+    /// <returns>The blocked entities, and what is which when the modules that cannot move stay.</returns>
+    public static (SchemaMatch Match, Blockage Blockage) Of(
+        ReplayedSchema replayed,
+        SchemaShape project
+    )
     {
         var blockage = new Blockage();
-        ModuleMoveRule.Apply(match, blockage);
+        var match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
+
+        // A module that stays keeps its tables, which may keep another from moving.
+        while (ModuleMoveRule.Apply(match, blockage))
+        {
+            match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
+        }
+
         SharedColumnRule.Apply(match, blockage);
         DroppedTargetRule.Apply(match, blockage);
         KeylessTargetRule.Apply(match, replayed, blockage);
@@ -26,6 +39,6 @@ internal static class BlockedEntities
             HeldKeyRule.Apply(match, blockage);
         }
 
-        return blockage;
+        return (match, blockage);
     }
 }

@@ -31,19 +31,19 @@ internal sealed record EntityShape(
 
     public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module, Name);
 
-    public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
-
     /// <summary>The members of the primary key, in its order; none without a key.</summary>
     public IReadOnlyList<string> Key =>
         Constraints.FirstOrDefault(x => x.Role == ConstraintRole.PrimaryKey)?.Members ?? [];
 
-    /// <summary>The constraints over that member and nothing else, which a member restates.</summary>
-    public IEnumerable<ComparedConstraint> ConstraintsOf(string member) =>
-        Constraints.Where(x => x.OwnerMember == member);
-
     /// <summary>The constraints that no member restates: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);
+
+    public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
+
+    /// <summary>The constraints over that member and nothing else, which a member restates.</summary>
+    public IEnumerable<ComparedConstraint> ConstraintsOf(string member) =>
+        Constraints.Where(x => x.OwnerMember == member);
 
     /// <summary>Whether both databases have one name for the two tables.</summary>
     public bool HasTableOf(EntityShape other) =>

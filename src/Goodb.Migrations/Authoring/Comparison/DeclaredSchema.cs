@@ -19,8 +19,7 @@ internal sealed record DeclaredSchema(
     IReadOnlyList<DiagnosticInfo> Diagnostics
 )
 {
-    public bool HasErrors =>
-        Diagnostics.Any(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
+    public bool HasErrors => Diagnostics.Any(x => x.IsError);
 
     public static DeclaredSchema Read(
         IReadOnlyList<SchemaSource> sources,
@@ -35,9 +34,7 @@ internal sealed record DeclaredSchema(
         var diagnostics = Problems(files, sources, convention).ToList();
 
         return new DeclaredSchema(
-            diagnostics.Any(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error)
-                ? []
-                : Merged(files),
+            diagnostics.Any(x => x.IsError) ? [] : Merged(files),
             diagnostics
         );
     }

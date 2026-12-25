@@ -9,9 +9,9 @@ namespace Goodb.Migrations.Authoring.Comparison;
 /// <summary>A schema as the database that it is: its modules and the shapes of its entities.</summary>
 internal sealed record SchemaShape(IReadOnlyList<ModuleShape> Modules)
 {
-    public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
-
     public IEnumerable<EntityShape> Entities => Modules.SelectMany(x => x.Entities);
+
+    public ModuleShape? Module(string name) => Modules.FirstOrDefault(x => x.Name == name);
 
     public EntityShape? Entity(string module, string name) =>
         Module(module)?.Entities.FirstOrDefault(x => x.Name == name);

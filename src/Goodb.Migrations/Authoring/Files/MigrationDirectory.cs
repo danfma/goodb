@@ -42,10 +42,10 @@ internal sealed class MigrationDirectory
     /// cannot be written the migration is taken away again, so that the two still agree.
     /// </summary>
     /// <returns>The path of the migration.</returns>
-    public string Add(string fileName, string migration, string lockText)
+    public string Add(MigrationFileName fileName, string migration, string lockText)
     {
         Directory.CreateDirectory(_path);
-        var path = Path.Combine(_path, fileName);
+        var path = Path.Combine(_path, fileName.FileName);
         Write(path, migration, overwrite: false);
 
         try

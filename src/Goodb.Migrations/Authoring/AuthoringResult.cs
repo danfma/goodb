@@ -12,8 +12,5 @@ internal sealed record AuthoringResult(
     string? Written = null
 )
 {
-    public bool HasErrors => Diagnostics.Any(IsError);
-
-    public static bool IsError(DiagnosticInfo diagnostic) =>
-        diagnostic.Descriptor.DefaultSeverity == DiagnosticSeverity.Error;
+    public bool HasErrors => Diagnostics.Any(x => x.IsError);
 }

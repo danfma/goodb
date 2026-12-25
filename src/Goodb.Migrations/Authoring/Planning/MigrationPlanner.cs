@@ -36,8 +36,7 @@ internal sealed class MigrationPlanner
         _convention = convention;
         _replayed = replayed;
         _project = project;
-        _match = SchemaMatch.Between(replayed, project);
-        _blockage = BlockedEntities.Of(_match, replayed);
+        (_match, _blockage) = BlockedEntities.Of(replayed, project);
         _keys = KeyRedefinitions.Of(Writable, project);
     }
 
@@ -124,15 +123,13 @@ internal sealed class MigrationPlanner
             }
         }
 
-        foreach (var module in _project.Modules)
+        var moving = _project.Modules.Where(x =>
+            _match.Moved.Contains(x.Name) && !_blockage.UnmovedModules.Contains(x.Name)
+        );
+
+        foreach (var module in ModuleMoveOrder.Of(moving, _replayed))
         {
-            if (
-                _match.Moved.Contains(module.Name)
-                && !_blockage.UnmovedModules.Contains(module.Name)
-            )
-            {
-                _script.Add(new ChangeLine(Moving(module)));
-            }
+            _script.Add(new ChangeLine(Moving(module)));
         }
     }
 
@@ -224,8 +221,7 @@ internal sealed class MigrationPlanner
         if (references.Any(x => !HasKeyFor(pair, x)))
         {
             _declare.Add(
-                pair.Module,
-                pair.Name,
+                pair.QualifiedName,
                 name => line with { Code = $"restore entity {name};" }
             );
 
@@ -233,7 +229,7 @@ internal sealed class MigrationPlanner
 
             if (!pair.Source.HasTableOf(pair.Target))
             {
-                _declare.Add(pair.Module, pair.Name, name => Retabling(pair, name));
+                _declare.Add(pair.QualifiedName, name => Retabling(pair, name));
             }
         }
         else
@@ -257,21 +253,20 @@ internal sealed class MigrationPlanner
         // What lets go of a key comes first.
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.Unlinked.Count > 0))
         {
-            _declare.Alter(pair.Module, pair.Name, changes.Unlinked);
+            _declare.Alter(pair.QualifiedName, changes.Unlinked);
         }
 
         foreach (var entity in Kept().Where(IsReferrerOfRedefined))
         {
             _declare.Add(
-                entity.Module,
-                entity.Name,
+                entity.QualifiedName,
                 name => new ChangeLine($"keep entity {name};", Aside: $"drop entity {name};")
             );
         }
 
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.Declared.Count > 0))
         {
-            _declare.Alter(pair.Module, pair.Name, changes.Declared);
+            _declare.Alter(pair.QualifiedName, changes.Declared);
         }
 
         _declare.WriteTo(_script);

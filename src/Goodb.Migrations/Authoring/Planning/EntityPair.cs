@@ -35,10 +35,6 @@ internal sealed record EntityPair(
 
     public EntityDifference Difference => new(Source, Target);
 
-    /// <summary>The kept column of a member of the project that has the name of a kept one.</summary>
-    public KeptColumn? KeptColumn(string member) =>
-        KeptColumns.FirstOrDefault(x => x.Member == member);
-
     /// <summary>The members of the project that are neither live nor kept.</summary>
     public IEnumerable<MemberShape> AddedMembers =>
         Difference.NewMembers.Where(x => KeptColumn(x.Name) is null);
@@ -46,4 +42,8 @@ internal sealed record EntityPair(
     /// <summary>The members of the project that come back from being kept.</summary>
     public IEnumerable<MemberShape> RestoredMembers =>
         Difference.NewMembers.Where(x => KeptColumn(x.Name) is not null);
+
+    /// <summary>The kept column of a member of the project that has the name of a kept one.</summary>
+    public KeptColumn? KeptColumn(string member) =>
+        KeptColumns.FirstOrDefault(x => x.Member == member);
 }
