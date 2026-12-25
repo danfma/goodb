@@ -19,8 +19,7 @@ public sealed class BaselineBesideApplyTests
     private const string Existing = "CREATE SCHEMA app; CREATE TABLE app.member (id integer);";
 
     // Stops whoever records a migration, which by then holds the schema lock.
-    private const string HoldTheHistory =
-        "LOCK TABLE goodb_migration_history IN EXCLUSIVE MODE";
+    private const string HoldTheHistory = "LOCK TABLE goodb_migration_history IN EXCLUSIVE MODE";
 
     private const string WaitingForTheHistory =
         "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'goodb_migration_history'::regclass";
