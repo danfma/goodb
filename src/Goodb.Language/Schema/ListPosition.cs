@@ -36,26 +36,29 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
     }
 
     /// <summary>
-    /// What the lists of <paramref name="entities"/> say about the positions of <paramref name="element"/>, once per
-    /// distinct fill. A schema that is accepted has one for each member; <see cref="ListPositionRules"/> refuses the
-    /// others.
+    /// What the lists of <paramref name="entities"/> say about the positions of their elements, by the name of the
+    /// element and once per distinct fill. A schema that is accepted has one for each member;
+    /// <see cref="ListPositionRules"/> refuses the others.
     /// </summary>
-    public static IReadOnlyList<ListPosition> Of(
-        EntityModel element,
+    public static IReadOnlyDictionary<string, IReadOnlyList<ListPosition>> ByElement(
         IEnumerable<EntityModel> entities
-    ) =>
-        [
-            .. (
-                from x in IndexedLists(entities)
-                where x.Element.Name == element.Name
-                let backlinks = Backlinks.Of(element, x.Owner, x.List)
-                where backlinks.Count == 1
-                // A start that is no number has failed the build, so what stands for it does not matter.
-                select new ListPosition(
-                    x.List.Index!.Member,
-                    backlinks[0],
-                    x.List.Start?.Value ?? 0
-                )
-            ).Distinct(),
-        ];
+    )
+    {
+        var positions =
+            from x in IndexedLists(entities)
+            let backlinks = Backlinks.Of(x.Element, x.Owner, x.List)
+            where backlinks.Count == 1
+            // A start that is no number has failed the build, so what stands for it does not matter.
+            let position = new ListPosition(
+                x.List.Index!.Member,
+                backlinks[0],
+                x.List.Start?.Value ?? 0
+            )
+            group position by x.Element.Name;
+
+        return positions.ToDictionary(
+            x => x.Key,
+            x => (IReadOnlyList<ListPosition>)[.. x.Distinct()]
+        );
+    }
 }

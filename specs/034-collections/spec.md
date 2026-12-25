@@ -146,7 +146,7 @@ Each on PostgreSQL and SQLite.
 3. **Given** an insert that assigns `position`, **Then** that value is written.
 4. **Given** an element deleted or moved, **Then** no other element changes.
 5. **Given** two transactions that insert at once on PostgreSQL, **Then** both rows are kept; they may have one position, and
-   the primary key orders them.
+   the primary key orders them. With a `@unique` over the owner and the position, the second one is refused.
 
 #### Requirements
 
@@ -172,10 +172,11 @@ Each on PostgreSQL and SQLite.
   of a concurrent insert, which the `update` would then change.
 - **FR-025**: No uniqueness is asked for or created. A gap stays. `update` and `delete` change no other element.
 - **FR-026**: Two inserts at once may take one position: on PostgreSQL, at its default isolation level, neither sees the row
-  of the other. Both rows are kept. Where it matters, the transaction updates or locks the owner before it inserts.
+  of the other. Both rows are kept, unless a `@unique` over the owner and the position refuses the second. Where it matters,
+  the transaction updates or locks the owner before it inserts; elements without an owner (FR-023) have no such row.
 - **FR-027**: The highest position plus 1 is computed by the database. Past the largest value of the member, PostgreSQL refuses
   the insert; SQLite holds no column to a range, so a `Short` or an `Int` is stored and fails when it is read, as with other
-  computed values.
+  computed values, and past the largest `Long` it stores a floating-point number, which is no next position.
 - **FR-028**: The language has no access by position (`lines[n]`).
 
 ## Diagnostics

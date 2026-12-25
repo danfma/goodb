@@ -28,6 +28,14 @@ internal sealed class EntityMembers
         Mark(Constraints, x => x with { Trait = trait });
     }
 
+    private static void Mark<T>(List<T> declared, System.Func<T, T> marked)
+    {
+        for (var i = 0; i < declared.Count; i++)
+        {
+            declared[i] = marked(declared[i]);
+        }
+    }
+
     public static EntityMembers Of(EntityModel entity)
     {
         var members = new EntityMembers();
@@ -36,13 +44,5 @@ internal sealed class EntityMembers
         members.Constraints.AddRange(entity.Constraints);
 
         return members;
-    }
-
-    private static void Mark<T>(List<T> declared, System.Func<T, T> marked)
-    {
-        for (var i = 0; i < declared.Count; i++)
-        {
-            declared[i] = marked(declared[i]);
-        }
     }
 }

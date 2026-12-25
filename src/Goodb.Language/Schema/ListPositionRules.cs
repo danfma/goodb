@@ -90,12 +90,14 @@ internal static class ListPositionRules
                     : $"'{x.List.Name}' of '{x.Owner.Name}' has to name one with 'owner:', of {Names(references)}"
             );
 
+        var positions = ListPosition.ByElement(tables);
+
         var divergent =
             from x in lists
             group x by (Element: x.Element.Name, x.List.Index!.Member) into filled
+            where positions.ContainsKey(filled.Key.Element)
             let element = filled.First().Element
-            let fills = ListPosition
-                .Of(element, tables)
+            let fills = positions[filled.Key.Element]
                 .Where(p => p.Member == filled.Key.Member)
                 .ToList()
             where fills.Count > 1

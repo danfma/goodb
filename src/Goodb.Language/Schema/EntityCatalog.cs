@@ -81,6 +81,12 @@ internal sealed class EntityCatalog
             .Distinct()
             .ToDictionary(x => x, x => config.NamespaceOf(x.FilePath, x.ModuleName));
 
+        // A list reaches the entities of its own file alone.
+        var positions = namespaces.Keys.ToDictionary(
+            x => x,
+            x => ListPosition.ByElement(x.Entities)
+        );
+
         foreach (var (schema, entity) in declarations)
         {
             var @namespace = namespaces[schema];
@@ -94,11 +100,7 @@ internal sealed class EntityCatalog
                 config.Naming
             );
 
-            // A list reaches the entities of its own file alone.
-            if (
-                !entity.IsTemplate
-                && ListPosition.Of(entity, schema.Entities) is { Count: > 0 } kept
-            )
+            if (!entity.IsTemplate && positions[schema].TryGetValue(entity.Name, out var kept))
             {
                 _positions[(schema.ModuleName, entity.Name)] = kept;
             }
