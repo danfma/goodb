@@ -1,0 +1,114 @@
+==================
+Annotations of a module and a scalar
+==================
+
+@schema("sales")
+module sales;
+
+@min(0)
+scalar Money extending Decimal;
+
+---
+
+(source_file
+  (module_declaration
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))))
+    (identifier))
+  (scalar_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (number_literal)))))
+    (identifier)
+    (primitive_type)))
+
+==================
+Annotations of an entity and its members, with named arguments
+==================
+
+@table("tb_notas", schema: "fiscal")
+@unique(customer, number)
+entity Invoice {
+  @primary @column("cod") id: Long;
+  number: Int?;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal)))
+        (argument
+          (identifier)
+          (string_literal))))
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (identifier)))
+        (argument
+          (expression
+            (identifier)))))
+    (identifier)
+    (member_declaration
+      (annotation
+        (identifier))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal)))))
+      (identifier)
+      (type_expression
+        (primitive_type)))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))
+
+==================
+A check expression and a member named like an old keyword
+==================
+
+@check(issued_at <= due_at, name: "dates")
+abstract entity Dated {
+  constraint: String;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (binary_expression
+              (expression
+                (identifier))
+              (binary_operator)
+              (expression
+                (identifier)))))
+        (argument
+          (identifier)
+          (string_literal))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))

@@ -1,6 +1,6 @@
 [
   {
-    "type": "annotation_statement",
+    "type": "annotation",
     "named": true,
     "fields": {
       "name": {
@@ -47,6 +47,10 @@
         {
           "type": "expression",
           "named": true
+        },
+        {
+          "type": "string_literal",
+          "named": true
         }
       ]
     }
@@ -61,21 +65,6 @@
       "types": [
         {
           "type": "argument",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "as_clause",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "identifier",
           "named": true
         }
       ]
@@ -134,55 +123,6 @@
     "fields": {}
   },
   {
-    "type": "constraint_statement",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "argument_list",
-          "named": true
-        },
-        {
-          "type": "as_clause",
-          "named": true
-        },
-        {
-          "type": "on_clause",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "database_name",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "string_literal",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "delete_statement",
     "named": true,
     "fields": {},
@@ -210,11 +150,7 @@
       "required": true,
       "types": [
         {
-          "type": "database_name",
-          "named": true
-        },
-        {
-          "type": "entity_member",
+          "type": "annotation",
           "named": true
         },
         {
@@ -223,25 +159,6 @@
         },
         {
           "type": "identifier",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "entity_member",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "annotation_statement",
-          "named": true
-        },
-        {
-          "type": "constraint_statement",
           "named": true
         },
         {
@@ -400,25 +317,6 @@
     }
   },
   {
-    "type": "member_block",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "annotation_statement",
-          "named": true
-        },
-        {
-          "type": "constraint_statement",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "member_declaration",
     "named": true,
     "fields": {
@@ -438,7 +336,7 @@
       "required": true,
       "types": [
         {
-          "type": "member_block",
+          "type": "annotation",
           "named": true
         },
         {
@@ -476,7 +374,7 @@
       "required": true,
       "types": [
         {
-          "type": "database_name",
+          "type": "annotation",
           "named": true
         },
         {
@@ -535,21 +433,6 @@
         },
         {
           "type": "with_clause",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "on_clause",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "identifier",
           "named": true
         }
       ]
@@ -754,7 +637,11 @@
       "required": true,
       "types": [
         {
-          "type": "member_block",
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "primitive_type",
           "named": true
         },
         {
@@ -1036,6 +923,10 @@
     "named": false
   },
   {
+    "type": "@",
+    "named": false
+  },
+  {
     "type": "Bool",
     "named": false
   },
@@ -1108,14 +999,6 @@
     "named": false
   },
   {
-    "type": "annotation",
-    "named": false
-  },
-  {
-    "type": "as",
-    "named": false
-  },
-  {
     "type": "asc",
     "named": false
   },
@@ -1127,14 +1010,6 @@
     "type": "comment",
     "named": true,
     "extra": true
-  },
-  {
-    "type": "constraint",
-    "named": false
-  },
-  {
-    "type": "db",
-    "named": false
   },
   {
     "type": "delete",
@@ -1187,10 +1062,6 @@
   {
     "type": "number_literal",
     "named": true
-  },
-  {
-    "type": "on",
-    "named": false
   },
   {
     "type": "optional",

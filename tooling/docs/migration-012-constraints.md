@@ -1,5 +1,9 @@
 # Migration Guide — Feature 012 (EdgeQL-Style Constraints + PascalCase Types)
 
+> **Superseded in part (028).** The `constraint …;` blocks this guide describes were replaced by annotations
+> (`@primary`, `@unique`, `@check`, …). See "Annotations" in [the schema guide](../../docs/guides/goodbql-schema.md);
+> `tooling/convert-annotations` rewrites a file.
+
 Feature 012 is a **breaking (MAJOR)** change to the GoodbQL schema language. This guide lists every
 change and how to migrate your `.goql` files. The compiler flags removed syntax with
 source-located diagnostics (`ORM003`, `ORM035`) pointing at the new form.

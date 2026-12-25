@@ -50,6 +50,11 @@ if command -v tree-sitter >/dev/null 2>&1; then
       || fail "parse errors in $1"
   }
 
+  # The corpus states the tree of each schema form, annotations included.
+  ( cd goodbql-tree-sitter && tree-sitter test >/dev/null 2>&1 ) \
+    && echo "  ✓ corpus passed" \
+    || fail "corpus failed (run 'tree-sitter test' in goodbql-tree-sitter)"
+
   # Edge-case fixtures (escaped strings, dense operators).
   parse "$GRAMMAR_DIR/fixtures/edge-cases.goql"
 
@@ -63,7 +68,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   {
     echo "module big;"
     for i in $(seq 1 2000); do
-      printf 'entity E%d { id: Uuid { constraint primary; } name: String; n: Int; }\n' "$i"
+      printf '@table("e%d") entity E%d { @primary id: Uuid; name: String; n: Int; }\n' "$i" "$i"
     done
   } > "$big"
   ( cd goodbql-tree-sitter && tree-sitter parse "$big" >/dev/null 2>&1 ) \
