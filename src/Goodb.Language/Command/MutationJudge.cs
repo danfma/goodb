@@ -109,7 +109,7 @@ internal static class MutationJudge
             return null;
         }
 
-        if (UntellableReturning(command, root) is { } untellable)
+        if (new ReturningValidator(command, root).Untellable() is { } untellable)
         {
             diagnostics.Add(untellable);
 
@@ -202,7 +202,10 @@ internal static class MutationJudge
         diagnostics.AddRange(incomplete);
         ok &= incomplete.Count == 0;
 
-        return ValidateReturning(command, root.Model, diagnostics) && ok;
+        var unreturnable = new ReturningValidator(command, root).Problems();
+        diagnostics.AddRange(unreturnable);
+
+        return unreturnable.Count == 0 && ok;
     }
 
     // What 'on conflict' says, and the values of its 'update' block, which are assigned as those of an 'update' are.
@@ -233,61 +236,6 @@ internal static class MutationJudge
         return problems.Count == 0 && ValidateValues(update, root, entities, diagnostics);
     }
 
-    // The members that 'returning' names, and the names of the record a projection declares.
-    private static bool ValidateReturning(
-        CommandModel command,
-        EntityModel entity,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        if (command.Returning is not { } returning)
-        {
-            return true;
-        }
-
-        var columns = new HashSet<string>(
-            entity.Properties.Select(x => x.Name),
-            System.StringComparer.Ordinal
-        );
-
-        var unknown = returning
-            .Members.Where(x => !columns.Contains(x.Name))
-            .Select(x =>
-                Diag(
-                    DiagnosticDescriptors.UnknownQueryColumn,
-                    x.Location!,
-                    command.Name,
-                    x.Name,
-                    entity.Name
-                )
-            )
-            .ToList();
-
-        diagnostics.AddRange(unknown);
-
-        if (returning.Kind != ReturningKind.Projection)
-        {
-            return unknown.Count == 0;
-        }
-
-        var type = new GeneratedType(
-            command.ResultTypeName,
-            $"a result member of mutation '{command.Name}'"
-        );
-
-        var clashes = GeneratedName
-            .Check(
-                type,
-                returning.Members.Select(x => SelectedMembers.Declared(x, "the mutation")),
-                areEntityMembers: true
-            )
-            .ToList();
-
-        diagnostics.AddRange(clashes);
-
-        return unknown.Count == 0 && clashes.Count == 0;
-    }
-
     // Each value on its own: the member it goes to, the parameter it comes from and their types.
     private static bool ValidateValues(
         CommandModel command,
@@ -296,89 +244,13 @@ internal static class MutationJudge
         List<DiagnosticInfo> diagnostics
     )
     {
-        var entity = root.Model;
-        var ok = true;
+        var targets = new AssignmentTargetValidator(command, root, entities);
+        var problems = targets.Problems();
+        diagnostics.AddRange(problems);
 
-        var columns = new HashSet<string>(
-            entity.Properties.Select(p => p.Name),
-            System.StringComparer.Ordinal
-        );
+        var isValid = problems.Count == 0 && !targets.WritesAReferenceWithoutKey();
 
-        // FR-020/021: an assignment target may be a value property OR a single reference (`alias.ref = expr`
-        // writes the `<ref>_id` FK column).
-        var singleRefs = new HashSet<string>(
-            entity.References.Where(r => r.Kind == ReferenceKind.Ref).Select(r => r.Name),
-            System.StringComparer.Ordinal
-        );
-
-        foreach (var assignment in command.Assignments)
-        {
-            if (!columns.Contains(assignment.Column) && !singleRefs.Contains(assignment.Column))
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryColumn,
-                        assignment.ColumnLocation!,
-                        command.Name,
-                        assignment.Column,
-                        entity.Name
-                    )
-                );
-
-                ok = false;
-            }
-
-            if (
-                assignment.Value.Kind == CommandValueKind.Parameter
-                && command.Parameters.Any(x => x.Name == assignment.Value.Text && x.IsList)
-            )
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.InvalidOperand,
-                        assignment.Value.Location,
-                        $"'{assignment.Value.Text}' is a list; it is only written after 'in' and 'not in'"
-                    )
-                );
-
-                ok = false;
-            }
-        }
-
-        // A reference to an entity that does not exist is the schema's ORM002: there is no key to write.
-        if (
-            command.Assignments.Any(x =>
-                singleRefs.Contains(x.Column)
-                && AssignedValueValidator.TypeOf(x.Column, root, entities) is null
-            )
-        )
-        {
-            ok = false;
-        }
-
-        if (!new AssignedValueValidator(command, root, entities, diagnostics).Validate())
-        {
-            ok = false;
-        }
-
-        return ok;
+        return new AssignedValueValidator(command, root, entities, diagnostics).Validate()
+            && isValid;
     }
-
-    // The terminal command alone: the value of a binding is needed, so no row there is a failure and not null.
-    private static DiagnosticInfo? UntellableReturning(CommandModel command, CatalogEntity root) =>
-        command.Kind != CommandKind.Insert
-        && command.MayReturnNoRow
-        && command.Returning?.LoneOptionalMember(root.Model) is { } member
-            ? new DiagnosticInfo(
-                DiagnosticDescriptors.ReturningCannotTellNoRow,
-                member.Location,
-                new EquatableArray<string>([command.Name, command.Alias, member.Name])
-            )
-            : null;
-
-    private static DiagnosticInfo Diag(
-        DiagnosticDescriptor descriptor,
-        LocationInfo location,
-        params string[] args
-    ) => new(descriptor, location, new EquatableArray<string>(args));
 }
