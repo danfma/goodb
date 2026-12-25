@@ -97,6 +97,10 @@ public sealed class MigrationDiagnosticTests
     [Arguments("create entity A { b { c: Int; } d: int; }", "ORM230(1,21) ORM003(1,36)")]
     [Arguments("create entity A { b: { c: Int; } d: int; }", "ORM230(1,22) ORM003(1,37)")]
     [Arguments("alter entity A { add b { c: Int; }; add d: int; }", "ORM230(1,24) ORM003(1,44)")]
+    // An annotation after the type is one mistake; on a line of its own it starts what comes next.
+    [Arguments("alter entity A { add a: Int @unique; }", "ORM230(1,29)")]
+    [Arguments("create entity A { a: Int @unique; }", "ORM230(1,26)")]
+    [Arguments("create entity A {\n  a: Int\n  @unique b: int;\n}", "ORM230(3,3) ORM003(3,14)")]
     public async Task Goes_on_after_what_could_not_be_read(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);

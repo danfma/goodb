@@ -10,8 +10,8 @@ internal sealed class TokenStream
     private readonly string _text;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics;
-    private int _pos;
     private readonly Dictionary<int, int> _closingParentheses = [];
+    private int _pos;
     private int _matchedFrom;
     private int _matchedTo;
 

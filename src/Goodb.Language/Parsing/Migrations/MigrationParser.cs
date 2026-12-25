@@ -708,11 +708,12 @@ internal sealed partial class MigrationParser
     private void ExpectClosingBraceOf(string of) =>
         _tokens.Expect(TokenKind.RightBrace, $"'}}' to close {of}");
 
-    // Whether a statement, a change or a member starts here, with annotations or not.
+    // Whether a statement, a change or a member starts here. An annotation says so on a line of its own alone: after a
+    // type, on its line, it is what is written in the wrong place.
     private bool StartsNext() =>
         _tokens.Current.Kind switch
         {
-            TokenKind.Parameter => true,
+            TokenKind.Parameter => _tokens.Current.Line > _tokens.Previous.Line,
             TokenKind.Identifier => _tokens.Peek.Kind == TokenKind.Colon
                 || StatementWords.Contains(_tokens.Current.Text)
                 || ChangeWords.Contains(_tokens.Current.Text),
