@@ -1,0 +1,73 @@
+{
+  "SchemaVersion": 1,
+  "Id": "0001",
+  "Name": "init",
+  "ParentHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "ContentHash": "sha256:eeea7a378bef70f7c6c8b0a9a97f306d5719983a62fb99306743d6c8f27b95fc",
+  "IsDestructive": false,
+  "Operations": [
+    {
+      "op": "createSchema",
+      "Schema": "crm",
+      "IsDestructive": false
+    },
+    {
+      "op": "createTable",
+      "Table": {
+        "Schema": "crm",
+        "Name": "contact",
+        "Columns": [
+          {
+            "Name": "mail",
+            "DslType": "String",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "contact_mail_regex",
+            "Columns": [
+              "mail"
+            ],
+            "CheckSql": "^a\u002B$"
+          }
+        ]
+      },
+      "IsDestructive": false
+    }
+  ],
+  "PostSnapshot": {
+    "SchemaVersion": 1,
+    "Schemas": [
+      "crm"
+    ],
+    "Tables": [
+      {
+        "Schema": "crm",
+        "Name": "contact",
+        "Columns": [
+          {
+            "Name": "mail",
+            "DslType": "String",
+            "NotNull": true,
+            "PrimaryKey": false,
+            "Default": null
+          }
+        ],
+        "Constraints": [
+          {
+            "Kind": "Check",
+            "Name": "contact_mail_regex",
+            "Columns": [
+              "mail"
+            ],
+            "CheckSql": "^a\u002B$"
+          }
+        ]
+      }
+    ]
+  }
+}

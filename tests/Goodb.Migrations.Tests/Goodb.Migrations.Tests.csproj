@@ -15,4 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Goodb.Migrations\Goodb.Migrations.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Artifacts/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
