@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
+using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -245,6 +246,7 @@ internal static class SchemaValidator
             foreach (var argument in constraint.Args)
             {
                 CheckLiteral(argument.Value, member);
+                CheckRange(argument.Value, member);
             }
         }
 
@@ -280,22 +282,63 @@ internal static class SchemaValidator
                 _ => null,
             };
 
-            if (descriptor is not null)
+            if (descriptor == DiagnosticDescriptors.LiteralOfAnotherType)
             {
-                diagnostics.Add(
-                    new DiagnosticInfo(
-                        descriptor,
-                        constraint.Location,
-                        new EquatableArray<string>(
-                            descriptor == DiagnosticDescriptors.LiteralOfAnotherType
-                                ? [text, target.DslType, target.Name, "write a Uuid in quotes"]
-                                : [text, target.Name]
-                        )
-                    )
-                );
+                ReportAnotherType(text, target);
+            }
+            else if (descriptor is not null)
+            {
+                Report(descriptor, text, target.Name);
             }
         }
+
+        void CheckRange(string text, PropertyModel target)
+        {
+            if (
+                IsBound(constraint.Kind)
+                && target.DslType is "Float" or "Double"
+                && !FloatingPointLiteral.IsInRange(target.DslType, text)
+            )
+            {
+                ReportAnotherType(text, target);
+            }
+        }
+
+        void ReportAnotherType(string text, PropertyModel target) =>
+            Report(
+                DiagnosticDescriptors.LiteralOfAnotherType,
+                text,
+                target.DslType,
+                target.Name,
+                Written(target.DslType)
+            );
+
+        void Report(DiagnosticDescriptor descriptor, params string[] args) =>
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    descriptor,
+                    constraint.Location,
+                    new EquatableArray<string>(args)
+                )
+            );
     }
+
+    // Whether the arguments of the constraint limit the value of the member by order.
+    private static bool IsBound(ConstraintKind kind) =>
+        kind
+            is ConstraintKind.Max
+                or ConstraintKind.Min
+                or ConstraintKind.MaxExclusive
+                or ConstraintKind.MinExclusive
+                or ConstraintKind.Range;
+
+    // How a literal of the type is written in a constraint, for the diagnostic.
+    private static string Written(string dslType) =>
+        dslType switch
+        {
+            "Uuid" => "write a Uuid in quotes",
+            _ => "write a number in the range of the type",
+        };
 
     // Whether the operator next to an operand, past any parentheses, compares by order.
     private static bool IsOrdering(EquatableArray<CheckToken> tokens, int operand, int step)
