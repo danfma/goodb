@@ -129,7 +129,14 @@ internal static class CommandEmitter
                 out var projection
             );
 
-            units.Add(new EmittedUnit(command.Group, method, Helpers: null));
+            var documentation = FilledDocumentation.Of(
+                command,
+                x => entities.Find(x.RootEntity, file.ModuleName)!
+            );
+
+            var documented = documentation is null ? method : documentation + "\n" + method;
+
+            units.Add(new EmittedUnit(command.Group, documented, Helpers: null));
 
             if (projection is not null)
             {
