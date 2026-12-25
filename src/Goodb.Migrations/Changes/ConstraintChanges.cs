@@ -24,12 +24,14 @@ internal abstract class ConstraintChange : DatabaseChange
     {
         ArgumentNullException.ThrowIfNull(constraint);
 
-        var saysNothing =
-            constraint.Kind is ConstraintIrKind.Check
-                ? constraint.Condition is null
-                : constraint.Columns.Count == 0;
+        var lacksColumns =
+            constraint.Kind != ConstraintIrKind.Check && constraint.Columns.Count == 0;
 
-        return saysNothing
+        var lacksCondition =
+            constraint.Kind is ConstraintIrKind.Check or ConstraintIrKind.Regex
+            && constraint.Condition is null;
+
+        return lacksColumns || lacksCondition
             ? throw new ArgumentException($"'{constraint.Name}' holds a row to nothing.")
             : constraint;
     }
@@ -58,6 +60,8 @@ internal sealed class DropConstraint : ConstraintChange
     public DropConstraint(TableRef table, ConstraintDef constraint, bool othersRemain = false)
         : base(table)
     {
+        ArgumentNullException.ThrowIfNull(constraint);
+
         if (othersRemain && constraint.Kind != ConstraintIrKind.Unique)
         {
             throw new ArgumentException($"Only a 'unique' stands for others: '{constraint.Name}'.");

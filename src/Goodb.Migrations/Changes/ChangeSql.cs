@@ -1,6 +1,6 @@
 namespace Goodb.Migrations.Changes;
 
-/// <summary>One statement of a migration on PostgreSQL, and what a person needs to be told when it fails.</summary>
+/// <summary>One statement of a migration, and what a person needs to be told when it fails.</summary>
 /// <param name="Sql">The statement, without its <c>;</c>.</param>
 /// <param name="Source">The statement of the file it comes from.</param>
 /// <param name="Refusal">What it means when the rows that are there refuse the statement.</param>
