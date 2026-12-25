@@ -29,7 +29,7 @@ internal static class EntityBindingEmitter
         IReadOnlyList<EntityModel> declared
     )
     {
-        var key = entity.Properties.FirstOrDefault(p => p.IsPrimary);
+        var key = EntityColumns.SingleKey(entity);
         var tableRef = EntityTables.Of(entity, schema, convention);
         // Full-entity read layout: value columns then the to-one `<ref>_id` FK columns (009 P-A) — the same
         // order the entity materializer ctor reads.

@@ -33,6 +33,17 @@ public sealed class ReferenceKeyTests
     }
 
     [Test]
+    [Arguments("code: Int? { constraint primary; }")]
+    [Arguments("code: Int?; constraint primary on (code);")]
+    [Arguments("code: String?; constraint primary on (code);")]
+    public async Task An_entity_with_an_optional_key_member_still_compiles(string members)
+    {
+        var errors = GeneratedCodeCompilation.Errors($$"""entity Target { {{members}} }""", "");
+
+        await Assert.That(errors).IsEmpty();
+    }
+
+    [Test]
     [Arguments("DateTime", "\"yesterday\"", "ORM046")]
     [Arguments("Decimal", "\"ten\"", "ORM047")]
     public async Task Literal_assigned_to_a_reference_is_checked_as_the_key_of_the_target(
