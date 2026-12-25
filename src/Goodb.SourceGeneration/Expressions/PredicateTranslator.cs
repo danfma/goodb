@@ -81,7 +81,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 x,
                 numberHint is { } type && LiteralTypes.Fits(x.Text, type)
                     ? type
-                    : LiteralTypes.OfComputed(x.Text)
+                    : LiteralTypes.NaturalType(x.Text)
             ),
             GroupedExpression x => Hinted(x.Inner, hint) is { } inner
                 ? inner with

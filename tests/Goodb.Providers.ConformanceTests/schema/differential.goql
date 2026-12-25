@@ -424,3 +424,10 @@ mutation add_bound(@id: Int, @n: Int, @f: Float, @l: Long, @g: Double) {
     b.g = @g
   }
 }
+
+# A literal that takes its type from nothing else.
+query gauge_literals() {
+  from x in Gauge
+  order by x.id
+  select { alone = 0.1, computed = 0.1 + 0, chosen = x.id > 0 ? 0.5 : 1.5, whole = 1 }
+}
