@@ -1,0 +1,21 @@
+module app;
+
+entity Author { @primary id: Uuid; name: String; nick: String?; }
+
+entity Article {
+  @primary id: Uuid;
+  title: String;
+  words: Int;
+  rating: Double?;
+  price: Decimal;
+  done: Bool;
+  created: DateTime;
+  order: Int;
+  writer: Author;
+  editor: Author?;
+  tags: Set<Tag>;
+}
+
+entity Tag { @primary id: Uuid; label: String; article: Article; }
+
+mutation m(id: Uuid) { with d = (delete Tag t where t.id == id) delete Article a where a.id == id when d }

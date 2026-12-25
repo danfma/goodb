@@ -1,0 +1,2 @@
+module app;
+entity Event { @primary id: Int; @min("2024-01-01") at: DateTime; }

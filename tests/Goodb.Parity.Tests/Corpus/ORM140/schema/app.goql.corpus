@@ -1,0 +1,5 @@
+module app;
+entity Order { @primary id: Long; total: Int; }
+entity Tag { @primary id: Long; order: Order; }
+alias Sale = Order; alias Label = Tag; alias Many = Tag;
+query read(Sale: Long, Tag: Long, Many: List<Long>) { from o in Order select { n = (from t in Many select t.id) } }

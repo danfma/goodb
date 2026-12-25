@@ -1,0 +1,4 @@
+module app;
+
+abstract entity Party { @primary id: Int; }
+abstract entity Owned { owner: Party; }

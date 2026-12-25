@@ -1,0 +1,10 @@
+module shop;
+
+entity Order {
+  @primary @generated id: Long;
+  total: Int;
+  @unique code: String?;
+}
+
+entity Line { @primary @generated id: Int; order: Order; qty: Int; }
+mutation m() { insert Order o { o.total = 1 } on conflict (o.id) ignore }

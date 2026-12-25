@@ -1,0 +1,1 @@
+module d; @primary(a) @primary(b) entity E { a: Int; b: Int; }

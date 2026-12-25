@@ -1,0 +1,5 @@
+module shop;
+
+entity Widget { @primary id: Int; name: String; }
+entity Part { @primary id: Int; widget: Widget; }
+query search(session: optional String) { from w in Widget where w.name == session select w }

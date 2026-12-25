@@ -1,0 +1,2 @@
+module catalog;
+query widgets(min: Int) { from Widget where Widget.quantity >= min select Widget }

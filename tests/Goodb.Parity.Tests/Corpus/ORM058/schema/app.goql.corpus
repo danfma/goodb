@@ -1,0 +1,1 @@
+module d; abstract entity A { @default("x") v: Int; }

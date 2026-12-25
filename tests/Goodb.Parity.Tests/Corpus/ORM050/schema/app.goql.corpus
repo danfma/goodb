@@ -1,0 +1,2 @@
+module app;
+entity Event { @primary id: Int; @one_of("2024-01-01") at: LocalDateTime; }

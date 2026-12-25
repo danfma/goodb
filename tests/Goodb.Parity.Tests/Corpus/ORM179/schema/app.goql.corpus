@@ -1,0 +1,11 @@
+module app;
+entity Owner { @primary id: Long; notes: Set<Note>(key: position); }
+ entity Note {
+  @primary id: Long;
+  owner: Owner;
+  code: String;
+  position: Int;
+  optional_code: String?;
+  data: Json;
+}
+query read() { from o in Owner select o { notes: { id, position } } }

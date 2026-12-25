@@ -1,0 +1,7 @@
+module sales;
+
+entity Customer { @primary id: Int; name: String; }
+entity Order { @primary id: Int; customer: Customer; }
+
+query sales_customers() { from c in Customer select c }
+mutation delete_sales_customer(id: Int) { delete Customer c where c.id == id }

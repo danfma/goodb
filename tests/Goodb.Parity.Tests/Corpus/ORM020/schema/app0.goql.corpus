@@ -1,0 +1,2 @@
+module app;
+entity Equals { n: Int; } query q() { from Equals a select a }

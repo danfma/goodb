@@ -1,0 +1,3 @@
+module app;
+entity A { @primary id: Int;
+ cmax: Int; }

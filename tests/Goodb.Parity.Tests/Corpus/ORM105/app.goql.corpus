@@ -1,0 +1,2 @@
+module app;
+scalar S extending Int { }

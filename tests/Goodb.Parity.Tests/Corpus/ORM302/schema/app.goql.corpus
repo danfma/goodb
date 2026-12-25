@@ -1,0 +1,3 @@
+module app;
+entity Owner { @primary id: Long; notes: Set<Note>; }
+entity Note { owner: Owner; code: String; }

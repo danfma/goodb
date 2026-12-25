@@ -1,0 +1,2 @@
+module sales;
+entity Order { @primary id: Int; }

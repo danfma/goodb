@@ -1,0 +1,4 @@
+module app;
+entity User { @primary id: Long; written: Set<Post>; }
+entity Post { @primary id: Long; writer: User; title: String; }
+query read() { from u in User select u { written: { id = 1, title } } }

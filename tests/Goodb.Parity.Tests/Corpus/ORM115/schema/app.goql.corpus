@@ -1,0 +1,2 @@
+module app;
+entity var { @primary id: Int; }

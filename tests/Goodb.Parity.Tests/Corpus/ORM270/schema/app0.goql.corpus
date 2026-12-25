@@ -1,0 +1,18 @@
+module app;
+
+scalar Ticket extending Uuid;
+
+entity Moment {
+  @primary id: Int;
+  key: Uuid;
+  ticket: Ticket;
+  at: DateTime;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  seen: DateTime?;
+  title: String;
+  letter: Char;
+}
+
+query q() { from m in Moment where m.ticket == "1" select m }

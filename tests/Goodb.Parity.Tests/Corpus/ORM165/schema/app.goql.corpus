@@ -1,0 +1,3 @@
+module app;
+@primary(n, z) entity K { n: Int; }
+entity U { @primary id: Int; k: K; }

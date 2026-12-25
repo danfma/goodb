@@ -1,0 +1,4 @@
+module crm;
+
+entity Customer { @primary id: Uuid; name: String; }
+entity Order { @primary id: Uuid; customer: Customer; }

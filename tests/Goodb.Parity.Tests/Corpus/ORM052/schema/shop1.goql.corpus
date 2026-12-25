@@ -1,0 +1,9 @@
+module shop;
+
+group Products {
+query by_id(id: Int) {
+  from p in Product
+  where p.id == id
+  select p
+}
+}

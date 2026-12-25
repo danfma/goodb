@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Goodb.Language.Tests" />
+    <InternalsVisibleTo Include="Goodb.Parity.Tests" />
     <InternalsVisibleTo Include="Goodb.Migrations" />
     <InternalsVisibleTo Include="Goodb.Providers.ConformanceTests" />
     <InternalsVisibleTo Include="Goodb.Tool" />

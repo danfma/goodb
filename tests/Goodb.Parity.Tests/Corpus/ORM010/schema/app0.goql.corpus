@@ -1,0 +1,3 @@
+module app;
+abstract entity Party { code: Int; }
+query q() { from p in Party select p }

@@ -1,0 +1,4 @@
+module shop;
+
+entity Page { @primary id: Int; @unique slug: String; body: String; @concurrency version: Int; }
+mutation m() { update Page p where p.id == 1 set { overwrite p.version = 1 } }

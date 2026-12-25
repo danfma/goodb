@@ -1,0 +1,16 @@
+module app;
+entity Order { @primary id: Long; items: List<Line>(order: data); }
+ entity Line {
+  @primary id: Long;
+  order: Order;
+  position: Int;
+  code: String;
+  note: String?;
+  done: Bool;
+  data: Json;
+  text: JsonText;
+  other: Other;
+}
+
+entity Other { @primary id: Long; }
+query read() { from o in Order select o { items: { code } } }
