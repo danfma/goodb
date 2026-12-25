@@ -8,7 +8,7 @@ The defects D1 to D14 of the hunt over reads are fixed on other branches and are
 | Severity | Findings |
 | --- | --- |
 | Wrong value stored, no error | **W1** |
-| A write fails that must not | **W2** |
+| A write fails that must not | **W2**, **W4** |
 | Low | W3 |
 
 ## W1. `+=` and `-=` store a `Byte` outside its range on PostgreSQL, and the table can no longer be read
@@ -111,3 +111,30 @@ call failed for the caller, but the statement did not fail for the database, so 
 half written. The same call inside a `with` block does forbid the commit, so the two forms disagree.
 
 No sentence says what `returning` gives when no row matched. See the open questions.
+
+## W4. Two sessions that upsert the same new row of an entity with a second unique key can get an error on PostgreSQL
+
+```goql
+module p;
+
+entity U {
+  id: Int { constraint primary; }
+  name: String { constraint unique; }
+  hits: Int;
+}
+
+mutation named(@id: Int, @name: String) { insert U u { u.id = @id u.name = @name u.hits = 1 } on conflict (u.id) update { u.hits += 1 } returning u.hits }
+```
+
+Data: an empty table. 8 sessions call `named(n, "n{n}")` at the same time, for 500 values of `n`.
+
+Expected: no error, and `hits` is 8 for every key. PostgreSQL: 92 of the 4000 calls fail with `23505 duplicate key value violates
+unique constraint "u_name_key"` (the number varies). The same with `on conflict (u.name)`, where the errors name `u_pkey`.
+
+Breaks the guide, "Upsert": "two sessions that run it for the same key do not lose each other's changes and neither gets an error."
+One session alone never fails here: the two keys always name the same row. FR-007 ("A conflict on another unique key is an error of
+the database, as for a plain `insert`") is about a row that differs.
+
+`ON CONFLICT` of PostgreSQL arbitrates on the index it names only, so a concurrent insert can be caught by the other one first.
+SQLite has one writer at a time and does not show it. Either the guide says that the promise holds for an entity with one key, or
+the caller is told to run the call again.
