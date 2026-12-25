@@ -12,7 +12,7 @@ public sealed class SqliteStorageTests
 {
     // What earlier versions and std::now() stored, and what another tool may have stored.
     private const string OldRows = """
-        INSERT INTO "calendar_host" ("id", "since") VALUES
+        INSERT INTO "calendar.host" ("id", "since") VALUES
             (1, '2024-01-01 10:00:00'),
             (2, '2024-01-01 10:00:00.5'),
             (3, '2024-01-01 10:00:00.1234567'),
@@ -50,9 +50,9 @@ public sealed class SqliteStorageTests
         await Execute(
             harness,
             """
-            DROP TABLE "calendar_host";
-            CREATE TABLE "calendar_host" ("id" INTEGER PRIMARY KEY, "since" REAL);
-            INSERT INTO "calendar_host" VALUES (1, 2460311.0);
+            DROP TABLE "calendar.host";
+            CREATE TABLE "calendar.host" ("id" INTEGER PRIMARY KEY, "since" REAL);
+            INSERT INTO "calendar.host" VALUES (1, 2460311.0);
             """
         );
 
@@ -77,7 +77,7 @@ public sealed class SqliteStorageTests
 
         var stored = await Strings(
             harness,
-            """SELECT "since" FROM "calendar_host" UNION ALL SELECT "at" FROM "calendar_meeting" ORDER BY 1"""
+            """SELECT "since" FROM "calendar.host" UNION ALL SELECT "at" FROM "calendar.meeting" ORDER BY 1"""
         );
 
         await Assert.That(stored.Count).IsEqualTo(3);
@@ -100,7 +100,7 @@ public sealed class SqliteStorageTests
         await Execute(
             harness,
             """
-            UPDATE "calendar_host"
+            UPDATE "calendar.host"
             SET "since" = substr(CASE WHEN length("since") = 19 THEN "since" || '.' ELSE "since" END || '000000', 1, 26)
             WHERE "since" GLOB '????-??-?? ??:??:??*' AND substr("since", 20) NOT GLOB '*[^.0-9]*'
             """
@@ -108,7 +108,7 @@ public sealed class SqliteStorageTests
 
         var stored = await Strings(
             harness,
-            """SELECT CAST("since" AS TEXT) FROM "calendar_host" ORDER BY "id" """
+            """SELECT CAST("since" AS TEXT) FROM "calendar.host" ORDER BY "id" """
         );
 
         await Assert

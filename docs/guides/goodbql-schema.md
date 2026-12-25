@@ -23,8 +23,7 @@ Two modules may declare entities of the same name. A name then means the entity 
 ## Entity
 
 A module declares an entity once, over all its files (`ORM013`); an `abstract entity` is the exception, since every file
-that extends it declares it. SQLite has no schemas, so there a table is named `{module}_{entity}`: two entities that come
-to the same name, such as `C` of module `a_b` and `B_C` of module `a`, are `ORM013` too.
+that extends it declares it.
 
 An `abstract entity` has no table, so no reference or collection targets one (`ORM096`).
 
@@ -40,6 +39,66 @@ entity User {
 ```
 
 Entity names are PascalCase. Member names are snake_case in GoodbQL and become PascalCase members in generated C#.
+
+## Database Names
+
+A module is a database schema, an entity a table and a member a column. The names are the `snake_case` of the GoodbQL ones
+(see [naming](naming-and-generated-code.md)).
+
+- `db("…")` after the name of an entity names its table, as written: `entity RecentPost db("recent_posts") { … }`.
+- `annotation column("…")` in the block of a member names its column, as written:
+  `email: String { annotation column("email_address"); }`, or on a single reference
+  `writer: User { annotation column("author_ref"); }`, where no `_id` is added. Without it the column of a reference is
+  `<reference>_id`. The C# member is `WriterId` either way. A collection has no column, so the annotation there is a build
+  error (`ORM036`), and so are two members that come to one column (`ORM013`), ignoring the case of ASCII letters as SQLite
+  does.
+
+Changing the name of a column that a migration already recorded is, to `migration create`, one column dropped and another
+added, which loses the values of the column: `apply` refuses it without `--allow-destructive`.
+
+A `constraint unique on (…)` or `check (…)` of an entity names a reference by its member name, such as
+`constraint unique on (writer, title);`, and it stands for its column, whatever that is called.
+
+On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `db("…")` is the
+whole name of the table: `"recent_posts"`.
+
+The schema can be named as well, as written: `module sales db("public");` for the tables of the module, and
+`entity Customer db("legacy", "tb_customers")`, schema first, for one table. The C# namespace still comes from the module
+name. See [existing databases](existing-databases.md#schemas). To `migration create`, a table that changes schema is one
+table dropped and another created.
+
+### Table Names On SQLite
+
+SQLite has no schemas, so without `db("…")` the schema of the module is part of the name of the table, before a dot:
+`"app.user"`. A module name holds no dot, so the first one always separates the two, unless `db("…")` gave the module a
+schema with a dot in it. SQL written by hand needs the quotes, or SQLite
+reads `app.user` as the table `user` of a database called `app`:
+
+```sql
+SELECT * FROM "app.user";
+```
+
+SQLite ignores the case of ASCII letters in a name, quoted or not, so two entities whose names differ in that alone are one
+table there: a build error (`ORM013`). So are two entities of different modules with the same `db("…")` name, which
+PostgreSQL would keep apart.
+
+#### Databases Created By Earlier Versions
+
+Earlier versions named the table `{module}_{entity}`, such as `app_user`, with `db("…")` in the place of the entity, such
+as `app_recent_posts`. Rename each table before the new version opens the database:
+
+```sql
+ALTER TABLE "app_user" RENAME TO "app.user";
+ALTER TABLE "app_recent_posts" RENAME TO "recent_posts";
+```
+
+SQLite makes the foreign keys of the other tables follow the new name. Skipping this loses no data, but Goodb does not see
+it: `EnsureCreated` creates an empty `"app.user"` beside `"app_user"`, and without it every statement fails with
+`no such table`. PostgreSQL is not affected.
+
+A migration written by an earlier version does not record which names came from `db("…")`, so `dry-run --provider sqlite`
+prints it with `{module}.{entity}` for those too. Adding `db("…")` with the name an entity already had changes nothing on
+PostgreSQL and no migration is created for it: on SQLite, rename the table yourself.
 
 ## Member Syntax
 
@@ -109,10 +168,10 @@ For a date and time of day with no zone, such as an appointment or opening hours
 - **SQLite text of another width.** Old rows are read correctly, but filters, ordering and uniqueness compare the texts, and
   `2024-01-01 10:00:00` is not the same text as `2024-01-01 10:00:00.000000`: a filter by equality misses the row, and `>=`
   leaves out a row that is exactly on the bound. Rewrite the old rows, once for each `DateTime` column (the table of entity
-  `Meeting` of module `calendar` is `calendar_meeting`):
+  `Meeting` of module `calendar` is `calendar.meeting`):
 
 ```sql
-UPDATE "calendar_meeting"
+UPDATE "calendar.meeting"
 SET "at" = substr(CASE WHEN length("at") = 19 THEN "at" || '.' ELSE "at" END || '000000', 1, 26)
 WHERE "at" GLOB '????-??-?? ??:??:??*' AND substr("at", 20) NOT GLOB '*[^.0-9]*';
 ```
@@ -206,6 +265,13 @@ A literal of a constraint has the type of its member too. A `Date` or a `Time` b
 exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,
 `max`, `range` or their exclusive forms on a `Float` or a `Double` is a number within the range of the type.
 
+Bounds and allowed values may be negative (`range(-5, 5)`). A numeric member takes unquoted numbers, a `String` or a `Char`
+quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constraint with more or fewer arguments than it
+takes, or with a length that is not a whole number, is `ORM118`. At the level of the entity only `check`, and `unique` and
+`primary` with `on (…)`, exist; any other constraint there is `ORM036`.
+
+A `Time` is held to the microsecond on both databases, parameters included: the seventh decimal of a `TimeOnly` is dropped.
+
 A `Date` or `Time` literal in `one_of` or `check`, and a bound at the first or last value of a type, are now written
 differently in the DDL, so the next `migration create` after an upgrade replaces such a constraint. The drop counts as
 destructive: `migration apply` asks for `--allow-destructive`.
@@ -298,8 +364,8 @@ A column whose type was not the type of the key it refers to (a reference to a k
 was typed `Uuid`) is reported by `migration create` as a change to make by hand. Change it before applying the migration.
 
 **SQLite** cannot add a constraint to a table that exists, and `dry-run` reports it as unsupported. To get the foreign keys,
-[rebuild the table](https://www.sqlite.org/lang_altertable.html#otheralter); the same query, with `"app_article"` and
-`"app_author"`, finds the rows that would break them.
+[rebuild the table](https://www.sqlite.org/lang_altertable.html#otheralter); the same query, with `"app.article"` and
+`"app.author"`, finds the rows that would break them.
 
 ## Collections
 

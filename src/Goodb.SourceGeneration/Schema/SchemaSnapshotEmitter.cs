@@ -108,12 +108,18 @@ internal static class SchemaSnapshotEmitter
         foreach (var key in t.ForeignKeys ?? [])
         {
             sb.AppendLine(
-                $"                        new({Mig}.ConstraintSnapshotKind.ForeignKey, {Str(key.Name)}, new {ListT}<string> {{ {Str(key.Column)} }}, null) {{ References = new({NullableStr(key.References.Schema)}, {Str(key.References.Name)}, {Str(key.ReferencedColumn)}) }},"
+                $"                        new({Mig}.ConstraintSnapshotKind.ForeignKey, {Str(key.Name)}, new {ListT}<string> {{ {Str(key.Column)} }}, null) {{ References = new({NullableStr(key.References.Schema)}, {Str(key.References.Name)}, {Str(key.ReferencedColumn)}){NameMark(key.References.IsNameExplicit)} }},"
             );
         }
 
-        sb.AppendLine("                    })" + (last ? "" : ","));
+        sb.AppendLine(
+            "                    })" + NameMark(t.Table.IsNameExplicit) + (last ? "" : ",")
+        );
     }
+
+    // Said only of a name that db("…") gave (027).
+    private static string NameMark(bool isNameExplicit) =>
+        isNameExplicit ? " { IsNameExplicit = true }" : "";
 
     private static string SnapshotKind(ConstraintIrKind kind) =>
         kind switch

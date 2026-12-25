@@ -1,0 +1,172 @@
+# Existing Databases
+
+A schema can be written over a database that already has its tables, under names you cannot change. This guide says how to give
+the names, how to hand the database to migrations, and what is still not possible.
+
+## Names
+
+Without saying anything, a module is a database schema, an entity a table and a member a column, each under the `snake_case`
+of its GoodbQL name.
+
+```dql
+module shelf;
+
+entity Writer db("tbl_writers") {
+  id: Int { constraint primary; annotation column("writer_pk"); }
+  name: String { annotation column("full_name"); }
+  works: Set<Work>;
+}
+
+entity Work db("tbl_works") {
+  id: Int { constraint primary; }
+  title: String;
+  writer: Writer { annotation column("author_ref"); }
+}
+```
+
+| What | How | Without it |
+| --- | --- | --- |
+| Table | `db("…")` after the entity name | The entity name |
+| Column of a value | `annotation column("…")` in the block of the member | The member name |
+| Column of a reference | `annotation column("…")` in the block of the reference | `<reference>_id` |
+| Constraint | `as name` after the constraint | Derived from the table and columns |
+
+A name given this way is used exactly as written, in every statement. The C# names do not change: `Work.WriterId` above reads
+`author_ref`. On PostgreSQL the table is in the schema of its module (`"shelf"."tbl_works"`). SQLite has no schemas: there the
+table is `"tbl_works"`, and an entity without `db("…")` is `"shelf.work"`
+([SQLite table names](goodbql-schema.md#table-names-on-sqlite)).
+
+### Schemas
+
+The PostgreSQL schema can be named too, for the module or for one table:
+
+```dql
+module sales db("public");
+
+entity Customer db("legacy", "tb_customers") {
+  id: Int { constraint primary; }
+  orders: Set<Order>;
+}
+
+entity Order db("tb_orders") {
+  id: Int { constraint primary; }
+  customer: Customer;
+}
+
+entity Note {
+  id: Int { constraint primary; }
+}
+```
+
+| Entity | PostgreSQL | SQLite |
+| --- | --- | --- |
+| `Customer` | `"legacy"."tb_customers"` | `"tb_customers"` |
+| `Order` | `"public"."tb_orders"` | `"tb_orders"` |
+| `Note` | `"public"."note"` | `"public.note"` |
+
+- With one name, `db("…")` on an entity is the table, in the schema of the module. With two, the first is the schema.
+- The C# namespace still comes from the name of the module, here `Sales`.
+- References work across schemas, foreign keys included.
+- Each file of the module that declares entities has to write the same `db("…")` after `module` (`ORM100`). A file of
+  queries and mutations alone may leave it out.
+- Two entities that come to one table on either database are a build error (`ORM013`): two-part names that differ only
+  in the schema are one table on SQLite.
+
+## What Has To Fit
+
+Goodb does not read the database to check it against the schema, so these are yours to check:
+
+- **Members.** Declare a member for each column you read or write. Other columns are left alone, and get on insert what the
+  database gives them.
+- **`NULL`.** A column that may hold `NULL` needs a member marked `?`. Reading a `NULL` into any other member fails.
+- **Keys.** An insert assigns every member that is not optional, the key too. A key that the database generates (`serial`,
+  identity) cannot be left to it.
+- **Types.** Use the GoodbQL type whose column type is that of the database. The types Goodb creates are in the
+  [schema guide](goodbql-schema.md); on SQLite, read [the formats](#sqlite-formats) below.
+
+## References
+
+A single reference is one column that holds the key of its target, and needs no foreign key in the database to be queried:
+filters, shapes and collections join on the columns. Declare the reference with the type of the target and name its column:
+
+```dql
+writer: Writer { annotation column("author_ref"); }
+```
+
+A collection (`works: Set<Work>`) has no column of its own: it is the other side of the reference in `Work`.
+
+`EnsureCreated` creates the schemas and tables that are missing and leaves a table that exists as it is, without adding
+constraints to it. A role that may not create schemas can use `public`. Any other schema that the module names needs the
+right to create schemas in the database, even when the schema is there: PostgreSQL asks for it before it looks.
+
+## Migrations: The Baseline
+
+A first migration creates every table. On a database that already has them, record it as applied instead of running it:
+
+```bash
+goodb migration baseline --connection "Host=…;Database=…" --migrations-dir migrations
+```
+
+The command-line tool does not load your compiled schema yet, so write the first migration from your own code, where the
+generated schema is registered:
+
+```csharp
+MigrationRunner.Create(SchemaSnapshotRegistry.Current!, "migrations", "init");
+
+await using var dataSource = GoodbPostgres.CreateDataSource(connectionString);
+var result = await MigrationRunner.BaselineAsync(dataSource, "migrations");
+```
+
+The baseline writes only the history table, `goodb_migration_history`.
+
+- It **refuses**, changing nothing, when the history already has a migration, or when a table or a column of the first
+  migration is not in the database. The message names each one. Names are compared exactly, case included, and a view is not a
+  table.
+- It **lists**, without refusing, the constraints of the migration that it does not find by name, such as a foreign key that is
+  there under another name, or is not there at all. No later migration creates them. A later migration that drops or changes
+  one of them fails, so either add it by hand under that name or give its name in the schema with `as`. The name of a foreign
+  key is `{table}_{column}_fkey` and cannot be chosen.
+- It **does not compare** types, nullability or defaults of the columns, nor what a constraint says. The primary key declared on
+  a member is not looked for.
+- Rows are not read. Rows that refer to nothing stay as they are.
+
+After it, `status` and `apply` go on from the second migration.
+
+The baseline is for PostgreSQL, as `apply` is. SQLite gets a message that says so.
+
+## What Is Not Possible Yet
+
+- **No schema generated from a database.** The `.goql` files are written by hand.
+- **No conversion of values** that another tool stored in SQLite in another format, described below.
+
+### SQLite Formats
+
+SQLite stores what a program gives it, so each program has its own format. Goodb writes:
+
+| Type | Stored as |
+| --- | --- |
+| `Decimal` | Text, such as `1.5` (a column declared numeric converts it, see below) |
+| `Uuid` | Text, upper case with hyphens: `0F8FAD5B-D9CB-469F-A165-70867728950E` |
+| `DateTime`, `LocalDateTime` | Text, `yyyy-MM-dd HH:mm:ss.ffffff`, a `DateTime` in UTC |
+| `Date` | Text, `yyyy-MM-dd` |
+| `Time` | Text, `HH:mm:ss`, followed by seven decimals when there is a fraction of a second |
+
+A filter compares what is stored with what Goodb writes. So a value in another format may **read correctly and still not be
+found**:
+
+| Stored by another tool | Read | Found by `==` |
+| --- | --- | --- |
+| `Uuid` in lower case, without hyphens or as a 16-byte BLOB | Yes | No |
+| `DateTime` with a `T`, an offset or no decimals, or as a Julian day number | Yes | No |
+| `LocalDateTime` with a `T` | Yes | No |
+| `Date` as a Julian day number | Yes | No |
+| `Time` as `13:45` or `13:45:00.000000` | Yes | No |
+| `DateTime` as seconds since 1970 | **No** | No |
+| `Date` as `31/01/2024` or `2024-01-31 00:00:00` | **No** | No |
+| `Decimal` as a number, in a column declared without a type | Yes | No |
+
+A reference compares the same way, so a row that points to a key stored in another format is refused by the foreign key. To use
+such a database, rewrite the values once into the formats above.
+
+A `Decimal` column declared `NUMERIC`, `REAL` or `DECIMAL(…)` turns what Goodb writes into a floating-point number, which keeps
+about 15 digits: `1234567890.1234567891` does not come back as it went. Declare the column as `TEXT` to keep every digit.

@@ -8,11 +8,13 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <param name="FilePath">The schema file path (used to derive the generated namespace, FR-046).</param>
 /// <param name="Entities">The declared entities, in source order.</param>
 /// <param name="Diagnostics">Syntax/validation diagnostics collected while building the model.</param>
+/// <param name="ModuleSchema">The database schema that <c>db("…")</c> gives the module, or none.</param>
 internal sealed record SchemaModel(
     string ModuleName,
     string FilePath,
     EquatableArray<EntityModel> Entities,
-    EquatableArray<DiagnosticInfo> Diagnostics
+    EquatableArray<DiagnosticInfo> Diagnostics,
+    string? ModuleSchema = null
 )
 {
     /// <summary>Whether the schema is free of error-severity diagnostics and safe to emit.</summary>
@@ -103,6 +105,7 @@ internal sealed record ScalarTypeModel(
 /// <param name="Extends">Base entity names this entity extends/composes (Feature 012 US5).</param>
 /// <param name="Constraints">Entity-level constraints (multi-field / <c>check</c>; Feature 012 US2).</param>
 /// <param name="Annotations">Entity-level annotations (Feature 012).</param>
+/// <param name="SchemaOverride">The database schema that <c>db("…")</c> gives the entity or its module, or none.</param>
 internal sealed record EntityModel(
     string Name,
     EquatableArray<PropertyModel> Properties,
@@ -111,7 +114,8 @@ internal sealed record EntityModel(
     bool IsAbstract = false,
     EquatableArray<string> Extends = default,
     EquatableArray<ConstraintModel> Constraints = default,
-    EquatableArray<AnnotationModel> Annotations = default
+    EquatableArray<AnnotationModel> Annotations = default,
+    string? SchemaOverride = null
 );
 
 /// <summary>A declared value property.</summary>
@@ -124,6 +128,7 @@ internal sealed record EntityModel(
 /// <param name="NameOverride">Resolved database column name (from a <c>column(…)</c> annotation); overrides the convention (FR-054).</param>
 /// <param name="Constraints">Member-level constraints from the <c>{ … }</c> block (Feature 012).</param>
 /// <param name="Annotations">Member-level annotations from the <c>{ … }</c> block (Feature 012).</param>
+/// <param name="NameLocation">Where the member is named.</param>
 internal sealed record PropertyModel(
     string Name,
     string DslType,
@@ -133,7 +138,8 @@ internal sealed record PropertyModel(
     bool IsConcurrency,
     string? NameOverride = null,
     EquatableArray<ConstraintModel> Constraints = default,
-    EquatableArray<AnnotationModel> Annotations = default
+    EquatableArray<AnnotationModel> Annotations = default,
+    LocationInfo? NameLocation = null
 );
 
 /// <summary>The kind of relationship reference (FR-049): single, or an NHibernate collection.</summary>
@@ -165,11 +171,17 @@ internal enum ReferenceKind
 /// <param name="KeyType">For <see cref="ReferenceKind.Map"/>, the DSL key type; otherwise <see langword="null"/>.</param>
 /// <param name="IsRequired">For a single ref: required (bare) vs optional (<c>Target?</c>). Collections are optional.</param>
 /// <param name="TargetLocation">Source location of the target entity name (for located diagnostics).</param>
+/// <param name="NameOverride">The column of a single ref, from a <c>column(…)</c> annotation; null ⇒ <c>&lt;ref&gt;_id</c>.</param>
+/// <param name="Annotations">The annotations of a single ref.</param>
+/// <param name="NameLocation">Where the member is named.</param>
 internal sealed record ReferenceModel(
     string Name,
     string TargetEntity,
     ReferenceKind Kind,
     string? KeyType,
     bool IsRequired,
-    LocationInfo TargetLocation
+    LocationInfo TargetLocation,
+    string? NameOverride = null,
+    EquatableArray<AnnotationModel> Annotations = default,
+    LocationInfo? NameLocation = null
 );

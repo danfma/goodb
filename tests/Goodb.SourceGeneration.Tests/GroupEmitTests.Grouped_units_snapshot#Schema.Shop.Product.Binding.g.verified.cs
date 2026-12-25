@@ -34,7 +34,7 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
                 """,
             global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
                 """
-                CREATE TABLE IF NOT EXISTS "shop_product" ("id" INTEGER NOT NULL PRIMARY KEY, "name" TEXT NOT NULL)
+                CREATE TABLE IF NOT EXISTS "shop.product" ("id" INTEGER NOT NULL PRIMARY KEY, "name" TEXT NOT NULL)
                 """,
             _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + dialect + "."),
         };
@@ -59,7 +59,7 @@ internal sealed class ProductBinding : global::Goodb.Abstractions.Entities.IEnti
                     """,
                 global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
                     """
-                    SELECT "id", "name" FROM "shop_product" WHERE "id" = @p1
+                    SELECT "id", "name" FROM "shop.product" WHERE "id" = @p1
                     """,
                 _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + dialect + "."),
             },

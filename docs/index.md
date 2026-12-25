@@ -17,6 +17,7 @@ Trying Goodb in code:
 - Learn [queries and mutations](guides/queries-and-mutations.md).
 - Group writes with [sessions and transactions](guides/sessions-and-transactions.md).
 - Check [naming and generated code](guides/naming-and-generated-code.md).
+- Map a schema onto an [existing database](guides/existing-databases.md).
 
 Reviewing or contributing:
 
@@ -32,6 +33,7 @@ Reviewing or contributing:
 - [Queries and mutations guide](guides/queries-and-mutations.md)
 - [Sessions and transactions](guides/sessions-and-transactions.md)
 - [Naming and generated code](guides/naming-and-generated-code.md)
+- [Existing databases](guides/existing-databases.md)
 - [Architecture](architecture.md)
 - [Design decisions](design-decisions.md)
 - [SpecKit sources](speckit-sources.md)

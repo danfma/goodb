@@ -23,7 +23,7 @@ internal interface ISqlDialectRenderer
     string Quote(string identifier);
 
     /// <summary>Renders an (optionally schema-qualified) table reference for this dialect.</summary>
-    string QualifyTable(string? schema, string name);
+    string QualifyTable(TableRef table);
 
     /// <summary>Maps a GoodbQL value type to this dialect's SQL column type.</summary>
     string TypeName(string dslType);

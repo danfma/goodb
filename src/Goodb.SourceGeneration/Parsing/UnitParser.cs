@@ -62,6 +62,8 @@ internal sealed partial class UnitParser
 
     private UnitParseResult ParseFile()
     {
+        ReportMalformedNumbers();
+
         var moduleName = "Goodb.Generated";
         var queries = new List<QueryModel>();
         var commands = new List<CommandModel>();
@@ -69,17 +71,27 @@ internal sealed partial class UnitParser
         if (IsKeyword("module"))
         {
             _pos++;
-            if (Current.Kind == TokenKind.Identifier)
+
+            // A declaration that follows `module` is not its name.
+            if (
+                Current.Kind == TokenKind.Identifier
+                && (Peek().Kind == TokenKind.Semicolon || !IsDeclarationKeyword())
+            )
             {
                 moduleName = Current.Text;
                 _pos++;
+                SkipModuleSchema();
+                Expect(TokenKind.Semicolon, "';' after the module declaration");
             }
             else
             {
                 Error("expected a module name after 'module'");
-            }
 
-            Expect(TokenKind.Semicolon, "';' after the module declaration");
+                if (Current.Kind == TokenKind.Semicolon)
+                {
+                    _pos++;
+                }
+            }
         }
         else if (Current.Kind != TokenKind.EndOfFile)
         {
@@ -106,6 +118,39 @@ internal sealed partial class UnitParser
         }
 
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
+    }
+
+    // Said here for the whole file, whatever declares the number: the schema side reads the same text.
+    private void ReportMalformedNumbers() =>
+        _diagnostics.AddRange(
+            _tokens
+                .Where(x => x.Kind == TokenKind.MalformedNumber)
+                .Select(x =>
+                    Located(
+                        DiagnosticDescriptors.SyntaxError,
+                        x,
+                        $"'{x.Text}' is not a number; write the digits 0 to 9, with at least one after a point, such as 5 or 5.0"
+                    )
+                )
+        );
+
+    // The database schema of the module is read, and checked, by the SchemaParser.
+    private void SkipModuleSchema()
+    {
+        if (!IsKeyword("db") || _tokens[_pos + 1].Kind != TokenKind.LeftParen)
+        {
+            return;
+        }
+
+        while (Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
+        {
+            _pos++;
+        }
+
+        if (Current.Kind == TokenKind.RightParen)
+        {
+            _pos++;
+        }
     }
 
     // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).
@@ -166,7 +211,7 @@ internal sealed partial class UnitParser
         var start = _pos;
         var reported = _diagnostics.Count;
 
-        ParseDeclaredUnit(queries, commands);
+        ParseDeclaredUnit(queries, commands, inGroup);
 
         if (_diagnostics.Count > reported)
         {
@@ -174,6 +219,14 @@ internal sealed partial class UnitParser
             _pos = EndOfUnit(start, inGroup);
         }
     }
+
+    private bool IsDeclarationKeyword() =>
+        IsKeyword("entity")
+        || IsKeyword("abstract")
+        || IsKeyword("scalar")
+        || IsKeyword("query")
+        || IsKeyword("mutation")
+        || IsKeyword("group");
 
     private void DropSyntaxErrorsAfter(int first)
     {
@@ -264,7 +317,11 @@ internal sealed partial class UnitParser
             && _tokens[index + 2].Kind == TokenKind.LeftParen;
     }
 
-    private void ParseDeclaredUnit(List<QueryModel> queries, List<CommandModel> commands)
+    private void ParseDeclaredUnit(
+        List<QueryModel> queries,
+        List<CommandModel> commands,
+        bool inGroup
+    )
     {
         if (IsKeyword("query"))
         {
@@ -293,7 +350,11 @@ internal sealed partial class UnitParser
         }
         else
         {
-            Error($"unexpected '{Describe(Current)}'; expected 'query' or 'mutation'");
+            var expected = inGroup
+                ? "'query' or 'mutation'"
+                : "'entity', 'abstract entity', 'scalar', 'query', 'mutation' or 'group'";
+
+            Error($"unexpected '{Describe(Current)}'; expected {expected}");
         }
     }
 
@@ -308,6 +369,7 @@ internal sealed partial class UnitParser
         }
 
         var name = Current.Text;
+        var nameLocation = LocationOf(Current);
         _pos++;
 
         if (!Expect(TokenKind.LeftParen, "'(' to open the parameter list"))
@@ -359,14 +421,15 @@ internal sealed partial class UnitParser
             entity,
             alias,
             new EquatableArray<QueryParameter>([.. parameters]),
-            new EquatableArray<string>([.. body.Projection]),
+            new EquatableArray<SelectedMember>([.. body.Projection]),
             new EquatableArray<WhereClause>([.. body.Filters]),
             new EquatableArray<OrderTerm>([.. body.OrderBy]),
             Skip: body.Skip,
             Take: body.Take,
             Shape: body.Shape,
             Composition: body.Composition,
-            IntoType: body.IntoType
+            IntoType: body.IntoType,
+            NameLocation: nameLocation
         );
     }
 
@@ -542,6 +605,7 @@ internal sealed partial class UnitParser
         }
 
         var name = Current.Text;
+        var nameLocation = LocationOf(Current);
         _pos++;
 
         if (!Expect(TokenKind.LeftParen, "'(' to open the parameter list"))
@@ -583,15 +647,12 @@ internal sealed partial class UnitParser
 
             var bindingName = Current.Text;
 
-            if (ReservedName(bindingName) is { } reason)
-            {
-                ReportName(Current, bindingName, reason);
-            }
-            else if (_parameterNames.Contains(bindingName) || _bindingNames.Contains(bindingName))
+            if (_parameterNames.Contains(bindingName) || _bindingNames.Contains(bindingName))
             {
                 ReportName(Current, bindingName, "a parameter or another binding already has it");
             }
 
+            RefuseReservedName(Current);
             _pos++;
             if (
                 !Expect(TokenKind.Equals, "'=' after the with-binding name")
@@ -634,6 +695,7 @@ internal sealed partial class UnitParser
         return terminal with
         {
             Bindings = new EquatableArray<WithBinding>([.. bindings]),
+            NameLocation = nameLocation,
         };
     }
 
@@ -871,6 +933,15 @@ internal sealed partial class UnitParser
     }
 
     // parameters := '@' name ':' ['optional'] type (',' …)* ')' (FR-010, FR-022, FR-023)
+    // The generated method declares its own names with this prefix, in the scope of these.
+    private void RefuseReservedName(Token name)
+    {
+        if (name.Text.StartsWith(MethodScope.ReservedPrefix, System.StringComparison.Ordinal))
+        {
+            _diagnostics.Add(Located(DiagnosticDescriptors.ReservedPrefixName, name, name.Text));
+        }
+    }
+
     private List<QueryParameter> ParseParameters()
     {
         var parameters = new List<QueryParameter>();
@@ -885,6 +956,7 @@ internal sealed partial class UnitParser
             }
 
             var declaration = Current;
+            RefuseReservedName(Current);
 
             if (declaration.Kind == TokenKind.Identifier)
             {
@@ -972,11 +1044,7 @@ internal sealed partial class UnitParser
         {
             var parameter = parameters[i];
 
-            if (ReservedName(parameter.Name) is { } reason)
-            {
-                ReportName(declarations[i], parameter.Name, reason);
-            }
-            else if (!names.Add(parameter.Name))
+            if (!names.Add(parameter.Name))
             {
                 ReportName(declarations[i], parameter.Name, "it is declared twice");
             }
@@ -997,7 +1065,7 @@ internal sealed partial class UnitParser
     }
 
     private void ReportName(Token token, string name, string reason) =>
-        _diagnostics.Add(Located(DiagnosticDescriptors.UnusableName, token, name, reason));
+        _diagnostics.Add(Located(DiagnosticDescriptors.UnusableDeclaration, token, name, reason));
 
     private void ReportUnprefixed(Token token) =>
         _diagnostics.Add(Located(DiagnosticDescriptors.UnprefixedParameter, token, token.Text));
@@ -1076,7 +1144,7 @@ internal sealed partial class UnitParser
             return (parameter, 0);
         }
 
-        if (Current.Text == "-" && Peek().Kind == TokenKind.Number)
+        if (Current.Text == "-" && Peek().IsNumber)
         {
             ReportNegativePageBound(keyword);
             return null;
@@ -1336,7 +1404,7 @@ internal sealed partial class UnitParser
     // (the middle form is the 009 root-object shape; commas optional; newline-separated)
     private bool ParseSelect(
         string alias,
-        List<string> projection,
+        List<SelectedMember> projection,
         out SelectShape? shape,
         out FreeComposition? composition
     )
@@ -1390,6 +1458,7 @@ internal sealed partial class UnitParser
                     }
 
                     var name = Current.Text;
+                    var location = LocationOf(Current);
                     _pos++;
                     if (!Expect(TokenKind.Equals, "'=' after the composition member name"))
                     {
@@ -1403,7 +1472,7 @@ internal sealed partial class UnitParser
                         return false;
                     }
 
-                    members.Add(new CompositionMember(name, value));
+                    members.Add(new CompositionMember(name, value, location));
 
                     if (Current.Kind == TokenKind.Comma)
                     {
@@ -1425,7 +1494,7 @@ internal sealed partial class UnitParser
             _pos++; // '{'
             while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
             {
-                var member = ParseMemberRef(alias);
+                var member = ParseSelectedMember(alias);
                 if (member is null)
                 {
                     return false;
@@ -1485,6 +1554,7 @@ internal sealed partial class UnitParser
             }
 
             var name = Current.Text;
+            var location = LocationOf(Current);
             _pos++;
 
             if (Current.Kind == TokenKind.Colon)
@@ -1496,11 +1566,12 @@ internal sealed partial class UnitParser
                     return null;
                 }
 
-                nodes.Add(new ShapeNode(name, true, new EquatableArray<ShapeNode>([.. children])));
+                var nested = new EquatableArray<ShapeNode>([.. children]);
+                nodes.Add(new ShapeNode(name, true, nested, location));
             }
             else
             {
-                nodes.Add(new ShapeNode(name, false, new EquatableArray<ShapeNode>([])));
+                nodes.Add(new ShapeNode(name, false, new EquatableArray<ShapeNode>([]), location));
             }
 
             if (Current.Kind == TokenKind.Comma)
@@ -1524,10 +1595,10 @@ internal sealed partial class UnitParser
         if (Current.Kind == TokenKind.LeftBrace)
         {
             _pos++; // '{'
-            var members = new List<string>();
+            var members = new List<SelectedMember>();
             while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
             {
-                var member = ParseMemberRef(alias);
+                var member = ParseSelectedMember(alias);
                 if (member is null)
                 {
                     return null;
@@ -1543,7 +1614,7 @@ internal sealed partial class UnitParser
             return Expect(TokenKind.RightBrace, "'}' to close the returning projection")
                 ? new ReturningShape(
                     ReturningKind.Projection,
-                    new EquatableArray<string>([.. members])
+                    new EquatableArray<SelectedMember>([.. members])
                 )
                 : null;
         }
@@ -1559,10 +1630,13 @@ internal sealed partial class UnitParser
         // `returning alias.member` → scalar; `returning alias` → full entity.
         if (Peek().Kind == TokenKind.Dot)
         {
-            var member = ParseMemberRef(alias);
+            var member = ParseSelectedMember(alias);
             return member is null
                 ? null
-                : new ReturningShape(ReturningKind.Scalar, new EquatableArray<string>([member]));
+                : new ReturningShape(
+                    ReturningKind.Scalar,
+                    new EquatableArray<SelectedMember>([member])
+                );
         }
 
         var selected = Current.Text;
@@ -1575,7 +1649,15 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        return new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+        return new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
+    }
+
+    // The member named by `alias.member`, placed where the member itself is written.
+    private SelectedMember? ParseSelectedMember(string alias)
+    {
+        var location = LocationOf(_tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)]);
+
+        return ParseMemberRef(alias) is { } name ? new SelectedMember(name, location) : null;
     }
 
     // '{' (member '=' value)* '}' — assignments are alias-qualified; '=' is assignment.
@@ -1785,12 +1867,6 @@ internal sealed partial class UnitParser
 
     private bool IsOrderBy() => IsKeyword("order") && Peek().Text == "by";
 
-    private static string? ReservedName(string name) =>
-        name == "cancellationToken" ? "the generated method already has it"
-        : name.StartsWith("__", System.StringComparison.Ordinal)
-            ? "names starting with '__' belong to the generated code"
-        : null;
-
     private bool ConsumeKeyword(string keyword)
     {
         if (!IsKeyword(keyword))
@@ -1918,7 +1994,7 @@ internal sealed partial class UnitParser
 
         public List<OrderTerm> OrderBy { get; } = [];
 
-        public List<string> Projection { get; } = [];
+        public List<SelectedMember> Projection { get; } = [];
 
         public SelectShape? Shape { get; set; }
 

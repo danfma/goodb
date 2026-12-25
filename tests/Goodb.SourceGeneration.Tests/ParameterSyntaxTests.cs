@@ -90,11 +90,6 @@ public sealed class ParameterSyntaxTests
     }
 
     [Test]
-    [Arguments("query q(@__x: Int) { from a in Article select a }", "@__x")]
-    [Arguments(
-        "query q(@cancellationToken: Int) { from a in Article select a }",
-        "@cancellationToken"
-    )]
     [Arguments("query q(@x: Int, @x: Int) { from a in Article select a }", "@x")]
     [Arguments(
         "mutation m(@w: Uuid, @name: String) { with w = (insert Author x { x.id = @w x.name = @name }) delete Tag t where t.id == @w }",

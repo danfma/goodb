@@ -59,11 +59,11 @@ internal sealed class ConflictClauseValidator(
     {
         if (
             command.Returning is { Kind: ReturningKind.Scalar } returning
-            && _entity.Properties.Any(x => x.Name == returning.Members[0] && x.IsNullable)
+            && _entity.Properties.Any(x => x.Name == returning.Members[0].Name && x.IsNullable)
         )
         {
             yield return Unsupported(
-                $"'returning' of the optional member '{returning.Members[0]}' after 'ignore' could not tell a missing value from a row that existed; return the row or a projection"
+                $"'returning' of the optional member '{returning.Members[0].Name}' after 'ignore' could not tell a missing value from a row that existed; return the row or a projection"
             );
         }
     }

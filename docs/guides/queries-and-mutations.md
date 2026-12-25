@@ -62,8 +62,8 @@ query user_contacts(@since: DateTime) {
 ## Parameters
 
 The generated method declares the parameters in the order of the unit, so every required parameter comes before the optional ones
-(`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be called `cancellationToken`, start with
-`__`, or be declared twice (`ORM064`).
+(`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be declared twice (`ORM064`) or start
+with `__` (`ORM117`).
 
 ## Predicates
 
@@ -291,7 +291,9 @@ A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would 
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
 twice (`ORM028`), a function other than `std::now()` (`ORM059`), and an `insert` that leaves out a required member or
-reference (`ORM026`). Required means not marked `?`; only a `concurrency` member has a default.
+reference (`ORM026`). Required means not marked `?`; only a `concurrency` member has a default. The build knows only
+what the schema declares, so `ORM026` also applies where an existing database gives the column a default or generates
+it as an identity: such a member cannot be left out of an `insert` yet.
 
 ## Returning
 
@@ -449,9 +451,9 @@ The build refuses these names:
 | --- | --- |
 | `ORM053` | A group and a unit outside any group have the same C# name |
 | `ORM054` | A type the group needs (`ProductsGroup`, `ShopGroups`) is an entity, or the group is called `<module>_groups` |
-| `ORM055` | A group named like a member of the session, such as `dialect` |
+| `ORM055` | A group, or a unit outside any group, named like a member of the session or of `object`, such as `dialect` or `get_type` |
 | `ORM056` | A unit of a group called `session`, `equals`, `get_hash_code`, `get_type`, `to_string` or like the group's own type |
-| `ORM057` | Two units of one group with the same name, in any of its files |
+| `ORM057` | Two units of one group, or two units outside any group, with the same C# name, in any of the files |
 
 A group named like an entity (`group product` with `entity Product`) is fine.
 
@@ -463,6 +465,23 @@ using CatalogProducts = MyApp.Schema.Catalog.ProductsGroup;
 
 var products = new CatalogProducts(session);
 ```
+
+## Names
+
+The build also refuses, at the line that writes it, a name that the database or C# cannot take:
+
+| Code | Case |
+| --- | --- |
+| `ORM028` | Two members of one result, shape, `returning` list or entity with one C# name, such as `a_b` and `aB` |
+| `ORM115` | A member or unit whose name leaves no C# name (`_`), is one a record already has (`equals`, `get_type`, `clone`), or is the name of the type that holds it |
+| `ORM116` | A column called `ctid`, `xmin`, `xmax`, `cmin`, `cmax` or `tableoid`, which PostgreSQL adds to every table |
+
+A parameter or a `with` binding may be a C# keyword or a name the generated code uses, but not one that starts with `__`
+(`ORM117`). The names of one unit differ from each other (`ORM064`). A unit with a parameter or binding called
+`cancellationToken` takes its token as `__cancellationToken`.
+
+An entity member, or a reference to one entity, keeps its column when it is renamed:
+`version: Int { annotation column("xmin_value"); }`.
 
 ## Removed Forms
 

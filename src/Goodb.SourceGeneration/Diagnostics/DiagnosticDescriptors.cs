@@ -74,11 +74,11 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor NameCollision = new(
         id: "ORM013",
         title: "Database name collision",
-        messageFormat: "Entity '{0}' members '{1}' and '{2}' both map to database name '{3}' under the active naming convention",
+        messageFormat: "Entity '{0}' members '{1}' and '{2}' both come to the column '{3}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Apply a db(\"…\") override to one of the members, or rename it, so each column has a distinct database name."
+        description: "Name the column of one of the members with annotation column(\"…\"), or rename it, so each column has a distinct database name."
     );
 
     // --- 003 LINQ-style grammar diagnostics (FR-009/FR-015) ---
@@ -164,11 +164,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A free-composition select declares the same member name twice (009 US2, FR-010).</summary>
-    public static readonly DiagnosticDescriptor DuplicateCompositionMember = new(
+    /// <summary>Two members of a generated type have one C# name.</summary>
+    public static readonly DiagnosticDescriptor DuplicateMemberName = new(
         id: "ORM028",
         title: "Duplicate member",
-        messageFormat: "Query '{0}' selects the member '{1}' more than once",
+        messageFormat: "{0} is declared twice as '{3}' in C#, by '{1}' and '{2}'; {4}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -328,7 +328,7 @@ internal static class DiagnosticDescriptors
     );
 
     /// <summary>A parameter or binding name the generated method cannot declare (016 FR-023).</summary>
-    public static readonly DiagnosticDescriptor UnusableName = new(
+    public static readonly DiagnosticDescriptor UnusableDeclaration = new(
         id: "ORM064",
         title: "Unusable name",
         messageFormat: "'{0}' cannot be used as a name: {1}",
@@ -527,6 +527,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A unit outside any group is named like a member of the session, which C# binds first.</summary>
+    public static readonly DiagnosticDescriptor UnitHidesSessionMember = new(
+        id: "ORM055",
+        title: "Unit named like a member of the session",
+        messageFormat: "Unit '{0}' cannot be reached: the session already has a member '{1}'; rename it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A unit of a group has a name the group itself uses.</summary>
     public static readonly DiagnosticDescriptor ReservedUnitName = new(
         id: "ORM056",
@@ -540,8 +550,8 @@ internal static class DiagnosticDescriptors
     /// <summary>Two units of a group have the same C# name.</summary>
     public static readonly DiagnosticDescriptor DuplicateGroupUnit = new(
         id: "ORM057",
-        title: "Two units of one name in a group",
-        messageFormat: "Group '{0}' declares '{1}' more than once, counting all its files",
+        title: "Two units of one name",
+        messageFormat: "Group '{0}' declares '{1}' more than once, counting all its files; rename one of them",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -671,7 +681,27 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SharedTableName = new(
         id: "ORM013",
         title: "Database name collision",
-        messageFormat: "Entities {0} are both the table '{1}' on SQLite, which names a table after its module and entity; rename one of them",
+        messageFormat: "Entities {0} are both the table '{1}' on SQLite, which has no schemas and ignores case; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two entities would be one table on PostgreSQL, and not on SQLite.</summary>
+    public static readonly DiagnosticDescriptor SharedSchemaTableName = new(
+        id: "ORM013",
+        title: "Database name collision",
+        messageFormat: "Entities {0} are both the table '{1}' on PostgreSQL; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The files of one module give it different database schemas.</summary>
+    public static readonly DiagnosticDescriptor ModuleSchemaDisagreement = new(
+        id: "ORM100",
+        title: "Module given two database schemas",
+        messageFormat: "The files of module '{0}' do not agree on its database schema: {1}; write the same db(\"…\") in each file that declares its entities",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -692,6 +722,56 @@ internal static class DiagnosticDescriptors
         id: "ORM095",
         title: "Missing module declaration",
         messageFormat: "A GoodbQL file declares its module first; add 'module <name>;' at the top of the file",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member or a unit has a name that the generated C# cannot use.</summary>
+    public static readonly DiagnosticDescriptor UnusableName = new(
+        id: "ORM115",
+        title: "Name that C# cannot take",
+        messageFormat: "'{0}' cannot be the name of {1}: {2}; {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A column is named like one that PostgreSQL adds to every table.</summary>
+    public static readonly DiagnosticDescriptor SystemColumnName = new(
+        id: "ORM116",
+        title: "Column named like a system column of PostgreSQL",
+        messageFormat: "Column '{0}' of entity '{1}' cannot be created: PostgreSQL keeps that name for a system column; give the member another column with {{ annotation column(\"…\"); }}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A parameter or binding starts as the names of the generated code do.</summary>
+    public static readonly DiagnosticDescriptor ReservedPrefixName = new(
+        id: "ORM117",
+        title: "Name reserved for generated code",
+        messageFormat: "'{0}' starts with two underscores, which the generated code keeps for its own names; give it another name",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A constraint has too few or too many arguments, or one of another form than it takes.</summary>
+    public static readonly DiagnosticDescriptor ConstraintArgumentsMismatch = new(
+        id: "ORM118",
+        title: "Wrong arguments of a constraint",
+        messageFormat: "Constraint '{0}' {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two units outside any group have one C# name.</summary>
+    public static readonly DiagnosticDescriptor DuplicateUnit = new(
+        id: "ORM057",
+        title: "Two units of one name",
+        messageFormat: "The units '{0}' and '{1}' are both '{2}' in C#; rename one of them",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

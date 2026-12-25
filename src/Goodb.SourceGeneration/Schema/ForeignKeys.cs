@@ -21,7 +21,7 @@ internal static class ForeignKeys
         NamingConvention convention
     )
     {
-        var table = NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
+        var table = EntityTables.NameOf(entity, convention);
         var result = new List<ForeignKeyDef>();
 
         foreach (var reference in EntityColumns.ToOne(entity))
@@ -37,17 +37,11 @@ internal static class ForeignKeys
 
             var column = EntityColumns.ForeignKeyColumn(reference, convention);
 
-            var targetTable = NamingConventions.Resolve(
-                target.Name,
-                target.NameOverride,
-                convention
-            );
-
             result.Add(
                 new ForeignKeyDef(
                     ConstraintNames.Of($"{table}_{column}", "fkey"),
                     column,
-                    new TableRef(schema, targetTable),
+                    EntityTables.Of(target, schema, convention),
                     NamingConventions.Resolve(key.Name, key.NameOverride, convention)
                 )
             );

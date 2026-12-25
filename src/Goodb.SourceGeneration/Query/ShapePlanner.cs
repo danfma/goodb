@@ -111,7 +111,10 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
                 node,
                 owner,
                 target,
-                new FromItem(new TableRef(target.Schema, TableOf(target.Model)), alias),
+                new FromItem(
+                    EntityTables.Of(target.Model, target.DefaultSchema, convention),
+                    alias
+                ),
                 columns
             )
             : PlanToOne(type, node, owner, reference, target, alias, columns, joins);
@@ -137,7 +140,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
                 owner.Alias,
                 alias,
                 target.Model,
-                target.Schema,
+                target.DefaultSchema,
                 mayBeAbsent,
                 convention
             )
@@ -185,7 +188,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             [belongsToOwner]
         );
 
-        var readerMethod = "Read" + type;
+        var readerMethod = MethodScope.CollectionReaderPrefix + type;
         _collectionReaders.Add(EmitCollectionReader(readerMethod, type, construct, elementColumns));
 
         return ($"{ReadOnlyList}<{type}>", columns.ReadCollection(collection, readerMethod));
@@ -223,9 +226,6 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             owner.Alias,
             NamingConventions.Resolve(property.Name, property.NameOverride, convention)
         );
-
-    private string TableOf(EntityModel entity) =>
-        NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
     private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);

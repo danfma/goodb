@@ -9,7 +9,10 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>An entity as a unit sees it.</summary>
 /// <param name="Model">The declaration.</param>
 /// <param name="Module">The module that declares it.</param>
-/// <param name="Schema">The database schema of that module.</param>
+/// <param name="DefaultSchema">
+/// The database schema derived from the name of the module, which <c>db("…")</c> may replace: <see cref="EntityTables"/>
+/// says where the table is.
+/// </param>
 /// <param name="ClrName">
 /// How the generated units name its type: in full when it is in another namespace than theirs, or when another module
 /// uses the same name.
@@ -17,7 +20,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal sealed record CatalogEntity(
     EntityModel Model,
     string Module,
-    string Schema,
+    string DefaultSchema,
     string ClrName
 )
 {

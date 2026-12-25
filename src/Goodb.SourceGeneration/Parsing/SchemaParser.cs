@@ -1,3 +1,4 @@
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
@@ -9,10 +10,12 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <param name="ModuleName">The declared module name (or <c>Goodb.Generated</c> when omitted).</param>
 /// <param name="Entities">The parsed entities.</param>
 /// <param name="Diagnostics">Syntax/type diagnostics collected during parsing.</param>
+/// <param name="ModuleSchema">The database schema that <c>db("…")</c> gives the module, or none.</param>
 internal readonly record struct ParseResult(
     string ModuleName,
     IReadOnlyList<EntityModel> Entities,
-    IReadOnlyList<DiagnosticInfo> Diagnostics
+    IReadOnlyList<DiagnosticInfo> Diagnostics,
+    string? ModuleSchema = null
 );
 
 /// <summary>
@@ -39,6 +42,7 @@ internal sealed class SchemaParser
     private readonly Dictionary<string, EntityModel> _entitiesByName = new(
         System.StringComparer.Ordinal
     );
+    private string? _moduleSchema;
     private int _pos;
 
     private SchemaParser(string filePath, List<Token> tokens)
@@ -63,20 +67,17 @@ internal sealed class SchemaParser
         var moduleName = "Goodb.Generated";
         var entities = new List<EntityModel>();
 
+        // What is wrong with the declaration of the module is the UnitParser's to say: it reads the same text.
         if (IsKeyword("module"))
         {
             _pos++;
+
             if (Current.Kind == TokenKind.Identifier)
             {
                 moduleName = Current.Text;
                 _pos++;
+                _moduleSchema = TryParseDbNames(most: 1) is [var schema] ? schema : null;
             }
-            else
-            {
-                Error("expected a module name after 'module'");
-            }
-
-            Expect(TokenKind.Semicolon, "';' after the module declaration");
         }
 
         while (Current.Kind != TokenKind.EndOfFile)
@@ -120,20 +121,14 @@ internal sealed class SchemaParser
                 // Skip their balanced { … } body here so a single file can hold both schema and units.
                 SkipUnitDeclaration();
             }
-            else if (Current.Kind == TokenKind.RightBrace)
-            {
-                _pos++; // a stray '}' is the UnitParser's to report: it may be what a broken unit left behind
-            }
             else
             {
-                Error(
-                    $"unexpected '{Describe(Current)}'; expected 'entity', 'abstract', or 'scalar'"
-                );
+                // The UnitParser reads the same text, and says what stands where no declaration does.
                 _pos++;
             }
         }
 
-        return new ParseResult(moduleName, entities, _diagnostics);
+        return new ParseResult(moduleName, entities, _diagnostics, _moduleSchema);
     }
 
     /// <summary>
@@ -200,7 +195,10 @@ internal sealed class SchemaParser
         }
 
         // Optional explicit table name: `entity RecentPost db("recent_post") { … }` (FR-054).
-        var nameOverride = TryParseDbOverride();
+        // One name is the table, in the schema of the module; two are the schema and the table.
+        var dbNames = TryParseDbNames(most: 2);
+        var nameOverride = dbNames is [.., var tableName] ? tableName : null;
+        var schemaOverride = dbNames.Count > 1 ? dbNames[0] : _moduleSchema;
 
         if (!Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
         {
@@ -315,7 +313,8 @@ internal sealed class SchemaParser
             IsAbstract: isAbstract,
             Extends: new EquatableArray<string>([.. extends]),
             Constraints: new EquatableArray<ConstraintModel>([.. finalConstraints]),
-            Annotations: new EquatableArray<AnnotationModel>([.. finalAnnotations])
+            Annotations: new EquatableArray<AnnotationModel>([.. finalAnnotations]),
+            SchemaOverride: schemaOverride
         );
         _entitiesByName[name] = model;
         return model;
@@ -386,35 +385,48 @@ internal sealed class SchemaParser
         );
     }
 
-    // Optional `db("name")` override (FR-054); returns the literal name or null when absent.
-    private string? TryParseDbOverride()
+    // The quoted names of `db("…")`, none when it is not written. An empty name is an error, save where it stands alone
+    // for the table of an entity, which has always meant no name of its own.
+    private List<string> TryParseDbNames(int most)
     {
-        if (
-            !(
-                Current.Kind == TokenKind.Identifier
-                && Current.Text == "db"
-                && Peek().Kind == TokenKind.LeftParen
-            )
-        )
+        var names = new List<string>();
+
+        if (!IsKeyword("db") || Peek().Kind != TokenKind.LeftParen)
         {
-            return null;
+            return names;
         }
 
         _pos++; // 'db'
         _pos++; // '('
-        string? name = null;
-        if (Current.Kind == TokenKind.String)
+
+        while (true)
         {
-            name = Current.Text;
+            if (Current.Kind != TokenKind.String)
+            {
+                Error("expected a quoted database name inside db(\"…\")");
+
+                break;
+            }
+
+            names.Add(Current.Text);
             _pos++;
-        }
-        else
-        {
-            Error("expected a quoted database name inside db(\"…\")");
+
+            if (names.Count == most || Current.Kind != TokenKind.Comma)
+            {
+                break;
+            }
+
+            _pos++; // ','
         }
 
         Expect(TokenKind.RightParen, "')' to close the db(\"…\") override");
-        return name;
+
+        if ((most == 1 || names.Count > 1) && names.Any(string.IsNullOrEmpty))
+        {
+            Error("a database name cannot be empty");
+        }
+
+        return [.. names.Where(x => !string.IsNullOrEmpty(x))];
     }
 
     // member  := name ':' typeExpr modifier* ';'
@@ -422,6 +434,7 @@ internal sealed class SchemaParser
     private void ParseMember(List<PropertyModel> properties, List<ReferenceModel> references)
     {
         var name = Current.Text;
+        var nameLocation = LocationOf(Current);
         _pos++;
 
         if (!Expect(TokenKind.Colon, "':' between the member name and its type"))
@@ -437,7 +450,7 @@ internal sealed class SchemaParser
             && Peek().Kind == TokenKind.LeftAngle
         )
         {
-            ParseCollectionReference(name, collectionKind, references);
+            ParseCollectionReference(name, nameLocation, collectionKind, references);
             return;
         }
 
@@ -542,7 +555,8 @@ internal sealed class SchemaParser
                     scalarConcurrency,
                     nameOverride,
                     new EquatableArray<ConstraintModel>([.. combined]),
-                    new EquatableArray<AnnotationModel>([.. annotations])
+                    new EquatableArray<AnnotationModel>([.. annotations]),
+                    nameLocation
                 )
             );
             return;
@@ -562,7 +576,8 @@ internal sealed class SchemaParser
                     isConcurrency,
                     nameOverride,
                     new EquatableArray<ConstraintModel>([.. constraints]),
-                    new EquatableArray<AnnotationModel>([.. annotations])
+                    new EquatableArray<AnnotationModel>([.. annotations]),
+                    nameLocation
                 )
             );
             return;
@@ -580,17 +595,12 @@ internal sealed class SchemaParser
             return;
         }
 
-        // Reference: constraints/annotations on references are out of scope in v1 (FR-016 → ORM036).
-        if (constraints.Count > 0 || annotations.Count > 0)
+        // Reference: it takes the column annotation (027), and constraints are out of scope (FR-016 → ORM036).
+        if (constraints.Count > 0)
         {
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                    LocationOf(typeToken),
-                    new EquatableArray<string>([
-                        $"constraints and annotations are not supported on reference member '{name}' (v1)",
-                    ])
-                )
+            ReportInvalidTarget(
+                typeToken,
+                $"constraints are not supported on reference member '{name}'"
             );
         }
 
@@ -601,13 +611,17 @@ internal sealed class SchemaParser
                 ReferenceKind.Ref,
                 KeyType: null,
                 IsRequired: !isNullable,
-                LocationOf(typeToken)
+                LocationOf(typeToken),
+                nameOverride,
+                new EquatableArray<AnnotationModel>([.. annotations]),
+                nameLocation
             )
         );
     }
 
     private void ParseCollectionReference(
         string name,
+        LocationInfo nameLocation,
         ReferenceKind kind,
         List<ReferenceModel> references
     )
@@ -641,7 +655,15 @@ internal sealed class SchemaParser
         _pos++;
 
         Expect(TokenKind.RightAngle, "'>' to close the collection type");
-        Expect(TokenKind.Semicolon, "';' after the member declaration");
+
+        if (Current.Kind == TokenKind.LeftBrace)
+        {
+            RefuseCollectionBlock(name, targetToken);
+        }
+        else
+        {
+            Expect(TokenKind.Semicolon, "';' after the member declaration");
+        }
 
         references.Add(
             new ReferenceModel(
@@ -650,10 +672,36 @@ internal sealed class SchemaParser
                 kind,
                 keyType,
                 IsRequired: false,
-                LocationOf(targetToken)
+                LocationOf(targetToken),
+                NameLocation: nameLocation
             )
         );
     }
+
+    // A collection has no column to name and no value to constrain.
+    private void RefuseCollectionBlock(string name, Token target)
+    {
+        var constraints = new List<ConstraintModel>();
+        var annotations = new List<AnnotationModel>();
+        ParseMemberBlock(constraints, annotations);
+
+        if (constraints.Count > 0 || annotations.Count > 0)
+        {
+            ReportInvalidTarget(
+                target,
+                $"constraints and annotations are not supported on collection member '{name}', which has no column"
+            );
+        }
+    }
+
+    private void ReportInvalidTarget(Token at, string detail) =>
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                LocationOf(at),
+                new EquatableArray<string>([detail])
+            )
+        );
 
     // A removed legacy member modifier (Feature 012 clean break, FR-012): `primary`, `concurrency`,
     // or trailing `db("…")`. Detected so we can emit a migration diagnostic (ORM035).
@@ -829,7 +877,15 @@ internal sealed class SchemaParser
                 _pos += 2; // name '='
             }
 
-            if (Current.Kind is TokenKind.String or TokenKind.Number or TokenKind.Identifier)
+            var isNegative = Current.Kind == TokenKind.Minus && Peek().IsNumber;
+
+            if (isNegative)
+            {
+                _pos++; // '-'
+                args.Add(new ConstraintArg(argName, "-" + Current.Text));
+                _pos++;
+            }
+            else if (Current.IsNumber || Current.Kind is TokenKind.String or TokenKind.Identifier)
             {
                 args.Add(
                     new ConstraintArg(

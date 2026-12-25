@@ -207,7 +207,7 @@ public sealed class UpsertTests
             .Contains(
                 "INSERT INTO \"shop\".\"item\" AS \"i\" (\"id\", \"code\", \"stock\", \"name\", \"owner_id\", \"shelf\") VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (\"shelf\", \"owner_id\") DO UPDATE SET \"stock\" = \"i\".\"stock\" + $7, \"name\" = $8 RETURNING \"id\""
             );
-        await Assert.That(generated).Contains("INSERT INTO \"shop_item\" AS \"i\"");
+        await Assert.That(generated).Contains("INSERT INTO \"shop.item\" AS \"i\"");
     }
 
     [Test]

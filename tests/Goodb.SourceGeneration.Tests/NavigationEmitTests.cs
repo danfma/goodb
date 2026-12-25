@@ -68,8 +68,8 @@ public sealed class NavigationEmitTests
             .That(generated)
             .Contains(
                 "SELECT \"a\".\"id\", \"a\".\"title\", \"a\".\"writer_id\" "
-                    + "FROM \"app_article\" \"a\" "
-                    + "INNER JOIN \"app_author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
+                    + "FROM \"app.article\" \"a\" "
+                    + "INNER JOIN \"app.author\" \"writer\" ON \"a\".\"writer_id\" = \"writer\".\"id\" "
                     + "WHERE \"writer\".\"name\" = @p1"
             );
     }

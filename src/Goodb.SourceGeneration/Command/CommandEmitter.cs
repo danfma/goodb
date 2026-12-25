@@ -37,6 +37,12 @@ internal static class CommandEmitter
 
         foreach (var command in file.Commands)
         {
+            // Its name is reported with the names of the other units; there is no method to write for it.
+            if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(command.Name)))
+            {
+                continue;
+            }
+
             if (entities.Find(command.RootEntity, file.ModuleName) is not { } root)
             {
                 diagnostics.Add(
@@ -299,7 +305,7 @@ internal static class CommandEmitter
 
         if (command.Returning is { } returning)
         {
-            foreach (var member in returning.Members)
+            foreach (var member in returning.Members.Select(x => x.Name))
             {
                 if (!columns.Contains(member))
                 {
@@ -315,6 +321,25 @@ internal static class CommandEmitter
                     ok = false;
                 }
             }
+        }
+
+        if (command.Returning is { Kind: ReturningKind.Projection } projected)
+        {
+            var type = new GeneratedType(
+                ResultTypeName(command),
+                $"a result member of mutation '{command.Name}'"
+            );
+
+            var clashes = GeneratedName
+                .Check(
+                    type,
+                    projected.Members.Select(x => SelectedMembers.Declared(x, "the mutation")),
+                    areEntityMembers: true
+                )
+                .ToList();
+
+            diagnostics.AddRange(clashes);
+            ok &= clashes.Count == 0;
         }
 
         return ok;
@@ -340,7 +365,7 @@ internal static class CommandEmitter
             System.StringComparer.Ordinal
         );
         // FR-020/021: an assignment target may be a value property OR a single reference (`alias.ref = expr`
-        // writes the `<ref>_id` FK column).
+        // writes its FK column).
         var singleRefs = new HashSet<string>(
             entity.References.Where(r => r.Kind == ReferenceKind.Ref).Select(r => r.Name),
             System.StringComparer.Ordinal
@@ -472,7 +497,7 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Scalar)
         {
-            var prop = entity.Properties.First(x => x.Name == shape.Members[0]);
+            var prop = entity.Properties.First(x => x.Name == shape.Members[0].Name);
             var clr = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
             var value = ValueConversion.Read(prop.DslType, $"reader.GetValue<{prop.ClrType}>(0)");
             var read = prop.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
@@ -482,7 +507,7 @@ internal static class CommandEmitter
         if (shape.Kind == ReturningKind.Projection)
         {
             var resultType = projectionName;
-            var members = shape.Members.ToArray();
+            var members = shape.Members.Select(x => x.Name).ToArray();
             var fields = members.Select(m =>
             {
                 var prop = entity.Properties.First(x => x.Name == m);
@@ -523,12 +548,13 @@ internal static class CommandEmitter
     )
     {
         var entity = root.Model;
-        var table = new TableRef(root.Schema, Col(entity.Name, entity.NameOverride, convention));
+        var table = EntityTables.Of(entity, root.DefaultSchema, convention);
 
         if (cmd.Kind == CommandKind.Insert)
         {
             var insertShape =
-                shape ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+                shape
+                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
             return new InsertStatement(
                 table,
@@ -591,6 +617,7 @@ internal static class CommandEmitter
     // to a local (`with` binding or the terminal result). FR-022 sequence step.
     private static void EmitCommandStep(
         SourceWriter w,
+        string cancellationToken,
         string suffix,
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds,
@@ -601,18 +628,18 @@ internal static class CommandEmitter
         bool mayReturnNoRow = false
     )
     {
-        var stmtVar = "__statement" + suffix;
+        var stmtVar = MethodScope.Statement + suffix;
         PreparedStatementWriter.Write(w, stmtVar, statement, binds, UnitWriter.SessionName);
 
         if (mayReturnNoRow)
         {
-            var queryVar = "__query" + suffix;
+            var queryVar = MethodScope.Query + suffix;
 
             w.Line(
                 $"var {queryVar} = new {Abs}.Querying.CompiledQuery<{clr}?>({stmtVar}, {materializer});"
             );
 
-            w.Line($"var {Naming.Identifier(local)} = {FirstRow(queryVar)};");
+            w.Line($"var {local} = {FirstRow(queryVar, cancellationToken)};");
             return;
         }
 
@@ -621,20 +648,20 @@ internal static class CommandEmitter
         if (isCount)
         {
             call =
-                $"await {UnitWriter.SessionName}.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {UnitWriter.SessionName}.ExecuteWriteAsync({stmtVar}, {cancellationToken}).ConfigureAwait(false)";
         }
         else
         {
-            var cmdVar = "__command" + suffix;
+            var cmdVar = MethodScope.Command + suffix;
             w.Line(
                 $"var {cmdVar} = new {Abs}.Querying.CompiledCommand<{clr}>({stmtVar}, {materializer});"
             );
 
             call =
-                $"await {UnitWriter.SessionName}.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {UnitWriter.SessionName}.ExecuteCommandAsync({cmdVar}, {cancellationToken}).ConfigureAwait(false)";
         }
 
-        w.Line($"var {Naming.Identifier(local)} = {call};");
+        w.Line($"var {local} = {call};");
     }
 
     // 003 FR-021/FR-022: a `with`-block mutation — each binding runs as its own statement (result → C# local),
@@ -656,7 +683,7 @@ internal static class CommandEmitter
         ReturningShape? terminalShape = terminalIsCount
             ? null
             : terminal.Returning
-                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
         var terminalEntry = entities.Find(terminal.RootEntity, module)!;
         string terminalClr = "int";
@@ -676,6 +703,8 @@ internal static class CommandEmitter
 
         var optional = MayReturnNoRow(terminal) ? "?" : string.Empty;
 
+        var cancellationToken = CancellationTokenName(terminal);
+
         var w = OpenMethod(
             terminal,
             $"global::System.Threading.Tasks.ValueTask<{terminalClr}{optional}>"
@@ -684,12 +713,12 @@ internal static class CommandEmitter
         EmitDateTimeGuards(w, terminal);
 
         w.Line(
-            $"var __transaction = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
+            $"var {MethodScope.Transaction} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
         );
 
         // Called as a static method: the extension form needs a using that the consumer may not have.
         w.Line(
-            "await using var __disposal = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait(__transaction, false);"
+            $"await using var {MethodScope.Disposal} = global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({MethodScope.Transaction}, false);"
         );
 
         foreach (var binding in terminal.Bindings)
@@ -716,7 +745,7 @@ internal static class CommandEmitter
 
                 bshape = new ReturningShape(
                     ReturningKind.Scalar,
-                    new EquatableArray<string>([pk.Name])
+                    new EquatableArray<SelectedMember>([new(pk.Name, pk.NameLocation)])
                 );
             }
 
@@ -738,13 +767,14 @@ internal static class CommandEmitter
 
             EmitCommandStep(
                 w,
+                cancellationToken,
                 "_" + binding.Name,
                 bstmt,
                 statements[bcmd].Binds,
                 bclr,
                 bmat,
                 bIsCount,
-                binding.Name
+                MethodScope.Identifier(binding.Name)
             );
         }
 
@@ -758,18 +788,22 @@ internal static class CommandEmitter
 
         EmitCommandStep(
             w,
+            cancellationToken,
             string.Empty,
             tstmt,
             statements[terminal].Binds,
             terminalClr,
             terminalMat,
             terminalIsCount,
-            "__result",
+            MethodScope.Result,
             MayReturnNoRow(terminal)
         );
 
-        w.Line("await __transaction.CommitAsync(cancellationToken).ConfigureAwait(false);");
-        w.Line("return __result;");
+        w.Line(
+            $"await {MethodScope.Transaction}.CommitAsync({cancellationToken}).ConfigureAwait(false);"
+        );
+
+        w.Line($"return {MethodScope.Result};");
 
         w.Close();
         return w.ToString().TrimEnd('\n');
@@ -786,7 +820,7 @@ internal static class CommandEmitter
         // insert always materializes a result; the default shape is the full entity (`returning alias`).
         var shape =
             command.Returning
-            ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+            ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
         var statement = BuildStatement(command, root, convention, shape, translated);
 
@@ -827,7 +861,7 @@ internal static class CommandEmitter
             : shape
                 .Members.Select(m =>
                 {
-                    var prop = entity.Properties.First(x => x.Name == m);
+                    var prop = entity.Properties.First(x => x.Name == m.Name);
                     return Col(prop.Name, prop.NameOverride, convention);
                 })
                 .ToList();
@@ -855,18 +889,18 @@ internal static class CommandEmitter
         if (mayReturnNoRow)
         {
             w.Line(
-                    $"var __query = new {Abs}.Querying.CompiledQuery<{clr}?>(__statement, {materializer});"
+                    $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{clr}?>({MethodScope.Statement}, {materializer});"
                 )
-                .Line($"return {FirstRow("__query")};")
+                .Line($"return {FirstRow(MethodScope.Query, CancellationTokenName(command))};")
                 .Close();
         }
         else
         {
             w.Line(
-                    $"var __command = new {Abs}.Querying.CompiledCommand<{clr}>(__statement, {materializer});"
+                    $"var {MethodScope.Command} = new {Abs}.Querying.CompiledCommand<{clr}>({MethodScope.Statement}, {materializer});"
                 )
                 .Line(
-                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
+                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync({MethodScope.Command}, {CancellationTokenName(command)}).ConfigureAwait(false);"
                 )
                 .Close();
         }
@@ -875,8 +909,8 @@ internal static class CommandEmitter
     }
 
     // Null when no row came back.
-    private static string FirstRow(string query) =>
-        $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync({query}, cancellationToken).ConfigureAwait(false)";
+    private static string FirstRow(string query, string cancellationToken) =>
+        $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync({query}, {cancellationToken}).ConfigureAwait(false)";
 
     // A bound date and time of the wrong kind is refused when its statement is bound; in a mutation with bindings
     // the statements before it would already have run, so every one is checked first.
@@ -891,7 +925,7 @@ internal static class CommandEmitter
 
         foreach (var parameter in terminal.Parameters.Where(x => bound.Contains(x.Name)))
         {
-            var name = Naming.Identifier(parameter.Name);
+            var name = MethodScope.Identifier(parameter.Name);
 
             if (ValueConversion.Guard(parameter.DslType, name) is not { } guard)
             {
@@ -900,13 +934,14 @@ internal static class CommandEmitter
 
             if (!parameter.IsList)
             {
-                w.Line($"_ = {guard};");
+                // The guard is a call, so it is a statement of its own; a discard would assign a parameter named `_`.
+                w.Line($"{guard};");
                 continue;
             }
 
             w.Line($"global::System.ArgumentNullException.ThrowIfNull({name});");
             w.Open($"foreach (var __element in {name})");
-            w.Line($"_ = {ValueConversion.Guard(parameter.DslType, "__element")};");
+            w.Line($"{ValueConversion.Guard(parameter.DslType, "__element")};");
             w.Close();
         }
     }
@@ -928,6 +963,11 @@ internal static class CommandEmitter
     private static string ResultTypeName(CommandModel command) =>
         GroupName.ResultTypeName(command.Group, Naming.ToPascalCase(command.Name));
 
+    private static string CancellationTokenName(CommandModel command) =>
+        MethodScope.CancellationToken(
+            command.Parameters.Select(x => x.Name).Concat(command.Bindings.Select(x => x.Name))
+        );
+
     private static SourceWriter OpenMethod(CommandModel command, string returnType)
     {
         // 003: the authored snake_case unit name becomes a PascalCase C# method.
@@ -935,13 +975,13 @@ internal static class CommandEmitter
 
         var declared = string.Join(
             ", ",
-            command.Parameters.Select(x => $"{x.ClrType} {Naming.Identifier(x.Name)}")
+            command.Parameters.Select(x => $"{x.ClrType} {MethodScope.Identifier(x.Name)}")
         );
 
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
 
         var writer = new SourceWriter().Open(
-            $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
+            $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken {CancellationTokenName(command)} = default)"
         );
 
         return writer;
@@ -951,7 +991,14 @@ internal static class CommandEmitter
         SourceWriter w,
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds
-    ) => PreparedStatementWriter.Write(w, "__statement", statement, binds, UnitWriter.SessionName);
+    ) =>
+        PreparedStatementWriter.Write(
+            w,
+            MethodScope.Statement,
+            statement,
+            binds,
+            UnitWriter.SessionName
+        );
 
     // update/delete return the affected-row count (0 on a stale concurrency token → caller's conflict).
     private static string EmitWriteMethod(
@@ -964,7 +1011,7 @@ internal static class CommandEmitter
         EmitStatement(w, statement, binds);
 
         w.Line(
-                $"return await {UnitWriter.SessionName}.ExecuteWriteAsync(__statement, cancellationToken).ConfigureAwait(false);"
+                $"return await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {CancellationTokenName(command)}).ConfigureAwait(false);"
             )
             .Close();
 

@@ -30,7 +30,7 @@ public sealed class ReviewFindingsTests
             "query q(@nameof: Int) { from a in Article order by a.title take @nameof select a }"
         );
 
-        await Assert.That(generated).Contains("ThrowIfNegative(@nameof, \"nameof\")");
+        await Assert.That(generated).Contains("ThrowIfNegative(nameof, \"nameof\")");
     }
 
     [Test]

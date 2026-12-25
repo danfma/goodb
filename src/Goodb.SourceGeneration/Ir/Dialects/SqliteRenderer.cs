@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// The SQLite dialect renderer (005 D5–D10): double-quoted identifiers, named <c>@pN</c> placeholders
 /// (Microsoft.Data.Sqlite binds by name — reliable regardless of order), no <c>::</c> casts, type affinities
 /// (TEXT/INTEGER/REAL/BLOB), and no schema concept — a module schema is folded
-/// into the table name (<c>"app"."user"</c> → <c>"app_user"</c>) and <c>CREATE SCHEMA</c> renders to nothing.
+/// into the table name (<c>"app"."user"</c> → <c>"app.user"</c>) and <c>CREATE SCHEMA</c> renders to nothing.
 /// <c>RETURNING</c> is kept (SQLite ≥ 3.35).
 /// </summary>
 internal sealed class SqliteRenderer : SqlDialectRendererBase
@@ -55,11 +55,13 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
     // SQLite has no schemas: fold the module schema into a single prefixed, quoted table identifier.
-    public override string QualifyTable(string? schema, string name) =>
-        Quote(schema is null ? name : TableName(schema, name));
+    public override string QualifyTable(TableRef table) => Quote(TableName(table));
 
     /// <summary>The name of the table of a module schema, which SQLite compares ignoring case.</summary>
-    public static string TableName(string schema, string name) => schema + "_" + name;
+    // A name from db("…") is the whole name. A module name holds no dot, so otherwise the first one always separates
+    // the module from the entity (027).
+    public static string TableName(TableRef table) =>
+        table.Schema is null || table.IsNameExplicit ? table.Name : table.Schema + "." + table.Name;
 
     protected override string RenderTableExists(TableExistsStatement exists) => string.Empty;
 

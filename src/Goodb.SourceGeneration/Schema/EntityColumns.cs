@@ -7,15 +7,15 @@ namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
 /// Single source of truth for an entity's flat column layout (009 P-A): value columns in declaration
-/// order, followed by a <c>&lt;ref&gt;_id</c> foreign-key column for each single (to-one) reference in
-/// reference declaration order. Every place that SELECTs / RETURNs a full entity (the binding's
+/// order, followed by the foreign-key column of each single (to-one) reference, <c>&lt;ref&gt;_id</c> unless
+/// annotated, in reference declaration order. Every place that SELECTs / RETURNs a full entity (the binding's
 /// <c>SelectByKey</c>, a full-entity query <c>select a</c>, an insert/update <c>returning</c> entity)
 /// and the entity's materializer ctor MUST agree on this ordering, or positional reads misalign.
 /// To-many collections (Set/List/Bag/Map) are schema metadata only — they contribute no column.
 /// </summary>
 internal static class EntityColumns
 {
-    /// <summary>The single (to-one) references, in declaration order — each backs a <c>&lt;ref&gt;_id</c> column.</summary>
+    /// <summary>The single (to-one) references, in declaration order — each backs a column.</summary>
     internal static IEnumerable<ReferenceModel> ToOne(EntityModel entity) =>
         entity.References.Where(r => r.Kind == ReferenceKind.Ref);
 
@@ -56,11 +56,20 @@ internal static class EntityColumns
         return types;
     }
 
-    /// <summary>The resolved database column name for a to-one reference's foreign key (<c>&lt;ref&gt;_id</c>).</summary>
+    /// <summary>
+    /// The column of a to-one reference: the one <c>annotation column("…")</c> names, as written, or else
+    /// <c>&lt;ref&gt;_id</c>.
+    /// </summary>
     internal static string ForeignKeyColumn(
         ReferenceModel reference,
         NamingConvention convention
-    ) => NamingConventions.Resolve(reference.Name, null, convention) + "_id";
+    ) =>
+        NamingConventions.Resolve(
+            reference.Name,
+            reference.NameOverride,
+            convention,
+            suffix: "_id"
+        );
 
     /// <summary>The C# property name for a to-one reference's foreign-key scalar (e.g. <c>WriterId</c>).</summary>
     internal static string ForeignKeyProperty(ReferenceModel reference) =>
@@ -81,6 +90,30 @@ internal static class EntityColumns
         ReferenceModel reference,
         IReadOnlyDictionary<string, string> refPkDslTypes
     ) => refPkDslTypes.TryGetValue(reference.TargetEntity, out var type) ? type : "Uuid";
+
+    /// <summary>
+    /// What a constraint of the entity may name in <c>on (…)</c> and <c>check (…)</c>: its value members and its
+    /// to-one references, each of these standing for its column and typed as the key it refers to (027).
+    /// </summary>
+    internal static List<PropertyModel> ConstraintMembers(
+        EntityModel entity,
+        IReadOnlyDictionary<string, string> refPkDslTypes,
+        NamingConvention convention
+    )
+    {
+        var references = ToOne(entity)
+            .Select(x => new PropertyModel(
+                x.Name,
+                ForeignKeyDslType(x, refPkDslTypes),
+                ForeignKeyClrType(x, refPkDslTypes),
+                IsNullable: !x.IsRequired,
+                IsPrimary: false,
+                IsConcurrency: false,
+                NameOverride: ForeignKeyColumn(x, convention)
+            ));
+
+        return [.. entity.Properties, .. references];
+    }
 
     /// <summary>Value-column database names (declaration order) followed by the to-one FK columns.</summary>
     internal static List<string> SelectColumnNames(EntityModel entity, NamingConvention convention)

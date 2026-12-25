@@ -31,7 +31,7 @@ internal static class EntityBindingEmitter
     )
     {
         var key = entity.Properties.FirstOrDefault(p => p.IsPrimary);
-        var tableRef = new TableRef(schema, Table(entity, convention));
+        var tableRef = EntityTables.Of(entity, schema, convention);
         // Full-entity read layout: value columns then the to-one `<ref>_id` FK columns (009 P-A) — the same
         // order the entity materializer ctor reads.
         var colNames = EntityColumns.SelectColumnNames(entity, convention);
@@ -52,10 +52,10 @@ internal static class EntityBindingEmitter
                 $"internal static void Register() => {Abs}.Entities.EntityBindings.Register<{entity.Name}>(new {entity.Name}Binding());"
             )
             .Line()
-            .Line($"public string Schema => {Quote(schema)};")
+            .Line($"public string Schema => {Quote(tableRef.Schema!)};")
             .Line();
 
-        EmitCreateSchemaSql(writer, new CreateSchemaStatement(schema));
+        EmitCreateSchemaSql(writer, new CreateSchemaStatement(tableRef.Schema!));
         EmitCreateTableSql(writer, createTable);
         EmitForeignKeySql(writer, createTable);
         EmitMaterialize(writer, entity);
@@ -78,7 +78,7 @@ internal static class EntityBindingEmitter
     )
     {
         var refPkDslTypes = EntityColumns.KeyTypes(declared);
-        var tableRef = new TableRef(schema, Table(entity, convention));
+        var tableRef = EntityTables.Of(entity, schema, convention);
         var ddlColumns = entity.Properties.Select(p => ValueColumn(p, convention)).ToList();
 
         foreach (var reference in EntityColumns.ToOne(entity))
@@ -96,7 +96,11 @@ internal static class EntityBindingEmitter
         return new CreateTableStatement(
             tableRef,
             ddlColumns,
-            BuildTableConstraints(entity, convention),
+            BuildTableConstraints(
+                entity,
+                EntityColumns.ConstraintMembers(entity, refPkDslTypes, convention),
+                convention
+            ),
             ForeignKeys.Of(entity, declared, schema, convention)
         );
     }
@@ -108,13 +112,14 @@ internal static class EntityBindingEmitter
     // SQLite (both quote with "), so it is dialect-neutral for the current providers.
     private static List<ConstraintDef>? BuildTableConstraints(
         EntityModel entity,
+        IReadOnlyList<PropertyModel> members,
         NamingConvention convention
     )
     {
         var result = new List<ConstraintDef>();
-        var table = Table(entity, convention);
+        var table = EntityTables.NameOf(entity, convention);
         var colByMember = new Dictionary<string, string>();
-        foreach (var p in entity.Properties)
+        foreach (var p in members)
         {
             colByMember[p.Name] = Col(p, convention);
         }
@@ -257,7 +262,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            CheckDefinition.Write(c, entity, convention),
+                            CheckDefinition.Write(c, entity.Name, members, convention),
                             table,
                             col,
                             "check"
@@ -280,7 +285,7 @@ internal static class EntityBindingEmitter
                         new ConstraintDef(
                             ConstraintIrKind.Check,
                             [],
-                            CheckDefinition.Write(ec, entity, convention),
+                            CheckDefinition.Write(ec, entity.Name, members, convention),
                             ec.SqlName ?? ConstraintNames.Of(table, "check")
                         )
                     );
@@ -423,9 +428,6 @@ internal static class EntityBindingEmitter
 
         return "0";
     }
-
-    private static string Table(EntityModel entity, NamingConvention convention) =>
-        NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
 
     // A value column; the optimistic-concurrency token (012) defaults to 0 (incremented on update).
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)

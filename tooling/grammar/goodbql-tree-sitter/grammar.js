@@ -23,7 +23,11 @@ module.exports = grammar({
       $.group_definition,
     )),
 
-    module_declaration: $ => seq('module', $.identifier, ';'),
+    // `module sales db("public");`: the database schema of the module (027).
+    module_declaration: $ => seq('module', $.identifier, optional($.database_name), ';'),
+
+    // `db("table")` or `db("schema", "table")`.
+    database_name: $ => seq('db', '(', $.string_literal, optional(seq(',', $.string_literal)), ')'),
 
     // --- Schema (.goql) ---------------------------------------------------
 
@@ -42,6 +46,7 @@ module.exports = grammar({
       'entity',
       $.identifier,
       optional($.extends_clause),
+      optional($.database_name),
       '{',
       repeat($.entity_member),
       '}',
