@@ -139,6 +139,14 @@ internal readonly record struct ExactDecimal
         return _scale > places ? Rounded(this, places) : this;
     }
 
+    /// <summary>Orders two numbers by value, however many places each is written with.</summary>
+    public int CompareTo(ExactDecimal other)
+    {
+        var scale = Math.Max(_scale, other._scale);
+
+        return UnscaledAt(scale).CompareTo(other.UnscaledAt(scale));
+    }
+
     public override string ToString()
     {
         var digits = BigInteger

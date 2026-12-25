@@ -10,7 +10,7 @@ namespace Goodb.Providers.ConformanceTests;
 /// <summary>The collation that lets SQLite compare the <c>TEXT</c> of a <c>Decimal</c> by its value.</summary>
 public sealed class SqliteDecimalTests
 {
-    // Text that no Decimal holds, written by another tool into the column.
+    // Text written by another tool into the column: what is not a number, and numbers beyond a decimal.
     private const string ForeignRows = """
         INSERT INTO "money_product" ("id", "price", "stock") VALUES
             (1, 'abc', 0), (2, '10', 0), (3, '', 0), (4, '1e2', 0), (5, '1e40', 0), (6, ' 9 ', 0),
@@ -27,12 +27,12 @@ public sealed class SqliteDecimalTests
         var ordered = await session.ProductIdsByPrice().ToListAsync();
         var above = await session.ProductIdsAbove(10m).ToListAsync();
 
-        // Numbers: 2, ' 9 ', 10, 1e2. Then '', -1e40, 1e40, ABD, abc, the unpaired surrogate; a blob is after all text.
+        // Numbers: -1e40, 2, ' 9 ', 10, 1e2, 1e40. Then '', ABD, abc, the unpaired surrogate; a blob is after all text.
         await Assert
             .That(string.Join(' ', ordered.Select(x => x.Id)))
-            .IsEqualTo("10 6 2 4 3 8 5 7 1 11 9");
+            .IsEqualTo("8 10 6 2 4 5 3 7 1 11 9");
 
-        await Assert.That(string.Join(' ', above.Select(x => x.Id))).IsEqualTo("4 3 8 5 7 1 11 9");
+        await Assert.That(string.Join(' ', above.Select(x => x.Id))).IsEqualTo("4 5 3 7 1 11 9");
 
         // Reading such a row fails in the driver with an exception, as before; the process survives the filter.
         await Assert.That(await session.Priced(10m).ToListAsync()).Count().IsEqualTo(1);

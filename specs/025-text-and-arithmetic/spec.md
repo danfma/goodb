@@ -97,7 +97,7 @@ fixed at build time, one text per dialect.
   required column refuses it, an optional column stores it, and a
   selected value that is required fails to read. A `Decimal` division by zero fails on both.
 - A `Float` is computed with single precision on PostgreSQL and with double precision on SQLite, so the last digits can differ.
-- A `Decimal` beyond the magnitude of a `decimal` is stored, and reading it fails. SQLite compares two values that differ only beyond the
-  digits of a `decimal` as equal, which PostgreSQL does not; only a value computed inside a comparison can have them.
+- A `Decimal` beyond the magnitude of a `decimal` is stored, and reading it fails. Both databases compare and sort such a value, and one
+  with more digits than a `decimal` holds, by its number.
 - `Length` counts code points, not the UTF-16 units of C#.
 - The case rules of PostgreSQL follow the collation of the database.
