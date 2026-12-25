@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace Goodb.SourceGeneration.Command;
+namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
 /// Whether a GoodbQL string literal is a JSON document. A literal cannot hold a double quote, so no document it

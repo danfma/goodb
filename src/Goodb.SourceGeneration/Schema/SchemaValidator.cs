@@ -123,6 +123,14 @@ internal static class SchemaValidator
                 {
                     diagnostics.Add(TypeMismatch(c, p));
                 }
+                else if (ConstraintArguments.ShapeProblem(c) is { } shape)
+                {
+                    diagnostics.Add(shape);
+                }
+                else
+                {
+                    diagnostics.AddRange(ConstraintArguments.ValueProblems(c, p));
+                }
 
                 CheckMemberRefs(c, entity, diagnostics);
                 CheckMixedTypes(c, entity, diagnostics);
@@ -138,6 +146,17 @@ internal static class SchemaValidator
         // Entity-level: `on (…)` targets + check refs (ORM031) + annotations.
         foreach (var c in entity.Constraints)
         {
+            if (IgnoredByTheEntity(c) is { } ignored)
+            {
+                diagnostics.Add(ignored);
+                continue;
+            }
+
+            if (ConstraintArguments.ShapeProblem(c) is { } shape)
+            {
+                diagnostics.Add(shape);
+            }
+
             foreach (var target in c.Targets)
             {
                 var member = entity.Properties.FirstOrDefault(x => x.Name == target);
@@ -167,6 +186,27 @@ internal static class SchemaValidator
         {
             ValidateAnnotation(a, diagnostics);
         }
+    }
+
+    // Only these have a lowering at the level of the entity; any other one would have no effect.
+    private static DiagnosticInfo? IgnoredByTheEntity(ConstraintModel constraint)
+    {
+        var problem = constraint.Kind switch
+        {
+            ConstraintKind.Check => null,
+            ConstraintKind.Unique or ConstraintKind.Primary => constraint.Targets.Count > 0
+                ? null
+                : $"constraint '{KindName(constraint.Kind)}' of an entity names its members with 'on (…)'",
+            _ => $"constraint '{KindName(constraint.Kind)}' belongs in the block of a member",
+        };
+
+        return problem is null
+            ? null
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                constraint.Location,
+                new EquatableArray<string>([problem])
+            );
     }
 
     // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
@@ -275,7 +315,6 @@ internal static class SchemaValidator
             foreach (var argument in constraint.Args)
             {
                 CheckLiteral(argument.Value, member);
-                CheckRange(argument.Value, member);
             }
         }
 
@@ -325,18 +364,6 @@ internal static class SchemaValidator
             }
         }
 
-        void CheckRange(string text, PropertyModel target)
-        {
-            if (
-                IsBound(constraint.Kind)
-                && target.DslType is "Float" or "Double"
-                && !FloatingPointLiteral.IsInRange(target.DslType, text)
-            )
-            {
-                ReportAnotherType(text, target);
-            }
-        }
-
         void ReportAnotherType(string text, PropertyModel target) =>
             Report(
                 DiagnosticDescriptors.LiteralOfAnotherType,
@@ -355,15 +382,6 @@ internal static class SchemaValidator
                 )
             );
     }
-
-    // Whether the arguments of the constraint limit the value of the member by order.
-    private static bool IsBound(ConstraintKind kind) =>
-        kind
-            is ConstraintKind.Max
-                or ConstraintKind.Min
-                or ConstraintKind.MaxExclusive
-                or ConstraintKind.MinExclusive
-                or ConstraintKind.Range;
 
     // How a literal of the type is written in a constraint, for the diagnostic.
     private static string Written(string dslType) =>
@@ -466,7 +484,7 @@ internal static class SchemaValidator
                 or "Date"
                 or "Time";
 
-    private static string KindName(ConstraintKind kind) =>
+    public static string KindName(ConstraintKind kind) =>
         kind switch
         {
             ConstraintKind.Unique => "unique",

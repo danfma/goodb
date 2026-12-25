@@ -840,7 +840,16 @@ internal sealed class SchemaParser
                 _pos += 2; // name '='
             }
 
-            if (Current.IsNumber || Current.Kind is TokenKind.String or TokenKind.Identifier)
+            var isNegative =
+                Current.Kind == TokenKind.Unknown && Current.Text == "-" && Peek().IsNumber;
+
+            if (isNegative)
+            {
+                _pos++; // '-'
+                args.Add(new ConstraintArg(argName, "-" + Current.Text));
+                _pos++;
+            }
+            else if (Current.IsNumber || Current.Kind is TokenKind.String or TokenKind.Identifier)
             {
                 args.Add(
                     new ConstraintArg(argName, Current.Text, Current.Kind == TokenKind.String)

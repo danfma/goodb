@@ -214,3 +214,21 @@ mutation update_named_like_keywords(default: Uuid, class: String) {
     s.text = class
   }
 }
+
+entity Gauge {
+  id: Int { constraint primary; }
+  level: Int { constraint range(min = -5, max = -1); }
+  ratio: Double { constraint min_exclusive(-0.5); }
+  balance: Decimal { constraint max(-1.25); }
+  pick: Int { constraint one_of(-1, -2); }
+}
+
+mutation insert_gauge(id: Int, level: Int, ratio: Double, balance: Decimal, pick: Int) {
+  insert Gauge g {
+    g.id = id
+    g.level = level
+    g.ratio = ratio
+    g.balance = balance
+    g.pick = pick
+  }
+}
