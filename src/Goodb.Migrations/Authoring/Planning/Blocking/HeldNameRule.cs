@@ -55,7 +55,7 @@ internal static class HeldNameRule
 
         return OfKeptTables(left)
             .Concat(OfKeptColumns(match, replayed, blockage, left))
-            .Concat(OfLeavingMembers(match))
+            .Concat(OfLeavingMembers(match, blockage))
             .Concat(OfBlockedEntities(match, blockage));
     }
 
@@ -99,19 +99,22 @@ internal static class HeldNameRule
             .Select(x => new HeldName(schemas[x.Entity], x.Entity, x.Column.Member, x.Unique));
     }
 
-    private static IEnumerable<HeldName> OfLeavingMembers(SchemaMatch match) =>
-        match.Pairs.SelectMany(pair =>
-            pair.Difference.GoneMembers.SelectMany(member =>
-                pair.Source.ConstraintsOf(member.Name)
-                    .Where(x => x.Role == ConstraintRole.Unique)
-                    .Select(x => new HeldName(
-                        pair.Target.Table.Schema!,
-                        pair.QualifiedName,
-                        member.Name,
-                        x.DatabaseName
-                    ))
-            )
-        );
+    // Those of a blocked entity are among all of its names, below.
+    private static IEnumerable<HeldName> OfLeavingMembers(SchemaMatch match, Blockage blockage) =>
+        match
+            .Pairs.Where(x => !blockage.Holds(x.QualifiedName))
+            .SelectMany(pair =>
+                pair.Difference.GoneMembers.SelectMany(member =>
+                    pair.Source.ConstraintsOf(member.Name)
+                        .Where(x => x.Role == ConstraintRole.Unique)
+                        .Select(x => new HeldName(
+                            pair.Target.Table.Schema!,
+                            pair.QualifiedName,
+                            member.Name,
+                            x.DatabaseName
+                        ))
+                )
+            );
 
     // A blocked entity stays as it is, live or kept, with its names.
     private static IEnumerable<HeldName> OfBlockedEntities(SchemaMatch match, Blockage blockage) =>

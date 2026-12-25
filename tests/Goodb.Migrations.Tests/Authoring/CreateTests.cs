@@ -548,6 +548,21 @@ public class CreateTests
             .Contains("\"held\" is the name of a constraint that `m.Item` keeps");
     }
 
+    // What leaves a blocked entity has not left yet, so it holds nothing where the entity would go.
+    [Test]
+    public async Task A_name_of_a_blocked_entity_is_free_in_the_schema_it_does_not_move_to()
+    {
+        var text = Created(
+            [
+                "create module m; create entity Item { @primary id: Int; @unique(name: \"held\") code: Int?; a: Int?; }",
+            ],
+            "module m; @table(schema: \"other\") entity Item { @primary id: Int; @column(\"a\") b: Int?; }"
+                + " @table(schema: \"other\") entity Note { @primary id: Int; @unique(name: \"held\") text: Int?; }"
+        );
+
+        await Assert.That(text).Contains("entity Note {");
+    }
+
     [Test]
     public async Task A_member_over_the_column_of_another_that_left_is_todo()
     {
