@@ -24,8 +24,6 @@ if (!CommandWords.Recognizes(args, commands))
     return 1;
 }
 
-ConsoleApp.LogError = static message => Console.Error.WriteLine(message);
-
 var app = ConsoleApp.Create();
 app.UseFilter<ReportFailures>();
 app.Add("migration create", MigrationCommands.CreateAsync);
