@@ -31,9 +31,7 @@ public sealed class FilledDocumentationTests
     [Test]
     public async Task An_insert_names_what_the_database_and_the_schema_fill()
     {
-        var documentation = Documentation(
-            "mutation place() { insert Order o { o.total = 1 } }"
-        );
+        var documentation = Documentation("mutation place() { insert Order o { o.total = 1 } }");
 
         await Assert
             .That(documentation)

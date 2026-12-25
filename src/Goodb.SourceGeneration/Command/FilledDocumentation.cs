@@ -20,9 +20,7 @@ internal static class FilledDocumentation
 
         // With one command the member alone says which it is.
         string Name(EntityModel entity, PropertyModel member) =>
-            commands.Count == 1
-                ? $"<c>{member.Name}</c>"
-                : $"<c>{entity.Name}.{member.Name}</c>";
+            commands.Count == 1 ? $"<c>{member.Name}</c>" : $"<c>{entity.Name}.{member.Name}</c>";
 
         var database = new List<string>();
         var schema = new List<string>();
