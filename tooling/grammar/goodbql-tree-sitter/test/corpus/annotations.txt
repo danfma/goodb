@@ -286,3 +286,100 @@ entity E { a: Int; }
       (identifier)
       (type_expression
         (primitive_type)))))
+
+==================
+A comma between assignments, or none
+==================
+
+mutation put(id: Int, n: Int) {
+  insert E e { e.id = id, e.n = n }
+  on conflict (e.id) update { e.n = n, }
+}
+
+mutation bump(id: Int) {
+  update E e
+  where e.id == id
+  set { e.n += 1, e.m -= 1 }
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type)))
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (insert_statement
+        (identifier)
+        (identifier)
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))
+        (conflict_clause
+          (expression
+            (member_expression
+              (expression
+                (identifier))
+              (identifier)))
+          (assignment
+            (member_expression
+              (expression
+                (identifier))
+              (identifier))
+            (expression
+              (identifier)))))))
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (update_statement
+        (identifier)
+        (identifier)
+        (where_clause
+          (expression
+            (binary_expression
+              (expression
+                (member_expression
+                  (expression
+                    (identifier))
+                  (identifier)))
+              (binary_operator)
+              (expression
+                (identifier)))))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (number_literal)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (number_literal)))))))

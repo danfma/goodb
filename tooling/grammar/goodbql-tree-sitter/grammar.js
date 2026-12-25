@@ -214,7 +214,7 @@ module.exports = grammar({
       $.identifier,
       optional($.identifier),
       '{',
-      repeat($.assignment),
+      repeat(seq($.assignment, optional(','))),
       '}',
       optional($.conflict_clause),
     ),
@@ -225,7 +225,7 @@ module.exports = grammar({
       '(',
       seq($.expression, repeat(seq(',', $.expression))),
       ')',
-      choice('ignore', seq('update', '{', repeat($.assignment), '}')),
+      choice('ignore', seq('update', '{', repeat(seq($.assignment, optional(','))), '}')),
     ),
 
     update_statement: $ => seq(
@@ -235,7 +235,7 @@ module.exports = grammar({
       repeat($.where_clause),
       'set',
       '{',
-      repeat($.assignment),
+      repeat(seq($.assignment, optional(','))),
       '}',
     ),
 
