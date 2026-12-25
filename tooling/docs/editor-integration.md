@@ -1,6 +1,7 @@
 # GoodbQL Editor Integration Guide
 
-This document explains how to get good syntax highlighting for GoodbQL (`.goql` files) in various editors and environments.
+This document explains how to get good syntax highlighting for GoodbQL (`.goql` files) and its migrations (`.goqm` files)
+in various editors and environments.
 
 > **Current Status (2026)**: Best experience is available in VS Code. Zed support is available via dev extension. GitHub and other repository viewers have best-effort support.
 
@@ -8,11 +9,12 @@ This document explains how to get good syntax highlighting for GoodbQL (`.goql` 
 
 Install the official **GoodbQL** extension from the VS Code Marketplace.
 
-The extension activates automatically for `.goql` files and provides:
+The extension activates automatically for `.goql` and `.goqm` files and provides:
 - Syntax highlighting
 - Bracket matching
 - Comment toggling
 - Basic auto-closing pairs
+- In migrations, SQL highlighting inside `sql` blocks (see the extension's README for where it is approximate)
 
 No manual configuration is required.
 
@@ -23,7 +25,8 @@ No manual configuration is required.
 
 The extension provides syntax highlighting powered by the shared Tree-sitter grammar, along with bracket matching and basic structure support.
 
-Note: For the best experience, the Tree-sitter grammar under `tooling/grammar/goodbql-tree-sitter/` must be present.
+Zed builds the grammars from the commits that `tooling/zed-goodbql/extension.toml` names. For SQL highlighting inside the
+`sql` blocks of a migration, install Zed's **SQL** extension as well.
 
 ## Repository Viewers (GitHub, GitLab, etc.)
 
@@ -35,7 +38,7 @@ Add this to your repository's `.gitattributes`:
 
 ```gitattributes
 *.goql linguist-language=TypeScript
-*.goql linguist-language=TypeScript
+*.goqm linguist-language=TypeScript
 ```
 
 **Tips for better results:**

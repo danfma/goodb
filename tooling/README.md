@@ -4,7 +4,8 @@ This directory contains editor integrations, grammars, and supporting tooling fo
 
 ## Structure
 
-- `grammar/` — The portable grammar (Tree-sitter primary + TextMate secondary). Single source of truth.
+- `grammar/` — The portable grammars (Tree-sitter primary + TextMate secondary), of `.goql` files and of migrations
+  (`.goqm`). Single source of truth.
 - `vscode-goodbql/` — Official VS Code extension (syntax highlighting + language configuration).
 - `docs/` — Editor integration guides.
 
