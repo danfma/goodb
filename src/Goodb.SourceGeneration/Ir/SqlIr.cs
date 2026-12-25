@@ -165,7 +165,9 @@ internal sealed record CreateTableStatement(
     TableRef Table,
     IReadOnlyList<ColumnDef> Columns,
     IReadOnlyList<ConstraintDef>? TableConstraints = null,
-    IReadOnlyList<ForeignKeyDef>? ForeignKeys = null
+    IReadOnlyList<ForeignKeyDef>? ForeignKeys = null,
+    // The entity that the table holds, as module.Entity, which the schema snapshot records.
+    string? Entity = null
 ) : SqlStatement;
 
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>

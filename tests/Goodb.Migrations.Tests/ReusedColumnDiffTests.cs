@@ -137,6 +137,105 @@ public sealed class ReusedColumnDiffTests
         }
     }
 
+    [Test]
+    public async Task Two_entities_that_exchange_their_tables_are_both_reported()
+    {
+        var before = Tables(Of("first", "desk.Inbox"), Of("second", "desk.Archive"));
+        var after = Tables(Of("second", "desk.Inbox"), Of("first", "desk.Archive"));
+
+        var diff = SchemaDiffer.Diff(before, after);
+
+        await Assert.That(diff.Operations).IsEmpty();
+        var reports = diff.Unsupported.Select(x => x.Description).Order().ToList();
+        await Assert.That(reports.Count).IsEqualTo(2);
+        await Assert.That(reports[0]).Contains("Table 'first' held entity 'desk.Inbox'");
+        await Assert.That(reports[0]).Contains("now holds entity 'desk.Archive'");
+        await Assert.That(reports[1]).Contains("Table 'second'");
+    }
+
+    [Test]
+    public async Task An_entity_that_moves_to_the_table_of_one_that_left_is_reported()
+    {
+        var before = Tables(Of("first", "desk.Inbox"), Of("second", "desk.Archive"));
+        var after = Tables(Of("second", "desk.Inbox"));
+
+        var diff = SchemaDiffer.Diff(before, after);
+
+        await Assert.That(diff.Unsupported.Single().Description).Contains("Table 'second'");
+        await Assert.That(diff.Operations.Single()).IsTypeOf<DropTableOperation>();
+    }
+
+    // @table keeps the table of a renamed entity, whose new name no table had.
+    [Test]
+    public async Task An_entity_renamed_with_the_table_it_had_is_not_reported()
+    {
+        var diff = SchemaDiffer.Diff(
+            Tables(Of("first", "desk.Inbox")),
+            Tables(Of("first", "desk.Incoming"))
+        );
+
+        await Assert.That(diff.IsEmpty).IsTrue();
+        await Assert.That(diff.Unsupported).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(null, "desk.Archive")]
+    [Arguments("desk.Inbox", null)]
+    public async Task A_snapshot_without_entities_says_nothing_about_them(
+        string? before,
+        string? after
+    )
+    {
+        var diff = SchemaDiffer.Diff(
+            Tables(Of("first", before), Of("second", "desk.Archive")),
+            Tables(Of("first", after), Of("second", "desk.Archive"))
+        );
+
+        await Assert.That(diff.IsEmpty).IsTrue();
+        await Assert.That(diff.Unsupported).IsEmpty();
+    }
+
+    // A migration written before entities were recorded has to keep its content hash.
+    [Test]
+    public async Task An_entity_is_written_in_an_artifact_only_where_it_is_known()
+    {
+        var dir = Directory.CreateTempSubdirectory("goodb_entities_").FullName;
+
+        try
+        {
+            var first = MigrationRunner.Create(Tables(Of("first", null)), dir, "init");
+
+            var second = MigrationRunner.Create(
+                Tables(Of("first", "desk.Inbox"), Of("second", "desk.Archive")),
+                dir,
+                "archive"
+            );
+
+            var third = MigrationRunner.Create(
+                Tables(Of("first", "desk.Inbox")),
+                dir,
+                "no_archive"
+            );
+
+            await Assert.That(await File.ReadAllTextAsync(first.Path!)).DoesNotContain("Entity");
+            await Assert.That(await File.ReadAllTextAsync(second.Path!)).Contains("desk.Archive");
+            await Assert.That(third.Refusal).IsNull();
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static TableSnapshot Of(string table, string? entity) =>
+        Fixtures.Table("desk", table, [Fixtures.Col("id", "Int", pk: true)]) with
+        {
+            Entity = entity,
+        };
+
+    private static SchemaSnapshot Tables(params TableSnapshot[] tables) =>
+        Fixtures.Snapshot(tables);
+
     private static ColumnSnapshot Held(string column, string? member) =>
         Fixtures.Col(column, "Int") with
         {

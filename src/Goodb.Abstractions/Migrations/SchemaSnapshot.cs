@@ -37,6 +37,14 @@ public sealed record TableSnapshot(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsNameExplicit { get; init; }
+
+    /// <summary>
+    /// The entity that the table holds, as <c>module.Entity</c>, so that entities that exchange their tables are told
+    /// apart from ones that did not change. <see langword="null"/> in a migration written before it was recorded, and
+    /// then left out of the artifact, which keeps its content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Entity { get; init; }
 }
 
 /// <summary>One column in a <see cref="TableSnapshot"/>.</summary>

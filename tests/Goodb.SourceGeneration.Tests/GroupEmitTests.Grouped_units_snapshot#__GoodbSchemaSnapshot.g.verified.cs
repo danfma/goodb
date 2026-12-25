@@ -23,6 +23,6 @@ internal static class __GoodbSchemaSnapshot
                     },
                     new global::System.Collections.Generic.List<global::Goodb.Abstractions.Migrations.ConstraintSnapshot>
                     {
-                    })
+                    }) { Entity = "shop.Product" }
             });
 }

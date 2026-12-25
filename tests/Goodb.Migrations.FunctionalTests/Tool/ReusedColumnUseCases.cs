@@ -17,6 +17,45 @@ public sealed class ReusedColumnUseCases
             }
             """;
 
+    private static string Lists(string inbox, string archive) =>
+        $$"""
+            module planner;
+
+            @table("{{inbox}}")
+            entity Inbox { @primary id: Int; title: String; }
+
+            @table("{{archive}}")
+            entity Archive { @primary id: Int; title: String; }
+            """;
+
+    [Test]
+    public async Task Entities_that_exchange_their_tables_are_not_recorded_in_silence()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", Lists("first_list", "second_list"));
+        var database = await ToolDatabase.CreateAsync();
+
+        var first = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
+        await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Transcript);
+        var applied = await solution.GoodbAsync("App", "migration", "apply", "-c", database);
+        await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
+
+        solution.Write("App/schema/app.goql", Lists("second_list", "first_list"));
+
+        var swapped = await solution.GoodbAsync("App", "migration", "create", "--name", "swap");
+
+        await Assert.That(swapped.ExitCode).IsNotEqualTo(0).Because(swapped.Transcript);
+        await Assert
+            .That(swapped.Error)
+            .Contains("held entity 'planner.Inbox' and now holds entity 'planner.Archive'");
+        await Assert
+            .That(swapped.Error)
+            .Contains("held entity 'planner.Archive' and now holds entity 'planner.Inbox'");
+
+        var status = await solution.GoodbAsync("App", "migration", "status", "-c", database);
+        await Assert.That(status.Output).Contains("State: Drift").Because(status.Transcript);
+    }
+
     [Test]
     public async Task References_that_exchange_their_columns_are_not_recorded_in_silence()
     {

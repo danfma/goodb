@@ -113,13 +113,28 @@ internal static class SchemaSnapshotEmitter
             );
         }
 
-        sb.AppendLine(
-            "                    })" + NameMark(t.Table.IsNameExplicit) + (last ? "" : ",")
-        );
+        sb.AppendLine("                    })" + TableMarks(t) + (last ? "" : ","));
     }
 
     private static string MemberMark(string? member) =>
         member is null ? "" : $" {{ Member = {Str(member)} }}";
+
+    private static string TableMarks(CreateTableStatement table)
+    {
+        var marks = new List<string>();
+
+        if (table.Table.IsNameExplicit)
+        {
+            marks.Add("IsNameExplicit = true");
+        }
+
+        if (table.Entity is { } entity)
+        {
+            marks.Add($"Entity = {Str(entity)}");
+        }
+
+        return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";
+    }
 
     // Said only of a name that @table gave (027).
     private static string NameMark(bool isNameExplicit) =>
