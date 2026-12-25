@@ -407,7 +407,7 @@ internal static class CommandEmitter
                         $"'{assignment.Value.Text}' is a list; it is only written after 'in' and 'not in'"
                     ) with
                     {
-                        Location = assignment.Value.Location!,
+                        Location = assignment.Value.Location,
                     }
                 );
 

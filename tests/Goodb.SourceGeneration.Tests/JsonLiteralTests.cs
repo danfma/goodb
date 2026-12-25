@@ -222,6 +222,27 @@ public sealed class JsonLiteralTests
             );
     }
 
+    // What a jsonb does not hold is a document all the same, so the author is told of the limit.
+    [Test]
+    [Arguments("""@default("nope") body: Json;""", false)]
+    [Arguments("""@default("\"\u0000\"") body: Json;""", true)]
+    [Arguments("""@default("nope") body: JsonText;""", false)]
+    public async Task A_default_refuses_another_text(string member, bool isOfABinaryDocument)
+    {
+        var run = RunOf($"entity Bad {{ @primary id: Int; {member} }}");
+
+        var diagnostic = await Assert.That(run.Diagnostics).HasSingleItem();
+        var message = diagnostic!.GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM058");
+        await Assert.That(message).Contains("write a JSON document in quotes");
+
+        if (isOfABinaryDocument)
+        {
+            await Assert.That(message).Contains("no half of a surrogate pair");
+        }
+    }
+
     [Test]
     public async Task A_schema_takes_documents_with_members()
     {

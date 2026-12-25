@@ -1131,7 +1131,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor JsonLiteralForm = new(
         id: "ORM290",
         title: "Text that is not a JSON document",
-        messageFormat: "'{0}' is not a JSON document that the column takes; write the document with \\\" before each quote of it, such as \"{{\\\"name\\\": \\\"Ada\\\"}}\" (a Json takes no \\u0000 and no half of a surrogate pair)",
+        messageFormat: "'{0}' is not a JSON document that the column takes; {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

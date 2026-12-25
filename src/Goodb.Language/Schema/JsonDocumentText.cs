@@ -10,10 +10,6 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class JsonDocumentText
 {
-    /// <summary>What an author is told about writing one, in a diagnostic.</summary>
-    public const string HowToWrite =
-        "write a JSON document in quotes, with \\\" before each quote of it, such as \"{\\\"name\\\": \\\"Ada\\\"}\"";
-
     private static readonly Regex Scalar = new(
         @"\G(-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?|true|false|null)",
         RegexOptions.CultureInvariant
@@ -31,6 +27,11 @@ internal static class JsonDocumentText
             + @"|\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2})*""",
         RegexOptions.CultureInvariant
     );
+
+    /// <summary>What an author is told about writing one of <paramref name="dslType"/>, in a diagnostic.</summary>
+    public static string HowToWrite(string dslType) =>
+        "write a JSON document in quotes, with \\\" before each quote of it, such as \"{\\\"name\\\": \\\"Ada\\\"}\""
+        + (dslType == "Json" ? " (a Json takes no \\u0000 and no half of a surrogate pair)" : "");
 
     // What is open is kept in a stack of its own instead of recursed over: a stack overflow takes the compiler down.
     public static bool IsValid(string text, string dslType)

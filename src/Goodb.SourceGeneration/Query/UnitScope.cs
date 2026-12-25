@@ -350,6 +350,18 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         PropertyModel? member
     )
     {
+        if (literal.Kind == LiteralKind.Text && expected is { IsJson: true } json)
+        {
+            Report(
+                DiagnosticDescriptors.JsonLiteralForm,
+                literal.Location,
+                literal.Text,
+                JsonDocumentText.HowToWrite(json.Name)
+            );
+
+            return;
+        }
+
         if (literal.Kind == LiteralKind.Text && FormRefusal(expected) is { } descriptor)
         {
             Report(descriptor, literal.Location, literal.Text);
@@ -415,7 +427,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             "LocalDateTime" => DiagnosticDescriptors.LocalDateTimeLiteralForm,
             "Date" => DiagnosticDescriptors.DateLiteralForm,
             "Time" => DiagnosticDescriptors.TimeLiteralForm,
-            "Json" or "JsonText" => DiagnosticDescriptors.JsonLiteralForm,
             _ => null,
         };
 

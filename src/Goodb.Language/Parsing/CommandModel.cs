@@ -162,6 +162,6 @@ internal enum CommandValueKind
 internal sealed record CommandValue(
     CommandValueKind Kind,
     string Text,
-    LocationInfo? Location = null,
+    LocationInfo Location,
     Expression? Tree = null
 );

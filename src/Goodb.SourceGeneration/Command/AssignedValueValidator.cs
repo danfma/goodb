@@ -86,7 +86,7 @@ internal sealed class AssignedValueValidator(
 
         return problem with
         {
-            Location = assignment.Value.Location!,
+            Location = assignment.Value.Location,
         };
     }
 
@@ -141,7 +141,7 @@ internal sealed class AssignedValueValidator(
             ),
         };
 
-        return problem is null ? null : problem with { Location = assignment.Value.Location! };
+        return problem is null ? null : problem with { Location = assignment.Value.Location };
     }
 
     private DiagnosticInfo Report(DiagnosticDescriptor descriptor, params string[] args) =>
@@ -193,7 +193,7 @@ internal sealed class AssignedValueValidator(
             "Uuid" => "write it in quotes, such as \"0f8fad5b-d9cb-469f-a165-70867728950e\"",
             "Date" => "write \"yyyy-MM-dd\"",
             "Time" => "write \"HH:mm:ss\"",
-            "Json" or "JsonText" => JsonDocumentText.HowToWrite,
+            "Json" or "JsonText" => JsonDocumentText.HowToWrite(dslType),
             _ => "pass a parameter",
         };
 }
