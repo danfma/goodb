@@ -24,6 +24,20 @@ entity OrganizationMembershipInvitationRevocation {
   }
 }
 
+# A composite key of a table whose name leaves no room for `_pkey`.
+entity OrganizationMembershipInvitationRevocationAuditTrailEntryRecord {
+  invitation: Int;
+  attempt: Int;
+  constraint primary on (invitation, attempt);
+}
+
+mutation add_record(invitation: Int, attempt: Int) {
+  insert OrganizationMembershipInvitationRevocationAuditTrailEntryRecord r {
+    r.invitation = invitation
+    r.attempt = attempt
+  }
+}
+
 mutation add_revocation(id: Int, first: Int, second: Int) {
   insert OrganizationMembershipInvitationRevocation r {
     r.id = id

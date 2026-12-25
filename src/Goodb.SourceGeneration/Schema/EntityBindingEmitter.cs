@@ -328,7 +328,7 @@ internal static class EntityBindingEmitter
                             ConstraintIrKind.PrimaryKey,
                             cols,
                             null,
-                            ec.SqlName ?? $"{table}_pkey"
+                            ec.SqlName ?? ConstraintNames.Of(table, "pkey")
                         )
                     );
                 }
