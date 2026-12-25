@@ -25,6 +25,12 @@ internal sealed class PreparedMigration
         Schemas = schemas;
     }
 
+    /// <summary>Why there is no SQL for it on this database (<c>ORM243</c>), or null.</summary>
+    public MigrationRefusal? Unwritable { get; private init; }
+
+    /// <summary>What is said when it runs: what of it does not run on this database.</summary>
+    public IReadOnlyList<string> Notes { get; private init; } = [];
+
     public MigrationFileName File { get; }
 
     /// <summary>The hash of the file, which with the name is its identity.</summary>
@@ -51,7 +57,9 @@ internal sealed class PreparedMigration
         MigrationFileName file,
         MigrationHash hash,
         IReadOnlyList<SourcedChange> changes,
-        bool withoutTransaction = false
+        bool withoutTransaction = false,
+        MigrationRefusal? unwritable = null,
+        IReadOnlyList<string>? notes = null
     )
     {
         var isKeptWhole = changes.All(x =>
@@ -72,6 +80,10 @@ internal sealed class PreparedMigration
             !withoutTransaction,
             [.. changes.Select(x => x.Change.Deletes).OfType<string>()],
             [.. changes.SelectMany(x => x.Change.Schemas.Select(y => (y, x.Source)))]
-        );
+        )
+        {
+            Unwritable = unwritable,
+            Notes = notes ?? [],
+        };
     }
 }

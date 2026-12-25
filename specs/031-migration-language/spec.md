@@ -957,6 +957,8 @@ The number is never stored: a developer who applied `0002_add_email` and then re
   replay checked file order, not this one. So `apply` first replays in **this database's order** (history by position, then
   pending) and refuses with `ORM242` if that fails or ends in another schema than file order. Data statements and `sql` that run in
   another order than the files are reported as a warning, since the replay does not see what they do. The remedy for a development database is to create it again.
+"Another schema" is told by the live schema and by what is kept. The pending migrations run with the SQL of the replay in
+this database's order, since a statement's SQL depends on what stands before it.
 
 ## Commands
 
@@ -981,7 +983,9 @@ nothing applied. So it answers while an `apply` runs, reporting what is committe
 without the lock when the history table is there; without one it creates it, and waits for the lock.)
 
 A migration that fails is named: file, line, the SQL, the message of the database, and what was applied before it
-(`ORM244` for rows that refuse, `ORM251` otherwise). Without a transaction, also which statements of that file ran; a
+(`ORM244` for rows that refuse, `ORM251` otherwise). A migration with no SQL for PostgreSQL (`ORM243`) stops `apply` in
+its turn, as one that drops without `--allow-destructive` does, and `script` writes nothing with it. A `sql` block for
+SQLite alone is warned about. Without a transaction, also which statements of that file ran; a
 cancellation says the same.
 "Rows that refuse" are the failures of the statements the tool writes for a required column, a `unique`, a `check` or a
 foreign key, which come with the query that finds them; a failure of the same SQLSTATE in a `sql` block is `ORM251`. A
@@ -995,6 +999,10 @@ ran, and one whose answer was lost is said to have perhaps taken effect.
 
 The client gives each statement the time limit of its connection (`Command Timeout`, 30 seconds by default in Npgsql),
 which a large index or table needs raised.
+
+Over a history that cannot be read (`ORM246`) `status` says `Diverged`, and nothing of what is pending.
+`mark --applied` refuses a migration that is recorded, and `mark --forget` one that is not, both with `ORM250`;
+`--forget` takes the name of a migration that no file has.
 
 `status` without a connection reports drift and the state of the files, which is what CI needs. It ends with 1 when
 `Diverged`, and with `--check` also when `Pending` or `Drift`. A CI job therefore runs
@@ -1114,7 +1122,8 @@ For a database that already has its tables: records the migrations up to `--thro
 running them, on either database. It refuses when the history is not empty or when a table or column of the **replayed
 schema at that point** is missing; lists constraints it does not find by name, and foreign keys that are still on kept
 columns (nothing will remove them: `remove constraint "…"` in a new migration does); does not compare types; and says that
-data and `sql` statements in those files did not run. A `unique` that the database folded into another is
+data and `sql` statements in those files did not run. A kept table or column that is missing is listed and does not
+refuse: a database made of a schema has none. A `unique` that the database folded into another is
 [not looked for](#the-check-the-design-stands-on).
 
 **Names from older versions of Goodb.** A database may hold a key or `unique` under another name than the files derive.
@@ -1177,7 +1186,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM247` | `without transaction` rules | yes | `0007_idx.goqm(3): one statement in each sql block of a migration without a transaction.` |
 | `ORM248` | Newer language | yes | `These migrations need goodb-migrations 2; this is 1. Update Goodb.` |
 | `ORM249` | SQLite: a rebuild or a drop would lose or break something | tool | `"app.customer" has a column "legacy_ref" that no migration declares; rebuilding would lose it.` |
-| `ORM250` | `baseline` refused | tool | `add_email is already recorded: a baseline is for a database without history.` |
+| `ORM250` | `baseline` or `mark` refused | tool | `add_email is already recorded: a baseline is for a database without history.` |
 | `ORM251` | A statement failed when applied, for a reason no other code names | tool | `0003_x was not applied: 0003_x.goqm(4) failed with 42P07: relation "app.item_code_idx" already exists. SQL: CREATE INDEX … Applied before it: 0002_y.` |
 
 **The build** reads the migrations when the project lists them, as it does schemas:
@@ -1501,8 +1510,10 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | L | **Second phase**: data statements, `ORM239` | E, G, I, K | — | A row written by a migration is found by a query, per type and database |
 | M | Grammars and editor support for `.goqm` | D | — | `tooling/grammar` fixtures |
 
-**Left by the half of G that needs no replay**: `status`, `baseline`, `mark`, and the check of the order of this database
-(`ORM242`, FR-008). Until the check exists, the new `apply` is reached by tests only.
+**G is done**, in two halves. The second makes the steps of the replay into operations (`Goodb.Migrations/Translation`),
+from the states around each statement, and adds `status`, `baseline`, `mark` and the check of the order of a database.
+Statements that only make sense together, as two entities that exchange their tables, run as one. A module that is
+created gets its database schema at once; a schema that `alter @schema` empties stays.
 
 **For G**: a `sql` block goes to the server as it is. Npgsql splits the text of a command at each `;` before it sends it, and
 may not know the body of a `BEGIN ATOMIC` function: a test sends one.

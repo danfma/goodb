@@ -82,9 +82,14 @@ internal sealed class ForeignKeysInDatabase
         }
     }
 
-    /// <summary>Takes it that the database has every key of the tables, as after SQL that a person wrote.</summary>
+    /// <summary>
+    /// Takes it that the database has every key of the tables and no other, as after SQL that a person wrote: what it
+    /// did to the keys that were there is its own.
+    /// </summary>
     public void Take(IEnumerable<PhysicalTable> tables)
     {
+        _keys.Clear();
+
         foreach (var table in tables)
         {
             foreach (var key in table.ForeignKeys)

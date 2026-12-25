@@ -63,7 +63,7 @@ internal sealed class MigrationPath
 
             if (
                 reading.Directory is not { } read
-                || read.InFileOrder.Migrations.Any(x => x.Refusal is not null)
+                || read.InFileOrder.Migrations.Any(x => x.Unwritable is not null)
             )
             {
                 continue;
