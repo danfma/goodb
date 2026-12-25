@@ -102,6 +102,46 @@ public sealed class AliasTests
     }
 
     [Test]
+    [Arguments("from e in {0} join t in {1} on t.page == e.id select e")]
+    [Arguments("from e in {0} where (from t in {1} where t.page == e.id select t).Any() select e")]
+    public async Task An_alias_is_the_source_of_a_join_and_of_a_query_in_parentheses(string query)
+    {
+        const string Schema = """
+            module app;
+            entity Page { @primary id: Uuid; }
+            entity Title { @primary id: Uuid; page: Uuid; }
+            alias Sheet = Page;
+            alias Entry = Title;
+            """;
+
+        var written = GeneratedOutput.Run(
+            $"{Schema} query q() {{ {string.Format(System.Globalization.CultureInfo.InvariantCulture, query, "Page", "Title")} }}"
+        );
+
+        var aliased = GeneratedOutput.Run(
+            $"{Schema} query q() {{ {string.Format(System.Globalization.CultureInfo.InvariantCulture, query, "Sheet", "Entry")} }}"
+        );
+
+        await Assert.That(written.Diagnostics).IsEmpty();
+        await Assert.That(aliased.Diagnostics).IsEmpty();
+        await Assert
+            .That(GeneratedOutput.Sources(aliased))
+            .IsEqualTo(GeneratedOutput.Sources(written));
+    }
+
+    [Test]
+    [Arguments("from e in E join b in Broken on b.id == e.id select e")]
+    [Arguments("from e in E where (from b in Broken select b).Any() select e")]
+    public async Task A_broken_alias_as_such_a_source_says_nothing_more(string query)
+    {
+        var result = GeneratedOutput.Run(
+            $"module app; entity E {{ @primary id: Int; }} alias Broken = Nothing; query q() {{ {query} }}"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM320"]);
+    }
+
+    [Test]
     public async Task An_alias_is_declared_in_any_file_of_the_module_and_used_before_it()
     {
         var split = GeneratedOutput.Run(
