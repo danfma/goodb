@@ -29,6 +29,16 @@
     "type": "argument",
     "named": true,
     "fields": {
+      "member": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": false,
@@ -42,7 +52,7 @@
     },
     "children": {
       "multiple": false,
-      "required": true,
+      "required": false,
       "types": [
         {
           "type": "expression",
@@ -1303,6 +1313,10 @@
   },
   {
     "type": "delete",
+    "named": false
+  },
+  {
+    "type": "desc",
     "named": false
   },
   {

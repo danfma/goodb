@@ -177,3 +177,59 @@ mutation import_order(overwrite: Bool) {
             (identifier))
           (expression
             (identifier)))))))
+
+==================
+The order of a List and the key of a Map (030)
+==================
+
+entity Invoice {
+  @order_by(group desc, position)
+  lines: List<InvoiceLine>;
+  @key(code)
+  discounts: Map<String, Discount>;
+  desc: String;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (identifier))
+          (argument
+            (expression
+              (identifier)))))
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (type_identifier
+              (identifier))))))
+    (member_declaration
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (identifier)))))
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (primitive_type))
+          (type_expression
+            (type_identifier
+              (identifier))))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))
