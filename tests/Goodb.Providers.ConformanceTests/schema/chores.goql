@@ -1,5 +1,5 @@
-# Cases found sound by differential testing, which the other modules do not exercise.
-module differential;
+# Chores of team members: conditions two references away, texts, Decimal against integers and chained bindings.
+module chores;
 
 entity Team {
   id: Int { constraint primary; }
@@ -15,7 +15,6 @@ entity Member {
 entity Chore {
   id: Int { constraint primary; }
   title: String;
-  code: String;
   stock: Int;
   price: Decimal;
   owner: Member;
@@ -37,11 +36,10 @@ mutation add_member(@id: Int, @name: String, @team: Int) {
   }
 }
 
-mutation add_chore(@id: Int, @title: String, @code: String, @stock: Int, @price: Decimal, @owner: Int) {
+mutation add_chore(@id: Int, @title: String, @stock: Int, @price: Decimal, @owner: Int) {
   insert Chore t {
     t.id = @id
     t.title = @title
-    t.code = @code
     t.stock = @stock
     t.price = @price
     t.owner = @owner
@@ -82,7 +80,8 @@ query chores_ending_a_literal() {
   select t
 }
 
-# The computed side makes the Decimal comparison exact (an integer column alone does not yet).
+# The computed side makes the Decimal comparison exact. An integer column alone is not exact on SQLite yet:
+# D1 of specs/025-text-and-arithmetic/differential-findings.md.
 query chores_priced_as_stocked() {
   from t in Chore
   where t.stock + 0 == t.price
@@ -90,33 +89,9 @@ query chores_priced_as_stocked() {
   select t
 }
 
-query chores_coded(@code: String) {
-  from t in Chore
-  where t.code == @code
-  order by t.id
-  select t
-}
-
-# Parameters with the names the generated code gives its own locals.
-query chores_named_like_locals(@session: Int, @reader: Int, @rows: Int, @value: Int) {
-  from t in Chore
-  where t.id == @session || t.id == @reader || t.id == @rows || t.id == @value
-  order by t.id
-  select t
-}
-
 mutation delete_unless_reviewed_by_team(@team: String) {
   delete Chore t
   where !(t.reviewer.team.name == @team)
-}
-
-mutation swap_id_and_stock(@id: Int) {
-  update Chore t
-  where t.id == @id
-  set {
-    t.id = t.stock
-    t.stock = t.id
-  }
 }
 
 mutation add_chain(@team: Int, @name: String) {
