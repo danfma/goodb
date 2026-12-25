@@ -1,0 +1,19 @@
+{
+  "grammars": [
+    {
+      "name": "goml",
+      "camelcase": "Goml",
+      "scope": "source.goml",
+      "path": ".",
+      "file-types": ["goml"],
+      "highlights": "src/highlights.scm",
+      "injections": "src/injections.scm",
+      "injection-regex": "^goml$"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Tree-sitter grammar for the Goodb Migration Language (.goml)"
+  }
+}

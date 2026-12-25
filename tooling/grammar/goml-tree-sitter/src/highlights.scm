@@ -1,5 +1,5 @@
-; Highlight queries for the migrations of GoodbQL (.goqm, Feature 031). Canonical source — kept in sync with the Zed
-; copy under tooling/zed-goodbql/languages/goodbql-migration/highlights.scm. What a schema also has is captured as
+; Highlight queries for the Goodb Migration Language (.goml, Feature 031). Canonical source — kept in sync with the Zed
+; copy under tooling/zed-goodbql/languages/goml/highlights.scm. What a schema also has is captured as
 ; tooling/grammar/goodbql-tree-sitter/src/highlights.scm does.
 ; Ordering matters: of two patterns that capture one node the LATER wins, so the generic (identifier) @variable comes
 ; first and the specific captures after it.

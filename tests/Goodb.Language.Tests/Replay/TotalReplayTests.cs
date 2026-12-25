@@ -183,7 +183,7 @@ public sealed class TotalReplayTests
     }
 
     private static MigrationFile File(int number, string text) =>
-        MigrationParser.Parse($"migrations/{number:D4}_m{number}.goqm", text);
+        MigrationParser.Parse($"migrations/{number:D4}_m{number}.goml", text);
 
     // The replay, and everything that reads its schemas; a failure names the set and the file that did it.
     private static ReplayResult Answer(IReadOnlyList<MigrationFile> files, int set, string text)

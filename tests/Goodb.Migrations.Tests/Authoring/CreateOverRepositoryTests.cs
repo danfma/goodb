@@ -54,7 +54,7 @@ public class CreateOverRepositoryTests
     // The migrations written by hand for the tables of each project (specs/031, "Repository schemas").
     public static IEnumerable<string> ByHand() =>
         Directory
-            .EnumerateFiles(Path.Combine(RepositorySchemas.Root, HandWritten), "*.goqm")
+            .EnumerateFiles(Path.Combine(RepositorySchemas.Root, HandWritten), "*.goml")
             .Select(x => Path.GetFileNameWithoutExtension(x))
             .Order(System.StringComparer.Ordinal);
 
@@ -97,7 +97,7 @@ public class CreateOverRepositoryTests
     }
 
     private static string Written(string name) =>
-        File.ReadAllText(Path.Combine(RepositorySchemas.Root, HandWritten, $"{name}.goqm"));
+        File.ReadAllText(Path.Combine(RepositorySchemas.Root, HandWritten, $"{name}.goml"));
 
     private static DeclaredSchema Read(string project) =>
         CreateRounds.Read(

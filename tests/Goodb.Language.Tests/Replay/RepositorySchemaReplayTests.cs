@@ -30,7 +30,7 @@ public sealed class RepositorySchemaReplayTests
             Path.Combine(
                 RepositorySchemas.Root,
                 "tests/Goodb.Language.Tests/Replay/Schemas",
-                $"{Path.GetFileName(project)}.goqm"
+                $"{Path.GetFileName(project)}.goml"
             )
         );
 }

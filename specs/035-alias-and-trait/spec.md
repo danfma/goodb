@@ -78,7 +78,7 @@ file does not declare means what that name means there.
   error that it is. A schema with one gives what it gave, byte for byte.
 
 `alias` and `trait` begin a declaration only there: a member, a parameter, a unit or an alias of a query with one of these
-names stays valid. The migration language (031) names neither: the lowering gives it the flattened entity.
+names stays valid. The Goodb Migration Language (031) names neither: the lowering gives it the flattened entity.
 
 ## Diagnostics
 

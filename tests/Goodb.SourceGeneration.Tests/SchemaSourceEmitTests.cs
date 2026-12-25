@@ -123,7 +123,7 @@ public sealed class SchemaSourceEmitTests
     public async Task A_project_without_schema_files_registers_none()
     {
         var driver = GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("migrations/0001_a.goqm", "keep entity A;"))
+            .CreateDriver(new TestAdditionalText("migrations/0001_a.goml", "keep entity A;"))
             .RunGenerators(CSharpCompilation.Create("Tests"));
 
         await Assert.That(driver.GetRunResult().Results[0].GeneratedSources).IsEmpty();

@@ -1,4 +1,4 @@
-# Implementation Plan: The Language of Migrations
+# Implementation Plan: The Goodb Migration Language
 
 **Feature**: [spec.md](spec.md) | **Date**: 2026-12-25 | **Status**: approved by the owner on 2026-12-25; pieces A, C, D and E are next
 

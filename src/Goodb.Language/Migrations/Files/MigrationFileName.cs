@@ -3,10 +3,10 @@ using System.Linq;
 
 namespace Goodb.SourceGeneration.Migrations.Files;
 
-/// <summary>What the name of a migration file says: <c>0002_add_email.goqm</c> (specs/031).</summary>
+/// <summary>What the name of a migration file says: <c>0002_add_email.goml</c> (specs/031).</summary>
 internal readonly record struct MigrationFileName
 {
-    public const string Extension = ".goqm";
+    public const string Extension = ".goml";
 
     private const int FewestDigits = 4;
 

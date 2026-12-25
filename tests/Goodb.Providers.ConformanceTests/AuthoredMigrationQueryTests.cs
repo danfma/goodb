@@ -82,12 +82,12 @@ public sealed class AuthoredMigrationQueryTests
         var replayed = MigrationReplay.Run(
             [
                 MigrationParser.Parse(
-                    "migrations/0001_create.goqm",
+                    "migrations/0001_create.goml",
                     "create module app; create entity Order { @primary id: Int; coupon: Coupon?; } "
                         + "create entity Coupon { @primary id: Int; }"
                 ),
                 MigrationParser.Parse(
-                    "migrations/0002_keep.goqm",
+                    "migrations/0002_keep.goml",
                     "module app; alter entity Order { keep coupon; }"
                 ),
             ],

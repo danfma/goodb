@@ -78,7 +78,7 @@ public sealed class SqlBlockConformanceTests
     public async Task A_carriage_return_ends_a_line_comment_of_postgresql()
     {
         var file = MigrationParser.Parse(
-            "0001_x.goqm",
+            "0001_x.goml",
             "sql(postgres) { CREATE TABLE \"quo}ted\" (\"{v\" text, n int); -- x\rINSERT INTO \"quo}ted\" VALUES ('a', 1) -- y\r}"
         );
 
@@ -115,7 +115,7 @@ public sealed class SqlBlockConformanceTests
     [Test]
     public async Task A_variable_of_sqlite_holds_what_stands_between_its_parentheses()
     {
-        var file = MigrationParser.Parse("0001_x.goqm", "sql(sqlite) { SELECT $a(}) }");
+        var file = MigrationParser.Parse("0001_x.goml", "sql(sqlite) { SELECT $a(}) }");
         var block = (SqlBlock)file.Statements.Single();
 
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -133,7 +133,7 @@ public sealed class SqlBlockConformanceTests
         string migration
     )
     {
-        var file = MigrationParser.Parse("0001_x.goqm", migration);
+        var file = MigrationParser.Parse("0001_x.goml", migration);
         var block = (SqlBlock)file.Statements.Single();
 
         await Assert.That(file.Diagnostics).IsEmpty();

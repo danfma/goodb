@@ -5,7 +5,7 @@ namespace Goodb.Language.Tests.Migrations;
 
 internal static class ParsedMigrations
 {
-    public const string Path = "migrations/0001_test.goqm";
+    public const string Path = "migrations/0001_test.goml";
 
     public static MigrationFile Parse(string text) => MigrationParser.Parse(Path, text);
 

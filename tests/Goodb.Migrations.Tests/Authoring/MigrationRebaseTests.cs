@@ -67,8 +67,8 @@ public class MigrationRebaseTests
     public async Task Without_migrations_of_mine_nothing_changes()
     {
         using var directory = new TemporaryDirectory();
-        directory.Put("0001_create_shop.goqm", Shop);
-        directory.Put("0002_add_mobile.goqm", Mobile);
+        directory.Put("0001_create_shop.goml", Shop);
+        directory.Put("0002_add_mobile.goml", Mobile);
         directory.Put("migrations.lock", Theirs.Replace("\n", "\r\n"));
         var before = Snapshot(directory);
 
@@ -109,7 +109,7 @@ public class MigrationRebaseTests
             // No file is lost: each migration is there once.
             await Assert
                 .That(
-                    directory.Names.Count(x => x.EndsWith(".goqm", System.StringComparison.Ordinal))
+                    directory.Names.Count(x => x.EndsWith(".goml", System.StringComparison.Ordinal))
                 )
                 .IsEqualTo(4);
 
@@ -125,15 +125,15 @@ public class MigrationRebaseTests
     public async Task Two_that_exchange_their_numbers_keep_their_texts()
     {
         using var directory = new TemporaryDirectory();
-        directory.Put("0001_create_shop.goqm", Shop);
-        directory.Put("0002_add_nickname.goqm", Nickname);
-        directory.Put("0003_add_mobile.goqm", Mobile);
+        directory.Put("0001_create_shop.goml", Shop);
+        directory.Put("0002_add_nickname.goml", Nickname);
+        directory.Put("0003_add_mobile.goml", Mobile);
 
         var result = Rebase(directory).Onto(Theirs);
 
         await Assert.That(result.IsRefused).IsFalse();
-        await Assert.That(directory.Text("0002_add_mobile.goqm")).IsEqualTo(Mobile);
-        await Assert.That(directory.Text("0003_add_nickname.goqm")).IsEqualTo(Nickname);
+        await Assert.That(directory.Text("0002_add_mobile.goml")).IsEqualTo(Mobile);
+        await Assert.That(directory.Text("0003_add_nickname.goml")).IsEqualTo(Nickname);
         await Assert.That(directory.Names.Length).IsEqualTo(4);
     }
 
@@ -141,14 +141,14 @@ public class MigrationRebaseTests
     public async Task A_replay_that_fails_names_both_files_and_changes_nothing()
     {
         using var directory = Met();
-        directory.Put("0002_add_nickname.goqm", Mobile);
+        directory.Put("0002_add_nickname.goml", Mobile);
         var before = Snapshot(directory);
 
         var result = Rebase(directory).Onto(Theirs);
 
         var refused = result.Diagnostics.Single();
         await Assert.That(refused.Descriptor.Id).IsEqualTo("ORM236");
-        await Assert.That(refused.Location!.FilePath).EndsWith("0002_add_nickname.goqm");
+        await Assert.That(refused.Location!.FilePath).EndsWith("0002_add_nickname.goml");
         await Assert.That(refused.Location!.LineSpan.Start.Line).IsEqualTo(1);
         await Assert.That(refused.Message).Contains("0002_add_mobile");
         await Assert.That(refused.Message).Contains("line 2");
@@ -160,19 +160,19 @@ public class MigrationRebaseTests
     public async Task A_todo_does_not_stop_a_rebase()
     {
         using var directory = Met();
-        directory.Put("0003_to_alias.goqm", Alias + "todo;\n");
+        directory.Put("0003_to_alias.goml", Alias + "todo;\n");
 
         var result = Rebase(directory).Onto(Theirs);
 
         await Assert.That(result.IsRefused).IsFalse();
-        await Assert.That(directory.Names).Contains("0004_to_alias.goqm");
+        await Assert.That(directory.Names).Contains("0004_to_alias.goml");
     }
 
     [Test]
     public async Task One_name_in_two_files_is_ORM233()
     {
         using var directory = Met();
-        directory.Put("0003_add_mobile.goqm", Nickname);
+        directory.Put("0003_add_mobile.goml", Nickname);
         var before = Snapshot(directory);
 
         var result = Rebase(directory).Onto(Theirs);
@@ -185,7 +185,7 @@ public class MigrationRebaseTests
     public async Task A_file_of_the_other_lock_that_is_not_here_says_to_merge_first()
     {
         using var directory = Met();
-        File.Delete(Path.Combine(directory.Migrations, "0002_add_mobile.goqm"));
+        File.Delete(Path.Combine(directory.Migrations, "0002_add_mobile.goml"));
         var before = Snapshot(directory);
 
         var result = Rebase(directory).Onto(Theirs);
@@ -199,12 +199,12 @@ public class MigrationRebaseTests
     public async Task A_stale_hash_of_theirs_is_said_and_the_line_stays_as_they_have_it()
     {
         using var directory = Met();
-        directory.Put("0002_add_mobile.goqm", Mobile + "# edited\n");
+        directory.Put("0002_add_mobile.goml", Mobile + "# edited\n");
 
         var result = Rebase(directory).Onto(Theirs);
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM235"]);
-        await Assert.That(directory.Text("0002_add_mobile.goqm")).IsEqualTo(Mobile + "# edited\n");
+        await Assert.That(directory.Text("0002_add_mobile.goml")).IsEqualTo(Mobile + "# edited\n");
         await Assert.That(directory.Text("migrations.lock")).StartsWith(Theirs);
     }
 
@@ -213,8 +213,8 @@ public class MigrationRebaseTests
     public async Task A_hash_of_theirs_that_was_rewritten_here_is_no_reason_to_write()
     {
         using var directory = new TemporaryDirectory();
-        directory.Put("0001_create_shop.goqm", Shop);
-        directory.Put("0002_add_mobile.goqm", Mobile + "# edited\n");
+        directory.Put("0001_create_shop.goml", Shop);
+        directory.Put("0002_add_mobile.goml", Mobile + "# edited\n");
 
         directory.Put(
             "migrations.lock",
@@ -234,7 +234,7 @@ public class MigrationRebaseTests
     public async Task A_hash_of_theirs_that_was_rewritten_here_stays_when_the_lock_is_written()
     {
         using var directory = Met();
-        directory.Put("0002_add_mobile.goqm", Mobile + "# edited\n");
+        directory.Put("0002_add_mobile.goml", Mobile + "# edited\n");
         var rewritten = Line("add_mobile", Mobile + "# edited\n");
 
         directory.Put(
@@ -345,7 +345,7 @@ public class MigrationRebaseTests
     public async Task A_file_without_the_name_of_a_migration_is_ORM234()
     {
         using var directory = Met();
-        directory.Put("notes.goqm", "");
+        directory.Put("notes.goml", "");
 
         var result = Rebase(directory).Onto(Theirs);
 
@@ -357,8 +357,8 @@ public class MigrationRebaseTests
     public async Task Two_of_mine_with_one_number_are_not_put_in_an_order_by_guess()
     {
         using var directory = Met();
-        directory.Put("0002_to_alias.goqm", Alias);
-        File.Delete(Path.Combine(directory.Migrations, "0003_to_alias.goqm"));
+        directory.Put("0002_to_alias.goml", Alias);
+        File.Delete(Path.Combine(directory.Migrations, "0003_to_alias.goml"));
         var before = Snapshot(directory);
 
         var result = Rebase(directory).Onto(Theirs);
@@ -373,7 +373,7 @@ public class MigrationRebaseTests
     public async Task A_rewritten_hash_is_found_on_either_side_of_a_conflict()
     {
         using var directory = Met();
-        directory.Put("0002_add_mobile.goqm", Mobile + "# edited\n");
+        directory.Put("0002_add_mobile.goml", Mobile + "# edited\n");
         var rewritten = Line("add_mobile", Mobile + "# edited\n");
 
         directory.Put(
@@ -415,13 +415,13 @@ public class MigrationRebaseTests
     public async Task A_stale_hash_is_said_of_the_name_that_the_file_takes()
     {
         using var directory = Rebased();
-        directory.Put("0004_to_alias.goqm", Alias + "# edited\n");
+        directory.Put("0004_to_alias.goml", Alias + "# edited\n");
 
         var result = Rebase(directory).Move(Named("add_mobile"));
 
         var stale = result.Diagnostics.Single();
         await Assert.That(stale.Message).Contains("0003_to_alias");
-        await Assert.That(stale.Location!.FilePath).EndsWith("0003_to_alias.goqm");
+        await Assert.That(stale.Location!.FilePath).EndsWith("0003_to_alias.goml");
     }
 
     [Test]
@@ -463,10 +463,10 @@ public class MigrationRebaseTests
         await Assert
             .That(directory.Names)
             .IsEquivalentTo([
-                "0001_create_shop.goqm",
-                "0002_add_nickname.goqm",
-                "0003_to_alias.goqm",
-                "0004_add_mobile.goqm",
+                "0001_create_shop.goml",
+                "0002_add_nickname.goml",
+                "0003_to_alias.goml",
+                "0004_add_mobile.goml",
                 "migrations.lock",
             ]);
 
@@ -503,9 +503,9 @@ public class MigrationRebaseTests
             var result = Rebase(directory).Move(Named("add_mobile"));
 
             await Assert.That(result.IsRefused).IsFalse();
-            await Assert.That(directory.Text("0002_add_nickname.goqm")).IsEqualTo(Nickname);
-            await Assert.That(directory.Text("0003_to_alias.goqm")).IsEqualTo(Alias);
-            await Assert.That(directory.Text("0004_add_mobile.goqm")).IsEqualTo(Mobile);
+            await Assert.That(directory.Text("0002_add_nickname.goml")).IsEqualTo(Nickname);
+            await Assert.That(directory.Text("0003_to_alias.goml")).IsEqualTo(Alias);
+            await Assert.That(directory.Text("0004_add_mobile.goml")).IsEqualTo(Mobile);
             await Assert.That(directory.Names.Length).IsEqualTo(5);
         }
     }
@@ -515,7 +515,7 @@ public class MigrationRebaseTests
     public async Task Move_does_not_rewrite_the_hash_of_one_that_stays()
     {
         using var directory = Met();
-        directory.Put("0001_create_shop.goqm", Shop + "# edited\n");
+        directory.Put("0001_create_shop.goml", Shop + "# edited\n");
 
         var result = Rebase(directory).Move(Named("add_mobile"));
 
@@ -583,10 +583,10 @@ public class MigrationRebaseTests
     private static TemporaryDirectory Met()
     {
         var directory = new TemporaryDirectory();
-        directory.Put("0001_create_shop.goqm", Shop);
-        directory.Put("0002_add_mobile.goqm", Mobile);
-        directory.Put("0002_add_nickname.goqm", Nickname);
-        directory.Put("0003_to_alias.goqm", Alias);
+        directory.Put("0001_create_shop.goml", Shop);
+        directory.Put("0002_add_mobile.goml", Mobile);
+        directory.Put("0002_add_nickname.goml", Nickname);
+        directory.Put("0003_to_alias.goml", Alias);
 
         directory.Put(
             "migrations.lock",
@@ -627,15 +627,15 @@ public class MigrationRebaseTests
         await Assert
             .That(directory.Names)
             .IsEquivalentTo([
-                "0001_create_shop.goqm",
-                "0002_add_mobile.goqm",
-                "0003_add_nickname.goqm",
-                "0004_to_alias.goqm",
+                "0001_create_shop.goml",
+                "0002_add_mobile.goml",
+                "0003_add_nickname.goml",
+                "0004_to_alias.goml",
                 "migrations.lock",
             ]);
 
-        await Assert.That(directory.Text("0003_add_nickname.goqm")).IsEqualTo(Nickname);
-        await Assert.That(directory.Text("0004_to_alias.goqm")).IsEqualTo(Alias);
+        await Assert.That(directory.Text("0003_add_nickname.goml")).IsEqualTo(Nickname);
+        await Assert.That(directory.Text("0004_to_alias.goml")).IsEqualTo(Alias);
 
         await Assert
             .That(directory.Text("migrations.lock"))

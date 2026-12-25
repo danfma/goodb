@@ -1,6 +1,6 @@
 # GoodbQL for Zed
 
-Support for GoodbQL (`.goql` files) and its migrations (`.goqm` files) in the Zed editor: highlighting, and the
+Support for GoodbQL (`.goql` files) and its migrations (`.goml` files) in the Zed editor: highlighting, and the
 diagnostics of the build while a file is written.
 
 ## How Zed loads the grammar (important)
@@ -16,7 +16,7 @@ path = "tooling/grammar/goodbql-tree-sitter"
 commit = "<full SHA pushed to GitHub>"
 ```
 
-Migrations have a second grammar, `goodbql_migration`, from `tooling/grammar/goodbql-migration-tree-sitter`, declared the
+Migrations have a second grammar, `goml`, from `tooling/grammar/goml-tree-sitter`, declared the
 same way. A pinned `commit` **must be pushed to GitHub** and must contain the grammar's `src/parser.c` (the committed,
 generated parser) and, for migrations, its `src/scanner.c`.
 
@@ -38,13 +38,13 @@ remote, or a `commit` whose `path` does not contain `src/parser.c`.
 ## Regenerating the parser
 
 The grammar source is `tooling/grammar/goodbql-tree-sitter/grammar.js`, and that of migrations, which extends it,
-`tooling/grammar/goodbql-migration-tree-sitter/grammar.js`. After editing either, generate both (the second takes rules
+`tooling/grammar/goml-tree-sitter/grammar.js`. After editing either, generate both (the second takes rules
 from the first):
 
 ```sh
 cd tooling/grammar
 (cd goodbql-tree-sitter && tree-sitter generate)             # regenerates src/parser.c and friends (commit them)
-(cd goodbql-migration-tree-sitter && tree-sitter generate)
+(cd goml-tree-sitter && tree-sitter generate)
 bash validate-grammar.sh      # parses fixtures + real samples, runs the tests and validates the queries
 ```
 
@@ -56,7 +56,7 @@ Commit and push the regenerated `src/parser.c`, then bump the `commit` SHA in `e
 - Syntax highlighting via the shared Tree-sitter grammar (keywords, types/entity names, members,
   parameters, strings, numbers, comments).
 - Bracket matching and `#` line comments.
-- Automatic recognition of `.goql` and `.goqm` files.
+- Automatic recognition of `.goql` and `.goml` files.
 - In a migration, the body of a `sql` block is highlighted as SQL by injection. Zed has no SQL of its own: install its
   **SQL** extension for that. Without it the body has no colour, and the rest of the file is as usual.
 

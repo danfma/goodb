@@ -1,6 +1,6 @@
 # GoodbQL Editor Integration Guide
 
-This document explains how to get good syntax highlighting for GoodbQL (`.goql` files) and its migrations (`.goqm` files)
+This document explains how to get good syntax highlighting for GoodbQL (`.goql` files) and its migrations (`.goml` files)
 in various editors and environments.
 
 > **Current Status (2026)**: Zed is the editor we support first, as a development extension. The TextMate grammars are kept and
@@ -82,7 +82,7 @@ Add this to your repository's `.gitattributes`:
 
 ```gitattributes
 *.goql linguist-language=TypeScript
-*.goqm linguist-language=TypeScript
+*.goml linguist-language=TypeScript
 ```
 
 **Tips for better results:**

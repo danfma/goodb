@@ -84,7 +84,7 @@ internal sealed class ChangedDatabase : IAsyncDisposable
 
     public static IReadOnlyList<ChangeSql> Written(params DatabaseChange[] changes) =>
         PostgreSqlChangeSql.Write(
-            changes.Select(x => new SourcedChange(x, StatementSource.From("0002_change.goqm(1)")))
+            changes.Select(x => new SourcedChange(x, StatementSource.From("0002_change.goml(1)")))
         );
 
     /// <summary>Runs the changes in one transaction, as a migration does.</summary>

@@ -64,7 +64,7 @@ internal sealed class AppliedDatabase : IAsyncDisposable
             MigrationHash.Of(content),
             [
                 .. changes.Select(
-                    (x, i) => new SourcedChange(x, StatementSource.From($"{label}.goqm({i + 2})"))
+                    (x, i) => new SourcedChange(x, StatementSource.From($"{label}.goml({i + 2})"))
                 ),
             ],
             withoutTransaction

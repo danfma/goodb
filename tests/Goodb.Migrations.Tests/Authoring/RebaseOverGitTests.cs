@@ -93,7 +93,7 @@ public class RebaseOverGitTests
 
         var refused = result.Diagnostics.Single();
         await Assert.That(refused.Descriptor.Id).IsEqualTo("ORM236");
-        await Assert.That(refused.Location!.FilePath).EndsWith("0002_davi.goqm");
+        await Assert.That(refused.Location!.FilePath).EndsWith("0002_davi.goml");
         await Assert.That(refused.Message).Contains("0002_carla");
         await Assert.That(repository.Snapshot()).IsEquivalentTo(before);
     }
@@ -118,7 +118,7 @@ public class RebaseOverGitTests
         using var repository = new GitRepository("");
         repository.Commit("empty");
         repository.Run("branch", "without");
-        repository.Write("0001_one.goqm", "create module m;\n");
+        repository.Write("0001_one.goml", "create module m;\n");
 
         await Assert.That(Problem(repository, "nowhere")).Contains("no branch or commit 'nowhere'");
         await Assert.That(Problem(repository, "without")).Contains("has no");
@@ -132,7 +132,7 @@ public class RebaseOverGitTests
         await Assert.That(absent.Problem).Contains("Git could not be run");
 
         using var plain = new TemporaryDirectory();
-        plain.Put("0001_one.goqm", "create module m;\n");
+        plain.Put("0001_one.goml", "create module m;\n");
         var outside = new GitLockOfBranch(plain.Migrations).Read(Named("main"));
         await Assert.That(outside.Problem).Contains("not in a Git repository");
     }
@@ -142,7 +142,7 @@ public class RebaseOverGitTests
     {
         using var repository = new GitRepository("");
         repository.Commit("empty");
-        repository.Write("0001_one.goqm", "create module m;\n");
+        repository.Write("0001_one.goml", "create module m;\n");
 
         var result = repository.Rebase("nowhere");
 

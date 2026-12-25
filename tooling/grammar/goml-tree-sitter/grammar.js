@@ -1,4 +1,4 @@
-// Tree-sitter grammar for the migrations of GoodbQL (.goqm, Feature 031). It extends the grammar of schemas, so that
+// Tree-sitter grammar for the Goodb Migration Language (.goml, Feature 031). It extends the grammar of schemas, so that
 // members, types, annotations, values and expressions are read as they are there, and adds the statements of a
 // migration. A grammar of its own keeps the words of migrations from being keywords in a .goql file. It follows the
 // parser of the compiler (MigrationParser), which is what decides.
@@ -43,7 +43,7 @@ const headerRules = () => Object.fromEntries(Object.keys(NAMED).flatMap(named =>
 ]));
 
 module.exports = grammar(goodbql, {
-  name: 'goodbql_migration',
+  name: 'goml',
 
   // The body of a 'sql' block, up to the '}' that closes it (src/scanner.c). The last one is used by no rule: it is
   // valid only while tree-sitter recovers from an error, which is how the scanner knows to stay out of it.

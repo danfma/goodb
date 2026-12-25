@@ -24,13 +24,13 @@ public class MigrationFilesTests
         var result = Create(directory, First, "create_shop");
 
         await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
-        await Assert.That(Path.GetFileName(result.Written)).IsEqualTo("0001_create_shop.goqm");
+        await Assert.That(Path.GetFileName(result.Written)).IsEqualTo("0001_create_shop.goml");
 
         await Assert
             .That(directory.Names)
-            .IsEquivalentTo(["0001_create_shop.goqm", "migrations.lock"]);
+            .IsEquivalentTo(["0001_create_shop.goml", "migrations.lock"]);
 
-        var hash = MigrationHash.Of(directory.Text("0001_create_shop.goqm")).Value;
+        var hash = MigrationHash.Of(directory.Text("0001_create_shop.goml")).Value;
 
         await Assert
             .That(directory.Text("migrations.lock"))
@@ -46,9 +46,9 @@ public class MigrationFilesTests
 
         var result = Create(directory, Second);
 
-        await Assert.That(Path.GetFileName(result.Written)).IsEqualTo("0002_migration_0002.goqm");
+        await Assert.That(Path.GetFileName(result.Written)).IsEqualTo("0002_migration_0002.goml");
 
-        var hash = MigrationHash.Of(directory.Text("0002_migration_0002.goqm")).Value;
+        var hash = MigrationHash.Of(directory.Text("0002_migration_0002.goml")).Value;
 
         await Assert
             .That(directory.Text("migrations.lock"))
@@ -104,7 +104,7 @@ public class MigrationFilesTests
     {
         using var directory = new TemporaryDirectory();
         Create(directory, First, "one");
-        directory.Put("0002_two.goqm", "module m; keep entity Nothing;");
+        directory.Put("0002_two.goml", "module m; keep entity Nothing;");
         Lock(directory, "one", "two");
 
         var result = Create(directory, Second);
@@ -131,7 +131,7 @@ public class MigrationFilesTests
     {
         using var directory = new TemporaryDirectory();
         Create(directory, First, "one");
-        directory.Put("0002_two.goqm", "");
+        directory.Put("0002_two.goml", "");
 
         var result = Create(directory, Second);
 
@@ -186,7 +186,7 @@ public class MigrationFilesTests
         using var directory = new TemporaryDirectory();
         Create(directory, First, "one");
         var line = directory.Text("migrations.lock");
-        directory.Put("0001_one.goqm", directory.Text("0001_one.goqm") + "# read\n");
+        directory.Put("0001_one.goml", directory.Text("0001_one.goml") + "# read\n");
 
         var result = Create(directory, Second, "two");
 
@@ -228,7 +228,7 @@ public class MigrationFilesTests
         );
 
         await Assert.That(result.HasErrors).IsFalse();
-        await Assert.That(directory.Text("0002_by_hand.goqm")).IsEqualTo("module m;\n");
+        await Assert.That(directory.Text("0002_by_hand.goml")).IsEqualTo("module m;\n");
     }
 
     [Test]
@@ -241,27 +241,27 @@ public class MigrationFilesTests
         var result = author.Create(new MigrationRequest(Sources(First), "shop"));
 
         await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
-        await Assert.That(Path.GetFileName(result.Written)).IsEqualTo("0002_shop.goqm");
+        await Assert.That(Path.GetFileName(result.Written)).IsEqualTo("0002_shop.goml");
     }
 
     [Test]
     public async Task A_file_that_is_there_is_never_overwritten()
     {
         using var directory = new TemporaryDirectory();
-        directory.Put("0001_one.goqm", "kept");
+        directory.Put("0001_one.goml", "kept");
 
         await Assert
             .That(() =>
                 new AuthoredDirectory(directory.Migrations).Add(
-                    MigrationFileName.From("0001_one.goqm")!.Value,
+                    MigrationFileName.From("0001_one.goml")!.Value,
                     "other",
                     "lock"
                 )
             )
             .Throws<IOException>();
 
-        await Assert.That(directory.Text("0001_one.goqm")).IsEqualTo("kept");
-        await Assert.That(directory.Names).IsEquivalentTo(["0001_one.goqm"]);
+        await Assert.That(directory.Text("0001_one.goml")).IsEqualTo("kept");
+        await Assert.That(directory.Names).IsEquivalentTo(["0001_one.goml"]);
     }
 
     // The lock cannot be replaced by a file when a directory has its name.
@@ -274,7 +274,7 @@ public class MigrationFilesTests
         await Assert
             .That(() =>
                 new AuthoredDirectory(directory.Migrations).Add(
-                    MigrationFileName.From("0001_one.goqm")!.Value,
+                    MigrationFileName.From("0001_one.goml")!.Value,
                     "text",
                     "lock"
                 )
@@ -333,7 +333,7 @@ public class MigrationFilesTests
                 + string.Concat(
                     names.Select(
                         (x, i) =>
-                            $"{x} {MigrationHash.Of(directory.Text($"{i + 1:D4}_{x}.goqm")).Value} 1\n"
+                            $"{x} {MigrationHash.Of(directory.Text($"{i + 1:D4}_{x}.goml")).Value} 1\n"
                     )
                 )
         );

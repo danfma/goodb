@@ -160,7 +160,7 @@ public sealed class MigrationApplierConformanceTests
             var part in new[]
             {
                 "0003_require was not applied",
-                "0003_require.goqm(3)",
+                "0003_require.goml(3)",
                 "SELECT * FROM \"app\".\"item\" WHERE \"a\" IS NULL;",
                 "23502",
                 "ALTER TABLE \"app\".\"item\" ALTER COLUMN \"a\" SET NOT NULL",
@@ -192,7 +192,7 @@ public sealed class MigrationApplierConformanceTests
         );
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
-        await Assert.That(report.Refusal.Message).Contains("0002_broken.goqm(2) failed with 42703");
+        await Assert.That(report.Refusal.Message).Contains("0002_broken.goml(2) failed with 42703");
         await Assert.That(report.Refusal.Message).Contains("SQL: SELECT nothing_like_this");
         await Assert.That(report.Refusal.Message).Contains("Applied before it: 0001_create.");
         await Assert.That(await database.RecordedAsync()).IsEquivalentTo(["create|1|apply"]);
@@ -312,7 +312,7 @@ public sealed class MigrationApplierConformanceTests
 
         var refusal = report.Refusal!;
         await Assert.That(refusal.Code).IsEqualTo("ORM251");
-        await Assert.That(refusal.Message).Contains("0002_indexes.goqm(3) failed with 23505");
+        await Assert.That(refusal.Message).Contains("0002_indexes.goml(3) failed with 23505");
 
         await Assert
             .That(refusal.Message)
