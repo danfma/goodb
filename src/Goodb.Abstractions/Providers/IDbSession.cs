@@ -40,7 +40,8 @@ public interface IDbSession : IAsyncDisposable
     /// <remarks>
     /// A rollback gives up a commit that waits for a lock, and that commit then fails, unless it had already won.
     /// Not every provider takes this second call: one that refuses it throws the exception of its driver, and the
-    /// commit goes on.
+    /// commit goes on. The transaction then stays active until that commit ends it. The same holds for a second
+    /// <see cref="CommitAsync"/>, which is refused.
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>

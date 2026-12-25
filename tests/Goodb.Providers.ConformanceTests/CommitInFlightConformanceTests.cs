@@ -1,4 +1,5 @@
 using Goodb.Abstractions.Sessions;
+using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using Npgsql;
 using TUnit.Assertions;
@@ -72,6 +73,36 @@ public sealed class CommitInFlightConformanceTests
 
         await gate.OpenAsync();
         await AssertEndedAsync(harness, session, transaction, committing, id, commitFails);
+    }
+
+    // The port itself, which whoever opens one from the data source calls with no session transaction in front.
+    [Test]
+    public async Task Refused_second_commit_leaves_the_port_its_transaction()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var gate = await HoldCommitsAsync(harness, commitFails: false);
+        await using var dataSource = GoodbPostgres.CreateDataSource(harness.ConnectionString);
+        await using var db = await dataSource.OpenAsync();
+        await db.BeginAsync();
+        var id = Guid.NewGuid();
+
+        await db.ExecuteAsync(
+            new($"INSERT INTO catalog.widget (id, name, quantity) VALUES ('{id}', 'port', 1)")
+        );
+
+        var committing = db.CommitAsync().AsTask();
+        await WaitUntilHeldAsync(harness);
+
+        await Assert.That(async () => await db.CommitAsync()).Throws<InvalidOperationException>();
+
+        await Assert
+            .That(async () => await db.RollbackAsync())
+            .Throws<NpgsqlOperationInProgressException>();
+
+        await gate.OpenAsync();
+        await committing;
+        await using var reader = await harness.Factory.OpenSessionAsync();
+        await Assert.That(await reader.GetAsync<Widget>(id)).IsNotNull();
     }
 
     // No commit is going on here, so dropping the transaction does undo it, and the session is out of it.
