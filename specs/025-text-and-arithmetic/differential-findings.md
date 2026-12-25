@@ -13,6 +13,8 @@ The numbers are stable and follow the order of discovery. By severity:
 | Invalid program accepted, or uncompilable C# with no `ORM` diagnostic | D14, D10, D11 |
 | Low | D12, D5, D7 |
 
+One open question below, the order of texts, also changes rows and the rows a `delete` removes.
+
 ## D1. SQLite compares a `Decimal` with an integer column as floating point (wrong rows, also in `delete`)
 
 ```goql
@@ -353,7 +355,7 @@ The generator is not committed: it is some 1,200 lines of Python and C#, written
   A case that overflows, divides by zero or needs more digits than `decimal` holds is skipped, as those are documented.
 - One batch is one assembly; it builds and runs on PostgreSQL 16 and SQLite in under 10 seconds.
 - A second program mutates tokens of those units in process (removed, duplicated and swapped tokens, other members,
-  operators, types and methods) and compiles what the generator emits: in 12,000 mutants over seeds 2 to 4, no generator
+  operators, types and methods) and compiles what the generator emits: in 24,000 mutants over seeds 2 to 7, no generator
   crash and no C# error without an `ORM` diagnostic. The defects of D10 and D14 need names and literals it does not write.
 - Not generated at random, only probed by hand: `insert`, `with`, `returning` and literals written to members.
 
