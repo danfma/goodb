@@ -276,7 +276,8 @@ module.exports = grammar({
     ),
 
     // --- Expressions ------------------------------------------------------
-    // From the loosest: ?: , ??, ||, &&, comparison, + -, * / %, unary, postfix (025).
+    // From the loosest: ?: , ??, ||, &&, comparison, & |, + -, * / %, unary, postfix (025).
+    // '&', '|', '~' and a unary '+' are only written in a check.
 
     expression: $ => choice(
       $.member_expression,
@@ -290,6 +291,7 @@ module.exports = grammar({
       $.binary_expression,
       $.not_expression,
       $.negation_expression,
+      $.prefix_expression,
       $.call_expression,
       $.null_test,
       $.membership_expression,
@@ -307,8 +309,9 @@ module.exports = grammar({
         [prec.left, 3, '||'],
         [prec.left, 4, '&&'],
         [prec.left, 5, choice('==', '!=', '<=', '>=', '<', '>', 'like')],
-        [prec.left, 6, choice('+', '-')],
-        [prec.left, 7, choice('*', '/', '%')],
+        [prec.left, 6, choice('&', '|')],
+        [prec.left, 7, choice('+', '-')],
+        [prec.left, 8, choice('*', '/', '%')],
       ];
 
       return choice(...levels.map(([associate, level, operator]) => associate(level, seq(
@@ -318,8 +321,9 @@ module.exports = grammar({
       ))));
     },
 
-    not_expression: $ => prec(8, seq('!', $.expression)),
-    negation_expression: $ => prec(8, seq('-', $.expression)),
+    not_expression: $ => prec(9, seq('!', $.expression)),
+    negation_expression: $ => prec(9, seq('-', $.expression)),
+    prefix_expression: $ => prec(9, seq(choice('+', '~'), $.expression)),
     null_test: $ => prec.left(5, seq($.expression, 'is', optional('not'), 'null')),
     membership_expression: $ => prec.left(5, seq(
       $.expression,
@@ -332,8 +336,8 @@ module.exports = grammar({
     // The one function of the standard library.
     builtin_call: $ => seq('std::now', '(', ')'),
 
-    member_expression: $ => prec.left(9, seq($.expression, '.', $.identifier)),
-    call_expression: $ => prec(10, seq(
+    member_expression: $ => prec.left(10, seq($.expression, '.', $.identifier)),
+    call_expression: $ => prec(11, seq(
       field('function', $.member_expression),
       '(',
       optional(seq($.expression, repeat(seq(',', $.expression)))),
@@ -345,7 +349,7 @@ module.exports = grammar({
     identifier: $ => /[a-zA-Z_][a-zA-Z0-9_]*/,
 
     string_literal: $ => token(seq('"', repeat(choice(/[^"\\]/, /\\./)), '"')),
-    number_literal: $ => /\d+(\.\d+)?([eE][+-]?\d+)?/,
+    number_literal: $ => /(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?/,
     boolean_literal: $ => choice('true', 'false'),
 
     comment: $ => token(choice(
