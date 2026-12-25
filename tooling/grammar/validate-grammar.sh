@@ -86,9 +86,9 @@ if command -v jq >/dev/null 2>&1; then
   jq -r '
     to_entries[] | .key as $i | .value
     # A misspelled word would otherwise change what a case says.
-    | (if (.databases | IN("postgres", "sqlite", "both"))
+    | (if (.body | type == "string") and (.databases | IN("postgres", "sqlite", "both"))
           and (.result | IN("closes", "closes-elsewhere", "databases-differ", "not-closed"))
-       then . else error("unknown databases or result in case \($i + 1)") end)
+       then . else error("no body, or unknown databases or result, in case \($i + 1)") end)
     | (if .databases == "both" then "sql" else "sql(\(.databases))" end) as $sql
     | (.result == "closes" or .result == "databases-differ") as $ends
     | (if .databases == "both" then "" else " (dialect)" end) as $dialect
