@@ -11,7 +11,11 @@ internal static class GeneratedCodeCompilation
         Errors([goql], userCode);
 
     /// <summary>The same, for units split over several files of one folder.</summary>
-    public static IReadOnlyList<Diagnostic> Errors(IReadOnlyList<string> files, string userCode)
+    public static IReadOnlyList<Diagnostic> Errors(
+        IReadOnlyList<string> files,
+        string userCode,
+        string folder = "schema"
+    )
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
 
@@ -32,7 +36,8 @@ internal static class GeneratedCodeCompilation
                 additionalTexts:
                 [
                     .. files.Select(
-                        (x, i) => new TestAdditionalText($"schema/app{i}.goql", x) as AdditionalText
+                        (x, i) =>
+                            new TestAdditionalText($"{folder}/app{i}.goql", x) as AdditionalText
                     ),
                 ],
                 parseOptions: parseOptions
