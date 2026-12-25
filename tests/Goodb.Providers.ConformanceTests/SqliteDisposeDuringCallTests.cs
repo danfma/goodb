@@ -76,8 +76,7 @@ public sealed class SqliteDisposeDuringCallTests
         var session = await database.DataSource.OpenAsync();
         var holder = await HoldAsync(database, "BEGIN EXCLUSIVE");
         var rows = session.QueryAsync(Quantities, row => row.GetValue<int>(0)).GetAsyncEnumerator();
-        var reading = Task.Run(async () => await rows.MoveNextAsync());
-        await Task.Delay(Instant);
+        var reading = await StartUntilItSleepsAsync(() => rows.MoveNextAsync().AsTask());
         var disposing = Task.Run(async () => await session.DisposeAsync());
         await Task.Delay(Instant);
 
@@ -184,6 +183,28 @@ public sealed class SqliteDisposeDuringCallTests
     private static async Task ReadAsync(IDbSession session, PreparedStatement statement)
     {
         await foreach (var _ in session.QueryAsync(statement, row => row.GetValue<int>(0))) { }
+    }
+
+    // The driver sleeps between its attempts to take a lock, on the thread that called it. A call seen asleep several
+    // times in a row is there, and not on its way to it, however loaded the machine is.
+    private static async Task<Task<bool>> StartUntilItSleepsAsync(Func<Task<bool>> call)
+    {
+        var result = new TaskCompletionSource<Task<bool>>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+
+        var thread = new Thread(() => result.SetResult(call())) { IsBackground = true };
+        thread.Start();
+
+        using var patience = new CancellationTokenSource(Patience);
+
+        for (var asleep = 0; asleep < 5; )
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), patience.Token);
+            asleep = thread.ThreadState.HasFlag(ThreadState.WaitSleepJoin) ? asleep + 1 : 0;
+        }
+
+        return result.Task.Unwrap();
     }
 
     // With the row, or with an error since the reader was closed under it: the session's ObjectDisposedException, or the
