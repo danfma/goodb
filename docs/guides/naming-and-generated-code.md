@@ -37,7 +37,7 @@ Entities are authored as PascalCase:
 
 ```dql
 entity User {
-  created_at: datetime;
+  created_at: DateTime;
 }
 ```
 
