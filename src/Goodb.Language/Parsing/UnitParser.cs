@@ -247,13 +247,26 @@ internal sealed partial class UnitParser
     // `alias Name = Type;`, which the SchemaParser reads. One without its ';' ends before the next declaration.
     private void SkipAlias()
     {
-        do
+        _pos++; // 'alias'
+
+        // The name and the type may be words that begin a declaration elsewhere.
+        if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Equals)
         {
-            _pos++;
-        } while (
+            _pos += 2;
+
+            if (Current.Kind == TokenKind.Identifier && Peek().Kind != TokenKind.Identifier)
+            {
+                _pos++;
+            }
+        }
+
+        while (
             Current.Kind is not (TokenKind.Semicolon or TokenKind.EndOfFile)
             && !StartsDeclaration(_pos, depth: 0)
-        );
+        )
+        {
+            _pos++;
+        }
 
         if (Current.Kind == TokenKind.Semicolon)
         {

@@ -257,4 +257,21 @@ public sealed class AliasReviewTests
 
         await Assert.That(GeneratedOutput.Ids(result).Distinct()).IsEquivalentTo(["ORM001"]);
     }
+
+    [Test]
+    [Arguments("alias group = Int;", "group")]
+    [Arguments("alias query = Int;", "query")]
+    [Arguments("alias scalar = Int;", "scalar")]
+    [Arguments("scalar group extending Int; alias G = group;", "G")]
+    public async Task A_word_that_begins_a_declaration_is_a_name_inside_of_an_alias(
+        string declarations,
+        string type
+    )
+    {
+        var result = GeneratedOutput.Run(
+            $"module app; {declarations} entity E {{ @primary id: Int; x: {type}; }} query q() {{ from e in E select e }}"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEmpty();
+    }
 }
