@@ -11,6 +11,11 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
+  <!-- The version of every package and of the tool, which compares it with the one a project was built against. -->
+  <PropertyGroup>
+    <Version>0.1.0-preview.1</Version>
+  </PropertyGroup>
+
   <!-- AOT/trimming analysis on for shipped libraries targeting net10.0 (overridable per project). -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <IsAotCompatible>true</IsAotCompatible>

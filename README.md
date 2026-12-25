@@ -25,10 +25,41 @@ Status highlights:
 
 - Implemented: GoodbQL `.goql` files with schema, queries and mutations; shapes, parameters by name, `order by` / `skip` / `take`, upsert; PostgreSQL and SQLite providers.
 - Partial: migrations apply on PostgreSQL only.
-- Planned: aggregates and grouping, spatial types, NuGet packages.
+- Planned: aggregates and grouping, spatial types, publishing the NuGet packages.
 - Deferred: NMemory provider support as a future, opt-in, non-AOT provider.
 
 See [docs/status.md](docs/status.md) for the detailed capability matrix.
+
+## Install
+
+The packages are **not published yet**: nuget.org does not have them. Pack them from the sources into a folder and
+use it as a package source:
+
+```sh
+git clone https://github.com/danfma/goodb.git
+dotnet pack goodb/Goodb.slnx -c Release -o "$PWD/feed"
+dotnet nuget add source "$PWD/feed" --name goodb-local
+```
+
+Then, in a `net10.0` project, refer to the provider of your database, `Goodb.Provider.Sqlite` or
+`Goodb.Provider.PostgreSql`:
+
+```sh
+dotnet add package Goodb.Provider.Sqlite --prerelease
+```
+
+The engine, the abstractions and the source generator come with it, also to a project that refers to yours. Every
+`.goql` file of the project is compiled: there is nothing to list. Set the `EnableDefaultGoodbItems` property to
+`false` to list the files yourself in `AdditionalFiles`.
+
+The `goodb` command, for migrations, is a .NET tool:
+
+```sh
+dotnet tool install --global Goodb.Tool --prerelease
+```
+
+NuGet keeps what it restored once: after packing changed sources under the same version, delete the `goodb.*` folders
+of your packages folder (`dotnet nuget locals global-packages --list` names it).
 
 ## A Small Taste
 

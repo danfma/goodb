@@ -91,6 +91,23 @@ jobs:
           path: '**/TestResults/**'
           if-no-files-found: ignore
 
+  packages:
+    # Feature 032: packs into a local folder and uses it as the only source of Goodb for projects outside of the
+    # repository: build, run, Native AOT publish without a warning, and a migration by the installed tool.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: '**/Directory.Packages.props'
+
+      - name: Verify the packages
+        run: bash tooling/packaging/verify.sh
+
   grammar:
     # Feature 011: validate the portable GoodbQL grammar (Tree-sitter + TextMate) as
     # first-class tooling per Constitution Principle IV/VI. Auxiliary to the .NET build, so it

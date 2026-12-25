@@ -9,14 +9,14 @@ You need the .NET 10 SDK, Git and Docker (for the database of this guide).
 
 ### 1. The Sources And The Tool
 
-Goodb is not published as a NuGet package: take the sources, pack the tool from them and install it.
+The packages of Goodb are not published yet: take the sources, pack the tool from them and install it.
 
 ```bash
 mkdir workshop
 cd workshop
 git clone https://github.com/danfma/goodb.git
 dotnet pack goodb/src/Goodb.Tool -o feed
-dotnet tool install --global Goodb.Tool --source ./feed
+dotnet tool install --global Goodb.Tool --source ./feed --prerelease
 ```
 
 The .NET SDK says which folder to add to `PATH` when the folder of global tools is not there yet.

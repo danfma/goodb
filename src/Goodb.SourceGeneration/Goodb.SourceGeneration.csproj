@@ -4,7 +4,13 @@
     <Description>Goodb ORM — Roslyn incremental source generator + analyzer for the GoodbQL DSL.</Description>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <!-- The package is an analyzer and its build file: no lib folder, and nothing to depend on. -->
     <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_PackGenerator</TargetsForTfmSpecificContentInPackage>
+    <!-- NuGet puts symbols into a snupkg only with IncludeBuildOutput, so these travel inside the assembly. -->
+    <IncludeSymbols>false</IncludeSymbols>
+    <DebugType>embedded</DebugType>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,4 +24,19 @@
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
     <PackageReference Include="PolySharp" PrivateAssets="all" />
   </ItemGroup>
+
+  <!-- For the application that refers to Goodb, directly or through another package or project. -->
+  <ItemGroup>
+    <None
+      Include="build/Goodb.SourceGeneration.targets"
+      Pack="true"
+      PackagePath="build;buildTransitive"
+    />
+  </ItemGroup>
+
+  <Target Name="_PackGenerator">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(TargetPath)" PackagePath="analyzers/dotnet/cs" />
+    </ItemGroup>
+  </Target>
 </Project>
