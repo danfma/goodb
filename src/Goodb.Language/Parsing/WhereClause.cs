@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -10,4 +11,7 @@ internal sealed record WhereClause(
     Expression Condition,
     EquatableArray<ParameterExpression> When,
     string ConditionText
-);
+) : QueryClause
+{
+    public override IEnumerable<Expression> Expressions => [Condition];
+}

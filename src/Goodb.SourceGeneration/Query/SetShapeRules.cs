@@ -18,12 +18,14 @@ internal static class SetShapeRules
 
     private static bool IsSelected(ElementKeyPath path, EquatableArray<ShapeNode> nodes) =>
         path.TargetId is null
-            ? nodes.Any(x => !x.IsRef && x.Name == path.Member)
+            ? nodes.Any(x => IsMember(x, path.Member))
             : nodes.Any(x =>
-                x.IsRef
-                && x.Name == path.Member
-                && x.Children.Any(c => !c.IsRef && c.Name == path.TargetId)
+                x.IsRef && x.Name == path.Member && x.Children.Any(c => IsMember(c, path.TargetId))
             );
+
+    // What the shape computes under the name of a member is not that member.
+    private static bool IsMember(ShapeNode node, string name) =>
+        node is { IsRef: false, Value: null } && node.Name == name;
 
     private static string Written(ElementKeyPath path) =>
         path.TargetId is null ? path.Member : $"{path.Member}: {{ {path.TargetId} }}";

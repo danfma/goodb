@@ -48,14 +48,17 @@ internal static class QueryEmitter
                 continue;
             }
 
-            var plan = new QueryPlanner(
+            var context = new PlanningContext(
                 query,
-                root,
+                file.ModuleName,
                 file.FilePath,
+                root,
                 entities,
                 convention,
                 diagnostics
-            ).Plan();
+            );
+
+            var plan = new QueryPlanner(context).Plan();
 
             if (plan is null)
             {
@@ -123,36 +126,20 @@ internal static class QueryEmitter
         string materializer;
         var shape = plan.Shape;
 
-        if (query.IsShaped)
+        if (shape is not null)
         {
-            // 009 US1: an EdgeQL-style root-object shape → a nested immutable record tree.
-            resultType = GroupName.ResultTypeName(query.Group, methodName);
-            projection = string.Join("\n", shape!.Records);
+            // 009: a shape or named values → nested immutable records, or the user's own type of 'into'.
+            resultType = query.IntoType is { } into
+                ? "global::" + into
+                : GroupName.ResultTypeName(query.Group, methodName);
+
+            projection = shape.Records.Count > 0 ? string.Join("\n", shape.Records) : null;
             materializer = shape.Materializer;
+
             helpers =
                 shape.CollectionDeclarations.Count > 0
                     ? string.Join("\n", shape.CollectionDeclarations)
                     : null;
-        }
-        else if (query.IsComposed)
-        {
-            // 009 US2: a free composition → a flat record of named members drawn from own columns and
-            // to-one navigation paths; materialized positionally from a JOIN-flattened SELECT.
-            // 009 US3: `into <Type>` materializes into a user-owned record instead of the generated one. The
-            // constructor arguments are named, so each member reaches the parameter of its name; a missing
-            // name or a wrong type is a C# build error on the generated call.
-            if (query.IntoType is { } into)
-            {
-                resultType = "global::" + into;
-                projection = null;
-            }
-            else
-            {
-                resultType = GroupName.ResultTypeName(query.Group, methodName);
-                projection = BuildCompositionRecord(resultType, plan.Composition);
-            }
-
-            materializer = BuildCompositionMaterializer(resultType, query, plan.Composition);
         }
         else if (query.IsProjection)
         {
@@ -220,41 +207,6 @@ internal static class QueryEmitter
             .Close();
 
         return writer.ToString().TrimEnd('\n');
-    }
-
-    private static string BuildCompositionRecord(
-        string resultType,
-        IReadOnlyList<ComposedMember> composition
-    )
-    {
-        var members = composition.Select(x =>
-        {
-            var clr = x.CanBeNull ? x.ClrType + "?" : x.ClrType;
-
-            return $"{clr} {Naming.ToPascalCase(x.Name)}";
-        });
-
-        return $"public sealed record {resultType}({string.Join(", ", members)});";
-    }
-
-    private static string BuildCompositionMaterializer(
-        string resultType,
-        QueryModel query,
-        IReadOnlyList<ComposedMember> composition
-    )
-    {
-        var args = composition.Select(
-            (x, i) =>
-            {
-                var read = ValueConversion.Read(x.DslType, $"reader.GetValue<{x.ClrType}>({i})");
-                var value = x.CanBeNull ? $"reader.IsNull({i}) ? null : {read}" : read;
-
-                // The generated record declares the members in this order; a user's type may not.
-                return query.IntoType is null ? value : $"{Naming.ToPascalCase(x.Name)}: {value}";
-            }
-        );
-
-        return $"static reader => new {resultType}({string.Join(", ", args)})";
     }
 
     private static string BuildProjectionRecord(
