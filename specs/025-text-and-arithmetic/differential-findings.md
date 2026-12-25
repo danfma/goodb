@@ -193,3 +193,37 @@ Expected: 025 FR-009/FR-013 and 016 SC-001: text compares as text, on both datab
 Cause: the SQLite renderer writes `COLLATE goodb_decimal` on the operands of the inner comparison, and SQLite lets an
 explicit `COLLATE` anywhere inside an expression decide the collation of the whole expression. An enclosing text comparison
 or `ORDER BY` term has no `COLLATE` of its own to override it.
+
+## D10. Invalid units produce C# that does not compile, without a diagnostic of the language
+
+Schema: `entity A { id: Int { constraint primary; } name: String; }`. Each line below builds into a C# error inside the
+generated file and reports no `ORM` diagnostic.
+
+| Unit | C# error |
+| --- | --- |
+| `query q() { from a in A select { a_b = a.id, aB = a.name } }` | CS0100, CS0102 (two names, one in PascalCase) |
+| `query q() { from a in A select { a.name, a.name } }` (the shape form reports ORM028) | CS0100, CS0102 |
+| `mutation u() { update A a where a.id == 1 set { a.id = 2 } returning { a.name, a.name } }` | CS0100, CS0102 |
+| `query q() { from a in A select { equals = a.id } }`, also `to_string`, `get_hash_code` | CS8866 |
+| `… select { equality_contract = a.id } }`, also `print_members` | CS0102 |
+| `… select { clone = a.id } }` | CS8859 |
+| `… select { q_result = a.id } }` (the name of the generated record) | CS0542 |
+| `… select { _ = a.id } }` | CS1001 |
+| two queries named `q`, or `q` and `Q` (the same for mutations) | CS0111 |
+
+## D11. Write blocks that no database can run are accepted
+
+| Unit | PostgreSQL | SQLite |
+| --- | --- | --- |
+| `update A a where a.id == 1 set { a.name = "x" a.name = "y" }` | `42601: multiple assignments to same column` | writes `"y"`, 1 row |
+| `update A a where a.id == 1 set { }` | syntax error | syntax error |
+| `insert A a { }` | syntax error | syntax error |
+| `insert A a { a.id = 9 }` (the required `name` is missing) | `23502` not-null violation | `NOT NULL constraint failed` |
+
+All four build without a diagnostic. The first also answers differently on each database.
+
+## D12. A unit named like a member of `ISession` or `object` is never called (low)
+
+`query get_type() { from a in A select a }` builds, and `session.GetType()` calls `object.GetType`, not the query. The same
+for `mutation dispose_async()`: `await session.DisposeAsync()` disposes the session and writes nothing, with no error. The
+extension method is shadowed by the instance method; the build should refuse such a name (`ORM064`).
