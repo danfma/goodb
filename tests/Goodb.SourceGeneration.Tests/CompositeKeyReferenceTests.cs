@@ -23,6 +23,7 @@ public sealed class CompositeKeyReferenceTests
         var result = Run($"{Key}\nentity U {{ id: Int {{ constraint primary; }} {members} }}");
 
         await Assert.That(result.Results[0].Exception).IsNull();
+
         await Assert
             .That(result.Diagnostics.Select(x => x.Id).Distinct())
             .IsEquivalentTo(["ORM165"]);

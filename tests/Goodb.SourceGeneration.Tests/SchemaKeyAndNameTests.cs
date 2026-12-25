@@ -115,6 +115,19 @@ public sealed class SchemaKeyAndNameTests
         await Assert.That(CheckNames($"entity A {{ K n: Int; {checks} }}")).IsEqualTo(names);
     }
 
+    // A name written on a key or a unique constraint is taken too.
+    [Test]
+    [Arguments("m: Int; constraint unique on (n, m) as a_check; constraint check (n > 0);")]
+    [Arguments("m: Int; constraint check (n > 0); constraint primary on (m) as a_check;")]
+    public async Task A_check_does_not_take_the_name_written_on_a_key(string members)
+    {
+        var schema = members.Contains("primary", StringComparison.Ordinal)
+            ? $"entity A {{ n: Int; {members} }}"
+            : $"entity A {{ K n: Int; {members} }}";
+
+        await Assert.That(CheckNames(schema)).IsEqualTo("a_check_1");
+    }
+
     [Test]
     [Arguments("constraint check (n > 0); constraint check (n < 9);", "a_n_check,a_n_check_1")]
     [Arguments("constraint min(1); constraint min(2);", "a_n_min,a_n_min_1")]

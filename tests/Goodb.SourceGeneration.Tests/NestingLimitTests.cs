@@ -75,6 +75,21 @@ public sealed class NestingLimitTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM001"]);
     }
 
+    // Arrays are all that nests in the JSON of a literal, and any depth of them is read.
+    [Test]
+    public async Task A_deeply_nested_json_literal_is_read()
+    {
+        var result = Run(
+            "module app;\nentity A { id: Int { constraint primary; } j: Json; }\n"
+                + "mutation m() { insert A a { a.id = 1 a.j = \""
+                + Repeated("[", 200_000)
+                + Repeated("]", 200_000)
+                + "\" } }"
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
     private static string Repeated(string text, int count) =>
         string.Concat(Enumerable.Repeat(text, count));
 

@@ -320,7 +320,8 @@ internal static class EntityBindingEmitter
                             ConstraintIrKind.Unique,
                             cols,
                             null,
-                            ec.SqlName ?? ConstraintNames.Of($"{table}_{joined}", "key")
+                            ec.SqlName ?? ConstraintNames.Of($"{table}_{joined}", "key"),
+                            ec.SqlName is not null
                         )
                     );
                 }
@@ -331,14 +332,15 @@ internal static class EntityBindingEmitter
                             ConstraintIrKind.PrimaryKey,
                             cols,
                             null,
-                            ec.SqlName ?? $"{table}_pkey"
+                            ec.SqlName ?? $"{table}_pkey",
+                            ec.SqlName is not null
                         )
                     );
                 }
             }
         }
 
-        return result.Count > 0 ? ConstraintNames.WithDistinctChecks(result) : null;
+        return result.Count > 0 ? TableChecks.Named(result) : null;
     }
 
     // Translates a captured `check (…)` token stream to SQL: identifiers → quoted columns (resolved

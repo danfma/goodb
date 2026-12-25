@@ -13,57 +13,73 @@ internal static class JsonDocumentText
         RegexOptions.CultureInvariant
     );
 
+    // Arrays are all that nests, so their depth is counted instead of recursed over: a stack overflow takes the
+    // compiler down.
     public static bool IsValid(string text)
     {
         var position = 0;
+        var depth = 0;
 
-        if (!ReadValue(text, ref position))
+        while (true)
         {
-            return false;
+            if (Peek(text, ref position) == '[')
+            {
+                position++;
+                depth++;
+
+                if (Peek(text, ref position) != ']')
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                var scalar = Scalar.Match(text, position);
+
+                if (!scalar.Success)
+                {
+                    return false;
+                }
+
+                position += scalar.Length;
+            }
+
+            if (!CloseArrays(text, ref position, ref depth))
+            {
+                return false;
+            }
+
+            if (depth == 0)
+            {
+                SkipWhiteSpace(text, ref position);
+
+                return position == text.Length;
+            }
         }
-
-        SkipWhiteSpace(text, ref position);
-
-        return position == text.Length;
     }
 
-    private static bool ReadValue(string text, ref int position)
+    // What may follow a value inside arrays: the ']' of each that ends, then the ',' before the next value.
+    private static bool CloseArrays(string text, ref int position, ref int depth)
     {
-        if (Peek(text, ref position) == '[')
-        {
-            position++;
-
-            return ReadItems(text, ref position);
-        }
-
-        var scalar = Scalar.Match(text, position);
-        position += scalar.Length;
-
-        return scalar.Success;
-    }
-
-    // What follows '[', up to and including its ']'.
-    private static bool ReadItems(string text, ref int position)
-    {
-        if (Peek(text, ref position) == ']')
-        {
-            position++;
-
-            return true;
-        }
-
-        while (ReadValue(text, ref position))
+        while (depth > 0)
         {
             var separator = Peek(text, ref position);
             position++;
 
-            if (separator != ',')
+            if (separator == ',')
             {
-                return separator == ']';
+                return true;
             }
+
+            if (separator != ']')
+            {
+                return false;
+            }
+
+            depth--;
         }
 
-        return false;
+        return true;
     }
 
     // The next character that is not white space, or '\0' at the end.
