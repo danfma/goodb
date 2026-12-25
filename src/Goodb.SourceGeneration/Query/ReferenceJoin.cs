@@ -1,5 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -23,20 +24,17 @@ internal static class ReferenceJoin
         NamingConvention convention
     )
     {
-        // ShapeValidator and QueryEmitter refuse a join without it.
+        // ShapeValidator and NavigationPath refuse a join without it.
         var key = EntityColumns.SingleKey(target)!;
 
         return new SqlJoin(
             new FromItem(EntityTables.Of(target, schema, convention), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
-            new BinaryExpr(
-                new ColumnExpr(
-                    ownerAlias,
-                    EntityColumns.ForeignKeyColumn(reference, convention),
-                    key.DslType
-                ),
-                "=",
-                new ColumnExpr(alias, EntityColumns.ValueColumn(key, convention), key.DslType)
+            new ComparisonExpr(
+                new ColumnExpr(ownerAlias, EntityColumns.ForeignKeyColumn(reference, convention)),
+                ComparisonOperator.Equal,
+                new ColumnExpr(alias, EntityColumns.ValueColumn(key, convention)),
+                GoodbType.From(key.DslType)
             )
         );
     }

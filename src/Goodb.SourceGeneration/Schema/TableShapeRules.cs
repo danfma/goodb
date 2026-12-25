@@ -48,7 +48,7 @@ internal static class TableShapeRules
 
         var keys = members
             .Where(x =>
-                ValueComparison.CanIdentify(x.DslType)
+                GoodbType.From(x.DslType).CanIdentify
                 && !x.Constraints.Any(c => c.Targets.Count > 0)
             )
             .Select(x => x.NameLocation)

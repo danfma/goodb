@@ -36,13 +36,13 @@ mutation delete_sales_customer(id: Int) {
 }
 
 query sales_customers() {
-  from Customer c
-  order by c.id asc
+  from c in Customer
+  order by c.id ascending
   select c
 }
 
 query sales_orders_of(name: String) {
-  from Order o
+  from o in Order
   where o.customer.name == name
   select o {
     id,
@@ -51,10 +51,21 @@ query sales_orders_of(name: String) {
 }
 
 query sales_customer_orders(id: Int) {
-  from Customer c
+  from c in Customer
   where c.id == id
   select c {
     name,
     orders: { id }
   }
+}
+
+mutation delete_sales_orders_of(name: String) {
+  delete Order o
+  where o.customer.name == name
+}
+
+mutation move_sales_orders_of(name: String, to: Int) {
+  update Order o
+  where o.customer.name == name
+  set { o.customer = to }
 }

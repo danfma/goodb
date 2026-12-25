@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+### Schema — unary `+` in a `check`
+
+- The `+` is no longer part of the definition: SQLite compared `+column` without the type of the column, so a `Decimal`
+  check took and refused the wrong rows. A schema that has one gets a migration that replaces that constraint, which needs
+  `--allow-destructive`.
+
+### Language — `returning` on `update` and `delete` (breaking)
+
+- The generated method returns a nullable result, and `null` means that no row matched; it used to throw. `returning` of one
+  optional member is now a build error (`ORM150`): write `returning { x.member }`. A stale `concurrency` version therefore
+  gives `null`, not an exception.
+
+### Grammar — upsert (023)
+
+- `on conflict (…) update { … }` and `on conflict (…) ignore` after an `insert` are read and highlighted.
+
+### Grammar — predicate expressions (016)
+
+- Tree-sitter, TextMate and the Zed queries read parameters by name, `from x in Source`, `when`, `skip`, `take`, `ascending`,
+  `descending`, `!`, `is null`, `in`, `not in` and list literals.
+
 ### Grammar — unit groups
 
 - `group name { … }` is highlighted: `group` as a keyword and the name after it. Elsewhere `group` stays an ordinary identifier.

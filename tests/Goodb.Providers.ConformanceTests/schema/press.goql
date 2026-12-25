@@ -43,19 +43,19 @@ mutation add_author_and_post(id: Int, name: String, post: Int, title: String) {
 
 mutation remove_post(id: Int) { delete Post p where p.id == id }
 
-query post_by_id(id: Int) { from Post p where p.id == id select p }
+query post_by_id(id: Int) { from p in Post where p.id == id select p }
 
 query posts_by(name: String) {
-  from Post p
+  from p in Post
   where p.writer.name == name
-  order by p.title asc
+  order by p.title ascending
   select { title = p.title, writer = p.writer.name }
 }
 
 query post_shapes() {
-  from Post p
-  order by p.id asc
+  from p in Post
+  order by p.id ascending
   select p { title, writer: { name }, desk: { label } }
 }
 
-query author_shapes() { from Author a order by a.id asc select a { name, posts: { title } } }
+query author_shapes() { from a in Author order by a.id ascending select a { name, posts: { title } } }

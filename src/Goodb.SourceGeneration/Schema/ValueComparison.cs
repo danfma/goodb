@@ -1,38 +1,13 @@
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
 
-/// <summary>Which GoodbQL value types can be compared, and how.</summary>
+/// <summary>Says why a value type does not support what a unit does with it (ORM041).</summary>
 internal static class ValueComparison
 {
-    /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>
-    public static bool IsComparable(string dslType) => dslType != "JsonText";
-
-    /// <summary>Whether values of the type can identify a row or its version. A whole document cannot.</summary>
-    public static bool CanIdentify(string dslType) => dslType is not ("Json" or "JsonText");
-
-    /// <summary>
-    /// Whether values of the type have an order. PostgreSQL has one for <c>Json</c>, but it means nothing to a reader
-    /// and differs from the text SQLite sorts by.
-    /// </summary>
-    public static bool IsSortable(string dslType) => dslType is not ("Json" or "JsonText");
-
-    /// <summary>
-    /// Whether values of the two types compare on both databases: those of one type, two numbers, or two texts.
-    /// </summary>
-    public static bool Compares(string dslType, string otherDslType) =>
-        dslType == otherDslType
-        || (IsNumber(dslType) && IsNumber(otherDslType))
-        || (IsText(dslType) && IsText(otherDslType));
-
-    /// <summary>Whether the type is one of the numbers.</summary>
-    public static bool IsNumber(string dslType) =>
-        dslType is "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Decimal";
-
-    /// <summary>Whether the values of the type are text.</summary>
-    public static bool IsText(string dslType) => dslType is "String" or "Char";
-
     /// <summary>
     /// Whether one type is an instant and the other a wall-clock time. Both are a <c>DateTime</c> in C#, so only the
     /// build can keep them apart.
@@ -64,104 +39,50 @@ internal static class ValueComparison
                 ])
             );
 
-    /// <summary>
-    /// Reports a parameter that a filter cannot compare with a member on both databases: ORM048 for an instant with a
-    /// wall-clock time, and ORM058 for any other pair.
-    /// </summary>
-    public static DiagnosticInfo? CheckFilterParameter(
+    /// <summary>Reports sorting by a value whose type has no order.</summary>
+    public static DiagnosticInfo Unsortable(
         string unitName,
-        string filePath,
-        PropertyModel member,
-        QueryParameter? parameter
+        LocationInfo location,
+        string? member,
+        GoodbType type
+    ) => Report(unitName, location, member ?? "a value", type, "sorts by it");
+
+    /// <summary>Reports a comparison that the type of its operands does not have.</summary>
+    public static DiagnosticInfo Unsupported(
+        string unitName,
+        LocationInfo location,
+        string? member,
+        GoodbType type,
+        ComparisonOperator comparison
     )
     {
-        // A member that compares with nothing is ORM041.
-        if (parameter is null || !IsComparable(member.DslType))
-        {
-            return null;
-        }
-
-        if (Mixes(member.DslType, parameter.DslType))
-        {
-            return CheckParameter(unitName, filePath, member.Name, member.DslType, parameter);
-        }
-
-        return ComparesWithParameter(member.DslType, parameter.DslType)
-            ? null
-            : new(
-                DiagnosticDescriptors.ComparedParameterOfAnotherType,
-                new LocationInfo(filePath, default, default),
-                new EquatableArray<string>([
-                    unitName,
-                    member.Name,
-                    member.DslType,
-                    parameter.DslType,
-                    parameter.Name,
-                ])
-            );
+        return Report(
+            unitName,
+            location,
+            member ?? "a value",
+            type,
+            $"compares it with '{comparison.Symbol()}'"
+        );
     }
 
-    // A document is bound as its text, so beside the pairs that compare in a check, it compares with a text, and a
-    // text with a Json member when it is a document.
-    private static bool ComparesWithParameter(string memberType, string parameterType) =>
-        Compares(memberType, parameterType)
-        || (IsTextOrDocument(memberType) && IsTextOrDocument(parameterType));
-
-    private static bool IsTextOrDocument(string dslType) =>
-        IsText(dslType) || dslType is "Json" or "JsonText";
-
-    /// <summary>Reports <paramref name="op"/> on a member whose type does not support it (ORM041).</summary>
-    public static DiagnosticInfo? Check(
+    private static DiagnosticInfo Report(
         string unitName,
-        string filePath,
-        PropertyModel member,
-        CompareOp op
-    ) =>
-        Supports(member.DslType, op)
-            ? null
-            : Unsupported(unitName, filePath, member, $"compares it with '{Symbol(op)}'");
-
-    /// <summary>Reports sorting by a member whose type has no order (ORM041).</summary>
-    public static DiagnosticInfo? CheckSort(
-        string unitName,
-        string filePath,
-        PropertyModel member
-    ) => IsSortable(member.DslType) ? null : Unsupported(unitName, filePath, member, "sorts by it");
-
-    private static bool Supports(string dslType, CompareOp op) =>
-        op is CompareOp.Eq or CompareOp.Neq ? IsComparable(dslType) : IsSortable(dslType);
-
-    private static DiagnosticInfo Unsupported(
-        string unitName,
-        string filePath,
-        PropertyModel member,
+        LocationInfo location,
+        string member,
+        GoodbType type,
         string use
     ) =>
         new(
             DiagnosticDescriptors.UnsupportedComparison,
-            new LocationInfo(filePath, default, default),
+            location,
             new EquatableArray<string>([
-                member.Name,
-                member.DslType,
+                member,
+                type,
                 unitName,
                 use,
-                member.DslType == "Json"
+                type.Name == "Json"
                     ? "Json supports only '==' and '!='"
                     : "declare it as Json if '==' and '!=' are enough",
             ])
         );
-
-    private static string Symbol(CompareOp op) =>
-        op switch
-        {
-            CompareOp.Eq => "==",
-            CompareOp.Neq => "!=",
-            CompareOp.Lt => "<",
-            CompareOp.Gt => ">",
-            CompareOp.Le => "<=",
-            CompareOp.Ge => ">=",
-            CompareOp.Like => "like",
-            CompareOp.ILike => "ilike",
-            _ => op.ToString(),
-        };
 }

@@ -46,16 +46,16 @@ mutation create_user_with_post(
 
 # Full-entity query → IAsyncEnumerable<User> with build-time SQL.
 query users_by_email(email: String) {
-  from User u
+  from u in User
   where u.email == email
   select u
 }
 
 # Flat projection → a distinct AppQueries-scoped record exposing exactly id + email.
 query user_contacts(since: DateTime) {
-  from User u
+  from u in User
   where u.created_at >= since
-  order by u.email asc
+  order by u.email ascending
   select {
     u.id
     u.email

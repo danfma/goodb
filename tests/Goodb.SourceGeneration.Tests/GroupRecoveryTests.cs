@@ -15,9 +15,9 @@ public sealed class GroupRecoveryTests
     private const string After = """
         entity Widget { id: Int { constraint primary; } name: String; }
 
-        query widgets() { from Widget w select w }
+        query widgets() { from w in Widget select w }
 
-        group others { query all() { from Widget w select w } }
+        group others { query all() { from w in Widget select w } }
         """;
 
     [Test]
@@ -32,11 +32,11 @@ public sealed class GroupRecoveryTests
     [Arguments("mutation m()")]
     [Arguments("command c()")]
     [Arguments("group")]
-    [Arguments("query q() { from Widget w select w } junk")]
-    [Arguments("query q() from Widget w select w }")]
+    [Arguments("query q() { from w in Widget select w } junk")]
+    [Arguments("query q() from w in Widget select w }")]
     [Arguments("mutation m(id: Int) insert Widget w { w.id = id } }")]
-    [Arguments("query q() { from Widget w select w { = } }")]
-    [Arguments("query q() { from Widget w select w { id, widget: { = } } }")]
+    [Arguments("query q() { from w in Widget select w { = } }")]
+    [Arguments("query q() { from w in Widget select w { id, widget: { = } } }")]
     [Arguments("mutation m() { insrt Widget w { w.id = 1 } }")]
     [Arguments("mutation m() { insert Widget w { w.id 1 } }")]
     [Arguments("mutation m(id: Int) { delete Widget w where w.id = id }")]
@@ -54,14 +54,14 @@ public sealed class GroupRecoveryTests
     public async Task Error_before_a_later_unit_of_the_group_is_the_only_one(string broken)
     {
         var goql =
-            $"module shop;\ngroup products {{\n  {broken}\n  query q2() {{ from Widget w select w }}\n}}\n{After}";
+            $"module shop;\ngroup products {{\n  {broken}\n  query q2() {{ from w in Widget select w }}\n}}\n{After}";
 
         await Assert.That(Report(goql)).Count().IsEqualTo(1);
     }
 
     [Test]
     [Arguments("query q()")]
-    [Arguments("query q() { from Widget w select w { = } }")]
+    [Arguments("query q() { from w in Widget select w { = } }")]
     [Arguments("mutation m() { insert Widget w { w.id 1 } }")]
     public async Task Error_in_a_unit_outside_a_group_is_the_only_one(string broken)
     {
@@ -75,7 +75,7 @@ public sealed class GroupRecoveryTests
     public async Task The_unit_after_a_bare_group_is_still_read(string bare)
     {
         var goql =
-            $"module shop;\ngroup products {{\n  {bare}\n  query q2() {{ from Widget w select x }}\n}}\n{After}";
+            $"module shop;\ngroup products {{\n  {bare}\n  query q2() {{ from w in Widget select x }}\n}}\n{After}";
 
         var diagnostics = Report(goql);
 
@@ -85,8 +85,8 @@ public sealed class GroupRecoveryTests
     }
 
     [Test]
-    [Arguments("group inner { query a() { from Widget w select w } }")]
-    [Arguments("group { query a() { from Widget w select w } }")]
+    [Arguments("group inner { query a() { from w in Widget select w } }")]
+    [Arguments("group { query a() { from w in Widget select w } }")]
     public async Task A_group_inside_a_group_is_skipped_by_its_braces(string nested)
     {
         var goql = $"module shop;\ngroup products {{\n  {nested}\n}}\n{After}";
@@ -100,7 +100,7 @@ public sealed class GroupRecoveryTests
     [Arguments("entity")]
     public async Task A_unit_named_like_a_keyword_is_not_taken_for_a_declaration(string name)
     {
-        var broken = $"query {name}() {{ from Widget w select x }}";
+        var broken = $"query {name}() {{ from w in Widget select x }}";
 
         await Assert.That(Report($"module shop;\n{broken}\n{After}")).Count().IsEqualTo(1);
         await Assert
@@ -121,7 +121,7 @@ public sealed class GroupRecoveryTests
         var goql = $$"""
             module shop;
             group products {
-              query a() { from Widget w select w
+              query a() { from w in Widget select w
               query b() junk
             }
             {{After}}

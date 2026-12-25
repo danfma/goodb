@@ -94,8 +94,8 @@ public sealed class ReferenceKeyTests
     }
 
     [Test]
-    [Arguments("query q() { from Owner o select o { target: { id } } }")]
-    [Arguments("query q(key: Uuid) { from Owner o where o.target.id == key select o }")]
+    [Arguments("query q() { from o in Owner select o { target: { id } } }")]
+    [Arguments("query q(key: Uuid) { from o in Owner where o.target.id == key select o }")]
     public async Task Query_through_a_reference_to_a_missing_entity_keeps_ORM002(string unit)
     {
         var result = Run(

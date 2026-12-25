@@ -1,5 +1,5 @@
-# Feature 011 — DQL Syntax Highlighting (best-effort GitHub viewing)
-# GoodbQL has no first-class GitHub Linguist support yet. Map .dql/.dqls to a close
+# Feature 011 — GoodbQL Syntax Highlighting (best-effort GitHub viewing)
+# GoodbQL has no first-class GitHub Linguist support yet. Map .goql to a close
 # existing language so the repo's schema/operation files render with usable coloring on
 # GitHub instead of plain text. This is a deliberate best-effort fallback; first-class
 # highlighting via a Linguist Tree-sitter contribution remains planned follow-up work.

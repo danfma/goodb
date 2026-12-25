@@ -1,0 +1,26 @@
+# Values that the two databases do not take or give back alike.
+module edge;
+
+entity Reading {
+  id: Int { constraint primary; }
+  text: String;
+  single: Float;
+  wide: Double;
+  price: Decimal;
+}
+
+mutation add_reading(id: Int, text: String, single: Float, wide: Double, price: Decimal) {
+  insert Reading r {
+    r.id = id
+    r.text = text
+    r.single = single
+    r.wide = wide
+    r.price = price
+  }
+}
+
+query readings() {
+  from r in Reading
+  order by r.id
+  select r
+}

@@ -31,13 +31,13 @@ public sealed class CompositionEmitTests
         module app;
 
         query feed_item(id: Uuid) {
-          from Article a
+          from a in Article
           where a.id == id
           select { headline = a.title, authorName = a.writer.name }
         }
 
         query feed_dto(id: Uuid) {
-          from Article a
+          from a in Article
           where a.id == id
           select { headline = a.title, authorName = a.writer.name } into App.FeedDto
         }

@@ -19,7 +19,7 @@ internal static class ConstraintArguments
         {
             ConstraintKind.Primary or ConstraintKind.Concurrency or ConstraintKind.Unique =>
                 constraint.Args.Count == 0 ? null : "takes no argument",
-            ConstraintKind.Check => constraint.CheckTokens.Count > 0
+            ConstraintKind.Check => constraint.Check is not null
                 ? null
                 : "takes an expression, such as check (a < b)",
             ConstraintKind.Min or ConstraintKind.MinExclusive => IsOne(constraint, "min")
@@ -86,16 +86,12 @@ internal static class ConstraintArguments
                 or ConstraintKind.Range
                 or ConstraintKind.OneOf;
 
-    /// <summary>
-    /// Whether the literal is written as a value of the type is. What the text of a date, a time, a decimal or a Uuid
-    /// says is not looked at here.
-    /// </summary>
-    public static bool IsWrittenAs(string dslType, ConstraintArg argument) =>
+    private static bool IsWrittenAs(string dslType, ConstraintArg argument) =>
         dslType switch
         {
             "Byte" or "Short" or "Int" or "Long" => IsNumber(argument),
             "Float" or "Double" => IsNumber(argument)
-                && FloatingPointLiteral.IsInRange(dslType, argument.Value),
+                && RealLiteral.IsInRange(argument.Value, dslType),
             "String" or "Char" => argument.IsString,
             "Bool" => !argument.IsString && argument.Value is "true" or "false",
             "Json" => argument.IsString && JsonDocumentText.IsValid(argument.Value),
@@ -108,6 +104,9 @@ internal static class ConstraintArguments
             "String" or "Char" => "write it in quotes",
             "Bool" => "write true or false",
             "Json" => "write a JSON document in quotes",
+            "Uuid" => "write a Uuid in quotes",
+            "Date" => "write \"yyyy-MM-dd\"",
+            "Time" => "write \"HH:mm:ss\"",
             _ => "write a number in the range of the type",
         };
 

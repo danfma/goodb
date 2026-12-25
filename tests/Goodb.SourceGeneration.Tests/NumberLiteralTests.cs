@@ -55,6 +55,8 @@ public sealed class NumberLiteralTests
     [Arguments("f", "-1.5")]
     [Arguments("g", "-.5")]
     [Arguments("m", "-12.5")]
+    // A value is an expression, so two signs are two negations.
+    [Arguments("n", "--1")]
     [Arguments("f", "340000000000000000000000000000000000000")]
     [Arguments("g", "99999999999999999999999999999999999999999")]
     [Arguments("f", ".5")]
@@ -67,20 +69,19 @@ public sealed class NumberLiteralTests
     }
 
     [Test]
-    [Arguments("-")]
-    [Arguments("- \"1\"")]
-    [Arguments("--1")]
-    public async Task Minus_without_a_number_is_a_syntax_error(string literal)
+    [Arguments("-", "ORM001")]
+    [Arguments("- \"1\"", "ORM065")]
+    public async Task Minus_without_a_number_is_refused(string literal, string expected)
     {
-        await Assert.That(Report(Unit("n", literal))).IsEquivalentTo(["ORM001"]);
+        await Assert.That(Report(Unit("n", literal))).IsEquivalentTo([expected]);
     }
 
     [Test]
     [Arguments("mutation m() {\n insert T t { t.id = 1 t.g = 5. } }", "5.")]
     [Arguments("mutation m() {\n insert T t { t.id = 1 t.f = -5. } }", "5.")]
     [Arguments("mutation m(id: Int) {\n update T t where t.id == id set { t.g = 5. } }", "5.")]
-    [Arguments("query q() {\n from T t where t.g == 5. select t }", "5.")]
-    [Arguments("query q() {\n from T t select { x = 5. } }", "5.")]
+    [Arguments("query q() {\n from t in T where t.g == 5. select t }", "5.")]
+    [Arguments("query q() {\n from t in T select { x = 5. } }", "5.")]
     [Arguments(
         "entity K { id: Int { constraint primary; }\n g: Double { constraint min(5.); } }",
         "5."

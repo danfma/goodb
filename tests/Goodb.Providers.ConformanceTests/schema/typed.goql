@@ -26,7 +26,7 @@ entity Sample {
 mutation insert_literal_sample() {
   insert Sample s {
     s.id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-    s.text = "plain \ text"
+    s.text = "plain \\ text"
     s.letter = "x"
     s.tiny = 255
     s.small = 32767
@@ -77,13 +77,13 @@ mutation update_literal_sample(id: Uuid) {
 }
 
 query samples_by_code(code: Uuid) {
-  from Sample s
+  from s in Sample
   where s.code == code
   select s
 }
 
 query sample_by_id(id: Uuid) {
-  from Sample s
+  from s in Sample
   where s.id == id
   select s
 }
@@ -107,13 +107,13 @@ mutation insert_literal_device() {
 mutation insert_device(id: Uuid, model: Uuid) { insert Device d { d.id = id d.model = model } }
 
 query device_by_id(id: Uuid) {
-  from Device d
+  from d in Device
   where d.id == id
   select d
 }
 
 query devices_by_model(model: Uuid) {
-  from Device d
+  from d in Device
   where d.model == model
   select d
 }
@@ -204,8 +204,11 @@ mutation insert_named_like_locals(writer: Uuid, statement: String, command: Int,
 }
 
 query named_like_locals(sql: optional String, i: optional Int, p: optional Long, cancellationToken: optional Uuid) {
-  from Sample s
-  where s.text == sql && s.whole == i && s.big == p && s.code == cancellationToken
+  from s in Sample
+  where s.text == sql when sql
+  where s.whole == i when i
+  where s.big == p when p
+  where s.code == cancellationToken when cancellationToken
   select s
 }
 
@@ -259,7 +262,7 @@ mutation insert_shift_chosen(id: Int, time: Time) {
 }
 
 query shifts_choosing(time: Time) {
-  from Shift s
+  from s in Shift
   where s.chosen == time
   select s
 }

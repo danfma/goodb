@@ -14,25 +14,25 @@ public sealed class GeneratedTypeNameTests
 
     [Test]
     [Arguments(
-        "entity QResult { K } entity A { K } query q() { from A a select { x = a.id } }",
+        "entity QResult { K } entity A { K } query q() { from a in A select { x = a.id } }",
         "QResult"
     )]
     [Arguments(
-        "entity QResult { K } entity A { K } query q() { from A a select { a.id } }",
+        "entity QResult { K } entity A { K } query q() { from a in A select { a.id } }",
         "QResult"
     )]
-    [Arguments("entity AppQueries { K } query q() { from AppQueries a select a }", "AppQueries")]
+    [Arguments("entity AppQueries { K } query q() { from a in AppQueries select a }", "AppQueries")]
     [Arguments(
         "entity AppCommands { K } mutation m(x: Int) { delete AppCommands a where a.id == x }",
         "AppCommands"
     )]
     [Arguments("entity X { K } entity XBinding { K }", "XBinding")]
     [Arguments(
-        "entity A { K } entity GQResult { K } group g { query q() { from A a select { x = a.id } } }",
+        "entity A { K } entity GQResult { K } group g { query q() { from a in A select { x = a.id } } }",
         "GQResult"
     )]
     [Arguments(
-        "entity A { K } group g { query q() { from A a select { x = a.id } } } query g_q() { from A a select { y = a.id } }",
+        "entity A { K } group g { query q() { from a in A select { x = a.id } } } query g_q() { from a in A select { y = a.id } }",
         "GQResult"
     )]
     [Arguments(
@@ -40,19 +40,19 @@ public sealed class GeneratedTypeNameTests
         "MResult"
     )]
     [Arguments(
-        "entity A { K owner: A?; ownerB: A?; b: A?; } query q() { from A a select a { owner: { b: { id } }, ownerB: { id } } }",
+        "entity A { K owner: A?; ownerB: A?; b: A?; } query q() { from a in A select a { owner: { b: { id } }, ownerB: { id } } }",
         "QResultOwnerB"
     )]
     [Arguments(
-        "entity A { K r: A?; } entity QResultR { K } query q() { from A a select a { r: { id } } }",
+        "entity A { K r: A?; } entity QResultR { K } query q() { from a in A select a { r: { id } } }",
         "QResultR"
     )]
     [Arguments(
-        "entity A { K bs: Set<B>; } entity B { K owner: A; } entity QResultBs { K } query q() { from A a select a { bs: { id } } }",
+        "entity A { K bs: Set<B>; } entity B { K owner: A; } entity QResultBs { K } query q() { from a in A select a { bs: { id } } }",
         "QResultBs"
     )]
     [Arguments(
-        "entity A { K r: A?; } query q() { from A a select a { r: { id } } } query q_result_r() { from A a select { a.id } } query q_result_r_x() { from A a select a }",
+        "entity A { K r: A?; } query q() { from a in A select a { r: { id } } } query q_result_r() { from a in A select { a.id } } query q_result_r_x() { from a in A select a }",
         null
     )]
     public async Task Two_types_of_one_name_are_refused(string declarations, string? name)
@@ -76,8 +76,8 @@ public sealed class GeneratedTypeNameTests
     [Arguments(
         "entity AppQueries { K } mutation m(x: Int) { delete AppQueries a where a.id == x }"
     )]
-    [Arguments("entity AppCommands { K } query q() { from AppCommands a select a }")]
-    [Arguments("entity QResult { K } query q() { from QResult a select a }")]
+    [Arguments("entity AppCommands { K } query q() { from a in AppCommands select a }")]
+    [Arguments("entity QResult { K } query q() { from a in QResult select a }")]
     public async Task A_name_no_type_takes_is_free(string declarations)
     {
         await Assert.That(Errors(declarations)).IsEmpty();

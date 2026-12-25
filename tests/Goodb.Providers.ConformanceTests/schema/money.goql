@@ -45,12 +45,12 @@ entity Debt {
   constraint check (balance >= -12345678901234567.89 && balance < -5);
 }
 
-# A bound of an expression: it is no column, so SQLite would order a quoted number above every value of it.
+# A bound longer than a double holds, on a column of its own.
 entity Budget {
   id: Int { constraint primary; }
   total: Decimal;
   spent: Decimal;
-  constraint check (total - spent < 12345678901234567890);
+  constraint check (total < 12345678901234567890);
 }
 
 mutation add_budget(id: Int, total: Decimal, spent: Decimal) {
@@ -93,82 +93,82 @@ mutation reprice(min: Decimal) {
 }
 
 query products_by_price() {
-  from Product p
-  order by p.price asc
+  from p in Product
+  order by p.price ascending
   select p
 }
 
 query products_by_price_down() {
-  from Product p
-  order by p.price desc
+  from p in Product
+  order by p.price descending
   select p
 }
 
 query above(x: Decimal) {
-  from Product p
+  from p in Product
   where p.price > x
-  order by p.price asc
+  order by p.price ascending
   select p
 }
 
 query at_least(x: Decimal) {
-  from Product p
+  from p in Product
   where p.price >= x
-  order by p.price asc
+  order by p.price ascending
   select p
 }
 
 query below(x: Decimal) {
-  from Product p
+  from p in Product
   where p.price < x
-  order by p.price asc
+  order by p.price ascending
   select p
 }
 
 query at_most(x: Decimal) {
-  from Product p
+  from p in Product
   where p.price <= x
-  order by p.price asc
+  order by p.price ascending
   select p
 }
 
 query priced(x: Decimal) {
-  from Product p
+  from p in Product
   where p.price == x
-  order by p.id asc
+  order by p.id ascending
   select p
 }
 
 query not_priced(x: Decimal) {
-  from Product p
+  from p in Product
   where p.price != x
-  order by p.price asc
+  order by p.price ascending
   select p
 }
 
 query search_products(x: optional Decimal) {
-  from Product p
-  where p.price > x
-  order by p.price asc
+  from p in Product
+  where p.price > x when x
+  order by p.price ascending
   select p
 }
 
 query items_of_products_above(x: Decimal) {
-  from Item i
+  from i in Item
   where i.product.price > x
-  order by i.cost asc
+  order by i.cost ascending
   select i { id, product: { price } }
 }
 
 query item_prices_above(x: Decimal) {
-  from Item i
+  from i in Item
   where i.cost > x
-  order by i.cost asc
+  order by i.cost ascending
   select { id = i.id, price = i.product.price }
 }
 
 query product_items(id: Int) {
-  from Product p
+  from p in Product
   where p.id == id
   select p { items: { cost } }
 }
@@ -188,7 +188,7 @@ mutation add_rate(id: Int, tariff: Decimal) {
 }
 
 query rate_card(id: Int) {
-  from Rate r
+  from r in Rate
   where r.id == id
   select r { tariff: { label } }
 }
@@ -223,7 +223,7 @@ mutation add_ledger_precise(id: Int) {
 }
 
 query ledger_of(amount: Decimal) {
-  from Ledger l
+  from l in Ledger
   where l.amount == amount
   select l
 }
@@ -240,14 +240,170 @@ mutation add_limit(id: Int, share: Decimal, large: Decimal, used: Decimal, ceili
 
 # Reads no price, so rows whose price is not a number can be listed.
 query product_ids_by_price() {
-  from Product p
-  order by p.price asc
+  from p in Product
+  order by p.price ascending
   select { p.id }
 }
 
 query product_ids_above(x: Decimal) {
-  from Product p
+  from p in Product
   where p.price > x
-  order by p.price asc
+  order by p.price ascending
   select { p.id }
+}
+
+# Lists, optional bounds and pages of Decimal values, and filters through a relationship on one.
+query priced_in(prices: List<Decimal>) {
+  from p in Product
+  where p.price in prices
+  order by p.id
+  select p
+}
+
+query priced_outside(prices: List<Decimal>) {
+  from p in Product
+  where p.price not in prices
+  order by p.id
+  select p
+}
+
+query priced_in_literals() {
+  from p in Product
+  where p.price in [2, 10.50]
+  order by p.id
+  select p
+}
+
+query stocked_in(values: List<Decimal>) {
+  from p in Product
+  where p.stock in values
+  order by p.id
+  select p
+}
+
+query priced_in_counts(values: List<Int>) {
+  from p in Product
+  where p.price in values
+  order by p.id
+  select p
+}
+
+query price_between(min: optional Decimal, max: optional Decimal) {
+  from p in Product
+  where p.price >= min when min
+  where p.price <= max when max
+  order by p.price
+  select p
+}
+
+query price_page(offset: Int, size: Int) {
+  from p in Product
+  order by p.price descending
+  skip offset
+  take size
+  select p
+}
+
+query price_page_with_items(offset: Int, size: Int) {
+  from p in Product
+  order by p.price descending
+  skip offset
+  take size
+  select p { id, items: { cost } }
+}
+
+query priced_under_stock() {
+  from p in Product
+  where p.price < p.stock
+  order by p.id
+  select p
+}
+
+query stock_under_price() {
+  from p in Product
+  where p.stock < p.price
+  order by p.id
+  select p
+}
+
+# No id is negative, so what these ask of the values decides alone.
+query priced_when_count_is_below(count: Int, limit: Decimal) {
+  from p in Product
+  where p.id < 0 || count < limit
+  order by p.id
+  select p
+}
+
+query priced_when_limit_is_above(count: Int, limit: Decimal) {
+  from p in Product
+  where p.id < 0 || limit > count
+  order by p.id
+  select p
+}
+
+query priced_when_count_is_listed(count: Int, values: List<Decimal>) {
+  from p in Product
+  where p.id < 0 || count in values
+  order by p.id
+  select p
+}
+
+query priced_when_limit_is_listed(limit: Decimal, values: List<Int>) {
+  from p in Product
+  where p.id < 0 || limit in values
+  order by p.id
+  select p
+}
+
+query priced_when_three_is_below() {
+  from p in Product
+  where p.id < 0 || 3 < 2.5
+  order by p.id
+  select p
+}
+
+query priced_when_one_is_below() {
+  from p in Product
+  where p.id < 0 || 1 < 2.5
+  order by p.id
+  select p
+}
+
+mutation cost_items_of_products_above(price: Decimal, cost: Decimal) {
+  update Item i
+  where i.product.price > price
+  set { i.cost = cost }
+}
+
+mutation delete_items_of_products_below(price: Decimal) {
+  delete Item i
+  where i.product.price < price
+}
+
+query priced_when_grouped_count_is_below(count: Int, limit: Decimal) {
+  from p in Product
+  where p.id < 0 || (count) < limit
+  order by p.id
+  select p
+}
+
+query priced_when_grouped_three_is_below() {
+  from p in Product
+  where p.id < 0 || ((3)) < 2.5
+  order by p.id
+  select p
+}
+
+query priced_when_grouped_count_is_listed(count: Int, values: List<Decimal>) {
+  from p in Product
+  where p.id < 0 || (count) in values
+  order by p.id
+  select p
+}
+
+query priced_when_grouped_one_is_written(limit: Decimal) {
+  from p in Product
+  where p.id < 0 || (limit) in [1, 2]
+  order by p.id
+  select p
 }

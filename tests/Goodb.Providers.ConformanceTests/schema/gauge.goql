@@ -1,0 +1,74 @@
+# Computed values written to the types that are narrower in C# than in the database.
+module gauge;
+
+scalar Level extending Byte {
+  constraint one_of(1, 2, 3);
+}
+
+scalar Grade extending Char {
+  constraint one_of("a", "b");
+}
+
+entity Gauge {
+  id: Int { constraint primary; }
+  n: Byte;
+  spare: Byte?;
+  level: Level;
+  grade: Grade;
+}
+
+mutation add_gauge(id: Int, n: Byte) {
+  insert Gauge g {
+    g.id = id
+    g.n = n
+    g.level = 3
+    g.grade = "b"
+  }
+}
+
+mutation set_spare(id: Int, spare: Byte) {
+  update Gauge g where g.id == id set { g.spare = spare }
+}
+
+mutation raise_gauge(id: Int, by: Byte) {
+  update Gauge g where g.id == id set { g.n += by }
+}
+
+mutation lower_gauge(id: Int) {
+  update Gauge g where g.id == id set { g.n -= 1 }
+}
+
+mutation add_spare_to_gauge(id: Int) {
+  update Gauge g where g.id == id set { g.n += g.spare ?? g.n }
+}
+
+mutation raise_spare(id: Int, by: Byte) {
+  update Gauge g where g.id == id set { g.spare += by }
+}
+
+mutation upsert_gauge(id: Int, n: Byte) {
+  insert Gauge g {
+    g.id = id
+    g.n = n
+    g.level = 3
+    g.grade = "b"
+  }
+  on conflict (g.id) update {
+    g.n += n
+  }
+  returning g.n
+}
+
+mutation raise_level(id: Int, by: Byte) {
+  update Gauge g where g.id == id set { g.level += by }
+}
+
+mutation regrade(id: Int, high: Bool) {
+  update Gauge g where g.id == id set { g.grade = high ? g.grade : "c" }
+}
+
+query gauges() {
+  from g in Gauge
+  order by g.id
+  select g
+}

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir;
 
@@ -22,7 +24,7 @@ internal sealed record TableRef(string? Schema, string Name, bool IsNameExplicit
 /// dialect SQL type), nullability, key, and an optional literal DEFAULT (e.g. the concurrency token, 012).</summary>
 internal sealed record ColumnDef(
     string Name,
-    string DslType,
+    GoodbType DslType,
     bool NotNull,
     bool PrimaryKey,
     string? Default = null
@@ -39,7 +41,10 @@ internal abstract record SqlValue;
 /// A bound positional parameter at one-based <paramref name="Index"/>, for a column of GoodbQL type
 /// <paramref name="DslType"/> (<see langword="null"/> for a reference, whose key never needs a cast).
 /// </summary>
-internal sealed record ParamValue(int Index, string? DslType) : SqlValue;
+internal sealed record ParamValue(int Index, GoodbType? DslType) : SqlValue;
+
+/// <summary>A value the database computes (025).</summary>
+internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
 
 /// <summary>An inline native function call (e.g. <c>now</c>) the dialect spells out.</summary>
 internal sealed record NativeValue(string Func) : SqlValue;
@@ -49,15 +54,26 @@ internal sealed record InsertStatement(
     TableRef Table,
     IReadOnlyList<string> Columns,
     IReadOnlyList<SqlValue> Values,
-    IReadOnlyList<string>? Returning = null
+    IReadOnlyList<string>? Returning = null,
+    ConflictResolution? OnConflict = null
 ) : SqlStatement;
+
+/// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
+/// <param name="Key">The columns of the primary key or of one unique constraint.</param>
+/// <param name="Update">The change to the existing row; null leaves it as it is (<c>DO NOTHING</c>).</param>
+internal sealed record ConflictResolution(IReadOnlyList<string> Key, ConflictUpdate? Update);
+
+/// <summary>The <c>DO UPDATE</c> of an INSERT.</summary>
+/// <param name="RowAlias">The name the existing row has in the assignments.</param>
+/// <param name="Assignments">What is written to it.</param>
+internal sealed record ConflictUpdate(string RowAlias, IReadOnlyList<SqlAssignment> Assignments);
 
 /// <summary>A SELECT with an optional WHERE / ORDER BY / LIMIT / OFFSET.</summary>
 internal sealed record SelectStatement(
     TableRef Table,
     IReadOnlyList<string> Columns,
-    IReadOnlyList<SqlCondition> Where,
-    IReadOnlyList<SqlOrder> OrderBy,
+    IReadOnlyList<SqlExpr> Where,
+    IReadOnlyList<SqlOrderExpr> OrderBy,
     SqlLimit? Limit,
     SqlLimit? Offset
 ) : SqlStatement;
@@ -65,8 +81,9 @@ internal sealed record SelectStatement(
 /// <summary>A DELETE with a WHERE clause and an optional <c>RETURNING</c> column list (003 FR-017).</summary>
 internal sealed record DeleteStatement(
     TableRef Table,
-    IReadOnlyList<SqlCondition> Where,
-    IReadOnlyList<string>? Returning = null
+    IReadOnlyList<SqlExpr> Where,
+    IReadOnlyList<string>? Returning = null,
+    string? Alias = null
 ) : SqlStatement;
 
 /// <summary>A SET assignment in an UPDATE: <c>"column" = &lt;value&gt;</c> (value rendered per dialect).</summary>
@@ -76,8 +93,9 @@ internal sealed record SqlAssignment(string Column, SqlValue Value);
 internal sealed record UpdateStatement(
     TableRef Table,
     IReadOnlyList<SqlAssignment> Assignments,
-    IReadOnlyList<SqlCondition> Where,
-    IReadOnlyList<string>? Returning = null
+    IReadOnlyList<SqlExpr> Where,
+    IReadOnlyList<string>? Returning = null,
+    string? Alias = null
 ) : SqlStatement;
 
 /// <summary>A <c>CREATE SCHEMA IF NOT EXISTS</c> for a module's database schema (FR-045).</summary>
@@ -148,20 +166,17 @@ internal sealed record CreateTableStatement(
     IReadOnlyList<ForeignKeyDef>? ForeignKeys = null
 ) : SqlStatement;
 
-/// <summary>A <c>"column" op $index</c> comparison (database column name already resolved; operator is the
-/// canonical SQL keyword — the renderer remaps where a dialect differs, e.g. <c>ILIKE</c> → <c>LIKE</c>).</summary>
-internal sealed record SqlCondition(
-    string Column,
-    string Operator,
-    int ParameterIndex,
-    string DslType
-);
-
-/// <summary>An ORDER BY term.</summary>
-internal sealed record SqlOrder(string Column, bool Descending, string DslType);
-
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>
-internal sealed record SqlLimit(bool IsParameter, int ParameterIndex, int Literal);
+/// <param name="IsParameter">Whether the value is bound.</param>
+/// <param name="ParameterIndex">The bind number of a bound value.</param>
+/// <param name="Literal">The value when it is not bound.</param>
+/// <param name="Guards">The parameters whose presence makes it part of the command; empty when it always is.</param>
+internal sealed record SqlLimit(
+    bool IsParameter,
+    int ParameterIndex,
+    int Literal,
+    IReadOnlyList<string> Guards
+);
 
 // ---------------------------------------------------------------------------------------------------
 // Relational / expression IR (009 P-B). The flat single-table SelectStatement above is kept for the
@@ -187,17 +202,138 @@ internal enum JoinKind
 /// <summary>An expression over qualified columns / bound parameters (select-items, join ON, WHERE).</summary>
 internal abstract record SqlExpr;
 
+/// <summary>A column, qualified by the alias of its source when there is one.</summary>
+internal sealed record ColumnExpr(string? Alias, string Column) : SqlExpr;
+
+/// <summary>A one-based positional bound parameter of type <paramref name="Type"/>.</summary>
+internal sealed record ParamExpr(int Index, GoodbType Type) : SqlExpr;
+
+/// <summary>A literal that is part of the text, which only a <c>check</c> definition has.</summary>
+internal sealed record LiteralExpr(LiteralKind Kind, string Text) : SqlExpr;
+
+/// <summary>An instant written in a <c>check</c> definition.</summary>
+internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
+
+/// <summary>A date and time without a zone written in a <c>check</c> definition.</summary>
+internal sealed record WallClockExpr(long Ticks) : SqlExpr;
+
+/// <summary>A date written in a check.</summary>
+internal sealed record DateExpr(System.DateTime Date) : SqlExpr;
+
+/// <summary>A time of day written in a check.</summary>
+internal sealed record TimeExpr(long Ticks) : SqlExpr;
+
+/// <summary>A comparison of two operands of type <paramref name="Type"/>.</summary>
+internal sealed record ComparisonExpr(
+    SqlExpr Left,
+    ComparisonOperator Operator,
+    SqlExpr Right,
+    GoodbType Type
+) : SqlExpr;
+
+internal sealed record LogicalExpr(LogicalOperator Operator, SqlExpr Left, SqlExpr Right) : SqlExpr;
+
+internal sealed record NotExpr(SqlExpr Operand) : SqlExpr;
+
+/// <summary>A condition of <c>WHERE</c> that applies only when every parameter in <paramref name="Guards"/> was supplied.</summary>
+internal sealed record ConditionalExpr(SqlExpr Condition, IReadOnlyList<string> Guards) : SqlExpr;
+
+/// <summary><c>IN</c> over values fixed by the unit; an empty list matches nothing.</summary>
+internal sealed record InExpr(
+    SqlExpr Operand,
+    IReadOnlyList<SqlExpr> Items,
+    bool Negated,
+    GoodbType Type
+) : SqlExpr;
+
+/// <summary><c>IN</c> over a list bound as one parameter, so the text does not depend on its length.</summary>
+internal sealed record InListExpr(SqlExpr Operand, ParamExpr List, bool Negated, GoodbType Type)
+    : SqlExpr;
+
 /// <summary>
-/// An alias-qualified column reference, rendered as <c>"alias"."column"</c>. <paramref name="DslType"/> decides how a
-/// dialect compares and sorts it; a column that is only selected may leave it out.
+/// Whether the joined sources, which are correlated with the row of the enclosing statement, meet every condition.
 /// </summary>
-internal sealed record ColumnExpr(string Alias, string Column, string? DslType = null) : SqlExpr;
+internal sealed record ExistsExpr(IReadOnlyList<SqlJoin> Joins, IReadOnlyList<SqlExpr> Conditions)
+    : SqlExpr;
 
-/// <summary>A one-based positional bound parameter, compared with a column of type <paramref name="DslType"/>.</summary>
-internal sealed record ParamExpr(int Index, string DslType) : SqlExpr;
+/// <summary>Parentheses the author wrote.</summary>
+internal sealed record GroupExpr(SqlExpr Inner) : SqlExpr;
 
-/// <summary>A binary expression; <paramref name="Operator"/> is the canonical SQL keyword (renderer remaps).</summary>
-internal sealed record BinaryExpr(SqlExpr Left, string Operator, SqlExpr Right) : SqlExpr;
+internal sealed record IsNullExpr(SqlExpr Operand, bool Negated) : SqlExpr;
+
+/// <summary>Arithmetic between two numbers already of <paramref name="Type"/>, the type of its result.</summary>
+internal sealed record ArithmeticExpr(
+    SqlExpr Left,
+    ArithmeticOperator Operator,
+    SqlExpr Right,
+    GoodbType Type
+) : SqlExpr;
+
+/// <summary>Unary minus.</summary>
+internal sealed record NegateExpr(SqlExpr Operand, GoodbType Type) : SqlExpr;
+
+/// <summary><c>&amp;</c> or <c>|</c> of two whole numbers, which only a <c>check</c> holds.</summary>
+internal sealed record BitExpr(SqlExpr Left, BitOperator Operator, SqlExpr Right) : SqlExpr;
+
+/// <summary><c>~</c> of a whole number, which only a <c>check</c> holds.</summary>
+internal sealed record ComplementExpr(SqlExpr Operand) : SqlExpr;
+
+/// <summary>A number of type <paramref name="From"/> used as one of type <paramref name="To"/>.</summary>
+internal sealed record CastExpr(SqlExpr Operand, GoodbType From, GoodbType To) : SqlExpr;
+
+/// <summary>
+/// A whole number of type <paramref name="From"/> where it is compared as <paramref name="To"/>, a type whose values
+/// it cannot all be told from without being told how. <paramref name="IsComputed"/> says whether it, or what it is
+/// compared with, is computed by the database.
+/// </summary>
+internal sealed record ComparedWholeExpr(
+    SqlExpr Operand,
+    GoodbType From,
+    GoodbType To,
+    bool IsComputed
+) : SqlExpr;
+
+/// <summary>
+/// A computed <c>Decimal</c> that leaves the statement, stored or returned: rounded, when it has to be, to the 28
+/// digits that a <c>decimal</c> holds.
+/// </summary>
+internal sealed record FitExpr(SqlExpr Operand) : SqlExpr;
+
+/// <summary>
+/// A computed number kept within the range of a <c>Byte</c>, where the database holds a wider one. It is the whole
+/// value of an assignment, never an operand, so it is written without parentheses.
+/// </summary>
+internal sealed record ByteRangeExpr(SqlExpr Operand) : SqlExpr;
+
+/// <summary>Two texts, one after the other.</summary>
+internal sealed record ConcatExpr(SqlExpr Left, SqlExpr Right) : SqlExpr;
+
+/// <summary>The text functions of the language.</summary>
+internal enum TextFunction
+{
+    Contains,
+    StartsWith,
+    EndsWith,
+    ToLower,
+    ToUpper,
+    Trim,
+    Length,
+}
+
+/// <summary>A function of <paramref name="Text"/>, with the text it looks for if it looks for one.</summary>
+internal sealed record TextFunctionExpr(
+    TextFunction Function,
+    SqlExpr Text,
+    SqlExpr? Argument = null
+) : SqlExpr;
+
+/// <summary>Whether a text matches a pattern written in the unit, which is therefore part of the SQL.</summary>
+internal sealed record LikeExpr(SqlExpr Text, LikePattern Pattern) : SqlExpr;
+
+/// <summary><c>CASE WHEN condition THEN then ELSE otherwise END</c>.</summary>
+internal sealed record CaseExpr(SqlExpr Condition, SqlExpr Then, SqlExpr Otherwise) : SqlExpr;
+
+internal sealed record CoalesceExpr(SqlExpr Value, SqlExpr Fallback) : SqlExpr;
 
 /// <summary>A JOIN onto an aliased table with an ON predicate.</summary>
 internal sealed record SqlJoin(FromItem Target, JoinKind Kind, SqlExpr On);
@@ -208,8 +344,11 @@ internal abstract record SqlSelectItem;
 /// <summary>One ordinal: an expression with an optional output alias.</summary>
 internal sealed record ExpressionItem(SqlExpr Expr, string? Alias = null) : SqlSelectItem;
 
-/// <summary>An ORDER BY term over an expression.</summary>
-internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending);
+/// <summary>
+/// An ORDER BY term over an expression of type <paramref name="Type"/>. <paramref name="CanBeNull"/> says whether a row
+/// may have no value for it, which a dialect needs in order to place those rows (016 FR-027).
+/// </summary>
+internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending, GoodbType Type, bool CanBeNull);
 
 /// <summary>
 /// The children of the current row, aggregated column by column (018). It takes one ordinal of the result per
@@ -236,4 +375,14 @@ internal sealed record JoinedSelectStatement(
     IReadOnlyList<SqlOrderExpr> OrderBy,
     SqlLimit? Limit,
     SqlLimit? Offset
-) : SqlStatement;
+) : SqlStatement
+{
+    /// <summary>Set when the page has to be chosen before the collections are read (016 FR-021).</summary>
+    public PageSource? Page { get; init; }
+}
+
+/// <summary>
+/// The derived table that chooses a page: the joins that its conditions and keys need inside it, and the columns of
+/// the <c>FROM</c> entity that it passes on, named one by one so the order and the extras of the table do not reach it.
+/// </summary>
+internal sealed record PageSource(IReadOnlyList<SqlJoin> Joins, IReadOnlyList<string> Columns);

@@ -30,22 +30,23 @@ group products {
   }
 
   query by_id(id: Int) {
-    from Product p
+    from p in Product
     where p.id == id
     select p
   }
 
   # Optional filters: the SQL is assembled when the unit runs.
   query search(name: optional String, minStock: optional Int) {
-    from Product p
-    where p.name == name && p.stock >= minStock
-    order by p.id asc
+    from p in Product
+    where p.name == name when name
+    where p.stock >= minStock when minStock
+    order by p.id ascending
     select p
   }
 
   # A shape with a collection: the group also holds its readers.
   query with_reviews(id: Int) {
-    from Product p
+    from p in Product
     where p.id == id
     select p {
       name,
@@ -64,7 +65,7 @@ group reviews {
   }
 
   query by_id(id: Int) {
-    from Review r
+    from r in Review
     where r.id == id
     select r
   }
@@ -72,8 +73,8 @@ group reviews {
 
 # Outside every group: still a member of the session.
 query products_in_stock(stock: Int) {
-  from Product p
+  from p in Product
   where p.stock >= stock
-  order by p.id asc
+  order by p.id ascending
   select p
 }

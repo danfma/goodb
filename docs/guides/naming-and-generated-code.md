@@ -6,9 +6,9 @@ GoodbQL is authored in a database-friendly style, while generated C# uses .NET n
 
 GoodbQL unit names are snake_case:
 
-```dql
-query users_by_email(email: string) {
-  from User u
+```goql
+query users_by_email(email: String) {
+  from u in User
   where u.email == email
   select u
 }
@@ -35,9 +35,9 @@ A [group](queries-and-mutations.md#groups) name is snake_case too. `group old_pr
 
 Entities are authored as PascalCase:
 
-```dql
+```goql
 entity User {
-  created_at: datetime;
+  created_at: DateTime;
 }
 ```
 
@@ -65,9 +65,9 @@ using Goodb.Sample.Quickstart.Schema.App;
 
 `select u` returns full immutable entities:
 
-```dql
-query users_by_email(email: string) {
-  from User u
+```goql
+query users_by_email(email: String) {
+  from u in User
   where u.email == email
   select u
 }
@@ -75,9 +75,9 @@ query users_by_email(email: string) {
 
 `select { ... }` returns a distinct projection type with exactly the selected members:
 
-```dql
-query user_contacts(since: datetime) {
-  from User u
+```goql
+query user_contacts(since: DateTime) {
+  from u in User
   where u.created_at >= since
   select {
     u.id
@@ -97,6 +97,9 @@ Mutation result inference depends on the command and optional `returning` shape:
 - `returning alias`: full entity shape.
 - `returning alias.member`: scalar shape.
 - `returning { ... }`: projection shape.
+
+On `update` and `delete` the shape is nullable, and `null` means that no row matched
+([Returning](queries-and-mutations.md#returning)).
 
 Use `returning` when you want the generated method signature to be obvious to readers.
 

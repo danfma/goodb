@@ -186,7 +186,7 @@ public sealed class AssignedValueTests
                 t.g = g
                 t.h = h
                 t.s = "first
-            second \ 'third'"
+            second \\ 'third'"
               }
             }
             """;

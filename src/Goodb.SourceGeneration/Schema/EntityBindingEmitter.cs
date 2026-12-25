@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -85,7 +86,7 @@ internal static class EntityBindingEmitter
             ddlColumns.Add(
                 new ColumnDef(
                     EntityColumns.ForeignKeyColumn(reference, convention),
-                    EntityColumns.ForeignKeyDslType(reference, refPkDslTypes),
+                    GoodbType.From(EntityColumns.ForeignKeyDslType(reference, refPkDslTypes)),
                     reference.IsRequired,
                     false
                 )
@@ -167,7 +168,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} <= {Literal(Arg(c, "max", 0), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "max", 0))} <= {Literal(Arg(c, "max", 0), property)}",
                             table,
                             col,
                             "max"
@@ -178,7 +179,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} >= {Literal(Arg(c, "min", 0), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "min", 0))} >= {Literal(Arg(c, "min", 0), property)}",
                             table,
                             col,
                             "min"
@@ -189,7 +190,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} < {Literal(Arg(c, "max", 0), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "max", 0))} < {Literal(Arg(c, "max", 0), property)}",
                             table,
                             col,
                             "maxx"
@@ -200,7 +201,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} > {Literal(Arg(c, "min", 0), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "min", 0))} > {Literal(Arg(c, "min", 0), property)}",
                             table,
                             col,
                             "minx"
@@ -241,7 +242,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} >= {Literal(Arg(c, "min", 0), property)} AND {qcol} <= {Literal(Arg(c, "max", 1), property)}",
+                            $"{Bounded(qcol, property, Arg(c, "min", 0))} >= {Literal(Arg(c, "min", 0), property)} AND {Bounded(qcol, property, Arg(c, "max", 1))} <= {Literal(Arg(c, "max", 1), property)}",
                             table,
                             col,
                             "range"
@@ -251,7 +252,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} IN ({OneOfValues(c, property)})",
+                            $"{Bounded(qcol, property, c.Args.Select(x => x.Value).ToArray())} IN ({OneOfValues(c, property)})",
                             table,
                             col,
                             "oneof"
@@ -276,11 +277,12 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            RenderCheckSql(c.CheckTokens, members, colByMember),
+                            CheckDefinition.Write(c, entity.Name, members, convention),
                             table,
                             col,
                             "check"
                         );
+
                         break;
                 }
             }
@@ -298,7 +300,7 @@ internal static class EntityBindingEmitter
                         new ConstraintDef(
                             ConstraintIrKind.Check,
                             [],
-                            RenderCheckSql(ec.CheckTokens, members, colByMember),
+                            CheckDefinition.Write(ec, entity.Name, members, convention),
                             ec.SqlName ?? ConstraintNames.Of(table, "check")
                         )
                         {
@@ -368,57 +370,6 @@ internal static class EntityBindingEmitter
         return result.Count > 0 ? result : null;
     }
 
-    // Translates a captured `check (…)` token stream to SQL: identifiers → quoted columns (resolved
-    // via the entity's member→column map), string literals → quoted+escaped, operators already SQL.
-    private static string RenderCheckSql(
-        EquatableArray<CheckToken> tokens,
-        IReadOnlyList<PropertyModel> members,
-        Dictionary<string, string> colByMember
-    )
-    {
-        var parts = new List<string>();
-
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            var t = tokens[i];
-            var compared = CheckExpression.ComparedMember(tokens, i);
-            var member = members.FirstOrDefault(x => x.Name == compared);
-
-            switch (t.Kind)
-            {
-                case CheckTokenKind.Identifier:
-                    var col = colByMember.TryGetValue(t.Text, out var c) ? c : t.Text;
-                    parts.Add("\"" + col + "\"");
-                    break;
-                case CheckTokenKind.Number:
-                    var number = member?.DslType == "Decimal" ? DecimalLiteral.Sql(t.Text) : t.Text;
-
-                    // A quoted number takes its sign inside the quotes: SQLite negates a text as a double.
-                    if (number != t.Text && CheckExpression.IsSign(tokens, i - 1))
-                    {
-                        parts.RemoveAt(parts.Count - 1);
-                        number = DecimalLiteral.Sql("-" + t.Text);
-                    }
-
-                    parts.Add(number);
-                    break;
-                case CheckTokenKind.String:
-                    parts.Add(
-                        member is not null && IsWrittenByType(member)
-                            ? Literal(t.Text, member)
-                            : Quoted(t.Text)
-                    );
-
-                    break;
-                default:
-                    parts.Add(t.Text);
-                    break;
-            }
-        }
-
-        return string.Join(" ", parts);
-    }
-
     // Renders the value list for a `one_of(...)` CHECK, quoting string literals and escaping quotes.
     private static string OneOfValues(ConstraintModel c, PropertyModel member)
     {
@@ -439,6 +390,16 @@ internal static class EntityBindingEmitter
     private static bool IsWrittenByType(PropertyModel member) =>
         member.DslType is "DateTime" or "LocalDateTime" or "Date" or "Time" or "Uuid";
 
+    // A bound of a whole number that no double holds is compared as a Decimal, which SQLite would otherwise not do.
+    private static string Bounded(string column, PropertyModel member, params string[] bounds)
+    {
+        var isLong =
+            GoodbType.From(member.DslType).IsInteger
+            && bounds.Any(x => x.Contains(".") && DecimalLiteral.Sql(x) != x);
+
+        return isLong ? CheckSqlWriter.AsNumber(column, GoodbType.Decimal) : column;
+    }
+
     // A bound of a constraint, as written; SchemaValidator has refused a literal that is not of its type.
     private static string Literal(string value, PropertyModel member) =>
         member.DslType switch
@@ -452,6 +413,9 @@ internal static class EntityBindingEmitter
             "Time" when TimeLiteral.TryParse(value, out var ticks) => TimeLiteral.Sql(ticks),
             "Decimal" => DecimalLiteral.Sql(value),
             "Uuid" when UuidLiteral.TryParse(value, out var id) => UuidLiteral.Sql(id),
+            "Byte" or "Short" or "Int" or "Long" when value.Contains(".") => DecimalLiteral.Sql(
+                value
+            ),
             _ => value,
         };
 
@@ -509,9 +473,10 @@ internal static class EntityBindingEmitter
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)
     {
         var defaultValue = p.IsConcurrency ? "0" : null;
+
         return new ColumnDef(
             EntityColumns.ValueColumn(p, convention),
-            p.DslType,
+            GoodbType.From(p.DslType),
             !p.IsNullable,
             p.IsPrimary && !p.Constraints.Any(IsNamedKey),
             defaultValue
@@ -584,6 +549,7 @@ internal static class EntityBindingEmitter
     )
     {
         writer.Open($"public {Stmt} SelectByKey({DialectId} dialect, object key)");
+
         if (key is null)
         {
             writer.Line(
@@ -595,11 +561,19 @@ internal static class EntityBindingEmitter
             var select = new SelectStatement(
                 table,
                 colNames,
-                [new SqlCondition(EntityColumns.ValueColumn(key, convention), "=", 1, key.DslType)],
+                [
+                    new ComparisonExpr(
+                        new ColumnExpr(null, EntityColumns.ValueColumn(key, convention)),
+                        ComparisonOperator.Equal,
+                        new ParamExpr(1, GoodbType.From(key.DslType)),
+                        GoodbType.From(key.DslType)
+                    ),
+                ],
                 [],
                 Limit: null,
                 Offset: null
             );
+
             writer.Line($"return new {Stmt}(");
             DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
 

@@ -25,8 +25,12 @@ public sealed class RepeatedUnitNameTests
         """;
 
     [Test]
-    [Arguments("query q(x: Int, x: Int) { from A a where a.id == x select a }", "x", "a parameter")]
-    [Arguments("query q(x: Int, x: String) { from A a select a }", "x", "a parameter")]
+    [Arguments(
+        "query q(x: Int, x: Int) { from a in A where a.id == x select a }",
+        "x",
+        "a parameter"
+    )]
+    [Arguments("query q(x: Int, x: String) { from a in A select a }", "x", "a parameter")]
     [Arguments("mutation m(x: Int, x: Int) { delete A a where a.id == x }", "x", "a parameter")]
     [Arguments(
         "mutation m(k: String) { with k = (insert A a { a.id = 1 a.name = k }) insert B b { b.id = 1 b.owner = k } }",
@@ -68,7 +72,8 @@ public sealed class RepeatedUnitNameTests
     public async Task Names_that_differ_in_case_compile()
     {
         var errors = GeneratedCodeCompilation.Errors(
-            Schema + "query q(x: Int, X: Int) { from A a where a.id == x && a.id == X select a }",
+            Schema
+                + "query q(x: Int, X: Int) { from a in A where a.id == x && a.id == X select a }",
             string.Empty
         );
 

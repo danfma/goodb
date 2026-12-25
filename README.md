@@ -13,27 +13,28 @@ Its main design bets are:
 - Build-time SQL: GoodbQL units are parsed and rendered by the generator before the application runs.
 - Native AOT focus: generated metadata, accessors, and materializers avoid hot-path runtime code generation and reflection.
 - Statically-known result shapes: a query returns a full entity or a distinct projection type, never a partially-populated entity.
-- Explicit relationship load state: relationships use `Ref<T>`, `RefSet<T>`, `RefList<T>`, `RefBag<T>`, or `RefMap<TKey, TValue>` so unloaded data is not mistaken for empty data.
+- Flat entities, explicit shapes: an entity carries its columns and foreign key ids; related data is read only when a query's `select` shape asks for it, so unloaded data is not mistaken for empty data.
 - Command-driven writes: writes are authored as named `mutation` units instead of relying on implicit mutable change tracking.
-- PostgreSQL-first provider: PostgreSQL is the current reference provider; additional provider work is planned through the dialect boundary.
+- PostgreSQL first: PostgreSQL is the reference provider, and the same units run on SQLite; each dialect's SQL is rendered at build time.
 
 ## Current Status
 
-Goodb is pre-release project code. The current repository includes the core abstractions, source generator, PostgreSQL provider, spatial PostgreSQL companion package, sample project, and test projects.
+Goodb is pre-release project code. The current repository includes the core abstractions, source generator, PostgreSQL and SQLite providers, migrations engine and command-line tool, sample project, and test projects.
 
 Status highlights:
 
-- Implemented: GoodbQL schema files (`.dqls`), query/mutation unit files (`.dql`), generated entity/query/mutation surfaces, PostgreSQL provider, `Ref*` relationship types, raw string SQL literals in generated code.
-- Planned: SQLite provider and a generalized SQL dialect framework.
+- Implemented: GoodbQL `.goql` files with schema, queries and mutations; shapes, parameters by name, `order by` / `skip` / `take`, upsert; PostgreSQL and SQLite providers.
+- Partial: migrations apply on PostgreSQL only.
+- Planned: aggregates and grouping, spatial types, NuGet packages.
 - Deferred: NMemory provider support as a future, opt-in, non-AOT provider.
 
 See [docs/status.md](docs/status.md) for the detailed capability matrix.
 
 ## A Small Taste
 
-Schema lives in `.dqls` files:
+GoodbQL lives in `.goql` files. A module declares its entities:
 
-```dql
+```goql
 module app;
 
 entity User {
@@ -52,11 +53,9 @@ entity Post {
 }
 ```
 
-Queries and mutations live in `.dql` files:
+and the queries and mutations over them, in the same file or another one of the module:
 
-```dql
-module app;
-
+```goql
 mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int) {
   insert User u {
     u.id = id
@@ -67,9 +66,20 @@ mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int
 }
 
 query users_by_email(email: String) {
-  from User u
+  from u in User
   where u.email == email
   select u
+}
+
+query newest_contacts(since: DateTime, page: Int) {
+  from u in User
+  where u.created_at >= since
+  order by u.created_at descending
+  take page
+  select {
+    u.id
+    u.email
+  }
 }
 ```
 

@@ -1,5 +1,7 @@
+using System.Globalization;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -28,23 +30,33 @@ internal readonly record struct UnitParseResult(
 /// produce a located migration diagnostic (ORM020) instead of a generic parse error. Produces the existing
 /// <see cref="QueryModel"/> / <see cref="CommandModel"/> shapes so the 002 emitters need only small tweaks.
 /// </summary>
-internal sealed class UnitParser
+internal sealed partial class UnitParser
 {
     private readonly string _filePath;
+    private readonly string _source;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly HashSet<string> _bindingNames = new(System.StringComparer.Ordinal);
+    private readonly HashSet<string> _parameterNames = new(System.StringComparer.Ordinal);
+    private readonly HashSet<int> _prefixed = [];
+
+    // The aliases of the commands bound so far, each with its command as written.
+    private readonly Dictionary<string, string> _boundAliases = new(System.StringComparer.Ordinal);
+
+    private string? _declaringBinding;
     private int _pos;
 
-    private UnitParser(string filePath, List<Token> tokens)
+    private UnitParser(string filePath, string source, List<Token> tokens)
     {
         _filePath = filePath;
+        _source = source;
         _tokens = tokens;
+        ReadPrefixedNames();
     }
 
     public static UnitParseResult Parse(string filePath, string text)
     {
-        var parser = new UnitParser(filePath, Lexer.Tokenize(text));
+        var parser = new UnitParser(filePath, text, Lexer.Tokenize(text));
         return parser.ParseFile();
     }
 
@@ -200,6 +212,33 @@ internal sealed class UnitParser
         commands.AddRange(groupCommands.Select(x => x with { Group = group }));
     }
 
+    // '@' belongs to the annotations of the schema. A unit that writes it is read as if it had not, so that the prefix
+    // is the only thing reported.
+    private void ReadPrefixedNames()
+    {
+        for (var i = 0; i < _tokens.Count; i++)
+        {
+            if (_tokens[i].Kind == TokenKind.Parameter)
+            {
+                _tokens[i] = _tokens[i] with { Kind = TokenKind.Identifier };
+                _prefixed.Add(i);
+            }
+        }
+    }
+
+    private void ReportPrefixedNames(int start)
+    {
+        for (var i = start; i < _pos; i++)
+        {
+            if (_prefixed.Contains(i))
+            {
+                _diagnostics.Add(
+                    Located(DiagnosticDescriptors.PrefixedName, _tokens[i], _tokens[i].Text)
+                );
+            }
+        }
+    }
+
     // Parses one unit. One that has an error is skipped whole, wherever its parser stopped, and the syntax errors
     // that follow from its first one are dropped.
     private void ParseUnit(List<QueryModel> queries, List<CommandModel> commands, bool inGroup)
@@ -214,6 +253,8 @@ internal sealed class UnitParser
             DropSyntaxErrorsAfter(reported);
             _pos = EndOfUnit(start, inGroup);
         }
+
+        ReportPrefixedNames(start);
     }
 
     private bool IsDeclarationKeyword() =>
@@ -381,12 +422,13 @@ internal sealed class UnitParser
         }
 
         var parameters = ParseParameters();
+        DeclareScope(parameters);
 
         // Removed 002 form: `query Name(...) = select …;`.
         if (Current.Kind == TokenKind.Equals)
         {
             Removed(
-                "the '= select …;' form was removed; write 'query name(...) { from Entity alias … select … }' instead"
+                "the '= select …;' form was removed; write 'query name(...) { from alias in Entity … select … }' instead"
             );
             return null;
         }
@@ -396,122 +438,178 @@ internal sealed class UnitParser
             return null;
         }
 
-        // 'from' Entity alias
-        if (!ExpectKeyword("from"))
+        if (!ExpectKeyword("from") || ParseSource() is not var (alias, entity))
         {
             return null;
         }
 
-        if (Current.Kind != TokenKind.Identifier)
-        {
-            Error("expected an entity name after 'from'");
-            return null;
-        }
-
-        var entity = Current.Text;
-        _pos++;
-
-        var alias = ParseAlias(entity);
-        if (alias is null)
-        {
-            return null;
-        }
-
-        var filters = new List<FilterCondition>();
-        var orderBy = new List<OrderTerm>();
-        var projection = new List<SelectedMember>();
-        SelectShape? shape = null;
-        FreeComposition? composition = null;
-        string? intoType = null;
-        var seenWhere = false;
-        var seenOrder = false;
-        var seenSelect = false;
+        var body = new QueryBody();
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
-            if (IsKeyword("where"))
+            if (!ParseQueryClause(alias, body))
             {
-                if (seenOrder || seenSelect)
-                {
-                    ClauseOrder("where", "from → where → order by → select");
-                }
-
-                seenWhere = true;
-                _pos++;
-                ParseWherePredicate(alias, filters);
-            }
-            else if (IsKeyword("order"))
-            {
-                if (seenSelect)
-                {
-                    ClauseOrder("order by", "from → where → order by → select");
-                }
-
-                seenOrder = true;
-                _pos++;
-                ParseOrderBy(alias, orderBy);
-            }
-            else if (IsKeyword("select"))
-            {
-                seenSelect = true;
-                _pos++;
-                if (!ParseSelect(alias, projection, out shape, out composition))
-                {
-                    return null;
-                }
-
-                // 009 US3: optional `into <Type>` binds the result to a user-owned record type.
-                if (IsKeyword("into"))
-                {
-                    _pos++;
-                    intoType = ParseTypeName();
-                    if (intoType is null)
-                    {
-                        return null;
-                    }
-                }
-            }
-            else if (Current.Kind == TokenKind.Semicolon)
-            {
-                _pos++; // tolerated statement separator
-            }
-            else if (DetectRemovedClause())
-            {
-                return null;
-            }
-            else
-            {
-                Error(
-                    $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'order by', or 'select'"
-                );
                 return null;
             }
         }
 
         Expect(TokenKind.RightBrace, "'}' to close the query");
 
-        if (!seenSelect)
+        if (!body.HasSelect)
         {
             Error($"query '{name}' is missing a 'select' clause");
         }
-
-        _ = seenWhere; // tracked for clause-order validation only
 
         return new QueryModel(
             name,
             entity,
             alias,
             new EquatableArray<QueryParameter>([.. parameters]),
-            new EquatableArray<SelectedMember>([.. projection]),
-            new EquatableArray<FilterCondition>([.. filters]),
-            new EquatableArray<OrderTerm>([.. orderBy]),
-            Limit: null,
-            Offset: null,
-            Shape: shape,
-            Composition: composition,
-            IntoType: intoType,
+            new EquatableArray<SelectedMember>([.. body.Projection]),
+            new EquatableArray<WhereClause>([.. body.Filters]),
+            new EquatableArray<OrderTerm>([.. body.OrderBy]),
+            Skip: body.Skip,
+            Take: body.Take,
+            Shape: body.Shape,
+            Composition: body.Composition,
+            IntoType: body.IntoType,
             NameLocation: nameLocation
         );
+    }
+
+    // Reads the next clause into 'body'. Returns false after reporting why the query cannot be read further.
+    private bool ParseQueryClause(string alias, QueryBody body)
+    {
+        if (IsKeyword("where"))
+        {
+            CheckClauseOrder("where", body.HasOrder || body.HasSelect || body.HasPage);
+            _pos++;
+            return ParseWherePredicate(body.Filters);
+        }
+
+        if (IsOrderBy())
+        {
+            CheckClauseOrder("order by", body.HasSelect || body.HasPage);
+            body.HasOrder = true;
+            _pos++;
+            ParseOrderBy(body.OrderBy);
+            return true;
+        }
+
+        if (IsKeyword("skip"))
+        {
+            CheckClauseOrder("skip", body.HasSelect || body.HasPage);
+            body.Skip = ParsePageBound();
+            return body.Skip is not null;
+        }
+
+        if (IsKeyword("take"))
+        {
+            CheckClauseOrder("take", body.HasSelect || body.Take is not null);
+            body.Take = ParsePageBound();
+            return body.Take is not null;
+        }
+
+        if (IsKeyword("select"))
+        {
+            return ParseSelectClause(alias, body);
+        }
+
+        if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++; // tolerated statement separator
+            return true;
+        }
+
+        if (!DetectRemovedClause())
+        {
+            ErrorWhereClauseMayStart(
+                $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'order by', 'skip', 'take', or 'select'"
+            );
+        }
+
+        return false;
+    }
+
+    private void CheckClauseOrder(string clause, bool isLate)
+    {
+        if (isLate)
+        {
+            ClauseOrder(clause, "from → where → order by → skip → take → select");
+        }
+    }
+
+    private bool ParseSelectClause(string alias, QueryBody body)
+    {
+        body.HasSelect = true;
+        _pos++;
+
+        if (!ParseSelect(alias, body.Projection, out var shape, out var composition))
+        {
+            return false;
+        }
+
+        body.Shape = shape;
+        body.Composition = composition;
+
+        // 009 US3: optional `into <Type>` binds the result to a user-owned record type.
+        if (!ConsumeKeyword("into"))
+        {
+            return true;
+        }
+
+        body.IntoType = ParseTypeName();
+        return body.IntoType is not null;
+    }
+
+    // source := alias 'in' Entity (FR-024)
+    private (string Alias, string Entity)? ParseSource()
+    {
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error($"expected 'alias in Source' after 'from' but found '{Describe(Current)}'");
+            return null;
+        }
+
+        if (Peek().Kind != TokenKind.Identifier || Peek().Text != "in")
+        {
+            ReportSourceWithoutIn();
+            return null;
+        }
+
+        var aliasToken = Current;
+        var alias = aliasToken.Text;
+        _pos += 2; // alias 'in'
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error($"expected an entity name after 'in' but found '{Describe(Current)}'");
+            return null;
+        }
+
+        var entity = Current.Text;
+        _pos++;
+        CheckAlias(aliasToken, $"from {alias} in {entity}");
+
+        return (alias, entity);
+    }
+
+    private void ReportSourceWithoutIn()
+    {
+        var entity = Current.Text;
+        var next = Peek();
+
+        if (next.Kind == TokenKind.Identifier && !IsReserved(next.Text))
+        {
+            Removed(
+                $"'from {entity} {next.Text}' was replaced; write 'from {next.Text} in {entity}'"
+            );
+
+            return;
+        }
+
+        var suggestion = $"{char.ToLowerInvariant(entity[0])} in {entity}";
+        _diagnostics.Add(Located(DiagnosticDescriptors.MissingAlias, Current, entity, suggestion));
     }
 
     // type-name := IDENT ('.' IDENT)*  — a (possibly qualified) user record type for `into` (009 US3).
@@ -561,7 +659,10 @@ internal sealed class UnitParser
             return null;
         }
 
+        var declarationStart = _pos;
         var parameters = ParseParameters();
+        DeclareScope(parameters);
+        CheckNoOptional(declarationStart, parameters);
 
         // Removed 002 form: `command Name(...) = insert …;` (now also if a mutation used `=`).
         if (Current.Kind == TokenKind.Equals)
@@ -579,8 +680,8 @@ internal sealed class UnitParser
 
         // 003 (FR-021/FR-022): zero or more `with name = ( command )` bindings, then the terminal command.
         // Each binding runs as its own statement; its result is referable downstream by name (WithRef value).
-        _bindingNames.Clear();
         var bindings = new List<WithBinding>();
+
         while (IsKeyword("with"))
         {
             _pos++; // 'with'
@@ -599,6 +700,7 @@ internal sealed class UnitParser
                 isBinding: _bindingNames.Contains(bindingName)
             );
 
+            CheckBindingName(Current);
             _pos++;
             if (
                 !Expect(TokenKind.Equals, "'=' after the with-binding name")
@@ -608,8 +710,11 @@ internal sealed class UnitParser
                 return null;
             }
 
+            _declaringBinding = bindingName;
             var bound = ParseCommandCore(bindingName, parameters);
-            if (bound is null || !Expect(TokenKind.RightParen, "')' to close the bound command"))
+            _declaringBinding = null;
+
+            if (bound is null || !ExpectEndOfBinding())
             {
                 return null;
             }
@@ -632,7 +737,10 @@ internal sealed class UnitParser
                 continue;
             }
 
-            Error($"unexpected '{Describe(Current)}' after the mutation's terminal command");
+            ErrorWhereClauseMayStart(
+                $"unexpected '{Describe(Current)}' after the mutation's terminal command"
+            );
+
             return null;
         }
 
@@ -645,12 +753,34 @@ internal sealed class UnitParser
         };
     }
 
+    // What follows a bound command may also be a clause of it that was written wrong.
+    private bool ExpectEndOfBinding()
+    {
+        if (ConsumeToken(TokenKind.RightParen))
+        {
+            return true;
+        }
+
+        ErrorWhereClauseMayStart(
+            $"expected ')' to close the bound command but found '{Describe(Current)}'"
+        );
+
+        return false;
+    }
+
     // Parses one command core — `insert|update|delete Entity alias <body> [returning]` — without the
     // enclosing mutation braces or binding parens. Shared by `with` bindings and the terminal command.
     // Returns null on error WITHOUT recovering (the caller — ParseMutation — recovers the unit once).
     private CommandModel? ParseCommandCore(string name, List<QueryParameter> parameters)
     {
         CommandKind kind;
+
+        if (IsKeyword("for"))
+        {
+            Unsupported("inserting many rows is not supported; an insert writes one row");
+            return null;
+        }
+
         if (IsKeyword("insert"))
         {
             kind = CommandKind.Insert;
@@ -665,7 +795,10 @@ internal sealed class UnitParser
         }
         else
         {
-            Error($"expected 'insert', 'update', or 'delete' but found '{Describe(Current)}'");
+            ErrorWhereClauseMayStart(
+                $"expected 'insert', 'update', or 'delete' but found '{Describe(Current)}'"
+            );
+
             return null;
         }
 
@@ -679,38 +812,40 @@ internal sealed class UnitParser
         var entity = Current.Text;
         _pos++;
 
+        var aliasToken = Current;
         var alias = ParseAlias(entity);
+
         if (alias is null)
         {
             return null;
         }
 
-        var assignments = new List<Assignment>();
-        var filters = new List<FilterCondition>();
+        var written = $"{kind.ToString().ToLowerInvariant()} {entity} {alias}";
+        CheckAlias(aliasToken, written);
 
-        if (kind == CommandKind.Insert)
+        if (_declaringBinding is not null)
         {
-            ParseAssignmentBlock(alias, assignments);
+            _boundAliases[alias] = written;
         }
-        else
+
+        var assignments = new List<Assignment>();
+        var filters = new List<WhereClause>();
+        var conflict = default(ConflictClause);
+
+        var isRead =
+            kind == CommandKind.Insert
+                ? ParseInsertBody(alias, assignments, out conflict)
+                : ParseFilteredBody(kind, alias, assignments, filters);
+
+        if (!isRead)
         {
-            // update/delete: 'where' predicate is required, then 'set { … }' for update.
-            if (!ExpectKeyword("where"))
-            {
-                return null;
-            }
+            return null;
+        }
 
-            ParseWherePredicate(alias, filters);
-
-            if (kind == CommandKind.Update)
-            {
-                if (!ExpectKeyword("set"))
-                {
-                    return null;
-                }
-
-                ParseAssignmentBlock(alias, assignments);
-            }
+        if (conflict is null && IsOnConflict())
+        {
+            Unsupported("'on conflict' follows only an 'insert'");
+            return null;
         }
 
         // Optional `returning` clause shapes the result (FR-017).
@@ -718,9 +853,21 @@ internal sealed class UnitParser
         if (IsKeyword("returning"))
         {
             _pos++;
+
+            if (conflict is not null && RefusePreviousRowReturned(alias))
+            {
+                return null;
+            }
+
             returning = ParseReturning(alias);
             if (returning is null)
             {
+                return null;
+            }
+
+            if (IsOnConflict())
+            {
+                Unsupported("'on conflict' comes before 'returning'");
                 return null;
             }
         }
@@ -732,9 +879,79 @@ internal sealed class UnitParser
             alias,
             new EquatableArray<QueryParameter>([.. parameters]),
             new EquatableArray<Assignment>([.. assignments]),
-            new EquatableArray<FilterCondition>([.. filters]),
-            returning
+            new EquatableArray<WhereClause>([.. filters]),
+            returning,
+            Conflict: conflict
         );
+    }
+
+    // insert's block, then the 'on conflict' clause it may have. False after reporting why it cannot be read.
+    private bool ParseInsertBody(
+        string alias,
+        List<Assignment> assignments,
+        out ConflictClause? conflict
+    )
+    {
+        conflict = null;
+
+        // Before the block, '{' opens the block itself.
+        if (Current.Kind != TokenKind.LeftBrace && RefuseManyRows())
+        {
+            return false;
+        }
+
+        ParseAssignmentBlock(alias, assignments);
+
+        if (RefuseManyRows())
+        {
+            return false;
+        }
+
+        if (!IsOnConflict())
+        {
+            return true;
+        }
+
+        conflict = ParseConflict(alias);
+
+        return conflict is not null;
+    }
+
+    // update/delete: 'where' predicate is required, then 'set { … }' for update.
+    private bool ParseFilteredBody(
+        CommandKind kind,
+        string alias,
+        List<Assignment> assignments,
+        List<WhereClause> filters
+    )
+    {
+        if (!ExpectKeyword("where"))
+        {
+            return false;
+        }
+
+        // Repeated clauses are joined by '&&' (FR-026).
+        do
+        {
+            if (!ParseWherePredicate(filters))
+            {
+                return false;
+            }
+        } while (ConsumeKeyword("where"));
+
+        if (kind != CommandKind.Update)
+        {
+            return true;
+        }
+
+        if (!ExpectKeyword("set"))
+        {
+            return false;
+        }
+
+        ParseAssignmentBlock(alias, assignments);
+
+        return true;
     }
 
     // alias := IDENT (required; missing → ORM021). A reserved clause/keyword token cannot be an alias (so
@@ -744,7 +961,10 @@ internal sealed class UnitParser
     {
         if (Current.Kind != TokenKind.Identifier || IsReserved(Current.Text))
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.MissingAlias, Current, entity));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.MissingAlias, Current, entity, entity + " x")
+            );
+
             return null;
         }
 
@@ -757,7 +977,10 @@ internal sealed class UnitParser
     private static bool IsReserved(string text) =>
         text
             is "where"
-                or "order"
+                or "in"
+                or "when"
+                or "skip"
+                or "take"
                 or "select"
                 or "set"
                 or "from"
@@ -780,6 +1003,57 @@ internal sealed class UnitParser
         }
     }
 
+    // The alias of a row is a name of the scope of its command, which sees the parameters and the bindings around it.
+    private void CheckAlias(Token token, string subject)
+    {
+        var alias = token.Text;
+
+        var other =
+            _parameterNames.Contains(alias) ? "parameter"
+            : alias == _declaringBinding || _bindingNames.Contains(alias) ? "'with' binding"
+            : null;
+
+        if (other is not null)
+        {
+            ReportName(token, alias, SharedByAlias(subject, other, alias));
+        }
+    }
+
+    private void CheckBindingName(Token token)
+    {
+        var name = token.Text;
+
+        if (ReservedName(name) is { } reason)
+        {
+            ReportName(token, name, reason);
+        }
+        else if (_boundAliases.TryGetValue(name, out var subject))
+        {
+            ReportName(token, name, SharedByAlias(subject, "'with' binding", name));
+        }
+    }
+
+    private void DeclareScope(List<QueryParameter> parameters)
+    {
+        _boundAliases.Clear();
+        _bindingNames.Clear();
+        _parameterNames.Clear();
+        _parameterNames.UnionWith(parameters.Select(x => x.Name));
+    }
+
+    // No clause of a mutation can be left out, so an optional parameter would become required or widen the write.
+    private void CheckNoOptional(int declarationStart, List<QueryParameter> parameters)
+    {
+        foreach (var parameter in parameters.Where(x => x.IsOptional))
+        {
+            var declaration = _tokens.Skip(declarationStart).First(x => x.Text == parameter.Name);
+
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.OptionalInMutation, declaration, parameter.Name)
+            );
+        }
+    }
+
     // Parameters and bindings are all declared in the scope of the generated method, where a name means one thing.
     private void RefuseRepeatedName(Token name, bool isParameter, bool isBinding)
     {
@@ -796,9 +1070,12 @@ internal sealed class UnitParser
         }
     }
 
+    // parameters := name ':' ['optional'] type (',' …)* ')' (FR-010, FR-022, FR-023)
     private List<QueryParameter> ParseParameters()
     {
         var parameters = new List<QueryParameter>();
+        var declarations = new List<Token>();
+
         while (Current.Kind != TokenKind.RightParen && Current.Kind != TokenKind.EndOfFile)
         {
             if (Current.Kind != TokenKind.Identifier)
@@ -807,41 +1084,28 @@ internal sealed class UnitParser
                 break;
             }
 
-            var paramName = Current.Text;
-            RefuseReservedName(Current);
+            var declaration = Current;
+
+            RefuseReservedName(declaration);
 
             RefuseRepeatedName(
-                Current,
-                isParameter: parameters.Any(x => x.Name == paramName),
+                declaration,
+                isParameter: parameters.Any(x => x.Name == declaration.Text),
                 isBinding: false
             );
 
             _pos++;
             Expect(TokenKind.Colon, "':' between the parameter name and its type");
 
-            // Optional parameter (FR-012/FR-031): `name: optional Type`.
-            var isOptional = false;
-            if (IsKeyword("optional"))
-            {
-                isOptional = true;
-                _pos++;
-            }
+            var parameter = ParseParameterType(declaration.Text);
 
-            if (Current.Kind != TokenKind.Identifier)
+            if (parameter is null)
             {
-                Error("expected a parameter type");
                 break;
             }
 
-            var dslType = Current.Text;
-            _pos++;
-            var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
-            if (clrType.Length == 0)
-            {
-                Error($"unknown parameter type '{dslType}'");
-            }
-
-            parameters.Add(new QueryParameter(paramName, dslType, clrType, isOptional));
+            parameters.Add(parameter);
+            declarations.Add(declaration);
 
             if (Current.Kind == TokenKind.Comma)
             {
@@ -850,81 +1114,257 @@ internal sealed class UnitParser
         }
 
         Expect(TokenKind.RightParen, "')' to close the parameter list");
+        CheckDeclarations(parameters, declarations);
+
         return parameters;
     }
 
-    // where := predicate ('&&' predicate)* ; predicate := member cmp-op value
-    // 003 IN scope: conjunction (`&&`) only → flattened into the ANDed filter list.
-    private void ParseWherePredicate(string alias, List<FilterCondition> filters)
+    private QueryParameter? ParseParameterType(string name)
     {
-        while (true)
+        var isOptional = IsKeyword("optional");
+
+        if (isOptional)
         {
-            var condition = ParseComparison(alias);
-            if (condition is not null)
-            {
-                filters.Add(condition);
-            }
-
-            if (Current.Kind == TokenKind.AmpAmp)
-            {
-                _pos++;
-                continue;
-            }
-
-            // Removed 002 form: keyword connectives `and`/`or`.
-            if (IsKeyword("and") || IsKeyword("or"))
-            {
-                Removed(
-                    $"keyword connective '{Current.Text}' was removed; use '&&' (and) or '||' (or)"
-                );
-                break;
-            }
-
-            // TODO(003): `||` and `!` logical operators are deferred.
-            if (Current.Kind == TokenKind.PipePipe || Current.Kind == TokenKind.Bang)
-            {
-                Error(
-                    $"the '{Current.Text}' logical operator is not supported yet (only '&&' conjunction)"
-                );
-                break;
-            }
-
-            break;
-        }
-    }
-
-    private FilterCondition? ParseComparison(string alias)
-    {
-        // 009 P-B: a comparison's left side may navigate to-one references (alias.ref.[ref.]*column).
-        var path = ParseMemberPath(alias);
-        if (path is null || path.Count == 0)
-        {
-            return null;
-        }
-
-        var column = path[path.Count - 1];
-        var navRefs = path.GetRange(0, path.Count - 1);
-
-        var op = ParseOperator();
-        if (op is null)
-        {
-            return null;
+            _pos++;
         }
 
         if (Current.Kind != TokenKind.Identifier)
         {
-            Error("expected a parameter on the right side of the comparison");
+            Error("expected a parameter type");
             return null;
         }
 
-        var paramName = Current.Text;
+        var isList = Current.Text == "List" && Peek().Kind == TokenKind.LeftAngle;
+
+        if (isList)
+        {
+            _pos += 2;
+        }
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error("expected the type of the values of the list");
+            return null;
+        }
+
+        var dslType = Current.Text;
         _pos++;
-        return new FilterCondition(
-            column,
-            op.Value,
-            paramName,
-            new EquatableArray<string>([.. navRefs])
+        var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
+
+        if (clrType.Length == 0)
+        {
+            Error($"unknown parameter type '{dslType}'");
+        }
+
+        if (isList)
+        {
+            Expect(TokenKind.RightAngle, "'>' to close 'List<'");
+            clrType = $"global::System.Collections.Generic.IReadOnlyList<{clrType}>";
+        }
+
+        return new QueryParameter(name, dslType, clrType, isOptional, isList);
+    }
+
+    // The generated method declares the parameters as written, so what C# cannot declare is refused here.
+    private void CheckDeclarations(List<QueryParameter> parameters, List<Token> declarations)
+    {
+        var optionalSeen = false;
+
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            var parameter = parameters[i];
+
+            if (ReservedName(parameter.Name) is { } reason)
+            {
+                ReportName(declarations[i], parameter.Name, reason);
+            }
+
+            if (optionalSeen && !parameter.IsOptional)
+            {
+                _diagnostics.Add(
+                    Located(
+                        DiagnosticDescriptors.RequiredAfterOptional,
+                        declarations[i],
+                        parameter.Name
+                    )
+                );
+            }
+
+            optionalSeen |= parameter.IsOptional;
+        }
+    }
+
+    private void ReportName(Token token, string name, string reason) =>
+        _diagnostics.Add(Located(DiagnosticDescriptors.UnusableName, token, name, reason));
+
+    // where := expression ('when' name ('&&' name)*)? (016 FR-001, FR-012)
+    // Returns false after reporting why there is no clause.
+    private bool ParseWherePredicate(List<WhereClause> filters)
+    {
+        var first = Current;
+        var condition = ParseExpression();
+
+        if (condition is null)
+        {
+            return false;
+        }
+
+        var text = TextBetween(first, _tokens[_pos - 1]);
+        var guards = new List<ParameterExpression>();
+
+        if (ConsumeKeyword("when") && !ParseGuards(guards))
+        {
+            return false;
+        }
+
+        filters.Add(
+            new WhereClause(condition, new EquatableArray<ParameterExpression>([.. guards]), text)
         );
+
+        return true;
+    }
+
+    // page := ('skip' | 'take') (integer | name) ('when' …)? (016 FR-014). The current token is the keyword.
+    // Returns null after reporting why there is no clause.
+    private PageBound? ParsePageBound()
+    {
+        var keyword = Current.Text;
+        var location = LocationOf(Current);
+        _pos++;
+
+        if (ParsePageValue(keyword) is not var (parameter, literal))
+        {
+            return null;
+        }
+
+        var guards = new List<ParameterExpression>();
+
+        if (ConsumeKeyword("when") && !ParseGuards(guards))
+        {
+            return null;
+        }
+
+        return new PageBound(
+            parameter,
+            literal,
+            new EquatableArray<ParameterExpression>([.. guards]),
+            location
+        );
+    }
+
+    // The integer or the parameter of a 'skip' or 'take', or null after reporting why there is none.
+    private (ParameterExpression? Parameter, int Literal)? ParsePageValue(string keyword)
+    {
+        if (Current.Text == "-" && Peek().IsNumber)
+        {
+            ReportNegativePageBound(keyword);
+            return null;
+        }
+
+        if (StartsName())
+        {
+            var parameter = new ParameterExpression(Current.Text, LocationOf(Current));
+            _pos++;
+            return (parameter, 0);
+        }
+
+        if (
+            Current.IsNumber
+            && int.TryParse(
+                Current.Text,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var literal
+            )
+        )
+        {
+            _pos++;
+            return (null, literal);
+        }
+
+        Error($"'{keyword}' takes an integer or a parameter, but found '{Describe(Current)}'");
+        return null;
+    }
+
+    private void ReportNegativePageBound(string keyword)
+    {
+        var sign = LocationOf(Current);
+        var span = TextSpan.FromBounds(sign.TextSpan.Start, LocationOf(Peek()).TextSpan.End);
+
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.NegativePageBound,
+                sign with
+                {
+                    TextSpan = span,
+                },
+                new EquatableArray<string>([keyword])
+            )
+        );
+    }
+
+    // Whether the word where a value is expected names one; it may be no parameter, which the scope then reports.
+    private bool StartsName() =>
+        Current.Kind == TokenKind.Identifier
+        && Peek().Kind != TokenKind.Dot
+        && Current.Text is not ("true" or "false" or "null")
+        && (_parameterNames.Contains(Current.Text) || !IsReserved(Current.Text));
+
+    private bool ParseGuards(List<ParameterExpression> guards)
+    {
+        do
+        {
+            if (!StartsName())
+            {
+                Error(
+                    $"'when' takes one parameter, or several joined by '&&', but found '{Describe(Current)}'"
+                );
+
+                return false;
+            }
+
+            guards.Add(new ParameterExpression(Current.Text, LocationOf(Current)));
+            _pos++;
+        } while (ConsumeToken(TokenKind.AmpAmp));
+
+        if (Current.Kind == TokenKind.PipePipe)
+        {
+            Error("'when' takes one parameter, or several joined by '&&'");
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool ConsumeToken(TokenKind kind)
+    {
+        if (Current.Kind != kind)
+        {
+            return false;
+        }
+
+        _pos++;
+        return true;
+    }
+
+    private string TextBetween(Token first, Token last) =>
+        string.Join(
+            " ",
+            _source
+                .Substring(first.Start, last.Start + last.Length - first.Start)
+                .Split((char[]?)null, System.StringSplitOptions.RemoveEmptyEntries)
+        );
+
+    private string DecodeText(string raw)
+    {
+        var value = TextLiteral.Decode(raw, out var unknownEscape);
+
+        if (value is null)
+        {
+            Error($"'{unknownEscape}' is not an escape; write '\\\\' for a backslash");
+        }
+
+        return value ?? raw;
     }
 
     // member-path := alias '.' IDENT ('.' IDENT)* — returns the segments after the alias (the last is the
@@ -949,7 +1389,9 @@ internal sealed class UnitParser
 
         if (Peek().Kind != TokenKind.Dot)
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.UnqualifiedMember, Current, first));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UnqualifiedMember, Current, first, subjectAlias)
+            );
             _pos++;
             return null;
         }
@@ -973,7 +1415,9 @@ internal sealed class UnitParser
 
         if (first != subjectAlias)
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.UndeclaredAlias, aliasToken, first));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UndeclaredAlias, aliasToken, first, string.Empty)
+            );
             return null;
         }
 
@@ -1003,7 +1447,9 @@ internal sealed class UnitParser
         // Unqualified member: `email` without `.column` after it.
         if (Peek().Kind != TokenKind.Dot)
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.UnqualifiedMember, Current, first));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UnqualifiedMember, Current, first, subjectAlias)
+            );
             _pos++;
             return null;
         }
@@ -1022,47 +1468,17 @@ internal sealed class UnitParser
 
         if (first != subjectAlias)
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.UndeclaredAlias, Current, first));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UndeclaredAlias, Current, first, string.Empty)
+            );
             return null;
         }
 
         return member;
     }
 
-    private CompareOp? ParseOperator()
-    {
-        switch (Current.Kind)
-        {
-            case TokenKind.EqualEqual:
-                _pos++;
-                return CompareOp.Eq;
-            case TokenKind.BangEqual:
-                _pos++;
-                return CompareOp.Neq;
-            case TokenKind.LeftAngle:
-                _pos++;
-                return CompareOp.Lt;
-            case TokenKind.RightAngle:
-                _pos++;
-                return CompareOp.Gt;
-            case TokenKind.LessEqual:
-                _pos++;
-                return CompareOp.Le;
-            case TokenKind.GreaterEqual:
-                _pos++;
-                return CompareOp.Ge;
-            case TokenKind.Equals:
-                // Removed 002 form: single '=' as comparison.
-                Removed("single '=' is assignment; use '==' for equality comparison");
-                return null;
-            default:
-                Error($"expected a comparison operator but found '{Describe(Current)}'");
-                return null;
-        }
-    }
-
     // order by := 'order' 'by' term (',' term)* ; term := member ('asc'|'desc')?
-    private void ParseOrderBy(string alias, List<OrderTerm> terms)
+    private void ParseOrderBy(List<OrderTerm> terms)
     {
         if (!ExpectKeyword("by"))
         {
@@ -1071,24 +1487,26 @@ internal sealed class UnitParser
 
         while (true)
         {
-            var column = ParseMemberRef(alias);
-            if (column is null)
+            var key = ParseExpression();
+
+            if (key is null)
             {
                 break;
             }
 
-            var descending = false;
-            if (IsKeyword("asc"))
+            var descending = IsKeyword("descending");
+
+            if (descending || IsKeyword("ascending"))
             {
                 _pos++;
             }
-            else if (IsKeyword("desc"))
+            else if (IsKeyword("asc") || IsKeyword("desc"))
             {
-                descending = true;
+                Removed($"'{Current.Text}' was replaced; write '{Current.Text}ending'");
                 _pos++;
             }
 
-            terms.Add(new OrderTerm(column, descending));
+            terms.Add(new OrderTerm(key, descending));
 
             if (Current.Kind == TokenKind.Comma)
             {
@@ -1120,7 +1538,12 @@ internal sealed class UnitParser
             if (selectedAlias != alias)
             {
                 _diagnostics.Add(
-                    Located(DiagnosticDescriptors.UndeclaredAlias, _tokens[_pos - 1], selectedAlias)
+                    Located(
+                        DiagnosticDescriptors.UndeclaredAlias,
+                        _tokens[_pos - 1],
+                        selectedAlias,
+                        string.Empty
+                    )
                 );
                 return false;
             }
@@ -1165,20 +1588,14 @@ internal sealed class UnitParser
                         return false;
                     }
 
-                    var path = ParseMemberPath(alias);
-                    if (path is null || path.Count == 0)
+                    var value = ParseExpression();
+
+                    if (value is null)
                     {
                         return false;
                     }
 
-                    members.Add(
-                        new CompositionMember(
-                            name,
-                            alias,
-                            new EquatableArray<string>([.. path]),
-                            location
-                        )
-                    );
+                    members.Add(new CompositionMember(name, value, location));
 
                     if (Current.Kind == TokenKind.Comma)
                     {
@@ -1224,9 +1641,7 @@ internal sealed class UnitParser
             _pos++;
             if (selected != alias)
             {
-                _diagnostics.Add(
-                    Located(DiagnosticDescriptors.UndeclaredAlias, _tokens[_pos - 1], selected)
-                );
+                ReportNotTheRow(_tokens[_pos - 1], alias);
                 return false;
             }
 
@@ -1238,6 +1653,17 @@ internal sealed class UnitParser
         );
         return false;
     }
+
+    // A name alone where the row is expected may be a member without its alias.
+    private void ReportNotTheRow(Token token, string alias) =>
+        _diagnostics.Add(
+            Located(
+                DiagnosticDescriptors.UndeclaredAlias,
+                token,
+                token.Text,
+                $"; write '{alias}' for the row, or '{alias}.{token.Text}' for a member"
+            )
+        );
 
     // shape-block := '{' shape-node (','? shape-node)* '}' ; shape-node := IDENT | IDENT ':' shape-block
     // (009 US1; bare field/reference names — resolved against the node's entity by the validator/emitter).
@@ -1349,9 +1775,7 @@ internal sealed class UnitParser
         _pos++;
         if (selected != alias)
         {
-            _diagnostics.Add(
-                Located(DiagnosticDescriptors.UndeclaredAlias, _tokens[_pos - 1], selected)
-            );
+            ReportNotTheRow(_tokens[_pos - 1], alias);
             return null;
         }
 
@@ -1395,15 +1819,16 @@ internal sealed class UnitParser
                 return;
             }
 
-            if (!Expect(TokenKind.Equals, "'=' between the member and its value"))
+            if (ParseAssignmentOperator() is not var (operation, location))
             {
                 return;
             }
 
             var value = ParseValue();
+
             if (value is not null)
             {
-                assignments.Add(new Assignment(column, value));
+                assignments.Add(new Assignment(column, value, operation, location));
             }
 
             if (Current.Kind == TokenKind.Comma)
@@ -1415,60 +1840,112 @@ internal sealed class UnitParser
         Expect(TokenKind.RightBrace, "'}' to close the assignment block");
     }
 
-    // value := STRING | '-'? NUMBER | IDENT '::' IDENT '(' ')' | IDENT(param)
-    private CommandValue? ParseValue()
+    private Expression? ParseExpression()
     {
+        var parser = new ExpressionParser(
+            _filePath,
+            _tokens,
+            _pos,
+            _diagnostics,
+            DecodeText,
+            _parameterNames,
+            inCheck: false
+        );
+
+        var expression = parser.Parse();
+        _pos = parser.Position;
+
+        return expression;
+    }
+
+    private (AssignmentOperator, LocationInfo)? ParseAssignmentOperator()
+    {
+        var location = LocationOf(Current);
+
         switch (Current.Kind)
         {
-            case TokenKind.String:
-                var s = Current.Text;
+            case TokenKind.PlusEquals:
                 _pos++;
-                return new CommandValue(CommandValueKind.StringLiteral, s);
-            case TokenKind.Number or TokenKind.MalformedNumber:
-                var n = Current.Text;
+                return (AssignmentOperator.Add, location);
+            case TokenKind.MinusEquals:
                 _pos++;
-                return new CommandValue(CommandValueKind.NumberLiteral, n);
-            // The lexer keeps a minus apart from its number.
-            case TokenKind.Unknown when Current.Text == "-" && Peek().IsNumber:
-                _pos++; // '-'
-                var negative = "-" + Current.Text;
-                _pos++;
-                return new CommandValue(CommandValueKind.NumberLiteral, negative);
-            case TokenKind.Identifier when Peek().Kind == TokenKind.DoubleColon:
-                _pos++; // namespace
-                _pos++; // '::'
-                if (Current.Kind != TokenKind.Identifier)
-                {
-                    Error("expected a native function name after '::'");
-                    return null;
-                }
-
-                var func = Current.Text;
-                _pos++;
-                Expect(TokenKind.LeftParen, "'(' after the native function name");
-                Expect(TokenKind.RightParen, "')' to close the native function call");
-                return new CommandValue(CommandValueKind.NativeCall, func);
-            case TokenKind.Identifier:
-                var param = Current.Text;
-                _pos++;
-                // A bare identifier naming a `with` binding is a WithRef (FR-021); otherwise a parameter.
-                return new CommandValue(
-                    _bindingNames.Contains(param)
-                        ? CommandValueKind.WithRef
-                        : CommandValueKind.Parameter,
-                    param
-                );
+                return (AssignmentOperator.Subtract, location);
             default:
-                Error(
-                    $"expected a value (parameter, literal, or native call) but found '{Describe(Current)}'"
-                );
-                return null;
+                return Expect(
+                    TokenKind.Equals,
+                    "'=', '+=' or '-=' between the member and its value"
+                )
+                    ? (AssignmentOperator.Replace, location)
+                    : null;
         }
+    }
+
+    // value := IDENT '::' IDENT '(' ')' | expression
+    private CommandValue? ParseValue()
+    {
+        if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.DoubleColon)
+        {
+            return ParseNativeCall();
+        }
+
+        var expression = ParseExpression();
+
+        return expression switch
+        {
+            null => null,
+            ParameterExpression x => new CommandValue(
+                CommandValueKind.Parameter,
+                x.Name,
+                x.Location
+            ),
+            LiteralExpression { Kind: LiteralKind.Text } x => new CommandValue(
+                CommandValueKind.StringLiteral,
+                x.Text,
+                x.Location
+            ),
+            LiteralExpression { Kind: LiteralKind.Number } x => new CommandValue(
+                CommandValueKind.NumberLiteral,
+                x.Text,
+                x.Location
+            ),
+            NameExpression { Segments.Count: 1 } x
+                when _bindingNames.Contains(x.Segments[0].Text) => new CommandValue(
+                CommandValueKind.WithRef,
+                x.Segments[0].Text,
+                x.Location
+            ),
+            var x => new CommandValue(CommandValueKind.Computed, string.Empty, x.Location, x),
+        };
+    }
+
+    private CommandValue? ParseNativeCall()
+    {
+        _pos++; // namespace
+        _pos++; // '::'
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error("expected a native function name after '::'");
+            return null;
+        }
+
+        var function = Current.Text;
+        _pos++;
+        Expect(TokenKind.LeftParen, "'(' after the native function name");
+        Expect(TokenKind.RightParen, "')' to close the native function call");
+
+        return new CommandValue(CommandValueKind.NativeCall, function);
     }
 
     // Detects a removed 002 form appearing where a clause keyword was expected, emitting ORM020.
     private bool DetectRemovedClause()
     {
+        if (FormerClauseReplacement() is { } replacement)
+        {
+            Removed($"'{Current.Text}' was replaced; write '{replacement}'");
+            return true;
+        }
+
         if (IsKeyword("filter"))
         {
             Removed(
@@ -1488,6 +1965,36 @@ internal sealed class UnitParser
         return false;
     }
 
+    private string? FormerClauseReplacement() =>
+        Current.Text switch
+        {
+            "limit" => "take",
+            "offset" => "skip",
+            _ => null,
+        };
+
+    private bool IsOrderBy() => IsKeyword("order") && Peek().Text == "by";
+
+    private static string SharedByAlias(string subject, string other, string name) =>
+        $"the alias of '{subject}' and the {other} '{name}' are two names of one scope; rename one of them";
+
+    // The words of the language are read by where they are, so only those that start a value are no name.
+    private static string? ReservedName(string name) =>
+        name is "true" or "false" or "null" ? "it is a value of the language"
+        : name == "not" ? "it is read as an operator before a value"
+        : null;
+
+    private bool ConsumeKeyword(string keyword)
+    {
+        if (!IsKeyword(keyword))
+        {
+            return false;
+        }
+
+        _pos++;
+        return true;
+    }
+
     private bool ExpectKeyword(string keyword)
     {
         if (IsKeyword(keyword))
@@ -1496,7 +2003,7 @@ internal sealed class UnitParser
             return true;
         }
 
-        Error($"expected '{keyword}' but found '{Describe(Current)}'");
+        ErrorWhereClauseMayStart($"expected '{keyword}' but found '{Describe(Current)}'");
         return false;
     }
 
@@ -1596,4 +2103,30 @@ internal sealed class UnitParser
 
     private static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
+
+    /// <summary>The clauses of a query as they are read.</summary>
+    private sealed class QueryBody
+    {
+        public List<WhereClause> Filters { get; } = [];
+
+        public List<OrderTerm> OrderBy { get; } = [];
+
+        public List<SelectedMember> Projection { get; } = [];
+
+        public SelectShape? Shape { get; set; }
+
+        public FreeComposition? Composition { get; set; }
+
+        public string? IntoType { get; set; }
+
+        public PageBound? Skip { get; set; }
+
+        public PageBound? Take { get; set; }
+
+        public bool HasOrder { get; set; }
+
+        public bool HasSelect { get; set; }
+
+        public bool HasPage => Skip is not null || Take is not null;
+    }
 }

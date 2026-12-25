@@ -4,6 +4,7 @@ using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Microsoft.Data.Sqlite;
 using Npgsql;
+using Testcontainers.PostgreSql;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -15,23 +16,46 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 internal sealed class ProviderHarness : IAsyncDisposable
 {
-    private readonly PostgresDatabase? _database;
+    // The database or the server this harness made for PostgreSQL; null for SQLite.
+    private readonly IAsyncDisposable? _postgres;
 
     private ProviderHarness(
         ISessionFactory factory,
         string connectionString,
-        PostgresDatabase? database
+        IAsyncDisposable? postgres
     )
     {
         Factory = factory;
         ConnectionString = connectionString;
-        _database = database;
+        _postgres = postgres;
     }
 
     public ISessionFactory Factory { get; }
 
     /// <summary>For what another tool would do with the same database.</summary>
     public string ConnectionString { get; }
+
+    /// <summary>A PostgreSQL store whose server logs the executed plan of every statement.</summary>
+    public static Task<ProviderHarness> CreateExplainingPostgresAsync() =>
+        StartContainerAsync(
+            new PostgreSqlBuilder("postgres:16-alpine").WithCommand(
+                "-c",
+                "shared_preload_libraries=auto_explain",
+                "-c",
+                "auto_explain.log_min_duration=0",
+                "-c",
+                "auto_explain.log_analyze=on"
+            ),
+            async connectionString => await GoodbPostgres.EnsureCreatedAsync(connectionString)
+        );
+
+    /// <summary>What the PostgreSQL server has logged.</summary>
+    public async Task<string> ServerLogAsync()
+    {
+        var (output, errors) = await ((PostgreSqlContainer)_postgres!).GetLogsAsync();
+
+        return output + errors;
+    }
 
     public static async Task<ProviderHarness> CreateAsync(string provider)
     {
@@ -74,7 +98,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
                 return new ProviderHarness(
                     GoodbSqlite.CreateSessionFactory(connectionString),
                     connectionString,
-                    database: null
+                    postgres: null
                 );
             }
 
@@ -92,19 +116,55 @@ internal sealed class ProviderHarness : IAsyncDisposable
     {
         var database = await PostgresDatabase.CreateAsync();
 
+        return await SetUpPostgresAsync(database, database.ConnectionString, createSchema);
+    }
+
+    /// <summary>A PostgreSQL store on a server of its own image, for what the shared one cannot show.</summary>
+    internal static Task<ProviderHarness> StartPostgresAsync(
+        string image,
+        Func<string, Task> createSchema
+    ) => StartContainerAsync(new PostgreSqlBuilder(image), createSchema);
+
+    private static async Task<ProviderHarness> StartContainerAsync(
+        PostgreSqlBuilder builder,
+        Func<string, Task> createSchema
+    )
+    {
+        var container = builder.Build();
+
         try
         {
-            await createSchema(database.ConnectionString);
+            await container.StartAsync();
+        }
+        catch
+        {
+            await container.DisposeAsync();
+            throw;
+        }
+
+        return await SetUpPostgresAsync(container, container.GetConnectionString(), createSchema);
+    }
+
+    // Owns the server or the database from here on.
+    private static async Task<ProviderHarness> SetUpPostgresAsync(
+        IAsyncDisposable postgres,
+        string connectionString,
+        Func<string, Task> createSchema
+    )
+    {
+        try
+        {
+            await createSchema(connectionString);
 
             return new ProviderHarness(
-                GoodbPostgres.CreateSessionFactory(database.ConnectionString),
-                database.ConnectionString,
-                database
+                GoodbPostgres.CreateSessionFactory(connectionString),
+                connectionString,
+                postgres
             );
         }
         catch
         {
-            await database.DisposeAsync();
+            await postgres.DisposeAsync();
             throw;
         }
     }
@@ -146,7 +206,7 @@ internal sealed class ProviderHarness : IAsyncDisposable
     }
 
     private DbConnection NewConnection() =>
-        _database is null
+        _postgres is null
             ? new SqliteConnection(ConnectionString)
             : new NpgsqlConnection(ConnectionString);
 
@@ -154,9 +214,9 @@ internal sealed class ProviderHarness : IAsyncDisposable
     {
         await Factory.DisposeAsync();
 
-        if (_database is not null)
+        if (_postgres is not null)
         {
-            await _database.DisposeAsync();
+            await _postgres.DisposeAsync();
         }
     }
 }

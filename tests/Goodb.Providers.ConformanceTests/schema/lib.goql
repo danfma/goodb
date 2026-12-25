@@ -27,11 +27,11 @@ mutation retitle_lib_book(id: Int, title: String) {
 
 mutation remove_lib_book(id: Int) { delete Book b where b.id == id }
 
-query lib_authors() { from Author a order by a.id asc select a { name, books: { title } } }
+query lib_authors() { from a in Author order by a.id ascending select a { name, books: { title } } }
 
 query lib_books_of(name: String) {
-  from Book b
+  from b in Book
   where b.author.name == name
-  order by b.id asc
+  order by b.id ascending
   select { title = b.title, author = b.author.name }
 }

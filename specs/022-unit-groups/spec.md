@@ -17,7 +17,7 @@ two units that are about different things cannot share a short name.
 ```goodbql
 group products {
   query by_id(id: Int) {
-    from Product p
+    from p in Product
     where p.id == id
     select p
   }

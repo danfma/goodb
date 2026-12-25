@@ -68,11 +68,13 @@ public sealed class CommandEmitTests
             .Contains(
                 "INSERT INTO \"catalog\".\"widget\" (\"id\", \"name\", \"quantity\") VALUES ($1, $2, $3) RETURNING \"id\", \"name\", \"quantity\""
             );
+
         await Assert
             .That(generated)
             .Contains(
                 "new global::Goodb.Abstractions.Querying.CompiledCommand<Widget>(__statement, static reader => new Widget(reader))"
             );
+
         await Assert
             .That(generated)
             .Contains("session.ExecuteCommandAsync(__command, cancellationToken)");
@@ -154,7 +156,7 @@ public sealed class CommandEmitTests
 
         await Assert
             .That(generated)
-            .Contains("global::System.Threading.Tasks.ValueTask<Widget> BumpWidget(");
+            .Contains("global::System.Threading.Tasks.ValueTask<Widget?> BumpWidget(");
         await Assert
             .That(generated)
             .Contains(
@@ -172,13 +174,14 @@ public sealed class CommandEmitTests
 
         await Assert
             .That(generated)
-            .Contains("global::System.Threading.Tasks.ValueTask<global::System.Guid> DropWidget(");
+            .Contains("global::System.Threading.Tasks.ValueTask<global::System.Guid?> DropWidget(");
         await Assert
             .That(generated)
             .Contains("DELETE FROM \"catalog\".\"widget\" WHERE \"id\" = $1 RETURNING \"id\"");
+
         await Assert
             .That(generated)
-            .Contains("session.ExecuteCommandAsync(__command, cancellationToken)");
+            .Contains("session.QuerySingleOrDefaultAsync(__query, cancellationToken)");
     }
 
     // 003 T037/T038/FR-020: a command assigns a single ref via `alias.ref = expr`, writing the `<ref>_id`
@@ -192,6 +195,7 @@ public sealed class CommandEmitTests
             entity User { id: Uuid { constraint primary; } name: String; }
             entity Post { id: Uuid { constraint primary; } title: String; author: User; }
             """;
+
         const string commands =
             "module app;\nmutation create_post(id: Uuid, title: String, author: Uuid) { insert Post p { p.id = id p.title = title p.author = author } }";
 
@@ -229,6 +233,7 @@ public sealed class CommandEmitTests
             entity User { id: Uuid { constraint primary; } name: String; }
             entity Post { id: Uuid { constraint primary; } title: String; author: User; }
             """;
+
         const string commands =
             "module app;\nmutation create_user_with_post(uid: Uuid, name: String, pid: Uuid, title: String) { with u = (insert User x { x.id = uid x.name = name }) insert Post p { p.id = pid p.title = title p.author = u } returning p.id }";
 
@@ -263,6 +268,7 @@ public sealed class CommandEmitTests
             .Contains(
                 "global::Goodb.Abstractions.Querying.CompiledCommand<global::System.Guid>(__statement_u"
             );
+
         // Terminal writes the FK column; the `p.author = u` value binds the local `u`.
         await Assert
             .That(generated)

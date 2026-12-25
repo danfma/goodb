@@ -68,7 +68,7 @@ public sealed class ConstraintArgumentTests
     [Arguments("String", "regex", "ORM118")]
     [Arguments("String", "regex(5)", "ORM118")]
     [Arguments("Int", "unique(3)", "ORM118")]
-    [Arguments("Int", "check", "ORM118")]
+    [Arguments("Int", "check", "ORM001")]
     public async Task Wrong_arguments_are_refused(string type, string constraint, string id)
     {
         await AssertRefused(Member(type, constraint), id);

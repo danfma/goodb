@@ -35,22 +35,33 @@ mutation add_crm_order(customerId: Uuid, name: String, orderId: Uuid) {
 }
 
 query crm_customers() {
-  from Customer c
-  order by c.name asc
+  from c in Customer
+  order by c.name ascending
   select c
 }
 
 query crm_orders_of(name: String) {
-  from Order o
+  from o in Order
   where o.customer.name == name
   select { orderId = o.id, customer = o.customer.name, tier = o.customer.tier }
 }
 
 query crm_customer_orders(id: Uuid) {
-  from Customer c
+  from c in Customer
   where c.id == id
   select c {
     name,
     orders: { id }
   }
+}
+
+mutation delete_crm_orders_of(name: String) {
+  delete Order o
+  where o.customer.name == name
+}
+
+mutation move_crm_orders_of(name: String, to: Uuid) {
+  update Order o
+  where o.customer.name == name
+  set { o.customer = to }
 }

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
 using Npgsql;
@@ -14,6 +17,38 @@ internal sealed class PostgreSqlParameterWriter(NpgsqlParameterCollection parame
     : IParameterWriter
 {
     public void Write<T>(int index, T value) => parameters.Add(ParameterOf(value));
+
+    public void WriteList<T>(int index, IReadOnlyList<T> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        switch (values)
+        {
+            // Npgsql sends a byte[] as bytea, and the column of a Byte is a smallint.
+            case IReadOnlyList<byte> bytes:
+                Write(index, bytes.Select(x => (short)x).ToArray());
+                break;
+            case IReadOnlyList<char> characters:
+                Write(index, characters.Select(x => x.ToString()).ToArray());
+                break;
+            case IReadOnlyList<DateTime> instants:
+                Write(index, instants.Select(x => UtcInstant.From(x).Value).ToArray());
+                break;
+            case IReadOnlyList<WallClockDateTime> wallClocks:
+                parameters.Add(
+                    new NpgsqlParameter<DateTime[]>
+                    {
+                        NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Timestamp,
+                        TypedValue = [.. wallClocks.Select(x => x.Value)],
+                    }
+                );
+
+                break;
+            default:
+                Write(index, values.ToArray());
+                break;
+        }
+    }
 
     // A UTC DateTime is sent as timestamptz; Npgsql would send any other kind as a time without a zone, which
     // is what a wall-clock time is. Npgsql does not know the wall-clock type, so an absent one is typed here.

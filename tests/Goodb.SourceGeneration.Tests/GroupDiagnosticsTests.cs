@@ -208,7 +208,7 @@ public sealed class GroupDiagnosticsTests
     {
         var broken = """
             query broken(id: Int) {
-              from Product p
+              from p in Product
               where p.id ==
             }
             """;
@@ -221,7 +221,7 @@ public sealed class GroupDiagnosticsTests
     private static string Unit(string name) =>
         $$"""
             query {{name}}(id: Int) {
-              from Product p
+              from p in Product
               where p.id == id
               select p
             }

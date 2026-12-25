@@ -65,7 +65,7 @@ public sealed class DialectBoundaryTests
             .That(generated)
             .Contains("INSERT INTO \"catalog\".\"doc\" (\"id\", \"data\") VALUES ($1, $2::jsonb)");
 
-        // SQLite: schema folded into the table name, @pN placeholders, NO cast — same neutral IR, different render.
+        // SQLite: schema folded into the table name, pN placeholders, NO cast — same neutral IR, different render.
         await Assert
             .That(generated)
             .Contains("INSERT INTO \"catalog.doc\" (\"id\", \"data\") VALUES (@p1, @p2)");

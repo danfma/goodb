@@ -563,7 +563,7 @@ public sealed class SqliteLockTests
             case Write.UpdateCounted:
                 return await session.SetWidgetQuantity(id, 7, cancellationToken);
             case Write.UpdateReturning:
-                return await session.RestockWidget(id, 7, cancellationToken);
+                return await session.RestockWidget(id, 7, cancellationToken) ?? 0;
             default:
                 await session.CreateWidget(Guid.NewGuid(), "new", 1, cancellationToken);
                 return 1;

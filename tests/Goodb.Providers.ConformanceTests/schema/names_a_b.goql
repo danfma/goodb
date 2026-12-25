@@ -21,10 +21,10 @@ mutation add_c(id: Int, label: String) { insert C c { c.id = id c.label = label 
 
 mutation add_holder(id: Int, item: Int) { insert Holder h { h.id = id h.item = item } }
 
-query c_labels() { from C c order by c.id asc select c }
+query c_labels() { from c in C order by c.id ascending select c }
 
-query holder_items() { from Holder h order by h.id asc select h { id, item: { label } } }
+query holder_items() { from h in Holder order by h.id ascending select h { id, item: { label } } }
 
 mutation add_dotted(id: Int, label: String) { insert Dotted d { d.id = id d.label = label } }
 
-query dotted_labels() { from Dotted d order by d.id asc select d }
+query dotted_labels() { from d in Dotted order by d.id ascending select d }

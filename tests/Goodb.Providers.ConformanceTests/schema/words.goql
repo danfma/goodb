@@ -1,0 +1,17 @@
+# Text is ordered and compared as each database does it: no statement says COLLATE.
+module words;
+
+entity Word {
+  id: Int { constraint primary; }
+  text: String;
+}
+
+mutation add_word(id: Int, text: String) { insert Word w { w.id = id w.text = text } }
+
+mutation remove_words_below(bound: String) { delete Word w where w.text < bound }
+
+query words_in_order() { from w in Word order by w.text ascending select { w.text } }
+
+query words_below(bound: String) { from w in Word where w.text < bound order by w.id ascending select { w.text } }
+
+query words_equal(text: String) { from w in Word where w.text == text select { w.text } }

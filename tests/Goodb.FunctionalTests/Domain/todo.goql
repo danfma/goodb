@@ -53,17 +53,17 @@ mutation delete_todo(id: Uuid) {
 
 # Full-entity query.
 query todos_by_list(list: Uuid) {
-  from Todo t
+  from t in Todo
   where t.list.id == list
-  order by t.position asc
+  order by t.position ascending
   select t
 }
 
 # Flat projection → a distinct projection type exposing exactly id + title.
 query todo_titles(list: Uuid) {
-  from Todo t
+  from t in Todo
   where t.list.id == list
-  order by t.position asc
+  order by t.position ascending
   select {
     t.id
     t.title
@@ -72,7 +72,7 @@ query todo_titles(list: Uuid) {
 
 # To-many shape (009): a list with its todos in one round-trip.
 query list_with_items(id: Uuid) {
-  from TodoList l
+  from l in TodoList
   where l.id == id
   select l {
     name,

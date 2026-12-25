@@ -76,22 +76,22 @@ mutation add_country_with_city(code: Int, city: Int) {
   insert City t { t.id = city t.country = country }
 }
 
-query cities_of_country(name: String) { from City c where c.country.name == name select c }
+query cities_of_country(name: String) { from c in City where c.country.name == name select c }
 
 query city_countries() {
-  from City c
+  from c in City
   order by c.id
   select { city = c.id, country = c.country.name }
 }
 
 query city_shapes() {
-  from City c
+  from c in City
   order by c.id
   select c { id, country: { code, name } }
 }
 
 query country_shapes() {
-  from Country c
+  from c in Country
   order by c.code
   select c { code, cities: { id } }
 }

@@ -2,16 +2,27 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
 
 /// <summary>
 /// The PostgreSQL dialect renderer: double-quoted identifiers, positional <c>$n</c> placeholders,
-/// JSON casts, real <c>CREATE SCHEMA</c>, and PostgreSQL column types. Its output is byte-identical
-/// to the pre-005 single static renderer (the regression guard for the dialect refactor).
+/// JSON casts, real <c>CREATE SCHEMA</c>, PostgreSQL column types, and the placement of NULL in an
+/// <c>ORDER BY</c>.
 /// </summary>
 internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 {
+    // The places a quotient of two Decimal values is rounded to (025 FR-007).
+    private const string QuotientScale = "12";
+
+    private static readonly string ExactZero = "0." + new string('0', 60);
+
+    // What C# trims (char.IsWhiteSpace); PostgreSQL trims spaces alone by itself.
+    private const string WhiteSpace =
+        @"E'\t\n\u000b\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'";
+
     public static readonly PostgreSqlRenderer Instance = new();
 
     /// <summary>
@@ -64,6 +75,10 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string Placeholder(int index) =>
         "$" + index.ToString(CultureInfo.InvariantCulture);
 
+    // PostgreSQL treats NULL as the largest value, the opposite of OrderBy.
+    protected override string NullPlacement(bool descending) =>
+        descending ? " NULLS LAST" : " NULLS FIRST";
+
     // The driver sends JSON as text, which PostgreSQL neither stores in nor compares with a JSON column.
     public override string ParameterCast(string dslType) =>
         dslType switch
@@ -73,12 +88,97 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             _ => string.Empty,
         };
 
+    // PostgreSQL would compute two smallint as one and a real with an integer in double precision, so the operands
+    // are first made of the type C# gives the result.
+    protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>
+        "CAST(" + sql + " AS " + TypeName(to) + ")";
+
+    // PostgreSQL compares a whole number with a numeric exactly and converts a bigint to double precision as C# does,
+    // but it compares an integer with a real in double precision.
+    protected override string RenderComparedWhole(string sql, ComparedWholeExpr whole) =>
+        whole.To.Name == "Float" || (whole.IsComputed && whole.To == GoodbType.Decimal)
+            ? RenderCast(sql, whole.From, whole.To)
+            : sql;
+
+    // PostgreSQL chooses the scale of a quotient by the size of its operands. A dividend with more places than any
+    // pair of decimals needs makes it exact enough to be rounded once to the places of the language.
+    protected override string RenderArithmetic(
+        ArithmeticExpr arithmetic,
+        string left,
+        string right
+    ) =>
+        arithmetic is { Operator: ArithmeticOperator.Divide }
+        && arithmetic.Type == GoodbType.Decimal
+            ? "round((" + left + " + " + ExactZero + ") / " + right + ", " + QuotientScale + ")"
+            : base.RenderArithmetic(arithmetic, left, right);
+
+    // The driver cannot read a numeric with more digits than a decimal holds, and numeric keeps every one. The
+    // subqueries name the value and the places it can keep, so the expression is written once.
+    protected override string RenderFit(string sql) =>
+        "(SELECT CASE WHEN scale(\"v\") > \"s\" THEN round(\"v\", \"s\") ELSE \"v\" END FROM (SELECT \"v\", "
+        + "CASE WHEN abs(\"v\") < 1 THEN 28 ELSE greatest(0, 28 - length(trunc(abs(\"v\"))::text)) END AS \"s\" "
+        + "FROM (SELECT "
+        + sql
+        + " AS \"v\") AS \"__value\") AS \"__fit\")";
+
+    // A Byte is a smallint. Moved to be around zero and multiplied by 256, only a number from 0 to 255 is still a
+    // smallint; the others raise "smallint out of range".
+    protected override string RenderByteRange(string sql) =>
+        "CAST((" + sql + " - 128) * 256 AS smallint) / 256 + 128";
+
+    protected override string RenderTextFunction(
+        TextFunction function,
+        string text,
+        string argument
+    ) =>
+        function switch
+        {
+            TextFunction.Contains => "(strpos(" + text + ", " + argument + ") > 0)",
+            TextFunction.StartsWith => "starts_with(" + text + ", " + argument + ")",
+            TextFunction.EndsWith => "(right("
+                + text
+                + ", length("
+                + argument
+                + ")) = "
+                + argument
+                + ")",
+            TextFunction.ToLower => "lower(" + text + ")",
+            TextFunction.ToUpper => "upper(" + text + ")",
+            TextFunction.Trim => "btrim(" + text + ", " + WhiteSpace + ")",
+            _ => "length(" + text + ")",
+        };
+
+    // LIKE is case-sensitive and takes '\' as its escape.
+    protected override string RenderLike(string text, LikePattern pattern) =>
+        text + " LIKE " + TextLiteral(string.Concat(pattern.Pieces.Select(Like)));
+
+    // The list travels as one array; an empty one is in nothing.
+    protected override string RenderInList(
+        string operand,
+        string placeholder,
+        bool negated,
+        GoodbType elementType,
+        GoodbType type
+    )
+    {
+        var cast = ParameterCast(elementType);
+        var bound = cast.Length == 0 ? placeholder : placeholder + cast + "[]";
+
+        // The values of the list are converted as a single one would be.
+        var list =
+            type.Name == "Float" && elementType.NeedsConversionToCompareAs(type)
+                ? "CAST(" + bound + " AS " + TypeName(type) + "[])"
+                : bound;
+
+        return operand + (negated ? " <> ALL(" : " = ANY(") + list + ")";
+    }
+
     // One typed array per column, taken from a lateral subquery that carries the collection's alias.
     protected override IReadOnlyList<string> RenderCollection(CollectionItem collection) =>
         [.. collection.Columns.Select((_, i) => Quote(collection.From.Alias) + "." + ArrayName(i))];
 
-    // PostgreSQL evaluates a lateral subquery before LIMIT. Once the language can page, the page has to be chosen in
-    // a derived table first, or every parent's children are aggregated and then discarded (018, "Out of scope").
+    // PostgreSQL evaluates a lateral subquery before LIMIT, so a paged statement chooses its page in a derived
+    // table first (016 FR-021).
     protected override void AppendCollections(StringBuilder sb, IReadOnlyList<SqlSelectItem> items)
     {
         foreach (var collection in items.OfType<CollectionItem>())
@@ -133,4 +233,14 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     public override string TypeName(string dslType) =>
         SqlMap.TryGetValue(dslType, out var sql) ? sql : "text";
+
+    private static string Like(LikePiece piece) =>
+        piece.Kind switch
+        {
+            LikePieceKind.AnyRun => "%",
+            LikePieceKind.AnyCharacter => "_",
+            _ => piece.Character is '%' or '_' or '\\'
+                ? "\\" + piece.Character
+                : piece.Character.ToString(),
+        };
 }

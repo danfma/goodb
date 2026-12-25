@@ -11,7 +11,7 @@ This page maps documentation claims to source artifacts. It is meant to make doc
 | `CLAUDE.md` | Legacy/current agent-context source named by the feature spec. |
 | `specs/001-orm-aot-sourcegen/` | AOT-first ORM direction, GoodbQL schema model, generated entities, `Ref*` relationship model, PostgreSQL reference provider, source layout. |
 | `specs/002-immutable-command-dml/` | Immutable command-driven write direction, reduced mutable change-tracking model, authored write units. |
-| `specs/003-linq-dql-grammar/` | Current query/mutation grammar, generated method naming, removed forms, `returning`, operator status, `with` design history. |
+| `specs/003-linq-dql-grammar/` | Query/mutation grammar (amended by `016`: `from alias in Entity`, parameters by name), generated method naming, removed forms, `returning`, operator status, `with` design history. |
 | `specs/004-raw-string-sql/` | Generated SQL raw string literal decision and constraints. |
 | `specs/005-sqlite-nmemory-providers/spec.md` | SQLite/dialect direction, NMemory deferral, provider status caveats. |
 | `samples/Goodb.Sample.Quickstart/schema/app.goql` | Schema examples. |

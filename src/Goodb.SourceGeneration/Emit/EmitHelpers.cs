@@ -69,7 +69,7 @@ internal static class Naming
     /// <summary>
     /// Computes the generated namespace as <c>PascalCaseEachPart(rootNamespace + folders + module)</c>
     /// (FR-046), where folders are the schema file's directory relative to the project (e.g.
-    /// <c>schema/app.dqls</c> in <c>Goodb.Sample.Quickstart</c> → <c>Goodb.Sample.Quickstart.Schema.App</c>).
+    /// <c>schema/app.goql</c> in <c>Goodb.Sample.Quickstart</c> → <c>Goodb.Sample.Quickstart.Schema.App</c>).
     /// Falls back gracefully when the project's root namespace or directory is unknown.
     /// </summary>
     public static string ComputeNamespace(
@@ -120,10 +120,13 @@ internal sealed class SourceWriter
         return this;
     }
 
-    public SourceWriter Close()
+    public SourceWriter Close() => CloseWith("}");
+
+    /// <summary>Closes a block whose last line is more than a brace.</summary>
+    public SourceWriter CloseWith(string line)
     {
         _indent--;
-        Line("}");
+        Line(line);
         return this;
     }
 
@@ -131,7 +134,9 @@ internal sealed class SourceWriter
     {
         if (text.Length > 0)
         {
-            _sb.Append(' ', _indent * 4).Append(text);
+            // A text with a line break keeps every line inside the indentation of its raw string.
+            var indent = new string(' ', _indent * 4);
+            _sb.Append(indent).Append(text.Replace("\n", "\n" + indent));
         }
 
         _sb.Append('\n');

@@ -1,0 +1,182 @@
+using System.Collections.Generic;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+using Microsoft.CodeAnalysis;
+
+namespace Goodb.SourceGeneration.Expressions;
+
+/// <summary>A typed operand, ready for SQL, and the member it reads, if it reads one.</summary>
+internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Member = null)
+{
+    /// <summary>The parameter or binding the value comes from, if it is one.</summary>
+    public string? Input { get; init; }
+
+    /// <summary>Whether a row may have no value for it.</summary>
+    public bool CanBeNull { get; init; }
+}
+
+/// <summary>What the names, parameters and literals of an expression mean where it is written.</summary>
+internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
+{
+    protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
+
+    /// <summary>Whether a text literal may stand for a date, a time or a UUID, which the database then parses.</summary>
+    public virtual bool DatabaseParsesText => false;
+
+    /// <summary>
+    /// Whether the expression becomes part of a table definition, where each database computes it as it is written.
+    /// </summary>
+    public virtual bool IsDefinition => false;
+
+    /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
+    public abstract Operand? Name(NameExpression name);
+
+    /// <summary>Whether a name is the <c>Length</c> of what the rest of it names, and no member of its own.</summary>
+    public virtual bool EndsInLength(NameExpression name) => false;
+
+    public abstract Operand? Parameter(ParameterExpression parameter);
+
+    /// <summary>A parameter after <c>in</c>; the operand has the type of its values.</summary>
+    public abstract Operand? ListParameter(ParameterExpression parameter);
+
+    public abstract Operand Literal(LiteralExpression literal, GoodbType type);
+
+    /// <summary>
+    /// Reports two sides of <paramref name="comparison"/>, an operator or a <c>.method</c>, that say the same, and
+    /// returns whether it did. A <c>check</c> may say what it likes.
+    /// </summary>
+    public virtual bool ReportsSelfComparison(
+        Expression left,
+        Expression right,
+        string comparison,
+        LocationInfo location
+    ) => false;
+
+    /// <summary>
+    /// Reports a literal that cannot be a value of <paramref name="expected"/>, the type of what
+    /// <paramref name="member"/> holds when it is compared with a member.
+    /// </summary>
+    public virtual void Refused(
+        LiteralExpression literal,
+        GoodbType? expected,
+        PropertyModel? member
+    )
+    {
+        var written = literal.Kind == LiteralKind.Text ? $"\"{literal.Text}\"" : literal.Text;
+        var advice = literal.Kind == LiteralKind.Text ? "; pass it as a parameter" : string.Empty;
+
+        // Where no type is expected, only a number beyond the range of its own type is refused.
+        var type = expected ?? LiteralTypes.NaturalType(literal.Text);
+
+        Invalid(literal.Location, $"{written} is not a value of type {type}{advice}");
+    }
+
+    /// <summary>The unit or entity that diagnostics name.</summary>
+    protected abstract string Subject { get; }
+
+    /// <summary>Reports an instant that meets a wall-clock time (ORM048).</summary>
+    public void Mixed(Operand left, Operand right, LocationInfo location)
+    {
+        // A member is named before an input, and of two members the instant before the wall-clock time.
+        var isSwapped =
+            left.Member is null == right.Member is null
+                ? left.Type.Name != "DateTime"
+                : left.Member is null;
+
+        var (first, second) = isSwapped ? (right, left) : (left, right);
+
+        Report(
+            DiagnosticDescriptors.MixedDateTimeTypes,
+            location,
+            Subject,
+            first.Type,
+            first.Member?.Name ?? first.Input ?? "a value",
+            second.Type,
+            second.Member?.Name ?? second.Input ?? "a value"
+        );
+    }
+
+    /// <summary>Reports a comparison that <paramref name="type"/> does not support.</summary>
+    public abstract void Unsupported(
+        PropertyModel? member,
+        GoodbType type,
+        ComparisonOperator comparison,
+        LocationInfo location
+    );
+
+    /// <summary>
+    /// The two sides with what the caller gave read as text of the member's type, or <see langword="null"/> when they
+    /// are no such pair. A document is bound as its text.
+    /// </summary>
+    public virtual (Operand Left, Operand Right)? BoundAsText(Operand left, Operand right) => null;
+
+    /// <summary>Reports two sides whose types do not compare.</summary>
+    public virtual void Incomparable(
+        Operand left,
+        Operand right,
+        LocationInfo location,
+        string problem
+    ) => Invalid(location, problem);
+
+    public virtual void Invalid(LocationInfo location, string message) =>
+        Report(DiagnosticDescriptors.InvalidOperand, location, message);
+
+    public void Report(
+        DiagnosticDescriptor descriptor,
+        LocationInfo location,
+        params string[] arguments
+    ) =>
+        Diagnostics.Add(
+            new DiagnosticInfo(descriptor, location, new EquatableArray<string>(arguments))
+        );
+
+    /// <summary>Reports the segment at which a path of <paramref name="name"/> stops resolving.</summary>
+    protected void ReportPath(NameExpression name, NavigationFailure failure, string unitName)
+    {
+        // The path starts after the alias.
+        var segment = name.Segments[failure.Segment + 1];
+
+        if (failure.Keyless is { } keyless)
+        {
+            Report(
+                DiagnosticDescriptors.JoinWithoutSingleKey,
+                segment.Location,
+                unitName,
+                segment.Text,
+                keyless.Name
+            );
+
+            return;
+        }
+
+        switch (failure.Reference)
+        {
+            case null:
+                Report(
+                    DiagnosticDescriptors.UnknownQueryColumn,
+                    segment.Location,
+                    unitName,
+                    segment.Text,
+                    failure.Owner.Name
+                );
+
+                break;
+            case ReferenceKind.Ref:
+                Invalid(
+                    segment.Location,
+                    $"'{segment.Text}' is a relationship of entity '{failure.Owner.Name}'; compare a member of it, such as '{segment.Text}.id'"
+                );
+
+                break;
+            default:
+                Invalid(
+                    segment.Location,
+                    $"'{segment.Text}' is a collection; conditions over collections are not supported"
+                );
+
+                break;
+        }
+    }
+}

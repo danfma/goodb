@@ -4,7 +4,7 @@ GoodbQL schema files use the `.goql` extension. They describe modules, entities,
 
 ## Module
 
-```dql
+```goql
 module app;
 ```
 
@@ -27,14 +27,14 @@ that extends it declares it.
 
 An `abstract entity` has no table, so no reference or collection targets one (`ORM096`).
 
-```dql
+```goql
 entity User {
-  id: uuid primary;
-  email: str;
-  created_at: datetime;
-  bio: str?;
+  id: Uuid { constraint primary; }
+  email: String;
+  created_at: DateTime;
+  bio: String?;
   posts: Set<Post>;
-  version: int concurrency;
+  version: Int { constraint concurrency; }
 }
 ```
 
@@ -100,21 +100,66 @@ A migration written by an earlier version does not record which names came from 
 prints it with `{module}.{entity}` for those too. Adding `db("…")` with the name an entity already had changes nothing on
 PostgreSQL and no migration is created for it: on SQLite, rename the table yourself.
 
+## Column Order
+
+A statement names every column it reads or writes; none says `*`. The order is the one of the schema, whatever order the
+table of the database has, so a table may hold its columns in any order and hold columns that the schema does not declare
+(see [existing databases](existing-databases.md)). A whole entity (`select p`, `returning p`) is:
+
+1. the value members, in the order of declaration;
+2. then one column for each single reference, in the order of declaration (`<reference>_id`, or what
+   `annotation column("…")` says). A collection has none.
+
+Within each of the two, the members of the bases come before the entity's own, in the order `extending` lists them.
+
+```goql
+abstract entity Audited {
+  created_at: DateTime;
+  creator: User;
+}
+
+entity Post extending Audited {
+  id: Uuid { constraint primary; }
+  editor: User?;
+  title: String;
+}
+```
+
+The columns of `Post` are `created_at`, `id`, `title`, `creator_id`, `editor_id`.
+
+The order of the *rows*, and of the elements of a collection, is another matter: nothing fixes it but `order by`.
+
 ## Member Syntax
 
-Members use:
+A member is a name, a type and, optionally, a block of constraints and annotations:
 
-```dql
-name: TypeExpr;
+```goql
+entity Account {
+  id: Uuid { constraint primary; }
+  email: String { constraint unique; constraint max_length(200); }
+  nickname: String?;
+}
 ```
 
-By default, value members are required. Add `?` to mark an optional value:
+A member is required unless `?` follows its type. A required value is `required` in C#; an optional one is nullable.
 
-```dql
-bio: str?;
-```
+## Value Types
 
-The sample schema uses scalar types such as `uuid`, `str`, `datetime`, and `int`.
+| GoodbQL | C# |
+| --- | --- |
+| `String` | `string` |
+| `Char` | `char` |
+| `Byte`, `Short`, `Int`, `Long` | `byte`, `short`, `int`, `long` |
+| `Float`, `Double` | `float`, `double` |
+| `Decimal` | `decimal` |
+| `Bool` | `bool` |
+| `Uuid` | `Guid` |
+| `DateTime`, `LocalDateTime` | `DateTime` |
+| `Date` | `DateOnly` |
+| `Time` | `TimeOnly` |
+| `Json`, `JsonText` | `string` |
+
+The names are case sensitive: `string`, `uuid` or `int` is an unknown type (`ORM003`).
 
 ## JSON
 
@@ -131,6 +176,20 @@ Two types hold a JSON document. Both are `string` in C#, and both take any valid
 
 Use `Json` unless the text itself matters, as in a signed payload or an audit record. On SQLite `==` compares the text of a `Json`, so the
 same document with its keys in another order is different.
+
+## Check Constraints
+
+`constraint check (…)` takes the same [predicates](queries-and-mutations.md#predicates) as `where`, over the members of the entity,
+with no parameters. Unlike `where`, it accepts a text literal for a date, time or UUID, which the database reads. A single `=` is not
+accepted.
+
+A `check` also computes: `+ - * / %` and `& | ~` over whole numbers, and `+ - * /` over `Double`. `&` and `|` bind between
+comparison and `+ -`, as both databases read them, so `n & 1 == 0` is `(n & 1) == 0`. What the two databases would compute
+differently is refused (`ORM132`): arithmetic on a `Decimal` or a `Float` (SQLite computes both in another way), `%` of a
+number with a fraction, `+` of two texts, a condition that is not one, and calls, `like`, `??` and `? :`. A text that does
+not parse is a syntax error (`ORM001`, `ORM020`).
+
+A literal compared with a `DateTime` or a `Decimal` follows the rules of those types, below.
 
 ## DateTime
 
@@ -178,7 +237,7 @@ A text with a `T` or an offset was not written by Goodb from a `DateTime` parame
 A `LocalDateTime` is **what a clock on the wall shows**, without a zone: an appointment at 09:00 stays at 09:00, wherever it
 is read. It is a `System.DateTime` in C#.
 
-```dql
+```goql
 entity Appointment {
   id: Uuid { constraint primary; }
   starts: LocalDateTime { constraint min("2000-01-01T00:00:00"); }
@@ -212,12 +271,13 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
 - **The SQLite collation.** Goodb compares that text with a collation of its own, `goodb_decimal`, which it registers on every
   connection it opens. The column is declared with it, and every filter and `order by` on a `Decimal` names it. Comparing
   is several times slower than on an integer; an index (from `primary` or `unique`) serves equality and range filters.
-- **Literals** are read as `decimal`, never as `double`. A literal that `decimal` cannot hold is a build error (`ORM047`).
-- **Arithmetic in a `check`** is not part of this guarantee: SQLite computes `total - spent` as a `double`, and compares
-  it as one.
+- **Literals** are read as `decimal`, never as `double`. A literal that `decimal` cannot hold is a build error: `ORM047`
+  in a `check` or an assignment, `ORM065` in `where`.
 - **Other tools** can open the file and read the rows, but cannot evaluate an expression, an index or a constraint that names
   the collation: a `where` or `order by` on the column, and a write to a table that has an index or a check on it, fail with
   `no such collation sequence: goodb_decimal`.
+- **A value computed beyond what a `decimal` holds**, in size or in digits, compares and sorts by its number. Earlier
+  versions ordered it as text; a database that indexed such a value needs `REINDEX goodb_decimal`.
 - **Text that is not a number**, written by another tool, sorts after every number, by its bytes. Reading such a row fails.
 - **Tables created by earlier versions** have the column without the collation. Filters and `order by` are numeric all the same,
   because they name it, but those tables keep their old indexes and constraints, which compare text: a filter cannot use the
@@ -261,6 +321,7 @@ member's type, so both databases receive the same thing:
 | `LocalDateTime` | `"2024-01-31T13:45:00"`, without one |
 | `Date` | `"2024-01-31"` |
 | `Time` | `"13:45:00"`, cut to the microsecond |
+| `Bool` | `true` or `false` |
 | `Json`, `JsonText` | A JSON document in quotes; a literal cannot hold `"`, so only numbers, words, arrays and `{}` |
 
 A literal of a constraint has the type of its member too. A `Date` or a `Time` bound, in `min`, `max`, `range`, their
@@ -274,12 +335,8 @@ takes, or with a length that is not a whole number, is `ORM118`. At the level of
 on that member alone, so `on (…)` there is `ORM036` too, as is one on an entity's `check`.
 
 A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
-`ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number, and
+`ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number (but not a `Decimal` with a `Float` or a `Double`), and
 `String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`.
-
-The whole of a `check` has to be a condition that both databases run alike, or the build refuses it (`ORM132`): `&&`, `||`
-and `!` join conditions and `Bool` members; a comparison is not chained; `+ - * /` take numbers, and `% & | ~` whole
-numbers. There is no `true`, `false`, `null`, `in`, `like` or function.
 
 ## Tables The Build Refuses
 
@@ -305,35 +362,72 @@ that another tool stored in lower case is still another text.
 `std::now()` is an instant: it goes into a `DateTime`, or into a `String` as the text each database writes it. On any other
 member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
 
-A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal:
-pass a parameter.
+A reference takes the literals of the key it points to, and a custom scalar those of its base type.
 
 A parameter has the type of the member. The one exception is a narrower number of the same family, which loses nothing:
 `Byte`, `Short` and `Int` go into the larger integers, and `Float` into `Double`. Anything else is `ORM058`.
 
 ## Primary Keys And Concurrency
 
-```dql
-id: Uuid { constraint primary; }
-version: Int { constraint concurrency; }
+```goql
+entity Account {
+  id: Uuid { constraint primary; }
+  balance: Decimal;
+  version: Int { constraint concurrency; }
+}
 ```
 
-The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write
-paths. It starts at 0, so it is a number, a `String` or a `Char` (`ORM030`).
+The primary member is the entity identity. An entity has one primary key. A key of one member may also be declared on the
+entity, `constraint primary on (code);`, and means the same. A key of several members is declared there,
+`constraint primary on (order, line);`; such an entity has no identity equality and is not read with `GetAsync`. A second
+primary key is a build error (`ORM036`).
 
-An entity has one primary key. A key of one member may also be declared on the entity, `constraint primary on (code);`, and
-means the same. A key of several members is declared there, `constraint primary on (order_id, line);`; such an entity has no
-identity equality and is not read with `GetAsync`. A second primary key is a build error (`ORM036`).
+A `concurrency` member starts at 0, so it is a number, a `String` or a `Char` (`ORM030`), and an `insert` may leave it out. Goodb neither checks nor increments it on an `update`: the
+mutation says so itself, and a result of zero rows, or `null` with `returning`, means that someone else changed the row first.
+
+```goql
+mutation set_balance(id: Uuid, version: Int, balance: Decimal) {
+  update Account a
+  where a.id == id && a.version == version
+  set { a.balance = balance a.version = a.version + 1 }
+}
+```
+
+A unique constraint over several members is written on the entity. It may name a single reference, which stands for its foreign key:
+
+```goql
+entity Shelf {
+  id: Int { constraint primary; }
+  warehouse: Warehouse;
+  code: String;
+  constraint unique on (warehouse, code);
+}
+```
+
+The primary key and each unique constraint are the keys an [upsert](queries-and-mutations.md#upsert) can conflict on.
 
 ## References
 
-A single reference is written as the target entity type:
+A single reference is written as the target entity type, with `?` when it may be missing:
 
-```dql
-author: User;
+```goql
+entity Post {
+  id: Uuid { constraint primary; }
+  author: User;
+  reviewer: User?;
+}
 ```
 
-Generated entities use explicit relationship load-state types, such as `Ref<T>`, so a relationship can be unloaded without pretending to be present.
+The generated entity holds the key of the target, not the target: `Guid AuthorId` and `Guid? ReviewerId`. To read the target,
+a query names what it needs of it, and gets it in the same round trip:
+
+```goql
+query posts_with_author() {
+  from p in Post
+  where p.author.email != ""
+  select p { id, author: { email } }
+}
+```
 
 ### Foreign Keys
 
@@ -383,38 +477,35 @@ was typed `Uuid`) is reported by `migration create` as a change to make by hand.
 
 ## Collections
 
-Relationship collections use collection type expressions:
+A collection is the other side of a reference: `posts: Set<Post>` of `User` holds the posts whose reference points to that user.
+It has no column, and the generated entity has no member for it. A query reads it by naming it in a shape:
 
-```dql
-posts: Set<Post>;
+```goql
+query users_with_posts() {
+  from u in User
+  select u { email, posts: { title } }
+}
 ```
 
-The designed relationship collection families are:
-
-- `Set<T>` for unordered unique relationships.
-- `List<T>` for ordered relationships.
-- `Bag<T>` for unordered relationships that may contain duplicates.
-- `Map<K, V>` for keyed relationships.
-
-Generated relationship members use corresponding `RefSet<T>`, `RefList<T>`, `RefBag<T>`, and `RefMap<TKey, TValue>` load-state types.
+`List<T>`, `Bag<T>` and `Map<K, V>` are accepted too, and behave today as `Set<T>` does: none keeps an order or a key.
 
 ## Current Sample
 
-```dql
+```goql
 module app;
 
 entity User {
-  id: uuid primary;
-  email: str;
-  created_at: datetime;
-  bio: str?;
+  id: Uuid { constraint primary; }
+  email: String;
+  created_at: DateTime;
+  bio: String?;
   posts: Set<Post>;
-  version: int concurrency;
+  version: Int { constraint concurrency; }
 }
 
 entity Post {
-  id: uuid primary;
-  title: str;
+  id: Uuid { constraint primary; }
+  title: String;
   author: User;
 }
 ```

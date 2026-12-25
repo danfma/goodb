@@ -6,6 +6,8 @@
     <IsAotCompatible>false</IsAotCompatible>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <TestingPlatformDotnetTestSupport>true</TestingPlatformDotnetTestSupport>
+    <!-- The units that change the case of text say so on purpose (025): SQLite changes ASCII letters only. -->
+    <NoWarn>$(NoWarn);ORM066</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

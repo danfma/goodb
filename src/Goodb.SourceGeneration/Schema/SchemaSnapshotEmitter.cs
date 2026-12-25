@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Goodb.SourceGeneration.Ir;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -133,8 +134,7 @@ internal static class SchemaSnapshotEmitter
     private static string Bool(bool b) => b ? "true" : "false";
 
     // A literal of a constraint may hold a line break, which a C# string writes escaped.
-    private static string Str(string value) =>
-        Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, quote: true);
+    private static string Str(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
     private static string NullableStr(string? value) => value is null ? "null" : Str(value);
 }

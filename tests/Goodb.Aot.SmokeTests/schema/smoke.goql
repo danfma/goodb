@@ -44,15 +44,15 @@ mutation create_item(id: Uuid, name: String, quantity: Int, tags: Json, version:
 }
 
 query items_by_name(name: String) {
-  from Item i
+  from i in Item
   where i.name == name
-  order by i.name asc
+  order by i.name ascending
   select i
 }
 
 # A collection: covers the generic column reads of each provider, value types and nullable ones included.
 query item_notes(name: String) {
-  from Item i
+  from i in Item
   where i.name == name
   select i {
     name,
@@ -61,12 +61,24 @@ query item_notes(name: String) {
 }
 
 query item_names(min: optional Int) {
-  from Item i
-  where i.quantity >= min
+  from i in Item
+  where i.quantity >= min when min
   select {
     i.id
     i.name
   }
+}
+
+# A list parameter of a value type, a reference type and a byte: generic code the compiler has to keep.
+query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int>, min: optional Int) {
+  from i in Item
+  where i.id in ids || i.name in names
+  where i.quantity not in quantities
+  where i.quantity >= min when min
+  order by i.name
+  skip 0
+  take 10
+  select i
 }
 
 # Comparisons and conversions that run in native callbacks and generic readers under Native AOT.
@@ -96,14 +108,14 @@ mutation create_payment(id: Int, amount: Decimal, at: DateTime, order: Int) {
 }
 
 query payments_above(amount: Decimal) {
-  from Payment p
+  from p in Payment
   where p.amount > amount
-  order by p.amount asc
+  order by p.amount ascending
   select p
 }
 
 query order_payments(id: Int) {
-  from Order o
+  from o in Order
   where o.id == id
   select o { payments: { at } }
 }
@@ -134,15 +146,49 @@ mutation create_appointment(id: Int, starts: LocalDateTime, agenda: Int) {
 }
 
 query appointments_at(starts: LocalDateTime) {
-  from Appointment a
+  from a in Appointment
   where a.starts == starts
   select a
 }
 
+query appointments_in(starts: List<LocalDateTime>) {
+  from a in Appointment
+  where a.starts in starts
+  select a
+}
+
 query agenda_appointments(id: Int) {
-  from Agenda a
+  from a in Agenda
   where a.id == id
   select a { appointments: { starts, cancelled } }
+}
+
+# Expressions: the Decimal functions of SQLite are native callbacks, and text functions differ per dialect.
+mutation raise_payment(id: Int, by: Decimal) {
+  update Payment p
+  where p.id == id
+  set { p.amount += by / 3 }
+}
+
+query payment_shares(id: Int) {
+  from p in Payment
+  where p.id == id && p.amount % 7 > 1 + 2
+  select {
+    third = p.amount / 3
+    fee = -p.amount * 1.5
+    rest = p.amount % 7
+  }
+}
+
+query items_matching(part: String) {
+  from i in Item
+  where i.name.Contains(part) && i.name.StartsWith("joined") && i.name like "%-%"
+  order by i.name.Length + i.quantity
+  select {
+    label = i.name.Trim() + "!"
+    size = i.name.Length
+    kind = i.quantity > 0 ? "some" : "none"
+  }
 }
 
 # Units of a group (022): a struct that holds the session, with a static query, a dynamic one and a mutation.
@@ -154,14 +200,44 @@ group items {
   }
 
   query by_id(id: Uuid) {
-    from Item i
+    from i in Item
     where i.id == id
     select i
   }
 
   query named(name: optional String) {
-    from Item i
-    where i.name == name
+    from i in Item
+    where i.name == name when name
     select i
   }
+}
+
+# Upsert (023): the stored row is changed, or kept and reported as missing.
+entity Tally {
+  name: String { constraint primary; }
+  hits: Int;
+  total: Decimal;
+}
+
+mutation count_hit(name: String, amount: Decimal) {
+  insert Tally t {
+    t.name = name
+    t.hits = 1
+    t.total = amount
+  }
+  on conflict (t.name) update {
+    t.hits += 1
+    t.total += amount
+  }
+  returning t
+}
+
+mutation start_tally(name: String) {
+  insert Tally t {
+    t.name = name
+    t.hits = 0
+    t.total = 0
+  }
+  on conflict (t.name) ignore
+  returning t.hits
 }

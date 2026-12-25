@@ -113,14 +113,14 @@ mutation book_with_participant(
 
 # Relationship navigation in a predicate: filter bookings by their resource's name (LEFT JOIN on FK).
 query bookings_by_resource_name(name: String) {
-  from Booking b
+  from b in Booking
   where b.resource.name == name
   select b
 }
 
 # To-one shape (009): a booking with its (to-one) resource, in one query.
 query booking_card(id: Uuid) {
-  from Booking b
+  from b in Booking
   where b.id == id
   select b {
     slot,
@@ -130,7 +130,7 @@ query booking_card(id: Uuid) {
 
 # To-many shape (009), one round-trip: a resource with its bookings (backlink reverse navigation).
 query resource_schedule(id: Uuid) {
-  from Resource r
+  from r in Resource
   where r.id == id
   select r {
     name,
@@ -140,7 +140,7 @@ query resource_schedule(id: Uuid) {
 
 # A second to-many shape over a different relationship: a booking with its participants (backlink).
 query booking_participants(id: Uuid) {
-  from Booking b
+  from b in Booking
   where b.id == id
   select b {
     slot,
@@ -150,7 +150,7 @@ query booking_participants(id: Uuid) {
 
 # Free composition + into (009 US3): materialize into a user-owned record (positional, by order).
 query booking_digest(id: Uuid) {
-  from Booking b
+  from b in Booking
   where b.id == id
   select { resourceName = b.resource.name, slot = b.slot }
     into Goodb.FunctionalTests.Domain.BookingDigest

@@ -1,0 +1,563 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Expressions;
+
+/// <summary>
+/// Types an expression and turns it into SQL (016 FR-007). What the names mean comes from the
+/// <see cref="PredicateScope"/>, so <c>where</c> and <c>check</c> follow one set of rules (FR-008).
+/// </summary>
+internal sealed class PredicateTranslator(PredicateScope scope)
+{
+    private ArithmeticTranslator Numbers => new(scope, this);
+
+    private TextTranslator Texts => new(scope, this);
+
+    /// <summary>Returns the SQL condition, or <see langword="null"/> after reporting why there is none.</summary>
+    public SqlExpr? Condition(Expression expression) => Truth(expression)?.Sql;
+
+    private Operand? Truth(Expression expression)
+    {
+        var operand = Translate(expression, GoodbType.Bool);
+
+        if (operand is null)
+        {
+            return null;
+        }
+
+        if (operand.Type != GoodbType.Bool)
+        {
+            scope.Invalid(
+                expression.Location,
+                $"this is a value of type {operand.Type}, not a condition; compare it with something"
+            );
+
+            return null;
+        }
+
+        return operand;
+    }
+
+    internal Operand? Translate(
+        Expression expression,
+        GoodbType? expected,
+        PropertyModel? against = null
+    ) =>
+        expression switch
+        {
+            LogicalExpression x => Logical(x),
+            NotExpression x => Not(x),
+            GroupedExpression x => Grouped(x, expected, against),
+            ComparisonExpression x => Comparison(x),
+            NullTestExpression x => NullTest(x),
+            ArithmeticExpression x => Numbers.Arithmetic(x, expected),
+            NegationExpression x => Numbers.Negation(x, expected),
+            BitExpression x => Numbers.Bits(x),
+            PrefixExpression x => Numbers.Prefix(x, expected),
+            CallExpression x => Texts.Call(x),
+            PropertyExpression x => Texts.Property(x),
+            LikeExpression x => Texts.Like(x),
+            ChoiceExpression x => Choice(x, expected),
+            CoalesceExpression x => Coalesce(x, expected),
+            MembershipExpression x => Membership(x),
+            NameExpression x => Name(x),
+            ParameterExpression x => scope.Parameter(x),
+            LiteralExpression x => Literal(x, expected, against),
+            _ => throw new System.NotSupportedException(
+                $"Unknown expression: {expression.GetType().Name}"
+            ),
+        };
+
+    // A number literal takes 'hint' when it is a value of it, and otherwise its own type (025 FR-004).
+    internal Operand? Hinted(Expression expression, GoodbType? hint)
+    {
+        var numberHint = hint is { IsNumeric: true } ? hint : null;
+
+        return expression switch
+        {
+            LiteralExpression { Kind: LiteralKind.Number } x => scope.Literal(
+                x,
+                numberHint is { } type && LiteralTypes.Fits(x.Text, type)
+                    ? type
+                    : LiteralTypes.NaturalType(x.Text)
+            ),
+            GroupedExpression x => Hinted(x.Inner, hint) is { } inner
+                ? inner with
+                {
+                    Sql = new GroupExpr(inner.Sql),
+                }
+                : null,
+            _ => Translate(expression, hint),
+        };
+    }
+
+    /// <summary>
+    /// A value computed for a place of type <paramref name="expected"/>, which gives its number literals their type.
+    /// </summary>
+    public Operand? Value(Expression expression, GoodbType expected) =>
+        Hinted(expression, expected);
+
+    /// <summary>The SQL of a value that the statement stores or returns.</summary>
+    public static SqlExpr Output(Operand operand) =>
+        operand.Type == GoodbType.Decimal && IsComputed(operand.Sql)
+            ? new FitExpr(operand.Sql)
+            : operand.Sql;
+
+    /// <inheritdoc cref="ArithmeticTranslator.Compound"/>
+    public Operand? Compound(
+        NameExpression member,
+        ArithmeticOperator operation,
+        Expression value,
+        LocationInfo location
+    ) => Numbers.Compound(member, operation, value, location);
+
+    // Each database compares a whole number with a wider number in its own way, so the renderers are told which it is.
+    private static SqlExpr Compared(Operand operand, Operand other, GoodbType compared) =>
+        operand.Type.NeedsConversionToCompareAs(compared)
+            ? Converted(
+                operand.Sql,
+                operand.Type,
+                compared,
+                IsComputed(operand.Sql) || IsComputed(other.Sql)
+            )
+            : operand.Sql;
+
+    // The author's parentheses stay around the conversion, so that what is converted is what a renderer looks for: a
+    // column, which a check names and an index is on.
+    private static SqlExpr Converted(SqlExpr sql, GoodbType from, GoodbType to, bool isComputed) =>
+        sql is GroupExpr group
+            ? new GroupExpr(Converted(group.Inner, from, to, isComputed))
+            : new ComparedWholeExpr(sql, from, to, isComputed);
+
+    private static bool IsComputed(SqlExpr sql) =>
+        sql switch
+        {
+            GroupExpr group => IsComputed(group.Inner),
+            ColumnExpr or ParamExpr => false,
+            _ => true,
+        };
+
+    /// <summary>The value a result or a key is made of, with its own type.</summary>
+    public Operand? Read(Expression expression) => Translate(expression, expected: null);
+
+    // 'alias.member.Length' is written like a path, so it is one until no member is found under that name.
+    private Operand? Name(NameExpression name)
+    {
+        if (!scope.EndsInLength(name))
+        {
+            return scope.Name(name);
+        }
+
+        var receiver = scope.Name(
+            name with
+            {
+                Segments = new EquatableArray<NameSegment>([
+                    .. name.Segments.Take(name.Segments.Count - 1),
+                ]),
+            }
+        );
+
+        return receiver is null
+            ? null
+            : Texts.Length(receiver, name.Segments[name.Segments.Count - 1].Location);
+    }
+
+    private Operand? Choice(ChoiceExpression choice, GoodbType? expected)
+    {
+        var condition = Condition(choice.Condition);
+        var (then, otherwise) = Pair(choice.Then, choice.Otherwise, expected);
+
+        if (condition is null || then is null || otherwise is null)
+        {
+            return null;
+        }
+
+        if (Common(then, otherwise, choice.Location) is not { } type)
+        {
+            return null;
+        }
+
+        var sql = new CaseExpr(
+            condition,
+            ArithmeticTranslator.Widened(then, type),
+            ArithmeticTranslator.Widened(otherwise, type)
+        );
+
+        return new Operand(sql, type) { CanBeNull = then.CanBeNull || otherwise.CanBeNull };
+    }
+
+    private Operand? Coalesce(CoalesceExpression coalesce, GoodbType? expected)
+    {
+        var (value, fallback) = Pair(coalesce.Left, coalesce.Right, expected);
+
+        if (value is null || fallback is null)
+        {
+            return null;
+        }
+
+        if (!value.CanBeNull && value.Type != GoodbType.String)
+        {
+            scope.Invalid(
+                coalesce.Location,
+                $"'??' takes a value that can be null on its left, and this {value.Type} cannot"
+            );
+
+            return null;
+        }
+
+        if (Common(value, fallback, coalesce.Location) is not { } type)
+        {
+            return null;
+        }
+
+        var sql = new CoalesceExpr(
+            ArithmeticTranslator.Widened(value, type),
+            ArithmeticTranslator.Widened(fallback, type)
+        );
+
+        return new Operand(sql, type) { CanBeNull = value.CanBeNull && fallback.CanBeNull };
+    }
+
+    // Two values that have to be of one type: a literal takes it from the other one.
+    private (Operand? First, Operand? Second) Pair(
+        Expression first,
+        Expression second,
+        GoodbType? expected
+    )
+    {
+        if (IsLiteral(first) && !IsLiteral(second))
+        {
+            var (typed, literal) = Pair(second, first, expected);
+
+            return (literal, typed);
+        }
+
+        var one = Typed(first, expected);
+        var other = Typed(second, one is not null && !IsLiteral(first) ? one.Type : expected);
+
+        return (one, other);
+    }
+
+    // A number literal keeps its own type where the hint cannot hold it, and so does any other literal.
+    private Operand? Typed(Expression expression, GoodbType? hint) =>
+        expression.Unwrapped is LiteralExpression { Kind: not LiteralKind.Number }
+            ? Translate(expression, hint)
+            : Hinted(expression, hint);
+
+    private GoodbType? Common(Operand first, Operand second, LocationInfo location)
+    {
+        if (first.Type.MixesInstantWith(second.Type))
+        {
+            scope.Mixed(first, second, location);
+            return null;
+        }
+
+        if (first.Type.ConvertsTo(second.Type))
+        {
+            return second.Type;
+        }
+
+        if (second.Type.ConvertsTo(first.Type))
+        {
+            return first.Type;
+        }
+
+        scope.Invalid(
+            location,
+            $"the two values are a {first.Type} and a {second.Type}, which C# does not take as one type without a cast"
+        );
+
+        return null;
+    }
+
+    private Operand? Logical(LogicalExpression logical)
+    {
+        var left = Truth(logical.Left);
+        var right = Truth(logical.Right);
+
+        if (left is null || right is null)
+        {
+            return null;
+        }
+
+        var sql = new LogicalExpr(logical.Operator, left.Sql, right.Sql);
+
+        return new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull };
+    }
+
+    private Operand? Not(NotExpression not)
+    {
+        var operand = Truth(not.Operand);
+
+        return operand is null
+            ? null
+            : operand with
+            {
+                Sql = new NotExpr(operand.Sql),
+                Member = null,
+                Input = null,
+            };
+    }
+
+    private Operand? Grouped(GroupedExpression group, GoodbType? expected, PropertyModel? against)
+    {
+        var inner = Translate(group.Inner, expected, against);
+
+        return inner is null ? null : inner with { Sql = new GroupExpr(inner.Sql) };
+    }
+
+    private Operand? NullTest(NullTestExpression test)
+    {
+        if (test.Operand is not NameExpression name)
+        {
+            scope.Invalid(test.Operand.Location, "only a member can be tested for 'null'");
+            return null;
+        }
+
+        var operand = Name(name);
+
+        return operand is null
+            ? null
+            : new Operand(new IsNullExpr(operand.Sql, test.Negated), GoodbType.Bool);
+    }
+
+    private Operand? Membership(MembershipExpression membership)
+    {
+        var operand = Translate(membership.Operand, expected: null);
+
+        if (operand is null)
+        {
+            return null;
+        }
+
+        if (!operand.Type.IsComparable)
+        {
+            scope.Unsupported(
+                operand.Member,
+                operand.Type,
+                ComparisonOperator.Equal,
+                membership.Location
+            );
+
+            return null;
+        }
+
+        return membership.Parameter is { } parameter
+            ? InList(operand, parameter, membership.Negated)
+            : InLiterals(operand, membership);
+    }
+
+    private Operand? InList(Operand operand, ParameterExpression parameter, bool negated)
+    {
+        var list = scope.ListParameter(parameter);
+
+        if (list?.Sql is not ParamExpr bind)
+        {
+            return null;
+        }
+
+        if (operand.Type.MixesInstantWith(list.Type))
+        {
+            scope.Mixed(operand, list, parameter.Location);
+
+            return null;
+        }
+
+        if (!operand.Type.IsCompatibleWith(list.Type))
+        {
+            scope.Incomparable(
+                operand,
+                list,
+                parameter.Location,
+                $"a value of type {operand.Type} cannot be in a list of {list.Type}{WithoutCast(operand.Type, list.Type)}"
+            );
+
+            return null;
+        }
+
+        var compared = operand.Type.ComparedWith(list.Type);
+
+        var sql = new InListExpr(Compared(operand, list, compared), bind, negated, compared);
+
+        return new Operand(sql, GoodbType.Bool) { CanBeNull = operand.CanBeNull };
+    }
+
+    private Operand? InLiterals(Operand operand, MembershipExpression membership)
+    {
+        var items = new List<SqlExpr>();
+        var failed = false;
+
+        foreach (var literal in membership.Items)
+        {
+            var item = Literal(literal, operand.Type, operand.Member);
+
+            if (item is null)
+            {
+                failed = true;
+                continue;
+            }
+
+            if (!operand.Type.IsCompatibleWith(item.Type))
+            {
+                scope.Invalid(
+                    literal.Location,
+                    $"a value of type {operand.Type} cannot be in a list of {item.Type}"
+                );
+
+                failed = true;
+            }
+
+            items.Add(item.Sql);
+        }
+
+        if (failed)
+        {
+            return null;
+        }
+
+        var sql = new InExpr(operand.Sql, items, membership.Negated, operand.Type);
+
+        return new Operand(sql, GoodbType.Bool) { CanBeNull = operand.CanBeNull };
+    }
+
+    private Operand? Comparison(ComparisonExpression comparison)
+    {
+        if (
+            scope.ReportsSelfComparison(
+                comparison.Left,
+                comparison.Right,
+                comparison.Operator.Symbol(),
+                comparison.Location
+            )
+        )
+        {
+            return null;
+        }
+
+        // A written value takes its type from the other side, so that side is translated first.
+        var literalOnTheLeft = IsWritten(comparison.Left) && !IsWritten(comparison.Right);
+        var first = literalOnTheLeft ? comparison.Right : comparison.Left;
+        var second = literalOnTheLeft ? comparison.Left : comparison.Right;
+
+        var firstOperand = Translate(first, expected: null);
+
+        // Two literals each keep their own type: typing one by the other would make the order they are written matter.
+        var expected = IsLiteral(first) && IsLiteral(second) ? null : firstOperand?.Type;
+        var secondOperand = Translate(second, expected, firstOperand?.Member);
+
+        if (firstOperand is null || secondOperand is null)
+        {
+            return null;
+        }
+
+        var left = literalOnTheLeft ? secondOperand : firstOperand;
+        var right = literalOnTheLeft ? firstOperand : secondOperand;
+
+        if (left.Type.MixesInstantWith(right.Type))
+        {
+            scope.Mixed(left, right, comparison.Location);
+
+            return null;
+        }
+
+        if (!left.Type.IsCompatibleWith(right.Type))
+        {
+            if (scope.BoundAsText(left, right) is not { } asText)
+            {
+                scope.Incomparable(
+                    left,
+                    right,
+                    comparison.Location,
+                    $"a value of type {left.Type} cannot be compared with a value of type {right.Type}{WithoutCast(left.Type, right.Type)}"
+                );
+
+                return null;
+            }
+
+            (left, right) = asText;
+        }
+
+        var isEquality =
+            comparison.Operator is ComparisonOperator.Equal or ComparisonOperator.NotEqual;
+
+        var isSupported = isEquality ? left.Type.IsComparable : left.Type.IsSortable;
+
+        if (!isSupported)
+        {
+            scope.Unsupported(
+                left.Member ?? right.Member,
+                left.Type,
+                comparison.Operator,
+                comparison.Location
+            );
+
+            return null;
+        }
+
+        var compared = left.Type.ComparedWith(right.Type);
+
+        var sql = new ComparisonExpr(
+            Compared(left, right, compared),
+            comparison.Operator,
+            Compared(right, left, compared),
+            compared
+        );
+
+        return new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull };
+    }
+
+    private Operand? Literal(LiteralExpression literal, GoodbType? expected, PropertyModel? against)
+    {
+        var type = LiteralType(literal, expected);
+
+        if (type is null)
+        {
+            scope.Refused(literal, expected, against);
+            return null;
+        }
+
+        return scope.Literal(literal, type.Value);
+    }
+
+    // The type the literal has where 'expected' is wanted, or null when it cannot be one.
+    private GoodbType? LiteralType(LiteralExpression literal, GoodbType? expected)
+    {
+        switch (literal.Kind)
+        {
+            case LiteralKind.Boolean:
+                return expected is null || expected == GoodbType.Bool ? GoodbType.Bool : null;
+            case LiteralKind.Text:
+                return LiteralTypes.OfText(literal.Text, expected, scope.DatabaseParsesText);
+            default:
+                return LiteralTypes.OfNumber(literal.Text, expected);
+        }
+    }
+
+    // Two numbers that only differ in that C# asks for a cast between them.
+    private static string WithoutCast(GoodbType left, GoodbType right) =>
+        left.IsNumeric && right.IsNumeric
+            ? ", which C# does not compare without a cast"
+            : string.Empty;
+
+    // Whether every value it can have is written in the unit, so that it has none of the types of the schema.
+    private static bool IsWritten(Expression expression) =>
+        expression switch
+        {
+            LiteralExpression => true,
+            GroupedExpression x => IsWritten(x.Inner),
+            NegationExpression x => IsWritten(x.Operand),
+            PrefixExpression x => IsWritten(x.Operand),
+            BitExpression x => IsWritten(x.Left) && IsWritten(x.Right),
+            ArithmeticExpression x => IsWritten(x.Left) && IsWritten(x.Right),
+            ChoiceExpression x => IsWritten(x.Then) && IsWritten(x.Otherwise),
+            _ => false,
+        };
+
+    internal static bool IsLiteral(Expression expression) =>
+        expression is LiteralExpression
+        || (expression is GroupedExpression group && IsLiteral(group.Inner));
+}

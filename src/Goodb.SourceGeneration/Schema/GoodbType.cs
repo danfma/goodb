@@ -1,0 +1,143 @@
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>A GoodbQL value type, and what can be done with its values.</summary>
+internal readonly record struct GoodbType
+{
+    // From the narrowest to the widest, among the types that compare with each other.
+    private static readonly string[] Widening =
+    [
+        "Byte",
+        "Short",
+        "Int",
+        "Long",
+        "Float",
+        "Double",
+        "Decimal",
+        "Char",
+        "String",
+    ];
+
+    private GoodbType(string name) => Name = name;
+
+    public string Name { get; }
+
+    public bool IsInteger => Name is "Byte" or "Short" or "Int" or "Long";
+
+    public bool IsNumeric => IsInteger || Name is "Float" or "Double" or "Decimal";
+
+    public bool IsReal => Name is "Float" or "Double";
+
+    public bool IsText => Name is "String" or "Char";
+
+    public bool IsJson => Name is "Json" or "JsonText";
+
+    public bool IsTemporal => Name is "DateTime" or "LocalDateTime" or "Date" or "Time";
+
+    /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>
+    public bool IsComparable => Name != "JsonText";
+
+    /// <summary>Whether values of the type can identify a row or its version. A whole document cannot.</summary>
+    public bool CanIdentify => !IsJson;
+
+    /// <summary>
+    /// Whether values of the type have an order. PostgreSQL has one for <c>Json</c>, but it means nothing to a reader
+    /// and differs from the text SQLite sorts by.
+    /// </summary>
+    public bool IsSortable => !IsJson;
+
+    public static GoodbType Byte { get; } = new("Byte");
+
+    public static GoodbType Bool { get; } = new("Bool");
+
+    public static GoodbType String { get; } = new("String");
+
+    public static GoodbType Int { get; } = new("Int");
+
+    public static GoodbType Long { get; } = new("Long");
+
+    public static GoodbType Decimal { get; } = new("Decimal");
+
+    public static GoodbType Double { get; } = new("Double");
+
+    /// <summary>The type written as <paramref name="name"/>; an unknown name is reported where it is declared.</summary>
+    public static GoodbType From(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new System.ArgumentException("A type needs a name.", nameof(name));
+        }
+
+        return new GoodbType(name);
+    }
+
+    /// <summary>
+    /// The type a comparison between this type and a compatible <paramref name="other"/> is made in: the wider one,
+    /// whichever side it is written on.
+    /// </summary>
+    public GoodbType ComparedWith(GoodbType other) =>
+        System.Array.IndexOf(Widening, other.Name) > System.Array.IndexOf(Widening, Name)
+            ? other
+            : this;
+
+    /// <summary>
+    /// Whether a value of this type can be compared with one of <paramref name="other"/>. As in C#, a <c>Decimal</c>
+    /// is not compared with a <c>Float</c> or a <c>Double</c>.
+    /// </summary>
+    public bool IsCompatibleWith(GoodbType other) =>
+        this == other
+        || (IsNumeric && other.IsNumeric && Promoted(other) is not null)
+        || (IsText && other.IsText);
+
+    /// <summary>
+    /// Whether one is an instant and the other a wall-clock time. Both are a <c>DateTime</c> in C#, so only the
+    /// build can keep them apart.
+    /// </summary>
+    public bool MixesInstantWith(GoodbType other) => ValueComparison.Mixes(Name, other.Name);
+
+    /// <summary>
+    /// The type of arithmetic between two numbers, as in C#: at least an <c>Int</c>. Null for a <c>Decimal</c> with a
+    /// <c>Float</c> or a <c>Double</c>, which C# does not combine without a cast.
+    /// </summary>
+    public GoodbType? Promoted(GoodbType other)
+    {
+        if (Name == "Decimal" || other.Name == "Decimal")
+        {
+            return IsReal || other.IsReal ? null : Decimal;
+        }
+
+        var wider = ComparedWith(other);
+
+        return System.Array.IndexOf(Widening, wider.Name) < System.Array.IndexOf(Widening, "Int")
+            ? Int
+            : wider;
+    }
+
+    /// <summary>
+    /// Whether a database has to be told how to compare a whole number of this type as a <paramref name="type"/>, to
+    /// answer as C# does: always as a <c>Decimal</c>, and otherwise when <paramref name="type"/> cannot hold every
+    /// value of this one.
+    /// </summary>
+    public bool NeedsConversionToCompareAs(GoodbType type) =>
+        IsInteger
+        && type.Name switch
+        {
+            "Decimal" => true,
+            "Float" => Name is "Int" or "Long",
+            "Double" => Name == "Long",
+            _ => false,
+        };
+
+    /// <summary>Whether C# converts a value of this type to <paramref name="target"/> without a cast.</summary>
+    public bool ConvertsTo(GoodbType target) =>
+        this == target
+        || (
+            IsNumeric
+            && target.IsNumeric
+            && ComparedWith(target) == target
+            && !(IsReal && target == Decimal)
+        );
+
+    public static implicit operator string(GoodbType self) => self.Name;
+
+    public override string ToString() => Name;
+}

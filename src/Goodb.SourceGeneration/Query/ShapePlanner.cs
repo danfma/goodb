@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -173,14 +174,11 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         var ownerKey = EntityColumns.SingleKey(owner.Entity.Model)!;
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model).Single();
 
-        var belongsToOwner = new BinaryExpr(
-            new ColumnExpr(
-                source.Alias,
-                EntityColumns.ForeignKeyColumn(backlink, convention),
-                ownerKey.DslType
-            ),
-            "=",
-            ColumnOf(owner, ownerKey)
+        var belongsToOwner = new ComparisonExpr(
+            new ColumnExpr(source.Alias, EntityColumns.ForeignKeyColumn(backlink, convention)),
+            ComparisonOperator.Equal,
+            ColumnOf(owner, ownerKey),
+            GoodbType.From(ownerKey.DslType)
         );
 
         var collection = new CollectionItem(
@@ -224,7 +222,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     }
 
     private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
-        new(owner.Alias, EntityColumns.ValueColumn(property, convention), property.DslType);
+        new(owner.Alias, EntityColumns.ValueColumn(property, convention));
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
     private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);

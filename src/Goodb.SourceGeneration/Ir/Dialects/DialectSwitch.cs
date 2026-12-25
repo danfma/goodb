@@ -40,6 +40,7 @@ internal static class DialectSwitch
 
         var armIndent = indent + "    ";
         var sqlIndent = armIndent + "    ";
+
         foreach (var renderer in DialectRenderers.All)
         {
             var sql = render(renderer);

@@ -117,71 +117,115 @@ mutation add_slot(id: Int, day: LocalDateTime) {
 }
 
 query visits_in_order() {
-  from Visit v
-  order by v.at asc
+  from v in Visit
+  order by v.at ascending
   select v
 }
 
 query visits_at(at: LocalDateTime) {
-  from Visit v
+  from v in Visit
   where v.at == at
-  order by v.id asc
+  order by v.id ascending
   select v
 }
 
 query visits_after(at: LocalDateTime) {
-  from Visit v
+  from v in Visit
   where v.at > at
-  order by v.id asc
+  order by v.id ascending
   select v
 }
 
 query search_visits(at: optional LocalDateTime) {
-  from Visit v
-  where v.at == at
-  order by v.id asc
+  from v in Visit
+  where v.at == at when at
+  order by v.id ascending
   select v
 }
 
 query visits_of_shops_opening(opens: LocalDateTime) {
-  from Visit v
+  from v in Visit
   where v.shop.opens == opens
-  order by v.id asc
+  order by v.id ascending
   select v
 }
 
 query visit_card(id: Int) {
-  from Visit v
+  from v in Visit
   where v.id == id
   select v { at, ends, shop: { opens } }
 }
 
 query visit_times(id: Int) {
-  from Visit v
+  from v in Visit
   where v.id == id
   select { at = v.at, ends = v.ends, opens = v.shop.opens }
 }
 
 query visit_columns(id: Int) {
-  from Visit v
+  from v in Visit
   where v.id == id
   select { v.at, v.ends }
 }
 
 query visit_into(id: Int) {
-  from Visit v
+  from v in Visit
   where v.id == id
   select { at = v.at, ends = v.ends } into Goodb.Providers.ConformanceTests.VisitTimesDto
 }
 
 query shop_visits(id: Int) {
-  from Shop s
+  from s in Shop
   where s.id == id
   select s { opens, visits: { id, at, ends } }
 }
 
 query slots_of(day: LocalDateTime) {
-  from Slot s
+  from s in Slot
   where s.day.starts == day
   select s
+}
+
+query visits_in(at: List<LocalDateTime>) {
+  from v in Visit
+  where v.at in at
+  order by v.id ascending
+  select v
+}
+
+query visits_not_in(at: List<LocalDateTime>) {
+  from v in Visit
+  where v.at not in at
+  order by v.id ascending
+  select v
+}
+
+query visits_at_when(at: optional LocalDateTime, opens: optional LocalDateTime) {
+  from v in Visit
+  where v.at == at when at
+  where v.shop.opens == opens when opens
+  order by v.id ascending
+  select v
+}
+
+mutation drop_visits_in(at: List<LocalDateTime>, opens: LocalDateTime) {
+  delete Visit v
+  where v.at in at && v.shop.opens == opens
+}
+
+# A choice between a stored time and a bound one, read and compared as the same kind.
+query visit_ends(from: LocalDateTime, until: LocalDateTime) {
+  from v in Visit
+  where (v.ends ?? v.at) >= from && (v.at > from ? v.at : until) == until
+  order by v.ends ?? v.at, v.id
+  select {
+    end = v.ends ?? v.at,
+    latest = v.at > from ? v.at : from
+  }
+}
+
+mutation close_visits(at: LocalDateTime, later: LocalDateTime) {
+  update Visit v
+  where v.id > 0
+  set { v.ends = v.ends ?? (v.at < at ? at : later) }
 }

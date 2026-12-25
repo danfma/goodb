@@ -25,9 +25,9 @@ public sealed class ProjectionEmitTests
         module catalog;
 
         query widget_names(min: Int) {
-          from Widget w
+          from w in Widget
           where w.quantity >= min
-          order by w.name asc
+          order by w.name ascending
           select {
             w.id
             w.name
@@ -35,9 +35,9 @@ public sealed class ProjectionEmitTests
         }
 
         query all_widgets(min: Int) {
-          from Widget w
+          from w in Widget
           where w.quantity >= min
-          order by w.quantity desc
+          order by w.quantity descending
           select w
         }
         """;

@@ -14,13 +14,13 @@ group products {
   }
 
   query label(id: Int) {
-    from Product p
+    from p in Product
     where p.id == id
     select { title = p.name, units = p.stock }
   }
 
   query summary(id: Int) {
-    from Product p
+    from p in Product
     where p.id == id
     select { title = p.name, units = p.stock } into Goodb.Providers.ConformanceTests.ProductSummaryDto
   }

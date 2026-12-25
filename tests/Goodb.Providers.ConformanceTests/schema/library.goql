@@ -1,0 +1,396 @@
+module library;
+
+entity Author {
+  id: Int { constraint primary; }
+  name: String;
+}
+
+entity Book {
+  id: Int { constraint primary; }
+  title: String;
+  subtitle: String?;
+  initial: Char;
+  pages: Int;
+  extra: Int?;
+  price: Decimal;
+  author: Author;
+  editor: Author?;
+  notes: Set<Note>;
+}
+
+entity Note {
+  id: Int { constraint primary; }
+  body: String;
+  book: Book;
+}
+
+mutation add_author(id: Int, name: String) {
+  insert Author a {
+    a.id = id
+    a.name = name
+  }
+}
+
+mutation add_book(id: Int, title: String, initial: Char, pages: Int, price: Decimal, author: Int) {
+  insert Book b {
+    b.id = id
+    b.title = title
+    b.initial = initial
+    b.pages = pages
+    b.price = price
+    b.author = author
+  }
+}
+
+mutation describe_book(id: Int, subtitle: String, extra: Int, editor: Int) {
+  update Book b
+  where b.id == id
+  set {
+    b.subtitle = subtitle
+    b.extra = extra
+    b.editor = editor
+  }
+}
+
+mutation add_note(id: Int, body: String, book: Int) {
+  insert Note n {
+    n.id = id
+    n.body = body
+    n.book = book
+  }
+}
+
+query titles_containing(x: String) {
+  from b in Book
+  where b.title.Contains(x)
+  order by b.id
+  select b
+}
+
+query titles_not_containing(x: String) {
+  from b in Book
+  where !b.title.Contains(x)
+  order by b.id
+  select b
+}
+
+query titles_starting(x: String) {
+  from b in Book
+  where b.title.StartsWith(x)
+  order by b.id
+  select b
+}
+
+query titles_ending(x: String) {
+  from b in Book
+  where b.title.EndsWith(x)
+  order by b.id
+  select b
+}
+
+query subtitles_containing(x: String) {
+  from b in Book
+  where b.subtitle.Contains(x)
+  order by b.id
+  select b
+}
+
+query subtitles_ending_empty() {
+  from b in Book
+  where b.subtitle.EndsWith("")
+  order by b.id
+  select b
+}
+
+query titles_holding_author() {
+  from b in Book
+  where b.title.Contains(b.author.name) || b.title.StartsWith(b.initial) && b.title.EndsWith("!")
+  order by b.id
+  select b
+}
+
+query titles_holding_initial(c: Char) {
+  from b in Book
+  where b.title.Contains(c)
+  order by b.id
+  select b
+}
+
+query titles_like_prefix() {
+  from b in Book
+  where b.title like "Ab%"
+  order by b.id
+  select b
+}
+
+query titles_like_one() {
+  from b in Book
+  where b.title like "_b_" || b.title like "%\\%%" || b.title like "%\\_%"
+  order by b.id
+  select b
+}
+
+query titles_like_glob_characters() {
+  from b in Book
+  where b.title like "%*?[%" || b.title like "it's%"
+  order by b.id
+  select b
+}
+
+query titles_by_case(lower: String, upper: String) {
+  from b in Book
+  where b.title.ToLower() == lower || b.title.ToUpper() == upper
+  order by b.id
+  select b
+}
+
+query titles_of_length(n: Int) {
+  from b in Book
+  where b.title.Length == n
+  order by b.id
+  select b
+}
+
+query titles_trimmed_to(x: String) {
+  from b in Book
+  where b.title.Trim() == x && b.title.Trim().Length > 0
+  order by b.id
+  select b
+}
+
+query titles_joined(x: String) {
+  from b in Book
+  where b.initial + "-" + b.title == x
+  order by b.id
+  select b
+}
+
+query chosen_over(n: Int, short: Bool) {
+  from b in Book
+  where (short ? b.pages : b.pages + b.extra ?? 0) > n
+  order by b.id
+  select b
+}
+
+query book_facts() {
+  from b in Book
+  order by b.id
+  select {
+    label = b.title + " by " + b.author.name,
+    heading = b.subtitle ?? b.title,
+    size = b.pages > 100 ? "long" : "short",
+    total = b.pages + b.extra,
+    known = b.extra ?? b.pages,
+    cost = b.price * b.pages,
+    share = b.price / 3,
+    mixed = b.pages > 100 ? b.price : b.pages,
+    half = b.pages / 2,
+    exact = b.pages / 2.0,
+    letters = b.subtitle.Length,
+    shouting = b.title.ToUpper(),
+    big = b.pages >= 100,
+    editorName = b.editor.name ?? "none"
+  }
+}
+
+query by_pages_times_price() {
+  from b in Book
+  order by b.pages * b.price descending, b.id
+  select b
+}
+
+query by_total_ascending() {
+  from b in Book
+  order by b.pages + b.extra, b.id
+  select b
+}
+
+query by_total_descending() {
+  from b in Book
+  order by b.pages + b.extra descending, b.id
+  select b
+}
+
+query by_editor_name() {
+  from b in Book
+  order by b.editor.name, b.id
+  select b
+}
+
+query by_author_name_length() {
+  from b in Book
+  order by b.author.name.Length descending, b.title.ToLower(), b.id
+  select b
+}
+
+query page_by_editor_name(skip: Int, take: Int) {
+  from b in Book
+  order by b.editor.name, b.id
+  skip skip
+  take take
+  select b { id, notes: { body } }
+}
+
+query page_by_editor_name_descending(take: Int, author: optional String) {
+  from b in Book
+  where b.author.name == author when author
+  order by b.editor.name descending, b.id
+  take take
+  select b { id, author: { name }, notes: { body } }
+}
+
+mutation annotate(id: Int, suffix: String) {
+  update Book b
+  where b.id == id && !b.title.Contains(suffix)
+  set {
+    b.title += suffix
+    b.subtitle = b.subtitle ?? b.title
+    b.pages = b.title.Length > 3 ? b.pages + 1 : b.pages
+  }
+}
+
+mutation drop_short(n: Int) {
+  delete Book b
+  where b.title.Length < n
+}
+
+# Values bound in the select list and in the keys of a statement assembled at run time.
+query ranked(weight: Int, bonus: Int, x: optional String, take: optional Int) {
+  from b in Book
+  where b.title.Contains(x) when x
+  where b.pages > bonus - bonus
+  order by b.pages * weight % 7 descending, b.price * -1, b.id
+  take take when take
+  select { score = b.pages * weight + bonus, id = b.id }
+}
+
+query subtitles_without_length() {
+  from b in Book
+  where b.subtitle.Length is null
+  order by b.id
+  select b
+}
+
+mutation take_pages(id: Int, from: Int) {
+  with taken = (update Book a where a.id == from set { a.pages -= 1 } returning a.pages)
+  update Book b
+  where b.id == id
+  set { b.pages = b.pages + taken * 2 }
+  returning b.pages
+}
+
+mutation shout_edited_by(name: String) {
+  update Book b
+  where b.editor.name.StartsWith(name) && b.title.Length > 0
+  set { b.title += "!" }
+}
+
+# The values of an assignment list have no separator: each kind of value ends one here, before another assignment,
+# before the closing brace and before 'returning', on one line and on several.
+mutation shelve_on_one_line(id: Int, title: String, count: Int, writer: Int, big: Bool) {
+  with a = (insert Author x { x.name = title.Trim() x.id = writer })
+  insert Book b { b.id = id b.title = title b.author = a b.editor = writer b.subtitle = title.ToUpper() b.extra = count - 1 b.price = count * 2 b.pages = big ? count * 10 : count b.initial = "x" }
+}
+
+mutation shelve_on_lines(id: Int, title: String, fallback: String, count: Int, writer: Int) {
+  with a = (insert Author x {
+    x.id = writer
+    x.name = fallback ?? title
+  }
+  returning x.id)
+  insert Book b {
+    b.id = id
+    b.title = title
+    b.initial = "x"
+    b.author = a
+    b.editor = a
+    b.subtitle = fallback ?? title
+    b.extra = count
+    b.price = count + 0
+    b.pages = count + 1
+  }
+  returning b.pages
+}
+
+mutation revise_on_one_line(id: Int, title: String, pages: Int, writer: Int) {
+  update Book b
+  where b.id == id
+  set { b.author = writer b.pages = pages + b.pages b.subtitle = title.Trim() b.extra = pages > 1 ? pages : 0 b.title = title }
+  returning b.pages
+}
+
+mutation revise_on_lines(id: Int, title: String, count: Int, writer: Int) {
+  with a = (insert Author x { x.id = writer x.name = title + "!" })
+  update Book b
+  where b.id == id
+  set {
+    b.editor = a
+    b.extra = b.extra ?? count
+    b.price = b.price * count
+    b.subtitle = b.subtitle ?? title
+    b.pages = -count
+  }
+}
+
+# A name alone is the parameter; the member is read through its alias.
+mutation set_pages(id: Int, pages: Int) {
+  update Book b where b.id == id set { b.pages = pages } returning b.pages
+}
+
+mutation add_pages(id: Int, pages: Int) {
+  update Book b where b.id == id set { b.pages = b.pages + pages } returning b.pages
+}
+
+mutation gain_pages(id: Int, pages: Int) {
+  update Book b where b.id == id set { b.pages += pages } returning b.pages
+}
+
+# Words of the language name parameters.
+mutation reorder_book(order: Int, by: Int, from: Int) {
+  update Book b
+  where b.id == order
+  set { b.extra = from b.pages = b.pages + by }
+  returning b.pages
+}
+
+query books_from(from: Int, skip: Int, take: Int, order: optional Int) {
+  from b in Book
+  where b.pages >= from
+  where b.id != order when order
+  order by b.id
+  skip skip take take
+  select b
+}
+
+# Written with its alias, each condition names the rows that a forgotten alias would have widened to all of them.
+mutation drop_book(id: Int) {
+  delete Book b where b.id == id
+}
+
+mutation drop_other_books(id: Int) {
+  delete Book b where !(b.id == id)
+}
+
+mutation drop_books(ids: List<Int>) {
+  delete Book b where b.id in ids
+}
+
+mutation blank_book(id: Int) {
+  update Book b where b.id == id set { b.pages = 0 }
+}
+
+mutation blank_and_drop(id: Int, other: Int) {
+  with taken = (update Book b where b.id == id set { b.pages = 0 })
+  delete Book b where b.id == other && b.pages > taken - taken
+}
+
+mutation drop_all_or_one(all: Bool, id: Int) {
+  delete Book b where all || b.id == id
+}
+
+query books_named(id: optional Int) {
+  from b in Book
+  where b.id == id when id
+  order by b.id
+  select b
+}

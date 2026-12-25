@@ -31,6 +31,8 @@ internal sealed class SqliteDataSource : IDataSource
         var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         DecimalCollation.Register(connection);
+        DecimalFunctions.Register(connection);
+        SinglePrecision.Register(connection);
 
         return new SqliteSession(connection);
     }

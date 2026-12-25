@@ -13,7 +13,7 @@ public sealed class IntoMappingTests
         entity Person { id: Int { constraint primary; } first: String; last_name: String; }
 
         query names() {
-          from Person p
+          from p in Person
           select { last_name = p.last_name, first = p.first } into Names
         }
         """;

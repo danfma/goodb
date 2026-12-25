@@ -1,0 +1,710 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
+using Microsoft.CodeAnalysis;
+
+namespace Goodb.SourceGeneration.Parsing;
+
+/// <summary>
+/// Parses the expressions of units and of <c>check</c> (016 FR-001 to FR-008, 025 FR-001). From the tightest:
+/// <c>.name(…)</c>, <c>! -</c>, <c>* / %</c>, <c>+ -</c>, comparison, <c>&amp;&amp;</c>, <c>||</c>, <c>??</c>,
+/// <c>?:</c>. Comparisons do not chain. The expression ends at the first token that cannot continue it, which the
+/// caller reads next. A <c>check</c> has no calls, <c>like</c>, <c>??</c> or <c>?:</c>, so <paramref name="inCheck"/>
+/// says so. It alone has <c>&amp; |</c>, which bind between comparison and <c>+ -</c> as in both databases, and
+/// the prefixes <c>~</c> and <c>+</c>.
+/// </summary>
+internal sealed class ExpressionParser(
+    string filePath,
+    IReadOnlyList<Token> tokens,
+    int position,
+    List<DiagnosticInfo> diagnostics,
+    System.Func<string, string> decodeText,
+    ICollection<string> parameterNames,
+    bool inCheck
+)
+{
+    /// <summary>The index of the first token after what was parsed.</summary>
+    public int Position { get; private set; } = position;
+
+    private Token Current => tokens[Position];
+
+    private Token Next => tokens[System.Math.Min(Position + 1, tokens.Count - 1)];
+
+    /// <summary>Returns the expression, or <see langword="null"/> after reporting why there is none.</summary>
+    public Expression? Parse() => inCheck ? ParseOr() : ParseChoice();
+
+    private Expression? ParseChoice()
+    {
+        var condition = ParseCoalesce();
+
+        if (condition is null || Current.Kind != TokenKind.Question)
+        {
+            return condition;
+        }
+
+        var location = Take();
+        var then = ParseChoice();
+
+        if (then is null)
+        {
+            return null;
+        }
+
+        if (Current.Kind != TokenKind.Colon)
+        {
+            return Fail(
+                Current,
+                $"expected ':' and the other value but found '{Describe(Current)}'"
+            );
+        }
+
+        Position++;
+        var otherwise = ParseChoice();
+
+        return otherwise is null
+            ? null
+            : new ChoiceExpression(condition, then, otherwise, location);
+    }
+
+    private Expression? ParseCoalesce()
+    {
+        var left = ParseOr();
+
+        if (left is null || Current.Kind != TokenKind.QuestionQuestion)
+        {
+            return left;
+        }
+
+        var location = Take();
+        var right = ParseCoalesce();
+
+        return right is null ? null : new CoalesceExpression(left, right, location);
+    }
+
+    private Expression? ParseOr()
+    {
+        var left = ParseAnd();
+
+        while (left is not null && Current.Kind == TokenKind.PipePipe)
+        {
+            var location = Take();
+            var right = ParseAnd();
+
+            left = right is null
+                ? null
+                : new LogicalExpression(LogicalOperator.Or, left, right, location);
+        }
+
+        return left;
+    }
+
+    private Expression? ParseAnd()
+    {
+        var left = ParseComparison();
+
+        while (left is not null && Current.Kind == TokenKind.AmpAmp)
+        {
+            var location = Take();
+            var right = ParseComparison();
+
+            left = right is null
+                ? null
+                : new LogicalExpression(LogicalOperator.And, left, right, location);
+        }
+
+        return left;
+    }
+
+    private Expression? ParseComparison()
+    {
+        var start = Current;
+        var left = ParseOperand();
+
+        if (left is null)
+        {
+            return null;
+        }
+
+        if (left is NotExpression && StartsTest())
+        {
+            return Fail(
+                start,
+                "'!' before a comparison is ambiguous; write '!(a == b)' or '(!a) == b'"
+            );
+        }
+
+        if (IsWord("is"))
+        {
+            return ParseNullTest(left);
+        }
+
+        if (StartsMembership())
+        {
+            return ParseMembership(left);
+        }
+
+        if (StartsLike())
+        {
+            return ParseLike(left);
+        }
+
+        if (OperatorAt(Current) is not { } comparison)
+        {
+            return ReportAfterOperand(left);
+        }
+
+        var operatorToken = Current;
+        Position++;
+
+        if (IsWord("null"))
+        {
+            var replacement = comparison == ComparisonOperator.NotEqual ? "is not null" : "is null";
+
+            return Fail(
+                operatorToken,
+                $"'{operatorToken.Text} null' does not test for a missing value; write '{replacement}'"
+            );
+        }
+
+        var rightStart = Current;
+        var right = ParseOperand();
+
+        if (right is null)
+        {
+            return null;
+        }
+
+        if (right is NotExpression)
+        {
+            return Fail(rightStart, "'!' inside a comparison is ambiguous; write '(!a)'");
+        }
+
+        if (StartsTest())
+        {
+            return Fail(Current, "comparisons do not chain; add parentheses");
+        }
+
+        var result = new ComparisonExpression(
+            left,
+            comparison,
+            right,
+            TokenLocation.Of(filePath, operatorToken)
+        );
+
+        return ReportAfterOperand(result);
+    }
+
+    private Expression? ParseNullTest(Expression operand)
+    {
+        var location = Take();
+        var negated = IsWord("not");
+
+        if (negated)
+        {
+            Position++;
+        }
+
+        if (!IsWord("null"))
+        {
+            return Fail(Current, "'is' is followed by 'null' or 'not null'");
+        }
+
+        Position++;
+
+        return ReportAfterOperand(new NullTestExpression(operand, negated, location));
+    }
+
+    private Expression? ParseLike(Expression operand)
+    {
+        var location = Take();
+        var pattern = ParseAdditive();
+
+        if (pattern is null)
+        {
+            return null;
+        }
+
+        return StartsTest()
+            ? Fail(Current, "comparisons do not chain; add parentheses")
+            : ReportAfterOperand(new LikeExpression(operand, pattern, location));
+    }
+
+    private Expression? ParseMembership(Expression operand)
+    {
+        var negated = IsWord("not");
+        var location = Take();
+
+        if (negated)
+        {
+            Position++;
+        }
+
+        // A 'check' takes no parameter; in a unit, a name alone after 'in' can only be one.
+        if (Current.Kind == TokenKind.Parameter || (!inCheck && StartsName()))
+        {
+            var name = Current.Text;
+            var parameter = new ParameterExpression(name, Take());
+
+            return ReportAfterMembership(
+                new MembershipExpression(operand, parameter, default, negated, location)
+            );
+        }
+
+        return ParseList() is { } items
+            ? ReportAfterMembership(
+                new MembershipExpression(operand, null, items, negated, location)
+            )
+            : null;
+    }
+
+    private EquatableArray<LiteralExpression>? ParseList()
+    {
+        if (Current.Kind != TokenKind.LeftBracket)
+        {
+            Fail(Current, "'in' takes a list in brackets, such as '[1, 2]', or a list parameter");
+            return null;
+        }
+
+        Position++;
+        var items = new List<LiteralExpression>();
+
+        while (Current.Kind != TokenKind.RightBracket)
+        {
+            var start = Current;
+
+            switch (ParsePrimary())
+            {
+                case null:
+                    return null;
+                case LiteralExpression literal:
+                    items.Add(literal);
+                    break;
+                default:
+                    Fail(
+                        start,
+                        "a list in brackets holds literals; pass other values as a list parameter"
+                    );
+
+                    return null;
+            }
+
+            if (Current.Kind == TokenKind.Comma && Next.Kind != TokenKind.RightBracket)
+            {
+                Position++;
+            }
+            else if (Current.Kind != TokenKind.RightBracket)
+            {
+                Fail(Current, $"expected ',' and a value, or ']', but found '{Describe(Current)}'");
+                return null;
+            }
+        }
+
+        Position++;
+
+        return new EquatableArray<LiteralExpression>([.. items]);
+    }
+
+    private Expression? ReportAfterMembership(Expression expression) =>
+        StartsTest()
+            ? Fail(Current, "comparisons do not chain; add parentheses")
+            : ReportAfterOperand(expression);
+
+    // What may follow is '&&', '||', ')' or the next clause; the other spellings people try get their replacement.
+    private Expression? ReportAfterOperand(Expression expression)
+    {
+        if (IsWord("and") || IsWord("or"))
+        {
+            return Removed(
+                $"keyword connective '{Current.Text}' was removed; use '&&' (and) or '||' (or)"
+            );
+        }
+
+        if (Current.Kind == TokenKind.Equals)
+        {
+            return Removed("single '=' is assignment; use '==' for equality comparison");
+        }
+
+        if (JoinedOperator() is { } spelling)
+        {
+            return Removed($"'{Current.Text}' is not a word of the language; write '{spelling}'");
+        }
+
+        return expression;
+    }
+
+    // 016 FR-025: an operator written joined. Before '=' or '.', the word names what follows the expression.
+    private string? JoinedOperator()
+    {
+        if (Current.Kind != TokenKind.Identifier || Next.Kind is TokenKind.Equals or TokenKind.Dot)
+        {
+            return null;
+        }
+
+        return Current.Text.ToLowerInvariant() switch
+        {
+            "notin" => "not in",
+            "isnull" => "is null",
+            "isnot" => "is not",
+            "isnotnull" => "is not null",
+            _ => null,
+        };
+    }
+
+    // One side of a comparison.
+    private Expression? ParseOperand()
+    {
+        var left = ParseAdditive();
+
+        while (inCheck && left is not null && Current.Kind is TokenKind.Amp or TokenKind.Pipe)
+        {
+            var operation = Current.Kind == TokenKind.Amp ? BitOperator.And : BitOperator.Or;
+            var location = Take();
+            var right = ParseAdditive();
+
+            left = right is null ? null : new BitExpression(left, operation, right, location);
+        }
+
+        return left;
+    }
+
+    private Expression? ParseAdditive()
+    {
+        var left = ParseMultiplicative();
+
+        while (left is not null && AdditiveAt(Current) is { } operation)
+        {
+            var location = Take();
+            var right = ParseMultiplicative();
+
+            left = right is null
+                ? null
+                : new ArithmeticExpression(left, operation, right, location);
+        }
+
+        return left;
+    }
+
+    private Expression? ParseMultiplicative()
+    {
+        var left = ParseUnary();
+
+        while (left is not null && MultiplicativeAt(Current) is { } operation)
+        {
+            var location = Take();
+            var right = ParseUnary();
+
+            left = right is null
+                ? null
+                : new ArithmeticExpression(left, operation, right, location);
+        }
+
+        return left;
+    }
+
+    private Expression? ParseUnary()
+    {
+        // '- 1' is a literal, which ParsePrimary reads.
+        if (inCheck && Current.Kind is TokenKind.Tilde or TokenKind.Plus)
+        {
+            var operation =
+                Current.Kind == TokenKind.Tilde ? PrefixOperator.Complement : PrefixOperator.Plus;
+
+            var location = Take();
+            var prefixed = ParseUnary();
+
+            return prefixed is null ? null : new PrefixExpression(operation, prefixed, location);
+        }
+
+        if (Current.Kind == TokenKind.Minus && !Next.IsNumber)
+        {
+            var location = Take();
+            var negated = ParseUnary();
+
+            return negated is null ? null : new NegationExpression(negated, location);
+        }
+
+        if (Current.Kind != TokenKind.Bang)
+        {
+            return ParsePostfix();
+        }
+
+        var bang = Current;
+        Position++;
+        var isParameter = parameterNames.Contains(Current.Text);
+
+        if (isParameter || Current.Kind is not (TokenKind.LeftParen or TokenKind.Identifier))
+        {
+            var suggestion = isParameter
+                ? $"'{Current.Text} == false' inside a condition that reads a member"
+                : "'!( … )'";
+
+            return Fail(bang, $"'!' applies to a boolean member or to '( … )'; write {suggestion}");
+        }
+
+        var operand = ParsePostfix();
+
+        return operand is null
+            ? null
+            : new NotExpression(operand, TokenLocation.Of(filePath, bang));
+    }
+
+    // The calls and properties that follow a value: '.Contains(x)', '.Trim().Length'.
+    private Expression? ParsePostfix()
+    {
+        var value = ParsePrimary();
+
+        while (!inCheck && value is not null)
+        {
+            if (
+                Current.Kind == TokenKind.LeftParen
+                && value is NameExpression { Segments.Count: > 1 } name
+            )
+            {
+                value = ParseCall(Receiver(name), name.Segments[name.Segments.Count - 1]);
+            }
+            else if (Current.Kind == TokenKind.Dot && Next.Kind == TokenKind.Identifier)
+            {
+                Position++;
+                var member = new NameSegment(Current.Text, Take());
+
+                value =
+                    Current.Kind == TokenKind.LeftParen
+                        ? ParseCall(value, member)
+                        : new PropertyExpression(value, member.Text, member.Location);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return value;
+    }
+
+    // What a method is called on: the path before its name.
+    private static NameExpression Receiver(NameExpression path) =>
+        path with
+        {
+            Segments = new EquatableArray<NameSegment>([
+                .. path.Segments.Take(path.Segments.Count - 1),
+            ]),
+        };
+
+    private Expression? ParseCall(Expression receiver, NameSegment method)
+    {
+        Position++; // '('
+        var arguments = new List<Expression>();
+
+        while (Current.Kind != TokenKind.RightParen)
+        {
+            var argument = ParseChoice();
+
+            if (argument is null)
+            {
+                return null;
+            }
+
+            arguments.Add(argument);
+
+            if (Current.Kind == TokenKind.Comma)
+            {
+                Position++;
+            }
+            else if (Current.Kind != TokenKind.RightParen)
+            {
+                return Fail(Current, $"expected ')' but found '{Describe(Current)}'");
+            }
+        }
+
+        Position++;
+
+        return new CallExpression(
+            receiver,
+            method.Text,
+            new EquatableArray<Expression>([.. arguments]),
+            method.Location
+        );
+    }
+
+    private Expression? ParsePrimary()
+    {
+        var token = Current;
+
+        switch (token.Kind)
+        {
+            case TokenKind.LeftParen:
+                return ParseGroup();
+            case TokenKind.Parameter:
+                return new ParameterExpression(token.Text, Take());
+            case TokenKind.String:
+                return new LiteralExpression(LiteralKind.Text, decodeText(token.Text), Take());
+            case TokenKind.Number or TokenKind.MalformedNumber:
+                return new LiteralExpression(LiteralKind.Number, token.Text, Take());
+            case TokenKind.Minus when Next.IsNumber:
+                var number = Next;
+                Position += 2;
+
+                return new LiteralExpression(
+                    LiteralKind.Number,
+                    "-" + number.Text,
+                    TokenLocation.Between(filePath, token, number)
+                );
+            case TokenKind.Identifier:
+                return ParseWordOrName();
+            case TokenKind.Dot:
+                return Removed(
+                    "leading-dot members ('.field') were removed; use alias-qualified members like 'u.field'"
+                );
+            default:
+                return Fail(
+                    token,
+                    $"expected a member, a parameter or a literal but found '{Describe(token)}'"
+                );
+        }
+    }
+
+    private Expression? ParseGroup()
+    {
+        var open = Current;
+        Position++;
+        var inner = Parse();
+
+        if (inner is null)
+        {
+            return null;
+        }
+
+        if (Current.Kind != TokenKind.RightParen)
+        {
+            return Fail(Current, $"expected ')' but found '{Describe(Current)}'");
+        }
+
+        var close = Current;
+        Position++;
+
+        return new GroupedExpression(inner, TokenLocation.Between(filePath, open, close));
+    }
+
+    private Expression? ParseWordOrName()
+    {
+        var first = Current;
+
+        if (Next.Kind != TokenKind.Dot)
+        {
+            switch (first.Text)
+            {
+                case "true" or "false":
+                    return new LiteralExpression(LiteralKind.Boolean, first.Text, Take());
+                case "null":
+                    return Fail(first, "'null' is only written in 'is null' and 'is not null'");
+                case "not" when Next.Kind is TokenKind.Identifier or TokenKind.LeftParen:
+                    return Removed("'not' is not a logical operator; use '!'");
+            }
+        }
+
+        // What follows the name of a parameter is read as what follows any value.
+        if (parameterNames.Contains(first.Text))
+        {
+            return new ParameterExpression(first.Text, Take());
+        }
+
+        var segments = new List<NameSegment> { new(first.Text, Take()) };
+        var last = first;
+
+        while (Current.Kind == TokenKind.Dot)
+        {
+            Position++;
+
+            if (Current.Kind != TokenKind.Identifier)
+            {
+                return Fail(Current, "expected a member name after '.'");
+            }
+
+            last = Current;
+            segments.Add(new NameSegment(last.Text, Take()));
+        }
+
+        return new NameExpression(
+            new EquatableArray<NameSegment>([.. segments]),
+            TokenLocation.Between(filePath, first, last)
+        );
+    }
+
+    // Whether the word can only be a name: not a path, and not a value of the language.
+    private bool StartsName() =>
+        Current.Kind == TokenKind.Identifier
+        && Next.Kind != TokenKind.Dot
+        && Current.Text is not ("true" or "false" or "null");
+
+    private bool StartsTest() =>
+        OperatorAt(Current) is not null || IsWord("is") || StartsMembership() || StartsLike();
+
+    private bool StartsLike() => !inCheck && IsWord("like");
+
+    private bool StartsMembership() =>
+        IsWord("in") || (IsWord("not") && Next.Kind == TokenKind.Identifier && Next.Text == "in");
+
+    private bool IsWord(string word) =>
+        Current.Kind == TokenKind.Identifier && Current.Text == word;
+
+    // Consumes the current token and returns where it was.
+    private LocationInfo Take()
+    {
+        var location = TokenLocation.Of(filePath, Current);
+        Position++;
+
+        return location;
+    }
+
+    private Expression? Fail(Token at, string message) =>
+        Report(DiagnosticDescriptors.SyntaxError, at, message);
+
+    private Expression? Removed(string message) =>
+        Report(DiagnosticDescriptors.RemovedSyntax, Current, message);
+
+    private Expression? Report(DiagnosticDescriptor descriptor, Token at, string message)
+    {
+        diagnostics.Add(
+            new DiagnosticInfo(
+                descriptor,
+                TokenLocation.Of(filePath, at),
+                new EquatableArray<string>([message])
+            )
+        );
+
+        return null;
+    }
+
+    private static ArithmeticOperator? AdditiveAt(Token token) =>
+        token.Kind switch
+        {
+            TokenKind.Plus => ArithmeticOperator.Add,
+            TokenKind.Minus => ArithmeticOperator.Subtract,
+            _ => null,
+        };
+
+    private static ArithmeticOperator? MultiplicativeAt(Token token) =>
+        token.Kind switch
+        {
+            TokenKind.Star => ArithmeticOperator.Multiply,
+            TokenKind.Slash => ArithmeticOperator.Divide,
+            TokenKind.Percent => ArithmeticOperator.Modulo,
+            _ => null,
+        };
+
+    private static ComparisonOperator? OperatorAt(Token token) =>
+        token.Kind switch
+        {
+            TokenKind.EqualEqual => ComparisonOperator.Equal,
+            TokenKind.BangEqual => ComparisonOperator.NotEqual,
+            TokenKind.LeftAngle => ComparisonOperator.Less,
+            TokenKind.LessEqual => ComparisonOperator.LessOrEqual,
+            TokenKind.RightAngle => ComparisonOperator.Greater,
+            TokenKind.GreaterEqual => ComparisonOperator.GreaterOrEqual,
+            _ => null,
+        };
+
+    private static string Describe(Token token) =>
+        token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
+}

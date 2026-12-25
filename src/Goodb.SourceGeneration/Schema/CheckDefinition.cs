@@ -1,0 +1,247 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Schema;
+
+/// <summary>The SQL of a <c>check</c> constraint: the same expression rules as <c>where</c> (016 FR-008).</summary>
+internal static class CheckDefinition
+{
+    /// <summary>
+    /// The dialect-neutral definition that goes into the database and the schema snapshot. The schema must have been
+    /// validated: a constraint without a valid expression throws.
+    /// </summary>
+    public static string Write(
+        ConstraintModel constraint,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
+        NamingConvention convention
+    )
+    {
+        var condition =
+            Condition(constraint, entity, members, convention, [])
+            ?? throw new System.InvalidOperationException(
+                $"A check of entity '{entity}' reached the emitters without a valid expression."
+            );
+
+        return CheckSqlWriter.Write(condition);
+    }
+
+    /// <summary>
+    /// Returns the typed condition, or <see langword="null"/> after adding to <paramref name="diagnostics"/> why there
+    /// is none.
+    /// </summary>
+    public static SqlExpr? Condition(
+        ConstraintModel constraint,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        if (constraint.Check is not { } expression)
+        {
+            return null;
+        }
+
+        var scope = new Scope(entity, members, convention, diagnostics);
+
+        return new PredicateTranslator(scope).Condition(expression);
+    }
+
+    // Inside a check a name is a member of the entity, or a to-one reference standing for its column, and a literal is
+    // part of the definition.
+    private sealed class Scope(
+        string entity,
+        IReadOnlyList<PropertyModel> members,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics
+    ) : PredicateScope(diagnostics)
+    {
+        public override bool DatabaseParsesText => true;
+
+        public override bool IsDefinition => true;
+
+        protected override string Subject => entity;
+
+        public override Operand? Name(NameExpression name)
+        {
+            if (name.Segments.Count > 1)
+            {
+                Invalid(
+                    name.Location,
+                    "relationship navigation is not allowed in a check expression"
+                );
+
+                return null;
+            }
+
+            var segment = name.Segments[0];
+            var member = members.FirstOrDefault(x => x.Name == segment.Text);
+
+            if (member is null)
+            {
+                Report(
+                    DiagnosticDescriptors.ConstraintUnknownMember,
+                    segment.Location,
+                    segment.Text,
+                    entity
+                );
+
+                return null;
+            }
+
+            var column = EntityColumns.ValueColumn(member, convention);
+
+            return new Operand(
+                new ColumnExpr(null, column),
+                GoodbType.From(member.DslType),
+                member
+            );
+        }
+
+        public override Operand? Parameter(ParameterExpression parameter)
+        {
+            Invalid(parameter.Location, "a check takes no parameters");
+            return null;
+        }
+
+        public override Operand? ListParameter(ParameterExpression parameter) =>
+            Parameter(parameter);
+
+        public override Operand Literal(LiteralExpression literal, GoodbType type) =>
+            new(Definition(literal, type), type);
+
+        public override void Refused(
+            LiteralExpression literal,
+            GoodbType? expected,
+            PropertyModel? member
+        )
+        {
+            var descriptor = expected?.Name switch
+            {
+                "DateTime" => DiagnosticDescriptors.NotAnInstant,
+                "LocalDateTime" => DiagnosticDescriptors.NotALocalDateTime,
+                "Decimal" => DiagnosticDescriptors.NotADecimal,
+                _ => null,
+            };
+
+            // A number that the type of a numeric member cannot hold is refused for that, not for its kind.
+            var isOutOfReach =
+                literal.Kind == LiteralKind.Number
+                && member is not null
+                && GoodbType.From(member.DslType).IsNumeric;
+
+            if (member is null || isOutOfReach && descriptor is null)
+            {
+                base.Refused(literal, expected, member);
+                return;
+            }
+
+            if (descriptor is null)
+            {
+                var type = expected?.Name ?? member.DslType;
+
+                Report(
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                    literal.Location,
+                    literal.Text,
+                    type,
+                    member.Name,
+                    // A check has no word for true or false.
+                    type == "Bool"
+                        ? $"write check ({member.Name}) or check (!{member.Name})"
+                        : ConstraintArguments.HowToWrite(type)
+                );
+
+                return;
+            }
+
+            Report(descriptor, literal.Location, literal.Text, member.Name);
+        }
+
+        public override void Invalid(LocationInfo location, string message) =>
+            Report(DiagnosticDescriptors.UnrunnableCheck, location, entity, message);
+
+        public override void Incomparable(
+            Operand left,
+            Operand right,
+            LocationInfo location,
+            string problem
+        )
+        {
+            if (left.Member is null || right.Member is null)
+            {
+                base.Incomparable(left, right, location, problem);
+                return;
+            }
+
+            Report(
+                DiagnosticDescriptors.ComparedMembersOfOtherTypes,
+                location,
+                entity,
+                left.Type,
+                left.Member.Name,
+                right.Type,
+                right.Member.Name
+            );
+        }
+
+        public override void Unsupported(
+            PropertyModel? member,
+            GoodbType type,
+            ComparisonOperator comparison,
+            LocationInfo location
+        ) =>
+            Report(
+                DiagnosticDescriptors.ConstraintTypeMismatch,
+                location,
+                "check",
+                member?.Name ?? "a literal",
+                type
+            );
+
+        // The translator has refused a date and time that is not of its type.
+        private static SqlExpr Definition(LiteralExpression literal, GoodbType type)
+        {
+            if (type.Name == "DateTime" && InstantLiteral.TryParse(literal.Text, out var ticks))
+            {
+                return new InstantExpr(ticks);
+            }
+
+            if (
+                type.Name == "LocalDateTime"
+                && LocalDateTimeLiteral.TryParse(literal.Text, out var clock)
+            )
+            {
+                return new WallClockExpr(clock);
+            }
+
+            if (type.Name == "Date" && DateLiteral.TryParse(literal.Text, out var date))
+            {
+                return new DateExpr(date);
+            }
+
+            if (type.Name == "Time" && TimeLiteral.TryParse(literal.Text, out var time))
+            {
+                return new TimeExpr(time);
+            }
+
+            // SQLite stores a key in upper case; PostgreSQL reads any case.
+            if (type.Name == "Uuid" && UuidLiteral.TryParse(literal.Text, out var id))
+            {
+                return new LiteralExpr(literal.Kind, id.ToString("D").ToUpperInvariant());
+            }
+
+            // A Decimal that loses digits as a number is quoted, its sign included.
+            var isLongDecimal =
+                type == GoodbType.Decimal && DecimalLiteral.Sql(literal.Text) != literal.Text;
+
+            return new LiteralExpr(isLongDecimal ? LiteralKind.Text : literal.Kind, literal.Text);
+        }
+    }
+}

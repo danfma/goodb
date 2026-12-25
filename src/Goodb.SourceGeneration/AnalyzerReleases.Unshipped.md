@@ -9,8 +9,8 @@ ORM001  | GoodbQL | Error    | GoodbQL syntax error
 ORM002  | GoodbQL | Error    | Link targets an undefined entity
 ORM003  | GoodbQL | Error    | Unknown property type
 ORM010  | GoodbQL | Error    | Query targets an undefined entity
-ORM011  | GoodbQL | Error    | Query references an unknown column
-ORM012  | GoodbQL | Error    | Query references an undeclared parameter
+ORM011  | GoodbQL | Error    | Unknown member
+ORM012  | GoodbQL | Error    | Unknown name
 ORM013  | GoodbQL | Error    | Database name collision
 ORM020  | GoodbQL | Error    | Removed GoodbQL syntax
 ORM021  | GoodbQL | Error    | Subject is missing an explicit alias
@@ -32,9 +32,7 @@ ORM036  | GoodbQL | Error    | Invalid annotation or constraint target
 ORM037  | GoodbQL | Error    | Collection inside a collection
 ORM038  | GoodbQL | Error    | Collection without a reference back to its owner
 ORM039  | GoodbQL | Error    | Collection with more than one reference back to its owner
-ORM040  | GoodbQL | Error    | Optional filter in a query that reads relationships
 ORM041  | GoodbQL | Error    | Unsupported comparison
-ORM042  | GoodbQL | Error    | Update or delete filtered through a reference
 ORM043  | GoodbQL | Error    | Entity name declared by more than one module
 ORM044  | GoodbQL | Error    | With binding of another type than the member
 ORM045  | GoodbQL | Error    | With binding that is not one value
@@ -52,6 +50,24 @@ ORM056  | GoodbQL | Error    | Reserved unit name in a group
 ORM057  | GoodbQL | Error    | Two units of one name in a group
 ORM058  | GoodbQL | Error    | Value of another type than the member
 ORM059  | GoodbQL | Error    | Clause the unit cannot use
+ORM060  | GoodbQL | Error    | Name with a prefix
+ORM061  | GoodbQL | Error    | Optional parameter in a clause that does not depend on it
+ORM062  | GoodbQL | Error    | Optional parameter in a mutation
+ORM063  | GoodbQL | Error    | Required parameter after an optional one
+ORM064  | GoodbQL | Error    | Unusable name
+ORM065  | GoodbQL | Error    | Invalid expression
+ORM066  | GoodbQL | Warning  | Case changed for ASCII letters only on SQLite
+ORM067  | GoodbQL | Warning  | Page without an order
+ORM068  | GoodbQL | Error    | Negative page bound
+ORM069  | GoodbQL | Error    | Invalid when
+ORM070  | GoodbQL | Error    | Comparison of a value with itself
+ORM071  | GoodbQL | Error    | Condition that reads no member
+ORM072  | GoodbQL | Error    | Calculation that does not read the member it is named after
+ORM090  | GoodbQL | Error    | Conflict target that is not a key
+ORM091  | GoodbQL | Error    | Conflict key assigned on conflict
+ORM092  | GoodbQL | Error    | Ignore in a binding
+ORM093  | GoodbQL | Error    | Upsert form not supported
+ORM094  | GoodbQL | Error    | Update on conflict of a versioned entity
 ORM095  | GoodbQL | Error    | Missing module declaration
 ORM096  | GoodbQL | Error    | Reference to an abstract entity
 ORM098  | GoodbQL | Error    | Relationship over an entity without a single-column key
@@ -64,3 +80,4 @@ ORM130  | GoodbQL | Error    | Parameter or binding declared twice
 ORM131  | GoodbQL | Error    | Two generated types of one name
 ORM132  | GoodbQL | Error    | Check that a database cannot run
 ORM133  | GoodbQL | Error    | Entity without a column
+ORM150  | GoodbQL | Error    | Returning that cannot tell a missing row

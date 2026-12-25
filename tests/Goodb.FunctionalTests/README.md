@@ -28,7 +28,7 @@ dotnet test tests/Goodb.FunctionalTests/Goodb.FunctionalTests.csproj --treenode-
 ## Layout
 
 ```text
-Domain/      GoodbQL (.dqls/.dql) for both modules + user-owned records
+Domain/      GoodbQL (.goql)      for both modules + user-owned records
              → generated namespaces Goodb.FunctionalTests.Domain.Todo / .Scheduling
 Infra/       one shared PostgreSQL Testcontainers fixture → namespace ...Infra
 UseCases/

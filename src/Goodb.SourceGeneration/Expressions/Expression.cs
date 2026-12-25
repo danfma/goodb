@@ -1,0 +1,308 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Expressions;
+
+/// <summary>
+/// A boolean expression or one of its operands, as written (016 FR-020): each node keeps its location, and any
+/// node can be replaced with <c>with</c>.
+/// </summary>
+internal abstract record Expression(LocationInfo Location)
+{
+    /// <summary>The expressions this one is made of.</summary>
+    public virtual IEnumerable<Expression> Children => [];
+
+    /// <summary>Whether it reads a member of another entity, as <c>alias.reference.member</c> does.</summary>
+    public bool Navigates =>
+        DescendantsAndSelf().OfType<NameExpression>().Any(x => x.Segments.Count > 2);
+
+    /// <summary>The expression without the parentheses written around it.</summary>
+    public Expression Unwrapped => this is GroupedExpression group ? group.Inner.Unwrapped : this;
+
+    /// <summary>What tells two nodes of one kind apart besides their parts.</summary>
+    protected abstract string Detail { get; }
+
+    /// <summary>The conditions joined by <c>&amp;&amp;</c> here; parentheses keep theirs together.</summary>
+    public IEnumerable<Expression> Conjuncts() =>
+        this is LogicalExpression { Operator: LogicalOperator.And } and
+            ? and.Left.Conjuncts().Concat(and.Right.Conjuncts())
+            : [this];
+
+    public IEnumerable<Expression> DescendantsAndSelf() =>
+        new[] { this }.Concat(Children.SelectMany(x => x.DescendantsAndSelf()));
+
+    /// <summary>Whether both say the same, wherever they are written and with whatever parentheses.</summary>
+    public bool IsSameAs(Expression other)
+    {
+        var one = Unwrapped;
+        var two = other.Unwrapped;
+
+        return one.GetType() == two.GetType()
+            && one.Detail == two.Detail
+            && one.Children.Count() == two.Children.Count()
+            && one.Children.Zip(two.Children, (x, y) => x.IsSameAs(y)).All(x => x);
+    }
+}
+
+internal enum LogicalOperator
+{
+    And,
+    Or,
+}
+
+internal enum ComparisonOperator
+{
+    Equal,
+    NotEqual,
+    Less,
+    LessOrEqual,
+    Greater,
+    GreaterOrEqual,
+}
+
+internal static class ComparisonOperators
+{
+    public static string Symbol(this ComparisonOperator comparison) =>
+        comparison switch
+        {
+            ComparisonOperator.Equal => "==",
+            ComparisonOperator.NotEqual => "!=",
+            ComparisonOperator.Less => "<",
+            ComparisonOperator.LessOrEqual => "<=",
+            ComparisonOperator.Greater => ">",
+            ComparisonOperator.GreaterOrEqual => ">=",
+            _ => throw new System.NotSupportedException($"Unknown comparison: {comparison}"),
+        };
+}
+
+internal enum ArithmeticOperator
+{
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Modulo,
+}
+
+internal enum LiteralKind
+{
+    Text,
+    Number,
+    Boolean,
+}
+
+internal sealed record LogicalExpression(
+    LogicalOperator Operator,
+    Expression Left,
+    Expression Right,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => Operator.ToString();
+
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+internal sealed record NotExpression(Expression Operand, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+
+    public override IEnumerable<Expression> Children => [Operand];
+}
+
+/// <summary>Authored parentheses. They are part of the tree so that a <c>check</c> is written back as it was.</summary>
+internal sealed record GroupedExpression(Expression Inner, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+
+    public override IEnumerable<Expression> Children => [Inner];
+}
+
+/// <summary><c>+ - * / %</c> between two values; the location is the operator's.</summary>
+internal sealed record ArithmeticExpression(
+    Expression Left,
+    ArithmeticOperator Operator,
+    Expression Right,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => Operator.ToString();
+
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+/// <summary>Unary <c>-</c> before something that is not a number literal.</summary>
+internal sealed record NegationExpression(Expression Operand, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+
+    public override IEnumerable<Expression> Children => [Operand];
+}
+
+internal enum BitOperator
+{
+    And,
+    Or,
+}
+
+internal enum PrefixOperator
+{
+    Plus,
+    Complement,
+}
+
+/// <summary><c>&amp;</c> or <c>|</c> between two whole numbers, which only a <c>check</c> writes.</summary>
+internal sealed record BitExpression(
+    Expression Left,
+    BitOperator Operator,
+    Expression Right,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => ArithmeticTranslator.Symbol(Operator);
+
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+/// <summary><c>+</c> or <c>~</c> before a value, which only a <c>check</c> writes.</summary>
+internal sealed record PrefixExpression(
+    PrefixOperator Operator,
+    Expression Operand,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => ArithmeticTranslator.Symbol(Operator);
+
+    public override IEnumerable<Expression> Children => [Operand];
+}
+
+/// <summary><c>receiver.Method(arguments)</c>; the location is the method's name.</summary>
+internal sealed record CallExpression(
+    Expression Receiver,
+    string Method,
+    EquatableArray<Expression> Arguments,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => Method;
+
+    public override IEnumerable<Expression> Children => [Receiver, .. Arguments];
+}
+
+/// <summary>
+/// <c>.name</c> after something that is not itself a name, as in <c>a.title.Trim().Length</c>; the location is the
+/// property's name.
+/// </summary>
+internal sealed record PropertyExpression(Expression Receiver, string Name, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => Name;
+
+    public override IEnumerable<Expression> Children => [Receiver];
+}
+
+/// <summary><c>operand like pattern</c>; the location is the word's.</summary>
+internal sealed record LikeExpression(Expression Operand, Expression Pattern, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+
+    public override IEnumerable<Expression> Children => [Operand, Pattern];
+}
+
+/// <summary><c>condition ? then : otherwise</c>; the location is the <c>?</c>.</summary>
+internal sealed record ChoiceExpression(
+    Expression Condition,
+    Expression Then,
+    Expression Otherwise,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+
+    public override IEnumerable<Expression> Children => [Condition, Then, Otherwise];
+}
+
+/// <summary><c>left ?? right</c>; the location is the operator's.</summary>
+internal sealed record CoalesceExpression(Expression Left, Expression Right, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => string.Empty;
+
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+/// <summary>A comparison; its location is the operator's.</summary>
+internal sealed record ComparisonExpression(
+    Expression Left,
+    ComparisonOperator Operator,
+    Expression Right,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => Operator.ToString();
+
+    public override IEnumerable<Expression> Children => [Left, Right];
+}
+
+/// <summary><c>is null</c>, or <c>is not null</c> when negated.</summary>
+internal sealed record NullTestExpression(Expression Operand, bool Negated, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => Negated.ToString();
+
+    public override IEnumerable<Expression> Children => [Operand];
+}
+
+/// <summary>
+/// <c>in</c>, or <c>not in</c> when negated. The list is either <paramref name="Parameter"/> or the literal
+/// <paramref name="Items"/>; the location is the operator's.
+/// </summary>
+internal sealed record MembershipExpression(
+    Expression Operand,
+    ParameterExpression? Parameter,
+    EquatableArray<LiteralExpression> Items,
+    bool Negated,
+    LocationInfo Location
+) : Expression(Location)
+{
+    protected override string Detail => Negated.ToString();
+
+    public override IEnumerable<Expression> Children =>
+        Parameter is null ? [Operand, .. Items] : [Operand, Parameter];
+}
+
+/// <summary>One part of a dotted name.</summary>
+internal sealed record NameSegment(string Text, LocationInfo Location);
+
+/// <summary>A dotted name: a member path from an alias, a member in a <c>check</c>, or a <c>with</c> binding.</summary>
+internal sealed record NameExpression(EquatableArray<NameSegment> Segments, LocationInfo Location)
+    : Expression(Location)
+{
+    /// <summary>The name as it is written.</summary>
+    public string Path => string.Join(".", Segments.Select(x => x.Text));
+
+    protected override string Detail => Path;
+
+    /// <summary>Whether it reads a member of the row of that alias; a name alone never does.</summary>
+    public bool ReadsMemberOf(string alias) => Segments.Count > 1 && Segments[0].Text == alias;
+}
+
+/// <summary>A parameter, or what stands where only one can.</summary>
+internal sealed record ParameterExpression(string Name, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => Name;
+}
+
+/// <summary>A literal; <paramref name="Text"/> is its value, without quotes and with escapes decoded.</summary>
+internal sealed record LiteralExpression(LiteralKind Kind, string Text, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => Kind + ":" + Text;
+}

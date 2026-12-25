@@ -23,7 +23,7 @@ public sealed class SchemaNameEmitTests
             entity Order db("tb_orders") { {{Id}} customer: Customer; }
             entity Note { {{Id}} }
 
-            query orders() { from Order o select { id = o.customer.id } }
+            query orders() { from o in Order select { id = o.customer.id } }
             """
         );
 
@@ -47,7 +47,7 @@ public sealed class SchemaNameEmitTests
             """,
             """
             module sales db("Crm");
-            query customers() { from Customer c select c }
+            query customers() { from c in Customer select c }
             """
         );
 
@@ -64,7 +64,7 @@ public sealed class SchemaNameEmitTests
             """,
             """
             module sales;
-            query customers() { from Customer c select c }
+            query customers() { from c in Customer select c }
             """
         );
 
@@ -100,7 +100,7 @@ public sealed class SchemaNameEmitTests
             """,
             """
             module sales db("crm");
-            query customers() { from Customer c select c }
+            query customers() { from c in Customer select c }
             """
         );
 

@@ -18,48 +18,52 @@ public sealed class GeneratedNameTests
         """;
 
     [Test]
-    [Arguments("query q() { from A a select {\n a_b = a.id, aB = a.name } }", "ORM028", "'a_b'")]
-    [Arguments("query q() { from A a select {\n x = a.id, x = a.name } }", "ORM028", "'x'")]
-    [Arguments("query q() { from A a select {\n a.name, a.name } }", "ORM028", "'name'")]
-    [Arguments("query q() { from A a select a {\n name name } }", "ORM028", "'name'")]
+    [Arguments("query q() { from a in A select {\n a_b = a.id, aB = a.name } }", "ORM028", "'a_b'")]
+    [Arguments("query q() { from a in A select {\n x = a.id, x = a.name } }", "ORM028", "'x'")]
+    [Arguments("query q() { from a in A select {\n a.name, a.name } }", "ORM028", "'name'")]
+    [Arguments("query q() { from a in A select a {\n name name } }", "ORM028", "'name'")]
     [Arguments(
         "mutation u() { delete A a where a.id == id returning {\n a.name, a.name } }",
         "ORM028",
         "'name'"
     )]
-    [Arguments("query q() { from A a select {\n equals = a.id } }", "ORM115", "'equals'")]
-    [Arguments("query q() { from A a select {\n to_string = a.id } }", "ORM115", "'to_string'")]
+    [Arguments("query q() { from a in A select {\n equals = a.id } }", "ORM115", "'equals'")]
+    [Arguments("query q() { from a in A select {\n to_string = a.id } }", "ORM115", "'to_string'")]
     [Arguments(
-        "query q() { from A a select {\n get_hash_code = a.id } }",
+        "query q() { from a in A select {\n get_hash_code = a.id } }",
         "ORM115",
         "'get_hash_code'"
     )]
-    [Arguments("query q() { from A a select {\n get_type = a.id } }", "ORM115", "'get_type'")]
+    [Arguments("query q() { from a in A select {\n get_type = a.id } }", "ORM115", "'get_type'")]
     [Arguments(
-        "query q() { from A a select {\n equality_contract = a.id } }",
+        "query q() { from a in A select {\n equality_contract = a.id } }",
         "ORM115",
         "'equality_contract'"
     )]
     [Arguments(
-        "query q() { from A a select {\n print_members = a.id } }",
+        "query q() { from a in A select {\n print_members = a.id } }",
         "ORM115",
         "'print_members'"
     )]
-    [Arguments("query q() { from A a select {\n deconstruct = a.id } }", "ORM115", "'deconstruct'")]
     [Arguments(
-        "query q() { from A a select {\n reference_equals = a.id } }",
+        "query q() { from a in A select {\n deconstruct = a.id } }",
+        "ORM115",
+        "'deconstruct'"
+    )]
+    [Arguments(
+        "query q() { from a in A select {\n reference_equals = a.id } }",
         "ORM115",
         "'reference_equals'"
     )]
     [Arguments(
-        "query q() { from A a select {\n memberwise_clone = a.id } }",
+        "query q() { from a in A select {\n memberwise_clone = a.id } }",
         "ORM115",
         "'memberwise_clone'"
     )]
-    [Arguments("query q() { from A a select {\n clone = a.id } }", "ORM115", "'clone'")]
-    [Arguments("query q() { from A a select {\n q_result = a.id } }", "ORM115", "'q_result'")]
-    [Arguments("query q() { from A a select {\n _ = a.id } }", "ORM115", "'_'")]
-    [Arguments("query q() { from A a select {\n _1 = a.id } }", "ORM115", "'_1'")]
+    [Arguments("query q() { from a in A select {\n clone = a.id } }", "ORM115", "'clone'")]
+    [Arguments("query q() { from a in A select {\n q_result = a.id } }", "ORM115", "'q_result'")]
+    [Arguments("query q() { from a in A select {\n _ = a.id } }", "ORM115", "'_'")]
+    [Arguments("query q() { from a in A select {\n _1 = a.id } }", "ORM115", "'_1'")]
     public async Task Result_member_that_C_sharp_cannot_take_is_refused(
         string unit,
         string id,
@@ -88,7 +92,7 @@ public sealed class GeneratedNameTests
     {
         var goql =
             $"module app;\nentity A {{ id: Int {{ constraint primary; }}\n {member}: String; }}\n"
-            + "query q() { from A a select a }";
+            + "query q() { from a in A select a }";
 
         var diagnostic = await AssertRefused(goql, id, $"'{member}'", 3);
 
@@ -147,8 +151,8 @@ public sealed class GeneratedNameTests
               label: String { annotation column("status"); }
               same: String { annotation column("equals"); }
             }
-            query q() { from Status s select { is_equal = s.same, label = s.label } }
-            query shaped() { from Status s select s { label same } }
+            query q() { from s in Status select { is_equal = s.same, label = s.label } }
+            query shaped() { from s in Status select s { label same } }
             """;
 
         await Assert.That(Diagnostics(goql)).IsEmpty();
@@ -156,21 +160,24 @@ public sealed class GeneratedNameTests
     }
 
     [Test]
-    [Arguments("query q() { from A a select a }\nquery q() { from A a select a }", "ORM057")]
-    [Arguments("query q() { from A a select a }\nquery Q() { from A a select a }", "ORM057")]
-    [Arguments("query a_b() { from A a select a }\nquery aB() { from A a select a }", "ORM057")]
+    [Arguments("query q() { from a in A select a }\nquery q() { from a in A select a }", "ORM057")]
+    [Arguments("query q() { from a in A select a }\nquery Q() { from a in A select a }", "ORM057")]
+    [Arguments(
+        "query a_b() { from a in A select a }\nquery aB() { from a in A select a }",
+        "ORM057"
+    )]
     [Arguments(
         "mutation m() { insert A a { a.id = 1 a.name = \"a\" } }\nmutation m() { insert A a { a.id = 1 a.name = \"a\" } }",
         "ORM057"
     )]
     [Arguments(
-        "query q() { from A a select a }\nmutation q() { insert A a { a.id = 1 a.name = \"a\" } }",
+        "query q() { from a in A select a }\nmutation q() { insert A a { a.id = 1 a.name = \"a\" } }",
         "ORM057"
     )]
-    [Arguments("\nquery _() { from A a select a }", "ORM115")]
+    [Arguments("\nquery _() { from a in A select a }", "ORM115")]
     [Arguments("\nmutation _() { insert A a { a.id = 1 a.name = \"a\" } }", "ORM115")]
-    [Arguments("group g {\n query _() { from A a select a } }", "ORM115")]
-    [Arguments("\nquery app_queries() { from A a select a }", "ORM115")]
+    [Arguments("group g {\n query _() { from a in A select a } }", "ORM115")]
+    [Arguments("\nquery app_queries() { from a in A select a }", "ORM115")]
     public async Task Unit_name_that_C_sharp_cannot_take_is_refused(string units, string id)
     {
         var diagnostic = Diagnostics($"{Schema}\n{units}");
@@ -189,7 +196,7 @@ public sealed class GeneratedNameTests
     [Test]
     public async Task Units_of_one_name_in_two_files_are_refused()
     {
-        const string unit = "query q() { from A a select a }";
+        const string unit = "query q() { from a in A select a }";
 
         var diagnostics = GeneratorTestHarness
             .CreateDriver(

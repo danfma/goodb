@@ -23,7 +23,7 @@ public sealed class UnsupportedClauseTests
     [Arguments("select p { first } into Person")]
     public async Task Into_outside_a_composition_is_refused(string select)
     {
-        var diagnostics = Diagnostics($"query q() {{ from P p {select} }}");
+        var diagnostics = Diagnostics($"query q() {{ from p in P {select} }}");
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM059"]);
 
@@ -40,11 +40,11 @@ public sealed class UnsupportedClauseTests
     {
         var diagnostics = Diagnostics($"mutation m(id: Int, first: optional String) {{ {body} }}");
 
-        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM059"]);
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM062"]);
 
         await Assert
             .That(diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
-            .Contains("conditional assignments");
+            .Contains("cannot be optional in a mutation");
     }
 
     private static IReadOnlyList<Diagnostic> Diagnostics(string unit) =>

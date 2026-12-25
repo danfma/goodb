@@ -2,13 +2,15 @@
 
 GoodbQL unit files use the `.goql` extension. They contain read `query` units and write `mutation` units.
 
-The current grammar is a LINQ/SQL-style syntax with explicit aliases, alias-qualified members, brace-delimited blocks, and C#/TypeScript-style operators.
+The grammar is a LINQ-style syntax with explicit aliases, alias-qualified members, brace-delimited blocks, and C#/TypeScript-style operators.
+A parameter is written by its name alone, where it is declared and where it is used, as in a C# lambda or a LINQ query. `@` belongs to
+the annotations of the schema and is not used in a unit (`ORM060`).
 
 ## Query
 
-```dql
-query users_by_email(email: string) {
-  from User u
+```goql
+query users_by_email(email: String) {
+  from u in User
   where u.email == email
   select u
 }
@@ -17,18 +19,97 @@ query users_by_email(email: string) {
 Query clause order is:
 
 ```text
-from -> where? -> order by* -> select
+from -> where* -> order by -> skip -> take -> select
 ```
 
-Members must be alias-qualified, such as `u.email`. Leading-dot members like `.email` are not valid.
+Members are always read through their alias, such as `u.email`. See [Names](#names).
+
+## Names
+
+A member has the alias of its entity in front (`p.name`), so a bare name in an expression is never a member. It is a parameter, a
+`with` binding, or a name that a clause introduces.
+
+```goql
+query search(name: optional String, ids: List<Int>, page: Int) {
+  from p in Product
+  where p.name == name when name
+  where p.id in ids
+  order by p.id
+  skip page take 20
+  select p
+}
+```
+
+- **One name, one thing.** A parameter and an alias, a parameter and a `with` binding, or a binding and an alias cannot share a name
+  (`ORM064`, naming both). An inner scope does not hide an outer name. The command in the parentheses of a `with` binding is a scope of
+  its own, which sees the parameters and the bindings before it, so two bindings may use the same alias inside their parentheses.
+- **Unknown names.** A bare name that is none of these is a build error that suggests the closest name in scope (`ORM012`), or
+  `p.name` when the entity in scope has that member (`ORM024`).
+- **Words of the language** such as `order`, `by`, `from`, `skip`, `take` or `when` can name a parameter: the position decides, as in
+  `skip skip take take` or `x.order = order`. `true`, `false`, `null` and `not` cannot (`ORM064`).
+
+### A forgotten alias
+
+`where id == id` would compare a parameter with itself and, in a `delete`, remove every row. It does not build:
+
+- a comparison of an expression with itself is an error everywhere, `p.id == p.id` and `s.Contains(s)` included (`ORM070`);
+- each condition joined by `&&` at the top of a `where` has to read a member, so `id == 1` and `all` alone are errors that suggest the
+  alias (`ORM071`). Inside `||` a condition without a member is valid, as in `all || p.owner == owner`;
+- in a calculation assigned to a member, a bare name equal to that member is an error when the calculation does not read the member
+  itself (`ORM072`): in `p.total = total + amount`, write `p.total` for the member, or give the parameter another name.
+  `p.total = total`, `p.total = p.total + total` and `p.total += total` are valid. In an `insert` no member can be read, so the
+  parameter needs another name.
+
+The conditions of a schema `check` name members without an alias and have no parameters; these rules do not apply to them.
+
+## Order
+
+`order by` takes any sortable expression that reads at least one member, each key `ascending` (the default) or `descending`:
+
+```goql
+query posts_by_weight(bonus: Int) {
+  from p in Post
+  order by p.author.name, p.title.Length * 2 + bonus descending, p.summary ?? p.title
+  select p
+}
+```
+
+A member may be reached through references. An `optional` parameter cannot appear in `order by` or in `select`. A key that can be missing
+(an optional member, one behind an optional reference, or an expression with such an operand) follows the same rule. A missing value sorts as in C# `OrderBy` on every
+database: first when ascending, last when descending.
+
+PostgreSQL does the opposite by itself, so for such a key the SQL says `NULLS FIRST` or `NULLS LAST`. An index with the default
+order cannot serve such a clause, and PostgreSQL sorts the rows instead. Where that matters, create the index in your own migration as
+`(column ASC NULLS FIRST)`, which serves a sort on that column in either direction. Required members, and SQLite, are not affected.
+
+### Text
+
+The order of texts is the database's: Goodb writes no `COLLATE`, for `order by` as for `<`, `<=`, `>` and `>=` between texts.
+PostgreSQL follows the collation of the database; SQLite compares bytes, so capital letters come before small ones and accented
+letters come last. With the words `ana`, `Bruno` and `Álvaro`:
+
+```goql
+query words_in_order() { from w in Word order by w.text select { w.text } }
+
+mutation remove_words_below(bound: String) { delete Word w where w.text < bound }
+```
+
+| | PostgreSQL (`en_US.utf8`) | SQLite |
+| --- | --- | --- |
+| `words_in_order()` | `Álvaro`, `ana`, `Bruno` | `Bruno`, `ana`, `Álvaro` |
+| `remove_words_below("C")` removes | all three | `Bruno` |
+
+So the collation also decides which rows a range filter of an `update` or a `delete` reaches. `==` and `!=` are not affected by it
+(with a deterministic collation, which PostgreSQL databases have unless one of your own says otherwise). The collation of a PostgreSQL
+database depends on where it was created: the `-alpine` images, for one, order `en_US.utf8` as bytes.
 
 ## Projection Query
 
-```dql
-query user_contacts(since: datetime) {
-  from User u
+```goql
+query user_contacts(since: DateTime) {
+  from u in User
   where u.created_at >= since
-  order by u.email asc
+  order by u.email ascending
   select {
     u.id
     u.email
@@ -38,13 +119,163 @@ query user_contacts(since: datetime) {
 
 `select u` returns full entities. `select { ... }` returns a distinct generated projection type with exactly the selected members.
 
+## Parameters
+
+The generated method declares the parameters in the order of the unit, so every required parameter comes before the optional ones
+(`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be called `cancellationToken`, start with
+`__`, or be declared twice (`ORM064`).
+
+## Predicates
+
+From the tightest to the loosest: `.member` and `.Method()`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
+`like`, which do not chain); `&&`; `||`; `??`; `c ? a : b`. Parentheses group.
+
+| Form | Meaning |
+| --- | --- |
+| `==` `!=` `<` `<=` `>` `>=` | Comparison of members, parameters and literals of compatible types. |
+| `a && b`, `a \|\| b`, `!(a)` | Logic. `!` applies to a boolean member, to a call that returns `Bool`, or to parentheses. |
+| `x is null`, `x is not null` | Whether a value is missing. `== null` is an error. |
+| `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
+| `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
+
+`where` may be repeated, and every clause applies:
+
+```goql
+query posts_to_review(author: String) {
+  from p in Post
+  where p.status == "draft" || p.status == "review"
+  where p.author.email == author && p.deleted_at is null
+  select p
+}
+```
+
+Comparisons with a missing value follow SQL: `p.status != "draft"` does not return a row without a status. This differs from C#.
+
+A condition may navigate references, such as `p.author.email`. A reference that is absent on a row does not drop the row when
+another side of `||` matches.
+
+`in` sends a list parameter as one value, so the statement is the same for any number of items. An empty list matches nothing, and
+`not in` with an empty list matches everything.
+
+A date, time or UUID has no literal in a `where`: pass it as a parameter.
+
+## Arithmetic
+
+`+ - * / %` and unary `-` work on numbers, in `where`, in the members of `select { … }`, in `order by` and on the right side of an
+assignment. A `check` constraint takes none of them. The result type is the one C# would give:
+
+| Operands | Result |
+| --- | --- |
+| `Byte`, `Short`, `Int` with each other | `Int` |
+| `Long` with `Byte` … `Long` | `Long` |
+| `Float` with `Byte` … `Float` | `Float` |
+| `Double` with `Byte` … `Double` | `Double` |
+| `Decimal` with `Byte` … `Long` or `Decimal` | `Decimal` |
+| `Decimal` with `Float` or `Double` | build error, in arithmetic and in comparisons |
+| `Char`, `Bool`, `Uuid`, dates, times, JSON | build error |
+
+- Unary `-` gives `Int` for `Byte`, `Short` and `Int`, and the operand's type otherwise.
+- A number literal takes the type of the other side when its value fits; otherwise a whole number is an `Int`, `Long` or `Decimal`, and a
+  number with a fraction a `Double`.
+- Integer division truncates towards zero, and `%` takes the sign of the dividend. A literal zero divisor of an integer or `Decimal` is a
+  build error. `%` of a `Float` or `Double` is a build error.
+
+### Decimal
+
+Both databases give the same digits. `+ - * %` are exact, and `/` is rounded to 12 decimal places, half away from zero. A computed value
+that is stored or returned is rounded, only when it is longer, to the 28 significant digits a `decimal` holds. SQLite computes with
+functions the provider registers on every connection (`goodb_decimal_*`), so SQL run by another tool on the same file does not have them.
+
+A whole number compared with a `Decimal` is compared exactly, as in C#: `a.n == x` with `x = 1.0000000000000000001` is false for `n = 1`.
+A whole number compared with a `Float` or a `Double` is converted to it first, as in C#: `a.n == x` with a `Float` `x = 16777216` is
+true for `n = 16777217`. SQLite has no single precision, so the provider registers the function `goodb_single` for it; a `check` that
+compares an `Int` or a `Long` column with a `Float` uses it, and another tool writing to such a table needs it too.
+
+A `check`, `min`, `max`, `range` or `one_of` of the schema that makes such a comparison now writes the conversion in its definition, so the
+next migration drops and adds that constraint, which needs `--allow-destructive`.
+
+On SQLite, an equality or `in` with an integer column still uses the column's index; `<`, `<=`, `>`, `>=` between an integer column and a
+`Decimal` do not.
+
+### Where The Databases Differ
+
+| Case | PostgreSQL | SQLite |
+| --- | --- | --- |
+| Integer beyond the range of its type | The statement fails, for a `Byte` too, which is a `smallint`. | Stored or computed in 64 bits; reading it as the member's type fails. |
+| Integer or real divided by zero | The statement fails. | NULL: a `where` drops the row, a required column refuses it, an optional one stores it, and a required selected value fails to read. |
+| `Decimal` divided by zero | The statement fails. | The statement fails. |
+| `Float` | Single precision. | Double precision: the last digits can differ. |
+| Writing a `Float` or `Double` NaN | Stored. | The call throws. |
+| Writing text with a NUL character | The call throws. | Stored. |
+| Writing text with an unpaired surrogate | The call throws. | Stored with U+FFFD in its place, without an error. |
+| `-0.0` in a `Float` or `Double` | Read back as written. | Read back as `0.0`. |
+| Scale of a `Decimal` | Kept: `1.50` is read back as `1.50`. | Not kept: `1.50` is read back as `1.5`, and `100` as `100.0`. The values are equal. |
+
+## Text
+
+| Form | Meaning |
+| --- | --- |
+| `a + b` | Concatenation of `String` and `Char`, at least one a `String`. |
+| `s.Contains(x)`, `s.StartsWith(x)`, `s.EndsWith(x)` | `x` taken literally, case-sensitive. An empty `x` matches every text that is not missing. |
+| `s like "a%_"` | A **literal** pattern, case-sensitive: `%` is any run, `_` one character, `\\%`, `\\_`, `\\\\` are themselves. A parameter is a build error. |
+| `s.ToLower()`, `s.ToUpper()` | SQLite changes ASCII letters only (warning `ORM066`); PostgreSQL follows the collation of the database. |
+| `s.Trim()` | Removes what C# `char.IsWhiteSpace` accepts. |
+| `s.Length` | An `Int` counting code points, not the UTF-16 units of C#. |
+
+Concatenation follows SQL: if **either side is missing, the result is missing**. C# would treat it as empty text. Write
+`(u.nickname ?? "") + u.name` to get that.
+
+## Choices
+
+`c ? a : b` takes a `Bool` condition and two values of one type, or numbers of which one converts implicitly to the other. A missing
+condition takes `b`. `a ?? b` gives `a`, or `b` when `a` is missing; `a` must be able to be missing unless it is a `String`.
+
+## Optional Filters
+
+A clause that depends on an `optional` parameter says so with `when`:
+
+```goql
+query search_posts(status: String, author: optional String, title: optional String) {
+  from p in Post
+  where p.status == status
+  where p.author.email == author when author
+  where p.title == title || p.status == title when title
+  select p
+}
+```
+
+The clause is part of the command only when the caller supplied the value, and then as a whole. `when` takes one optional parameter, or
+several joined by `&&`. It asks whether the value was supplied: `when flag` on an `optional Bool` also applies for `false`.
+
+An optional parameter used in a clause whose `when` does not name it is an error that shows the clause to write (`ORM061`). The SQL is
+assembled from pieces fixed at build time.
+
+## Paging
+
+```goql
+query user_page(offset: Int, size: Int) {
+  from u in User
+  order by u.email
+  skip offset
+  take size
+  select u
+}
+```
+
+`skip` and `take` accept an integer literal or parameter, and may take a `when` like `where` does. A negative literal is a build error
+(`ORM068`); a negative argument throws `ArgumentOutOfRangeException`. Without `order by` the page is not deterministic (`ORM067`,
+a warning).
+
+In a shape with a collection, the page counts root rows and is chosen before the children are read, so only the children of the page's
+rows are read.
+
 ## Shape Query
 
 A shape selects an object with its relationships, in one round trip. Braces after a reference or a collection choose its members:
 
-```dql
+```goql
 query article_with_tags(id: Uuid) {
-  from Article a
+  from a in Article
   where a.id == id
   select a {
     title,
@@ -61,8 +292,6 @@ The result is a tree of immutable records: `Writer` is a nested record, nullable
 - An element can select references at any depth, but not another collection (`ORM037`).
 - The collection's entity needs one reference back to the owner, such as `Tag.article`: without any (`ORM038`) or with several
   (`ORM039`), its elements cannot be told.
-- A filter may navigate references, as in `where a.writer.name == name`, whether or not the shape selects them. An `optional`
-  parameter cannot be used yet in the filter of a query with a shape, a composition or a navigated filter (`ORM040`).
 
 A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
 member is null for a row without one, so a record named in `into` has to declare it as nullable.
@@ -71,9 +300,9 @@ member is null for a row without one, so a record named in `into` has to declare
 
 A composition may build a type you declare, such as a record of your application layer:
 
-```dql
+```goql
 query article_feed(id: Uuid) {
-  from Article a
+  from a in Article
   where a.id == id
   select { headline = a.title, authorName = a.writer.name } into MyApp.ArticleFeedDto
 }
@@ -93,8 +322,8 @@ Only a composition takes `into`: after a `select` of an entity, of members or of
 
 ## Mutation
 
-```dql
-mutation create_user(id: uuid, email: string, created_at: datetime, version: int) {
+```goql
+mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int) {
   insert User u {
     u.id = id
     u.email = email
@@ -104,15 +333,37 @@ mutation create_user(id: uuid, email: string, created_at: datetime, version: int
 }
 ```
 
-Mutations support `insert`, `update`, and `delete` command forms. Assignment uses single `=` inside insert/set bodies. Comparisons use `==`, `!=`, `<`, `<=`, `>`, and `>=`.
+Mutations support `insert`, `update`, and `delete`. Assignment uses a single `=` inside insert and set bodies.
 
-The `where` of an `update` or `delete` compares members of the entity itself. A filter through a reference, such as
-`where p.author.email == email`, is a build error (`ORM042`): query the keys of the rows
-to change first, then run a mutation that filters by key for each one. A transaction makes those writes atomic, but by
-default it does not stop another session from changing the rows between the query and the writes.
+The right side may be computed. In `set`, it may read members of the row being changed (not through a reference), and `+=` and `-=` add to
+and subtract from the stored value:
 
-A parameter of a mutation is required. `optional` is a build error (`ORM059`): leaving an assignment or a condition out
-of the statement when a value is absent is not supported yet.
+```goql
+mutation take_stock(id: Uuid, n: Int) {
+  update Product p
+  where p.id == id && p.stock >= n
+  set {
+    p.stock -= n
+    p.sold = p.sold + n
+  }
+}
+```
+
+The computation happens in the database, so no read comes first and concurrent commands do not lose each other's changes. A computed value
+must convert implicitly to the member, as in C#, and must not be able to be missing when the member is required. `+=` also appends text. A
+missing stored value stays missing. An `insert` has no stored row, so it takes computations over parameters and literals only.
+
+The `where` of an `update` or `delete` takes the same predicates as a query, including references:
+
+```goql
+mutation archive_posts_of(email: String) {
+  update Post p
+  where p.author.email == email && p.status != "archived"
+  set { p.status = "archived" }
+}
+```
+
+A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would widen the rows it changes.
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
 twice (`ORM028`), a function other than `std::now()` (`ORM059`), and an `insert` that leaves out a required member or
@@ -122,10 +373,10 @@ it as an identity: such a member cannot be left out of an `insert` yet.
 
 ## Returning
 
-`returning` controls mutation result shape:
+`returning` controls the result of a mutation:
 
-```dql
-mutation create_user_id(id: uuid, email: string, created_at: datetime, version: int) {
+```goql
+mutation create_user_id(id: Uuid, email: String, created_at: DateTime, version: Int) {
   insert User u {
     u.id = id
     u.email = email
@@ -136,19 +387,73 @@ mutation create_user_id(id: uuid, email: string, created_at: datetime, version: 
 }
 ```
 
-Result shapes mirror query shapes:
-
 - `returning u` returns the entity.
 - `returning u.id` returns a scalar.
 - `returning { u.id, u.email }` returns a projection.
 
+On an `update` or a `delete`, the row may not be there:
+
+- The method returns a nullable result, and `null` means that no row matched: `User?`, a nullable projection, or the member
+  (`Guid?`). Not finding the row is an ordinary result, so the call does not fail and a transaction of the caller can commit.
+- `returning u.nickname` of an optional member is a build error (`ORM150`), because `null` would not say whether the row was
+  there. Write `returning { u.nickname }`.
+- When several rows match, all of them change, and the method returns the first one the database sends, which is not a
+  chosen one.
+
+An `insert`, with or without `on conflict … update`, always gives a row, so its result is not nullable.
+
+## Upsert
+
+An `insert` can say what to do when a row with its key already exists:
+
+```goodbql
+mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {
+  insert Product p {
+    p.id = id
+    p.name = name
+    p.unit_price = unit_price
+    p.units_in_stock = quantity
+  }
+  on conflict (p.id) update {
+    p.unit_price = unit_price
+    p.units_in_stock += quantity
+  }
+  returning p
+}
+```
+
+It is one statement (`INSERT … ON CONFLICT`), so two sessions that run it for the same key do not lose each other's changes.
+On an entity with one key, neither gets an error. Nothing is read before the write.
+
+With a second `unique` constraint, two sessions that insert the **same new row** together can fail on PostgreSQL with a unique
+violation (`23505`) on the other key, because `ON CONFLICT` watches only the key it names. This happens with `update` and with
+`ignore`. Run the call again: the row is there by then, and the call succeeds. Inside a transaction of yours, dispose it and run
+the whole unit of work again. Goodb does not retry by itself.
+
+- The members after `on conflict` are the primary key or one `unique` constraint of the entity, in any order; a reference stands for
+  its foreign key (`ORM090`).
+- With `update`, the row cannot be called `excluded` (`ORM093`); the database uses that name.
+- In `update`, `=` takes what it takes in `set`, and `+=` and `-=` change the stored value. A member on the right side is the stored
+  one. The block cannot assign a member of the key (`ORM091`) and cannot be empty.
+- `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
+- A conflict on another unique key is an error of the database.
+
+| Clause | The method returns |
+| --- | --- |
+| `update` | What a plain `insert` returns, read from the row as stored |
+| `ignore` | The same, nullable |
+
+In a `with` binding, `update` works like `insert`, and `ignore` is a build error (`ORM092`). An entity with a `concurrency` member
+takes `ignore` only (`ORM094`). The previous row (`old`), a condition on the update and many rows are not supported (`ORM093`). See
+[the specification](../../specs/023-upsert/spec.md).
+
 ## With Value Flow
 
-The current source and sample include `with` value flow for binding a command result and reusing it in a later command:
+`with` binds the result of a command so that a later one can use it:
 
-```dql
+```goql
 mutation create_user_with_post(
-  uid: uuid, email: string, created_at: datetime, version: int, pid: uuid, title: string) {
+  uid: Uuid, email: String, created_at: DateTime, version: Int, pid: Uuid, title: String) {
   with u = (insert User x {
     x.id = uid
     x.email = email
@@ -158,6 +463,7 @@ mutation create_user_with_post(
   insert Post p {
     p.id = pid
     p.title = title
+    p.status = "draft"
     p.author = u
   }
   returning p.id
@@ -177,7 +483,9 @@ A binding holds **one value**, and the build checks that the value fits each mem
 affected-row count or the key of another entity than the one the reference points to. A binding does not give access to fields,
 so `a.id` is not a value: write `returning x.id` in the binding.
 
-This is the current form used in the sample. Older SpecKit notes may refer to "multi-command" wording; the current decided shape is `with` binding plus a terminal command/result.
+A later statement needs the value, so an `update` or a `delete` with `returning` in a binding that matches no row is an error:
+the method throws `InvalidOperationException` and nothing the mutation wrote is kept. The last statement of the mutation follows
+[Returning](#returning): without a row it gives `null`, and what the bindings wrote is kept.
 
 ## Groups
 
@@ -186,7 +494,7 @@ This is the current form used in the sample. Older SpecKit notes may refer to "m
 ```goodbql
 group products {
   query by_id(id: Int) {
-    from Product p
+    from p in Product
     where p.id == id
     select p
   }
@@ -265,6 +573,7 @@ The build also refuses, at the line that writes it, a name that the database or 
 | `ORM115` | A member or unit whose name leaves no C# name (`_`), is one a record already has (`equals`, `get_type`, `clone`), or is the name of the type that holds it |
 | `ORM116` | A column called `ctid`, `xmin`, `xmax`, `cmin`, `cmax` or `tableoid`, which PostgreSQL adds to every table |
 | `ORM131` | Two types of one namespace with one name: an entity, its `<Entity>Binding`, `<Module>Queries`, `<Module>Commands`, the struct of a group, and the records of results and shapes (`<Unit>Result`, and `<Unit>Result<Reference>` for a nested shape) |
+| `ORM150` | `returning` of one optional member on an `update` or a `delete` |
 
 An entity is a class of its own name, so a name that C# keeps (`class`, `int`, `event`, `record`, `file`, `var` and the
 like) is `ORM115`, as are `Equals` and `GetHashCode` for an entity with a primary key.
@@ -277,41 +586,27 @@ unit with a parameter or binding called `cancellationToken` takes its token as `
 An entity member, or a reference to one entity, keeps its column when it is renamed:
 `version: Int { annotation column("xmin_value"); }`.
 
-## Parameters In A Filter
+## Parameters Compared With Values
 
-A parameter compared in `where` has a type that compares with the member on both databases, or the unit is `ORM058`
-(`ORM048` for a `DateTime` with a `LocalDateTime`): the member's own type, any number with a number, and `String` and
-`Char` with each other and with `Json` and `JsonText`. A `Json` member also takes a `String` or `Char` that holds a JSON
-document. This is wider than what an assignment takes: `a.count == x` accepts a `Long` for an `Int`.
-
-## Operators
-
-Implemented:
-
-- `==`
-- `!=`
-- `<`, `<=`, `>`, `>=`
-- `&&`
-- `=` for assignment inside write bodies
-
-Deferred:
-
-- `||`
-- `!`
-
-The parser currently reports `||` and `!` as unsupported.
-
+A parameter has a type that compares with what it meets, in `where` and everywhere else an expression is written, or the
+unit is `ORM058` (`ORM048` for a `DateTime` with a `LocalDateTime`): the member's own type, two numbers or two texts.
+As in C#, a `Decimal` is not compared with a `Float` or a `Double`. A `Json` or `JsonText` parameter also compares with a
+`String` or `Char` member, and a `String` or `Char` that holds a JSON document with a `Json` member. This is wider than what
+an assignment takes: `a.count == x` accepts a `Long` for an `Int`.
 ## Removed Forms
 
-Do not use the old `002` forms:
+| Removed | Write instead |
+| --- | --- |
+| `from User u` | `from u in User` |
+| `@email` | `email` |
+| `asc`, `desc` | `ascending`, `descending` |
+| `orderby` | `order by` |
+| `limit`, `offset` | `take`, `skip` |
+| `and`, `or`, `not x` | `&&`, `\|\|`, `!` |
+| `= …;`, `.email`, `:=` | brace-delimited blocks, `u.email`, `=` |
 
-```text
-command Name(...) = ...;
-query Name(...) = ...;
-.email
-:=
-and / or / not
-:: / ->
-```
+Words that are written apart are refused when joined, in any casing, with the spelling to use: `orderby` (`order by`), `orderByDescending`
+(`order by … descending`), `thenby` and `thenByDescending` (`order by a, b`), `onconflict` (`on conflict`), `notin` (`not in`), `isnull`,
+`isnot` and `isnotnull` (`is null`, `is not`, `is not null`). The error is `ORM020`. As names, these words stay free.
 
-Use `query`, `mutation`, explicit aliases, alias-qualified members, symbolic operators, and brace-delimited blocks instead.
+See the [migration note](../../tooling/docs/migration-016-predicates.md).

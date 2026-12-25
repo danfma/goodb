@@ -85,19 +85,15 @@ public sealed class ParameterTypeConformanceTests
                 ("float_by_int", session.FloatByInt(1)),
                 ("float_by_long", session.FloatByLong(1L)),
                 ("float_by_double", session.FloatByDouble(1d)),
-                ("float_by_decimal", session.FloatByDecimal(1m)),
                 ("double_by_byte", session.DoubleByByte((byte)1)),
                 ("double_by_short", session.DoubleByShort((short)1)),
                 ("double_by_int", session.DoubleByInt(1)),
                 ("double_by_long", session.DoubleByLong(1L)),
                 ("double_by_float", session.DoubleByFloat(1f)),
-                ("double_by_decimal", session.DoubleByDecimal(1m)),
                 ("decimal_by_byte", session.DecimalByByte((byte)1)),
                 ("decimal_by_short", session.DecimalByShort((short)1)),
                 ("decimal_by_int", session.DecimalByInt(1)),
                 ("decimal_by_long", session.DecimalByLong(1L)),
-                ("decimal_by_float", session.DecimalByFloat(1f)),
-                ("decimal_by_double", session.DecimalByDouble(1d)),
                 ("string_by_char", session.StringByChar('1')),
                 ("string_by_json", session.StringByJson("1")),
                 ("string_by_json_text", session.StringByJsonText("1")),
@@ -164,8 +160,10 @@ public sealed class ParameterTypeConformanceTests
         await Assert.That(postgres.Count).IsGreaterThan(200);
     }
 
-    // What the build refuses: everything but the type itself, two numbers, and two texts, a document being one as
-    // a parameter and, for a Json member, a text. A DateTime with a LocalDateTime is ORM048, not this.
+    // What the build refuses for the sake of the databases: everything but the type itself, two numbers, and two
+    // texts, a document being one as a parameter and, for a Json member, a text. A DateTime with a LocalDateTime is
+    // ORM048, not this. A Decimal with a Float or a Double is refused too, as C# does not compare them: both databases
+    // would answer it, so it is not asked here.
     private static bool IsRefused(string member, string parameter)
     {
         string[] numbers = ["Byte", "Short", "Int", "Long", "Float", "Double", "Decimal"];

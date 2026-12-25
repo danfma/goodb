@@ -73,8 +73,14 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
     var items = await Items(factory);
     await using var session = await factory.OpenSessionAsync();
 
-    return Matches(provider, "items", items, "key:1/0 name shape alone:note/- joined:note/-")
+    return Matches(
+            provider,
+            "items",
+            items,
+            "key:1/0 name shape alone:note/- joined:note/- in:joined in:smoke match:43/some"
+        )
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
+        && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
         && Matches(
             provider,
             "payments",
@@ -85,7 +91,13 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             provider,
             "appointments",
             await Appointments(session),
-            "09:00Unspecified/- 09:00Unspecified/-"
+            "09:00Unspecified/- 09:00Unspecified/- 09:00Unspecified/-"
+        )
+        && Matches(
+            provider,
+            "shares",
+            await Shares(session),
+            "3.444444444444/-15.4999999999995/3.333333333333"
         );
 }
 
@@ -154,7 +166,36 @@ static async Task<string> Items(ISessionFactory factory)
         }
     }
 
+    // Lists of a value type, a reference type and a byte.
+    await foreach (var item in session.ItemsIn([id], [$"joined-{id}"], [7], 0))
+    {
+        read.Append(CultureInfo.InvariantCulture, $"in:{item.Name.Split('-')[0]} ");
+    }
+
+    await foreach (var row in session.ItemsMatching(id.ToString()))
+    {
+        var label = row.Label == $"joined-{id}!" ? "match" : "other";
+        read.Append(CultureInfo.InvariantCulture, $"{label}:{row.Size}/{row.Kind} ");
+    }
+
     return read.ToString().TrimEnd();
+}
+
+// An upsert of each kind, on a new row and on an existing one.
+static async Task<string> Upserts(ISession session)
+{
+    var name = $"tally-{Guid.NewGuid()}";
+
+    var started = await session.StartTally(name);
+    var ignored = await session.StartTally(name);
+    var created = await session.CountHit($"{name}-new", 1.25m);
+    await session.CountHit(name, 1.25m);
+    var counted = await session.CountHit(name, 2.25m);
+
+    return string.Create(
+        CultureInfo.InvariantCulture,
+        $"{started} {ignored?.ToString(CultureInfo.InvariantCulture) ?? "-"} {created.Hits} {counted.Hits}/{counted.Total:0.0}"
+    );
 }
 
 // The units of a group, one of them with its SQL assembled when it runs.
@@ -216,6 +257,31 @@ static async Task<string> Payments(ISession session)
     return read.ToString().TrimEnd();
 }
 
+// A Decimal changed in place and computed with: the same digits on both providers.
+static async Task<string> Shares(ISession session)
+{
+    var order = Random.Shared.Next();
+    var payment = Random.Shared.Next();
+
+    await session.CreateOrder(order);
+    await session.CreatePayment(
+        payment,
+        10m,
+        new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        order
+    );
+    await session.RaisePayment(payment, 1m);
+
+    var read = new StringBuilder();
+
+    await foreach (var row in session.PaymentShares(payment))
+    {
+        read.Append(CultureInfo.InvariantCulture, $"{row.Third:G29}/{row.Fee:G29}/{row.Rest:G29}");
+    }
+
+    return read.ToString();
+}
+
 // A wall-clock time, read directly and through a collection, has no kind on either side.
 static async Task<string> Appointments(ISession session)
 {
@@ -238,6 +304,14 @@ static async Task<string> Appointments(ISession session)
     await foreach (var row in session.AgendaAppointments(agenda))
     {
         foreach (var appointment in row.Appointments)
+        {
+            Describe(read, appointment.Starts, appointment.Cancelled);
+        }
+    }
+
+    await foreach (var appointment in session.AppointmentsIn([nine]))
+    {
+        if (appointment.AgendaId == agenda)
         {
             Describe(read, appointment.Starts, appointment.Cancelled);
         }

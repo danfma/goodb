@@ -15,7 +15,7 @@ public sealed class GroupCacheabilityTests
 
         group products {
           query by_id(id: Int) {
-            from Product p
+            from p in Product
             where p.id == id
             select p
           }

@@ -46,17 +46,15 @@ public sealed class DecimalEmitTests
     public async Task Optional_filter_and_order_name_the_collation_on_SQLite_only()
     {
         var result = Run(
-            "query q(price: optional Decimal) { from Item i where i.price > price order by i.price asc select i }"
+            "query q(price: optional Decimal) { from i in Item where i.price > price when price order by i.price ascending select i }"
         );
 
         var generated = Generated(result);
 
-        await Assert.That(generated).Contains("var __collateDecimal =");
-        await Assert.That(generated).Contains(" COLLATE goodb_decimal");
+        await Assert.That(generated).Contains("\\\"price\\\" COLLATE goodb_decimal ASC");
 
-        await Assert
-            .That(generated)
-            .Contains("__sql.Append(\" ORDER BY \\\"price\\\"\" + __collateDecimal + \" ASC\");");
+        await Assert.That(generated).Contains("ORDER BY \\\"price\\\" ASC");
+        await Assert.That(generated).DoesNotContain("$1 COLLATE");
     }
 
     private static string Generated(GeneratorDriverRunResult result) =>

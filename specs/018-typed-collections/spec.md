@@ -113,5 +113,5 @@ become nullable; a record named in `into` has to declare them so, or the generat
   `…InspectorCompany`, and the C# compiler rejects it.
 - Collections inside collections, and `order by`, `where` or `limit` on a collection. They belong to the language work (019, planned).
 - Paging. The language has no `limit` yet; feature 016 (planned) adds it. PostgreSQL evaluates a lateral subquery before `LIMIT`, so that
-  feature has to choose the page before the children are aggregated: `FROM (SELECT a.* … ORDER BY … LIMIT 20) a CROSS JOIN LATERAL
+  feature has to choose the page before the children are aggregated: `FROM (SELECT a.id, … ORDER BY … LIMIT 20) a CROSS JOIN LATERAL
   …`. For a page of 20 out of 5000 parents that took 0.7 ms, against 168 ms when the limit was applied last.

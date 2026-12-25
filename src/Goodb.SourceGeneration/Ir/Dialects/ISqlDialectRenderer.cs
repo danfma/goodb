@@ -34,12 +34,6 @@ internal interface ISqlDialectRenderer
     /// </summary>
     string ParameterCast(string dslType);
 
-    /// <summary>
-    /// What follows a column of type <paramref name="dslType"/> where it is compared or sorted, or empty when its
-    /// storage type already orders its values.
-    /// </summary>
-    string Collation(string? dslType);
-
     /// <summary>Renders a statement node to this dialect's SQL text (the single string boundary).</summary>
     string Render(SqlStatement statement);
 
@@ -49,4 +43,13 @@ internal interface ISqlDialectRenderer
     /// (fragment selection, not SQL compilation). PostgreSQL ⇒ <c>"$" + n</c>; SQLite ⇒ <c>"?"</c>.
     /// </summary>
     string DynamicPlaceholderExpr(string indexExpr);
+
+    /// <summary>
+    /// Renders a statement as fragments. With <paramref name="placeholders"/> false, a parameter is written as its
+    /// bind number between markers, to be numbered at run time.
+    /// </summary>
+    System.Collections.Generic.IReadOnlyList<SqlFragment> Compose(
+        SqlStatement statement,
+        bool placeholders
+    );
 }

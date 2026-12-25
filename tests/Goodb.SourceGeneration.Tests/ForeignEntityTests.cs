@@ -14,7 +14,7 @@ public sealed class ForeignEntityTests
         """;
 
     [Test]
-    [Arguments("query q() { from Order o select o }")]
+    [Arguments("query q() { from o in Order select o }")]
     [Arguments("mutation q(id: Int) { insert Order o { o.id = id o.total = id } }")]
     [Arguments("mutation q(id: Int) { delete Order o where o.id == id returning o }")]
     [Arguments(

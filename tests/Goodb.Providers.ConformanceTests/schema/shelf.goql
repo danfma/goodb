@@ -27,11 +27,11 @@ mutation retitle_work(id: Int, title: String) {
 
 mutation remove_work(id: Int) { delete Work x where x.id == id }
 
-query writers() { from Writer w order by w.id asc select w { name, works: { title } } }
+query writers() { from w in Writer order by w.id ascending select w { name, works: { title } } }
 
 query works_of(name: String) {
-  from Work x
+  from x in Work
   where x.writer.name == name
-  order by x.id asc
+  order by x.id ascending
   select { title = x.title, writer = x.writer.name }
 }

@@ -73,74 +73,74 @@ mutation add_booking(id: Int, starts: DateTime, ends: DateTime) {
 }
 
 query meetings_in_order() {
-  from Meeting m
-  order by m.at asc
+  from m in Meeting
+  order by m.at ascending
   select m
 }
 
 query meetings_at(at: DateTime) {
-  from Meeting m
+  from m in Meeting
   where m.at == at
-  order by m.id asc
+  order by m.id ascending
   select m
 }
 
 query meetings_before(at: DateTime) {
-  from Meeting m
+  from m in Meeting
   where m.at < at
-  order by m.id asc
+  order by m.id ascending
   select m
 }
 
 query meetings_until(at: DateTime) {
-  from Meeting m
+  from m in Meeting
   where m.at <= at
-  order by m.id asc
+  order by m.id ascending
   select m
 }
 
 query meetings_after(at: DateTime) {
-  from Meeting m
+  from m in Meeting
   where m.at > at
-  order by m.id asc
+  order by m.id ascending
   select m
 }
 
 query meetings_from(at: DateTime) {
-  from Meeting m
+  from m in Meeting
   where m.at >= at
-  order by m.id asc
+  order by m.id ascending
   select m
 }
 
 query search_meetings(at: optional DateTime) {
-  from Meeting m
-  where m.at == at
-  order by m.id asc
+  from m in Meeting
+  where m.at == at when at
+  order by m.id ascending
   select m
 }
 
 query meetings_of_hosts_since(since: DateTime) {
-  from Meeting m
+  from m in Meeting
   where m.host.since == since
-  order by m.id asc
+  order by m.id ascending
   select m
 }
 
 query meeting_card(id: Int) {
-  from Meeting m
+  from m in Meeting
   where m.id == id
   select m { at, host: { since } }
 }
 
 query meeting_times(id: Int) {
-  from Meeting m
+  from m in Meeting
   where m.id == id
   select { at = m.at, since = m.host.since }
 }
 
 query host_meetings(id: Int) {
-  from Host h
+  from h in Host
   where h.id == id
   select h { since, meetings: { id, at } }
 }
@@ -161,7 +161,38 @@ mutation add_reminder_twice(id: Int, copyId: Int) {
 }
 
 query reminders() {
-  from Reminder r
-  order by r.id asc
+  from r in Reminder
+  order by r.id ascending
   select r
+}
+
+# Lists of instants.
+query meetings_at_any(times: List<DateTime>) {
+  from m in Meeting
+  where m.at in times
+  order by m.id
+  select m
+}
+
+query meetings_at_none(times: List<DateTime>) {
+  from m in Meeting
+  where m.at not in times
+  order by m.id
+  select m
+}
+
+query meetings_of_hosts_since_any(times: List<DateTime>) {
+  from m in Meeting
+  where m.host.since in times
+  order by m.id
+  select m
+}
+
+mutation add_host_and_cancel(hostId: Int, since: DateTime, times: List<DateTime>) {
+  with h = (insert Host x {
+    x.id = hostId
+    x.since = since
+  })
+  delete Meeting m
+  where m.at in times
 }

@@ -33,7 +33,9 @@ internal static class MethodScope
 
     /// <summary>The C# identifier of a parameter or binding: escaped where C# gives the word another meaning.</summary>
     public static string Identifier(string name) =>
-        name is "_" or "await" || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None
+        name == "_"
+        || SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None
+        || SyntaxFacts.GetContextualKeywordKind(name) != SyntaxKind.None
             ? "@" + name
             : name;
 

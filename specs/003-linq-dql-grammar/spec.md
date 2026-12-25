@@ -1,5 +1,7 @@
 # Feature Specification: LINQ-Style DQL Grammar
 
+> **Historical record.** The syntax in this feature's documents is the one of its time. `from Entity alias`, `@parameter`, `orderby` and `limit`/`offset` were removed by feature 016, and `.dql`/`.dqls` files are now `.goql`. For today's syntax see the [guides](../../docs/guides/queries-and-mutations.md).
+
 **Feature Branch**: `003-linq-dql-grammar`
 
 **Created**: 2026-05-25
@@ -283,7 +285,10 @@ addition, and that all `002` semantics still pass on the new front-end. Depends 
   names follow `002`'s existing snake_case-DQL → PascalCase-C# convention.
 - **FR-017**: A `mutation` MUST support shaping a richer result via (a) a **`returning <expr>` clause** whose
   expression mirrors `select` — `returning alias` (full entity), `returning { alias.f, … }` (projection),
-  `returning alias.field` (scalar); and/or (b) a **`with` block + single terminal `select`/return**: zero or
+  `returning alias.field` (scalar). On `update` and `delete` the result is nullable, and null means that no row matched; one
+  optional member there is a build error (ORM150). An `update … returning` or `delete … returning` in a `with`
+  binding that matches no row is an error, and the transaction rolls back.
+  (Amended 2026-12-25: it first threw when no row matched.) And/or (b) a **`with` block + single terminal `select`/return**: zero or
   more `with name = (insert|update|delete|select …)` bindings followed by one terminal `select` that composes
   the unit result from the bound names. This **replaces** the earlier "multi-command sequence + trailing read"
   framing. The unit's result type is the terminal statement's shape (per FR-008). *(Returning shaping —

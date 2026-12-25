@@ -20,7 +20,7 @@ public sealed class AbstractEntityResolutionTests
         """;
 
     [Test]
-    [Arguments("query q() { from Party p select p }")]
+    [Arguments("query q() { from p in Party select p }")]
     [Arguments("mutation q(id: Int, name: String) { insert Party p { p.id = id p.name = name } }")]
     public async Task Unit_of_the_module_of_the_abstract_entity_means_the_concrete_one(string unit)
     {
@@ -37,7 +37,7 @@ public sealed class AbstractEntityResolutionTests
     public async Task Abstract_entity_of_another_module_does_not_make_a_name_ambiguous()
     {
         var result = Run(
-            "module app;\nquery q() { from Party p select p }",
+            "module app;\nquery q() { from p in Party select p }",
             Concrete,
             $"module sales;\n{Abstract}"
         );
@@ -48,7 +48,7 @@ public sealed class AbstractEntityResolutionTests
     [Test]
     public async Task Name_of_an_abstract_entity_alone_is_an_undefined_entity()
     {
-        var result = Run($"module app;\n{Abstract}\nquery q() {{ from Party p select p }}");
+        var result = Run($"module app;\n{Abstract}\nquery q() {{ from p in Party select p }}");
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM010"]);
     }

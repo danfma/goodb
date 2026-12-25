@@ -25,7 +25,7 @@ and Dapper was given a transaction too.
   transactions stay apart by using two sessions.
 - **FR-004**: Disposing a transaction, or its session, without a commit MUST roll back.
 - **FR-005**: A session has at most one active transaction. Beginning another MUST fail with an actionable message.
-- **FR-006**: After a call fails inside a transaction, committing it MUST throw, on every provider. PostgreSQL answers such a
+- **FR-006**: After a statement fails inside a transaction, committing it MUST throw, on every provider. PostgreSQL answers such a
   `COMMIT` with a rollback that the driver reports as success, so the caller would otherwise believe the work was saved.
 - **FR-007**: A unit with several statements (a `with` block) MUST stay all-or-nothing: it joins the active transaction or
   runs in one of its own (`JoinOrBeginTransactionAsync`).

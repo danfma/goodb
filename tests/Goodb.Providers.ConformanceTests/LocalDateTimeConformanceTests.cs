@@ -116,7 +116,7 @@ public sealed class LocalDateTimeConformanceTests
                 [
                     Text(copied.At),
                     await Describe(session.VisitsInOrder()),
-                    $"{dropped.Id}@{Text(dropped.At)}",
+                    $"{dropped!.Id}@{Text(dropped.At)}",
                 ];
             },
             "2024-01-01T09:00:00.0000000",
@@ -232,6 +232,70 @@ public sealed class LocalDateTimeConformanceTests
                 ];
             },
             "- - - -"
+        );
+    }
+
+    [Test]
+    public async Task List_optional_and_relationship_filters_compare_the_clock_as_written()
+    {
+        var later = Noon.AddTicks(10);
+
+        await AssertSameOnBoth(
+            async session =>
+            {
+                await session.AddShop(1, Nine);
+                await session.AddShop(2, Ten);
+                await session.AddVisit(1, Noon, 1);
+                await session.AddVisit(2, later, 1);
+                await session.AddVisit(3, Noon, 2);
+
+                var matched = new List<string>
+                {
+                    await Ids(session.VisitsIn([later, Ten])),
+                    await Ids(session.VisitsIn([Noon])),
+                    await Ids(session.VisitsIn([])),
+                    await Ids(session.VisitsNotIn([Noon])),
+                    await Ids(session.VisitsAtWhen()),
+                    await Ids(session.VisitsAtWhen(at: Noon)),
+                    await Ids(session.VisitsAtWhen(opens: Nine)),
+                    await Ids(session.VisitsAtWhen(Noon, Ten)),
+                    await Ids(session.VisitsOfShopsOpening(Ten)),
+                };
+
+                await session.DropVisitsIn([Noon], Ten);
+                matched.Add(await Ids(session.VisitsInOrder()));
+
+                return matched;
+            },
+            "2",
+            "1 3",
+            "",
+            "2",
+            "1 2 3",
+            "1 3",
+            "1 2",
+            "3",
+            "3",
+            "1 2"
+        );
+    }
+
+    [Test]
+    public async Task Utc_and_local_elements_of_a_list_are_refused()
+    {
+        var utc = DateTime.SpecifyKind(Ten, DateTimeKind.Utc);
+        var local = DateTime.SpecifyKind(Ten, DateTimeKind.Local);
+
+        await AssertSameOnBoth(
+            async session =>
+                [
+                    await Refusal(async () => await session.VisitsIn([Ten, utc]).ToListAsync()),
+                    await Refusal(async () => await session.VisitsNotIn([local]).ToListAsync()),
+                    await Refusal(async () => await session.DropVisitsIn([utc], Nine)),
+                ],
+            "refused",
+            "refused",
+            "refused"
         );
     }
 

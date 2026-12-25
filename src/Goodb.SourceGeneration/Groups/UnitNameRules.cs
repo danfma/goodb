@@ -200,7 +200,7 @@ internal static class UnitNameRules
 
     private static DiagnosticInfo ReportUnusable(PlacedUnit placed, string problem) =>
         Report(
-            DiagnosticDescriptors.UnusableName,
+            DiagnosticDescriptors.NameCSharpCannotTake,
             placed,
             placed.Unit.Name,
             placed.Unit.IsMutation ? "a mutation" : "a query",

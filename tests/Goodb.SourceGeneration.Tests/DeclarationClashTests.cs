@@ -20,7 +20,7 @@ public sealed class DeclarationClashTests
         module app;
 
         entity A { id: Int { constraint primary; } other: String; }
-        query q() { from A a select a }
+        query q() { from a in A select a }
         """;
 
     [Test]

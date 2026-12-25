@@ -23,7 +23,12 @@ internal sealed class AssignedValueValidator(
     {
         var isValid = true;
 
-        foreach (var assignment in command.Assignments)
+        // The values of '+=' and '-=' are not written as they are; the translator types them with their operator.
+        foreach (
+            var assignment in command.Assignments.Where(x =>
+                x.Operator == AssignmentOperator.Replace
+            )
+        )
         {
             if (TypeOf(assignment.Column, root, entities) is not { } assigned)
             {
@@ -61,7 +66,7 @@ internal sealed class AssignedValueValidator(
 
         var text = assignment.Value.Text;
 
-        return assigned switch
+        var problem = assigned switch
         {
             "DateTime" => Report(DiagnosticDescriptors.NotAnInstant, text, assignment.Column),
             "LocalDateTime" => Report(
@@ -77,6 +82,11 @@ internal sealed class AssignedValueValidator(
                 assignment.Column,
                 Written(assigned)
             ),
+        };
+
+        return problem with
+        {
+            Location = assignment.Value.Location!,
         };
     }
 

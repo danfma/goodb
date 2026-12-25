@@ -21,19 +21,19 @@ entity Pet {
   owner: Owner;
 }
 
-query reading(id: Int) { from Reading r where r.id == id select r }
+query reading(id: Int) { from r in Reading where r.id == id select r }
 
-query readings_of_amount(amount: Decimal) { from Reading r where r.amount == amount order by r.id asc select r }
+query readings_of_amount(amount: Decimal) { from r in Reading where r.amount == amount order by r.id ascending select r }
 
-query readings_of_key(key: Uuid) { from Reading r where r.key == key order by r.id asc select r }
+query readings_of_key(key: Uuid) { from r in Reading where r.key == key order by r.id ascending select r }
 
-query readings_at(at: DateTime) { from Reading r where r.at == at order by r.id asc select r }
+query readings_at(at: DateTime) { from r in Reading where r.at == at order by r.id ascending select r }
 
-query readings_of_day(day: Date) { from Reading r where r.day == day order by r.id asc select r }
+query readings_of_day(day: Date) { from r in Reading where r.day == day order by r.id ascending select r }
 
-query readings_of_hour(hour: Time) { from Reading r where r.hour == hour order by r.id asc select r }
+query readings_of_hour(hour: Time) { from r in Reading where r.hour == hour order by r.id ascending select r }
 
-query readings_of_local(local: LocalDateTime) { from Reading r where r.local == local order by r.id asc select r }
+query readings_of_local(local: LocalDateTime) { from r in Reading where r.local == local order by r.id ascending select r }
 
 mutation add_pet(id: Int, of: Uuid) { insert Pet p { p.id = id p.owner = of } }
 

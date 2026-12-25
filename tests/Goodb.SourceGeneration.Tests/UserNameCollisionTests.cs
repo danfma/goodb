@@ -33,18 +33,19 @@ public sealed class UserNameCollisionTests
     {
         var units = $$"""
             query fixed_text({{name}}: String) {
-              from A a where a.name == {{name}} select a
+              from a in A where a.name == {{name}} select a
             }
 
-            query chosen_text({{name}}: optional String, other: Uuid) {
-              from A a
-              where a.name == {{name}} && a.key == other
+            query chosen_text(other: Uuid, {{name}}: optional String) {
+              from a in A
+              where a.name == {{name}} when {{name}}
+              where a.key == other
               order by a.name
               select a
             }
 
             query chosen_value({{name}}: optional Int) {
-              from A a where a.id == {{name}} select a
+              from a in A where a.id == {{name}} when {{name}} select a
             }
 
             mutation add({{name}}: String, at: DateTime, key: Uuid) {
@@ -90,7 +91,7 @@ public sealed class UserNameCollisionTests
     public async Task A_parameter_is_bound_and_not_a_local_of_the_binder(string name)
     {
         var units = $$"""
-            query q({{name}}: optional String) { from A a where a.name == {{name}} select a }
+            query q({{name}}: optional String) { from a in A where a.name == {{name}} when {{name}} select a }
             mutation u({{name}}: Int) { delete A a where a.id == {{name}} }
             """;
 
@@ -107,8 +108,8 @@ public sealed class UserNameCollisionTests
     }
 
     [Test]
-    [Arguments("query q(__session: String) { from A a where a.name == __session select a }")]
-    [Arguments("query q(__x: String) { from A a where a.name == __x select a }")]
+    [Arguments("query q(__session: String) { from a in A where a.name == __session select a }")]
+    [Arguments("query q(__x: String) { from a in A where a.name == __x select a }")]
     [Arguments(
         "mutation m() { with __x = (delete A a where a.id == 1) delete A a where a.id == 2 }"
     )]
@@ -158,7 +159,6 @@ public sealed class UserNameCollisionTests
             "this",
             "base",
             "new",
-            "null",
             "event",
             "object",
             "await",

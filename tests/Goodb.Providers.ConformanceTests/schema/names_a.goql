@@ -15,6 +15,6 @@ mutation add_b_c(id: Int, label: String) { insert B_C x { x.id = id x.label = la
 
 mutation add_keeper(id: Int, item: Int) { insert Keeper k { k.id = id k.item = item } }
 
-query b_c_labels() { from B_C x order by x.id asc select x }
+query b_c_labels() { from x in B_C order by x.id ascending select x }
 
-query keeper_items() { from Keeper k order by k.id asc select k { id, item: { label } } }
+query keeper_items() { from k in Keeper order by k.id ascending select k { id, item: { label } } }

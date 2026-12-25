@@ -1,8 +1,11 @@
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
 
-/// <summary>Parsed + validated commands for one GoodbQL file (<c>.dql</c>). Equatable for caching.</summary>
+/// <summary>Parsed + validated commands for one GoodbQL file (<c>.goql</c>). Equatable for caching.</summary>
 /// <param name="ModuleName">The declared module (shared with the schema; drives the namespace).</param>
 /// <param name="FilePath">The query/command file path (used to derive the generated namespace, FR-046).</param>
 /// <param name="Commands">The declared commands, in source order.</param>
@@ -43,6 +46,7 @@ internal enum CommandKind
 /// <param name="Bindings">Preceding <c>with name = (command)</c> bindings (003 FR-021/FR-022); this model is
 /// the terminal command. Empty for a plain single-command mutation.</param>
 /// <param name="Group">The 022 group that holds the mutation, or null.</param>
+/// <param name="Conflict">The <c>on conflict</c> of an insert, or null.</param>
 /// <param name="NameLocation">Where the mutation is named.</param>
 internal sealed record CommandModel(
     string Name,
@@ -51,12 +55,18 @@ internal sealed record CommandModel(
     string Alias,
     EquatableArray<QueryParameter> Parameters,
     EquatableArray<Assignment> Assignments,
-    EquatableArray<FilterCondition> Filters = default,
+    EquatableArray<WhereClause> Filters = default,
     ReturningShape? Returning = null,
     EquatableArray<WithBinding> Bindings = default,
     GroupName? Group = null,
+    ConflictClause? Conflict = null,
     LocationInfo? NameLocation = null
-);
+)
+{
+    /// <summary>Every assignment the statement makes: the command's own and those of <c>on conflict</c>.</summary>
+    public IEnumerable<Assignment> WrittenValues =>
+        Conflict is null ? Assignments : Assignments.Concat(Conflict.Assignments);
+}
 
 /// <summary>A <c>with name = (command)</c> binding: the bound command runs as its own SQL statement and its
 /// result (default: the inserted PK) becomes a C# local referable downstream (003 FR-021/FR-022).</summary>
@@ -80,12 +90,43 @@ internal enum ReturningKind
 /// <summary>An explicit mutation <c>returning</c> shape. <see cref="Members"/> is empty for
 /// <see cref="ReturningKind.Entity"/>, a single member for <see cref="ReturningKind.Scalar"/>, and the
 /// projected members for <see cref="ReturningKind.Projection"/> (FR-008/FR-017).</summary>
-internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members);
+internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members)
+{
+    /// <summary>
+    /// The optional member that is all this returns, or null. Where there may be no row, a null of it would not say
+    /// whether there was one.
+    /// </summary>
+    public SelectedMember? LoneOptionalMember(EntityModel entity) =>
+        Kind == ReturningKind.Scalar
+        && entity.Properties.Any(x => x.Name == Members[0].Name && x.IsNullable)
+            ? Members[0]
+            : null;
+}
 
-/// <summary>A column assignment in a command body: <c>column := value</c>.</summary>
+/// <summary>How an assignment changes its member.</summary>
+internal enum AssignmentOperator
+{
+    /// <summary><c>=</c></summary>
+    Replace,
+
+    /// <summary><c>+=</c>: adds to the stored value.</summary>
+    Add,
+
+    /// <summary><c>-=</c>: subtracts from the stored value.</summary>
+    Subtract,
+}
+
+/// <summary>A column assignment in a command body: <c>alias.column = value</c>, <c>+=</c> or <c>-=</c>.</summary>
 /// <param name="Column">The target column (DSL member name).</param>
 /// <param name="Value">The assigned value expression.</param>
-internal sealed record Assignment(string Column, CommandValue Value);
+/// <param name="Operator">What is done with the value.</param>
+/// <param name="Location">Where the operator is.</param>
+internal sealed record Assignment(
+    string Column,
+    CommandValue Value,
+    AssignmentOperator Operator,
+    LocationInfo Location
+);
 
 /// <summary>The kind of assigned value expression (v1 MVP subset).</summary>
 internal enum CommandValueKind
@@ -104,9 +145,19 @@ internal enum CommandValueKind
 
     /// <summary>A reference to a <c>with</c>-bound name (003 FR-021); in a ref/FK context it is the target PK.</summary>
     WithRef,
+
+    /// <summary>Anything else the database has to compute (025).</summary>
+    Computed,
 }
 
 /// <summary>An assigned value: a parameter reference, a literal, or a native call (FR-008).</summary>
 /// <param name="Kind">The value kind.</param>
 /// <param name="Text">Parameter name / literal text / native function name (e.g. <c>now</c>).</param>
-internal sealed record CommandValue(CommandValueKind Kind, string Text);
+/// <param name="Location">Where a parameter, a binding or a literal is written.</param>
+/// <param name="Tree">The expression of a computed value.</param>
+internal sealed record CommandValue(
+    CommandValueKind Kind,
+    string Text,
+    LocationInfo? Location = null,
+    Expression? Tree = null
+);

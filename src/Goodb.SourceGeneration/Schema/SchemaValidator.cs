@@ -82,7 +82,7 @@ internal static class SchemaValidator
         if (problem is not null)
         {
             yield return new DiagnosticInfo(
-                DiagnosticDescriptors.UnusableName,
+                DiagnosticDescriptors.NameCSharpCannotTake,
                 entity.NameLocation,
                 new EquatableArray<string>([
                     entity.Name,
@@ -134,7 +134,7 @@ internal static class SchemaValidator
                     continue;
                 }
 
-                if (!AppliesTo(c.Kind, p.DslType))
+                if (!AppliesTo(c.Kind, GoodbType.From(p.DslType)))
                 {
                     diagnostics.Add(TypeMismatch(c, p));
                 }
@@ -145,9 +145,10 @@ internal static class SchemaValidator
                 else
                 {
                     diagnostics.AddRange(ConstraintArguments.ValueProblems(c, p));
+                    CheckArgumentLiterals(c, p, diagnostics);
                 }
 
-                ValidateOperands(c, entity.Name, p, members, diagnostics);
+                CheckCondition(c, entity.Name, members, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -190,13 +191,13 @@ internal static class SchemaValidator
                         )
                     );
                 }
-                else if (!AppliesTo(c.Kind, member.DslType))
+                else if (!AppliesTo(c.Kind, GoodbType.From(member.DslType)))
                 {
                     diagnostics.Add(TypeMismatch(c, member));
                 }
             }
 
-            ValidateOperands(c, entity.Name, member: null, members, diagnostics);
+            CheckCondition(c, entity.Name, members, diagnostics);
         }
 
         foreach (var a in entity.References.SelectMany(x => x.Annotations))
@@ -250,212 +251,32 @@ internal static class SchemaValidator
             new EquatableArray<string>([problem])
         );
 
-    // What a constraint compares, one operand at a time, and then, when each is fine, its check as a whole.
-    private static void ValidateOperands(
-        ConstraintModel constraint,
-        string entity,
-        PropertyModel? member,
-        IReadOnlyList<PropertyModel> members,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        var reported = diagnostics.Count;
-
-        CheckMemberRefs(constraint, entity, members, diagnostics);
-        CheckComparedMembers(constraint, entity, members, diagnostics);
-        CheckLiterals(constraint, member, members, diagnostics);
-
-        if (
-            constraint.Kind == ConstraintKind.Check
-            && constraint.CheckTokens.Count > 0
-            && diagnostics.Count == reported
-            && CheckCondition.Problem(constraint.CheckTokens, members) is { } problem
-        )
-        {
-            diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.UnrunnableCheck,
-                    constraint.Location,
-                    new EquatableArray<string>([entity, problem])
-                )
-            );
-        }
-    }
-
-    // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
-    private static void CheckMemberRefs(
-        ConstraintModel c,
-        string entity,
-        IReadOnlyList<PropertyModel> members,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        for (var i = 0; i < c.CheckTokens.Count; i++)
-        {
-            var token = c.CheckTokens[i];
-
-            if (token.Kind != CheckTokenKind.Identifier)
-            {
-                continue;
-            }
-
-            var member = members.FirstOrDefault(x => x.Name == token.Text);
-
-            if (member is null)
-            {
-                diagnostics.Add(
-                    new DiagnosticInfo(
-                        DiagnosticDescriptors.ConstraintUnknownMember,
-                        c.Location,
-                        new EquatableArray<string>([token.Text, entity])
-                    )
-                );
-            }
-            else if (
-                !ValueComparison.IsComparable(member.DslType)
-                || (
-                    !ValueComparison.IsSortable(member.DslType)
-                    && (
-                        IsOrdering(c.CheckTokens, i, step: -1)
-                        || IsOrdering(c.CheckTokens, i, step: 1)
-                    )
-                )
-            )
-            {
-                diagnostics.Add(TypeMismatch(c, member));
-            }
-        }
-    }
-
-    // A check compares two members only if their types compare. An instant and a wall-clock time have a diagnostic of
-    // their own.
-    private static void CheckComparedMembers(
+    private static void CheckCondition(
         ConstraintModel constraint,
         string entity,
         IReadOnlyList<PropertyModel> members,
         List<DiagnosticInfo> diagnostics
-    )
-    {
-        var tokens = constraint.CheckTokens;
+    ) =>
+        CheckDefinition.Condition(
+            constraint,
+            entity,
+            members,
+            NamingConvention.SnakeCase,
+            diagnostics
+        );
 
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            if (!CheckExpression.IsComparison(tokens, i))
-            {
-                continue;
-            }
-
-            var left = Member(CheckExpression.Operand(tokens, i, step: -1));
-            var right = Member(CheckExpression.Operand(tokens, i, step: 1));
-
-            if (left is null || right is null)
-            {
-                continue;
-            }
-
-            if (!ValueComparison.Mixes(left.DslType, right.DslType))
-            {
-                // JsonText compares with nothing, which is said of the member itself.
-                if (
-                    ValueComparison.IsComparable(left.DslType)
-                    && ValueComparison.IsComparable(right.DslType)
-                    && !ValueComparison.Compares(left.DslType, right.DslType)
-                )
-                {
-                    diagnostics.Add(
-                        new DiagnosticInfo(
-                            DiagnosticDescriptors.ComparedMembersOfOtherTypes,
-                            constraint.Location,
-                            new EquatableArray<string>([
-                                entity,
-                                left.DslType,
-                                left.Name,
-                                right.DslType,
-                                right.Name,
-                            ])
-                        )
-                    );
-                }
-
-                continue;
-            }
-
-            var (instant, wallClock) = left.DslType == "DateTime" ? (left, right) : (right, left);
-
-            diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.MixedDateTimeTypes,
-                    constraint.Location,
-                    new EquatableArray<string>([
-                        entity,
-                        instant.DslType,
-                        instant.Name,
-                        wallClock.DslType,
-                        wallClock.Name,
-                    ])
-                )
-            );
-        }
-
-        PropertyModel? Member(string? name) => members.FirstOrDefault(x => x.Name == name);
-    }
-
-    // A literal that bounds a member, as an argument or in a check, has to be of its type.
-    private static void CheckLiterals(
+    // A literal that bounds a member as an argument has to be of its type; a check types its own.
+    private static void CheckArgumentLiterals(
         ConstraintModel constraint,
-        PropertyModel? member,
-        IReadOnlyList<PropertyModel> members,
+        PropertyModel member,
         List<DiagnosticInfo> diagnostics
     )
     {
-        if (member is not null)
+        foreach (var argument in constraint.Args)
         {
-            foreach (var argument in constraint.Args)
-            {
-                CheckLiteral(argument.Value, member);
-            }
-        }
+            var text = argument.Value;
 
-        for (var i = 0; i < constraint.CheckTokens.Count; i++)
-        {
-            var token = constraint.CheckTokens[i];
-
-            if (token.Kind is not (CheckTokenKind.String or CheckTokenKind.Number))
-            {
-                continue;
-            }
-
-            var compared = CheckExpression.ComparedMember(constraint.CheckTokens, i);
-
-            if (members.FirstOrDefault(x => x.Name == compared) is not { } other)
-            {
-                continue;
-            }
-
-            var literal = new ConstraintArg(null, token.Text, token.Kind == CheckTokenKind.String);
-
-            if (ConstraintArguments.IsWrittenAs(other.DslType, literal))
-            {
-                CheckLiteral(token.Text, other);
-            }
-            else
-            {
-                Report(
-                    DiagnosticDescriptors.LiteralOfAnotherType,
-                    token.Text,
-                    other.DslType,
-                    other.Name,
-                    // A check has no word for true or false.
-                    other.DslType == "Bool"
-                        ? $"write check ({other.Name}) or check (!{other.Name})"
-                        : ConstraintArguments.HowToWrite(other.DslType)
-                );
-            }
-        }
-
-        void CheckLiteral(string text, PropertyModel target)
-        {
-            var descriptor = target.DslType switch
+            var descriptor = member.DslType switch
             {
                 "DateTime" when !InstantLiteral.TryParse(text, out _) =>
                     DiagnosticDescriptors.NotAnInstant,
@@ -472,26 +293,22 @@ internal static class SchemaValidator
                 _ => null,
             };
 
-            if (descriptor == DiagnosticDescriptors.LiteralOfAnotherType)
+            if (descriptor is null)
             {
-                ReportAnotherType(text, target);
+                continue;
             }
-            else if (descriptor is not null)
-            {
-                Report(descriptor, text, target.Name);
-            }
-        }
 
-        void ReportAnotherType(string text, PropertyModel target) =>
-            Report(
-                DiagnosticDescriptors.LiteralOfAnotherType,
-                text,
-                target.DslType,
-                target.Name,
-                Written(target.DslType)
-            );
+            var args =
+                descriptor == DiagnosticDescriptors.LiteralOfAnotherType
+                    ? new[]
+                    {
+                        text,
+                        member.DslType,
+                        member.Name,
+                        ConstraintArguments.HowToWrite(member.DslType),
+                    }
+                    : new[] { text, member.Name };
 
-        void Report(DiagnosticDescriptor descriptor, params string[] args) =>
             diagnostics.Add(
                 new DiagnosticInfo(
                     descriptor,
@@ -499,33 +316,7 @@ internal static class SchemaValidator
                     new EquatableArray<string>(args)
                 )
             );
-    }
-
-    // How a literal of the type is written in a constraint, for the diagnostic.
-    private static string Written(string dslType) =>
-        dslType switch
-        {
-            "Uuid" => "write a Uuid in quotes",
-            "Date" => "write \"yyyy-MM-dd\"",
-            "Time" => "write \"HH:mm:ss\"",
-            _ => "write a number in the range of the type",
-        };
-
-    // Whether the operator next to an operand, past any parentheses, compares by order.
-    private static bool IsOrdering(EquatableArray<CheckToken> tokens, int operand, int step)
-    {
-        var i = operand + step;
-
-        while (
-            i >= 0
-            && i < tokens.Count
-            && tokens[i].Kind is (CheckTokenKind.LParen or CheckTokenKind.RParen)
-        )
-        {
-            i += step;
         }
-
-        return i >= 0 && i < tokens.Count && tokens[i].Text is ("<" or "<=" or ">" or ">=");
     }
 
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
@@ -565,43 +356,26 @@ internal static class SchemaValidator
     }
 
     // Type applicability of a constraint kind to a member's GoodbQL value type.
-    private static bool AppliesTo(ConstraintKind kind, string dslType) =>
+    private static bool AppliesTo(ConstraintKind kind, GoodbType type) =>
         kind switch
         {
             ConstraintKind.MaxLength
             or ConstraintKind.MinLength
             or ConstraintKind.Length
-            or ConstraintKind.Regex => IsStringType(dslType),
+            or ConstraintKind.Regex => type.IsText,
             ConstraintKind.Max
             or ConstraintKind.Min
             or ConstraintKind.MaxExclusive
             or ConstraintKind.MinExclusive
-            or ConstraintKind.Range => IsOrderedType(dslType),
-            ConstraintKind.Primary => ValueComparison.CanIdentify(dslType),
+            or ConstraintKind.Range => type.IsNumeric || type.IsTemporal,
+            ConstraintKind.Primary => type.CanIdentify,
             // The column starts at 0, which no other type takes on PostgreSQL.
-            ConstraintKind.Concurrency => ValueComparison.IsNumber(dslType)
-                || ValueComparison.IsText(dslType),
-            // CheckMemberRefs looks at the operators of the expression.
+            ConstraintKind.Concurrency => type.IsNumeric || type.IsText,
+            // CheckDefinition types the operands.
             ConstraintKind.Check => true,
             // unique/one_of compare the member's value.
-            _ => ValueComparison.IsComparable(dslType),
+            _ => type.IsComparable,
         };
-
-    private static bool IsStringType(string dsl) => dsl is "String" or "Char";
-
-    private static bool IsOrderedType(string dsl) =>
-        dsl
-            is "Byte"
-                or "Short"
-                or "Int"
-                or "Long"
-                or "Float"
-                or "Double"
-                or "Decimal"
-                or "DateTime"
-                or "LocalDateTime"
-                or "Date"
-                or "Time";
 
     public static string KindName(ConstraintKind kind) =>
         kind switch

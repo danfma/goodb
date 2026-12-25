@@ -19,14 +19,14 @@ public sealed class GroupEmitTests
 
         group products {
           query by_id(id: Int) {
-            from Product p
+            from p in Product
             where p.id == id
             select p
           }
 
           query search(name: optional String) {
-            from Product p
-            where p.name == name
+            from p in Product
+            where p.name == name when name
             select p
           }
 
@@ -38,7 +38,7 @@ public sealed class GroupEmitTests
         }
 
         query all_named(name: String) {
-          from Product p
+          from p in Product
           where p.name == name
           select p
         }
@@ -49,7 +49,7 @@ public sealed class GroupEmitTests
 
         group products {
           query titles(id: Int) {
-            from Product p
+            from p in Product
             where p.id == id
             select { title = p.name }
           }
@@ -57,7 +57,7 @@ public sealed class GroupEmitTests
 
         group product {
           query titles(id: Int) {
-            from Product p
+            from p in Product
             where p.id == id
             select { title = p.name }
           }
@@ -126,7 +126,7 @@ public sealed class GroupEmitTests
 
             group products {
               query product(id: Int) {
-                from Product p
+                from p in Product
                 where p.id == id
                 select p
               }
@@ -151,7 +151,7 @@ public sealed class GroupEmitTests
 
             group products {
               query by_id(id: Int) {
-                from Item i
+                from i in Item
                 where i.id == id
                 select i
               }

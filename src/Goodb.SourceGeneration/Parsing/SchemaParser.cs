@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -777,17 +778,10 @@ internal sealed class SchemaParser
         _pos++;
 
         var args = new List<ConstraintArg>();
-        var checkTokens = new List<CheckToken>();
-        if (Current.Kind == TokenKind.LeftParen)
+
+        if (!TryParseArguments(cname, args, out var check))
         {
-            if (cname == "check")
-            {
-                ParseCheckTokens(checkTokens);
-            }
-            else
-            {
-                ParseArgList(args);
-            }
+            return;
         }
 
         var targets = new List<string>();
@@ -831,7 +825,7 @@ internal sealed class SchemaParser
                 kind,
                 new EquatableArray<ConstraintArg>([.. args]),
                 new EquatableArray<string>([.. targets]),
-                new EquatableArray<CheckToken>([.. checkTokens]),
+                check,
                 sqlName,
                 LocationOf(nameToken)
             )
@@ -874,6 +868,7 @@ internal sealed class SchemaParser
     private void ParseArgList(List<ConstraintArg> args)
     {
         Expect(TokenKind.LeftParen, "'(' to open the argument list");
+
         while (Current.Kind != TokenKind.RightParen && Current.Kind != TokenKind.EndOfFile)
         {
             string? argName = null;
@@ -883,8 +878,7 @@ internal sealed class SchemaParser
                 _pos += 2; // name '='
             }
 
-            var isNegative =
-                Current.Kind == TokenKind.Unknown && Current.Text == "-" && Peek().IsNumber;
+            var isNegative = Current.Kind == TokenKind.Minus && Peek().IsNumber;
 
             if (isNegative)
             {
@@ -895,8 +889,13 @@ internal sealed class SchemaParser
             else if (Current.IsNumber || Current.Kind is TokenKind.String or TokenKind.Identifier)
             {
                 args.Add(
-                    new ConstraintArg(argName, Current.Text, Current.Kind == TokenKind.String)
+                    new ConstraintArg(
+                        argName,
+                        TextLiteral.DecodeSchema(Current.Text),
+                        Current.Kind == TokenKind.String
+                    )
                 );
+
                 _pos++;
             }
             else
@@ -948,72 +947,62 @@ internal sealed class SchemaParser
         Expect(TokenKind.RightParen, "')' to close 'on (…)'");
     }
 
-    // Captures a parenthesized boolean expression for `constraint check (…)` as classified tokens.
-    // Operators are mapped to their SQL spelling here (no convention needed); identifiers are resolved
-    // to columns at emit time. No relationship navigation: a '.' is rejected.
-    private void ParseCheckTokens(List<CheckToken> tokens)
+    // Reads what follows the constraint name in parentheses, if anything. False after reporting a 'check' that
+    // cannot be read, which has already been skipped up to its end.
+    private bool TryParseArguments(string name, List<ConstraintArg> args, out Expression? check)
     {
-        Expect(TokenKind.LeftParen, "'(' after 'check'");
-        var depth = 1;
-        while (depth > 0 && Current.Kind != TokenKind.EndOfFile)
+        check = null;
+
+        if (name == "check")
         {
-            if (Current.Kind == TokenKind.LeftParen)
-            {
-                depth++;
-                tokens.Add(new CheckToken(CheckTokenKind.LParen, "("));
-                _pos++;
-                continue;
-            }
+            check = ParseCheck();
 
-            if (Current.Kind == TokenKind.RightParen)
-            {
-                depth--;
-                if (depth == 0)
-                {
-                    break;
-                }
-
-                tokens.Add(new CheckToken(CheckTokenKind.RParen, ")"));
-                _pos++;
-                continue;
-            }
-
-            switch (Current.Kind)
-            {
-                case TokenKind.Identifier:
-                    tokens.Add(new CheckToken(CheckTokenKind.Identifier, Current.Text));
-                    break;
-                case TokenKind.Number or TokenKind.MalformedNumber:
-                    tokens.Add(new CheckToken(CheckTokenKind.Number, Current.Text));
-                    break;
-                case TokenKind.String:
-                    tokens.Add(new CheckToken(CheckTokenKind.String, Current.Text));
-                    break;
-                case TokenKind.Dot:
-                    Error("relationship navigation is not allowed in a check expression");
-                    break;
-                default:
-                    tokens.Add(new CheckToken(CheckTokenKind.Operator, MapCheckOperator(Current)));
-                    break;
-            }
-
-            _pos++;
+            return check is not null;
         }
 
-        Expect(TokenKind.RightParen, "')' to close the check expression");
+        if (Current.Kind == TokenKind.LeftParen)
+        {
+            ParseArgList(args);
+        }
+
+        return true;
     }
 
-    private static string MapCheckOperator(Token token) =>
-        token.Kind switch
+    // check '(' expression ')' — the expression rules of 'where' (016 FR-008).
+    private Expression? ParseCheck()
+    {
+        if (!Expect(TokenKind.LeftParen, "'(' after 'check'"))
         {
-            TokenKind.EqualEqual => "=",
-            TokenKind.Equals => "=",
-            TokenKind.BangEqual => "<>",
-            TokenKind.AmpAmp => "AND",
-            TokenKind.PipePipe => "OR",
-            TokenKind.Bang => "NOT",
-            _ => token.Text, // <=, >=, <, > carry through unchanged
-        };
+            RecoverToStatementEnd();
+
+            return null;
+        }
+
+        var parser = new ExpressionParser(
+            _filePath,
+            _tokens,
+            _pos,
+            _diagnostics,
+            TextLiteral.DecodeSchema,
+            [],
+            inCheck: true
+        );
+
+        var expression = parser.Parse();
+        _pos = parser.Position;
+
+        if (
+            expression is null
+            || !Expect(TokenKind.RightParen, "')' to close the check expression")
+        )
+        {
+            RecoverToStatementEnd();
+
+            return null;
+        }
+
+        return expression;
+    }
 
     private static bool TryMapConstraintKind(string name, out ConstraintKind kind)
     {

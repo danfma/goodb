@@ -111,7 +111,7 @@ multi-line **raw string literals** (`"""…"""`) — value byte-identical. 003 i
 grammar replacement** built on `specs/002-immutable-command-dml/` (the immutable,
 command-driven direction — its runtime semantics are preserved unchanged): the DQL
 unit surface becomes a **LINQ-/SQL-hybrid, brace-delimited grammar** with explicit
-aliases and C#/TypeScript operators. Units are `query name(...) { from E u where
+aliases and C#/TypeScript operators. Units are `query name(...) { from u in E where
 u.x == p select u }` (reads) and `mutation name(...) { insert|update|delete E u …
 [returning …] }` (writes); unit names are snake_case → PascalCase C# methods;
 entities PascalCase; value types **PascalCase** (Feature 012): `String Char Byte Short Int Long
@@ -144,7 +144,7 @@ Verify (`Verify.TUnit` + `Verify.SourceGenerators`) snapshots + cacheability che
 
 GoodbQL conventions: a module maps to a DB schema (schema-qualified DDL/SQL).
 Generated namespace = PascalCaseEachPart(project RootNamespace + schema-file folders
-+ module) — e.g. schema/app.dqls in Goodb.Sample.Quickstart → namespace
++ module) — e.g. schema/app.goql in Goodb.Sample.Quickstart → namespace
 Goodb.Sample.Quickstart.Schema.App (NOT the bare module). Member syntax is
 `name: TypeExpr[?]`: value type ⇒ property; single ref `name: Target`; collections
 `Set<T>`/`List<T>`/`Bag<T>`/`Map<K,V>`. Relationship types (kernel): `Ref<T>`,

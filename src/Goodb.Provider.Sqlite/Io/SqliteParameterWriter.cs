@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
@@ -26,6 +27,10 @@ internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters
                 _ => (object?)value ?? DBNull.Value,
             }
         );
+
+    // SQLite has no arrays: the list travels as one JSON text that 'json_each' reads.
+    public void WriteList<T>(int index, IReadOnlyList<T> values) =>
+        Write(index, SqliteListText.From(values));
 
     // PostgreSQL and the literals of the constraints stop at the microsecond; a seventh digit would order the text
     // after the value it equals there.

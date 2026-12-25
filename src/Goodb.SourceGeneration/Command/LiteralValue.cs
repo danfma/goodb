@@ -12,6 +12,9 @@ namespace Goodb.SourceGeneration.Command;
 /// </summary>
 internal static class LiteralValue
 {
+    private const NumberStyles Real =
+        NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
     private const NumberStyles SignedNumber =
@@ -64,11 +67,10 @@ internal static class LiteralValue
             "Long" => long.TryParse(text, NumberStyles.AllowLeadingSign, Invariant, out var x)
                 ? x.ToString(Invariant) + "L"
                 : null,
-            "Float" => float.TryParse(text, SignedNumber, Invariant, out var x)
-            && !float.IsInfinity(x)
+            "Float" => float.TryParse(text, Real, Invariant, out var x) && !float.IsInfinity(x)
                 ? x.ToString("R", Invariant) + "f"
                 : null,
-            _ => double.TryParse(text, SignedNumber, Invariant, out var x) && !double.IsInfinity(x)
+            _ => double.TryParse(text, Real, Invariant, out var x) && !double.IsInfinity(x)
                 ? x.ToString("R", Invariant) + "d"
                 : null,
         };

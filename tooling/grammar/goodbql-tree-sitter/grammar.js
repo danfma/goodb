@@ -173,6 +173,8 @@ module.exports = grammar({
       $.where_clause,
       $.select_clause,
       $.order_by_clause,
+      $.skip_clause,
+      $.take_clause,
       $.with_clause,
     ),
 
@@ -184,8 +186,20 @@ module.exports = grammar({
       $.returning_clause,
     ),
 
-    from_clause: $ => seq('from', $.identifier, optional($.identifier)),
-    where_clause: $ => seq('where', $.expression),
+    // `from alias in Source` (016).
+    from_clause: $ => seq('from', $.identifier, 'in', $.identifier),
+
+    // `where <condition> [when a && b]` (016).
+    where_clause: $ => seq('where', $.expression, optional($.when_clause)),
+    when_clause: $ => seq(
+      'when',
+      $.identifier,
+      repeat(seq('&&', $.identifier)),
+    ),
+
+    skip_clause: $ => seq('skip', $.page_bound, optional($.when_clause)),
+    take_clause: $ => seq('take', $.page_bound, optional($.when_clause)),
+    page_bound: $ => choice($.number_literal, $.identifier),
 
     // `select w` (full entity), `select a { … }` (root-object shape, 009 US1),
     // `select { … }` (free composition, 009 US2), with an optional `into` target (009 US3).
@@ -206,7 +220,7 @@ module.exports = grammar({
       $.order_term,
       repeat(seq(',', $.order_term)),
     ),
-    order_term: $ => seq($.expression, optional(choice('asc', 'desc'))),
+    order_term: $ => seq($.expression, optional(choice('ascending', 'descending'))),
 
     insert_statement: $ => seq(
       'insert',
@@ -215,13 +229,23 @@ module.exports = grammar({
       '{',
       repeat($.assignment),
       '}',
+      optional($.conflict_clause),
+    ),
+
+    // `on conflict (<members>) update { … } | ignore` (023).
+    conflict_clause: $ => seq(
+      'on', 'conflict',
+      '(',
+      seq($.expression, repeat(seq(',', $.expression))),
+      ')',
+      choice('ignore', seq('update', '{', repeat($.assignment), '}')),
     ),
 
     update_statement: $ => seq(
       'update',
       $.identifier,
       optional($.identifier),
-      optional($.where_clause),
+      repeat($.where_clause),
       'set',
       '{',
       repeat($.assignment),
@@ -232,7 +256,7 @@ module.exports = grammar({
       'delete',
       $.identifier,
       optional($.identifier),
-      optional($.where_clause),
+      repeat($.where_clause),
     ),
 
     with_clause: $ => seq(
@@ -241,6 +265,7 @@ module.exports = grammar({
       '=',
       '(',
       choice($.insert_statement, $.update_statement, $.delete_statement, $.expression),
+      optional($.returning_clause),
       ')',
     ),
 
@@ -257,11 +282,12 @@ module.exports = grammar({
 
     assignment: $ => seq(
       choice($.member_expression, $.identifier),
-      '=',
+      choice('=', '+=', '-='),
       $.expression,
     ),
 
     // --- Expressions ------------------------------------------------------
+    // From the loosest: ?: , ??, ||, &&, comparison, + -, * / %, unary, postfix (025).
 
     expression: $ => choice(
       $.member_expression,
@@ -270,23 +296,63 @@ module.exports = grammar({
       $.number_literal,
       $.boolean_literal,
       $.parenthesized_expression,
+      $.conditional_expression,
       $.binary_expression,
+      $.not_expression,
+      $.negation_expression,
+      $.call_expression,
+      $.null_test,
+      $.membership_expression,
     ),
 
     parenthesized_expression: $ => seq('(', $.expression, ')'),
 
-    binary_expression: $ => prec.left(1, seq($.expression, $.binary_operator, $.expression)),
+    conditional_expression: $ => prec.right(1, seq(
+      $.expression, '?', $.expression, ':', $.expression,
+    )),
 
-    member_expression: $ => prec.left(2, seq($.expression, '.', $.identifier)),
+    binary_expression: $ => {
+      const levels = [
+        [prec.right, 2, '??'],
+        [prec.left, 3, '||'],
+        [prec.left, 4, '&&'],
+        [prec.left, 5, choice('==', '!=', '<=', '>=', '<', '>', 'like')],
+        [prec.left, 6, choice('+', '-')],
+        [prec.left, 7, choice('*', '/', '%')],
+      ];
 
-    binary_operator: $ => choice('==', '!=', '<=', '>=', '<', '>', '&&', '||'),
+      return choice(...levels.map(([associate, level, operator]) => associate(level, seq(
+        $.expression,
+        alias(operator, $.binary_operator),
+        $.expression,
+      ))));
+    },
+
+    not_expression: $ => prec(8, seq('!', $.expression)),
+    negation_expression: $ => prec(8, seq('-', $.expression)),
+    null_test: $ => prec.left(5, seq($.expression, 'is', optional('not'), 'null')),
+    membership_expression: $ => prec.left(5, seq(
+      $.expression,
+      optional('not'),
+      'in',
+      choice($.list_literal, $.identifier),
+    )),
+    list_literal: $ => seq('[', optional(seq($.expression, repeat(seq(',', $.expression)))), ']'),
+
+    member_expression: $ => prec.left(9, seq($.expression, '.', $.identifier)),
+    call_expression: $ => prec(10, seq(
+      field('function', $.member_expression),
+      '(',
+      optional(seq($.expression, repeat(seq(',', $.expression)))),
+      ')',
+    )),
 
     // --- Tokens -----------------------------------------------------------
 
     identifier: $ => /[a-zA-Z_][a-zA-Z0-9_]*/,
 
     string_literal: $ => token(seq('"', repeat(choice(/[^"\\]/, /\\./)), '"')),
-    number_literal: $ => /-?\d+(\.\d+)?/,
+    number_literal: $ => /\d+(\.\d+)?/,
     boolean_literal: $ => choice('true', 'false'),
 
     comment: $ => token(choice(

@@ -49,6 +49,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery widgets(min: Int) = select Widget filter .quantity >= min;"
         );
+
         await Assert.That(ids).Contains("ORM020");
     }
 
@@ -56,8 +57,9 @@ public sealed class GrammarDiagnosticsTests
     public async Task Leading_dot_member_reports_ORM020()
     {
         var ids = DiagnosticIds(
-            "module catalog;\nquery widgets(min: Int) { from Widget w where .quantity >= min select w }"
+            "module catalog;\nquery widgets(min: Int) { from w in Widget where .quantity >= min select w }"
         );
+
         await Assert.That(ids).Contains("ORM020");
     }
 
@@ -65,8 +67,9 @@ public sealed class GrammarDiagnosticsTests
     public async Task Keyword_connective_and_reports_ORM020()
     {
         var ids = DiagnosticIds(
-            "module catalog;\nquery widgets(min: Int, n: String) { from Widget w where w.quantity >= min and w.name == n select w }"
+            "module catalog;\nquery widgets(min: Int, n: String) { from w in Widget where w.quantity >= min and w.name == n select w }"
         );
+
         await Assert.That(ids).Contains("ORM020");
     }
 
@@ -76,6 +79,7 @@ public sealed class GrammarDiagnosticsTests
         var ids = DiagnosticIds(
             "module catalog;\nquery widgets(min: Int) { from Widget where Widget.quantity >= min select Widget }"
         );
+
         await Assert.That(ids).Contains("ORM021");
     }
 
@@ -83,8 +87,9 @@ public sealed class GrammarDiagnosticsTests
     public async Task Unqualified_member_reports_ORM024()
     {
         var ids = DiagnosticIds(
-            "module catalog;\nquery widgets(min: Int) { from Widget w where quantity >= min select w }"
+            "module catalog;\nquery widgets(min: Int) { from w in Widget where quantity >= min select w }"
         );
+
         await Assert.That(ids).Contains("ORM024");
     }
 
@@ -92,8 +97,9 @@ public sealed class GrammarDiagnosticsTests
     public async Task Undeclared_alias_reports_ORM022()
     {
         var ids = DiagnosticIds(
-            "module catalog;\nquery widgets(min: Int) { from Widget w where x.quantity >= min select w }"
+            "module catalog;\nquery widgets(min: Int) { from w in Widget where x.quantity >= min select w }"
         );
+
         await Assert.That(ids).Contains("ORM022");
     }
 
@@ -101,8 +107,9 @@ public sealed class GrammarDiagnosticsTests
     public async Task Duplicate_composition_member_reports_ORM028()
     {
         var ids = DiagnosticIds(
-            "module catalog;\nquery dup(p: Int) { from Widget w where w.quantity == p select { label = w.name, label = w.quantity } }"
+            "module catalog;\nquery dup(p: Int) { from w in Widget where w.quantity == p select { label = w.name, label = w.quantity } }"
         );
+
         await Assert.That(ids).Contains("ORM028");
     }
 }

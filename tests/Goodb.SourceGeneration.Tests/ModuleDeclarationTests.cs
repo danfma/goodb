@@ -11,7 +11,7 @@ public sealed class ModuleDeclarationTests
 {
     private const string Entity = "entity Widget { id: Int { constraint primary; } }";
 
-    private const string Query = "query widgets() { from Widget w select w }";
+    private const string Query = "query widgets() { from w in Widget select w }";
 
     private const string Mutation = "mutation add(id: Int) { insert Widget w { w.id = id } }";
 

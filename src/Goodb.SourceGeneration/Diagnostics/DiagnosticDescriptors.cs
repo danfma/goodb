@@ -53,18 +53,18 @@ internal static class DiagnosticDescriptors
     /// <summary>A query references a column that does not exist on the selected entity.</summary>
     public static readonly DiagnosticDescriptor UnknownQueryColumn = new(
         id: "ORM011",
-        title: "Query references an unknown column",
-        messageFormat: "Query '{0}' references column '{1}', which is not a value property of entity '{2}'",
+        title: "Unknown member",
+        messageFormat: "'{0}' references unknown member '{1}' of entity '{2}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
 
-    /// <summary>A query references a parameter that was not declared in its parameter list.</summary>
-    public static readonly DiagnosticDescriptor UnknownQueryParameter = new(
+    /// <summary>A name alone is neither a parameter nor a <c>with</c> binding of the unit.</summary>
+    public static readonly DiagnosticDescriptor UnknownName = new(
         id: "ORM012",
-        title: "Query references an undeclared parameter",
-        messageFormat: "Query '{0}' references parameter '{1}', which is not declared",
+        title: "Unknown name",
+        messageFormat: "'{0}' uses '{1}', which is not a parameter or a 'with' binding of it{2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -98,7 +98,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor MissingAlias = new(
         id: "ORM021",
         title: "Subject is missing an explicit alias",
-        messageFormat: "Subject '{0}' must declare an explicit alias such as '{0} u'",
+        messageFormat: "Subject '{0}' must declare an explicit alias such as '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -108,7 +108,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UndeclaredAlias = new(
         id: "ORM022",
         title: "Reference to an undeclared alias",
-        messageFormat: "Alias '{0}' is not declared in this unit",
+        messageFormat: "Alias '{0}' is not declared in this unit{1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -128,7 +128,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnqualifiedMember = new(
         id: "ORM024",
         title: "Member reference is not alias-qualified",
-        messageFormat: "Member '{0}' must be alias-qualified such as 'u.{0}'",
+        messageFormat: "Member '{0}' is read through its alias; write '{1}.{0}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -277,16 +277,6 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A query that reads other entities filters by an optional parameter (018).</summary>
-    public static readonly DiagnosticDescriptor OptionalFilterWithRelationships = new(
-        id: "ORM040",
-        title: "Optional filter in a query that reads relationships",
-        messageFormat: "Query '{0}' filters by the optional parameter '{1}', which is not supported yet together with a shape, a composition or a filter that navigates a reference; make the parameter required or select the entity",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
     /// <summary>A unit compares or sorts by a member whose type does not support it (020).</summary>
     public static readonly DiagnosticDescriptor UnsupportedComparison = new(
         id: "ORM041",
@@ -297,11 +287,131 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>An update or delete filters through a reference.</summary>
-    public static readonly DiagnosticDescriptor NavigatedWriteFilter = new(
-        id: "ORM042",
-        title: "Update or delete filtered through a reference",
-        messageFormat: "Mutation '{0}' filters by '{1}', but an update or delete cannot navigate references yet; query the keys of the '{2}' rows first, then run a mutation that filters by key for each one",
+    /// <summary>A unit writes <c>@</c> before a name; the prefix belongs to the annotations of the schema.</summary>
+    public static readonly DiagnosticDescriptor PrefixedName = new(
+        id: "ORM060",
+        title: "Name with a prefix",
+        messageFormat: "'@{0}' is written '{0}': a parameter or a 'with' binding is used by its name alone",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A comparison says the same on both sides.</summary>
+    public static readonly DiagnosticDescriptor ComparedWithItself = new(
+        id: "ORM070",
+        title: "Comparison of a value with itself",
+        messageFormat: "{0} is compared with itself, which is the same for every row{1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A condition joined by <c>&amp;&amp;</c> at the top of a <c>where</c> reads no member of the row.</summary>
+    public static readonly DiagnosticDescriptor ConditionWithoutMember = new(
+        id: "ORM071",
+        title: "Condition that reads no member",
+        messageFormat: "In '{0}', a condition of 'where {2}' reads no member of '{1}', so it keeps or drops every row alike; a member is read through its alias, as in '{3}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A calculation assigned to a member uses a parameter or a binding of its name, and not the member.</summary>
+    public static readonly DiagnosticDescriptor NameTakenForMember = new(
+        id: "ORM072",
+        title: "Calculation that does not read the member it is named after",
+        messageFormat: "'{0}' is the {1} here, not the member; {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A mutation declares an optional parameter (016 FR-013).</summary>
+    public static readonly DiagnosticDescriptor OptionalInMutation = new(
+        id: "ORM062",
+        title: "Optional parameter in a mutation",
+        messageFormat: "Parameter '{0}' cannot be optional in a mutation; omitting it would widen the affected rows or write a different value",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Parameters keep the declared order, so the optional ones come last (016 FR-022).</summary>
+    public static readonly DiagnosticDescriptor RequiredAfterOptional = new(
+        id: "ORM063",
+        title: "Required parameter after an optional one",
+        messageFormat: "Parameter '{0}' is required, so it must be declared before every optional parameter",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A parameter or binding name the generated method cannot declare (016 FR-023).</summary>
+    public static readonly DiagnosticDescriptor UnusableName = new(
+        id: "ORM064",
+        title: "Unusable name",
+        messageFormat: "'{0}' cannot be used as a name: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An optional parameter is used where omitting it would not remove the clause (016 FR-013).</summary>
+    public static readonly DiagnosticDescriptor OptionalWithoutGuard = new(
+        id: "ORM061",
+        title: "Optional parameter in a clause that does not depend on it",
+        messageFormat: "Parameter '{0}' is optional, so the clause has to depend on it; write '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An operand does not fit where it is written (016 FR-007).</summary>
+    public static readonly DiagnosticDescriptor InvalidOperand = new(
+        id: "ORM065",
+        title: "Invalid expression",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>when</c> names something that cannot be left out (016 FR-012).</summary>
+    public static readonly DiagnosticDescriptor InvalidGuard = new(
+        id: "ORM069",
+        title: "Invalid when",
+        messageFormat: "'when {0}' names something that is not an optional parameter of the unit",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A unit changes the case of a text, which SQLite does for ASCII letters only (025 FR-011).</summary>
+    public static readonly DiagnosticDescriptor AsciiOnlyCase = new(
+        id: "ORM066",
+        title: "Case changed for ASCII letters only on SQLite",
+        messageFormat: "'{0}' changes only ASCII letters on SQLite, and every letter on PostgreSQL",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>skip</c> or <c>take</c> without <c>order by</c> (016 FR-014).</summary>
+    public static readonly DiagnosticDescriptor UnorderedPage = new(
+        id: "ORM067",
+        title: "Page without an order",
+        messageFormat: "Query '{0}' takes a page without 'order by', so which rows it holds is not deterministic",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A negative literal in <c>skip</c> or <c>take</c>.</summary>
+    public static readonly DiagnosticDescriptor NegativePageBound = new(
+        id: "ORM068",
+        title: "Negative page bound",
+        messageFormat: "'{0}' does not take a negative number",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -517,11 +627,51 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A mutation declares an <c>optional</c> parameter.</summary>
-    public static readonly DiagnosticDescriptor OptionalMutationParameter = new(
-        id: "ORM059",
-        title: "Clause the unit cannot use",
-        messageFormat: "Mutation '{0}' declares the parameter '{1}' as optional, which would have to leave its assignment or condition out; conditional assignments are not supported yet, so make it required or write a mutation without it",
+    /// <summary>An <c>on conflict</c> names members that are no key (023 FR-002).</summary>
+    public static readonly DiagnosticDescriptor ConflictTargetIsNotAKey = new(
+        id: "ORM090",
+        title: "Conflict target that is not a key",
+        messageFormat: "Mutation '{0}': 'on conflict ({1})' is not a key of '{2}', which has {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An <c>update</c> block assigns a member of its conflict key (023 FR-006).</summary>
+    public static readonly DiagnosticDescriptor ConflictKeyAssigned = new(
+        id: "ORM091",
+        title: "Conflict key assigned on conflict",
+        messageFormat: "Mutation '{0}' assigns '{1}', a member of the conflict key, in the 'update' block",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>with</c> binding holds an insert that may insert nothing (023 FR-008).</summary>
+    public static readonly DiagnosticDescriptor IgnoreInBinding = new(
+        id: "ORM092",
+        title: "Ignore in a binding",
+        messageFormat: "Mutation '{0}': the binding '{1}' cannot use 'on conflict … ignore', because its value may be missing",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Something written like an upsert that is not supported (023 FR-010).</summary>
+    public static readonly DiagnosticDescriptor UnsupportedUpsert = new(
+        id: "ORM093",
+        title: "Upsert form not supported",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A row with a <c>concurrency</c> member is updated on conflict (023 FR-009).</summary>
+    public static readonly DiagnosticDescriptor ConflictUpdateOfVersionedEntity = new(
+        id: "ORM094",
+        title: "Update on conflict of a versioned entity",
+        messageFormat: "Mutation '{0}' cannot update '{1}' on conflict, because '{2}' is a concurrency member and an upsert cannot compare it; write an 'update' whose 'where' does, or use 'ignore'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -618,7 +768,7 @@ internal static class DiagnosticDescriptors
     );
 
     /// <summary>A member or a unit has a name that the generated C# cannot use.</summary>
-    public static readonly DiagnosticDescriptor UnusableName = new(
+    public static readonly DiagnosticDescriptor NameCSharpCannotTake = new(
         id: "ORM115",
         title: "Name that C# cannot take",
         messageFormat: "'{0}' cannot be the name of {1}: {2}; {3}",
@@ -742,6 +892,16 @@ internal static class DiagnosticDescriptors
         id: "ORM098",
         title: "Relationship over an entity without a single-column key",
         messageFormat: "'{0}' reads through '{1}', which needs '{2}' to have a primary key of one column",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An update or a delete returns one optional member, so null would have two meanings (003 FR-017).</summary>
+    public static readonly DiagnosticDescriptor ReturningCannotTellNoRow = new(
+        id: "ORM150",
+        title: "Returning that cannot tell a missing row",
+        messageFormat: "Mutation '{0}': 'returning {1}.{2}' of an optional member could not tell a missing value from a row that was not found; write 'returning {{ {1}.{2} }}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

@@ -34,13 +34,13 @@ mutation remove_purchase(id: Int) { delete Purchase p where p.id == id }
 
 mutation add_jotting(id: Int, body: String) { insert Jotting j { j.id = id j.body = body } }
 
-query buyers() { from Buyer b order by b.id asc select b { name, purchases: { label } } }
+query buyers() { from b in Buyer order by b.id ascending select b { name, purchases: { label } } }
 
 query purchases_of(name: String) {
-  from Purchase p
+  from p in Purchase
   where p.buyer.name == name
-  order by p.id asc
+  order by p.id ascending
   select { label = p.label, buyer = p.buyer.name }
 }
 
-query jottings() { from Jotting j order by j.id asc select j }
+query jottings() { from j in Jotting order by j.id ascending select j }

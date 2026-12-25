@@ -5,10 +5,13 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Emit;
 
 /// <summary>The C# of one unit: its method, and the static members that the method reads rows with.</summary>
+/// <param name="Group">The group that holds the unit, or null.</param>
+/// <param name="Method">The method of the unit.</param>
+/// <param name="Helpers">The static members that the method reads rows with, or null.</param>
 internal sealed record EmittedUnit(GroupName? Group, string Method, string? Helpers);
 
 /// <summary>
-/// Frames the units of one file: those outside a group go in an extension block of <c>ISession</c>, and those of a
+/// Frames the units of one file: those outside a group go in extension blocks of <c>ISession</c>, and those of a
 /// group in a part of its struct. The method itself is the same in both.
 /// </summary>
 internal static class UnitWriter
@@ -53,6 +56,22 @@ internal static class UnitWriter
             WriteBlocks(writer, group.Select(x => x.Method));
             WriteBlocks(writer, group.Select(x => x.Helpers));
             writer.Close().Line();
+        }
+    }
+
+    /// <summary>
+    /// Declares the session as a local in a method of a group that reads it from a local function, which a struct
+    /// does not let read the value it was built with.
+    /// </summary>
+    public static void WriteGroupSession(
+        SourceWriter writer,
+        GroupName? group,
+        bool isReadByLocalFunction
+    )
+    {
+        if (group is not null && isReadByLocalFunction)
+        {
+            writer.Line($"var {SessionName} = this.Session;");
         }
     }
 

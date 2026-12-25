@@ -50,7 +50,7 @@ mutation create_comment(id: Uuid, body: String, score: Int, post: Uuid) {
 }
 
 query products_by_category(category: String) {
-  from Product p
+  from p in Product
   where p.category == category
   select p
 }
@@ -65,7 +65,7 @@ mutation update_product_quantity(id: Uuid, quantity: Int) {
 
 # Two levels in one round trip.
 query posts_with_comments(category: String) {
-  from Post p
+  from p in Post
   where p.category == category
   select p {
     title,

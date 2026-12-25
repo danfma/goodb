@@ -98,7 +98,7 @@ internal static class GeneratedName
             if (problem is not null)
             {
                 yield return Report(
-                    DiagnosticDescriptors.UnusableName,
+                    DiagnosticDescriptors.NameCSharpCannotTake,
                     member.Location,
                     member.Authored,
                     type.Description,

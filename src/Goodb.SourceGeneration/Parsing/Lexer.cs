@@ -7,7 +7,10 @@ namespace Goodb.SourceGeneration.Parsing;
 internal enum TokenKind
 {
     Identifier,
+    Parameter,
     Number,
+    LeftBracket,
+    RightBracket,
 
     /// <summary>Digits that C# cannot read as a number, such as <c>5.</c>.</summary>
     MalformedNumber,
@@ -27,6 +30,9 @@ internal enum TokenKind
     BangEqual,
     AmpAmp,
     PipePipe,
+    Amp,
+    Pipe,
+    Tilde,
     Bang,
     LeftParen,
     RightParen,
@@ -34,6 +40,14 @@ internal enum TokenKind
     Comma,
     Arrow,
     Question,
+    QuestionQuestion,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Percent,
+    PlusEquals,
+    MinusEquals,
     EndOfFile,
     Unknown,
 }
@@ -132,6 +146,22 @@ internal static class Lexer
                         new Token(TokenKind.Semicolon, ";", start, 1, startLine, startColumn)
                     );
                     continue;
+                case '[':
+                    Advance();
+
+                    tokens.Add(
+                        new Token(TokenKind.LeftBracket, "[", start, 1, startLine, startColumn)
+                    );
+
+                    continue;
+                case ']':
+                    Advance();
+
+                    tokens.Add(
+                        new Token(TokenKind.RightBracket, "]", start, 1, startLine, startColumn)
+                    );
+
+                    continue;
                 case '{':
                     Advance();
                     tokens.Add(
@@ -143,6 +173,20 @@ internal static class Lexer
                     tokens.Add(
                         new Token(TokenKind.RightBrace, "}", start, 1, startLine, startColumn)
                     );
+                    continue;
+                case '?' when i + 1 < text.Length && text[i + 1] == '?':
+                    Advance(2);
+                    tokens.Add(
+                        new Token(
+                            TokenKind.QuestionQuestion,
+                            "??",
+                            start,
+                            2,
+                            startLine,
+                            startColumn
+                        )
+                    );
+
                     continue;
                 case '?':
                     Advance();
@@ -204,6 +248,18 @@ internal static class Lexer
                         new Token(TokenKind.PipePipe, "||", start, 2, startLine, startColumn)
                     );
                     continue;
+                case '&' or '|' or '~':
+                    Advance();
+
+                    var bitwise = c switch
+                    {
+                        '&' => TokenKind.Amp,
+                        '|' => TokenKind.Pipe,
+                        _ => TokenKind.Tilde,
+                    };
+
+                    tokens.Add(new Token(bitwise, c.ToString(), start, 1, startLine, startColumn));
+                    continue;
                 case '(':
                     Advance();
                     tokens.Add(
@@ -224,6 +280,37 @@ internal static class Lexer
                     Advance(2);
                     tokens.Add(new Token(TokenKind.Arrow, "->", start, 2, startLine, startColumn));
                     continue;
+                case '+' or '-' when i + 1 < text.Length && text[i + 1] == '=':
+                    Advance(2);
+                    tokens.Add(
+                        new Token(
+                            c == '+' ? TokenKind.PlusEquals : TokenKind.MinusEquals,
+                            text.Substring(start, 2),
+                            start,
+                            2,
+                            startLine,
+                            startColumn
+                        )
+                    );
+
+                    continue;
+                case '+' or '-' or '*' or '/' or '%':
+                    Advance();
+
+                    var arithmetic = c switch
+                    {
+                        '+' => TokenKind.Plus,
+                        '-' => TokenKind.Minus,
+                        '*' => TokenKind.Star,
+                        '/' => TokenKind.Slash,
+                        _ => TokenKind.Percent,
+                    };
+
+                    tokens.Add(
+                        new Token(arithmetic, c.ToString(), start, 1, startLine, startColumn)
+                    );
+
+                    continue;
                 case '.' when !(i + 1 < text.Length && char.IsDigit(text[i + 1])):
                     Advance();
                     tokens.Add(new Token(TokenKind.Dot, ".", start, 1, startLine, startColumn));
@@ -234,9 +321,11 @@ internal static class Lexer
             {
                 Advance(); // opening quote
                 var contentStart = i;
+
                 while (i < text.Length && text[i] != '"')
                 {
-                    Advance();
+                    // An escape is two characters, so an escaped quote does not end the literal.
+                    Advance(text[i] == '\\' && i + 1 < text.Length ? 2 : 1);
                 }
 
                 var contentLen = i - contentStart;
@@ -283,6 +372,30 @@ internal static class Lexer
                         startColumn
                     )
                 );
+                continue;
+            }
+
+            // '@name' is one token whose text is the bare name; its span keeps the prefix.
+            if (c == '@' && i + 1 < text.Length && IsIdentifierStart(text[i + 1]))
+            {
+                Advance();
+
+                while (i < text.Length && IsIdentifierPart(text[i]))
+                {
+                    Advance();
+                }
+
+                tokens.Add(
+                    new Token(
+                        TokenKind.Parameter,
+                        text.Substring(start + 1, i - start - 1),
+                        start,
+                        i - start,
+                        startLine,
+                        startColumn
+                    )
+                );
+
                 continue;
             }
 

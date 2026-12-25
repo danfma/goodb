@@ -33,6 +33,8 @@ public sealed class CheckOperandTypeTests
     }
 
     [Test]
+    [Arguments("m != f")]
+    [Arguments("m == d")]
     [Arguments("s > n")]
     [Arguments("n == s")]
     [Arguments("(c) < (d)")]
@@ -49,8 +51,8 @@ public sealed class CheckOperandTypeTests
     }
 
     [Test]
-    [Arguments("n > 1.5 && l > -1 && f > 0 && d > 0 && m > 0")]
-    [Arguments("n < l && f < d && n <= m && d >= n && m != f")]
+    [Arguments("n > 1 && l > -1 && f > 0 && d > 0 && m > 0")]
+    [Arguments("n < l && f < d && n <= m && d >= n && m != l")]
     [Arguments("s != c && c != \"a\" && s > \"a\"")]
     [Arguments("u != u2 && day < day && time <= time && at >= at && wall >= wall")]
     [Arguments("data == other && data != \"{}\" && !b && b")]

@@ -16,7 +16,7 @@ public sealed class ModuleScopeTests
         entity Customer { id: Int { constraint primary; } name: String; }
         entity Order { id: Int { constraint primary; } customer: Customer; }
 
-        query sales_customers() { from Customer c select c }
+        query sales_customers() { from c in Customer select c }
         mutation delete_sales_customer(id: Int) { delete Customer c where c.id == id }
         """;
 
@@ -60,7 +60,7 @@ public sealed class ModuleScopeTests
     }
 
     [Test]
-    [Arguments("query q() { from Customer c select c }")]
+    [Arguments("query q() { from c in Customer select c }")]
     [Arguments("mutation q(name: String) { delete Customer c where c.name == name }")]
     [Arguments(
         "mutation q(name: String) { with c = (insert Customer x { x.name = name }) delete Ticket t where t.id == name }"
@@ -92,7 +92,7 @@ public sealed class ModuleScopeTests
         const string app = """
             module app;
 
-            query q(name: String) { from Order o where o.customer.name == name select o }
+            query q(name: String) { from o in Order where o.customer.name == name select o }
             """;
 
         var result = Run(app, Sales);
@@ -110,7 +110,7 @@ public sealed class ModuleScopeTests
 
             entity Customer { id: Int { constraint primary; } name: String; }
 
-            query q(name: String) { from Ticket t where t.buyer.name == name select t }
+            query q(name: String) { from t in Ticket where t.buyer.name == name select t }
             """;
 
         const string support = """

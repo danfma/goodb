@@ -1,0 +1,540 @@
+module differential;
+
+# What the differential tests of 025 found. PostgreSQL and SQLite have to answer each unit as C# does.
+
+entity Phrase {
+  id: Int { constraint primary; }
+  text: String;
+}
+
+mutation add_phrase(id: Int, text: String) {
+  insert Phrase p {
+    p.id = id
+    p.text = text
+  }
+}
+
+# The SQLite text of EndsWith writes its operands twice, and these statements are assembled at run time.
+query phrases_ending(whole: String, id: optional Int) {
+  from p in Phrase
+  where whole.EndsWith(p.text)
+  where p.id == id when id
+  order by p.id
+  select p
+}
+
+query phrases_ending_literal(id: optional Int) {
+  from p in Phrase
+  where "abc".EndsWith(p.text)
+  where p.id == id when id
+  order by p.id
+  select p
+}
+
+query phrases_with_suffix(whole: String, suffix: String, id: optional Int) {
+  from p in Phrase
+  where p.id == id when id
+  where p.id < 0 || whole.EndsWith(suffix)
+  order by p.id
+  select p
+}
+
+query phrase_endings(whole: String, count: optional Int) {
+  from p in Phrase
+  order by p.id
+  take count when count
+  select { id = p.id, ends = whole.EndsWith(p.text) }
+}
+
+# A text comparison or sort key with a Decimal comparison inside it.
+entity Ticketing {
+  id: Int { constraint primary; }
+  price: Decimal;
+  code: String;
+}
+
+mutation add_code(id: Int, price: Decimal, code: String) {
+  insert Ticketing c {
+    c.id = id
+    c.price = price
+    c.code = code
+  }
+}
+
+query codes_picked(x: String) {
+  from c in Ticketing
+  where (c.price > 0 ? c.code : c.code) == x
+  order by c.id
+  select c
+}
+
+query codes_in_picked_order() {
+  from c in Ticketing
+  order by c.price > 0 ? c.code : c.code, c.id
+  select c
+}
+
+query codes_picked_on_the_right(x: String) {
+  from c in Ticketing
+  where c.code == (c.price > 0 ? x : x)
+  order by c.id
+  select c
+}
+
+query codes_picked_in_literals() {
+  from c in Ticketing
+  where (c.price > 0 ? c.code : c.code) in ["1", "9"]
+  order by c.id
+  select c
+}
+
+query codes_picked_in(values: List<String>) {
+  from c in Ticketing
+  where (c.price > 0 ? c.code : c.code) in values
+  order by c.id
+  select c
+}
+
+query codes_picked_by_listed_price(x: String) {
+  from c in Ticketing
+  where (c.price in [1] ? c.code : c.code) == x
+  order by c.id
+  select c
+}
+
+query codes_joined(x: String) {
+  from c in Ticketing
+  where "a" + (c.price == 1 ? c.code : c.code) == "a" + x
+  order by c.id
+  select c
+}
+
+query code_flags(x: String) {
+  from c in Ticketing
+  order by c.id
+  select { id = c.id, same = (c.price > 0 ? c.code : c.code) == x, cheap = c.price < 10 }
+}
+
+query codes_priced_and_named(x: String) {
+  from c in Ticketing
+  where !(c.price > 5) && (c.price == 1 || c.code == x)
+  order by c.id
+  select c
+}
+
+mutation rename_picked(x: String, to: String) {
+  update Ticketing c
+  where (c.price > 0 ? c.code : c.code) == x
+  set { c.code = c.price > 0 ? to : c.code }
+}
+
+mutation delete_picked(x: String) {
+  delete Ticketing c
+  where (c.price > 0 ? c.code : c.code) == x
+}
+
+# Computed values beyond what a decimal holds, in magnitude or in digits.
+entity Magnitude {
+  id: Int { constraint primary; }
+  d: Decimal;
+  e: Decimal;
+}
+
+mutation add_magnitude(id: Int, d: Decimal, e: Decimal) {
+  insert Magnitude m {
+    m.id = id
+    m.d = d
+    m.e = e
+  }
+}
+
+query tenfold_negative() {
+  from m in Magnitude
+  where m.d * 10 < 0
+  order by m.id
+  select m
+}
+
+query tenfold_below() {
+  from m in Magnitude
+  where m.d * 10 < m.e * 100
+  order by m.id
+  select m
+}
+
+query in_tenfold_order() {
+  from m in Magnitude
+  order by m.d * 10, m.id
+  select m
+}
+
+# Both sides have 56 digits, and they differ in the last one.
+query squares_apart() {
+  from m in Magnitude
+  where m.d * m.d < m.e * m.e
+  order by m.id
+  select m
+}
+
+mutation delete_tenfold_negative() {
+  delete Magnitude m where m.d * 10 < 0
+}
+
+# Whole numbers compared with a Decimal.
+entity Tally {
+  id: Int { constraint primary; }
+  u8: Byte;
+  n: Int;
+  l: Long;
+  d: Decimal;
+}
+
+mutation add_tally(id: Int, n: Int, d: Decimal) {
+  insert Tally t {
+    t.id = id
+    t.u8 = 1
+    t.n = n
+    t.l = 1
+    t.d = d
+  }
+}
+
+query tallies_equal() {
+  from t in Tally
+  where t.n == t.d
+  order by t.id
+  select t
+}
+
+query tallies_above() {
+  from t in Tally
+  where t.d > t.n
+  order by t.id
+  select t
+}
+
+query tallies_of(x: Decimal) {
+  from t in Tally
+  where t.n == x
+  order by t.id
+  select t
+}
+
+query tallies_not_of(x: Decimal) {
+  from t in Tally
+  where x != t.n
+  order by t.id
+  select t
+}
+
+query tallies_below(x: Decimal) {
+  from t in Tally
+  where t.n < x
+  order by t.id
+  select t
+}
+
+query short_and_long_tallies_of(x: Decimal) {
+  from t in Tally
+  where t.u8 == x || t.l == x
+  order by t.id
+  select t
+}
+
+query tallies_in(x: List<Decimal>) {
+  from t in Tally
+  where t.n in x
+  order by t.id
+  select t
+}
+
+query tallies_outside(x: List<Decimal>) {
+  from t in Tally
+  where t.n not in x
+  order by t.id
+  select t
+}
+
+query tallies_of_optional(values: List<Decimal>, x: optional Decimal) {
+  from t in Tally
+  where t.n == x when x
+  where t.n in values
+  order by t.id
+  select t
+}
+
+query tally_flags(x: Decimal) {
+  from t in Tally
+  order by t.id
+  select { id = t.id, is_it = t.n == x, is_one = (t.n + 0) == t.d, unlike = !(t.n == x) }
+}
+
+mutation raise_tallies(x: Decimal) {
+  update Tally t
+  where t.n == x
+  set { t.u8 = 2 }
+}
+
+mutation delete_tallies(x: Decimal) {
+  delete Tally t where t.n == x
+}
+
+# The same comparisons in the constraints of the database.
+entity Quota {
+  id: Int { constraint primary; }
+  used: Int;
+  allowed: Decimal;
+  floor: Int { constraint min(1.00000000000000000001); }
+  ceiling: Int { constraint max(4.99999999999999999999); }
+  level: Int { constraint range(0.99999999999999999999, 3.00000000000000000001); }
+
+  constraint check (allowed > (used));
+}
+
+mutation add_quota(id: Int, used: Int, allowed: Decimal, floor: Int, ceiling: Int, level: Int) {
+  insert Quota q {
+    q.id = id
+    q.used = used
+    q.allowed = allowed
+    q.floor = floor
+    q.ceiling = ceiling
+    q.level = level
+  }
+}
+
+# Whole numbers compared with real numbers, which C# converts them to first.
+entity Gauge {
+  id: Int { constraint primary; }
+  n: Int;
+  l: Long;
+  f: Float;
+  g: Double;
+}
+
+mutation add_gauge(id: Int, n: Int, l: Long, f: Float, g: Double) {
+  insert Gauge x {
+    x.id = id
+    x.n = n
+    x.l = l
+    x.f = f
+    x.g = g
+  }
+}
+
+query gauges_long_is(x: Double) {
+  from g in Gauge
+  where g.l == x
+  order by g.id
+  select g
+}
+
+query gauges_double_is(x: Long) {
+  from g in Gauge
+  where g.g == x
+  order by g.id
+  select g
+}
+
+query gauges_long_is_double() {
+  from x in Gauge
+  where x.l == x.g
+  order by x.id
+  select x
+}
+
+query gauges_int_is_float() {
+  from x in Gauge
+  where x.n == x.f
+  order by x.id
+  select x
+}
+
+query gauges_int_is(x: Float) {
+  from g in Gauge
+  where g.n == x
+  order by g.id
+  select g
+}
+
+query gauges_float_is(x: Int) {
+  from g in Gauge
+  where g.f == x
+  order by g.id
+  select g
+}
+
+query gauges_long_is_float(x: Float) {
+  from g in Gauge
+  where g.l == x
+  order by g.id
+  select g
+}
+
+query gauges_long_in(values: List<Double>) {
+  from x in Gauge
+  where x.l in values
+  order by x.id
+  select x
+}
+
+query gauges_int_in(values: List<Float>) {
+  from x in Gauge
+  where x.n in values
+  order by x.id
+  select x
+}
+
+query gauges_float_in(values: List<Int>) {
+  from x in Gauge
+  where x.f in values
+  order by x.id
+  select x
+}
+
+query gauges_double_in(values: List<Long>) {
+  from x in Gauge
+  where x.g in values
+  order by x.id
+  select x
+}
+
+query gauges_chosen_is(x: Float) {
+  from g in Gauge
+  where (g.id > 0 ? g.n : g.f) == x
+  order by g.id
+  select g
+}
+
+entity Bound {
+  id: Int { constraint primary; }
+  n: Int;
+  f: Float;
+  l: Long;
+  g: Double;
+
+  constraint check (((n)) == f && (l) == g);
+}
+
+mutation add_bound(id: Int, n: Int, f: Float, l: Long, g: Double) {
+  insert Bound b {
+    b.id = id
+    b.n = n
+    b.f = f
+    b.l = l
+    b.g = g
+  }
+}
+
+# A literal that takes its type from nothing else.
+query gauge_literals() {
+  from x in Gauge
+  order by x.id
+  select { alone = 0.1, computed = 0.1 + 0, chosen = x.id > 0 ? 0.5 : 1.5, whole = 1 }
+}
+
+query phrases_joined_to(c: Char) {
+  from p in Phrase
+  where c == "ab" + p.text || c < "x" + c + p.text
+  order by p.id
+  select p
+}
+
+# A sort key that is an empty list test, which is a constant.
+query phrases_keyed_by_nothing() {
+  from p in Phrase
+  order by p.text in [] descending, p.id descending
+  select p
+}
+
+query phrases_keyed_by_everything(take: Int) {
+  from p in Phrase
+  order by (p.text not in []), p.id
+  take take
+  select p
+}
+
+query phrases_keyed_by_nothing_alone() {
+  from p in Phrase
+  order by ((p.id in []))
+  select p
+}
+
+# The same findings in the update of 'on conflict', which writes what 'set' writes. Each unit inserts its row on the
+# first call and changes the stored one on the next.
+entity Probe {
+  id: Int { constraint primary; }
+  n: Int;
+  d: Decimal;
+  text: String;
+  mark: Char;
+  hits: Int;
+}
+
+mutation add_probe(id: Int, n: Int, d: Decimal, text: String, mark: Char) {
+  insert Probe p {
+    p.id = id
+    p.n = n
+    p.d = d
+    p.text = text
+    p.mark = mark
+    p.hits = 0
+  }
+}
+
+# D1: a whole number beside a Decimal.
+mutation probe_exact(id: Int, x: Decimal) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = p.n == x ? 1 : 2 }
+  returning p.hits
+}
+
+# D3: a whole number beside a real number.
+mutation probe_converted(id: Int, x: Float) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = p.n == x ? 1 : 2 }
+  returning p.hits
+}
+
+# D4: SQLite writes the operands of EndsWith, and of a narrowed comparison, twice.
+mutation probe_bound_twice(id: Int, whole: String, x: Decimal, otherwise: Int) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update {
+    p.hits = whole.EndsWith(p.text) && p.n == x ? 1 : otherwise
+  }
+  returning p.hits
+}
+
+# D5: a literal with a fraction alone is a Double.
+mutation probe_literals(id: Int) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = 0.1 + 0.2 > 0.3 ? 1 : 2 }
+  returning p.hits
+}
+
+# D6: a computed Decimal beyond what a decimal holds.
+mutation probe_beyond(id: Int) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = p.d * 10 < 0 ? 1 : 2 }
+  returning p.hits
+}
+
+# D7: the text of a concatenation beside a Char.
+mutation probe_joined(id: Int, x: Char) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = x == "ab" + p.text || x < "x" + x + p.text ? 1 : 2 }
+  returning p.hits
+}
+
+# D8: an empty list test is a constant.
+mutation probe_nothing(id: Int) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = p.text in [] ? 1 : p.text not in [] ? 2 : 3 }
+  returning p.hits
+}
+
+# D9: the collation of a Decimal comparison stays inside it.
+mutation probe_picked(id: Int, x: String) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = (p.d > 0 ? p.text : p.text) == x ? 1 : 2 }
+  returning p.hits
+}

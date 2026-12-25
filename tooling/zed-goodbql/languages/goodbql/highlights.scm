@@ -21,8 +21,15 @@
   "set"
   "order"
   "by"
-  "asc"
-  "desc"
+  "ascending"
+  "descending"
+  "skip"
+  "take"
+  "when"
+  "in"
+  "is"
+  "not"
+  "null"
   "into"
   "optional"
   ; 012: schema vocabulary
@@ -33,6 +40,9 @@
   "annotation"
   "on"
   "as"
+  ; 023: upsert
+  "conflict"
+  "ignore"
   ; 027: database names
   "db"
 ] @keyword
@@ -43,7 +53,15 @@
 
 ; Operators
 (binary_operator) @operator
+"!" @operator
 "=" @operator
+"+=" @operator
+"-=" @operator
+"?" @operator
+(negation_expression "-" @operator)
+
+; Text methods
+(call_expression function: (member_expression (identifier) @function .))
 
 ; Literals
 (string_literal) @string
@@ -66,8 +84,12 @@
 (member_declaration name: (identifier) @property)
 (shape_field name: (identifier) @property)
 
-; Parameters
+; Parameters: where a name can only be one. Elsewhere a name alone is a parameter or a `with` binding, which the
+; syntax does not tell apart.
 (parameter name: (identifier) @variable.parameter)
+(when_clause (identifier) @variable.parameter)
+(page_bound (identifier) @variable.parameter)
+(membership_expression (identifier) @variable.parameter)
 
 ; Generic identifier fallback (aliases, values, references) — MUST be last
 (identifier) @variable
@@ -78,7 +100,6 @@
   ":"
   "."
   ","
-  "?"
 ] @punctuation.delimiter
 
 [
@@ -88,4 +109,6 @@
   ")"
   "<"
   ">"
+  "["
+  "]"
 ] @punctuation.bracket

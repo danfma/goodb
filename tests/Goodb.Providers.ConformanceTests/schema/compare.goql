@@ -44,307 +44,283 @@ mutation add_sample(id: Int, byte_v: Byte, short_v: Short, int_v: Int, long_v: L
 }
 
 query byte_by_short(x: Short) {
-  from Sample s
+  from s in Sample
   where s.byte_v == x
   select s
 }
 
 query byte_by_int(x: Int) {
-  from Sample s
+  from s in Sample
   where s.byte_v == x
   select s
 }
 
 query byte_by_long(x: Long) {
-  from Sample s
+  from s in Sample
   where s.byte_v == x
   select s
 }
 
 query byte_by_float(x: Float) {
-  from Sample s
+  from s in Sample
   where s.byte_v == x
   select s
 }
 
 query byte_by_double(x: Double) {
-  from Sample s
+  from s in Sample
   where s.byte_v == x
   select s
 }
 
 query byte_by_decimal(x: Decimal) {
-  from Sample s
+  from s in Sample
   where s.byte_v == x
   select s
 }
 
 query short_by_byte(x: Byte) {
-  from Sample s
+  from s in Sample
   where s.short_v == x
   select s
 }
 
 query short_by_int(x: Int) {
-  from Sample s
+  from s in Sample
   where s.short_v == x
   select s
 }
 
 query short_by_long(x: Long) {
-  from Sample s
+  from s in Sample
   where s.short_v == x
   select s
 }
 
 query short_by_float(x: Float) {
-  from Sample s
+  from s in Sample
   where s.short_v == x
   select s
 }
 
 query short_by_double(x: Double) {
-  from Sample s
+  from s in Sample
   where s.short_v == x
   select s
 }
 
 query short_by_decimal(x: Decimal) {
-  from Sample s
+  from s in Sample
   where s.short_v == x
   select s
 }
 
 query int_by_byte(x: Byte) {
-  from Sample s
+  from s in Sample
   where s.int_v == x
   select s
 }
 
 query int_by_short(x: Short) {
-  from Sample s
+  from s in Sample
   where s.int_v == x
   select s
 }
 
 query int_by_long(x: Long) {
-  from Sample s
+  from s in Sample
   where s.int_v == x
   select s
 }
 
 query int_by_float(x: Float) {
-  from Sample s
+  from s in Sample
   where s.int_v == x
   select s
 }
 
 query int_by_double(x: Double) {
-  from Sample s
+  from s in Sample
   where s.int_v == x
   select s
 }
 
 query int_by_decimal(x: Decimal) {
-  from Sample s
+  from s in Sample
   where s.int_v == x
   select s
 }
 
 query long_by_byte(x: Byte) {
-  from Sample s
+  from s in Sample
   where s.long_v == x
   select s
 }
 
 query long_by_short(x: Short) {
-  from Sample s
+  from s in Sample
   where s.long_v == x
   select s
 }
 
 query long_by_int(x: Int) {
-  from Sample s
+  from s in Sample
   where s.long_v == x
   select s
 }
 
 query long_by_float(x: Float) {
-  from Sample s
+  from s in Sample
   where s.long_v == x
   select s
 }
 
 query long_by_double(x: Double) {
-  from Sample s
+  from s in Sample
   where s.long_v == x
   select s
 }
 
 query long_by_decimal(x: Decimal) {
-  from Sample s
+  from s in Sample
   where s.long_v == x
   select s
 }
 
 query float_by_byte(x: Byte) {
-  from Sample s
+  from s in Sample
   where s.float_v == x
   select s
 }
 
 query float_by_short(x: Short) {
-  from Sample s
+  from s in Sample
   where s.float_v == x
   select s
 }
 
 query float_by_int(x: Int) {
-  from Sample s
+  from s in Sample
   where s.float_v == x
   select s
 }
 
 query float_by_long(x: Long) {
-  from Sample s
+  from s in Sample
   where s.float_v == x
   select s
 }
 
 query float_by_double(x: Double) {
-  from Sample s
-  where s.float_v == x
-  select s
-}
-
-query float_by_decimal(x: Decimal) {
-  from Sample s
+  from s in Sample
   where s.float_v == x
   select s
 }
 
 query double_by_byte(x: Byte) {
-  from Sample s
+  from s in Sample
   where s.double_v == x
   select s
 }
 
 query double_by_short(x: Short) {
-  from Sample s
+  from s in Sample
   where s.double_v == x
   select s
 }
 
 query double_by_int(x: Int) {
-  from Sample s
+  from s in Sample
   where s.double_v == x
   select s
 }
 
 query double_by_long(x: Long) {
-  from Sample s
+  from s in Sample
   where s.double_v == x
   select s
 }
 
 query double_by_float(x: Float) {
-  from Sample s
-  where s.double_v == x
-  select s
-}
-
-query double_by_decimal(x: Decimal) {
-  from Sample s
+  from s in Sample
   where s.double_v == x
   select s
 }
 
 query decimal_by_byte(x: Byte) {
-  from Sample s
+  from s in Sample
   where s.decimal_v == x
   select s
 }
 
 query decimal_by_short(x: Short) {
-  from Sample s
+  from s in Sample
   where s.decimal_v == x
   select s
 }
 
 query decimal_by_int(x: Int) {
-  from Sample s
+  from s in Sample
   where s.decimal_v == x
   select s
 }
 
 query decimal_by_long(x: Long) {
-  from Sample s
-  where s.decimal_v == x
-  select s
-}
-
-query decimal_by_float(x: Float) {
-  from Sample s
-  where s.decimal_v == x
-  select s
-}
-
-query decimal_by_double(x: Double) {
-  from Sample s
+  from s in Sample
   where s.decimal_v == x
   select s
 }
 
 query string_by_char(x: Char) {
-  from Sample s
+  from s in Sample
   where s.string_v == x
   select s
 }
 
 query string_by_json(x: Json) {
-  from Sample s
+  from s in Sample
   where s.string_v == x
   select s
 }
 
 query string_by_json_text(x: JsonText) {
-  from Sample s
+  from s in Sample
   where s.string_v == x
   select s
 }
 
 query char_by_string(x: String) {
-  from Sample s
+  from s in Sample
   where s.char_v == x
   select s
 }
 
 query char_by_json(x: Json) {
-  from Sample s
+  from s in Sample
   where s.char_v == x
   select s
 }
 
 query char_by_json_text(x: JsonText) {
-  from Sample s
+  from s in Sample
   where s.char_v == x
   select s
 }
 
 query json_by_string(x: String) {
-  from Sample s
+  from s in Sample
   where s.json_v == x
   select s
 }
 
 query json_by_char(x: Char) {
-  from Sample s
+  from s in Sample
   where s.json_v == x
   select s
 }
 
 query json_by_json_text(x: JsonText) {
-  from Sample s
+  from s in Sample
   where s.json_v == x
   select s
 }

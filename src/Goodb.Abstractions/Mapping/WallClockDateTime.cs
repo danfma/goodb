@@ -32,6 +32,23 @@ public readonly record struct WallClockDateTime
     public static WallClockDateTime? From(DateTime? value) =>
         value is { } present ? From(present) : null;
 
+    /// <summary>As <see cref="From(DateTime)"/>, for every value of a list.</summary>
+    /// <param name="values">Values without a kind.</param>
+    /// <returns>The wall-clock times.</returns>
+    public static IReadOnlyList<WallClockDateTime> From(IReadOnlyList<DateTime> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        var wallClocks = new WallClockDateTime[values.Count];
+
+        for (var i = 0; i < wallClocks.Length; i++)
+        {
+            wallClocks[i] = From(values[i]);
+        }
+
+        return wallClocks;
+    }
+
     /// <summary>The wall-clock time a database holds, whatever kind the driver gave it.</summary>
     /// <param name="value">A value read by a driver.</param>
     /// <returns>The wall-clock time.</returns>

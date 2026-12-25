@@ -15,8 +15,8 @@ public sealed class TableNameEmitTests
         entity Target db("targets") { id: Int { constraint primary; } owners: Set<Owner>; }
         entity Owner { id: Int { constraint primary; } target: Target; }
 
-        query shaped() { from Target t select t { id, owners: { id } } }
-        query navigated() { from Owner o select { id = o.target.id } }
+        query shaped() { from t in Target select t { id, owners: { id } } }
+        query navigated() { from o in Owner select { id = o.target.id } }
         mutation add(id: Int) { insert Target t { t.id = id } }
         """;
 

@@ -52,7 +52,7 @@ internal sealed class WithBindingValidator(
     {
         var isValid = true;
 
-        foreach (var assignment in command.Assignments)
+        foreach (var assignment in command.WrittenValues)
         {
             if (
                 assignment.Value.Kind == CommandValueKind.WithRef

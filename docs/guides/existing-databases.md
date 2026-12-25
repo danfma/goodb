@@ -8,7 +8,7 @@ the names, how to hand the database to migrations, and what is still not possibl
 Without saying anything, a module is a database schema, an entity a table and a member a column, each under the `snake_case`
 of its GoodbQL name.
 
-```dql
+```goql
 module shelf;
 
 entity Writer db("tbl_writers") {
@@ -40,7 +40,7 @@ table is `"tbl_works"`, and an entity without `db("…")` is `"shelf.work"`
 
 The PostgreSQL schema can be named too, for the module or for one table:
 
-```dql
+```goql
 module sales db("public");
 
 entity Customer db("legacy", "tb_customers") {
@@ -89,7 +89,7 @@ Goodb does not read the database to check it against the schema, so these are yo
 A single reference is one column that holds the key of its target, and needs no foreign key in the database to be queried:
 filters, shapes and collections join on the columns. Declare the reference with the type of the target and name its column:
 
-```dql
+```goql
 writer: Writer { annotation column("author_ref"); }
 ```
 
