@@ -60,6 +60,11 @@ module.exports = grammar(goodbql, {
   conflicts: _ => [],
 
   rules: {
+    // A query in parentheses is only written in a 'query' (026), which no migration has.
+    expression: ($, previous) => choice(
+      ...previous.members.filter(member => member.name !== 'subquery_expression'),
+    ),
+
     // The ';' that ends a statement or a change. The compiler goes on without it where a 'sql' block follows, and so
     // does the highlighting: the body would otherwise be read as GoodbQL. Only there: a block written where no
     // statement can stand, as inside the braces of an entity, is an error whose body is not read as SQL.

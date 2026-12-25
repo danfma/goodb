@@ -35,6 +35,11 @@
   "null"
   "into"
   "optional"
+  ; 026: values, joins and distinct
+  "let"
+  "join"
+  "left"
+  "distinct"
   ; 012: schema vocabulary
   "scalar"
   "extending"
@@ -61,6 +66,8 @@
 "!" @operator
 "=" @operator
 "+=" @operator
+"=>" @operator
+"?." @operator
 "-=" @operator
 "?" @operator
 (negation_expression "-" @operator)
@@ -87,7 +94,8 @@
 (scalar_definition name: (identifier) @type)
 (entity_definition (identifier) @type)
 (extends_clause (identifier) @type)
-(from_clause "in" . (identifier) @type)
+; A source of one name is an entity; a path is a collection of a row (026).
+(from_clause "in" . (qualified_identifier . (identifier) @type .))
 (insert_statement "insert" . (identifier) @type)
 (update_statement "update" . (identifier) @type)
 (delete_statement "delete" . (identifier) @type)
@@ -108,6 +116,7 @@
 ; syntax does not tell apart.
 (parameter name: (identifier) @variable.parameter)
 (when_clause (identifier) @variable.parameter)
+(lambda_expression parameter: (identifier) @variable.parameter)
 (page_bound (identifier) @variable.parameter)
 (membership_expression (identifier) @variable.parameter)
 

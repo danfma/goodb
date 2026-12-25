@@ -90,8 +90,8 @@ for grammar in goodbql-tree-sitter goodbql-migration-tree-sitter; do
 done
 
 # 3. Edge-case fixtures must exist (spec.md Edge Cases: escaped/raw strings, special chars).
-for fx in fixtures/edge-cases.goql fixtures/migration.goqm fixtures/without-transaction.goqm fixtures/quoting.goqm \
-  fixtures/recovery.goqm; do
+for fx in fixtures/edge-cases.goql fixtures/queries-026.goql fixtures/migration.goqm fixtures/without-transaction.goqm \
+  fixtures/quoting.goqm fixtures/recovery.goqm; do
   [ -f "$fx" ] && echo "✓ fixture present: $fx" || fail "missing fixture: $fx"
 done
 
