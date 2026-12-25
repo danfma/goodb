@@ -479,7 +479,7 @@ internal sealed partial class UnitParser
 
         if (!DetectRemovedClause())
         {
-            Error(
+            ErrorWhereClauseMayStart(
                 $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'order by', 'skip', 'take', or 'select'"
             );
         }
@@ -663,7 +663,7 @@ internal sealed partial class UnitParser
             }
 
             var bound = ParseCommandCore(bindingName, parameters);
-            if (bound is null || !Expect(TokenKind.RightParen, "')' to close the bound command"))
+            if (bound is null || !ExpectEndOfBinding())
             {
                 return null;
             }
@@ -686,7 +686,9 @@ internal sealed partial class UnitParser
                 continue;
             }
 
-            Error($"unexpected '{Describe(Current)}' after the mutation's terminal command");
+            ErrorWhereClauseMayStart(
+                $"unexpected '{Describe(Current)}' after the mutation's terminal command"
+            );
             return null;
         }
 
@@ -697,6 +699,21 @@ internal sealed partial class UnitParser
             Bindings = new EquatableArray<WithBinding>([.. bindings]),
             NameLocation = nameLocation,
         };
+    }
+
+    // What follows a bound command may also be a clause of it that was written wrong.
+    private bool ExpectEndOfBinding()
+    {
+        if (ConsumeToken(TokenKind.RightParen))
+        {
+            return true;
+        }
+
+        ErrorWhereClauseMayStart(
+            $"expected ')' to close the bound command but found '{Describe(Current)}'"
+        );
+
+        return false;
     }
 
     // Parses one command core — `insert|update|delete Entity alias <body> [returning]` — without the
@@ -726,7 +743,9 @@ internal sealed partial class UnitParser
         }
         else
         {
-            Error($"expected 'insert', 'update', or 'delete' but found '{Describe(Current)}'");
+            ErrorWhereClauseMayStart(
+                $"expected 'insert', 'update', or 'delete' but found '{Describe(Current)}'"
+            );
             return null;
         }
 
@@ -1885,7 +1904,7 @@ internal sealed partial class UnitParser
             return true;
         }
 
-        Error($"expected '{keyword}' but found '{Describe(Current)}'");
+        ErrorWhereClauseMayStart($"expected '{keyword}' but found '{Describe(Current)}'");
         return false;
     }
 
@@ -1958,13 +1977,7 @@ internal sealed partial class UnitParser
             )
         );
 
-    private void Error(string message)
-    {
-        if (RefuseJoinedWord())
-        {
-            return;
-        }
-
+    private void Error(string message) =>
         _diagnostics.Add(
             new DiagnosticInfo(
                 DiagnosticDescriptors.SyntaxError,
@@ -1972,7 +1985,6 @@ internal sealed partial class UnitParser
                 new EquatableArray<string>([message])
             )
         );
-    }
 
     private DiagnosticInfo Located(
         Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,

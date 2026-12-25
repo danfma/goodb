@@ -330,6 +330,11 @@ internal sealed class ExpressionParser(
             return Removed("single '=' is assignment; use '==' for equality comparison");
         }
 
+        if (JoinedOperator() is { } spelling)
+        {
+            return Removed($"'{Current.Text}' is not a word of the language; write '{spelling}'");
+        }
+
         if (!computes && (AdditiveAt(Current) ?? MultiplicativeAt(Current)) is not null)
         {
             return Fail(
@@ -339,6 +344,24 @@ internal sealed class ExpressionParser(
         }
 
         return expression;
+    }
+
+    // 016 FR-025: an operator written joined. Before '=' or '.', the word names what follows the expression.
+    private string? JoinedOperator()
+    {
+        if (Current.Kind != TokenKind.Identifier || Next.Kind is TokenKind.Equals or TokenKind.Dot)
+        {
+            return null;
+        }
+
+        return Current.Text.ToLowerInvariant() switch
+        {
+            "notin" => "not in",
+            "isnull" => "is null",
+            "isnot" => "is not",
+            "isnotnull" => "is not null",
+            _ => null,
+        };
     }
 
     private Expression? ParseAdditive()

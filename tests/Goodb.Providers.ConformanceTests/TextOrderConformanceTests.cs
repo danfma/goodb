@@ -21,9 +21,11 @@ public sealed class TextOrderConformanceTests
         await using var sqlite = await ProviderHarness.CreateAsync("sqlite");
 
         await Assert
-            .That(await postgres.RowsAsync(
-                "SELECT datcollate FROM pg_database WHERE datname = current_database()"
-            ))
+            .That(
+                await postgres.RowsAsync(
+                    "SELECT datcollate FROM pg_database WHERE datname = current_database()"
+                )
+            )
             .IsEquivalentTo(["en_US.utf8"]);
 
         var onPostgres = await Observe(postgres);
