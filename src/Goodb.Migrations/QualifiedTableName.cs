@@ -1,3 +1,4 @@
+using System;
 using Goodb.Abstractions.Migrations;
 
 namespace Goodb.Migrations;
@@ -26,8 +27,12 @@ internal readonly record struct QualifiedTableName
     /// </summary>
     public (string Schema, string Name) Identity => (Schema ?? "", Name);
 
-    public static QualifiedTableName From(string? schema, string name, bool isExplicit) =>
-        new(schema, name, isExplicit);
+    public static QualifiedTableName From(string? schema, string name, bool isExplicit)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        return new QualifiedTableName(schema, name, isExplicit);
+    }
 
     public static QualifiedTableName Of(TableSnapshot table) =>
         From(table.Schema, table.Name, table.IsNameExplicit);

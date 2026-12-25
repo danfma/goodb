@@ -185,6 +185,9 @@ with both members, and `status` shows it as drift:
 - As with every change that cannot be generated, a migration is created only when there is something else to write, and
   records the new members then. Until that, `status` answers `Drift` and `create` fails with the same list.
 
+Everyone who works on one `migrations` folder updates the tool together: an earlier version does not know the recorded
+members, and reports a migration that holds them as edited after creation.
+
 `create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
 not record the members. They are recorded by the next migration that `create` writes. It does not record the entity of a
 table either: two entities that exchange their table names are not reported.

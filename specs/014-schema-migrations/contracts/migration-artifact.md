@@ -22,6 +22,9 @@
 }
 ```
 
+- **Members**: each column of `postSnapshot` says the `member` it holds. It is left out when unknown, so an artifact
+  written before it keeps its `contentHash`. A tool from before it drops the field when it recomputes the hash of a
+  newer artifact, and reports it as edited.
 - **Hashing**: `contentHash = sha256(canonicalJson(id, name, parentHash, operations, postSnapshot))`.
   `parentHash` = the previous migration's `contentHash` (root sentinel for `0001`). `appliedAt` is NEVER
   part of the artifact or its hash (it lives only in the DB history) — preserves determinism (SC-007).

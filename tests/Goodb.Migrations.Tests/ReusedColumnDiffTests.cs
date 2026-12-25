@@ -14,17 +14,6 @@ namespace Goodb.Migrations.Tests;
 /// </summary>
 public sealed class ReusedColumnDiffTests
 {
-    private static ColumnSnapshot Held(string column, string? member) =>
-        Fixtures.Col(column, "Int") with
-        {
-            Member = member,
-        };
-
-    private static SchemaSnapshot Article(params ColumnSnapshot[] columns) =>
-        Fixtures.Snapshot(
-            Fixtures.Table("desk", "article", [Fixtures.Col("id", "Int", pk: true), .. columns])
-        );
-
     [Test]
     public async Task Two_members_that_exchange_their_columns_are_both_reported()
     {
@@ -147,4 +136,15 @@ public sealed class ReusedColumnDiffTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    private static ColumnSnapshot Held(string column, string? member) =>
+        Fixtures.Col(column, "Int") with
+        {
+            Member = member,
+        };
+
+    private static SchemaSnapshot Article(params ColumnSnapshot[] columns) =>
+        Fixtures.Snapshot(
+            Fixtures.Table("desk", "article", [Fixtures.Col("id", "Int", pk: true), .. columns])
+        );
 }
