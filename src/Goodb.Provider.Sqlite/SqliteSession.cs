@@ -70,37 +70,15 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
                 .ConfigureAwait(false)
             : await CountAsync(statement, cancellationToken).ConfigureAwait(false);
 
-    public async IAsyncEnumerable<TRow> QueryAsync<TRow>(
+    // A read is handed to the driver as it is, with no iterator of its own around it.
+    public IAsyncEnumerable<TRow> QueryAsync<TRow>(
         PreparedStatement statement,
         RowMaterializer<TRow> materialize,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default
-    )
-    {
-        if (!CommitsOnItsOwn(statement))
-        {
-            await foreach (
-                var row in StreamAsync(statement, materialize, cancellationToken)
-                    .ConfigureAwait(false)
-            )
-            {
-                yield return row;
-            }
-
-            yield break;
-        }
-
-        // The rows of a write are all read before it commits, and given only after it did.
-        var written = await CommitWhenFreeAsync(
-                () => ReadAllAsync(statement, materialize, cancellationToken),
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-
-        foreach (var row in written)
-        {
-            yield return row;
-        }
-    }
+        CancellationToken cancellationToken = default
+    ) =>
+        IsWrite(statement.Sql)
+            ? WriteAsync(statement, materialize, cancellationToken)
+            : StreamAsync(statement, materialize, cancellationToken);
 
     public async ValueTask DisposeAsync()
     {
@@ -174,22 +152,33 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask<List<TRow>> ReadAllAsync<TRow>(
+    // Outside a transaction the rows of a write are all read before it commits, and given only after it did. Which
+    // of the two it is, is decided here: when the enumeration starts, not when the query was created.
+    private async IAsyncEnumerable<TRow> WriteAsync<TRow>(
         PreparedStatement statement,
         RowMaterializer<TRow> materialize,
-        CancellationToken cancellationToken
+        [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        var rows = new List<TRow>();
+        var rows = StreamAsync(statement, materialize, cancellationToken);
 
-        await foreach (
-            var row in StreamAsync(statement, materialize, cancellationToken).ConfigureAwait(false)
-        )
+        if (_transaction is not null)
         {
-            rows.Add(row);
+            await foreach (var row in rows.ConfigureAwait(false))
+            {
+                yield return row;
+            }
+
+            yield break;
         }
 
-        return rows;
+        var written = await CommitWhenFreeAsync(() => ReadAllAsync(rows), cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var row in written)
+        {
+            yield return row;
+        }
     }
 
     private async IAsyncEnumerable<TRow> StreamAsync<TRow>(
@@ -207,6 +196,18 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         {
             yield return materialize(fieldReader);
         }
+    }
+
+    private static async ValueTask<List<TRow>> ReadAllAsync<TRow>(IAsyncEnumerable<TRow> rows)
+    {
+        var all = new List<TRow>();
+
+        await foreach (var row in rows.ConfigureAwait(false))
+        {
+            all.Add(row);
+        }
+
+        return all;
     }
 
     // The writes the generator renders start with their verb. SQL written by hand that starts otherwise, with a

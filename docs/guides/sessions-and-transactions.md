@@ -70,6 +70,32 @@ static async Task Transfer(ISession session, Guid from, Guid to, int amount)
 When it joined, the commit only reports that this part is done and the outer transaction decides. Leaving without the commit makes
 the outer transaction impossible to commit.
 
+## Locks And Waiting On SQLite
+
+A SQLite database has one writer at a time, and in the default journal mode a writer can commit only when no one is reading.
+Goodb waits for both, for as long as `Default Timeout` in the connection string says (30 seconds unless given; `0` is no
+limit), and then throws `SqliteException` with error code 5.
+
+- A write outside a transaction runs between its own `BEGIN IMMEDIATE` and `COMMIT`. A mutation that returns a row, an
+  `insert` included, gives it only after the commit, so a row you received is stored. When the call throws, nothing was
+  written.
+- `BeginTransactionAsync` issues `BEGIN IMMEDIATE`, so it takes the write lock at once. A second transaction waits there, even
+  if it only means to read, and then reads what the first one committed. On PostgreSQL both begin without waiting.
+- A cancelled token ends the wait of a write, of `BeginTransactionAsync` and of `CommitAsync`; the last two can take about a
+  second to see it. A commit that is cancelled or times out rolls the transaction back.
+- A read that has to wait, because a writer is committing, does not look at the token until the lock is free or the timeout
+  ends.
+
+Some waits cannot end, because the one holding the lock is waiting for you. Each of these throws after the timeout:
+
+- Writing through one session, or beginning a transaction on it, while another session's `await foreach` in the same code is
+  still open. Read the rows first (collect them in a list), or write through the session that is reading.
+- Beginning a second transaction before the first one, in the same code, ended.
+
+A transaction that another tool begins on the same file is usually **deferred**: it locks on its first statement, not at the
+start. Two such transactions that both read and then write block each other, and one of them gets error 5 however long it is
+ready to wait. It has to roll back and run again. Goodb's transactions are immediate and do not do this to one another.
+
 ## Migrating From `session.CommitAsync()`
 
 Sessions used to begin a transaction when they opened, and `ISession` had `CommitAsync` and `RollbackAsync`. Both were removed, so
