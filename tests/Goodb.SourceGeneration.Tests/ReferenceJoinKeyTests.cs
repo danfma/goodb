@@ -30,7 +30,7 @@ public sealed class ReferenceJoinKeyTests
     {
         var diagnostics = Diagnose(
             target,
-            "query q(@n: String) { from o in Owner where o.target.name == @n select o }"
+            "query q(n: String) { from o in Owner where o.target.name == n select o }"
         );
 
         await Assert.That(diagnostics).IsEquivalentTo(MissingKey);

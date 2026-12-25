@@ -60,11 +60,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A query references a parameter that was not declared in its parameter list.</summary>
+    /// <summary>A name alone is neither a parameter nor a <c>with</c> binding of the unit.</summary>
     public static readonly DiagnosticDescriptor UnknownQueryParameter = new(
         id: "ORM012",
-        title: "Query references an undeclared parameter",
-        messageFormat: "Query '{0}' references parameter '{1}', which is not declared",
+        title: "Unknown name",
+        messageFormat: "'{0}' uses '{1}', which is not a parameter or a 'with' binding of it{2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -108,7 +108,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UndeclaredAlias = new(
         id: "ORM022",
         title: "Reference to an undeclared alias",
-        messageFormat: "Alias '{0}' is not declared in this unit",
+        messageFormat: "Alias '{0}' is not declared in this unit{1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -128,7 +128,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor UnqualifiedMember = new(
         id: "ORM024",
         title: "Member reference is not alias-qualified",
-        messageFormat: "Member '{0}' must be alias-qualified such as 'u.{0}'",
+        messageFormat: "Member '{0}' is read through its alias; write '{1}.{0}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -297,11 +297,41 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A parameter was written without its <c>@</c> prefix (016 FR-010).</summary>
-    public static readonly DiagnosticDescriptor UnprefixedParameter = new(
+    /// <summary>A unit writes <c>@</c> before a name; the prefix belongs to the annotations of the schema.</summary>
+    public static readonly DiagnosticDescriptor PrefixedName = new(
         id: "ORM060",
-        title: "Parameter without prefix",
-        messageFormat: "Parameter '{0}' must be written '@{0}'",
+        title: "Name with a prefix",
+        messageFormat: "'@{0}' is written '{0}': a parameter or a 'with' binding is used by its name alone",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A comparison says the same on both sides.</summary>
+    public static readonly DiagnosticDescriptor ComparedWithItself = new(
+        id: "ORM070",
+        title: "Comparison of a value with itself",
+        messageFormat: "{0} is compared with itself, which is the same for every row{1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A condition joined by <c>&amp;&amp;</c> at the top of a <c>where</c> reads no member of the row.</summary>
+    public static readonly DiagnosticDescriptor ConditionWithoutMember = new(
+        id: "ORM071",
+        title: "Condition that reads no member",
+        messageFormat: "In '{0}', a condition of 'where {2}' reads no member of '{1}', so it keeps or drops every row alike; a member is read through its alias, as in '{3}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A calculation assigned to a member uses a parameter or a binding of its name, and not the member.</summary>
+    public static readonly DiagnosticDescriptor NameTakenForMember = new(
+        id: "ORM072",
+        title: "Calculation that does not read the member it is named after",
+        messageFormat: "'{0}' is the {1} here, not the member; {2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -311,7 +341,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor OptionalInMutation = new(
         id: "ORM062",
         title: "Optional parameter in a mutation",
-        messageFormat: "Parameter '@{0}' cannot be optional in a mutation; omitting it would widen the affected rows or write a different value",
+        messageFormat: "Parameter '{0}' cannot be optional in a mutation; omitting it would widen the affected rows or write a different value",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -321,7 +351,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor RequiredAfterOptional = new(
         id: "ORM063",
         title: "Required parameter after an optional one",
-        messageFormat: "Parameter '@{0}' is required, so it must be declared before every optional parameter",
+        messageFormat: "Parameter '{0}' is required, so it must be declared before every optional parameter",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -341,7 +371,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor OptionalWithoutGuard = new(
         id: "ORM061",
         title: "Optional parameter in a clause that does not depend on it",
-        messageFormat: "Parameter '@{0}' is optional, so the clause has to depend on it; write '{1}'",
+        messageFormat: "Parameter '{0}' is optional, so the clause has to depend on it; write '{1}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -361,7 +391,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor InvalidGuard = new(
         id: "ORM069",
         title: "Invalid when",
-        messageFormat: "'when @{0}' names something that is not an optional parameter of the unit",
+        messageFormat: "'when {0}' names something that is not an optional parameter of the unit",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

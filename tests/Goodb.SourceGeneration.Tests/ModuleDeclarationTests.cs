@@ -13,7 +13,7 @@ public sealed class ModuleDeclarationTests
 
     private const string Query = "query widgets() { from w in Widget select w }";
 
-    private const string Mutation = "mutation add(@id: Int) { insert Widget w { w.id = @id } }";
+    private const string Mutation = "mutation add(id: Int) { insert Widget w { w.id = id } }";
 
     [Test]
     [Arguments(Entity)]

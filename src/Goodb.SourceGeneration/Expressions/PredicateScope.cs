@@ -39,6 +39,17 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     public abstract Operand Literal(LiteralExpression literal, GoodbType type);
 
     /// <summary>
+    /// Reports two sides of <paramref name="comparison"/>, an operator or a <c>.method</c>, that say the same, and
+    /// returns whether it did. A <c>check</c> may say what it likes.
+    /// </summary>
+    public virtual bool ReportsSelfComparison(
+        Expression left,
+        Expression right,
+        string comparison,
+        LocationInfo location
+    ) => false;
+
+    /// <summary>
     /// Reports a literal that cannot be a value of <paramref name="expected"/>, the type of what
     /// <paramref name="member"/> holds when it is compared with a member.
     /// </summary>

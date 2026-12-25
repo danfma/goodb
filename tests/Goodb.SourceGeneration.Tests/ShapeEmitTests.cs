@@ -29,9 +29,9 @@ public sealed class ShapeEmitTests
     private const string Queries = """
         module app;
 
-        query article_card(@id: Uuid) {
+        query article_card(id: Uuid) {
           from a in Article
-          where a.id == @id
+          where a.id == id
           select a {
             title,
             writer: { name }
@@ -59,9 +59,9 @@ public sealed class ShapeEmitTests
     private const string ToManyQueries = """
         module app;
 
-        query article_tags(@id: Uuid) {
+        query article_tags(id: Uuid) {
           from a in Article
-          where a.id == @id
+          where a.id == id
           select a {
             title,
             tags: { label, votes }
@@ -107,7 +107,7 @@ public sealed class ShapeEmitTests
                     + "WHERE \"a\".\"id\" = $1"
             );
 
-        // SQLite variant: folded table names, @pN placeholder.
+        // SQLite variant: folded table names, pN placeholder.
         await Assert
             .That(generated)
             .Contains(
@@ -178,9 +178,9 @@ public sealed class ShapeEmitTests
             """
             module app;
 
-            query article_tags(@id: Uuid) {
+            query article_tags(id: Uuid) {
               from a in Article
-              where a.id == @id
+              where a.id == id
               select a { tags: { label, votes }, title }
             }
             """
@@ -261,7 +261,7 @@ public sealed class ShapeEmitTests
             entity Author { id: Uuid { constraint primary; } name: String; }
             entity Article { id: Uuid { constraint primary; } title: String; writer: Author; }
 
-            query articles(@value: optional String) { from a in Article where {{member}} == @value {{select}} }
+            query articles(value: optional String) { from a in Article where {{member}} == value {{select}} }
             """
         );
 

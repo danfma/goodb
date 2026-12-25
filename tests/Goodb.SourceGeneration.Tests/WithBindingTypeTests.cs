@@ -19,7 +19,7 @@ public sealed class WithBindingTypeTests
 
         """;
 
-    private const string InsertAuthor = "insert Author x { x.id = @id x.name = @name x.age = @id }";
+    private const string InsertAuthor = "insert Author x { x.id = id x.name = name x.age = id }";
 
     // The value of the binding `a`, and the assignment that uses it.
     [Test]
@@ -37,9 +37,9 @@ public sealed class WithBindingTypeTests
     {
         var result = Run(
             $$"""
-            mutation m(@id: Int, @name: String) {
+            mutation m(id: Int, name: String) {
               with a = ({{InsertAuthor}} {{returning}})
-              update Article r where r.id == @id set { {{assignment}} }
+              update Article r where r.id == id set { {{assignment}} }
             }
             """
         );
@@ -52,9 +52,9 @@ public sealed class WithBindingTypeTests
     {
         var result = Run(
             """
-            mutation m(@id: Int, @name: String) {
-              with e = (insert Editor x { x.id = @id x.name = @name })
-              insert Article r { r.id = @id r.title = @name r.writer = e r.hits = @id }
+            mutation m(id: Int, name: String) {
+              with e = (insert Editor x { x.id = id x.name = name })
+              insert Article r { r.id = id r.title = name r.writer = e r.hits = id }
             }
             """
         );
@@ -72,9 +72,9 @@ public sealed class WithBindingTypeTests
     {
         var result = Run(
             """
-            mutation m(@id: Int) {
-              with n = (delete Editor x where x.id == @id)
-              update Article r where r.id == @id set { r.writer = n }
+            mutation m(id: Int) {
+              with n = (delete Editor x where x.id == id)
+              update Article r where r.id == id set { r.writer = n }
             }
             """
         );
@@ -92,10 +92,10 @@ public sealed class WithBindingTypeTests
     {
         var result = Run(
             """
-            mutation m(@id: Int, @name: String) {
-              with a = (insert Author x { x.id = @id x.name = @name x.age = @id } returning x.name)
-              with b = (insert Article y { y.id = @id y.title = @name y.writer = a y.hits = @id })
-              delete Editor e where e.id == @id
+            mutation m(id: Int, name: String) {
+              with a = (insert Author x { x.id = id x.name = name x.age = id } returning x.name)
+              with b = (insert Article y { y.id = id y.title = name y.writer = a y.hits = id })
+              delete Editor e where e.id == id
             }
             """
         );
@@ -110,9 +110,9 @@ public sealed class WithBindingTypeTests
     {
         var result = Run(
             $$"""
-            mutation m(@id: Int, @name: String) {
+            mutation m(id: Int, name: String) {
               with a = ({{InsertAuthor}} {{returning}})
-              insert Article r { r.id = @id r.title = @name r.writer = a r.hits = @id }
+              insert Article r { r.id = id r.title = name r.writer = a r.hits = id }
             }
             """
         );
@@ -121,10 +121,10 @@ public sealed class WithBindingTypeTests
     }
 
     [Test]
-    [Arguments("", "r.writer = a r.title = @name r.hits = @id")]
-    [Arguments("returning x.id", "r.writer = a r.title = @name r.hits = @id")]
-    [Arguments("returning x.id", "r.writer = @id r.title = @name r.hits = a")]
-    [Arguments("returning x.name", "r.writer = @id r.title = a r.hits = @id")]
+    [Arguments("", "r.writer = a r.title = name r.hits = id")]
+    [Arguments("returning x.id", "r.writer = a r.title = name r.hits = id")]
+    [Arguments("returning x.id", "r.writer = id r.title = name r.hits = a")]
+    [Arguments("returning x.name", "r.writer = id r.title = a r.hits = id")]
     public async Task Binding_of_the_type_of_the_member_is_accepted(
         string returning,
         string assignments
@@ -132,9 +132,9 @@ public sealed class WithBindingTypeTests
     {
         var result = Run(
             $$"""
-            mutation m(@id: Int, @name: String) {
+            mutation m(id: Int, name: String) {
               with a = ({{InsertAuthor}} {{returning}})
-              insert Article r { r.id = @id {{assignments}} }
+              insert Article r { r.id = id {{assignments}} }
             }
             """
         );

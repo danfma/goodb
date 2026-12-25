@@ -22,7 +22,7 @@ public sealed class AbstractEntityResolutionTests
     [Test]
     [Arguments("query q() { from p in Party select p }")]
     [Arguments(
-        "mutation q(@id: Int, @name: String) { insert Party p { p.id = @id p.name = @name } }"
+        "mutation q(id: Int, name: String) { insert Party p { p.id = id p.name = name } }"
     )]
     public async Task Unit_of_the_module_of_the_abstract_entity_means_the_concrete_one(string unit)
     {

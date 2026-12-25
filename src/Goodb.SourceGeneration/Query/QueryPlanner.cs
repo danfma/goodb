@@ -206,7 +206,7 @@ internal sealed class QueryPlanner(
             {
                 scope.Invalid(
                     used.Location,
-                    $"'@{used.Name}' is optional, and '{clause}' has no 'when' to leave it out"
+                    $"'{used.Name}' is optional, and '{clause}' has no 'when' to leave it out"
                 );
             }
         }
@@ -226,7 +226,7 @@ internal sealed class QueryPlanner(
         }
 
         var written = bound.Parameter is { } named
-            ? "@" + named.Name
+            ? named.Name
             : bound.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         var guards = WhereClauses.CheckGuards(
@@ -255,7 +255,7 @@ internal sealed class QueryPlanner(
         {
             scope.Invalid(
                 parameter.Location,
-                $"'{keyword}' takes an integer, and '@{parameter.Name}' is {operand.Type.Name}"
+                $"'{keyword}' takes an integer, and '{parameter.Name}' is {operand.Type.Name}"
             );
         }
 

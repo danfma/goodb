@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
@@ -30,12 +31,78 @@ internal sealed class AssignmentTranslator(
     {
         var target = TargetOf(assignment.Column);
 
+        if (ReportsNameTakenForMember(assignment, target))
+        {
+            return null;
+        }
+
         return
             assignment.Value.Kind == CommandValueKind.Computed
             || assignment.Operator != AssignmentOperator.Replace
             ? Computed(assignment, target)
             : new SqlAssignment(target.Column, Bound(assignment.Value, target));
     }
+
+    // 'p.total = total + amount' would silently take a parameter or a binding named as the member for it.
+    private bool ReportsNameTakenForMember(Assignment assignment, Target target)
+    {
+        if (CalculationOf(assignment) is not { } calculation)
+        {
+            return false;
+        }
+
+        var nodes = calculation.DescendantsAndSelf().ToList();
+        var taken = nodes.FirstOrDefault(x => IsNamed(x, assignment.Column));
+
+        var readsMember = nodes
+            .OfType<NameExpression>()
+            .Any(x =>
+                x.Segments.Count > 1
+                && x.Segments[0].Text == alias
+                && x.Segments[1].Text == assignment.Column
+            );
+
+        if (taken is null || readsMember)
+        {
+            return false;
+        }
+
+        var kind = taken is ParameterExpression ? "parameter" : "binding";
+        var rename = $"give the {kind} another name";
+
+        // Neither an insert nor a reference has a stored value to read.
+        var advice =
+            hasStoredRow && !target.IsReference
+                ? $"write '{alias}.{assignment.Column}' for the member, or {rename}"
+                : rename;
+
+        scope.Report(
+            DiagnosticDescriptors.NameTakenForMember,
+            taken.Location,
+            assignment.Column,
+            kind,
+            advice
+        );
+
+        return true;
+    }
+
+    // A value written with '=' that is more than a name alone, which is stored as it is.
+    private static Expression? CalculationOf(Assignment assignment) =>
+        assignment.Operator == AssignmentOperator.Replace
+        && assignment.Value.Tree?.Unwrapped
+            is { } value
+                and not (ParameterExpression or NameExpression { Segments.Count: 1 })
+            ? value
+            : null;
+
+    private bool IsNamed(Expression expression, string name) =>
+        expression switch
+        {
+            ParameterExpression x => x.Name == name,
+            NameExpression x => x.Segments[0].Text == name && scope.Unit.Bindings.ContainsKey(name),
+            _ => false,
+        };
 
     private Target TargetOf(string name)
     {

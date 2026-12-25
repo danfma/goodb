@@ -13,22 +13,22 @@ entity Order {
   customer: Customer;
 }
 
-mutation add_crm_customer(@id: Uuid, @name: String, @tier: Int) {
+mutation add_crm_customer(id: Uuid, name: String, tier: Int) {
   insert Customer c {
-    c.id = @id
-    c.name = @name
-    c.tier = @tier
+    c.id = id
+    c.name = name
+    c.tier = tier
   }
 }
 
-mutation add_crm_order(@customerId: Uuid, @name: String, @orderId: Uuid) {
+mutation add_crm_order(customerId: Uuid, name: String, orderId: Uuid) {
   with c = (insert Customer x {
-    x.id = @customerId
-    x.name = @name
+    x.id = customerId
+    x.name = name
     x.tier = 2
   })
   insert Order o {
-    o.id = @orderId
+    o.id = orderId
     o.customer = c
   }
   returning o.id
@@ -40,28 +40,28 @@ query crm_customers() {
   select c
 }
 
-query crm_orders_of(@name: String) {
+query crm_orders_of(name: String) {
   from o in Order
-  where o.customer.name == @name
+  where o.customer.name == name
   select { orderId = o.id, customer = o.customer.name, tier = o.customer.tier }
 }
 
-query crm_customer_orders(@id: Uuid) {
+query crm_customer_orders(id: Uuid) {
   from c in Customer
-  where c.id == @id
+  where c.id == id
   select c {
     name,
     orders: { id }
   }
 }
 
-mutation delete_crm_orders_of(@name: String) {
+mutation delete_crm_orders_of(name: String) {
   delete Order o
-  where o.customer.name == @name
+  where o.customer.name == name
 }
 
-mutation move_crm_orders_of(@name: String, @to: Uuid) {
+mutation move_crm_orders_of(name: String, to: Uuid) {
   update Order o
-  where o.customer.name == @name
-  set { o.customer = @to }
+  where o.customer.name == name
+  set { o.customer = to }
 }

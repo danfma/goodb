@@ -30,7 +30,7 @@ public sealed class ClauseSpellingTests
     public async Task Order_is_a_clause_only_when_by_follows()
     {
         var generated = UnitRun.Generated(
-            "query q(@order: Int) { from order in Article where order.order == @order order by order.order descending select order }"
+            "query q(by: Int) { from order in Article where order.order == by order by order.order descending select order }"
         );
 
         await Assert.That(generated).Contains("ORDER BY \"order\" DESC");
@@ -40,7 +40,7 @@ public sealed class ClauseSpellingTests
     public async Task Repeated_where_clauses_are_all_applied()
     {
         var generated = UnitRun.Generated(
-            "query q(@title: String, @words: Int) { from a in Article where a.title == @title where a.words == @words select a }"
+            "query q(title: String, words: Int) { from a in Article where a.title == title where a.words == words select a }"
         );
 
         await Assert.That(generated).Contains("WHERE \"title\" = $1 AND \"words\" = $2");
@@ -48,11 +48,11 @@ public sealed class ClauseSpellingTests
 
     [Test]
     [Arguments(
-        "mutation m(@title: String, @words: Int) { delete Article a where a.title == @title where a.words == @words }",
+        "mutation m(title: String, words: Int) { delete Article a where a.title == title where a.words == words }",
         "DELETE FROM \"app\".\"article\" WHERE \"title\" = $1 AND \"words\" = $2"
     )]
     [Arguments(
-        "mutation m(@title: String, @words: Int) { update Article a where a.title == @title where a.words == @words set { a.order = @words } }",
+        "mutation m(title: String, words: Int) { update Article a where a.title == title where a.words == words set { a.order = words } }",
         "WHERE \"title\" = $2 AND \"words\" = $3"
     )]
     public async Task Repeated_where_clauses_of_a_write_are_all_applied(string unit, string sql)
@@ -64,7 +64,7 @@ public sealed class ClauseSpellingTests
     public async Task A_parameter_that_is_a_keyword_or_a_local_of_the_method_still_compiles()
     {
         var generated = UnitRun.Generated(
-            "query q(@class: String, @session: Int, @statement: Int, @query: Int, @writer: Int) { from a in Article where a.title == @class && a.words == @session && a.words == @statement && a.words == @query && a.words == @writer select a }"
+            "query q(class: String, session: Int, statement: Int, query: Int, writer: Int) { from a in Article where a.title == class && a.words == session && a.words == statement && a.words == query && a.words == writer select a }"
         );
 
         await Assert

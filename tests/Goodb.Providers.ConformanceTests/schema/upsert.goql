@@ -37,62 +37,62 @@ entity Document {
   version: Int { constraint concurrency; }
 }
 
-mutation receive_product(@id: Int, @name: String, @unit_price: Decimal, @quantity: Int) {
+mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {
   insert Product p {
-    p.id = @id
-    p.name = @name
-    p.unit_price = @unit_price
-    p.units_in_stock = @quantity
+    p.id = id
+    p.name = name
+    p.unit_price = unit_price
+    p.units_in_stock = quantity
   }
   on conflict (p.id) update {
-    p.unit_price = @unit_price
-    p.units_in_stock += @quantity
+    p.unit_price = unit_price
+    p.units_in_stock += quantity
   }
   returning p
 }
 
-mutation ship_product(@id: Int, @name: String, @quantity: Int) {
+mutation ship_product(id: Int, name: String, quantity: Int) {
   insert Product p {
-    p.id = @id
-    p.name = @name
+    p.id = id
+    p.name = name
     p.unit_price = 1
     p.units_in_stock = 0
   }
   on conflict (p.id) update {
-    p.units_in_stock -= @quantity
+    p.units_in_stock -= quantity
     p.note = p.name + " shipped"
     p.touched = std::now()
   }
   returning { p.units_in_stock, p.note }
 }
 
-mutation reprice_by_name(@id: Int, @name: String, @unit_price: Decimal) {
+mutation reprice_by_name(id: Int, name: String, unit_price: Decimal) {
   insert Product p {
-    p.id = @id
-    p.name = @name
-    p.unit_price = @unit_price
+    p.id = id
+    p.name = name
+    p.unit_price = unit_price
     p.units_in_stock = 0
   }
   on conflict (p.name) update {
-    p.unit_price += @unit_price
+    p.unit_price += unit_price
   }
   returning p.id
 }
 
-mutation register_product(@id: Int, @name: String) {
+mutation register_product(id: Int, name: String) {
   insert Product p {
-    p.id = @id
-    p.name = @name
+    p.id = id
+    p.name = name
     p.unit_price = 1
     p.units_in_stock = 1
   }
   on conflict (p.id) ignore
 }
 
-mutation register_product_name(@id: Int, @name: String) {
+mutation register_product_name(id: Int, name: String) {
   insert Product p {
-    p.id = @id
-    p.name = @name
+    p.id = id
+    p.name = name
     p.unit_price = 1
     p.units_in_stock = 1
   }
@@ -100,10 +100,10 @@ mutation register_product_name(@id: Int, @name: String) {
   returning p.id
 }
 
-mutation register_product_summary(@id: Int, @name: String) {
+mutation register_product_summary(id: Int, name: String) {
   insert Product p {
-    p.id = @id
-    p.name = @name
+    p.id = id
+    p.name = name
     p.unit_price = 1
     p.units_in_stock = 1
   }
@@ -111,82 +111,82 @@ mutation register_product_summary(@id: Int, @name: String) {
   returning { p.name, p.note }
 }
 
-query stockroom_product(@id: Int) {
+query stockroom_product(id: Int) {
   from p in Product
-  where p.id == @id
+  where p.id == id
   select p
 }
 
-mutation add_warehouse(@id: Int, @city: String) {
+mutation add_warehouse(id: Int, city: String) {
   insert Warehouse w {
-    w.id = @id
-    w.city = @city
+    w.id = id
+    w.city = city
   }
 }
 
 # The members of the key in another order than the constraint declares them.
-mutation stock_shelf(@id: Int, @warehouse: Int, @code: String, @quantity: Int) {
+mutation stock_shelf(id: Int, warehouse: Int, code: String, quantity: Int) {
   insert Shelf s {
-    s.id = @id
-    s.warehouse = @warehouse
-    s.code = @code
-    s.quantity = @quantity
+    s.id = id
+    s.warehouse = warehouse
+    s.code = code
+    s.quantity = quantity
   }
   on conflict (s.code, s.warehouse) update {
-    s.quantity += @quantity
+    s.quantity += quantity
   }
   returning s
 }
 
 # A binding holds the key of the row as stored, which the next statement refers to.
-mutation stock_new_shelf(@warehouse: Int, @city: String, @id: Int, @code: String, @quantity: Int) {
+mutation stock_new_shelf(warehouse: Int, city: String, id: Int, code: String, quantity: Int) {
   with w = (insert Warehouse x {
-    x.id = @warehouse
-    x.city = @city
+    x.id = warehouse
+    x.city = city
   } on conflict (x.id) update {
-    x.city = @city
+    x.city = city
   })
   insert Shelf s {
-    s.id = @id
+    s.id = id
     s.warehouse = w
-    s.code = @code
-    s.quantity = @quantity
+    s.code = code
+    s.quantity = quantity
   }
   on conflict (s.warehouse, s.code) ignore
   returning s.quantity
 }
 
-mutation count_hit(@name: String, @amount: Decimal) {
+mutation count_hit(name: String, amount: Decimal) {
   insert Tally t {
-    t.name = @name
+    t.name = name
     t.hits = 1
-    t.total = @amount
+    t.total = amount
     t.label = "x"
   }
   on conflict (t.name) update {
     t.hits += 1
-    t.total += @amount
+    t.total += amount
     t.label += "x"
   }
   returning t.hits
 }
 
-query tally(@name: String) {
+query tally(name: String) {
   from t in Tally
-  where t.name == @name
+  where t.name == name
   select t
 }
 
-mutation create_document(@id: Int, @body: String) {
+mutation create_document(id: Int, body: String) {
   insert Document d {
-    d.id = @id
-    d.body = @body
+    d.id = id
+    d.body = body
   }
   on conflict (d.id) ignore
 }
 
-query document(@id: Int) {
+query document(id: Int) {
   from d in Document
-  where d.id == @id
+  where d.id == id
   select d
 }

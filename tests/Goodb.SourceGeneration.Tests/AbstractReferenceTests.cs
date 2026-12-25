@@ -62,8 +62,8 @@ public sealed class AbstractReferenceTests
             entity Deal { id: Int { constraint primary; } party: Party; }
 
             query deals() { from d in Deal select d { id, party: { id } } }
-            query of_party(@id: Int) { from d in Deal where d.party.id == @id select d }
-            mutation add(@id: Int, @party: Int) { insert Deal d { d.id = @id d.party = @party } }
+            query of_party(id: Int) { from d in Deal where d.party.id == id select d }
+            mutation add(id: Int, party: Int) { insert Deal d { d.id = id d.party = party } }
             """
         );
 

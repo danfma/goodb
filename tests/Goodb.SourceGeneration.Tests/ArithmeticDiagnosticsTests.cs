@@ -13,7 +13,7 @@ public sealed class ArithmeticDiagnosticsTests
     [Arguments("a.title - 1 > 0", "ORM065 '-':")]
     [Arguments("a.done + 1 > 0", "ORM065 '+':")]
     [Arguments("a.created - a.created > 0", "ORM065 '-':")]
-    [Arguments("-a.title == @words", "ORM065 '-':")]
+    [Arguments("-a.title == words", "ORM065 '-':")]
     [Arguments("a.words / 0 > 1", "ORM065 '0':")]
     [Arguments("a.words % (0) > 1", "ORM065 '(0)':")]
     [Arguments("a.price / 0.0 > 1", "ORM065 '0.0':")]
@@ -27,7 +27,7 @@ public sealed class ArithmeticDiagnosticsTests
     }
 
     [Test]
-    [Arguments("a.words + 1 == @words")]
+    [Arguments("a.words + 1 == words")]
     [Arguments("a.words * 1.5 > a.rating")]
     [Arguments("a.price * 1.5 > a.words + a.price")]
     [Arguments("a.rating / 0 > 1")]
@@ -48,7 +48,7 @@ public sealed class ArithmeticDiagnosticsTests
     [Arguments("a.words = a.writer.nick + 1", "takes two numbers")]
     [Arguments("a.title += 1", "cannot be added to")]
     [Arguments("a.created += 1", "cannot be added to")]
-    [Arguments("a.writer += @n", "can only be replaced")]
+    [Arguments("a.writer += n", "can only be replaced")]
     [Arguments("a.created += std::now()", "is not a value to add")]
     public async Task A_value_that_does_not_convert_is_refused(string assignment, string message)
     {
@@ -74,7 +74,7 @@ public sealed class ArithmeticDiagnosticsTests
     public async Task A_value_that_can_be_null_does_not_go_into_a_required_member()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "mutation m(@n: Int) { update Article a where a.words == 0 set { a.price += a.rating } }"
+            "mutation m(n: Int) { update Article a where a.words == 0 set { a.price += a.rating } }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -99,8 +99,8 @@ public sealed class ArithmeticDiagnosticsTests
     {
         var diagnostics = UnitRun.Diagnostics(
             """
-            mutation m(@words: Int) {
-              with t = (insert Article x { x.words = @words x.title = "t" } returning x.title)
+            mutation m(words: Int) {
+              with t = (insert Article x { x.words = words x.title = "t" } returning x.title)
               insert Article a { a.words = t.Length a.title = "u" }
             }
             """
@@ -118,8 +118,8 @@ public sealed class ArithmeticDiagnosticsTests
     {
         var diagnostics = UnitRun.Diagnostics(
             $$"""
-            mutation m(@id: Uuid, @words: Int, @at: DateTime) {
-              insert Article a { a.id = @id a.title = "t" a.price = 1 a.done = true a.created = @at a.order = 1 a.writer = @id {{assignment}} }
+            mutation m(id: Uuid, words: Int, at: DateTime) {
+              insert Article a { a.id = id a.title = "t" a.price = 1 a.done = true a.created = at a.order = 1 a.writer = id {{assignment}} }
             }
             """
         );
@@ -131,11 +131,11 @@ public sealed class ArithmeticDiagnosticsTests
 
     private static string[] Diagnose(string predicate) =>
         UnitRun.Diagnostics(
-            $"query q(@words: Int) {{ from a in Article where {predicate} select a }}"
+            $"query q(words: Int) {{ from a in Article where {predicate} select a }}"
         );
 
     private static string[] Update(string assignment) =>
         UnitRun.Diagnostics(
-            $"mutation m(@n: Int) {{ update Article a where a.words == 0 set {{ {assignment} }} }}"
+            $"mutation m(n: Int) {{ update Article a where a.words == 0 set {{ {assignment} }} }}"
         );
 }

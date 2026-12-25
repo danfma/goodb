@@ -14,9 +14,9 @@ public sealed class GroupCacheabilityTests
         module shop;
 
         group products {
-          query by_id(@id: Int) {
+          query by_id(id: Int) {
             from p in Product
-            where p.id == @id
+            where p.id == id
             select p
           }
         }

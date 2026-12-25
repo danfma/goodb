@@ -30,9 +30,9 @@ public sealed class NavigationEmitTests
     private const string Queries = """
         module app;
 
-        query articles_by_author(@name: String) {
+        query articles_by_author(name: String) {
           from a in Article
-          where a.writer.name == @name
+          where a.writer.name == name
           select a
         }
         """;
@@ -63,7 +63,7 @@ public sealed class NavigationEmitTests
                     + "WHERE \"writer\".\"name\" = $1"
             );
 
-        // SQLite variant: schema folded into the table name, @pN placeholders.
+        // SQLite variant: schema folded into the table name, pN placeholders.
         await Assert
             .That(generated)
             .Contains(

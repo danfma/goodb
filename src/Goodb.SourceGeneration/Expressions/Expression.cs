@@ -18,8 +18,26 @@ internal abstract record Expression(LocationInfo Location)
     public bool Navigates =>
         DescendantsAndSelf().OfType<NameExpression>().Any(x => x.Segments.Count > 2);
 
+    /// <summary>The expression without the parentheses written around it.</summary>
+    public Expression Unwrapped => this is GroupedExpression group ? group.Inner.Unwrapped : this;
+
+    /// <summary>What tells two nodes of one kind apart besides their parts.</summary>
+    protected virtual string Detail => string.Empty;
+
     public IEnumerable<Expression> DescendantsAndSelf() =>
         new[] { this }.Concat(Children.SelectMany(x => x.DescendantsAndSelf()));
+
+    /// <summary>Whether both say the same, wherever they are written and with whatever parentheses.</summary>
+    public bool IsSameAs(Expression other)
+    {
+        var one = Unwrapped;
+        var two = other.Unwrapped;
+
+        return one.GetType() == two.GetType()
+            && one.Detail == two.Detail
+            && one.Children.Count() == two.Children.Count()
+            && one.Children.Zip(two.Children, (x, y) => x.IsSameAs(y)).All(x => x);
+    }
 }
 
 internal enum LogicalOperator
@@ -36,6 +54,21 @@ internal enum ComparisonOperator
     LessOrEqual,
     Greater,
     GreaterOrEqual,
+}
+
+internal static class ComparisonOperators
+{
+    public static string Symbol(this ComparisonOperator comparison) =>
+        comparison switch
+        {
+            ComparisonOperator.Equal => "==",
+            ComparisonOperator.NotEqual => "!=",
+            ComparisonOperator.Less => "<",
+            ComparisonOperator.LessOrEqual => "<=",
+            ComparisonOperator.Greater => ">",
+            ComparisonOperator.GreaterOrEqual => ">=",
+            _ => throw new System.NotSupportedException($"Unknown comparison: {comparison}"),
+        };
 }
 
 internal enum ArithmeticOperator
@@ -61,6 +94,8 @@ internal sealed record LogicalExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    protected override string Detail => Operator.ToString();
+
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
@@ -85,6 +120,8 @@ internal sealed record ArithmeticExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    protected override string Detail => Operator.ToString();
+
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
@@ -103,6 +140,8 @@ internal sealed record CallExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    protected override string Detail => Method;
+
     public override IEnumerable<Expression> Children => [Receiver, .. Arguments];
 }
 
@@ -113,6 +152,8 @@ internal sealed record CallExpression(
 internal sealed record PropertyExpression(Expression Receiver, string Name, LocationInfo Location)
     : Expression(Location)
 {
+    protected override string Detail => Name;
+
     public override IEnumerable<Expression> Children => [Receiver];
 }
 
@@ -149,6 +190,8 @@ internal sealed record ComparisonExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    protected override string Detail => Operator.ToString();
+
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
@@ -156,6 +199,8 @@ internal sealed record ComparisonExpression(
 internal sealed record NullTestExpression(Expression Operand, bool Negated, LocationInfo Location)
     : Expression(Location)
 {
+    protected override string Detail => Negated.ToString();
+
     public override IEnumerable<Expression> Children => [Operand];
 }
 
@@ -171,6 +216,8 @@ internal sealed record MembershipExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    protected override string Detail => Negated.ToString();
+
     public override IEnumerable<Expression> Children =>
         Parameter is null ? [Operand, .. Items] : [Operand, Parameter];
 }
@@ -180,12 +227,24 @@ internal sealed record NameSegment(string Text, LocationInfo Location);
 
 /// <summary>A dotted name: a member path from an alias, a member in a <c>check</c>, or a <c>with</c> binding.</summary>
 internal sealed record NameExpression(EquatableArray<NameSegment> Segments, LocationInfo Location)
-    : Expression(Location);
+    : Expression(Location)
+{
+    /// <summary>The name as it is written.</summary>
+    public string Path => string.Join(".", Segments.Select(x => x.Text));
 
-/// <summary><c>@name</c>.</summary>
+    protected override string Detail => Path;
+}
+
+/// <summary>A parameter, or what stands where only one can.</summary>
 internal sealed record ParameterExpression(string Name, LocationInfo Location)
-    : Expression(Location);
+    : Expression(Location)
+{
+    protected override string Detail => Name;
+}
 
 /// <summary>A literal; <paramref name="Text"/> is its value, without quotes and with escapes decoded.</summary>
 internal sealed record LiteralExpression(LiteralKind Kind, string Text, LocationInfo Location)
-    : Expression(Location);
+    : Expression(Location)
+{
+    protected override string Detail => Kind + ":" + Text;
+}

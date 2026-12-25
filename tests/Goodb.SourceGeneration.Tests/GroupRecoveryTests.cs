@@ -39,7 +39,7 @@ public sealed class GroupRecoveryTests
     [Arguments("query q() { from w in Widget select w { id, widget: { = } } }")]
     [Arguments("mutation m() { insrt Widget w { w.id = 1 } }")]
     [Arguments("mutation m() { insert Widget w { w.id 1 } }")]
-    [Arguments("mutation m(@id: Int) { delete Widget w where w.id = @id }")]
+    [Arguments("mutation m(id: Int) { delete Widget w where w.id = id }")]
     public async Task Error_before_the_brace_of_a_group_is_the_only_one(string broken)
     {
         var diagnostics = Report($"module shop;\ngroup products {{\n  {broken}\n}}\n{After}");

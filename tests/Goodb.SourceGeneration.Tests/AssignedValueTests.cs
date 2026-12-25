@@ -95,7 +95,7 @@ public sealed class AssignedValueTests
     public async Task Parameter_of_another_type_is_refused(string member, string type)
     {
         var diagnostics = Diagnostics(
-            $$"""mutation m(@id: Int, @p: {{type}}) { update T t where t.id == @id set { t.{{member}} = @p } }"""
+            $$"""mutation m(id: Int, p: {{type}}) { update T t where t.id == id set { t.{{member}} = p } }"""
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);
@@ -110,7 +110,7 @@ public sealed class AssignedValueTests
     public async Task Now_assigned_to_a_member_that_is_not_an_instant_is_refused(string member)
     {
         var diagnostics = Diagnostics(
-            $$"""mutation m(@id: Int) { update T t where t.id == @id set { t.{{member}} = std::now() } }"""
+            $$"""mutation m(id: Int) { update T t where t.id == id set { t.{{member}} = std::now() } }"""
         );
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM058"]);
@@ -122,7 +122,7 @@ public sealed class AssignedValueTests
     public async Task Now_assigned_to_an_instant_or_a_text_is_accepted(string member)
     {
         var diagnostics = Diagnostics(
-            $$"""mutation m(@id: Int) { update T t where t.id == @id set { t.{{member}} = std::now() } }"""
+            $$"""mutation m(id: Int) { update T t where t.id == id set { t.{{member}} = std::now() } }"""
         );
 
         await Assert.That(diagnostics).IsEmpty();
@@ -132,13 +132,13 @@ public sealed class AssignedValueTests
     public async Task Values_of_the_type_compile()
     {
         const string unit = """
-            mutation m(@id: Int, @owner: Uuid, @code: Uuid, @l: Int, @g: Float, @h: Byte) {
-              update T t where t.id == @id set {
-                t.owner = @owner
-                t.code = @code
-                t.l = @l
-                t.g = @g
-                t.h = @h
+            mutation m(id: Int, owner: Uuid, code: Uuid, l: Int, g: Float, h: Byte) {
+              update T t where t.id == id set {
+                t.owner = owner
+                t.code = code
+                t.l = l
+                t.g = g
+                t.h = h
                 t.s = "first
             second \\ 'third'"
               }

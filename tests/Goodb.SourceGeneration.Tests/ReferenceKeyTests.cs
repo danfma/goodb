@@ -20,7 +20,7 @@ public sealed class ReferenceKeyTests
             $$"""
             entity Target { {{members}} }
             entity Owner { id: Int { constraint primary; } target: Target; }
-            mutation link(@id: Int, @target: Uuid) { insert Owner o { o.id = @id o.target = @target } }
+            mutation link(id: Int, target: Uuid) { insert Owner o { o.id = id o.target = target } }
             """
         );
 
@@ -45,7 +45,7 @@ public sealed class ReferenceKeyTests
             $$"""
             entity Target { id: {{keyType}} { constraint primary; } }
             entity Owner { id: Int { constraint primary; } target: Target; }
-            mutation link(@id: Int) { insert Owner o { o.id = @id o.target = {{literal}} } }
+            mutation link(id: Int) { insert Owner o { o.id = id o.target = {{literal}} } }
             """
         );
 
@@ -66,17 +66,15 @@ public sealed class ReferenceKeyTests
 
     // The schema reports ORM002; a unit that writes the reference is left out without a crash that would hide it.
     [Test]
-    [Arguments("insert Owner o { o.id = @id o.target = @key }")]
-    [Arguments("insert Owner o { o.id = @id o.target = \"x\" }")]
-    [Arguments(
-        "with t = (insert Owner x { x.id = @id }) insert Owner o { o.id = @id o.target = t }"
-    )]
+    [Arguments("insert Owner o { o.id = id o.target = key }")]
+    [Arguments("insert Owner o { o.id = id o.target = \"x\" }")]
+    [Arguments("with t = (insert Owner x { x.id = id }) insert Owner o { o.id = id o.target = t }")]
     public async Task Assignment_to_a_reference_to_a_missing_entity_keeps_ORM002(string body)
     {
         var result = Run(
             $$"""
             entity Owner { id: Int { constraint primary; } target: Trget?; }
-            mutation link(@id: Int, @key: Uuid) { {{body}} }
+            mutation link(id: Int, key: Uuid) { {{body}} }
             """
         );
 
@@ -86,7 +84,7 @@ public sealed class ReferenceKeyTests
 
     [Test]
     [Arguments("query q() { from o in Owner select o { target: { id } } }")]
-    [Arguments("query q(@key: Uuid) { from o in Owner where o.target.id == @key select o }")]
+    [Arguments("query q(key: Uuid) { from o in Owner where o.target.id == key select o }")]
     public async Task Query_through_a_reference_to_a_missing_entity_keeps_ORM002(string unit)
     {
         var result = Run(

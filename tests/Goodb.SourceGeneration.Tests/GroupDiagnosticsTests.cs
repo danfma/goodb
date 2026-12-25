@@ -152,9 +152,9 @@ public sealed class GroupDiagnosticsTests
             Group(
                 "products",
                 """
-                mutation by_id(@name: String) {
+                mutation by_id(name: String) {
                   delete Product p
-                  where p.name == @name
+                  where p.name == name
                 }
                 """
             )
@@ -184,7 +184,7 @@ public sealed class GroupDiagnosticsTests
             Group(
                 "products",
                 """
-                mutation remove(@id: Int) {
+                mutation remove(id: Int) {
                   delete Product p
                   where p.id ==
                 }
@@ -204,7 +204,7 @@ public sealed class GroupDiagnosticsTests
     public async Task A_file_with_a_syntax_error_takes_no_part_in_the_name_rules()
     {
         var broken = """
-            query broken(@id: Int) {
+            query broken(id: Int) {
               from p in Product
               where p.id ==
             }
@@ -217,9 +217,9 @@ public sealed class GroupDiagnosticsTests
 
     private static string Unit(string name) =>
         $$"""
-            query {{name}}(@id: Int) {
+            query {{name}}(id: Int) {
               from p in Product
-              where p.id == @id
+              where p.id == id
               select p
             }
             """;

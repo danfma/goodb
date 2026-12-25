@@ -28,10 +28,10 @@ public sealed class UpsertTests
         """;
 
     private const string Parameters =
-        "@id: Int, @code: String, @stock: Int, @name: String, @owner: Int";
+        "id: Int, code: String, stock: Int, name: String, owner: Int";
 
     private const string InsertItem =
-        "insert Item i { i.id = @id i.code = @code i.stock = @stock i.name = @name i.owner = @owner i.shelf = 1 }";
+        "insert Item i { i.id = id i.code = code i.stock = stock i.name = name i.owner = owner i.shelf = 1 }";
 
     [Test]
     [Arguments("i.stock")]
@@ -62,14 +62,14 @@ public sealed class UpsertTests
     }
 
     [Test]
-    [Arguments("on conflict (i.id) update { i.id = @id }", "ORM091")]
-    [Arguments("on conflict (i.owner, i.shelf) update { i.owner = @owner }", "ORM091")]
+    [Arguments("on conflict (i.id) update { i.id = id }", "ORM091")]
+    [Arguments("on conflict (i.owner, i.shelf) update { i.owner = owner }", "ORM091")]
     [Arguments("on conflict (i.owner, i.shelf) update { i.shelf += 1 }", "ORM091")]
     [Arguments("on conflict (i.id) update { }", "ORM059")]
-    [Arguments("on conflict (i.id) update { i.name = @name i.name = @name }", "ORM028")]
-    [Arguments("on conflict (i.id) update { i.missing = @name }", "ORM011")]
-    [Arguments("on conflict (i.id) update { i.name = @ghost }", "ORM012")]
-    [Arguments("on conflict (i.id) update { i.stock = @name }", "ORM058")]
+    [Arguments("on conflict (i.id) update { i.name = name i.name = name }", "ORM028")]
+    [Arguments("on conflict (i.id) update { i.missing = name }", "ORM011")]
+    [Arguments("on conflict (i.id) update { i.name = ghost }", "ORM012")]
+    [Arguments("on conflict (i.id) update { i.stock = name }", "ORM058")]
     [Arguments("on conflict (i.id) update { i.stock = \"many\" }", "ORM058")]
     [Arguments("on conflict (i.id) update { i.name += std::now() }", "ORM065")]
     [Arguments("on conflict (i.id) update { i.owner += 1 }", "ORM065")]
@@ -86,16 +86,16 @@ public sealed class UpsertTests
     [Test]
     [Arguments("on conflict (i.id) update { i.name = old.name }", "previous row")]
     [Arguments("on conflict (i.id) update { i.stock += old.stock }", "previous row")]
-    [Arguments("on conflict (i.id) update { i.name = @name } returning old", "previous row")]
-    [Arguments("on conflict (i.id) update { i.name = @name } returning old.name", "previous row")]
+    [Arguments("on conflict (i.id) update { i.name = name } returning old", "previous row")]
+    [Arguments("on conflict (i.id) update { i.name = name } returning old.name", "previous row")]
     [Arguments(
-        "on conflict (i.id) update { i.name = @name } returning { i.id, old.name }",
+        "on conflict (i.id) update { i.name = name } returning { i.id, old.name }",
         "previous row"
     )]
-    [Arguments("on conflict (i.id) where i.stock > 0 update { i.name = @name }", "condition")]
-    [Arguments("on conflict (i.id) update where i.stock > 0 { i.name = @name }", "condition")]
-    [Arguments("on conflict (i.id) update { i.name = @name } where i.stock > 0", "condition")]
-    [Arguments("on conflict (i.id) update { i.name = @name } when @name", "condition")]
+    [Arguments("on conflict (i.id) where i.stock > 0 update { i.name = name }", "condition")]
+    [Arguments("on conflict (i.id) update where i.stock > 0 { i.name = name }", "condition")]
+    [Arguments("on conflict (i.id) update { i.name = name } where i.stock > 0", "condition")]
+    [Arguments("on conflict (i.id) update { i.name = name } when name", "condition")]
     [Arguments("on conflict (i.id) ignore where i.stock > 0", "condition")]
     [Arguments(", { i.id = 2 }", "many rows")]
     [Arguments("{ i.id = 2 }", "many rows")]
@@ -110,21 +110,21 @@ public sealed class UpsertTests
     }
 
     [Test]
-    [Arguments("insert Item i in @codes { i.id = @id }", "many rows")]
-    [Arguments("insert Item i [ { i.id = @id } ]", "many rows")]
-    [Arguments("insert Item i values { i.id = @id }", "many rows")]
-    [Arguments("for code in @codes insert Item i { i.id = @id }", "many rows")]
+    [Arguments("insert Item i in codes { i.id = id }", "many rows")]
+    [Arguments("insert Item i [ { i.id = id } ]", "many rows")]
+    [Arguments("insert Item i values { i.id = id }", "many rows")]
+    [Arguments("for code in codes insert Item i { i.id = id }", "many rows")]
     [Arguments(
-        "update Item i where i.id == @id set { i.name = \"a\" } on conflict (i.id) ignore",
+        "update Item i where i.id == id set { i.name = \"a\" } on conflict (i.id) ignore",
         "only an 'insert'"
     )]
-    [Arguments("delete Item i where i.id == @id on conflict (i.id) ignore", "only an 'insert'")]
+    [Arguments("delete Item i where i.id == id on conflict (i.id) ignore", "only an 'insert'")]
     public async Task A_statement_that_is_not_an_upsert_of_one_row_is_named(
         string statement,
         string named
     )
     {
-        var diagnostics = Run($"mutation m(@id: Int, @codes: List<String>) {{ {statement} }}");
+        var diagnostics = Run($"mutation m(id: Int, codes: List<String>) {{ {statement} }}");
 
         await Assert.That(diagnostics).Count().IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM093 ");
@@ -133,17 +133,17 @@ public sealed class UpsertTests
 
     [Test]
     [Arguments("on conflict (i.id) update { i.name = \"old\" }")]
-    [Arguments("on conflict (i.id) update { i.name = @name i.note = \"old\" } returning { i.id }")]
+    [Arguments("on conflict (i.id) update { i.name = name i.note = \"old\" } returning { i.id }")]
     public async Task A_text_that_says_old_is_a_value(string clause)
     {
         await Assert.That(Diagnostics(clause)).IsEmpty();
     }
 
     [Test]
-    [Arguments("on conflict (i.id) updat { i.name = @name } returning i")]
+    [Arguments("on conflict (i.id) updat { i.name = name } returning i")]
     [Arguments("on conflict (id) ignore returning i")]
     [Arguments("on conflict i.id ignore")]
-    [Arguments("on conflict (i.id) update { i.name := @name } returning i")]
+    [Arguments("on conflict (i.id) update { i.name := name } returning i")]
     public async Task A_clause_that_cannot_be_read_is_reported_once(string clause)
     {
         await Assert.That(Diagnostics(clause).Length).IsEqualTo(1);
@@ -153,11 +153,11 @@ public sealed class UpsertTests
     public async Task A_parameter_or_a_binding_called_old_is_one()
     {
         var parameter = Run(
-            $"mutation m({Parameters}, @old: String) {{ {InsertItem} on conflict (i.id) update {{ i.name = @old }} }}"
+            $"mutation m({Parameters}, old: String) {{ {InsertItem} on conflict (i.id) update {{ i.name = old }} }}"
         );
 
         var binding = Run(
-            $"mutation m({Parameters}) {{ with old = (insert Owner o {{ o.id = @owner o.name = @name }} returning o.name) {InsertItem} on conflict (i.id) update {{ i.name = old }} }}"
+            $"mutation m({Parameters}) {{ with old = (insert Owner o {{ o.id = owner o.name = name }} returning o.name) {InsertItem} on conflict (i.id) update {{ i.name = old }} }}"
         );
 
         await Assert.That(parameter).IsEmpty();
@@ -178,7 +178,7 @@ public sealed class UpsertTests
     public async Task A_binding_is_checked_against_the_members_the_update_block_writes()
     {
         var diagnostics = Run(
-            $"mutation m({Parameters}) {{ with a = (insert Owner o {{ o.id = @owner o.name = @name }}) {InsertItem} on conflict (i.id) update {{ i.name = a }} }}"
+            $"mutation m({Parameters}) {{ with a = (insert Owner o {{ o.id = owner o.name = name }}) {InsertItem} on conflict (i.id) update {{ i.name = a }} }}"
         );
 
         await Assert.That(diagnostics.Select(x => x.Split(' ')[0])).IsEquivalentTo(["ORM044"]);
@@ -188,7 +188,7 @@ public sealed class UpsertTests
     public async Task Update_of_an_entity_with_a_concurrency_member_is_refused()
     {
         var diagnostics = Run(
-            "mutation m(@id: Int, @body: String) { insert Page p { p.id = @id p.body = @body } on conflict (p.id) update { p.body = @body } }"
+            "mutation m(id: Int, body: String) { insert Page p { p.id = id p.body = body } on conflict (p.id) update { p.body = body } }"
         );
 
         await Assert.That(diagnostics.Select(x => x.Split(' ')[0])).IsEquivalentTo(["ORM094"]);
@@ -199,7 +199,7 @@ public sealed class UpsertTests
     public async Task The_statement_is_one_insert_with_the_stored_row_on_the_right_side()
     {
         var generated = Generated(
-            $"mutation m({Parameters}) {{ {InsertItem} on conflict (i.shelf, i.owner) update {{ i.stock += @stock i.name = @name }} returning i.id }}"
+            $"mutation m({Parameters}) {{ {InsertItem} on conflict (i.shelf, i.owner) update {{ i.stock += stock i.name = name }} returning i.id }}"
         );
 
         await Assert
@@ -235,8 +235,8 @@ public sealed class UpsertTests
     {
         var source = $$"""
             group items {
-              mutation keep({{Parameters}}, @session: Int) { {{InsertItem}} on conflict (i.id) ignore }
-              mutation put({{Parameters}}) { with a = (insert Owner o { o.id = @owner o.name = @name } on conflict (o.id) update { o.name = @name }) {{InsertItem}} on conflict (i.id) ignore returning i.code }
+              mutation keep({{Parameters}}, session: Int) { {{InsertItem}} on conflict (i.id) ignore }
+              mutation put({{Parameters}}) { with a = (insert Owner o { o.id = owner o.name = name } on conflict (o.id) update { o.name = name }) {{InsertItem}} on conflict (i.id) ignore returning i.code }
             }
             """;
 

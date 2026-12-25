@@ -27,30 +27,30 @@ public sealed class WriteCompletenessTests
         """;
 
     [Test]
-    [Arguments("update T t where t.id == @id set { }", "ORM059", "'set'")]
+    [Arguments("update T t where t.id == id set { }", "ORM059", "'set'")]
     [Arguments("insert T t { }", "ORM059", "'insert'")]
-    [Arguments("insert T t { t.id = @id t.owner = @id }", "ORM026", "'name'")]
-    [Arguments("insert T t { t.id = @id t.name = \"a\" }", "ORM026", "'owner'")]
-    [Arguments("insert T t { t.name = \"a\" t.owner = @id }", "ORM026", "'id'")]
+    [Arguments("insert T t { t.id = id t.owner = id }", "ORM026", "'name'")]
+    [Arguments("insert T t { t.id = id t.name = \"a\" }", "ORM026", "'owner'")]
+    [Arguments("insert T t { t.name = \"a\" t.owner = id }", "ORM026", "'id'")]
     [Arguments(
-        "insert T t { t.id = @id t.id = @id t.name = \"a\" t.owner = @id }",
+        "insert T t { t.id = id t.id = id t.name = \"a\" t.owner = id }",
         "ORM028",
         "'id'"
     )]
     [Arguments(
-        "update T t where t.id == @id set { t.owner = @id t.owner = @id }",
+        "update T t where t.id == id set { t.owner = id t.owner = id }",
         "ORM028",
         "'owner'"
     )]
-    [Arguments("update T t where t.id == @id set { t.name = std::nope() }", "ORM059", "std::nope")]
+    [Arguments("update T t where t.id == id set { t.name = std::nope() }", "ORM059", "std::nope")]
     [Arguments(
-        "with n = (insert Owner o { } returning o.id) delete T t where t.id == @id",
+        "with n = (insert Owner o { } returning o.id) delete T t where t.id == id",
         "ORM059",
         "'insert'"
     )]
     public async Task Incomplete_or_repeated_write_is_refused(string body, string id, string named)
     {
-        var diagnostics = Diagnostics($"mutation m(@id: Int) {{ {body} }}");
+        var diagnostics = Diagnostics($"mutation m(id: Int) {{ {body} }}");
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
 
@@ -61,7 +61,7 @@ public sealed class WriteCompletenessTests
     public async Task Insert_may_leave_out_optional_members_and_the_concurrency_token()
     {
         var diagnostics = Diagnostics(
-            "mutation m(@id: Int) { insert T t { t.id = @id t.name = \"a\" t.owner = @id } }"
+            "mutation m(id: Int) { insert T t { t.id = id t.name = \"a\" t.owner = id } }"
         );
 
         await Assert.That(diagnostics).IsEmpty();

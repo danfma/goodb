@@ -1,40 +1,40 @@
 module shop;
 
 group products {
-  mutation restock(@id: Int, @stock: Int) {
+  mutation restock(id: Int, stock: Int) {
     update Product p
-    where p.id == @id
-    set { p.stock = @stock }
+    where p.id == id
+    set { p.stock = stock }
     returning { p.name, p.stock }
   }
 
-  mutation remove(@id: Int) {
+  mutation remove(id: Int) {
     delete Product p
-    where p.id == @id
+    where p.id == id
   }
 
-  query label(@id: Int) {
+  query label(id: Int) {
     from p in Product
-    where p.id == @id
+    where p.id == id
     select { title = p.name, units = p.stock }
   }
 
-  query summary(@id: Int) {
+  query summary(id: Int) {
     from p in Product
-    where p.id == @id
+    where p.id == id
     select { title = p.name, units = p.stock } into Goodb.Providers.ConformanceTests.ProductSummaryDto
   }
 
-  mutation create_reviewed(@id: Int, @name: String, @stock: Int, @review: Int, @stars: Int) {
+  mutation create_reviewed(id: Int, name: String, stock: Int, review: Int, stars: Int) {
     with p = (insert Product x {
-      x.id = @id
-      x.name = @name
-      x.stock = @stock
+      x.id = id
+      x.name = name
+      x.stock = stock
     })
     insert Review r {
-      r.id = @review
+      r.id = review
       r.product = p
-      r.stars = @stars
+      r.stars = stars
     }
     returning r.id
   }

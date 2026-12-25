@@ -8,14 +8,14 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class PredicateDiagnosticsTests
 {
     [Test]
-    [Arguments("!a.done == @flag", "ORM001 '!':", "(!a) == b")]
-    [Arguments("!@flag", "ORM001 '!':", "@flag == false")]
+    [Arguments("!a.done == flag", "ORM001 '!':", "(!a) == b")]
+    [Arguments("!flag", "ORM001 '!':", "flag == false")]
     [Arguments("a.editor == null", "ORM001 '==':", "is null")]
     [Arguments("a.editor != null", "ORM001 '!=':", "is not null")]
     [Arguments("a.done and a.done", "ORM020 'and':", "'&&'")]
     [Arguments("a.done or a.done", "ORM020 'or':", "'||'")]
     [Arguments("not a.done", "ORM020 'not':", "'!'")]
-    [Arguments("a.words = @words", "ORM020 '=':", "'=='")]
+    [Arguments("a.words = words", "ORM020 '=':", "'=='")]
     [Arguments("a.words == a.words == a.words", "ORM001 '==':", "parentheses")]
     public async Task A_rejected_form_states_the_replacement(
         string predicate,
@@ -30,22 +30,22 @@ public sealed class PredicateDiagnosticsTests
     }
 
     [Test]
-    [Arguments("a.title == @words", "ORM065 '==':")]
+    [Arguments("a.title == words", "ORM065 '==':")]
     [Arguments("a.words == \"one\"", "ORM065 '\"one\"':")]
     [Arguments("a.words > 1.5", "ORM065 '1.5':")]
     [Arguments("a.words == 3000000000", "ORM065 '3000000000':")]
     [Arguments("a.created > \"2020-01-01\"", "ORM065 '\"2020-01-01\"':")]
     [Arguments("a.title || a.done", "ORM065 'a.title':")]
     [Arguments("!a.title", "ORM065 'a.title':")]
-    [Arguments("a.done && @words", "ORM065 '@words':")]
+    [Arguments("a.done && words", "ORM065 'words':")]
     [Arguments("\"yes\"", "ORM065 '\"yes\"':")]
-    [Arguments("a.writr.name == @title", "ORM011 'writr':")]
-    [Arguments("a.writer.nam == @title", "ORM011 'nam':")]
+    [Arguments("a.writr.name == title", "ORM011 'writr':")]
+    [Arguments("a.writer.nam == title", "ORM011 'nam':")]
     [Arguments("a.nothing is null", "ORM011 'nothing':")]
-    [Arguments("a.writer == @title", "ORM065 'writer':")]
-    [Arguments("a.tags.label == @title", "ORM065 'tags':")]
-    [Arguments("x.words == @words", "ORM022 'x':")]
-    [Arguments("id == @words", "ORM024 'id':")]
+    [Arguments("a.writer == title", "ORM065 'writer':")]
+    [Arguments("a.tags.label == title", "ORM065 'tags':")]
+    [Arguments("x.words == words", "ORM022 'x':")]
+    [Arguments("id == words", "ORM024 'id':")]
     public async Task A_type_or_name_error_is_located(string predicate, string at)
     {
         var diagnostics = Diagnose(predicate);
@@ -57,7 +57,7 @@ public sealed class PredicateDiagnosticsTests
     [Test]
     public async Task A_misspelled_reference_is_called_unknown()
     {
-        var diagnostics = Diagnose("a.writr.name == @title");
+        var diagnostics = Diagnose("a.writr.name == title");
 
         await Assert.That(diagnostics[0]).Contains("unknown member 'writr' of entity 'Article'");
     }
@@ -78,7 +78,7 @@ public sealed class PredicateDiagnosticsTests
     public async Task A_composed_predicate_keeps_the_authored_grouping()
     {
         var generated = UnitRun.Generated(
-            "query q(@title: String, @words: Int) { from a in Article where (a.title == @title || a.done) && !(a.words < @words) where a.done || a.words > @words select a }"
+            "query q(title: String, words: Int) { from a in Article where (a.title == title || a.done) && !(a.words < words) where a.done || a.words > words select a }"
         );
 
         await Assert
@@ -90,6 +90,6 @@ public sealed class PredicateDiagnosticsTests
 
     private static string[] Diagnose(string predicate) =>
         UnitRun.Diagnostics(
-            $"query q(@title: String, @words: Int, @flag: Bool) {{ from a in Article where {predicate} select a }}"
+            $"query q(title: String, words: Int, flag: Bool) {{ from a in Article where {predicate} select a }}"
         );
 }

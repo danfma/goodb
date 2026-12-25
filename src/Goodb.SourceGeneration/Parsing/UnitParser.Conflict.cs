@@ -96,7 +96,8 @@ internal sealed partial class UnitParser
     private bool RefusePreviousRow(string alias, int start, int end)
     {
         // Unless the mutation itself gives the name a meaning.
-        var isDeclared = alias == "old" || _bindingNames.Contains("old");
+        var isDeclared =
+            alias == "old" || _parameterNames.Contains("old") || _bindingNames.Contains("old");
 
         for (var i = start; i < end && !isDeclared; i++)
         {

@@ -9,18 +9,18 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class WriteFilterTests
 {
     [Test]
-    [Arguments("delete Article a where a.writer.name == @name", "\"writer\".\"name\" = $1")]
+    [Arguments("delete Article a where a.writer.name == name", "\"writer\".\"name\" = $1")]
     [Arguments(
-        "update Article a where a.writer.id == @id set { a.name = @name }",
+        "update Article a where a.writer.id == id set { a.name = name }",
         "\"writer\".\"id\" = $2"
     )]
-    [Arguments("delete Article a where a.writer.city == @name", "\"writer\".\"city\" = $1")]
+    [Arguments("delete Article a where a.writer.city == name", "\"writer\".\"city\" = $1")]
     public async Task A_filter_through_a_reference_reads_the_referenced_row(
         string write,
         string condition
     )
     {
-        var result = Run($"mutation m(@id: Uuid, @name: String) {{ {write} }}");
+        var result = Run($"mutation m(id: Uuid, name: String) {{ {write} }}");
         var generated = string.Concat(result.GeneratedTrees.Select(x => x.ToString()));
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -36,12 +36,12 @@ public sealed class WriteFilterTests
     }
 
     [Test]
-    [Arguments("delete Article a where a.name == @name && a.writer.nam == @name")]
-    [Arguments("delete Article a where a.writr.name == @name")]
-    [Arguments("delete Article a where a.name == @name where a.writer.name == @id")]
+    [Arguments("delete Article a where a.name == name && a.writer.nam == name")]
+    [Arguments("delete Article a where a.writr.name == name")]
+    [Arguments("delete Article a where a.name == name where a.writer.name == id")]
     public async Task A_filter_that_cannot_be_typed_writes_no_command(string write)
     {
-        var result = Run($"mutation m(@id: Uuid, @name: String) {{ {write} }}");
+        var result = Run($"mutation m(id: Uuid, name: String) {{ {write} }}");
 
         await Assert.That(result.Diagnostics).IsNotEmpty();
 
@@ -53,7 +53,7 @@ public sealed class WriteFilterTests
     [Test]
     public async Task Write_filtered_by_its_own_members_is_accepted()
     {
-        var result = Run("mutation m(@name: String) { delete Article a where a.name == @name }");
+        var result = Run("mutation m(name: String) { delete Article a where a.name == name }");
 
         await Assert.That(result.Diagnostics).IsEmpty();
 
@@ -63,9 +63,9 @@ public sealed class WriteFilterTests
     }
 
     [Test]
-    [Arguments("mutation m(@name: String) { delete Article a where b.name == @name }")]
-    [Arguments("mutation m(@name: String) { delete Article a where a.name == }")]
-    [Arguments("mutation m(@name: String) { delete Article a where }")]
+    [Arguments("mutation m(name: String) { delete Article a where b.name == name }")]
+    [Arguments("mutation m(name: String) { delete Article a where a.name == }")]
+    [Arguments("mutation m(name: String) { delete Article a where }")]
     public async Task Write_with_a_filter_that_does_not_parse_emits_no_command(string mutation)
     {
         var result = Run(mutation);

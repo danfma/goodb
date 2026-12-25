@@ -11,10 +11,10 @@ entity Contact {
   age: Int { constraint range(0, 120); }
 }
 
-mutation add_contact(@id: Int, @mail: String, @age: Int) {
+mutation add_contact(id: Int, mail: String, age: Int) {
   insert Contact c {
-    c.id = @id
-    c.mail = @mail
-    c.age = @age
+    c.id = id
+    c.mail = mail
+    c.age = age
   }
 }

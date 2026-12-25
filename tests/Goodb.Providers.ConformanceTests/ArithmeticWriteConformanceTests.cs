@@ -60,7 +60,7 @@ public sealed class ArithmeticWriteConformanceTests
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
 
-        await session.AddComputedBin(id: 9, count: 7, price: 1.25m, small: 9, tiny: 9, weight: 7);
+        await session.AddComputedBin(id: 9, count: 7, cost: 1.25m, small: 9, tiny: 9, weight: 7);
         var bin = await BinAsync(session, 9);
 
         await Assert.That(bin.Stock).IsEqualTo(15);

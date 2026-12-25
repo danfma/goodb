@@ -13,10 +13,10 @@ public sealed class JsonTypeTests
     {
         var generated = Generate(
             """
-            mutation create(@id: Uuid, @data: Json, @raw: JsonText) {
-              insert Doc d { d.id = @id d.data = @data d.raw = @raw }
+            mutation create(id: Uuid, data: Json, raw: JsonText) {
+              insert Doc d { d.id = id d.data = data d.raw = raw }
             }
-            query by_data(@data: Json) { from d in Doc where d.data == @data select d }
+            query by_data(data: Json) { from d in Doc where d.data == data select d }
             """
         );
 
@@ -28,12 +28,12 @@ public sealed class JsonTypeTests
     }
 
     [Test]
-    [Arguments("query q(@v: JsonText) { from d in Doc where d.raw == @v select d }")]
-    [Arguments("query q(@v: JsonText) { from n in Note where n.doc.raw == @v select n }")]
+    [Arguments("query q(v: JsonText) { from d in Doc where d.raw == v select d }")]
+    [Arguments("query q(v: JsonText) { from n in Note where n.doc.raw == v select n }")]
     [Arguments("query q() { from d in Doc order by d.raw ascending select d }")]
-    [Arguments("query q(@v: Json) { from d in Doc where d.data > @v select d }")]
+    [Arguments("query q(v: Json) { from d in Doc where d.data > v select d }")]
     [Arguments("query q() { from d in Doc order by d.data ascending select d }")]
-    [Arguments("mutation m(@v: JsonText) { delete Doc d where d.raw != @v }")]
+    [Arguments("mutation m(v: JsonText) { delete Doc d where d.raw != v }")]
     public async Task Comparison_the_type_lacks_reports_ORM041(string unit)
     {
         await Assert.That(DiagnosticIds(unit)).IsEquivalentTo(["ORM041"]);

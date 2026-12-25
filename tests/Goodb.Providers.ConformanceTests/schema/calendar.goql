@@ -20,55 +20,55 @@ entity Booking {
   constraint check (starts < ends && ends <= "2030-01-01T00:00:00-03:00");
 }
 
-mutation add_host(@id: Int, @since: DateTime) {
+mutation add_host(id: Int, since: DateTime) {
   insert Host h {
-    h.id = @id
-    h.since = @since
+    h.id = id
+    h.since = since
   }
 }
 
-mutation add_meeting(@id: Int, @at: DateTime, @host: Int) {
+mutation add_meeting(id: Int, at: DateTime, host: Int) {
   insert Meeting m {
-    m.id = @id
-    m.at = @at
-    m.host = @host
+    m.id = id
+    m.at = at
+    m.host = host
   }
 }
 
-mutation add_meeting_now(@id: Int, @host: Int) {
+mutation add_meeting_now(id: Int, host: Int) {
   insert Meeting m {
-    m.id = @id
+    m.id = id
     m.at = std::now()
-    m.host = @host
+    m.host = host
   }
 }
 
-mutation add_meeting_literal(@id: Int, @host: Int) {
+mutation add_meeting_literal(id: Int, host: Int) {
   insert Meeting m {
-    m.id = @id
+    m.id = id
     m.at = "2024-01-01T10:00:00.1234567-03:00"
-    m.host = @host
+    m.host = host
   }
 }
 
-mutation add_host_and_meeting(@hostId: Int, @since: DateTime, @id: Int, @at: DateTime) {
+mutation add_host_and_meeting(hostId: Int, since: DateTime, id: Int, at: DateTime) {
   with h = (insert Host x {
-    x.id = @hostId
-    x.since = @since
+    x.id = hostId
+    x.since = since
   })
   insert Meeting m {
-    m.id = @id
-    m.at = @at
+    m.id = id
+    m.at = at
     m.host = h
   }
   returning m.at
 }
 
-mutation add_booking(@id: Int, @starts: DateTime, @ends: DateTime) {
+mutation add_booking(id: Int, starts: DateTime, ends: DateTime) {
   insert Booking b {
-    b.id = @id
-    b.starts = @starts
-    b.ends = @ends
+    b.id = id
+    b.starts = starts
+    b.ends = ends
   }
 }
 
@@ -78,70 +78,70 @@ query meetings_in_order() {
   select m
 }
 
-query meetings_at(@at: DateTime) {
+query meetings_at(at: DateTime) {
   from m in Meeting
-  where m.at == @at
+  where m.at == at
   order by m.id ascending
   select m
 }
 
-query meetings_before(@at: DateTime) {
+query meetings_before(at: DateTime) {
   from m in Meeting
-  where m.at < @at
+  where m.at < at
   order by m.id ascending
   select m
 }
 
-query meetings_until(@at: DateTime) {
+query meetings_until(at: DateTime) {
   from m in Meeting
-  where m.at <= @at
+  where m.at <= at
   order by m.id ascending
   select m
 }
 
-query meetings_after(@at: DateTime) {
+query meetings_after(at: DateTime) {
   from m in Meeting
-  where m.at > @at
+  where m.at > at
   order by m.id ascending
   select m
 }
 
-query meetings_from(@at: DateTime) {
+query meetings_from(at: DateTime) {
   from m in Meeting
-  where m.at >= @at
+  where m.at >= at
   order by m.id ascending
   select m
 }
 
-query search_meetings(@at: optional DateTime) {
+query search_meetings(at: optional DateTime) {
   from m in Meeting
-  where m.at == @at when @at
+  where m.at == at when at
   order by m.id ascending
   select m
 }
 
-query meetings_of_hosts_since(@since: DateTime) {
+query meetings_of_hosts_since(since: DateTime) {
   from m in Meeting
-  where m.host.since == @since
+  where m.host.since == since
   order by m.id ascending
   select m
 }
 
-query meeting_card(@id: Int) {
+query meeting_card(id: Int) {
   from m in Meeting
-  where m.id == @id
+  where m.id == id
   select m { at, host: { since } }
 }
 
-query meeting_times(@id: Int) {
+query meeting_times(id: Int) {
   from m in Meeting
-  where m.id == @id
+  where m.id == id
   select { at = m.at, since = m.host.since }
 }
 
-query host_meetings(@id: Int) {
+query host_meetings(id: Int) {
   from h in Host
-  where h.id == @id
+  where h.id == id
   select h { since, meetings: { id, at } }
 }
 
@@ -152,10 +152,10 @@ entity Reminder {
   copied: DateTime?;
 }
 
-mutation add_reminder_twice(@id: Int, @copyId: Int) {
-  with d = (insert Reminder x { x.id = @id } returning x.due)
+mutation add_reminder_twice(id: Int, copyId: Int) {
+  with d = (insert Reminder x { x.id = id } returning x.due)
   insert Reminder r {
-    r.id = @copyId
+    r.id = copyId
     r.copied = d
   }
 }
@@ -167,32 +167,32 @@ query reminders() {
 }
 
 # Lists of instants.
-query meetings_at_any(@times: List<DateTime>) {
+query meetings_at_any(times: List<DateTime>) {
   from m in Meeting
-  where m.at in @times
+  where m.at in times
   order by m.id
   select m
 }
 
-query meetings_at_none(@times: List<DateTime>) {
+query meetings_at_none(times: List<DateTime>) {
   from m in Meeting
-  where m.at not in @times
+  where m.at not in times
   order by m.id
   select m
 }
 
-query meetings_of_hosts_since_any(@times: List<DateTime>) {
+query meetings_of_hosts_since_any(times: List<DateTime>) {
   from m in Meeting
-  where m.host.since in @times
+  where m.host.since in times
   order by m.id
   select m
 }
 
-mutation add_host_and_cancel(@hostId: Int, @since: DateTime, @times: List<DateTime>) {
+mutation add_host_and_cancel(hostId: Int, since: DateTime, times: List<DateTime>) {
   with h = (insert Host x {
-    x.id = @hostId
-    x.since = @since
+    x.id = hostId
+    x.since = since
   })
   delete Meeting m
-  where m.at in @times
+  where m.at in times
 }

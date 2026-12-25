@@ -67,9 +67,9 @@ mutation insert_negative_sample() {
   }
 }
 
-query sample_by_id(@id: Uuid) {
+query sample_by_id(id: Uuid) {
   from s in Sample
-  where s.id == @id
+  where s.id == id
   select s
 }
 
@@ -89,17 +89,17 @@ mutation insert_literal_device() {
   }
 }
 
-mutation insert_device(@id: Uuid, @model: Uuid) { insert Device d { d.id = @id d.model = @model } }
+mutation insert_device(id: Uuid, model: Uuid) { insert Device d { d.id = id d.model = model } }
 
-query device_by_id(@id: Uuid) {
+query device_by_id(id: Uuid) {
   from d in Device
-  where d.id == @id
+  where d.id == id
   select d
 }
 
-query devices_by_model(@model: Uuid) {
+query devices_by_model(model: Uuid) {
   from d in Device
-  where d.model == @model
+  where d.model == model
   select d
 }
 
@@ -114,16 +114,16 @@ entity Horizon {
   wall_chosen: LocalDateTime? { constraint one_of("9999-12-31T23:59:59.999999"); }
 }
 
-mutation insert_at_most(@id: Int, @at: DateTime, @wall: LocalDateTime) {
-  insert Horizon h { h.id = @id h.at_most = @at h.wall_at_most = @wall }
+mutation insert_at_most(id: Int, at: DateTime, wall: LocalDateTime) {
+  insert Horizon h { h.id = id h.at_most = at h.wall_at_most = wall }
 }
 
-mutation insert_below(@id: Int, @at: DateTime, @wall: LocalDateTime) {
-  insert Horizon h { h.id = @id h.below = @at h.wall_below = @wall }
+mutation insert_below(id: Int, at: DateTime, wall: LocalDateTime) {
+  insert Horizon h { h.id = id h.below = at h.wall_below = wall }
 }
 
-mutation insert_checked(@id: Int, @at: DateTime, @wall: LocalDateTime) {
-  insert Horizon h { h.id = @id h.checked = @at h.wall_chosen = @wall }
+mutation insert_checked(id: Int, at: DateTime, wall: LocalDateTime) {
+  insert Horizon h { h.id = id h.checked = at h.wall_chosen = wall }
 }
 
 # Bounds of a Date and a Time.
@@ -137,12 +137,12 @@ entity Term {
   noon: Time? { constraint check (noon == "12:00"); }
 }
 
-mutation add_term_start(@id: Int, @value: Date) { insert Term t { t.id = @id t.starts = @value } }
-mutation add_term_inside(@id: Int, @value: Date) { insert Term t { t.id = @id t.inside = @value } }
-mutation add_term_opening(@id: Int, @value: Time) { insert Term t { t.id = @id t.opens = @value } }
-mutation add_term_day(@id: Int, @value: Date) { insert Term t { t.id = @id t.day = @value } }
-mutation add_term_hour(@id: Int, @value: Time) { insert Term t { t.id = @id t.hour = @value } }
-mutation add_term_noon(@id: Int, @value: Time) { insert Term t { t.id = @id t.noon = @value } }
+mutation add_term_start(id: Int, value: Date) { insert Term t { t.id = id t.starts = value } }
+mutation add_term_inside(id: Int, value: Date) { insert Term t { t.id = id t.inside = value } }
+mutation add_term_opening(id: Int, value: Time) { insert Term t { t.id = id t.opens = value } }
+mutation add_term_day(id: Int, value: Date) { insert Term t { t.id = id t.day = value } }
+mutation add_term_hour(id: Int, value: Time) { insert Term t { t.id = id t.hour = value } }
+mutation add_term_noon(id: Int, value: Time) { insert Term t { t.id = id t.noon = value } }
 
 # Bounds at the smallest value of each type, which PostgreSQL holds as -infinity, and the largest date, as infinity.
 entity Dawn {
@@ -157,11 +157,11 @@ entity Dawn {
   day_below: Date? { constraint max_exclusive("9999-12-31"); }
 }
 
-mutation add_dawn_at_least(@id: Int, @at: DateTime, @wall: LocalDateTime, @first: Date, @last: Date) {
-  insert Dawn d { d.id = @id d.at_least = @at d.wall_at_least = @wall d.day_at_least = @first d.day_at_most = @last }
+mutation add_dawn_at_least(id: Int, at: DateTime, wall: LocalDateTime, first: Date, last: Date) {
+  insert Dawn d { d.id = id d.at_least = at d.wall_at_least = wall d.day_at_least = first d.day_at_most = last }
 }
 
-mutation add_dawn_above(@id: Int, @at: DateTime) { insert Dawn d { d.id = @id d.above = @at } }
-mutation add_dawn_wall_above(@id: Int, @wall: LocalDateTime) { insert Dawn d { d.id = @id d.wall_above = @wall } }
-mutation add_dawn_day_above(@id: Int, @day: Date) { insert Dawn d { d.id = @id d.day_above = @day } }
-mutation add_dawn_day_below(@id: Int, @day: Date) { insert Dawn d { d.id = @id d.day_below = @day } }
+mutation add_dawn_above(id: Int, at: DateTime) { insert Dawn d { d.id = id d.above = at } }
+mutation add_dawn_wall_above(id: Int, wall: LocalDateTime) { insert Dawn d { d.id = id d.wall_above = wall } }
+mutation add_dawn_day_above(id: Int, day: Date) { insert Dawn d { d.id = id d.day_above = day } }
+mutation add_dawn_day_below(id: Int, day: Date) { insert Dawn d { d.id = id d.day_below = day } }

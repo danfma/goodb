@@ -30,15 +30,15 @@ public sealed class CompositionEmitTests
     private const string Queries = """
         module app;
 
-        query feed_item(@id: Uuid) {
+        query feed_item(id: Uuid) {
           from a in Article
-          where a.id == @id
+          where a.id == id
           select { headline = a.title, authorName = a.writer.name }
         }
 
-        query feed_dto(@id: Uuid) {
+        query feed_dto(id: Uuid) {
           from a in Article
-          where a.id == @id
+          where a.id == id
           select { headline = a.title, authorName = a.writer.name } into App.FeedDto
         }
         """;

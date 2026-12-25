@@ -21,6 +21,8 @@ internal static class WhereClauses
 
         foreach (var clause in clauses)
         {
+            var errorsBefore = scope.Errors;
+
             var guards = CheckGuards(
                 clause.When,
                 clause.Condition.DescendantsAndSelf().OfType<ParameterExpression>(),
@@ -32,6 +34,12 @@ internal static class WhereClauses
             scope.Guards = guards;
             var condition = translator.Condition(clause.Condition);
             scope.Guards = [];
+
+            // A condition that is wrong already is reported for what is wrong with it.
+            if (scope.Errors == errorsBefore)
+            {
+                RowConditions.Require(clause, scope);
+            }
 
             if (condition is not null)
             {
@@ -58,7 +66,11 @@ internal static class WhereClauses
     {
         foreach (var guard in when)
         {
-            if (!parameters.Any(x => x.Name == guard.Name && x.IsOptional))
+            if (!parameters.Any(x => x.Name == guard.Name))
+            {
+                scope.ReportUnknown(guard.Name, guard.Location);
+            }
+            else if (!parameters.Any(x => x.Name == guard.Name && x.IsOptional))
             {
                 scope.Report(DiagnosticDescriptors.InvalidGuard, guard.Location, guard.Name);
             }
@@ -70,10 +82,13 @@ internal static class WhereClauses
             .Where(x => !guards.Contains(x.Name))
             .ToList();
 
-        if (unguarded.Count > 0)
+        // A 'when' that names nothing was reported, and may be the one that is missing.
+        var isUnknown = when.Any(x => parameters.All(p => p.Name != x.Name));
+
+        if (unguarded.Count > 0 && !isUnknown)
         {
             var missing = unguarded.Select(x => x.Name).Distinct();
-            var required = string.Join(" && ", guards.Concat(missing).Select(x => "@" + x));
+            var required = string.Join(" && ", guards.Concat(missing));
 
             scope.Report(
                 DiagnosticDescriptors.OptionalWithoutGuard,

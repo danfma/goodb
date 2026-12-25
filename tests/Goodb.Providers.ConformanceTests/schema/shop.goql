@@ -15,39 +15,39 @@ entity Review {
 }
 
 group products {
-  mutation create(@id: Int, @name: String, @stock: Int) {
+  mutation create(id: Int, name: String, stock: Int) {
     insert Product p {
-      p.id = @id
-      p.name = @name
-      p.stock = @stock
+      p.id = id
+      p.name = name
+      p.stock = stock
     }
   }
 
-  mutation rename(@id: Int, @name: String) {
+  mutation rename(id: Int, name: String) {
     update Product p
-    where p.id == @id
-    set { p.name = @name }
+    where p.id == id
+    set { p.name = name }
   }
 
-  query by_id(@id: Int) {
+  query by_id(id: Int) {
     from p in Product
-    where p.id == @id
+    where p.id == id
     select p
   }
 
   # Optional filters: the SQL is assembled when the unit runs.
-  query search(@name: optional String, @minStock: optional Int) {
+  query search(name: optional String, minStock: optional Int) {
     from p in Product
-    where p.name == @name when @name
-    where p.stock >= @minStock when @minStock
+    where p.name == name when name
+    where p.stock >= minStock when minStock
     order by p.id ascending
     select p
   }
 
   # A shape with a collection: the group also holds its readers.
-  query with_reviews(@id: Int) {
+  query with_reviews(id: Int) {
     from p in Product
-    where p.id == @id
+    where p.id == id
     select p {
       name,
       reviews: { stars }
@@ -56,25 +56,25 @@ group products {
 }
 
 group reviews {
-  mutation create(@id: Int, @product: Int, @stars: Int) {
+  mutation create(id: Int, product: Int, stars: Int) {
     insert Review r {
-      r.id = @id
-      r.product = @product
-      r.stars = @stars
+      r.id = id
+      r.product = product
+      r.stars = stars
     }
   }
 
-  query by_id(@id: Int) {
+  query by_id(id: Int) {
     from r in Review
-    where r.id == @id
+    where r.id == id
     select r
   }
 }
 
 # Outside every group: still a member of the session.
-query products_in_stock(@stock: Int) {
+query products_in_stock(stock: Int) {
   from p in Product
-  where p.stock >= @stock
+  where p.stock >= stock
   order by p.id ascending
   select p
 }

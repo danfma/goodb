@@ -18,28 +18,28 @@ public sealed class GroupEmitTests
         }
 
         group products {
-          query by_id(@id: Int) {
+          query by_id(id: Int) {
             from p in Product
-            where p.id == @id
+            where p.id == id
             select p
           }
 
-          query search(@name: optional String) {
+          query search(name: optional String) {
             from p in Product
-            where p.name == @name when @name
+            where p.name == name when name
             select p
           }
 
-          mutation rename(@id: Int, @name: String) {
+          mutation rename(id: Int, name: String) {
             update Product p
-            where p.id == @id
-            set { p.name = @name }
+            where p.id == id
+            set { p.name = name }
           }
         }
 
-        query all_named(@name: String) {
+        query all_named(name: String) {
           from p in Product
-          where p.name == @name
+          where p.name == name
           select p
         }
         """;
@@ -48,17 +48,17 @@ public sealed class GroupEmitTests
         module shop;
 
         group products {
-          query titles(@id: Int) {
+          query titles(id: Int) {
             from p in Product
-            where p.id == @id
+            where p.id == id
             select { title = p.name }
           }
         }
 
         group product {
-          query titles(@id: Int) {
+          query titles(id: Int) {
             from p in Product
-            where p.id == @id
+            where p.id == id
             select { title = p.name }
           }
         }
@@ -125,9 +125,9 @@ public sealed class GroupEmitTests
             }
 
             group products {
-              query product(@id: Int) {
+              query product(id: Int) {
                 from p in Product
-                where p.id == @id
+                where p.id == id
                 select p
               }
             }
@@ -150,9 +150,9 @@ public sealed class GroupEmitTests
             }
 
             group products {
-              query by_id(@id: Int) {
+              query by_id(id: Int) {
                 from i in Item
-                where i.id == @id
+                where i.id == id
                 select i
               }
             }

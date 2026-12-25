@@ -39,44 +39,44 @@ entity Store {
   region: Region?;
 }
 
-mutation add_team(@id: Int) { insert Team t { t.id = @id } }
+mutation add_team(id: Int) { insert Team t { t.id = id } }
 
-mutation add_player(@id: Int, @team: Int) { insert Player p { p.id = @id p.team = @team } }
+mutation add_player(id: Int, team: Int) { insert Player p { p.id = id p.team = team } }
 
-mutation set_captain(@id: Int, @captain: Int) {
+mutation set_captain(id: Int, captain: Int) {
   update Team t
-  where t.id == @id
-  set { t.captain = @captain }
+  where t.id == id
+  set { t.captain = captain }
 }
 
-mutation remove_player(@id: Int) { delete Player p where p.id == @id }
+mutation remove_player(id: Int) { delete Player p where p.id == id }
 
-mutation add_root(@id: Int) { insert Node n { n.id = @id } }
+mutation add_root(id: Int) { insert Node n { n.id = id } }
 
-mutation add_node(@id: Int, @parent: Int) { insert Node n { n.id = @id n.parent = @parent } }
+mutation add_node(id: Int, parent: Int) { insert Node n { n.id = id n.parent = parent } }
 
-mutation remove_node(@id: Int) { delete Node n where n.id == @id }
+mutation remove_node(id: Int) { delete Node n where n.id == id }
 
-mutation add_country(@code: Int) { insert Country c { c.code = @code } }
+mutation add_country(code: Int) { insert Country c { c.code = code } }
 
-mutation add_city(@id: Int, @country: Int) { insert City c { c.id = @id c.country = @country } }
+mutation add_city(id: Int, country: Int) { insert City c { c.id = id c.country = country } }
 
-mutation add_region(@id: Int) { insert Region r { r.id = @id } }
+mutation add_region(id: Int) { insert Region r { r.id = id } }
 
-mutation add_store(@id: Int, @region: Int) { insert Store s { s.id = @id s.region = @region } }
+mutation add_store(id: Int, region: Int) { insert Store s { s.id = id s.region = region } }
 
-mutation name_country(@code: Int, @name: String) {
+mutation name_country(code: Int, name: String) {
   update Country c
-  where c.code == @code
-  set { c.name = @name }
+  where c.code == code
+  set { c.name = name }
 }
 
-mutation add_country_with_city(@code: Int, @city: Int) {
-  with country = (insert Country c { c.code = @code })
-  insert City t { t.id = @city t.country = country }
+mutation add_country_with_city(code: Int, city: Int) {
+  with country = (insert Country c { c.code = code })
+  insert City t { t.id = city t.country = country }
 }
 
-query cities_of_country(@name: String) { from c in City where c.country.name == @name select c }
+query cities_of_country(name: String) { from c in City where c.country.name == name select c }
 
 query city_countries() {
   from c in City

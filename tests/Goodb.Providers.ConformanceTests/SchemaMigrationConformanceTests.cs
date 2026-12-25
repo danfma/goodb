@@ -58,6 +58,7 @@ public sealed class SchemaMigrationConformanceTests
         await using var migrated = new SqliteConnection("Data Source=:memory:");
         await migrated.OpenAsync();
         migrated.CreateCollation("goodb_decimal", string.CompareOrdinal);
+        migrated.CreateFunction("goodb_single", (long? x) => (double?)(float?)x, true);
         await Execute(migrated, script);
 
         var expected = await Rows(created, SqliteTables);

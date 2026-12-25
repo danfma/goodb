@@ -22,6 +22,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     public IReadOnlyList<SqlBind> Binds => _binds;
 
+    public UnitContext Unit => unit;
+
+    public int Errors =>
+        Diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
+
     /// <summary>The <c>when</c> parameters of the clause being translated.</summary>
     public IReadOnlyList<string> Guards { get; set; } = [];
 
@@ -43,7 +48,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         if (first.Text != unit.Alias)
         {
-            Report(DiagnosticDescriptors.UndeclaredAlias, first.Location, first.Text);
+            Report(DiagnosticDescriptors.UndeclaredAlias, first.Location, first.Text, string.Empty);
+
             return null;
         }
 
@@ -119,7 +125,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             null => null,
             { IsList: true } => Refuse(
                 parameter,
-                $"'@{parameter.Name}' is a list; it is only written after 'in' and 'not in'"
+                $"'{parameter.Name}' is a list; it is only written after 'in' and 'not in'"
             ),
             var declared => Bound(declared),
         };
@@ -130,7 +136,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             null => null,
             { IsList: false } declared => Refuse(
                 parameter,
-                $"'@{parameter.Name}' is not a list; declare it as 'List<{declared.DslType}>'"
+                $"'{parameter.Name}' is not a list; declare it as 'List<{declared.DslType}>'"
             ),
             var declared => Bound(declared),
         };
@@ -139,17 +145,105 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     {
         var declared = unit.Parameters.FirstOrDefault(x => x.Name == parameter.Name);
 
-        if (declared is null)
+        if (declared is not null)
         {
-            Report(
-                DiagnosticDescriptors.UnknownQueryParameter,
-                parameter.Location,
-                unit.Name,
-                parameter.Name
-            );
+            return declared;
         }
 
-        return declared;
+        if (unit.Bindings.ContainsKey(parameter.Name))
+        {
+            Invalid(
+                parameter.Location,
+                $"'{parameter.Name}' is a 'with' binding; 'in' takes a list in brackets or a list parameter"
+            );
+        }
+        else
+        {
+            ReportUnknown(parameter.Name, parameter.Location);
+        }
+
+        return null;
+    }
+
+    /// <summary>Reports a name that is no parameter and no binding, with what was most likely meant.</summary>
+    public void ReportUnknown(string name, LocationInfo location)
+    {
+        if (name == unit.Alias)
+        {
+            Invalid(location, $"'{name}' is a row; compare one of its members");
+        }
+        else if (unit.ReadsRow && unit.HasMember(name))
+        {
+            Report(DiagnosticDescriptors.UnqualifiedMember, location, name, unit.Alias);
+        }
+        else
+        {
+            var suggestion = ClosestName.To(name, NamesInScope()) is { } closest
+                ? $"; did you mean '{closest}'?"
+                : string.Empty;
+
+            Report(
+                DiagnosticDescriptors.UnknownQueryParameter,
+                location,
+                unit.Name,
+                name,
+                suggestion
+            );
+        }
+    }
+
+    // What a name alone can stand for, then the members of the row, each spelled as it is written.
+    private IEnumerable<(string Name, string Spelled)> NamesInScope()
+    {
+        var names = unit.Parameters.Select(x => x.Name).Concat(unit.Bindings.Keys);
+
+        var members = unit.ReadsRow
+            ? unit.Root.Model.Properties.Select(x => (x.Name, $"{unit.Alias}.{x.Name}"))
+            : [];
+
+        return names.Select(x => (x, x)).Concat(members);
+    }
+
+    public override bool ReportsSelfComparison(
+        Expression left,
+        Expression right,
+        string comparison,
+        LocationInfo location
+    )
+    {
+        if (!left.IsSameAs(right))
+        {
+            return false;
+        }
+
+        var name = left.Unwrapped switch
+        {
+            ParameterExpression x => x.Name,
+            NameExpression x => x.Path,
+            _ => null,
+        };
+
+        var hint = string.Empty;
+
+        if (name is not null && unit.ReadsRow && unit.HasMember(name))
+        {
+            var member = $"{unit.Alias}.{name}";
+
+            var meant = comparison.StartsWith(".", System.StringComparison.Ordinal)
+                ? $"{member}{comparison}({name})"
+                : $"{member} {comparison} {name}";
+
+            hint = $"; a member is read through its alias, as in '{meant}'";
+        }
+
+        Report(
+            DiagnosticDescriptors.ComparedWithItself,
+            location,
+            name is null ? "An expression" : $"'{name}'",
+            hint
+        );
+
+        return true;
     }
 
     private Operand? Refuse(ParameterExpression parameter, string message)
@@ -206,17 +300,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
             Invalid(segment.Location, $"the result of '{segment.Text}' is not a single value");
         }
-        else if (unit.Parameters.Any(x => x.Name == segment.Text))
-        {
-            Report(DiagnosticDescriptors.UnprefixedParameter, segment.Location, segment.Text);
-        }
-        else if (segment.Text == unit.Alias)
-        {
-            Invalid(segment.Location, $"'{segment.Text}' is a row; compare one of its members");
-        }
         else
         {
-            Report(DiagnosticDescriptors.UnqualifiedMember, segment.Location, segment.Text);
+            ReportUnknown(segment.Text, segment.Location);
         }
 
         return null;
@@ -277,4 +363,12 @@ internal sealed record UnitContext(
 
     /// <summary>Whether the statement reads its row under the alias, as a statement with joins does.</summary>
     public bool QualifiesRoot { get; init; }
+
+    /// <summary>Whether there is a row whose members can be read; an insert has none.</summary>
+    public bool ReadsRow { get; init; } = true;
+
+    /// <summary>Whether a name is that of a member or of a reference of the row.</summary>
+    public bool HasMember(string name) =>
+        Root.Model.Properties.Any(x => x.Name == name)
+        || Root.Model.References.Any(x => x.Name == name);
 }

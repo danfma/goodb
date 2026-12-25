@@ -24,10 +24,10 @@ entity OrganizationMembershipInvitationRevocation {
   }
 }
 
-mutation add_revocation(@id: Int, @first: Int, @second: Int) {
+mutation add_revocation(id: Int, first: Int, second: Int) {
   insert OrganizationMembershipInvitationRevocation r {
-    r.id = @id
-    r.approving_manager_primary_code = @first
-    r.approving_manager_secondary_code = @second
+    r.id = id
+    r.approving_manager_primary_code = first
+    r.approving_manager_secondary_code = second
   }
 }

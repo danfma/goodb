@@ -31,6 +31,7 @@ internal static class WriteFilter
 
         foreach (var clause in clauses)
         {
+            var errorsBefore = scope.Errors;
             CheckWhen(clause, scope, parameters);
 
             foreach (var condition in Conjuncts(clause.Condition))
@@ -44,6 +45,12 @@ internal static class WriteFilter
                 {
                     (navigates ? related : own).Add(translated);
                 }
+            }
+
+            // A condition that is wrong already is reported for what is wrong with it.
+            if (scope.Errors == errorsBefore)
+            {
+                RowConditions.Require(clause, scope);
             }
         }
 

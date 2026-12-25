@@ -10,12 +10,12 @@ public sealed class ComparisonTypeTests
     [Test]
     [Arguments("a.price == a.rating")]
     [Arguments("a.rating < a.price")]
-    [Arguments("a.price == @d")]
-    [Arguments("@d != a.price")]
-    [Arguments("a.price > @f")]
-    [Arguments("a.price in @list")]
-    [Arguments("a.price not in @list")]
-    [Arguments("a.rating in @decimals")]
+    [Arguments("a.price == d")]
+    [Arguments("d != a.price")]
+    [Arguments("a.price > f")]
+    [Arguments("a.price in list")]
+    [Arguments("a.price not in list")]
+    [Arguments("a.rating in decimals")]
     [Arguments("a.price + 1 > (a.rating ?? 1)")]
     [Arguments("(a.done ? a.rating : a.rating) == a.price")]
     public async Task A_decimal_and_a_real_number_are_not_compared(string predicate)
@@ -44,15 +44,15 @@ public sealed class ComparisonTypeTests
 
     // The String of a concatenation is not typed by the Char it is compared with.
     [Test]
-    [Arguments("a.words == 1 && @c == \"ab\" + a.title")]
-    [Arguments("@c == a.title + \"ab\"")]
-    [Arguments("@c == \"x\" + @c + a.title")]
-    [Arguments("@c < (a.done ? \"ab\" : \"c\") + a.title")]
-    [Arguments("\"ab\" + a.title == @c")]
+    [Arguments("a.words == 1 && c == \"ab\" + a.title")]
+    [Arguments("c == a.title + \"ab\"")]
+    [Arguments("c == \"x\" + c + a.title")]
+    [Arguments("c < (a.done ? \"ab\" : \"c\") + a.title")]
+    [Arguments("\"ab\" + a.title == c")]
     public async Task A_text_of_a_concatenation_is_a_string_beside_a_char(string predicate)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"query q(@c: Char) {{ from a in Article where {predicate} select a }}"
+            $"query q(c: Char) {{ from a in Article where {predicate} select a }}"
         );
 
         await Assert.That(diagnostics).IsEmpty();
@@ -75,9 +75,9 @@ public sealed class ComparisonTypeTests
     {
         var diagnostics = UnitRun.Diagnostics(
             $$"""
-            mutation m(@id: Uuid) {
+            mutation m(id: Uuid) {
               update Article a
-              where a.id == @id
+              where a.id == id
               set { {{assignment}} }
             }
             """
@@ -89,13 +89,13 @@ public sealed class ComparisonTypeTests
 
     // The SQLite renderer finds the column of a whole number through the parentheses the author wrote.
     [Test]
-    [Arguments("(a.words) == @m")]
-    [Arguments("((a.words)) == @m")]
-    [Arguments("@m == (a.words)")]
+    [Arguments("(a.words) == m")]
+    [Arguments("((a.words)) == m")]
+    [Arguments("m == (a.words)")]
     public async Task A_grouped_column_keeps_its_index_beside_a_decimal(string predicate)
     {
         var generated = UnitRun.Generated(
-            $"query q(@m: Decimal) {{ from a in Article where {predicate} select a }}"
+            $"query q(m: Decimal) {{ from a in Article where {predicate} select a }}"
         );
 
         await Assert.That(generated).Contains(" = CAST(@p1 AS INTEGER) AND ");
@@ -104,7 +104,7 @@ public sealed class ComparisonTypeTests
     private static string[] Diagnose(string predicate) =>
         UnitRun.Diagnostics(
             $$"""
-            query q(@d: Double, @f: Float, @list: List<Double>, @decimals: List<Decimal>) {
+            query q(d: Double, f: Float, list: List<Double>, decimals: List<Decimal>) {
               from a in Article
               where {{predicate}}
               select a

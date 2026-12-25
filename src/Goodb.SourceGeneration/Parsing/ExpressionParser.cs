@@ -239,7 +239,8 @@ internal sealed class ExpressionParser(
             Position++;
         }
 
-        if (Current.Kind == TokenKind.Parameter)
+        // A 'check' takes no parameter; in a unit, a name alone after 'in' can only be one.
+        if (Current.Kind == TokenKind.Parameter || (computes && StartsName()))
         {
             var name = Current.Text;
             var parameter = new ParameterExpression(name, Take());
@@ -258,13 +259,6 @@ internal sealed class ExpressionParser(
 
     private EquatableArray<LiteralExpression>? ParseList()
     {
-        // 'in ids' is a list parameter written without its prefix.
-        if (Current.Kind == TokenKind.Identifier && parameterNames.Contains(Current.Text))
-        {
-            Report(DiagnosticDescriptors.UnprefixedParameter, Current, Current.Text);
-            return null;
-        }
-
         if (Current.Kind != TokenKind.LeftBracket)
         {
             Fail(Current, "'in' takes a list in brackets, such as '[1, 2]', or a list parameter");
@@ -393,11 +387,11 @@ internal sealed class ExpressionParser(
 
         var bang = Current;
         Position++;
+        var isParameter = parameterNames.Contains(Current.Text);
 
-        if (Current.Kind is not (TokenKind.LeftParen or TokenKind.Identifier))
+        if (isParameter || Current.Kind is not (TokenKind.LeftParen or TokenKind.Identifier))
         {
-            var suggestion =
-                Current.Kind == TokenKind.Parameter ? $"'@{Current.Text} == false'" : "'!( … )'";
+            var suggestion = isParameter ? $"'{Current.Text} == false'" : "'!( … )'";
 
             return Fail(bang, $"'!' applies to a boolean member or to '( … )'; write {suggestion}");
         }
@@ -563,6 +557,12 @@ internal sealed class ExpressionParser(
             }
         }
 
+        // What follows the name of a parameter is read as what follows any value.
+        if (parameterNames.Contains(first.Text))
+        {
+            return new ParameterExpression(first.Text, Take());
+        }
+
         var segments = new List<NameSegment> { new(first.Text, Take()) };
         var last = first;
 
@@ -584,6 +584,12 @@ internal sealed class ExpressionParser(
             TokenLocation.Between(filePath, first, last)
         );
     }
+
+    // Whether the word can only be a name: not a path, and not a value of the language.
+    private bool StartsName() =>
+        Current.Kind == TokenKind.Identifier
+        && Next.Kind != TokenKind.Dot
+        && Current.Text is not ("true" or "false" or "null");
 
     private bool StartsTest() =>
         OperatorAt(Current) is not null || IsWord("is") || StartsMembership() || StartsLike();
