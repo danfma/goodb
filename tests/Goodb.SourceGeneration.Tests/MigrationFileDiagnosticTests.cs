@@ -75,11 +75,7 @@ public sealed class MigrationFileDiagnosticTests
     [Test]
     public async Task A_file_listed_twice_is_one()
     {
-        var diagnostics = Run(
-            [],
-            File("0001_create.goqm", ""),
-            File("0001_create.goqm", "")
-        );
+        var diagnostics = Run([], File("0001_create.goqm", ""), File("0001_create.goqm", ""));
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(MissingLock);
     }
@@ -148,7 +144,9 @@ public sealed class MigrationFileDiagnosticTests
             .Select(x => x.Reason);
         var steps = driver.GetRunResult().Results[0].TrackedSteps;
 
-        await Assert.That(Reasons(steps["CheckMigrations"])).Contains(IncrementalStepRunReason.Modified);
+        await Assert
+            .That(Reasons(steps["CheckMigrations"]))
+            .Contains(IncrementalStepRunReason.Modified);
         await Assert.That(Reasons(steps["ParseSchema"]).All(IsKept)).IsTrue();
         // One output is made again: the one that reports on the migrations.
         await Assert.That(outputs.Count(x => !IsKept(x))).IsEqualTo(1);
@@ -169,7 +167,10 @@ public sealed class MigrationFileDiagnosticTests
         driver = driver
             .ReplaceAdditionalText(
                 schema,
-                new TestAdditionalText("schema/app.goql", Schema + "entity Note { @primary id: Int; }")
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    Schema + "entity Note { @primary id: Int; }"
+                )
             )
             .RunGenerators(compilation);
 

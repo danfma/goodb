@@ -256,10 +256,7 @@ public sealed class MigrationSetTests
         new(Folder + name + ".goqm", $"text of {name[(name.IndexOf('_') + 1)..]}\n");
 
     private static string Locked(params string[] names) =>
-        Header
-        + string.Concat(
-            names.Select(x => $"{x} {MigrationHash.Of($"text of {x}\n")} 1\n")
-        );
+        Header + string.Concat(names.Select(x => $"{x} {MigrationHash.Of($"text of {x}\n")} 1\n"));
 
     private static MigrationSet Read(string? lockText, params string[] files) =>
         MigrationSet.Read(

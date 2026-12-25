@@ -9,11 +9,7 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="Path">Where it is in the project, with <c>/</c>.</param>
 /// <param name="Text">Its text.</param>
 /// <param name="NamingConvention"><c>snake_case</c> or <c>verbatim</c>.</param>
-internal readonly record struct SchemaSourceFile(
-    string Path,
-    string Text,
-    string NamingConvention
-);
+internal readonly record struct SchemaSourceFile(string Path, string Text, string NamingConvention);
 
 /// <summary>
 /// Writes the text of the schema files into the snapshot (specs/031, piece E). Each value is a literal, so that a program

@@ -151,10 +151,7 @@ internal sealed record MigrationSet(
     }
 
     // The numbers are 1, 2, 3 without a gap, and a name appears once. Whether they are.
-    private static bool CheckOrder(
-        List<NumberedMigration> files,
-        List<DiagnosticInfo> diagnostics
-    )
+    private static bool CheckOrder(List<NumberedMigration> files, List<DiagnosticInfo> diagnostics)
     {
         var before = diagnostics.Count;
         NumberedMigration? previous = null;
@@ -273,7 +270,8 @@ internal sealed record MigrationSet(
 
         if (unlisted.Count == 0 && fileless.Count == 0)
         {
-            var moved = files.Zip(read.Entries, (file, entry) => (file, entry))
+            var moved = files
+                .Zip(read.Entries, (file, entry) => (file, entry))
                 .FirstOrDefault(x => x.file.Name != x.entry.Name);
 
             if (moved.entry is not null)
