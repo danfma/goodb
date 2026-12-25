@@ -12,7 +12,8 @@ namespace Goodb.SourceGeneration.Schema;
 /// ORM032 for two things that would have one name in the database, whichever files declare them: every constraint
 /// counts in the names of its table, and tables, unique constraints and primary keys also share the names of their
 /// schema. A database refuses the second one, or <c>IF NOT EXISTS</c> leaves it out without a word. Names are compared
-/// as PostgreSQL keeps them and without regard to the case of letters, as SQLite does.
+/// as PostgreSQL keeps them and without regard to the case of letters, as SQLite does; schemas, which SQLite has none
+/// of, are compared exactly.
 /// </summary>
 internal static class RelationNameRules
 {
@@ -27,7 +28,7 @@ internal static class RelationNameRules
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
             .SelectMany(schema => Named(schema, convention));
 
-        var seen = new Dictionary<string, Relation>(SqliteNameComparer.Instance);
+        var seen = new Dictionary<NameKey, Relation>(NameKeyComparer.Instance);
 
         foreach (var relation in relations)
         {
@@ -155,6 +156,21 @@ internal static class RelationNameRules
         TableAndSchema = Table | Schema,
     }
 
+    // A name in a schema, or in a table of one.
+    private readonly record struct NameKey(string Schema, string? Table, string Name);
+
+    private sealed class NameKeyComparer : IEqualityComparer<NameKey>
+    {
+        public static readonly NameKeyComparer Instance = new();
+
+        public bool Equals(NameKey x, NameKey y) =>
+            x.Schema == y.Schema
+            && SqliteNameComparer.Instance.Equals(x.Table, y.Table)
+            && SqliteNameComparer.Instance.Equals(x.Name, y.Name);
+
+        public int GetHashCode(NameKey key) => SqliteNameComparer.Instance.GetHashCode(key.Name);
+    }
+
     private sealed record Relation(
         string Name,
         string Definition,
@@ -169,18 +185,18 @@ internal static class RelationNameRules
         public LocationInfo? Location => Entity.NameLocation;
 
         // What the name has to be alone in.
-        public IEnumerable<string> Keys()
+        public IEnumerable<NameKey> Keys()
         {
             var stored = ConstraintNames.AsStored(Name);
 
             if (Scope.HasFlag(RelationScope.Schema))
             {
-                yield return $"{Table.Schema}\n{stored}";
+                yield return new NameKey(Table.Schema!, Table: null, stored);
             }
 
             if (Scope.HasFlag(RelationScope.Table))
             {
-                yield return $"{Table.Schema}\n{ConstraintNames.AsStored(Table.Name)}\n{stored}";
+                yield return new NameKey(Table.Schema!, ConstraintNames.AsStored(Table.Name), stored);
             }
         }
 
