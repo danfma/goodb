@@ -175,4 +175,15 @@ public sealed class ComparisonTests
 
         await Assert.That(difference.IsEmpty).IsTrue();
     }
+
+    // The files that the generator writes for the two would have one name, as the build says.
+    [Test]
+    public async Task Entities_whose_names_differ_in_case_alone_are_refused_as_the_build_refuses_them()
+    {
+        var project = Schemas.Project(
+            "module m; @table(\"a\") entity Item { @primary id: Int; } @table(\"b\") entity item { @primary id: Int; }"
+        );
+
+        await Assert.That(project.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM131");
+    }
 }

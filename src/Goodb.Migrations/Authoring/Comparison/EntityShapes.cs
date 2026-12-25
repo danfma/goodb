@@ -64,7 +64,7 @@ internal static class EntityShapes
         );
     }
 
-    private static IEnumerable<ConstraintShape> Constraints(
+    private static IEnumerable<ComparedConstraint> Constraints(
         EntityModel entity,
         CreateTableStatement table,
         Dictionary<string, string> byColumn,
@@ -75,7 +75,7 @@ internal static class EntityShapes
 
         if (keyColumns.Count > 0)
         {
-            yield return new ConstraintShape(
+            yield return new ComparedConstraint(
                 ConstraintRole.PrimaryKey,
                 Members(keyColumns, byColumn),
                 string.Empty,
@@ -94,7 +94,7 @@ internal static class EntityShapes
         }
     }
 
-    private static ConstraintShape ShapeOf(
+    private static ComparedConstraint ShapeOf(
         EntityModel entity,
         ConstraintDef definition,
         Dictionary<string, string> byColumn,
@@ -120,7 +120,7 @@ internal static class EntityShapes
             ? null
             : entity.NameOf(constraint with { SqlName = null }, owner, convention);
 
-        return new ConstraintShape(
+        return new ComparedConstraint(
             role,
             definition.Columns.Count > 0 || constraint is null
                 ? Members(definition.Columns, byColumn)

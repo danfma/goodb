@@ -19,8 +19,8 @@ internal sealed class ConstraintChanges
     private ConstraintChanges(
         EntityPair pair,
         NamingConvention convention,
-        IReadOnlyList<ConstraintShape> removed,
-        IReadOnlyList<ConstraintShape> added
+        IReadOnlyList<ComparedConstraint> removed,
+        IReadOnlyList<ComparedConstraint> added
     )
     {
         _pair = pair;
@@ -29,14 +29,14 @@ internal sealed class ConstraintChanges
         Added = added;
     }
 
-    public IReadOnlyList<ConstraintShape> Removed { get; }
+    public IReadOnlyList<ComparedConstraint> Removed { get; }
 
-    public IReadOnlyList<ConstraintShape> Added { get; }
+    public IReadOnlyList<ComparedConstraint> Added { get; }
 
     /// <summary>
     /// Whether it is the key that members mark, of one or of several: restating them says it, so none of them adds it.
     /// </summary>
-    public static bool IsMarkedKey(ConstraintShape constraint, EntityShape entity) =>
+    public static bool IsMarkedKey(ComparedConstraint constraint, EntityShape entity) =>
         constraint.Role == ConstraintRole.PrimaryKey
         && (
             constraint.Declaration is not { } declaration
@@ -44,7 +44,11 @@ internal sealed class ConstraintChanges
         );
 
     /// <summary>Whether restating the member takes the constraint away: its own, and the unique or key over it alone.</summary>
-    public static bool IsTakenBy(ConstraintShape constraint, EntityShape entity, string member) =>
+    public static bool IsTakenBy(
+        ComparedConstraint constraint,
+        EntityShape entity,
+        string member
+    ) =>
         IsOfTheMember(constraint, entity, member)
         || (
             constraint.Role is ConstraintRole.PrimaryKey or ConstraintRole.Unique
@@ -53,7 +57,7 @@ internal sealed class ConstraintChanges
 
     /// <summary>Whether it is an annotation of the member in the declaration that the shape comes from.</summary>
     public static bool IsOfTheMember(
-        ConstraintShape constraint,
+        ComparedConstraint constraint,
         EntityShape entity,
         string member
     ) =>
@@ -66,8 +70,11 @@ internal sealed class ConstraintChanges
         );
 
     /// <summary>Whether restating the member says the constraint: that of a reference says none.</summary>
-    public static bool IsRestated(ConstraintShape constraint, EntityShape entity, string member) =>
-        entity.Member(member) is { IsReference: false } && IsTakenBy(constraint, entity, member);
+    public static bool IsRestated(
+        ComparedConstraint constraint,
+        EntityShape entity,
+        string member
+    ) => entity.Member(member) is { IsReference: false } && IsTakenBy(constraint, entity, member);
 
     /// <param name="pair">The entity.</param>
     /// <param name="altered">The members that are restated by <c>alter</c>.</param>
@@ -111,6 +118,7 @@ internal sealed class ConstraintChanges
             .ToList();
 
         var present = standing.Except(removed).Concat(restated).ToList();
+
         var added = target
             .Constraints.Where(x =>
                 !present.Any(x.IsSameAs)
@@ -125,7 +133,7 @@ internal sealed class ConstraintChanges
     }
 
     /// <summary>What <c>remove</c> names it by, once the table has the name that the project gives it.</summary>
-    public string RemovalOf(ConstraintShape constraint)
+    public string RemovalOf(ComparedConstraint constraint)
     {
         var members = string.Join(", ", constraint.Members);
 
@@ -140,7 +148,7 @@ internal sealed class ConstraintChanges
     }
 
     // A derived name follows the table, which is renamed before the block.
-    private string NameOf(ConstraintShape constraint)
+    private string NameOf(ComparedConstraint constraint)
     {
         if (
             constraint.Declaration is not { SqlName: null } declaration
@@ -161,7 +169,7 @@ internal sealed class ConstraintChanges
         return renamed.NameOf(declaration, owner, _convention);
     }
 
-    private bool HasTwin(ConstraintShape constraint) =>
+    private bool HasTwin(ComparedConstraint constraint) =>
         _pair.Source.Constraints.Count(x =>
             x.Role == ConstraintRole.Unique && x.Members.Equals(constraint.Members)
         ) > 1;

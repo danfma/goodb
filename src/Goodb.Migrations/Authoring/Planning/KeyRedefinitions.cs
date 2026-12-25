@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -10,9 +11,9 @@ namespace Goodb.Migrations.Authoring.Planning;
 internal sealed class KeyRedefinitions
 {
     private readonly SchemaShape _project;
-    private readonly HashSet<string> _entities;
+    private readonly HashSet<QualifiedEntityName> _entities;
 
-    private KeyRedefinitions(SchemaShape project, HashSet<string> entities)
+    private KeyRedefinitions(SchemaShape project, HashSet<QualifiedEntityName> entities)
     {
         _project = project;
         _entities = entities;
@@ -21,10 +22,11 @@ internal sealed class KeyRedefinitions
     /// <param name="writable">The entities whose changes are written now.</param>
     /// <param name="project">The schema of the project.</param>
     public static KeyRedefinitions Of(IEnumerable<EntityPair> writable, SchemaShape project) =>
-        new(project, [.. writable.Where(IsRedefined).Select(x => x.QualifiedName)]);
+        new(project, [.. writable.Where(x => x.HasAnotherKey).Select(x => x.QualifiedName)]);
 
     /// <summary>Whether what refers to the entity depends on a <c>declare</c>.</summary>
-    public bool Has(string module, string entity) => _entities.Contains($"{module}.{entity}");
+    public bool Has(string module, string entity) =>
+        _entities.Contains(QualifiedEntityName.From(module, entity));
 
     public bool IsReferredBy(EntityShape entity) =>
         entity.Members.Any(x => x.IsReference && Has(entity.Module, x.Type));
@@ -37,7 +39,7 @@ internal sealed class KeyRedefinitions
         {
             if (pair.Source.Member(member.Name) is { } old)
             {
-                if (!TypeWidening.Allows(old, member))
+                if (!ColumnAlteration.Allows(old, member))
                 {
                     declared.Add(member.Name);
                 }
@@ -46,7 +48,7 @@ internal sealed class KeyRedefinitions
             {
                 if (
                     member.IsGenerated
-                    || !TypeWidening.Allows(kept, member, KeyTypeOf(pair.Module, member))
+                    || !ColumnAlteration.Allows(kept, member, KeyTypeOf(pair.Module, member))
                 )
                 {
                     declared.Add(member.Name);
@@ -68,13 +70,6 @@ internal sealed class KeyRedefinitions
 
         return new DeclaredMembers(declared);
     }
-
-    private static bool IsRedefined(EntityPair pair) =>
-        !pair.Source.Key.SequenceEqual(pair.Target.Key)
-        || pair.Source.Key.Any(x =>
-            pair.Target.Member(x) is { } member
-            && !TypeWidening.Allows(pair.Source.Member(x)!, member)
-        );
 
     private string? KeyTypeOf(string module, MemberShape member) =>
         member.IsReference && _project.Entity(module, member.Type) is { Key.Count: 1 } target

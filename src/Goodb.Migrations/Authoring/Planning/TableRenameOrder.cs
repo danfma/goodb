@@ -4,10 +4,10 @@ using System.Linq;
 namespace Goodb.Migrations.Authoring.Planning;
 
 /// <summary>The entities whose table is renamed or moved, each after the one that leaves the table it takes.</summary>
-internal static class Retabled
+internal static class TableRenameOrder
 {
     /// <summary>Two that exchange their tables are written in the order they come in.</summary>
-    public static IReadOnlyList<EntityPair> InOrder(IEnumerable<EntityPair> pairs)
+    public static IReadOnlyList<EntityPair> Of(IEnumerable<EntityPair> pairs)
     {
         var waiting = pairs.Where(x => !x.Source.HasTableOf(x.Target)).ToList();
         var ordered = new List<EntityPair>();
@@ -16,7 +16,7 @@ internal static class Retabled
         {
             var next =
                 waiting.FirstOrDefault(x =>
-                    !waiting.Any(y => y != x && BlockedEntities.IsOnTableOf(x.Target, y.Source))
+                    !waiting.Any(y => y != x && x.Target.CollidesOnTableWith(y.Source))
                 ) ?? waiting[0];
 
             ordered.Add(next);

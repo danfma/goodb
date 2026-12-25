@@ -100,7 +100,7 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
         if (
             project is null
             || project.DatabaseSchema == module.DatabaseSchema
-            || (project.Entities.Count == 0 && project.Annotated is null)
+            || !project.IsDeclared
         )
         {
             return module;

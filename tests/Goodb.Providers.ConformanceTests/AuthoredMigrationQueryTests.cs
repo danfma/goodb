@@ -26,10 +26,13 @@ public sealed class AuthoredMigrationQueryTests
 
         await database.ExecuteAsync("CREATE SCHEMA \"app\"");
         await database.ExecuteAsync("CREATE TABLE \"app\".\"coupon\" (\"id\" integer PRIMARY KEY)");
+
         await database.ExecuteAsync(
             "CREATE TABLE \"app\".\"order\" (\"id\" integer PRIMARY KEY, \"coupon_id\" integer)"
         );
+
         await database.ExecuteAsync("INSERT INTO \"app\".\"coupon\" VALUES (1)");
+
         await database.ExecuteAsync(
             "INSERT INTO \"app\".\"order\" VALUES (10, 1), (11, 2), (12, NULL)"
         );
@@ -46,10 +49,13 @@ public sealed class AuthoredMigrationQueryTests
         await using var database = await ProviderHarness.CreateEmptyAsync("sqlite");
 
         await database.ExecuteAsync("CREATE TABLE \"app.coupon\" (\"id\" INTEGER PRIMARY KEY)");
+
         await database.ExecuteAsync(
             "CREATE TABLE \"app.order\" (\"id\" INTEGER PRIMARY KEY, \"coupon_id\" INTEGER)"
         );
+
         await database.ExecuteAsync("INSERT INTO \"app.coupon\" VALUES (1)");
+
         await database.ExecuteAsync(
             "INSERT INTO \"app.order\" VALUES (10, 1), (11, 2), (12, NULL)"
         );
@@ -88,7 +94,7 @@ public sealed class AuthoredMigrationQueryTests
             NamingConvention.SnakeCase
         );
 
-        var project = ProjectSchema.Read(
+        var project = DeclaredSchema.Read(
             [new SchemaSource("schema/app.goql", Project, "snake_case")],
             NamingConvention.SnakeCase
         );

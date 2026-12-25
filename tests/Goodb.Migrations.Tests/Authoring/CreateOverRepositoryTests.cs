@@ -49,7 +49,7 @@ public class CreateOverRepositoryTests
         await Assert.That(problems.Count).IsEqualTo(0).Because(problems.FirstOrDefault() ?? "");
     }
 
-    private static ProjectSchema Read(string project) =>
+    private static DeclaredSchema Read(string project) =>
         CreateRounds.Read(
             RepositorySchemas
                 .FilesOf(project)

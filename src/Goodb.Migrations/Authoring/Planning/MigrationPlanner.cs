@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Planning.Blocking;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -18,8 +20,7 @@ internal sealed class MigrationPlanner
     private readonly SchemaShape _project;
     private readonly NamingConvention _convention;
     private readonly SchemaMatch _match;
-    private readonly IReadOnlyDictionary<string, List<string>> _blocked;
-    private readonly IReadOnlySet<string> _unmoved;
+    private readonly Blockage _blockage;
     private readonly KeyRedefinitions _keys;
     private readonly MigrationScript _script = new();
     private readonly DeclareBlock _declare = new();
@@ -36,17 +37,15 @@ internal sealed class MigrationPlanner
         _replayed = replayed;
         _project = project;
         _match = SchemaMatch.Between(replayed, project);
-        var blockage = BlockedEntities.Of(_match, replayed);
-        _blocked = blockage.Reasons;
-        _unmoved = blockage.UnmovedModules;
+        _blockage = BlockedEntities.Of(_match, replayed);
         _keys = KeyRedefinitions.Of(Writable, project);
     }
 
     private IEnumerable<EntityPair> Writable =>
-        _match.Pairs.Where(x => !_blocked.ContainsKey(x.QualifiedName));
+        _match.Pairs.Where(x => !_blockage.Holds(x.QualifiedName));
 
     private IEnumerable<EntityShape> Created =>
-        _match.NewEntities.Where(x => !_blocked.ContainsKey(x.QualifiedName));
+        _match.NewEntities.Where(x => !_blockage.Holds(x.QualifiedName));
 
     public static MigrationPlan Plan(
         SchemaState state,
@@ -59,16 +58,20 @@ internal sealed class MigrationPlanner
             project,
             convention
         );
+
         planner.WriteAll();
 
-        return new MigrationPlan(planner._script.ToString(), planner.Unwritten());
+        return new MigrationPlan(
+            planner._script.ToString(),
+            planner.Unwritten(),
+            planner._blockage.UnmovedModules
+        );
     }
 
-    private HashSet<string> Unwritten() =>
+    private HashSet<QualifiedEntityName> Unwritten() =>
         [
-            .. _blocked.Keys,
+            .. _blockage.Entities.Keys,
             .. _match.GoneEntities.Except(Kept()).Select(x => x.QualifiedName),
-            .. _unmoved.Select(x => x + "."),
         ];
 
     private void WriteAll()
@@ -81,7 +84,7 @@ internal sealed class MigrationPlanner
             Restore(pair);
         }
 
-        foreach (var pair in Retabled.InOrder(Writable.Where(x => !_declared.Contains(x))))
+        foreach (var pair in TableRenameOrder.Of(Writable.Where(x => !_declared.Contains(x))))
         {
             Retable(pair);
         }
@@ -123,7 +126,10 @@ internal sealed class MigrationPlanner
 
         foreach (var module in _project.Modules)
         {
-            if (_match.Moved.Contains(module.Name) && !_unmoved.Contains(module.Name))
+            if (
+                _match.Moved.Contains(module.Name)
+                && !_blockage.UnmovedModules.Contains(module.Name)
+            )
             {
                 _script.Add(new ChangeLine(Moving(module)));
             }
@@ -136,6 +142,7 @@ internal sealed class MigrationPlanner
         {
             var schema = DeclarationText.Schema(module.Annotated);
             var annotated = schema is null ? string.Empty : schema + " ";
+
             _script.CreateModule(
                 module.Name,
                 new ChangeLine($"create {annotated}module {module.Name};")
@@ -221,6 +228,7 @@ internal sealed class MigrationPlanner
                 pair.Name,
                 name => line with { Code = $"restore entity {name};" }
             );
+
             _declared.Add(pair);
 
             if (!pair.Source.HasTableOf(pair.Target))
@@ -269,7 +277,7 @@ internal sealed class MigrationPlanner
         _declare.WriteTo(_script);
     }
 
-    private IReadOnlyList<EntityShape> Kept() => KeptThings.InOrder(_match, _blocked);
+    private IReadOnlyList<EntityShape> Kept() => KeepOrder.Of(_match, _blockage);
 
     private bool IsReferrerOfRedefined(EntityShape entity) => _keys.IsReferredBy(entity);
 
@@ -283,10 +291,14 @@ internal sealed class MigrationPlanner
 
     private void WriteBlocked()
     {
-        foreach (var (entity, comments) in _blocked)
+        foreach (var (module, comments) in _blockage.Modules)
         {
-            var module = entity.Substring(0, entity.LastIndexOf('.'));
             _script.Add(module, new ChangeLine("todo;", comments));
+        }
+
+        foreach (var (entity, comments) in _blockage.Entities)
+        {
+            _script.Add(entity.Module, new ChangeLine("todo;", comments));
         }
     }
 
@@ -334,10 +346,7 @@ internal sealed class MigrationPlanner
 
         foreach (var module in _replayed.Live.Modules.Where(x => _project.Module(x.Name) is null))
         {
-            if (
-                module.Entities.All(x => kept.Contains(x))
-                && module.Entities.Count == kept.Count(x => x.Module == module.Name)
-            )
+            if (module.Entities.All(x => kept.Contains(x)))
             {
                 _script.Add(
                     new ChangeLine(

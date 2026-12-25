@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Files;
@@ -23,20 +22,20 @@ internal sealed class MigrationAuthor
 
     public AuthoringResult Create(MigrationRequest request)
     {
-        if (ConventionOf(request) is not { } convention)
-        {
-            return Refused(
-                Mismatch(
-                    "The schema files of the project are under more than one naming convention."
-                )
-            );
-        }
+        var written = request.Sources.Select(x => x.NamingConvention).Distinct().ToList();
 
-        var project = ProjectSchema.Read(request.Sources, convention);
+        return ConventionOf(written) is { } convention
+            ? Create(request, convention)
+            : Refused(Mismatch(ConventionProblem(written)));
+    }
+
+    private AuthoringResult Create(MigrationRequest request, NamingConvention convention)
+    {
+        var project = DeclaredSchema.Read(request.Sources, convention);
         var files = _directory.Read();
         var replayed = ReplayedDirectory.Read(files, convention);
         var number = replayed.Set.Files.Count + 1;
-        var name = request.Name ?? $"migration_{Numbered(number)}";
+        var name = request.Name ?? $"migration_{MigrationFileName.Numbered(number)}";
 
         var problems = project
             .Diagnostics.Concat(replayed.Diagnostics)
@@ -55,24 +54,35 @@ internal sealed class MigrationAuthor
             return new AuthoringResult(problems);
         }
 
-        var fileName = $"{Numbered(number)}_{name}{MigrationFileName.Extension}";
-        var old = files
+        var fileName = MigrationFileName.Of(number, MigrationName.From(name)!.Value);
+
+        return Write(files, new WrittenMigration(fileName, text), convention, problems);
+    }
+
+    private AuthoringResult Write(
+        IReadOnlyList<MigrationDirectoryFile> files,
+        WrittenMigration migration,
+        NamingConvention convention,
+        IReadOnlyList<DiagnosticInfo> warnings
+    )
+    {
+        var oldLock = files
             .Where(x => MigrationDirectoryFile.IsLock(x.Path))
-            .Select(x => (string?)x.Text)
-            .ToList();
+            .Select(x => x.Text)
+            .FirstOrDefault();
 
         var lockText = LockText.WithLine(
-            old.Count > 0 ? old[0] : null,
+            oldLock,
             convention,
-            MigrationName.From(name)!.Value,
-            text
+            migration.FileName.Name,
+            migration.Text
         );
 
         // What is written is read back first, and held to everything that the directory was held to.
         var after = ReplayedDirectory.Read(
             [
                 .. files.Where(x => !MigrationDirectoryFile.IsLock(x.Path)),
-                new MigrationDirectoryFile(fileName, text),
+                new MigrationDirectoryFile(migration.FileName.FileName, migration.Text),
                 new MigrationDirectoryFile(MigrationLock.FileName, lockText),
             ],
             convention
@@ -84,15 +94,20 @@ internal sealed class MigrationAuthor
             )
             .ToList();
 
-        return broken.Count > 0
-            ? new AuthoringResult(broken)
-            : new AuthoringResult(problems, _directory.Add(fileName, text, lockText));
+        if (broken.Count > 0)
+        {
+            return new AuthoringResult(broken);
+        }
+
+        var path = _directory.Add(migration.FileName.FileName, migration.Text, lockText);
+
+        return new AuthoringResult(warnings, path);
     }
 
     // Null when there is nothing to write.
     private static string? TextOf(
         MigrationRequest request,
-        ProjectSchema project,
+        DeclaredSchema project,
         ReplayedDirectory replayed,
         NamingConvention convention
     )
@@ -115,13 +130,18 @@ internal sealed class MigrationAuthor
     }
 
     // Without files of a schema there is no convention to disagree about.
-    private static NamingConvention? ConventionOf(MigrationRequest request) =>
-        request.Sources.Select(x => x.NamingConvention).Distinct().ToList() switch
+    private static NamingConvention? ConventionOf(List<string> written) =>
+        written switch
         {
             [] => NamingConvention.SnakeCase,
-            [var written] => NamingConventions.FromWritten(written),
+            [var one] => NamingConventions.FromWritten(one),
             _ => null,
         };
+
+    private static string ConventionProblem(List<string> written) =>
+        written.Count > 1
+            ? "The schema files of the project are under more than one naming convention."
+            : $"'{written[0]}' is not a naming convention of schema files, which is snake_case or verbatim.";
 
     private static IEnumerable<DiagnosticInfo> NameProblems(
         string name,
@@ -141,13 +161,10 @@ internal sealed class MigrationAuthor
         if (set.Files.FirstOrDefault(x => x.FileName.Name == valid) is { } taken)
         {
             yield return RepeatedName(
-                $"{taken.FileName.Label} and {Numbered(number)}_{name} have one name. Give the new one another."
+                $"{taken.FileName.Label} and {MigrationFileName.Numbered(number)}_{name} have one name. Give the new one another."
             );
         }
     }
-
-    private static string Numbered(int number) =>
-        number.ToString("D4", CultureInfo.InvariantCulture);
 
     private static AuthoringResult Refused(DiagnosticInfo problem) => new([problem]);
 
@@ -164,4 +181,6 @@ internal sealed class MigrationAuthor
             Location: null,
             new EquatableArray<string>([message])
         );
+
+    private sealed record WrittenMigration(MigrationFileName FileName, string Text);
 }

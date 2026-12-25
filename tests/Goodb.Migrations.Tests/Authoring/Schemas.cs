@@ -16,8 +16,8 @@ internal static class Schemas
     public static SchemaSource[] Sources(params string[] files) =>
         [.. files.Select((text, i) => new SchemaSource($"schema/f{i}.goql", text, "snake_case"))];
 
-    public static ProjectSchema Project(params string[] files) =>
-        ProjectSchema.Read(Sources(files), NamingConvention.SnakeCase);
+    public static DeclaredSchema Project(params string[] files) =>
+        DeclaredSchema.Read(Sources(files), NamingConvention.SnakeCase);
 
     public static SchemaState Replayed(params string[] migrations)
     {

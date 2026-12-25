@@ -2,14 +2,13 @@ using System.Globalization;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.SourceGeneration.Parsing;
-using ConstraintShape = Goodb.Migrations.Authoring.Comparison.ConstraintShape;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
 /// <summary>Whether a constraint refuses no row that the one before it accepted: then it cannot fail.</summary>
 internal static class ConstraintLooseness
 {
-    public static bool Loosens(ConstraintShape before, ConstraintShape after)
+    public static bool Loosens(ComparedConstraint before, ComparedConstraint after)
     {
         if (
             before.Declaration is not { } old

@@ -688,4 +688,18 @@ public class CreateTests
         await Assert.That(text).Contains("// SQLite:     SELECT child.* FROM \"m.item\"");
         await Assert.That(text).Contains("restore entity Item;");
     }
+
+    // SQLite has no case in the names of tables, so the two are one table there.
+    [Test]
+    public async Task A_new_table_that_differs_in_case_alone_from_a_gone_one_is_todo()
+    {
+        await Assert
+            .That(
+                Created(
+                    ["create module m; create @table(\"things\") entity Old { @primary id: Int; }"],
+                    "module m; @table(\"Things\") entity New { @primary id: Int; }"
+                )
+            )
+            .Contains("// rename entity Old to New;");
+    }
 }

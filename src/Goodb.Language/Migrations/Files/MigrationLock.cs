@@ -50,6 +50,10 @@ internal sealed record MigrationLock(
 
     private static readonly string[] ConflictMarkers = ["<<<<<<<", "|||||||", "=======", ">>>>>>>"];
 
+    /// <summary>The first line of the lock of migrations written under that convention.</summary>
+    public static string HeaderFor(NamingConvention convention) =>
+        $"{Magic} {LockVersion} {Naming}{NamingConventions.Written(convention)}";
+
     /// <summary>Where a line added after the last one would be.</summary>
     public LocationInfo End =>
         At(Path, Entries.Count == 0 ? 1 : Entries[Entries.Count - 1].Line, 0, 0);

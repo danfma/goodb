@@ -33,6 +33,9 @@ internal sealed record ModuleShape(
     IReadOnlyList<EntityShape> Entities
 )
 {
+    /// <summary>Whether the schema says what the module is: an entity of it, or its database schema.</summary>
+    public bool IsDeclared => Entities.Count > 0 || Annotated is not null;
+
     public static ModuleShape Of(SchemaModel module, NamingConvention convention)
     {
         var schema = EntityTables.SchemaOf(module, convention);

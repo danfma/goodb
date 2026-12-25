@@ -6,6 +6,8 @@ namespace Goodb.Migrations.Authoring.Comparison;
 /// <summary>
 /// What the schema of a project has that the one the migrations give has not, and the other way round, by the names of
 /// modules, entities and members (specs/031, "The check the design stands on"). What is kept is in neither.
+/// <c>create</c> does not use the whole of it: it is the check, apart from the planner, that the tests hold what
+/// <c>create</c> writes to.
 /// </summary>
 /// <param name="NewModules">Modules with an entity that the migrations do not have.</param>
 /// <param name="GoneModules">Modules that the migrations have and the project does not declare.</param>
@@ -58,7 +60,7 @@ internal sealed record SchemaDifference(
                     .Modules.Select(x => (Before: replayed.Module(x.Name), After: x))
                     .Where(x =>
                         x.Before is not null
-                        && (x.After.Entities.Count > 0 || x.After.Annotated is not null)
+                        && x.After.IsDeclared
                         && x.Before.DatabaseSchema != x.After.DatabaseSchema
                     )
                     .Select(x => new ModuleChange(x.Before!, x.After)),
@@ -104,11 +106,11 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
         ];
 
     /// <summary>Constraints of the entity that the project has and the migrations do not, under that name.</summary>
-    public IReadOnlyList<ConstraintShape> NewConstraints =>
+    public IReadOnlyList<ComparedConstraint> NewConstraints =>
         Missing(After.ConstraintsOfTheEntity, Before.ConstraintsOfTheEntity.ToList());
 
     /// <summary>Constraints of the entity that the migrations give and the project does not have under that name.</summary>
-    public IReadOnlyList<ConstraintShape> GoneConstraints =>
+    public IReadOnlyList<ComparedConstraint> GoneConstraints =>
         Missing(Before.ConstraintsOfTheEntity, After.ConstraintsOfTheEntity.ToList());
 
     public bool IsEmpty =>
@@ -120,13 +122,13 @@ internal sealed record EntityDifference(EntityShape Before, EntityShape After)
         && GoneConstraints.Count == 0;
 
     private static bool HaveTheSame(
-        IReadOnlyList<ConstraintShape> before,
-        IReadOnlyList<ConstraintShape> after
+        IReadOnlyList<ComparedConstraint> before,
+        IReadOnlyList<ComparedConstraint> after
     ) => Missing(before, after).Count == 0 && Missing(after, before).Count == 0;
 
     // Compared as sets: the order they are written in changes nothing.
-    private static List<ConstraintShape> Missing(
-        IEnumerable<ConstraintShape> of,
-        IReadOnlyList<ConstraintShape> among
+    private static List<ComparedConstraint> Missing(
+        IEnumerable<ComparedConstraint> of,
+        IReadOnlyList<ComparedConstraint> among
     ) => [.. of.Where(x => !among.Any(x.IsSameAs))];
 }

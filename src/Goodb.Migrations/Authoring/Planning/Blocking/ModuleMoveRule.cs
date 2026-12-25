@@ -1,0 +1,58 @@
+using System.Linq;
+
+namespace Goodb.Migrations.Authoring.Planning.Blocking;
+
+/// <summary>
+/// A module takes its tables to its new database schema at once, so none of it is written while one of them would
+/// land on a kept table.
+/// </summary>
+internal static class ModuleMoveRule
+{
+    public static void Apply(SchemaMatch match, Blockage blockage)
+    {
+        // What is kept, comes back or is about to be kept.
+        var kept = match
+            .LeftBehind.Concat(match.Pairs.Where(x => x.IsRestored).Select(x => x.Source))
+            .Concat(match.GoneEntities)
+            .ToList();
+
+        var live = match
+            .Pairs.Where(x => !x.IsRestored)
+            .Select(x => x.Source)
+            .Concat(match.GoneEntities);
+
+        foreach (var entity in live.Where(x => match.Moved.Contains(x.Module)))
+        {
+            var taken = kept.FirstOrDefault(x =>
+                x.QualifiedName != entity.QualifiedName && entity.CollidesOnTableWith(x)
+            );
+
+            if (taken is null)
+            {
+                continue;
+            }
+
+            var reason =
+                $"Module `{entity.Module}` cannot move to the schema \"{entity.Table.Schema}\": `{entity.Name}` would "
+                + $"take the table of the kept `{taken.QualifiedName}`.";
+
+            var waiting = match
+                .NewEntities.Concat(match.Pairs.Select(x => x.Target))
+                .Where(x => x.Module == entity.Module)
+                .Select(x => x.QualifiedName)
+                .ToList();
+
+            blockage.LeaveInPlace(entity.Module);
+
+            if (waiting.Count == 0)
+            {
+                blockage.BlockModule(entity.Module, reason);
+            }
+
+            foreach (var name in waiting)
+            {
+                blockage.Block(name, reason);
+            }
+        }
+    }
+}

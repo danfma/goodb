@@ -4,7 +4,6 @@ using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
-using ConstraintShape = Goodb.Migrations.Authoring.Comparison.ConstraintShape;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -60,6 +59,7 @@ internal sealed class EntityChanges
         var gone = _pair.Difference.GoneMembers;
         var altered = Target.Members.Where(IsAltered).ToList();
         var staged = added.Where(IsStaged).ToList();
+
         var constraints = ConstraintChanges.Between(
             _pair,
             altered,
@@ -221,6 +221,7 @@ internal sealed class EntityChanges
                 new ChangeLine($"add {optional};", comments),
                 member: member.Name
             );
+
             Finish(member, isRequired, constraints);
 
             return;
@@ -351,7 +352,7 @@ internal sealed class EntityChanges
     }
 
     // What the table held rows to already, under any name, and what is looser than it, cannot fail.
-    private bool CanFail(ConstraintShape constraint) =>
+    private bool CanFail(ComparedConstraint constraint) =>
         constraint.Role != ConstraintRole.PrimaryKey
         && !Source.Constraints.Any(constraint.SaysTheSameAs)
         && !Source.Constraints.Any(x => ConstraintLooseness.Loosens(x, constraint))

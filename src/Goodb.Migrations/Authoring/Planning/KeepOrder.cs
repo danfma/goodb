@@ -1,34 +1,32 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Planning.Blocking;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
 /// <summary>Which of the entities that left the project are kept, and in which order.</summary>
-internal static class KeptThings
+internal static class KeepOrder
 {
     /// <summary>
     /// The entities that nothing blocked still refers to, each before those that it refers to (specs/031). Two that
     /// refer to each other are written in the order of the migrations.
     /// </summary>
-    public static IReadOnlyList<EntityShape> InOrder(
-        SchemaMatch match,
-        IReadOnlyDictionary<string, List<string>> blocked
-    )
+    public static IReadOnlyList<EntityShape> Of(SchemaMatch match, Blockage blockage)
     {
         // What a blocked entity would take the table of is left too: a rename is not of a kept entity.
         var waiting = match
             .NewEntities.Concat(match.Pairs.Select(x => x.Target))
-            .Where(x => blocked.ContainsKey(x.QualifiedName))
+            .Where(x => blockage.Holds(x.QualifiedName))
             .ToList();
 
         var keepable = match
-            .GoneEntities.Where(x => !waiting.Any(y => BlockedEntities.IsOnTableOf(y, x)))
+            .GoneEntities.Where(x => !waiting.Any(y => y.CollidesOnTableWith(x)))
             .ToList();
 
         // A blocked entity is left as it is, and what it refers to has to stay live.
         var holders = match
-            .Pairs.Where(x => blocked.ContainsKey(x.QualifiedName))
+            .Pairs.Where(x => blockage.Holds(x.QualifiedName))
             .Select(x => x.Source)
             .Concat(match.GoneEntities.Except(keepable))
             .ToList();
@@ -39,16 +37,21 @@ internal static class KeptThings
             holders.Add(held);
         }
 
+        return ReferrersFirst(keepable);
+    }
+
+    private static List<EntityShape> ReferrersFirst(List<EntityShape> waiting)
+    {
         var ordered = new List<EntityShape>();
 
-        while (keepable.Count > 0)
+        while (waiting.Count > 0)
         {
             var next =
-                keepable.FirstOrDefault(x => !keepable.Any(y => y != x && Refers(y, x)))
-                ?? keepable[0];
+                waiting.FirstOrDefault(x => !waiting.Any(y => y != x && Refers(y, x)))
+                ?? waiting[0];
 
             ordered.Add(next);
-            keepable.Remove(next);
+            waiting.Remove(next);
         }
 
         return ordered;

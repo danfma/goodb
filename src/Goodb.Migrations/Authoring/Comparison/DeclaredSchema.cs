@@ -14,7 +14,7 @@ namespace Goodb.Migrations.Authoring.Comparison;
 /// </summary>
 /// <param name="Modules">One model for each module, which holds the entities that have a table, from every file.</param>
 /// <param name="Diagnostics">What is wrong with the schema. With any error, the models are not to be compared.</param>
-internal sealed record ProjectSchema(
+internal sealed record DeclaredSchema(
     IReadOnlyList<SchemaModel> Modules,
     IReadOnlyList<DiagnosticInfo> Diagnostics
 )
@@ -22,7 +22,7 @@ internal sealed record ProjectSchema(
     public bool HasErrors =>
         Diagnostics.Any(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
 
-    public static ProjectSchema Read(
+    public static DeclaredSchema Read(
         IReadOnlyList<SchemaSource> sources,
         NamingConvention convention
     )
@@ -34,7 +34,7 @@ internal sealed record ProjectSchema(
 
         var diagnostics = Problems(files, sources, convention).ToList();
 
-        return new ProjectSchema(
+        return new DeclaredSchema(
             diagnostics.Any(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error)
                 ? []
                 : Merged(files),
@@ -54,6 +54,7 @@ internal sealed record ProjectSchema(
             .Concat(EntityDeclarations.Repeated(files))
             .Concat(EntityDeclarations.DisagreeingOnSchema(files))
             .Concat(EntityDeclarations.SharingATable(files, convention))
+            .Concat(EntityDeclarations.DifferingInCaseAlone(files, convention))
             .Concat(RelationNameRules.Problems(files.Where(x => x.IsValid), convention))
             .Concat(files.Where(x => x.IsValid).SelectMany(x => ColumnProblems(x, convention)))
             .Distinct();

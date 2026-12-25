@@ -21,9 +21,7 @@ internal static class LockText
     {
         var newLine = text?.Contains("\r\n", StringComparison.Ordinal) == true ? "\r\n" : "\n";
 
-        var before =
-            text?.TrimEnd('\r', '\n')
-            ?? $"goodb-migrations 1 naming={NamingConventions.Written(convention)}";
+        var before = text?.TrimEnd('\r', '\n') ?? MigrationLock.HeaderFor(convention);
 
         var line = Line(name, MigrationHash.Of(migration), MigrationLanguageVersion.Current);
 

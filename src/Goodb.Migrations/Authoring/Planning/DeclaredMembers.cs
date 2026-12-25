@@ -9,7 +9,7 @@ internal sealed record DeclaredMembers(IReadOnlySet<string> Members)
 {
     public bool Has(string member) => Members.Contains(member);
 
-    public bool Touches(ConstraintShape constraint) =>
+    public bool Touches(ComparedConstraint constraint) =>
         constraint.Role == ConstraintRole.PrimaryKey && Members.Count > 0
         || constraint.Members.Any(Has);
 }

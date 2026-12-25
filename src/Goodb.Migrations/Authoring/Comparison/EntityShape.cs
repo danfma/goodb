@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Replay;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Authoring.Comparison;
 
@@ -22,12 +24,12 @@ internal sealed record EntityShape(
     TableRef Table,
     string SqliteTable,
     IReadOnlyList<MemberShape> Members,
-    IReadOnlyList<ConstraintShape> Constraints
+    IReadOnlyList<ComparedConstraint> Constraints
 )
 {
     public string Name => Model.Name;
 
-    public string QualifiedName => $"{Module}.{Name}";
+    public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module, Name);
 
     public MemberShape? Member(string name) => Members.FirstOrDefault(x => x.Name == name);
 
@@ -36,11 +38,11 @@ internal sealed record EntityShape(
         Constraints.FirstOrDefault(x => x.Role == ConstraintRole.PrimaryKey)?.Members ?? [];
 
     /// <summary>The constraints over that member and nothing else, which a member restates.</summary>
-    public IEnumerable<ConstraintShape> ConstraintsOf(string member) =>
+    public IEnumerable<ComparedConstraint> ConstraintsOf(string member) =>
         Constraints.Where(x => x.OwnerMember == member);
 
     /// <summary>The constraints that no member restates: those of several members, and the checks of the entity.</summary>
-    public IEnumerable<ConstraintShape> ConstraintsOfTheEntity =>
+    public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
         Constraints.Where(x => x.OwnerMember is null);
 
     /// <summary>Whether both databases have one name for the two tables.</summary>
@@ -48,6 +50,10 @@ internal sealed record EntityShape(
         Table.Schema == other.Table.Schema
         && Table.Name == other.Table.Name
         && SqliteTable == other.SqliteTable;
+
+    /// <summary>Whether either database has one name for the two, which is enough to refuse the second.</summary>
+    public bool CollidesOnTableWith(EntityShape other) =>
+        TableKeys.Of(Table).Intersect(TableKeys.Of(other.Table)).Any();
 }
 
 /// <summary>A member as the column that it is.</summary>
@@ -68,12 +74,7 @@ internal sealed record MemberShape(
     string? Default,
     bool IsGenerated,
     bool IsConcurrency
-)
-{
-    /// <summary>Whether the two say the same of the column, whatever their names and constraints.</summary>
-    public bool HasColumnDeclarationOf(MemberShape other) =>
-        this with { Name = other.Name } == other;
-}
+);
 
 internal enum ConstraintRole
 {
@@ -93,7 +94,7 @@ internal enum ConstraintRole
 /// </param>
 /// <param name="DatabaseName">The name that the database has for it.</param>
 /// <param name="Declaration">The annotation it comes from; none for a key that no annotation names.</param>
-internal sealed record ConstraintShape(
+internal sealed record ComparedConstraint(
     ConstraintRole Role,
     EquatableArray<string> Members,
     string Condition,
@@ -105,8 +106,8 @@ internal sealed record ConstraintShape(
     /// <summary>The member that restates it when it is altered; none when it is one of the entity.</summary>
     public string? OwnerMember => Members.Count == 1 ? Members[0] : null;
 
-    public bool SaysTheSameAs(ConstraintShape other) =>
+    public bool SaysTheSameAs(ComparedConstraint other) =>
         Role == other.Role && Members.Equals(other.Members) && Condition == other.Condition;
 
-    public bool IsSameAs(ConstraintShape other) => SaysTheSameAs(other) && Name == other.Name;
+    public bool IsSameAs(ComparedConstraint other) => SaysTheSameAs(other) && Name == other.Name;
 }

@@ -25,6 +25,7 @@ public class MigrationFilesTests
 
         await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
         await Assert.That(Path.GetFileName(result.Written)).IsEqualTo("0001_create_shop.goqm");
+
         await Assert
             .That(directory.Names)
             .IsEquivalentTo(["0001_create_shop.goqm", "migrations.lock"]);
@@ -150,6 +151,20 @@ public class MigrationFilesTests
 
         await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM234");
         await Assert.That(directory.Names.Length).IsEqualTo(2);
+    }
+
+    [Test]
+    public async Task A_naming_convention_that_is_none_is_told_by_its_name()
+    {
+        using var directory = new TemporaryDirectory();
+        var author = new MigrationAuthor(new MigrationDirectory(directory.Migrations));
+
+        var result = author.Create(
+            new MigrationRequest([new SchemaSource("schema/a.goql", Second, "kebab")])
+        );
+
+        await Assert.That(result.Diagnostics.Single().Message).Contains("'kebab' is not");
+        await Assert.That(result.Written).IsNull();
     }
 
     [Test]

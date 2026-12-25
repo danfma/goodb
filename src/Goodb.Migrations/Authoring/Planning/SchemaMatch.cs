@@ -52,8 +52,7 @@ internal sealed record SchemaMatch(
 
         // A module that the project declares with another database schema takes what is kept of it there too.
         string SchemaAfter(string module) =>
-            project.Module(module) is { } declared
-            && (declared.Entities.Count > 0 || declared.Annotated is not null)
+            project.Module(module) is { IsDeclared: true } declared
                 ? declared.DatabaseSchema
                 : replayed.SchemaOf(module);
 

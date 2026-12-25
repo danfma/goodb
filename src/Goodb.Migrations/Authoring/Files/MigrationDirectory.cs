@@ -69,10 +69,15 @@ internal sealed class MigrationDirectory
     private static void Write(string path, string text, bool overwrite)
     {
         var beside = path + ".writing";
-        File.WriteAllBytes(beside, Utf8.GetBytes(text));
 
         try
         {
+            using (var stream = File.Create(beside))
+            {
+                stream.Write(Utf8.GetBytes(text));
+                stream.Flush(flushToDisk: true);
+            }
+
             File.Move(beside, path, overwrite);
         }
         finally

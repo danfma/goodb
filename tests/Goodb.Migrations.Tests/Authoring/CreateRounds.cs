@@ -24,7 +24,7 @@ internal sealed class CreateRounds
     public IReadOnlyList<string> Migrations => _migrations;
 
     /// <summary>Writes the migration to that schema; the problem with it, or null.</summary>
-    public string? Create(ProjectSchema project)
+    public string? Create(DeclaredSchema project)
     {
         var target = SchemaShape.Of(project.Modules, NamingConvention.SnakeCase);
         var plan = MigrationPlanner.Plan(_state, target, NamingConvention.SnakeCase);
@@ -66,7 +66,7 @@ internal sealed class CreateRounds
         return Left(project, target, plan);
     }
 
-    private string? Left(ProjectSchema project, SchemaShape target, MigrationPlan plan)
+    private string? Left(DeclaredSchema project, SchemaShape target, MigrationPlan plan)
     {
         var difference = SchemaDifference.Between(
             SchemaShape.Of(_state.Modules, NamingConvention.SnakeCase),
@@ -86,23 +86,25 @@ internal sealed class CreateRounds
             .Concat(
                 difference
                     .MovedModules.Select(x => x.After)
-                    .Where(x => !plan.Unwritten.Contains(x.Name + "."))
+                    .Where(x => !plan.UnmovedModules.Contains(x.Name))
             )
-            .Select(x => "module " + x.Name);
+            .Select(x => "module " + x.Name)
+            .ToList();
 
         var left = difference
             .NewEntities.Concat(difference.GoneEntities)
             .Concat(difference.ChangedEntities.Select(x => x.After))
             .Select(x => x.QualifiedName)
             .Where(x => !plan.Unwritten.Contains(x))
+            .Select(x => x.ToString())
             .Concat(modules)
             .ToList();
 
         return left.Count == 0 ? null : "Left without a word: " + string.Join(", ", left);
     }
 
-    public static ProjectSchema Read(IEnumerable<(string Path, string Text)> files) =>
-        ProjectSchema.Read(
+    public static DeclaredSchema Read(IEnumerable<(string Path, string Text)> files) =>
+        DeclaredSchema.Read(
             [.. files.Select(x => new SchemaSource(x.Path, x.Text, "snake_case"))],
             NamingConvention.SnakeCase
         );

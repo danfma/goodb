@@ -46,6 +46,7 @@ public class LockHashRewriterTests
     {
         using var directory = new TemporaryDirectory();
         directory.Put("0001_one.goqm", "create module m;\n");
+
         directory.Put(
             "migrations.lock",
             $"goodb-migrations 1 naming=snake_case\none {HashOf("create module m;\n")} 1\n"

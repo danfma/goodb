@@ -135,6 +135,7 @@ internal sealed record RandomSchema(
     private RandomSchema Rescheduled(Random random)
     {
         var module = random.Next(2) == 0 ? "m" : "n";
+
         var modules = new Dictionary<string, string?>(Modules)
         {
             [module] = Maybe(random, ["s1", "s2", module]),
@@ -190,6 +191,7 @@ internal sealed record RandomSchema(
     public RandomMember Member(Random random, RandomEntity entity)
     {
         var name = MemberNames[random.Next(MemberNames.Length)];
+
         var targets = Entities
             .Where(x => x.Module == entity.Module)
             .Select(x => x.Name)

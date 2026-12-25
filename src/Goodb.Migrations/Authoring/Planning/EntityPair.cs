@@ -21,9 +21,17 @@ internal sealed record EntityPair(
 
     public string Name => Target.Name;
 
-    public string QualifiedName => Target.QualifiedName;
+    public QualifiedEntityName QualifiedName => Target.QualifiedName;
 
     public bool IsRestored => Kept is not null;
+
+    /// <summary>Whether what refers to the entity cannot stay as it is: other members, or a key that no
+    /// <c>alter</c> gives.</summary>
+    public bool HasAnotherKey =>
+        !Source.Key.SequenceEqual(Target.Key)
+        || Source.Key.Any(x =>
+            Target.Member(x) is { } member && !ColumnAlteration.Allows(Source.Member(x)!, member)
+        );
 
     public EntityDifference Difference => new(Source, Target);
 

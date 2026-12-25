@@ -34,8 +34,6 @@ internal sealed class MigrationScript
 
     private string? _module;
 
-    public bool IsEmpty => _statements.Count == 0;
-
     /// <summary>Adds a statement that names no entity.</summary>
     public void Add(ChangeLine statement) => _statements.Add(string.Join("\n", statement.Lines));
 
@@ -54,18 +52,11 @@ internal sealed class MigrationScript
     }
 
     /// <summary>Adds <paramref name="head"/> and a block of <paramref name="changes"/>.</summary>
-    public void AddBlock(
-        string module,
-        string head,
-        IReadOnlyList<ChangeLine> changes,
-        IReadOnlyList<string>? comments = null
-    )
+    public void AddBlock(string module, string head, IReadOnlyList<ChangeLine> changes)
     {
         Enter(module);
 
-        var lines = (comments ?? [])
-            .Select(x => "// " + ChangeLine.OneLine(x))
-            .Append(head + " {")
+        var lines = new[] { head + " {" }
             .Concat(changes.SelectMany(x => x.Lines).Select(x => "  " + x))
             .Append("}");
 

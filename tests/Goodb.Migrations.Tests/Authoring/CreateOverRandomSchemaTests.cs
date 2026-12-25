@@ -20,6 +20,7 @@ public class CreateOverRandomSchemaTests
         {
             pairs += Run(seed, problems);
         }
+
         await Assert.That(problems.Count).IsEqualTo(0).Because(string.Join("\n\n", problems));
         await Assert.That(pairs).IsGreaterThan(3000);
     }
