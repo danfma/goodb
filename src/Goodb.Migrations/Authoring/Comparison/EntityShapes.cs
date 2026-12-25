@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;

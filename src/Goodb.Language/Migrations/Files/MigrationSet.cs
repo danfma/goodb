@@ -4,7 +4,6 @@ using System.Globalization;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Migrations.Files;
 
