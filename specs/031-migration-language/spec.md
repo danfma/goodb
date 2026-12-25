@@ -61,7 +61,7 @@ Two things differ from the example in the request, and the owner should confirm 
 
 ## What this depends on
 
-Checked against `main` on 2026-12-25, after 032. Everything this text depends on is there.
+Checked against `main` on 2026-12-25 (`dac9d69`, after 032). Everything this text depends on is there.
 
 | Depends on | Spec | Needed for |
 | --- | --- | --- |
@@ -335,7 +335,8 @@ change nothing there: they are found by kind and columns, and the next rebuild o
 
 ### References
 
-A reference is a member whose type is an entity; its column and foreign key follow it.
+A reference is a member whose type is an entity; its column and foreign key follow it. As in a schema, the entity needs a
+key of one member (`ORM165`, `ORM166`).
 
 ```goodbql
 add reviewer: User?;                        # column "reviewer_id" and its foreign key
