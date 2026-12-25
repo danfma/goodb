@@ -90,7 +90,7 @@ mutation change_in_place(@id: Int, @n: Int) {
 # 022: a group of units. `group` is a keyword only where a declaration starts.
 group old_entries {
   query by_id(@group: Int) {
-    from Entry group
+    from group in Entry
     where group.id == @group
     select group
   }
@@ -99,4 +99,23 @@ group old_entries {
     delete Entry e
     where e.id == @id
   }
+}
+
+# 023: insert or update, in a mutation and in a binding.
+mutation upsert_entry(@id: Int, @n: Int) {
+  with owner = (insert Owner o { o.id = @id } on conflict (o.id) update { o.seen = @n })
+  insert Entry e {
+    e.id = @id
+    e.count = @n
+  }
+  on conflict (e.id, e.owner) update {
+    e.count += @n
+    e.total -= 1
+  }
+  returning e
+}
+
+mutation keep_entry(@id: Int) {
+  insert Entry e { e.id = @id }
+  on conflict (e.id) ignore
 }

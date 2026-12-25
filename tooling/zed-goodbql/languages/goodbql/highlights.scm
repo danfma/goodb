@@ -40,6 +40,9 @@
   "annotation"
   "on"
   "as"
+  ; 023: upsert
+  "conflict"
+  "ignore"
 ] @keyword
 
 ; Constraint / annotation names read like calls (012): `unique`, `max_length`, `column`, …

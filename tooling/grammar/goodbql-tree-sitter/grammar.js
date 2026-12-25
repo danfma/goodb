@@ -224,6 +224,16 @@ module.exports = grammar({
       '{',
       repeat($.assignment),
       '}',
+      optional($.conflict_clause),
+    ),
+
+    // `on conflict (<members>) update { … } | ignore` (023).
+    conflict_clause: $ => seq(
+      'on', 'conflict',
+      '(',
+      seq($.expression, repeat(seq(',', $.expression))),
+      ')',
+      choice('ignore', seq('update', '{', repeat($.assignment), '}')),
     ),
 
     update_statement: $ => seq(

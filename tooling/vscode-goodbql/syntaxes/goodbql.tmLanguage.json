@@ -29,7 +29,7 @@
       }
     },
     "keyword": {
-      "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|constraint|annotation|on|as)\\b",
+      "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|constraint|annotation|on|conflict|ignore|as)\\b",
       "name": "keyword.control.goodbql"
     },
     "entity": {

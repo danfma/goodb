@@ -170,6 +170,25 @@
     }
   },
   {
+    "type": "conflict_clause",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "assignment",
+          "named": true
+        },
+        {
+          "type": "expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "constraint_statement",
     "named": true,
     "fields": {
@@ -420,6 +439,10 @@
       "types": [
         {
           "type": "assignment",
+          "named": true
+        },
+        {
+          "type": "conflict_clause",
           "named": true
         },
         {
@@ -1353,6 +1376,10 @@
     "extra": true
   },
   {
+    "type": "conflict",
+    "named": false
+  },
+  {
     "type": "constraint",
     "named": false
   },
@@ -1387,6 +1414,10 @@
   {
     "type": "identifier",
     "named": true
+  },
+  {
+    "type": "ignore",
+    "named": false
   },
   {
     "type": "in",
