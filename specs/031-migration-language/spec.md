@@ -690,8 +690,8 @@ sql(postgres) { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (em
 
 - It holds `sql` blocks only, **exactly one statement in each** (`ORM247`): PostgreSQL runs several statements sent
   together as one implicit transaction, and an empty block runs nothing. `todo;` and `module x;` are `ORM247` there too.
-- The database lock is one of a session (`pg_advisory_lock`) for the whole file: the lock used elsewhere lasts as long as a
-  transaction, and two processes would otherwise run the file at once.
+- The database lock is the one of the whole run ([History of a database](#history-of-a-database)): a session's, since the
+  lock used elsewhere lasts as long as a transaction, and two processes would otherwise run the file at once.
 - Its history row is written after the last one. If a statement fails, the earlier ones stay, and the next `apply` runs the
   file from the top, so each statement has to bear running twice. A failed `CONCURRENTLY` build leaves an invalid index,
   which `IF NOT EXISTS` would accept: hence the drop before the create.
@@ -871,6 +871,17 @@ Two migrations with the **same name** from two branches are either one path (Git
 | `how` | `apply`, `script`, `baseline` or `marked` |
 | `sql` | The SQL that ran, as sent (empty for `baseline` and `marked`) |
 
+**The lock of `apply`.** One run holds one advisory lock of a **session** from before it reads the history until it ends,
+on a session that begins no transaction; the key is the one the providers lock a schema change with. It is asked for
+again and again (`pg_try_advisory_lock`), not waited for: a statement that waits holds a snapshot, which
+`CREATE INDEX CONCURRENTLY` in the run that holds the lock waits for (measured: a second `apply` that polls lets it
+end). A second `apply` waits for the first and then finds nothing to do.
+
+In the transaction of a migration its **record goes first**, so that whoever records the same name meanwhile, a script
+for one, fails before changing anything. The table is that of the current schema of the connection, and `apply` names it
+with that schema, so that a `sql` block that sets `search_path` does not move it. Its `position` is one more than the
+largest there is.
+
 The number is never stored: a developer who applied `0002_add_email` and then rebased does not run it again as `0003`.
 
 - Applied name with another hash: refused (`ORM240`).
@@ -905,6 +916,12 @@ without the lock when the history table is there; without one it creates it, and
 
 A migration that fails is named: file, line, the SQL, the message of the database, and what was applied before it
 (`ORM244` for rows that refuse, `ORM251` otherwise). Without a transaction, also which statements of that file ran.
+"Rows that refuse" are the failures of the statements the tool writes for a required column, a `unique`, a `check` or a
+foreign key, which come with the query that finds them; a failure of the same SQLSTATE in a `sql` block is `ORM251`. A
+failure at the commit (a deferred constraint of a `sql` block, a lost connection) names the migration and no statement.
+
+The client gives each statement the time limit of its connection (`Command Timeout`, 30 seconds by default in Npgsql),
+which a large index or table needs raised.
 
 `status` without a connection reports drift and the state of the files, which is what CI needs. It ends with 1 when
 `Diverged`, and with `--check` also when `Pending` or `Drift`. A CI job therefore runs
@@ -926,7 +943,16 @@ COMMIT;
 ```
 
 The guard and the insert come **first**. Without the migration before it, or run a second time, the block fails at once, the
-transaction is aborted and nothing else in it takes effect, even in a tool that goes on after an error.
+transaction is aborted and nothing else in it takes effect, even in a tool that goes on after an error. The script starts
+with `SET standard_conforming_strings = on`. Where it holds `sql` blocks it also remembers the `search_path` and sets it
+back after each such block, as `apply` gives each migration a session of its own.
+
+**Without a transaction nothing can stop the statements that follow an error.** Such a block has its guard, which reports,
+but a tool that goes on runs the statements below it, and its insert. The script says so above the block: run it with
+`psql -v ON_ERROR_STOP=1`.
+
+A script is for `psql` or a tool that reads SQL as it does: in a `sql` body a `\` outside of quotes, or a `:name` that the
+tool knows as a variable, is read by the tool and not by the server.
 
 SQLite does not abort a transaction that way, so its script says in a header that it must be run with `sqlite3 -bail`. It also
 says when it needs the collation `goodb_decimal`, which the Goodb provider registers and the plain `sqlite3` shell does not
@@ -1067,7 +1093,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM248` | Newer language | yes | `These migrations need goodb-migrations 2; this is 1. Update Goodb.` |
 | `ORM249` | SQLite: a rebuild or a drop would lose or break something | tool | `"app.customer" has a column "legacy_ref" that no migration declares; rebuilding would lose it.` |
 | `ORM250` | `baseline` refused | tool | `add_email is already recorded: a baseline is for a database without history.` |
-| `ORM251` | A statement failed when applied, for a reason no other code names | tool | `0003_x was not applied: 0003_x.goqm(4) failed with 23505, could not create unique index "item_code_key". SQL: ALTER TABLE … Applied before it: 0002_y.` |
+| `ORM251` | A statement failed when applied, for a reason no other code names | tool | `0003_x was not applied: 0003_x.goqm(4) failed with 42P07: relation "app.item_code_idx" already exists. SQL: CREATE INDEX … Applied before it: 0002_y.` |
 
 **The build** reads the migrations when the project lists them, as it does schemas:
 `<AdditionalFiles Include="migrations/*.goqm;migrations/migrations.lock" />`. It reports what the files alone can show (the
