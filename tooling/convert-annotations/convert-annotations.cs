@@ -1778,7 +1778,7 @@ internal static class CSharpFile
 
         foreach (var group in Joined(source, Literals(source)))
         {
-            var line = source.AsSpan(0, group[0].Start).Count('\n');
+            var line = GoqlTokens.LineOf(source, group[0].Start) - 1;
 
             if (!group.All(x => x.IsClosed))
             {
@@ -1857,7 +1857,7 @@ internal static class CSharpFile
 
         foreach (var (start, end) in holes)
         {
-            var line = source.AsSpan(0, start).Count('\n');
+            var line = GoqlTokens.LineOf(source, start) - 1;
             var found = new List<Note>();
 
             // Without its braces, which would otherwise read as a hole again.
