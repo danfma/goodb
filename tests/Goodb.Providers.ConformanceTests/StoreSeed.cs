@@ -24,4 +24,22 @@ internal static class StoreSeed
         await session.AddProduct(1, "A", 2.5m);
         await session.AddProduct(2, "B", 7m);
     }
+
+    /// <summary>
+    /// Accounts 1 and 3 are in zone 'n', account 2 in zone 's'. Account 1 has tickets 1 to 3, account 2 tickets 4
+    /// and 5, account 3 none.
+    /// </summary>
+    public static async Task SeedAccountsAsync(ISession session)
+    {
+        await session.AddZone(1, "n", 5m);
+        await session.AddZone(2, "s", 50m);
+        await session.AddAccount(1, 1);
+        await session.AddAccount(2, 2);
+        await session.AddAccount(3, 1);
+        await session.AddTicket(1, 1, 3m, 1);
+        await session.AddTicket(2, 1, 10m, 2);
+        await session.AddTicket(3, 1, 20m, 7);
+        await session.AddTicket(4, 2, 60m, 3);
+        await session.AddTicket(5, 2, 100m, 60);
+    }
 }

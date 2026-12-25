@@ -444,4 +444,65 @@ public sealed class SubqueryAliasConformanceTests
 
         await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("1,2,3");
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_page_inside_reads_a_reference_of_the_row_outside(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAccountsAsync(session);
+
+        var listed = await session.ValueOfAReferenceReadByAPageInside().ToListAsync();
+
+        await Assert
+            .That(string.Join("|", listed.Select(x => $"{x.Id} {string.Join(",", x.N)}")))
+            .IsEqualTo("1 2|2 4|3 ");
+
+        var counted = await session.CountOfAPageInsideBesideACollection().ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    counted.Select(x => $"{x.Id} {x.N} {string.Join(",", x.All)}")
+                )
+            )
+            .IsEqualTo("1 1 1,2,3|2 1 4,5|3 0 ");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_value_read_twice_follows_the_reference_it_reads(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAccountsAsync(session);
+
+        var selected = await session.ValueReadTwiceBesideItsReference().ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    selected.Select(x =>
+                        $"{x.Id} {x.A} {x.B} {x.Code} {string.Join(",", x.All)}"
+                    )
+                )
+            )
+            .IsEqualTo("1 n! n! n 1,2,3|2 s! s! s 4,5|3 n! n! n ");
+
+        var ordered = await session.ValueReadTwiceOfTheReferenceOrderedBy().ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    ordered.Select(x => $"{x.Id} {x.A:0} {x.B:0} {string.Join(",", x.All)}")
+                )
+            )
+            .IsEqualTo("1 6 6 1,2,3|3 6 6 |2 51 51 4,5");
+    }
 }

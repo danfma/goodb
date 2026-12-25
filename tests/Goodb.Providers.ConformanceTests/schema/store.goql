@@ -534,3 +534,97 @@ query any_over_a_value_of_a_join() {
       .Any(v => (from p in Product where p.price > v select p).Any())
   }
 }
+
+entity Zone {
+  @primary id: Int;
+  code: String;
+  top: Decimal;
+}
+
+entity Account {
+  @primary id: Int;
+  zone: Zone;
+  tickets: Set<Ticket>;
+}
+
+entity Ticket {
+  @primary id: Int;
+  account: Account;
+  total: Decimal;
+  quantity: Int;
+}
+
+mutation add_zone(id: Int, code: String, top: Decimal) {
+  insert Zone z {
+    z.id = id
+    z.code = code
+    z.top = top
+  }
+}
+
+mutation add_account(id: Int, zone: Int) {
+  insert Account a {
+    a.id = id
+    a.zone = zone
+  }
+}
+
+mutation add_ticket(id: Int, account: Int, total: Decimal, quantity: Int) {
+  insert Ticket t {
+    t.id = id
+    t.account = account
+    t.total = total
+    t.quantity = quantity
+  }
+}
+
+query value_of_a_reference_read_by_a_page_inside() {
+  from c in Account
+  let r = c.zone.top
+  order by c.id
+  take 5
+  select {
+    id = c.id,
+    n = (from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id)
+  }
+}
+
+query count_of_a_page_inside_beside_a_collection() {
+  from c in Account
+  let r = c.zone.top
+  order by c.id
+  take 5
+  select {
+    id = c.id,
+    n = (from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id)
+      .Count(),
+    all = (from o in c.tickets order by o.id select o.id)
+  }
+}
+
+query value_read_twice_beside_its_reference() {
+  from c in Account
+  let x = c.zone.code + "!"
+  order by c.id
+  take 3
+  select {
+    id = c.id,
+    a = x,
+    b = x,
+    code = c.zone.code,
+    all = (from o in c.tickets order by o.id select o.id)
+  }
+}
+
+query value_read_twice_of_the_reference_ordered_by() {
+  from c in Account
+  let x = c.zone.top + 1
+  order by c.zone.code, c.id
+  take 3
+  select {
+    id = c.id,
+    a = x,
+    b = x,
+    all = (from o in c.tickets order by o.id select o.id)
+  }
+}

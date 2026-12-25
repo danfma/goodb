@@ -115,10 +115,11 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
 
         return block with
         {
+            // A source sees none of the joins beside it; it adds what it defines itself.
             From = block.From is BlockSource source
                 ? source with
                 {
-                    Block = Rewrite(source.Block, inside),
+                    Block = Rewrite(source.Block, own),
                 }
                 : block.From,
             Items = [.. block.Items.Select(x => Rewrite(x, inside))],

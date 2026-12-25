@@ -128,7 +128,8 @@ internal sealed class QueryStages
 
         var outer = new SelectBlock(from, selection.Items)
         {
-            Joins = Join(late, selection.Joins, Current.OrderJoins),
+            // Last, as a late value can read the joins before it.
+            Joins = Join(selection.Joins, Current.OrderJoins, late),
             OrderBy = order,
         };
 
