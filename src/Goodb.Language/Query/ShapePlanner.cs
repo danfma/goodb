@@ -134,6 +134,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         // The parser says that there is no such type.
         if (ClrType(operand) is not { } clrType)
         {
+            context.IsUnreadable = true;
+
             return null;
         }
 

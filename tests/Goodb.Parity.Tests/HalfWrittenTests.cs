@@ -73,6 +73,32 @@ public sealed partial class HalfWrittenTests
         await Assert.That(library).IsEquivalentTo(generator);
     }
 
+    // What moves an entity to another file has it in both for a while.
+    [Test]
+    public async Task An_entity_in_two_files_is_told_though_another_one_refers_to_it()
+    {
+        const string User = "entity User { @primary id: Int; name: String; } ";
+
+        var files = new List<(string, string)>
+        {
+            ("schema/a.goql", "module app; " + User),
+            (
+                "schema/b.goql",
+                "module app; "
+                    + User
+                    + "entity Post { @primary id: Int; writer: User; } "
+                    + "query q() { from p in Post select p { id, writer: { name } } }"
+            ),
+        };
+
+        var generator = Reports.OfTheGenerator(files, Settings);
+        var library = Reports.OfTheLibrary(files, Settings);
+
+        await Assert.That(generator).Count().IsEqualTo(1);
+        await Assert.That(generator[0]).StartsWith("ORM013");
+        await Assert.That(library).IsEquivalentTo(generator);
+    }
+
     [Test]
     [Arguments("query q(x: I) { from u in User select { a = x } }")]
     [Arguments("query q(x: List<I>) { from u in User where u.id in x select { a = x } }")]
@@ -103,6 +129,7 @@ public sealed partial class HalfWrittenTests
         var changed = files.SelectMany(x =>
             HalfWritten(x.Text).Select(text => x with { Text = text })
         );
+
         var answered = 0;
         var failures = new ConcurrentBag<string>();
 

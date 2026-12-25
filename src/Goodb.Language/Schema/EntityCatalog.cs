@@ -24,6 +24,9 @@ internal sealed record CatalogEntity(
     string ClrName
 )
 {
+    /// <summary>What a column that refers to an entity without a single key, or to none, is declared as.</summary>
+    public const string KeyTypeWithoutKey = "Uuid";
+
     /// <summary>
     /// The member that is the key, or the first of the members that are; <see langword="null"/> without one.
     /// </summary>
@@ -35,9 +38,6 @@ internal sealed record CatalogEntity(
     /// key, as the DDL declares it.
     /// </summary>
     public string KeyType => Key?.DslType ?? KeyTypeWithoutKey;
-
-    /// <summary>What a column that refers to an entity without a single key, or to none, is declared as.</summary>
-    public const string KeyTypeWithoutKey = "Uuid";
 }
 
 /// <summary>
