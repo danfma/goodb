@@ -48,19 +48,10 @@ internal sealed record DeclaredSchema(
         NamingConvention convention
     ) =>
         files
-            .SelectMany(x => x.Diagnostics)
+            .SelectMany(x => SchemaReader.ProblemsOf(x, convention))
             // The build reads the units of each file too, which says what a schema does not: that it names no module.
             .Concat(UnitProblems(sources))
-            .Concat(EntityDeclarations.Repeated(files))
-            .Concat(EntityDeclarations.DisagreeingOnSchema(files))
-            .Concat(EntityDeclarations.SharingATable(files, convention))
-            .Concat(EntityDeclarations.DifferingInCaseAlone(files, convention))
-            .Concat(RelationNameRules.Problems(files.Where(x => x.IsValid), convention))
-            .Concat(
-                files
-                    .Where(x => x.IsValid)
-                    .SelectMany(x => ColumnNameRules.Problems(x.Entities, convention))
-            )
+            .Concat(EntityDeclarations.ClashesInTheDatabase(files, convention))
             .Distinct();
 
     private static IEnumerable<DiagnosticInfo> UnitProblems(
