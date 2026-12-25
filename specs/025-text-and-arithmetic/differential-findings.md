@@ -138,3 +138,58 @@ value of that size that is *stored* (reading fails) and values that differ only 
 
 Cause: the collation `goodb_decimal` cannot parse such a number, so it takes it for "text that is not a number", which
 sorts after every number, by its bytes.
+
+## D7. A text literal of a concatenation compared with a `Char` is refused (low)
+
+```goql
+query q() { from a in A where a.chr == "ab" + a.name select a }   # chr: Char, name: String
+```
+
+The build fails with `ORM065: "ab" is not a value of type Char`. The comparison of a `Char` with a `String` is accepted
+(`a.chr == a.name` and `a.chr == a.name + a.name` build), and 025 FR-008 takes `"ab"` as a `String` operand of `+`. The type
+expected by the comparison leaks into the literal inside the concatenation.
+
+## D8. `order by` over `in []` does not run on PostgreSQL
+
+```goql
+query q() { from a in A order by a.s in [] descending, a.id select a }
+```
+
+PostgreSQL: `42601: non-integer constant in ORDER BY`. SQLite runs it. `not in []` renders to `TRUE` and is the same case.
+025 FR-019 takes any sortable expression that reads a member, and 016 allows the empty list. The renderer replaces the
+whole comparison with `FALSE` or `TRUE` (`RenderIn`), which PostgreSQL does not take as a key.
+
+## D9. SQLite gives a text comparison or sort key the collation of a `Decimal` compared inside it (most severe)
+
+```goql
+module p;
+
+entity A {
+  id: Int { constraint primary; }
+  d: Decimal;
+  s: String;
+}
+
+mutation add(@id: Int, @d: Decimal, @s: String) { insert A a { a.id = @id a.d = @d a.s = @s } }
+query eq(@x: String) { from a in A where (a.d > 0 ? a.s : a.s) == @x order by a.id select a }
+query sorted() { from a in A order by a.d > 0 ? a.s : a.s, a.id select a }
+mutation del(@x: String) { delete A a where (a.d > 0 ? a.s : a.s) == @x }
+```
+
+Data: `d = 1` and `s` = `"1.0"`, `"1.00"`, `"10"`, `"9"`, `"-x"` (ids 1 to 5).
+
+| Unit | Expected and PostgreSQL | SQLite |
+| --- | --- | --- |
+| `eq("1")` | none | 1, 2 |
+| `sorted` | 5, 1, 2, 3, 4 | 1, 2, 4, 3, 5 |
+| `del("1")` | 0 rows | **deletes 2 rows** |
+
+The same with `in` and `in @list`, with the `Decimal` comparison on the other side (`a.s == (a.d > 0 ? @x : @x)`), inside a
+concatenation, in a composed `Bool`, and with `a.d in [1]` as the condition. Realistic shape: codes such as `"007"` and
+`"7"` become equal as soon as the choice that picks them looks at a price.
+
+Expected: 025 FR-009/FR-013 and 016 SC-001: text compares as text, on both databases.
+
+Cause: the SQLite renderer writes `COLLATE goodb_decimal` on the operands of the inner comparison, and SQLite lets an
+explicit `COLLATE` anywhere inside an expression decide the collation of the whole expression. An enclosing text comparison
+or `ORDER BY` term has no `COLLATE` of its own to override it.
