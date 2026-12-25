@@ -247,6 +247,33 @@ public sealed class DisposeDuringCallConformanceTests
         await AssertConnectionIsBackAsync(scene);
     }
 
+    // The order of two `await using` between two rows: the refused rollback reads the rest of the answer as it drops
+    // the transaction, while the caller's loop goes on.
+    [Test]
+    public async Task Next_row_asked_while_a_refused_rollback_reads_the_answer_leaves_it_alone()
+    {
+        await using var scene = await Scene.CreateAsync();
+        var session = await scene.DataSource.OpenAsync();
+        await session.BeginAsync();
+        var rows = await scene.StartReadingTwoRowsAsync(session);
+        var rollingBack = session.RollbackAsync().AsTask();
+        await Assert.That(rollingBack.IsCompleted).IsFalse();
+
+        await Assert
+            .That(async () => await rows.MoveNextAsync().AsTask().WaitAsync(Patience))
+            .Throws<InvalidOperationException>();
+
+        await rows.DisposeAsync().AsTask().WaitAsync(Patience);
+        await session.DisposeAsync().AsTask().WaitAsync(Patience);
+        await scene.ReleaseAsync();
+
+        await Assert
+            .That(async () => await rollingBack.WaitAsync(Patience))
+            .Throws<NpgsqlOperationInProgressException>();
+
+        await AssertConnectionIsBackAsync(scene);
+    }
+
     // BEGIN travels with the first statement, so the call has ended before anyone could dispose the session.
     [Test]
     public async Task Begin_has_ended_when_it_returns()

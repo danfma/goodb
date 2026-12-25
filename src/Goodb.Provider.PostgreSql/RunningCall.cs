@@ -19,8 +19,6 @@ internal struct RunningCall
 
     public bool IsCommit => (State)Volatile.Read(ref _state) == State.Committing;
 
-    public bool IsDisposed => IsDisposedState((State)Volatile.Read(ref _state));
-
     /// <exception cref="ObjectDisposedException">The session was disposed.</exception>
     public void ThrowIfDisposed() => ThrowIfDisposed((State)Volatile.Read(ref _state));
 

@@ -40,6 +40,7 @@ public sealed class SqliteDisposeDuringCallTests
         var id = Guid.NewGuid();
         await database.SeedAsync(id);
         var session = await database.DataSource.OpenAsync();
+
         await using (await HoldAsync(database, "BEGIN IMMEDIATE"))
         {
             var call = StartAsync(session, waiting);
