@@ -99,6 +99,33 @@ public sealed partial class HalfWrittenTests
         await Assert.That(library).IsEquivalentTo(generator);
     }
 
+    // The first declaration is the one that counts, also for the type of what refers to it.
+    [Test]
+    [Arguments(
+        "query q(id: Int) { from p in Post where p.writer.id == id select p { id, writer: { id } } }"
+    )]
+    [Arguments("query q(ids: List<Int>) { from p in Post where p.writer.id in ids select p }")]
+    [Arguments("mutation m(id: Int) { insert Post p { p.id = 1 p.writer = id } }")]
+    [Arguments("mutation m(id: Int) { update Post p where p.id == 1 set { p.writer = id } }")]
+    public async Task An_entity_declared_again_with_another_key_is_told_once(string unit)
+    {
+        var files = new List<(string, string)>
+        {
+            (
+                "schema/a.goql",
+                "module app; entity User { @primary id: Int; } entity User { @primary id: String; } "
+                    + $"entity Post {{ @primary id: Int; writer: User; }} {unit}"
+            ),
+        };
+
+        var generator = Reports.OfTheGenerator(files, Settings);
+        var library = Reports.OfTheLibrary(files, Settings);
+
+        await Assert.That(generator).Count().IsEqualTo(1);
+        await Assert.That(generator[0]).StartsWith("ORM013");
+        await Assert.That(library).IsEquivalentTo(generator);
+    }
+
     [Test]
     [Arguments("query q(x: I) { from u in User select { a = x } }")]
     [Arguments("query q(x: List<I>) { from u in User where u.id in x select { a = x } }")]

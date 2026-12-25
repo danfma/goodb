@@ -232,7 +232,7 @@ internal static class EntityDeclarations
         return schema with
         {
             Entities = new EquatableArray<EntityModel>([.. isKept[true]]),
-            Repeated = new EquatableArray<EntityModel>([.. isKept[false]]),
+            Repeated = new EquatableArray<EntityModel>([.. schema.Repeated, .. isKept[false]]),
         };
     }
 
