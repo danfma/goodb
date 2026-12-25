@@ -8,7 +8,18 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>Which members a schema may have filled by the database or by Goodb (029).</summary>
 internal static class FilledMemberRules
 {
-    public static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
+    /// <summary>
+    /// What is wrong with the filled members of a schema. A member is judged where it is declared as well, extended or
+    /// not, and what is wrong with it is told once: at its location, not once for each entity that extends it.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> Problems(IReadOnlyList<EntityModel> entities) =>
+        entities
+            .OrderByDescending(x => x.IsAbstract)
+            .SelectMany(Problems)
+            .GroupBy(x => (x.Descriptor, x.Location))
+            .Select(x => x.First());
+
+    private static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
         entity.Properties.SelectMany(x =>
             Generated(entity, x).Concat(Version(entity, x)).Concat(Default(entity, x))
         );
@@ -24,7 +35,7 @@ internal static class FilledMemberRules
         var problem =
             member.DslType is not ("Short" or "Int" or "Long")
                 ? $"the database fills only a 'Short', an 'Int' or a 'Long', and this is a '{member.DslType}'"
-            : EntityColumns.SingleKey(entity)?.Name != member.Name
+            : !entity.IsAbstract && EntityColumns.SingleKey(entity)?.Name != member.Name
                 ? "the database fills only a member that alone is the primary key"
             : member.IsNullable ? "a key that the database fills is never missing; remove the '?'"
             : member.IsConcurrency ? "a '@concurrency' member is filled by Goodb"
