@@ -9,38 +9,38 @@ entity Tally {
   seen: LocalDateTime?;
 }
 
-mutation add_tally(@id: Int, @n: Int) {
+mutation add_tally(id: Int, n: Int) {
   insert Tally t {
-    t.id = @id
-    t.n = @n
+    t.id = id
+    t.n = n
     t.label = "new"
   }
 }
 
-mutation bump_row(@id: Int) { update Tally t where t.id == @id set { t.n += 1 } returning t }
+mutation bump_row(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t }
 
-mutation bump_count(@id: Int) { update Tally t where t.id == @id set { t.n += 1 } returning t.n }
+mutation bump_count(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t.n }
 
-mutation bump_label(@id: Int) { update Tally t where t.id == @id set { t.n += 1 } returning t.label }
+mutation bump_label(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t.label }
 
-mutation bump_shape(@id: Int) { update Tally t where t.id == @id set { t.n += 1 } returning { t.n, t.note } }
+mutation bump_shape(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning { t.n, t.note } }
 
-mutation drop_row(@id: Int) { delete Tally t where t.id == @id returning t }
+mutation drop_row(id: Int) { delete Tally t where t.id == id returning t }
 
-mutation drop_count(@id: Int) { delete Tally t where t.id == @id returning t.n }
+mutation drop_count(id: Int) { delete Tally t where t.id == id returning t.n }
 
-mutation bump_from(@min: Int) { update Tally t where t.n >= @min set { t.n += 100 } returning t.id }
+mutation bump_from(min: Int) { update Tally t where t.n >= min set { t.n += 100 } returning t.id }
 
 # A binding needs its value: without a row the mutation fails and nothing it wrote is kept.
-mutation copy_bumped(@created: Int, @source: Int, @copy: Int) {
+mutation copy_bumped(created: Int, source: Int, copy: Int) {
   with first = (insert Tally t {
-    t.id = @created
+    t.id = created
     t.n = 0
     t.label = "first"
   })
-  with bumped = (update Tally t where t.id == @source set { t.n += 1 } returning t.n)
+  with bumped = (update Tally t where t.id == source set { t.n += 1 } returning t.n)
   insert Tally t {
-    t.id = @copy
+    t.id = copy
     t.n = bumped
     t.label = "copy"
   }
@@ -48,40 +48,40 @@ mutation copy_bumped(@created: Int, @source: Int, @copy: Int) {
 }
 
 # The last statement may find no row: what the bindings wrote is kept.
-mutation add_and_bump(@created: Int, @target: Int) {
+mutation add_and_bump(created: Int, target: Int) {
   with first = (insert Tally t {
-    t.id = @created
+    t.id = created
     t.n = 0
     t.label = "first"
   })
   update Tally t
-  where t.id == @target
+  where t.id == target
   set { t.n += 1 }
   returning t.n
 }
 
 # The kind of the date is checked before the first statement.
-mutation add_and_stamp(@created: Int, @at: LocalDateTime) {
+mutation add_and_stamp(created: Int, at: LocalDateTime) {
   with first = (insert Tally t {
-    t.id = @created
+    t.id = created
     t.n = 0
     t.label = "first"
   })
   update Tally t
   where t.id == first
-  set { t.seen = @at }
+  set { t.seen = at }
 }
 
 group tallies {
-  mutation bump(@id: Int) { update Tally t where t.id == @id set { t.n += 1 } returning t.n }
+  mutation bump(id: Int) { update Tally t where t.id == id set { t.n += 1 } returning t.n }
 
-  mutation drop(@id: Int) { delete Tally t where t.id == @id returning { t.id, t.n } }
+  mutation drop(id: Int) { delete Tally t where t.id == id returning { t.id, t.n } }
 }
 
-query page_of_tallies(@size: Int) {
+query page_of_tallies(size: Int) {
   from t in Tally
   order by t.id
-  take @size
+  take size
   select t
 }
 

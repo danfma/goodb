@@ -10,18 +10,18 @@ entity Account {
   memo: String?;
 }
 
-mutation open_account(@id: Int, @debit: Int, @credit: Int) {
+mutation open_account(id: Int, debit: Int, credit: Int) {
   insert Account a {
-    a.id = @id
-    a.debit = @debit
-    a.credit = @credit
+    a.id = id
+    a.debit = debit
+    a.credit = credit
   }
   returning a
 }
 
-mutation swap_sides(@id: Int) {
+mutation swap_sides(id: Int) {
   update Account a
-  where a.id == @id
+  where a.id == id
   set {
     a.debit = a.credit
     a.credit = a.debit
@@ -30,20 +30,20 @@ mutation swap_sides(@id: Int) {
   returning a
 }
 
-mutation add_to_sides(@id: Int, @amount: Int) {
+mutation add_to_sides(id: Int, amount: Int) {
   update Account a
-  where a.id == @id
+  where a.id == id
   set {
     a.debit = a.credit
-    a.credit += a.debit + @amount
+    a.credit += a.debit + amount
   }
   returning { a.debit, a.credit }
 }
 
 # A missing 'code' never conflicts.
-mutation enroll_account(@id: Int) {
+mutation enroll_account(id: Int) {
   insert Account a {
-    a.id = @id
+    a.id = id
     a.debit = 0
     a.credit = 0
   }
@@ -53,12 +53,12 @@ mutation enroll_account(@id: Int) {
   returning a.id
 }
 
-mutation price_account(@id: Int, @rate: Decimal) {
+mutation price_account(id: Int, rate: Decimal) {
   insert Account a {
-    a.id = @id
+    a.id = id
     a.debit = 1
     a.credit = 2
-    a.rate = @rate
+    a.rate = rate
   }
   on conflict (a.rate) update {
     a.debit = a.credit
@@ -67,15 +67,15 @@ mutation price_account(@id: Int, @rate: Decimal) {
   returning a
 }
 
-mutation inherit_memo(@opened: Int, @existing: Int) {
-  with memo = (insert Account a {
-    a.id = @opened
+mutation inherit_memo(opened: Int, existing: Int) {
+  with kept = (insert Account a {
+    a.id = opened
     a.debit = 0
     a.credit = 0
   } returning a.memo)
   update Account a
-  where a.id == @existing
-  set { a.memo = memo ?? "none" }
+  where a.id == existing
+  set { a.memo = kept ?? "none" }
 }
 
 query accounts() {

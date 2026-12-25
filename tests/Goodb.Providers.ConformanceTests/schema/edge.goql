@@ -9,13 +9,13 @@ entity Reading {
   price: Decimal;
 }
 
-mutation add_reading(@id: Int, @text: String, @single: Float, @wide: Double, @price: Decimal) {
+mutation add_reading(id: Int, text: String, single: Float, wide: Double, price: Decimal) {
   insert Reading r {
-    r.id = @id
-    r.text = @text
-    r.single = @single
-    r.wide = @wide
-    r.price = @price
+    r.id = id
+    r.text = text
+    r.single = single
+    r.wide = wide
+    r.price = price
   }
 }
 

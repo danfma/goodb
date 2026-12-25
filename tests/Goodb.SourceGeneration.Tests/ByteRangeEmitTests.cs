@@ -17,7 +17,7 @@ public sealed class ByteRangeEmitTests
     public async Task Only_PostgreSql_holds_a_computed_Byte_within_its_range()
     {
         var generated = Generated(
-            "mutation m(@id: Int, @by: Byte) { update Item i where i.id == @id set { i.tiny += @by } }"
+            "mutation m(id: Int, by: Byte) { update Item i where i.id == id set { i.tiny += by } }"
         );
 
         await Assert
@@ -38,13 +38,13 @@ public sealed class ByteRangeEmitTests
     }
 
     [Test]
-    [Arguments("i.small += @by")]
-    [Arguments("i.tiny = @by")]
+    [Arguments("i.small += by")]
+    [Arguments("i.tiny = by")]
     [Arguments("i.tiny = i.tiny")]
     public async Task Other_values_are_written_as_they_are(string assignment)
     {
         var generated = Generated(
-            $"mutation m(@id: Int, @by: Byte) {{ update Item i where i.id == @id set {{ {assignment} }} }}"
+            $"mutation m(id: Int, by: Byte) {{ update Item i where i.id == id set {{ {assignment} }} }}"
         );
 
         await Assert.That(generated).DoesNotContain("* 256");
@@ -59,7 +59,7 @@ public sealed class ByteRangeEmitTests
     public async Task A_wider_computed_value_is_refused_by_the_build(string assignment, string id)
     {
         var diagnostics = Driver(
-            $"mutation m(@id: Int) {{ update Item i where i.id == @id set {{ {assignment} }} }}"
+            $"mutation m(id: Int) {{ update Item i where i.id == id set {{ {assignment} }} }}"
         ).Diagnostics;
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);

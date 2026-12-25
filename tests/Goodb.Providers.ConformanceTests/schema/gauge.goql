@@ -17,54 +17,54 @@ entity Gauge {
   grade: Grade;
 }
 
-mutation add_gauge(@id: Int, @n: Byte) {
+mutation add_gauge(id: Int, n: Byte) {
   insert Gauge g {
-    g.id = @id
-    g.n = @n
+    g.id = id
+    g.n = n
     g.level = 3
     g.grade = "b"
   }
 }
 
-mutation set_spare(@id: Int, @spare: Byte) {
-  update Gauge g where g.id == @id set { g.spare = @spare }
+mutation set_spare(id: Int, spare: Byte) {
+  update Gauge g where g.id == id set { g.spare = spare }
 }
 
-mutation raise_gauge(@id: Int, @by: Byte) {
-  update Gauge g where g.id == @id set { g.n += @by }
+mutation raise_gauge(id: Int, by: Byte) {
+  update Gauge g where g.id == id set { g.n += by }
 }
 
-mutation lower_gauge(@id: Int) {
-  update Gauge g where g.id == @id set { g.n -= 1 }
+mutation lower_gauge(id: Int) {
+  update Gauge g where g.id == id set { g.n -= 1 }
 }
 
-mutation add_spare_to_gauge(@id: Int) {
-  update Gauge g where g.id == @id set { g.n += g.spare ?? g.n }
+mutation add_spare_to_gauge(id: Int) {
+  update Gauge g where g.id == id set { g.n += g.spare ?? g.n }
 }
 
-mutation raise_spare(@id: Int, @by: Byte) {
-  update Gauge g where g.id == @id set { g.spare += @by }
+mutation raise_spare(id: Int, by: Byte) {
+  update Gauge g where g.id == id set { g.spare += by }
 }
 
-mutation upsert_gauge(@id: Int, @n: Byte) {
+mutation upsert_gauge(id: Int, n: Byte) {
   insert Gauge g {
-    g.id = @id
-    g.n = @n
+    g.id = id
+    g.n = n
     g.level = 3
     g.grade = "b"
   }
   on conflict (g.id) update {
-    g.n += @n
+    g.n += n
   }
   returning g.n
 }
 
-mutation raise_level(@id: Int, @by: Byte) {
-  update Gauge g where g.id == @id set { g.level += @by }
+mutation raise_level(id: Int, by: Byte) {
+  update Gauge g where g.id == id set { g.level += by }
 }
 
-mutation regrade(@id: Int, @high: Bool) {
-  update Gauge g where g.id == @id set { g.grade = @high ? g.grade : "c" }
+mutation regrade(id: Int, high: Bool) {
+  update Gauge g where g.id == id set { g.grade = high ? g.grade : "c" }
 }
 
 query gauges() {

@@ -14,20 +14,20 @@ public sealed class ReturningNoRowTests
         """;
 
     private const string Insert =
-        "insert Item i { i.id = @id i.name = @name i.at = \"2024-01-31T10:00:00\" }";
+        "insert Item i { i.id = id i.name = name i.at = \"2024-01-31T10:00:00\" }";
 
     [Test]
-    [Arguments("update Item i where i.id == @id set { i.name = @name }")]
-    [Arguments("delete Item i where i.id == @id")]
+    [Arguments("update Item i where i.id == id set { i.name = name }")]
+    [Arguments("delete Item i where i.id == id")]
     public async Task An_update_or_a_delete_returns_a_value_that_may_be_missing(string write)
     {
         var source = $$"""
-            mutation whole(@id: Int, @name: String) { {{write}} returning i }
-            mutation key(@id: Int, @name: String) { {{write}} returning i.id }
-            mutation text(@id: Int, @name: String) { {{write}} returning i.name }
-            mutation moment(@id: Int, @name: String) { {{write}} returning i.at }
-            mutation part(@id: Int, @name: String) { {{write}} returning { i.id, i.note } }
-            group items { mutation one(@id: Int, @name: String) { {{write}} returning i.id } }
+            mutation whole(id: Int, name: String) { {{write}} returning i }
+            mutation key(id: Int, name: String) { {{write}} returning i.id }
+            mutation text(id: Int, name: String) { {{write}} returning i.name }
+            mutation moment(id: Int, name: String) { {{write}} returning i.at }
+            mutation part(id: Int, name: String) { {{write}} returning { i.id, i.note } }
+            group items { mutation one(id: Int, name: String) { {{write}} returning i.id } }
             """;
 
         var generated = Generated(source);
@@ -50,8 +50,8 @@ public sealed class ReturningNoRowTests
     public async Task An_insert_and_an_upsert_with_update_always_return_a_row()
     {
         var source = $$"""
-            mutation plain(@id: Int, @name: String) { {{Insert}} returning i.id }
-            mutation upsert(@id: Int, @name: String) { {{Insert}} on conflict (i.id) update { i.name = @name } returning i.note }
+            mutation plain(id: Int, name: String) { {{Insert}} returning i.id }
+            mutation upsert(id: Int, name: String) { {{Insert}} on conflict (i.id) update { i.name = name } returning i.note }
             """;
 
         var generated = Generated(source);
@@ -63,14 +63,14 @@ public sealed class ReturningNoRowTests
 
     [Test]
     [Arguments(
-        "mutation m(@id: Int) { update Item i where i.id == @id set { i.name = \"x\" } returning i.note }"
+        "mutation m(id: Int) { update Item i where i.id == id set { i.name = \"x\" } returning i.note }"
     )]
-    [Arguments("mutation m(@id: Int) { delete Item i where i.id == @id returning i.note }")]
+    [Arguments("mutation m(id: Int) { delete Item i where i.id == id returning i.note }")]
     [Arguments(
-        "group g { mutation m(@id: Int) { delete Item i where i.id == @id returning i.note } }"
+        "group g { mutation m(id: Int) { delete Item i where i.id == id returning i.note } }"
     )]
     [Arguments(
-        "mutation m(@id: Int) { with a = (delete Item i where i.id == @id returning i.id) delete Item i where i.id == a returning i.note }"
+        "mutation m(id: Int) { with a = (delete Item i where i.id == id returning i.id) delete Item i where i.id == a returning i.note }"
     )]
     public async Task One_optional_member_cannot_say_whether_there_was_a_row(string unit)
     {
@@ -87,7 +87,7 @@ public sealed class ReturningNoRowTests
     public async Task A_binding_may_hold_one_optional_member()
     {
         var diagnostics = Driver(
-            "mutation m(@id: Int) { with a = (delete Item i where i.id == @id returning i.note) update Item i where i.id == @id set { i.note = a } }"
+            "mutation m(id: Int) { with a = (delete Item i where i.id == id returning i.note) update Item i where i.id == id set { i.note = a } }"
         ).Diagnostics;
 
         await Assert.That(diagnostics).IsEmpty();
