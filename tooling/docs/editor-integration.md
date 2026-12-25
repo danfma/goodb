@@ -3,20 +3,8 @@
 This document explains how to get good syntax highlighting for GoodbQL (`.goql` files) and its migrations (`.goqm` files)
 in various editors and environments.
 
-> **Current Status (2026)**: Best experience is available in VS Code. Zed support is available via dev extension. GitHub and other repository viewers have best-effort support.
-
-## Visual Studio Code (Recommended)
-
-Install the official **GoodbQL** extension from the VS Code Marketplace.
-
-The extension activates automatically for `.goql` and `.goqm` files and provides:
-- Syntax highlighting
-- Bracket matching
-- Comment toggling
-- Basic auto-closing pairs
-- In migrations, SQL highlighting inside `sql` blocks (see the extension's README for where it is approximate)
-
-No manual configuration is required.
+> **Current Status (2026)**: Zed is the editor we support first, as a development extension. The TextMate grammars are kept and
+> tested for editors that read them, without an extension for one. GitHub and other repository viewers have best-effort support.
 
 ## Zed
 
@@ -107,7 +95,7 @@ See the main project documentation for how changes to the GoodbQL language shoul
 ## Known Limitations & Future Work (as of first release)
 
 - The grammars are functional for the core GoodbQL constructs but are not yet exhaustive (some newer or edge-case syntax may have incomplete highlighting).
-- VS Code extension is distributed as a local `.vsix` or development extension. A Marketplace release is planned.
+- There is no VS Code extension for now.
 - Zed support currently requires installing as a development extension.
 - GitHub highlighting is best-effort via language mapping. First-class support requires contributing the Tree-sitter grammar to Linguist (tracked in `tooling/grammar/CONTRIBUTING.md`).
 

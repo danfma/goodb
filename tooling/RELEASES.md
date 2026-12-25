@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Tooling — the VS Code extension is gone, for now
+
+- `tooling/vscode-goodbql` is removed: Zed comes first. The TextMate grammars stay, with their tests, for editors that read
+  them.
+
 ### Language — `index:` keeps the position of a list (034)
 
 - `List<T>(index: member, start: n)` orders the list by that member and then by the key, instead of `order:` (`ORM310`).

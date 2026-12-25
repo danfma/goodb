@@ -41,12 +41,11 @@ Thumbs.db
 
 # Node.js / editor tooling (Feature 011 — tooling/)
 node_modules/
-tooling/vscode-goodbql/out/
 # Zed clones the grammar repo here when installing the dev extension — local artifact, not ours
 tooling/zed-goodbql/grammars/
-# Note: goodbql-*.vsix and the generated tree-sitter parser (parser.c, grammar.json,
+# Note: the generated tree-sitter parser (parser.c, grammar.json,
 # node-types.json, tree_sitter/) ARE committed — they are distributable artifacts so
-# consumers (Zed, sideload) do not need the tree-sitter CLI to build the grammar.
+# consumers (Zed) do not need the tree-sitter CLI to build the grammar.
 
 # Agent worktrees (Orca / Claude Code): local checkouts nested in the repo
 .claude/worktrees/

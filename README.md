@@ -25,7 +25,7 @@ Status highlights:
 
 - Implemented: GoodbQL `.goql` files with schema, queries and mutations; shapes, parameters by name, `order by` / `skip` / `take`, upsert; PostgreSQL and SQLite providers.
 - Partial: migrations apply on PostgreSQL only.
-- Planned: aggregates and grouping, spatial types, publishing the NuGet packages.
+- Planned: grouping, spatial types, publishing the NuGet packages.
 - Deferred: NMemory provider support as a future, opt-in, non-AOT provider.
 
 See [docs/status.md](docs/status.md) for the detailed capability matrix.
@@ -116,8 +116,7 @@ Common local commands:
 
 GoodbQL has dedicated editor tooling, for `.goql` files and for migrations (`.goqm`):
 
-- **VS Code**: Best experience via the official GoodbQL extension (syntax highlighting + language configuration).
-- **Zed**: Supported via a development extension using the shared Tree-sitter grammar.
+- **Zed**: The editor we support first, via a development extension using the shared Tree-sitter grammar.
 - **GitHub / repository viewers**: Best-effort support via `.gitattributes` language mapping (see the [Editor Integration Guide](tooling/docs/editor-integration.md)).
 
 All grammars and extensions are maintained under `tooling/`. See the [Editor Integration Guide](tooling/docs/editor-integration.md) for installation and usage details.

@@ -31,7 +31,8 @@ Goodb is early project code. This page says what exists in the repository today 
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
 | Shapes, nested references and collections, backlinks, `into` your own records | **Implemented** | One statement for each query. |
 | Upsert (`on conflict … update \| ignore`) | **Implemented** | |
-| Aggregates and grouping | **Planned** | |
+| `let`, `join`, queries in parentheses and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) | **Implemented** | |
+| Grouping (`group by`) | **Planned** | |
 | Inserting many rows in one mutation | **Planned** | |
 
 ## Runtime, Providers And Tools
@@ -45,7 +46,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |
 | Migrations engine (`Goodb.Migrations`): create, apply, baseline, status, dry run | **Partial** | Applies and baselines on PostgreSQL only; SQLite gets a dry run. Forward only. |
 | `goodb` command-line tool | **Partial** | `create` and `status` read the schema of the compiled project; `apply` and `baseline` are for PostgreSQL. See [migrations](guides/migrations.md). |
-| Syntax highlighting for VS Code and Zed | **Implemented** | Under `tooling/`. |
+| Syntax highlighting for Zed | **Implemented** | Under `tooling/`. |
 | Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |
 | NuGet packages | **Partial** | `dotnet pack Goodb.slnx` makes them and CI proves them (`tooling/packaging/verify.sh`). Not published. |
 | NMemory provider | **Deferred** | |

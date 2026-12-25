@@ -51,18 +51,10 @@ else
   echo "• jq not found — skipping TextMate JSON check"
 fi
 
-# The extensions hold copies of the grammars and queries: each must be its original.
+# The Zed extension holds copies of the queries: each must be its original.
 same() {
   cmp -s "$1" "$2" || fail "$2 is not a copy of $1"
 }
-
-for name in goodbql goodbql-migration; do
-  same "goodbql-textmate/$name.tmLanguage.json" "../vscode-goodbql/syntaxes/$name.tmLanguage.json"
-done
-
-for name in language-configuration language-configuration-migration; do
-  same "$name.json" "../vscode-goodbql/$name.json"
-done
 
 same goodbql-tree-sitter/src/highlights.scm ../zed-goodbql/languages/goodbql/highlights.scm
 
