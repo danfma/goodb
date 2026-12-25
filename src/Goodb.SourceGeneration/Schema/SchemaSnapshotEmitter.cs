@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -101,7 +102,7 @@ internal static class SchemaSnapshotEmitter
             foreach (var c in cons)
             {
                 sb.AppendLine(
-                    $"                        new({Mig}.ConstraintSnapshotKind.{SnapshotKind(c.Kind)}, {Str(c.Name)}, new {ListT}<string> {{ {string.Join(", ", System.Linq.Enumerable.Select(c.Columns, Str))} }}, {NullableStr(c.CheckSql)}){CheckMarks(c)},"
+                    $"                        new({Mig}.ConstraintSnapshotKind.{SnapshotKind(c.Kind)}, {Str(c.Name)}, new {ListT}<string> {{ {string.Join(", ", System.Linq.Enumerable.Select(c.Columns, Str))} }}, {NullableStr(CheckSql(c))}){CheckMarks(c)},"
                 );
             }
         }
@@ -116,8 +117,22 @@ internal static class SchemaSnapshotEmitter
         sb.AppendLine("                    })" + TableMarks(t) + (last ? "" : ","));
     }
 
+    // What PostgreSQL has of a check, and of a regular expression the pattern alone.
+    private static string? CheckSql(ConstraintDef constraint) =>
+        constraint.Condition switch
+        {
+            null => null,
+            PatternCondition x => x.Pattern,
+            _ => PostgreSqlRenderer.Instance.CheckCondition(constraint),
+        };
+
+    // Said only of a check that SQLite cannot get by rewriting the text of PostgreSQL, which is what the migration
+    // engine does with a snapshot (until 031 replaces it).
     private static string CheckMarks(ConstraintDef constraint) =>
-        constraint.SqliteCheckSql is { } sql ? $" {{ SqliteCheckSql = {Str(sql)} }}" : string.Empty;
+        constraint.Condition is ExpressionCondition x
+        && SqliteCheckSql.ConvertsComputed(x.Expression)
+            ? $" {{ SqliteCheckSql = {Str(CheckSqlWriter.Write(x.Expression, SqliteDefinedCheckSql.Instance))} }}"
+            : string.Empty;
 
     private static string ColumnMarks(ColumnDef column)
     {

@@ -8,7 +8,7 @@ namespace Goodb.Migrations.MigrationDdl;
 /// Renders a dialect-neutral <see cref="MigrationOperation"/> to provider DDL at runtime (Feature 014).
 /// The build-time <c>Ir/Dialects</c> renderers live in the netstandard2.0 analyzer and are not
 /// runtime-referencable, so migration operations (computed at tool-run time) render here. The type/name
-/// mappings mirror the generator's exactly (see <see cref="DdlTypeMap"/>) so a column added by a
+/// mappings are the generator's own so a column added by a
 /// migration is byte-equivalent to the same column created from scratch (FR-013 / SC-002).
 /// </summary>
 public interface IMigrationDdlRenderer

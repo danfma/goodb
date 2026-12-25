@@ -4,64 +4,28 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
 
-/// <summary>The SQL of a <c>check</c> constraint: the same expression rules as <c>where</c> (016 FR-008).</summary>
+/// <summary>The condition of a <c>check</c> constraint: the same expression rules as <c>where</c> (016 FR-008).</summary>
 internal static class CheckDefinition
 {
     /// <summary>
-    /// The dialect-neutral definition that goes into the database and the schema snapshot. The schema must have been
-    /// validated: a constraint without a valid expression throws.
+    /// The expression of a check of a validated schema: a constraint without a valid expression throws.
     /// </summary>
-    public static CheckText Write(
+    public static ExpressionCondition Of(
         ConstraintModel constraint,
         string entity,
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention
-    )
-    {
-        var condition =
+    ) =>
+        new(
             Condition(constraint, entity, members, convention, [])
-            ?? throw new System.InvalidOperationException(
-                $"A check of entity '{entity}' reached the emitters without a valid expression."
-            );
-
-        // Two members of one column are refused elsewhere, and either of them says its type here.
-        var columns = members
-            .GroupBy(x => EntityColumns.ValueColumn(x, convention))
-            .ToDictionary(x => x.Key, x => GoodbType.From(x.First().DslType));
-
-        return Texts(condition, columns);
-    }
-
-    // A check with a conversion that the SQLite renderers cannot rewrite is also written as that dialect converts it.
-    private static CheckText Texts(
-        SqlExpr condition,
-        IReadOnlyDictionary<string, GoodbType> columns
-    )
-    {
-        var needsTextOfItsOwn = false;
-
-        var sql = CheckSqlWriter.Write(
-            condition,
-            columns,
-            (operand, whole) =>
-            {
-                needsTextOfItsOwn |= !SqliteRenderer.RewritesDefined(whole);
-
-                return CheckSqlWriter.AsNumber(operand, whole.To);
-            }
+                ?? throw new System.InvalidOperationException(
+                    $"A check of entity '{entity}' reached the emitters without a valid expression."
+                )
         );
-
-        var sqlite = needsTextOfItsOwn
-            ? CheckSqlWriter.Write(condition, columns, SqliteRenderer.Instance.DefinedWhole)
-            : null;
-
-        return new CheckText(sql, sqlite);
-    }
 
     /// <summary>
     /// Returns the typed condition, or <see langword="null"/> after adding to <paramref name="diagnostics"/> why there
@@ -126,12 +90,9 @@ internal static class CheckDefinition
             }
 
             var column = EntityColumns.ValueColumn(member, convention);
+            var type = GoodbType.From(member.DslType);
 
-            return new Operand(
-                new ColumnExpr(null, column),
-                GoodbType.From(member.DslType),
-                member
-            );
+            return new Operand(new ColumnExpr(null, column, type), type, member);
         }
 
         public override Operand? Parameter(ParameterExpression parameter)
@@ -275,8 +236,3 @@ internal static class CheckDefinition
         }
     }
 }
-
-/// <summary>The text of a check.</summary>
-/// <param name="Sql">The neutral definition.</param>
-/// <param name="SqliteSql">What SQLite reads instead, where rewriting <paramref name="Sql"/> cannot give it.</param>
-internal sealed record CheckText(string Sql, string? SqliteSql);

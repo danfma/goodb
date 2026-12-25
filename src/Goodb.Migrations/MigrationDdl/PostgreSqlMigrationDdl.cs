@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
+using Goodb.SourceGeneration.Ir.Dialects;
 
 namespace Goodb.Migrations.MigrationDdl;
 
@@ -9,7 +10,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
 {
     public override DialectId Dialect => DialectId.PostgreSql;
 
-    protected override IReadOnlyDictionary<string, string> TypeMap => DdlTypeMap.PostgreSql;
+    private protected override ISqlDialectRenderer Schema => PostgreSqlRenderer.Instance;
 
     protected override bool RendersCreateSchema => true;
 

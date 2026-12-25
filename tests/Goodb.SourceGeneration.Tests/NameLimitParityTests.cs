@@ -44,6 +44,12 @@ public sealed class NameLimitParityTests
     [Arguments("t", 63)]
     [Arguments("é", 29)]
     [Arguments("é", 31)]
+    [Arguments("é", 40)]
+    [Arguments("λ", 33)]
+    [Arguments("名", 19)]
+    [Arguments("名", 30)]
+    [Arguments("😀", 14)]
+    [Arguments("😀", 20)]
     public async Task The_generator_and_the_differ_name_the_key_of_a_column_alike(
         string letter,
         int count
@@ -65,6 +71,33 @@ public sealed class NameLimitParityTests
         );
 
         await Assert.That(diff.Operations).IsEmpty();
+    }
+
+    // What a database holds of a name of more than one byte to a character: the differ renames one past 63 bytes,
+    // however few its characters are.
+    [Test]
+    [Arguments("é", 28, false)]
+    [Arguments("é", 29, true)]
+    [Arguments("名", 19, false)]
+    [Arguments("名", 20, true)]
+    [Arguments("😀", 14, false)]
+    [Arguments("😀", 15, true)]
+    public async Task The_generator_and_the_differ_count_the_bytes_of_a_name(
+        string letter,
+        int count,
+        bool tooLong
+    )
+    {
+        var column = string.Concat(Enumerable.Repeat(letter, count));
+        var recorded = $"e_{column}_key";
+
+        var diff = SchemaDiffer.Diff(Unique(recorded), Unique("short_key"));
+
+        await Assert.That(MappedUniqueName(column) != recorded).IsEqualTo(tooLong);
+
+        await Assert
+            .That(diff.Operations.Any(x => x is RenameConstraintOperation))
+            .IsEqualTo(tooLong);
     }
 
     private static SchemaSnapshot Table(
@@ -91,6 +124,12 @@ public sealed class NameLimitParityTests
 
         return Generated(schema, "ConstraintSnapshotKind.Unique");
     }
+
+    private static string MappedUniqueName(string column) =>
+        Generated(
+            $$"""module app; entity E { @unique @column("{{column}}") c: Int; }""",
+            "ConstraintSnapshotKind.Unique"
+        );
 
     // The name the generated snapshot gives the constraint of that kind.
     private static string Generated(string schema, string kind)

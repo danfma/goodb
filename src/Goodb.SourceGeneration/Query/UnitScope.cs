@@ -72,9 +72,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         var column = EntityColumns.ValueColumn(path.Member, unit.Convention);
 
+        var type = GoodbType.From(path.Member.DslType);
+
         return new Operand(
-            new ColumnExpr(QualifiesRoot || path.Hops.Count > 0 ? alias : null, column),
-            GoodbType.From(path.Member.DslType),
+            new ColumnExpr(QualifiesRoot || path.Hops.Count > 0 ? alias : null, column, type),
+            type,
             path.Member
         )
         {

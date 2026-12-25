@@ -400,20 +400,37 @@ internal sealed class QueryPlanner(
     private static void Add(List<SqlJoin> joins, IReadOnlyList<SqlJoin> more) =>
         joins.AddRange(more.Where(x => joins.All(j => j.Target.Alias != x.Target.Alias)).ToList());
 
-    private List<string> RootColumns() =>
-        query.IsProjection
-            ? query
-                .ProjectionFields.Select(x =>
-                    ColumnName(entity.Properties.First(p => p.Name == x.Name))
-                )
-                .ToList()
-            : EntityColumns.SelectColumnNames(entity, convention);
+    private List<string> RootColumns() => [.. RootExpressions().Select(x => x.Column)];
 
     private IReadOnlyList<SqlSelectItem> RootItems() =>
-        [.. RootColumns().Select(x => new ExpressionItem(new ColumnExpr(query.Alias, x)))];
+        [.. RootExpressions().Select(x => new ExpressionItem(x))];
 
-    private string ColumnName(PropertyModel property) =>
-        EntityColumns.ValueColumn(property, convention);
+    // In the order of EntityColumns.SelectColumnNames, which the materializer of the entity reads.
+    private IEnumerable<ColumnExpr> RootExpressions() =>
+        query.IsProjection
+            ? query.ProjectionFields.Select(x =>
+                RootColumn(entity.Properties.First(p => p.Name == x.Name))
+            )
+            :
+            [
+                .. entity.Properties.Select(RootColumn),
+                .. EntityColumns.ToOne(entity).Select(RootColumn),
+            ];
+
+    private ColumnExpr RootColumn(PropertyModel property) =>
+        new(
+            query.Alias,
+            EntityColumns.ValueColumn(property, convention),
+            GoodbType.From(property.DslType)
+        );
+
+    // A reference holds the key of its target.
+    private ColumnExpr RootColumn(ReferenceModel reference) =>
+        new(
+            query.Alias,
+            EntityColumns.ForeignKeyColumn(reference, convention),
+            GoodbType.From(entities.Target(root, reference)?.KeyType ?? "Uuid")
+        );
 
     /// <summary>What the clauses of the query translated to.</summary>
     private sealed record Clauses(
