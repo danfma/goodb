@@ -62,7 +62,10 @@ internal sealed record KeptTarget(string? Entity, string Name);
 
 /// <summary>An entity that was kept: its table stays, with no foreign key.</summary>
 /// <param name="Module">Its module.</param>
-/// <param name="Entity">What it was. Its references are columns now, those of <paramref name="References"/>.</param>
+/// <param name="Entity">
+/// What it was. Its references are columns now, those of <paramref name="References"/>, which alone say what they refer
+/// to: the name of a target in the declaration may be in another module, or of an entity that was dropped.
+/// </param>
 /// <param name="References">A column for each of its references, in their order.</param>
 /// <param name="Since">The migration that kept it.</param>
 internal sealed record KeptEntity(

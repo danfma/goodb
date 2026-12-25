@@ -63,29 +63,52 @@ internal static class Agreement
 
             if (!entity.IsKept)
             {
-                foreach (
-                    var name in entity
-                        .Rules.Where(x => x.Kind is RuleKind.Unique or RuleKind.Primary)
-                        .Where(x =>
-                            x.Kind == RuleKind.Unique || x.Owner is null || x.Name is not null
-                        )
-                        .Where(x =>
-                            x.Kind == RuleKind.Primary
-                            || x.Name is not null
-                            || !IsOverTheKey(entity, x)
-                        )
-                        .Select(entity.NameOf)
-                )
+                foreach (var constraint in Indexes(entity))
                 {
-                    yield return $"key {of} {name}";
+                    yield return $"key {of} {constraint.Name}";
                 }
             }
         }
     }
 
-    // A table is given no 'unique' over the columns of its key, which the key already is.
-    private static bool IsOverTheKey(EntityObject entity, RuleObject unique) =>
-        entity.Rules.Any(x => x.Kind == RuleKind.Primary && x.Over.SequenceEqual(unique.Over));
+    // The keys and uniques that the table of a live entity has under a name of their own. A 'unique' over the columns of
+    // the key is none: the key is one already, and takes the first written name of them when a column declares it.
+    private static IEnumerable<(string Name, string Over)> Indexes(EntityObject entity)
+    {
+        var rules = entity.Rules.OrderBy(x => x.Owner is null).ToList();
+        var primary = rules.FirstOrDefault(x => x.Kind == RuleKind.Primary);
+        var isOfAColumn = primary is { Owner: not null, Name: null };
+
+        bool IsOverTheKey(RuleObject rule) =>
+            primary is not null && rule.Over.SequenceEqual(primary.Over);
+
+        var keyName = isOfAColumn
+            ? rules
+                .FirstOrDefault(x =>
+                    x.Kind == RuleKind.Unique && x.Name is not null && IsOverTheKey(x)
+                )
+                ?.Name
+            : null;
+
+        if (keyName is not null)
+        {
+            yield return (keyName, Columns(entity, primary!));
+        }
+
+        foreach (var rule in rules)
+        {
+            if (
+                (rule.Kind == RuleKind.Primary && !isOfAColumn)
+                || (rule.Kind == RuleKind.Unique && !IsOverTheKey(rule))
+            )
+            {
+                yield return (entity.NameOf(rule), Columns(entity, rule));
+            }
+        }
+    }
+
+    private static string Columns(EntityObject entity, RuleObject rule) =>
+        string.Join(",", rule.Over.Select(entity.ColumnOf));
 
     private static IEnumerable<string> Lines(SchemaState state)
     {
@@ -201,13 +224,10 @@ internal static class Agreement
 
         // Tables, keys and uniques share the names of their schema. One 'unique' written twice is one.
         var names = model.Entities.SelectMany(x =>
-            x.Rules.Where(r =>
-                    r.Kind == RuleKind.Unique || (x.IsKept && r.Kind == RuleKind.Primary)
-                )
-                .Select(r => (Name: x.NameOf(r), Of: string.Join(",", r.Over.Select(x.ColumnOf))))
+            (x.IsKept ? Kept(x) : Indexes(x))
                 .Concat(
                     x.Members.SelectMany(m =>
-                        m.KeptUniques.Select(u => (Name: u, Of: x.ColumnOf(m)))
+                        m.KeptUniques.Select(u => (Name: u, Over: x.ColumnOf(m)))
                     )
                 )
                 .Distinct()
@@ -219,6 +239,12 @@ internal static class Agreement
             .Concat(Twice(columns, "two columns"))
             .Concat(Twice(names, "two names"));
     }
+
+    // Every name that a kept table was given stays taken.
+    private static IEnumerable<(string Name, string Over)> Kept(EntityObject entity) =>
+        entity
+            .Rules.Where(x => x.Kind is RuleKind.Unique or RuleKind.Primary)
+            .Select(x => (entity.NameOf(x), Columns(entity, x)));
 
     private static IEnumerable<string> Twice(IEnumerable<string> things, string what) =>
         things.GroupBy(x => x).Where(x => x.Count() > 1).Select(x => $"{what}: {x.Key}");

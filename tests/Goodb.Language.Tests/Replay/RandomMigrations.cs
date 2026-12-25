@@ -23,11 +23,105 @@ internal sealed class RandomMigrations(int seed)
     {
         _schema = schema;
 
-        return string.Join(
-            "\n",
-            Enumerable.Range(0, 1 + Math.Max(0, _random.Next(7) - 3)).Select(_ => Statement())
-        );
+        return _random.Next(5) == 0
+            ? Story()
+            : string.Join(
+                "\n",
+                Enumerable.Range(0, 1 + Math.Max(0, _random.Next(7) - 3)).Select(_ => Statement())
+            );
     }
+
+    // Statements that only fit together: what an independent choice of each would hardly reach.
+    private string Story() =>
+        _random.Next(5) switch
+        {
+            0 or 1 => Relocation(),
+            2 => $"create module {One(Modules)};\n{Create()}",
+            3 => PassingOn(),
+            _ => Referring(),
+        };
+
+    // An entity goes to another module with all that it refers to and all that refers to it, under names that are
+    // free there, which may be the ones that the others had.
+    private string Relocation()
+    {
+        var referring = _schema.Entities.Where(x => x.Members.Any(m => m.Target is not null));
+
+        if (Pick(referring) is not { } start)
+        {
+            return Referring();
+        }
+
+        var module = Pick(_schema.Modules.Where(x => x != start.Module && !x.IsKept));
+
+        if (module is null)
+        {
+            return $"create module {One(Modules)};";
+        }
+
+        var moved = new List<EntityObject> { start };
+
+        for (var i = 0; i < moved.Count; i++)
+        {
+            var next = _schema.Entities.Where(x =>
+                moved[i].Members.Any(m => m.Target == x) || x.Members.Any(m => m.Target == moved[i])
+            );
+            moved.AddRange(next.Except(moved).ToList());
+        }
+
+        var taken = _schema.Entities.Where(x => x.Module == module).Select(x => x.Name);
+        var free = Entities.Except(taken).OrderBy(_ => _random.Next()).ToList();
+
+        if (free.Count < moved.Count)
+        {
+            return $"create module {One(Modules)};";
+        }
+
+        var renames = moved
+            .OrderBy(_ => _random.Next())
+            .Select((x, i) => $"rename entity {Written(x)} to {module.Name}.{free[i]};")
+            .ToList();
+
+        // Now and then one stays behind, or one of the old names is given again.
+        if (Seldom())
+        {
+            renames.RemoveAt(0);
+        }
+
+        if (Seldom())
+        {
+            renames.Insert(
+                _random.Next(renames.Count + 1),
+                $"create entity {Written(Pick(moved)!)} {{ @primary id: Int; }}"
+            );
+        }
+
+        return string.Join("\n", renames);
+    }
+
+    // A name passes from one entity to another.
+    private string PassingOn()
+    {
+        if (Pick(_schema.Entities) is not { } entity)
+        {
+            return Create();
+        }
+
+        var away = $"{(_random.Next(3) == 0 ? Module() : entity.Module.Name)}.{One(Entities)}";
+
+        var next =
+            Pick(_schema.Entities) is { } other && _random.Next(2) == 0
+                ? $"rename entity {Written(other)} to {Written(entity)};"
+                : $"create entity {Written(entity)} {{ @primary id: Int; }}";
+
+        return $"rename entity {Written(entity)} to {away};\n{next}";
+    }
+
+    private string Referring() =>
+        Pick(_schema.Entities) is { IsKept: false } entity
+        && Pick(_schema.Entities.Where(x => x.Module == entity.Module)) is { } target
+            ? $"alter entity {Written(entity)} {{ add {Column()}{One(Members)}: {target.Name}?; }}"
+            : Create();
 
     private string Statement() =>
         _random.Next(24) switch
@@ -46,11 +140,19 @@ internal sealed class RandomMigrations(int seed)
             _ => Alteration(),
         };
 
-    private string Create() =>
-        $"create {Table()}{(Seldom() ? $"@unique({One(Members)}, {One(Members)}{Named()}) " : "")}"
-        + $"entity {Destination()} {{ {(Seldom() ? "" : "@primary id: Int; ")}"
-        + string.Join(" ", Enumerable.Range(0, _random.Next(4)).Select(_ => Member(One(Members))))
-        + " }";
+    private string Create()
+    {
+        var module = Module();
+        var members = Enumerable
+            .Range(0, _random.Next(4))
+            .Select(_ => Member(One(Members), module))
+            .ToList();
+
+        return $"create {Table()}{(Seldom() ? $"@unique({One(Members)}, {One(Members)}{Named()}) " : "")}"
+            + $"entity {module}.{One(Entities)} {{ {(Seldom() ? "" : "@primary id: Int; ")}"
+            + string.Join(" ", members)
+            + " }";
+    }
 
     private string Alteration()
     {
@@ -74,8 +176,8 @@ internal sealed class RandomMigrations(int seed)
         {
             0 => $"drop {(kept is not null && !Seldom() ? kept.Name : live)};",
             1 or 2 => $"remove constraint \"{ConstraintName(entity)}\";",
-            3 or 4 => $"add {Member(One(Members))}",
-            5 => $"alter {Member(live)}",
+            3 or 4 => $"add {Member(One(Members), entity?.Module.Name)}",
+            5 => $"alter {Member(live, entity?.Module.Name)}",
             6 or 7 => Restore(kept),
             8 => $"rename {live} to {One(Members)};",
             9 or 10 or 11 => $"keep {live};",
@@ -94,7 +196,7 @@ internal sealed class RandomMigrations(int seed)
     {
         if (kept is null || Seldom())
         {
-            return $"restore {Member(kept?.Name ?? One(Members))}";
+            return $"restore {Member(kept?.Name ?? One(Members), null)}";
         }
 
         var type = kept is { IsReference: true, Target: { IsDropped: false } target }
@@ -104,10 +206,12 @@ internal sealed class RandomMigrations(int seed)
         return $"restore {Column()}{kept.Name}: {type}?;";
     }
 
-    private string Member(string name)
+    // A member of an entity of that module, whose references are mostly to what the module has.
+    private string Member(string name, string? module)
     {
         var isReference = _random.Next(3) == 0;
-        var type = isReference ? Pick(_schema.Entities)?.Name ?? One(Entities) : One(Values);
+        var near = _schema.Entities.Where(x => module is null || x.Module.Name == module);
+        var type = isReference ? Pick(near)?.Name ?? One(Entities) : One(Values);
 
         if (isReference && Seldom())
         {
@@ -167,7 +271,9 @@ internal sealed class RandomMigrations(int seed)
 
     private string Removal() => One(["keep", "restore", "drop"]);
 
-    private string Schema() => Seldom() ? $"@schema(\"{One(Names)}\") " : "";
+    // The schema of another module too, so that tables of two modules meet.
+    private string Schema() =>
+        _random.Next(3) == 0 ? $"@schema(\"{One(_random.Next(2) == 0 ? Names : Modules)}\") " : "";
 
     private string Table() =>
         _random.Next(16) switch

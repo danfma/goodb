@@ -430,6 +430,12 @@ from something else; they differ in what they can say about it.
 
 A `rename` of a member to a name that exists, or has a kept column, is `ORM236`.
 
+**A reference means an entity, not a name.** The name in a member's type is read by the statement that declares the member,
+or, when the module has no entity of that name yet, when one first shows up there. From then on the reference stays with
+that entity through every rename and move, its own and the target's, and at the end of the file the two have to be in one
+module (`ORM236`). An `alter` that restates a reference reads the name again when the module has an entity of it; otherwise
+the member means what it did.
+
 ### Keep, restore, drop
 
 `create` writes `keep` for a member, entity or module that left the schema.
@@ -460,9 +466,15 @@ target it referred to, and no foreign key. Nothing later looks for that key, rem
 `create` does not take it for one that is there. Nothing about it is stored elsewhere: it follows from the files.
 
 - A widening of the type of the target's key does **not** alter a kept column: it no longer refers to it. `restore` does.
-- A rename of the target is followed. Once the target is dropped, the kept column remembers only that it is gone: a new
-  entity of the same name is not taken for it.
+- A rename or a move of the target is followed. Once the target is dropped, the kept column remembers only that it is
+  gone: a new entity of the same name is not taken for it.
 - A kept entity takes `alter entity E { drop x; }` and `remove constraint "…"`, and no other change.
+- What is kept is held to the rules of a schema at the statement that keeps it, since nothing reads it again: a kept
+  entity as a whole (a constraint that names a member it does not have, a column name that PostgreSQL reserves, a member
+  whose type is none), a kept member as it is declared.
+- A kept table, column or name is taken: no other table, live or kept, is that table at any point (`ORM236`), two members
+  of an entity are not on a column that one of them keeps (`ORM236`), and no other constraint has a kept name (`ORM032`).
+  Every `unique` over a kept member alone stays, however many it has.
 
 `restore` brings a kept thing back, with its data. A required member comes back with `= value` for the rows written
 meanwhile, which may hold `NULL` (or the default, when the column has one):
@@ -484,7 +496,11 @@ to deleted, so:
 - the column takes the type of the target's key of that moment, by the rules of `alter` (a widening runs, any other type is
   written with `declare`);
 - a `restore` whose target is not in the schema at the end of the file is `ORM236`. If the target was **dropped**, a member
-  is restored with another type, or dropped; for `restore entity E`, write `alter entity E { drop x; }` above it.
+  is restored with a value type, or dropped: the values in its column are keys of rows that are gone, and are not attached
+  to those of another entity. For `restore entity E`, write `alter entity E { drop x; }` above it;
+- a kept reference is restored to **its own target**, under the name that the target has now: after
+  `keep customer; rename entity Customer to Client;`, `restore customer: Client?;` is taken, and `restore customer: Customer?;`
+  is `ORM236`, saying that the reference is of `Client`, whether or not a new `Customer` was created.
 
 `add` of a member that has the name or column of a kept one is error `ORM236`, which says to write `restore`, or `drop` and
 then `add`. Silently adopting old data is the wrong default, and so is silently deleting it.
@@ -1645,7 +1661,8 @@ the state is lowered, so that `alter @schema(…) module`, `remove @schema` and 
 move. The statement of a `ReplayStep` names its module and entity in full: which `module x;` was in force is not for G to
 find again. It validates with `ReplayedSchemaRules`.
 Those rules were written for one schema file: each diagnostic keeps its code and is **moved to the last statement that
-touched the entity it is about** (a replayed module comes from many files), and the names of kept things count: a new
+touched the entity it is about**, or a target of it when the rule is about the target (a replayed module comes from many
+files), and the names of kept things count: a new
 constraint under the name of a kept `unique`, or of a constraint of a kept table, is `ORM032`. It lowers with
 `DatabaseLowering`, at each data statement (L) and at the end; `drop entity` is
 checked at its statement. The hash is SHA-256 of the UTF-8 of the text without a byte order mark and with LF, written
