@@ -80,17 +80,66 @@ internal static class PreparedStatementWriter
             .All.Select(x => (Renderer: x, Fragments: x.Compose(statement, placeholders: false)))
             .ToList();
 
-        var shape = dialects[0].Fragments;
         var values = new List<BoundHere>();
 
         writer.Line("var __sql = new global::System.Text.StringBuilder();");
         writer.Line("var __p = 0;");
         WritePlaceholderLocal(writer, session);
 
-        if (shape.Any(x => x.ConditionKeyword))
+        if (dialects.Any(x => x.Fragments.Any(f => f.ConditionKeyword)))
         {
             writer.Line("var __keyword = \" WHERE \";");
         }
+
+        // A dialect may have its pieces elsewhere, as where it computes values in a step of their own. Then the
+        // command of each is composed apart.
+        if (dialects.All(x => Shape(x.Fragments).SequenceEqual(Shape(dialects[0].Fragments))))
+        {
+            values.AddRange(WritePieces(writer, dialects, binds, session));
+        }
+        else
+        {
+            for (var i = 0; i < dialects.Count; i++)
+            {
+                var dialect = dialects[i].Renderer.EnumMember;
+
+                writer.Open(
+                    $"{(i == 0 ? "if" : "else if")} ({session}.Dialect == {DialectId}.{dialect})"
+                );
+
+                var bound = WritePieces(writer, [dialects[i]], binds, session);
+                values.AddRange(bound.Select(x => x with { Dialect = dialect }));
+                writer.Close();
+            }
+        }
+
+        WriteValues(writer, variable, values, session);
+    }
+
+    // What decides which pieces are written, and when.
+    private static IEnumerable<(string, bool, bool, bool)> Shape(
+        IReadOnlyList<SqlFragment> fragments
+    ) =>
+        fragments.Select(x =>
+            (
+                string.Join(",", x.Guards),
+                x.ConditionKeyword,
+                x.StartsConditions,
+                x.Otherwise.Length > 0
+            )
+        );
+
+    // Writes the pieces of dialects that have them in the same places.
+    private static List<BoundHere> WritePieces(
+        SourceWriter writer,
+        List<(ISqlDialectRenderer Renderer, IReadOnlyList<SqlFragment> Fragments)> dialects,
+        IReadOnlyList<SqlBind> binds,
+        string session
+    )
+    {
+        var shape = dialects[0].Fragments;
+        var values = new List<BoundHere>();
+        var conditions = 0;
 
         for (var i = 0; i < shape.Count; i++)
         {
@@ -98,6 +147,12 @@ internal static class PreparedStatementWriter
             var fragment = shape[i];
             var text = dialects.Select(x => (x.Renderer, x.Fragments[index].Text)).ToList();
             var guarded = fragment.Guards.Count > 0;
+
+            // The keyword is there already for the first 'WHERE' of the statement.
+            if (fragment.StartsConditions && conditions++ > 0)
+            {
+                writer.Line("__keyword = \" WHERE \";");
+            }
 
             if (guarded)
             {
@@ -131,7 +186,7 @@ internal static class PreparedStatementWriter
             }
         }
 
-        WriteValues(writer, variable, values, session);
+        return values;
     }
 
     // A dialect may write an operand twice, or its operands in another order. Where their placeholders differ, the

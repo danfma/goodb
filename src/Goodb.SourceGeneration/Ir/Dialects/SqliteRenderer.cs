@@ -351,25 +351,160 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.
-    protected override IReadOnlyList<string> RenderCollection(CollectionItem collection)
+    protected override IReadOnlyList<string> RenderCollection(
+        CollectionItem collection,
+        bool numbered
+    )
     {
-        // The same terms in every aggregate keep the arrays aligned.
-        var order = OrderByClause(collection.Rows.OrderBy, numbered: true);
+        var elements = ElementRows(collection);
 
-        var columns = collection.Columns.Select(x =>
-            "json_group_array(" + RenderExpr(x) + order + ")"
+        // The same terms in every aggregate keep the arrays aligned.
+        var order = elements is { } rows
+            ? AggregateOrder(rows.Order)
+            : OrderByClause(collection.Rows.OrderBy, numbered);
+
+        var columns = collection.Columns.Select(
+            (x, i) =>
+                "json_group_array("
+                + (elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)))
+                + order
+                + ")"
         );
 
         var sb = new StringBuilder("(SELECT json_array(")
             .Append(string.Join(", ", columns))
             .Append(')');
 
-        AppendSource(sb, collection.Rows);
-        AppendWhere(sb, collection.Rows.Where);
+        if (elements is { } derived)
+        {
+            sb.Append(" FROM (").Append(RenderBlock(derived.Rows, numbered)).Append(") \"__rows\"");
+        }
+        else
+        {
+            AppendSource(sb, collection.Rows, numbered);
+            AppendWhere(sb, collection.Rows.Where, numbered);
+        }
+
         sb.Append(')');
 
         return [sb.ToString(), .. Enumerable.Repeat("NULL", collection.Columns.Count - 1)];
     }
+
+    // SQLite has no lateral subquery, so the rows with the values computed for them are a step of their own, which is
+    // materialized so that each value is computed once. What needs no value is applied in that step, which keeps
+    // the order of the clauses.
+    protected override SelectBlock Lower(SelectBlock block)
+    {
+        var computed = new HashSet<string>(
+            block.Joins.OfType<ComputeJoin>().Select(x => x.Alias),
+            System.StringComparer.Ordinal
+        );
+
+        if (computed.Count == 0)
+        {
+            return block;
+        }
+
+        var (inStep, after, later) = Split(block.Joins, computed);
+
+        var applied = block
+            .Where.Where(x =>
+                !SqlRewriter.Reads(x).Any(a => computed.Contains(a) || later.Contains(a))
+            )
+            .ToList();
+
+        var step = new SelectBlock(block.From, []) { Joins = inStep, Where = applied };
+
+        var root = block.From.Alias!;
+
+        var around = block with { Joins = after, Where = [.. block.Where.Except(applied)] };
+
+        var lowered = BlockSealer.Seal(
+            step,
+            around,
+            root,
+            isMaterialized: true,
+            writesComputed: true
+        );
+
+        var source = (BlockSource)lowered.From;
+
+        // The values are now columns of the step, which has nothing left to compute. Those made of them are
+        // computed by a step over it.
+        var stepped = lowered with
+        {
+            From = source with
+            {
+                Block = source.Block with { Joins = [.. inStep.OfType<SqlJoin>()] },
+            },
+        };
+
+        return Lower(stepped);
+    }
+
+    // The joins of the step, in their order and before the values they give it, and those that wait for one of the
+    // values of the step, directly or through another that waits. 'Later' are the aliases of the latter.
+    private static (
+        IReadOnlyList<SqlJoinClause> InStep,
+        IReadOnlyList<SqlJoinClause> After,
+        HashSet<string> Later
+    ) Split(IReadOnlyList<SqlJoinClause> joins, HashSet<string> computed)
+    {
+        var tables = new List<SqlJoinClause>();
+        var values = new List<SqlJoinClause>();
+        var rest = new List<SqlJoinClause>();
+        var later = new HashSet<string>(System.StringComparer.Ordinal);
+
+        foreach (var join in joins)
+        {
+            var (alias, read, kept) = join switch
+            {
+                SqlJoin x => (x.Target.Alias!, x.On, tables),
+                ComputeJoin x => (x.Alias, x.Value, values),
+                _ => throw new System.NotSupportedException($"Unknown join: {join.GetType().Name}"),
+            };
+
+            if (SqlRewriter.Reads(read).Any(x => computed.Contains(x) || later.Contains(x)))
+            {
+                later.Add(alias);
+                rest.Add(join);
+            }
+            else
+            {
+                kept.Add(join);
+            }
+        }
+
+        return ([.. tables, .. values], rest, later);
+    }
+
+    protected override string RenderAggregate(AggregateExpr aggregate, string value) =>
+        (aggregate.Function, aggregate.ValueType == GoodbType.Decimal) switch
+        {
+            (AggregateFunction.Count, _) => "count(*)",
+            (AggregateFunction.Sum, true) => "goodb_decimal_sum(" + value + ")",
+            (AggregateFunction.Average, true) => "goodb_decimal_avg(" + value + ")",
+            (AggregateFunction.Min, true) => "goodb_decimal_min(" + value + ")",
+            (AggregateFunction.Max, true) => "goodb_decimal_max(" + value + ")",
+            (AggregateFunction.Min, _) => "min(" + value + ")",
+            (AggregateFunction.Max, _) => "max(" + value + ")",
+            (AggregateFunction.Sum, _) => Single(aggregate, "COALESCE(sum(" + value + "), 0)"),
+            _ => Single(
+                aggregate,
+                (
+                    aggregate.ValueType.IsInteger
+                        ? "CAST(sum(" + value + ") AS REAL)"
+                        : "sum(" + value + ")"
+                )
+                    + " / count("
+                    + value
+                    + ")"
+            ),
+        };
+
+    // SQLite computes in double precision.
+    private static string Single(AggregateExpr aggregate, string value) =>
+        aggregate.Type.Name == "Float" ? "goodb_single(" + value + ")" : value;
 
     public override string DynamicPlaceholderExpr(string indexExpr) =>
         "\"@p\" + "

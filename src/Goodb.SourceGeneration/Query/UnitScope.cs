@@ -20,6 +20,13 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 {
     private readonly List<SqlBind> _binds = [];
 
+    private VisibleNames _names = VisibleNames.Of(
+        new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true)
+    );
+
+    // Apart from the names: where a named collection is read, fewer rows are visible than have their alias taken.
+    private HashSet<string> _takenAliases = [unit.Alias];
+
     public IReadOnlyList<SqlBind> Binds => _binds;
 
     public UnitContext Unit => unit;
@@ -38,7 +45,74 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>Whether there is a row whose members can be read, as the update of an upsert has one.</summary>
     public bool ReadsRow { get; set; } = unit.ReadsRow;
 
+    /// <summary>
+    /// The alias of a row whose references are not joined yet, as in the <c>on</c> of its own join: the key of what
+    /// it refers to is read from its foreign key.
+    /// </summary>
+    public string? Joining { get; set; }
+
+    /// <summary>What translates the queries in parentheses and the methods of collections; a mutation has none.</summary>
+    public CollectionPlanner? Collections { get; set; }
+
+    protected override bool ReadsCollections => Collections is not null;
+
+    /// <summary>The number of values bound so far.</summary>
+    public int BindCount => _binds.Count;
+
+    /// <summary>The names of the rows that can be read here.</summary>
+    public IEnumerable<RowSymbol> Rows => _names.Rows.Values;
+
+    /// <summary>The aliases of the rows around, which a source here must not take.</summary>
+    public IEnumerable<string> Aliases => _takenAliases;
+
     protected override string Subject => unit.Name;
+
+    /// <summary>Forgets the values bound after the first <paramref name="count"/>.</summary>
+    public void Forget(int count) => _binds.RemoveRange(count, _binds.Count - count);
+
+    /// <summary>Remembers what is in scope, for <see cref="Leave"/>.</summary>
+    public (VisibleNames Names, HashSet<string> TakenAliases) Enter()
+    {
+        var outer = (_names, _takenAliases);
+        _names = _names.Copy();
+        _takenAliases = new(_takenAliases);
+
+        return outer;
+    }
+
+    public void Leave((VisibleNames Names, HashSet<string> TakenAliases) outer) =>
+        (_names, _takenAliases) = outer;
+
+    /// <summary>The names in scope as they are now, which later declarations do not change.</summary>
+    public VisibleNames Capture() => _names.Copy();
+
+    /// <summary>
+    /// Makes a copy of captured names the visible ones, which <see cref="Leave"/> ends. The aliases taken stay so.
+    /// </summary>
+    public void Use(VisibleNames names) => _names = names.Copy();
+
+    public void Declare(RowSymbol row)
+    {
+        _names.Rows[row.Name] = row;
+        _takenAliases.Add(row.SqlAlias);
+    }
+
+    public void Declare(string name, LetSymbol let) => _names.Lets[name] = let;
+
+    public RowSymbol? Row(string name) => _names.Rows.TryGetValue(name, out var row) ? row : null;
+
+    public LetSymbol? Let(string name) => _names.Lets.TryGetValue(name, out var let) ? let : null;
+
+    /// <summary>Whether an expression reads a member of a row, itself or through a <c>let</c>.</summary>
+    public bool ReadsAnyRow(Expression expression) =>
+        expression
+            .DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .Any(x =>
+                _names.Rows.TryGetValue(x.Segments[0].Text, out var row)
+                    ? x.Segments.Count > 1 || row.IsOptional
+                    : _names.Lets.TryGetValue(x.Segments[0].Text, out var let) && let.ReadsRow
+            );
 
     public override Operand? Name(NameExpression name)
     {
@@ -49,15 +123,20 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return Bare(first);
         }
 
-        if (first.Text != unit.Alias)
+        if (Row(first.Text) is not { } row)
         {
-            Report(DiagnosticDescriptors.UndeclaredAlias, first.Location, first.Text, string.Empty);
+            ReportNoRow(first);
 
             return null;
         }
 
+        if (!CheckConditionalAccess(name.Segments, row))
+        {
+            return null;
+        }
+
         var path = NavigationPath.Resolve(
-            unit.Root,
+            row.Entity,
             [.. name.Segments.Skip(1).Select(x => x.Text)],
             unit.Entities,
             out var failure
@@ -69,18 +148,218 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        var alias = JoinPath.Add(path, unit.Alias, Joins, unit.Convention);
+        if (row.SqlAlias == Joining && IsReferencedKey(path))
+        {
+            var foreignKey = EntityColumns.ForeignKeyColumn(
+                path.Hops[0].Reference,
+                unit.Convention
+            );
+
+            return new Operand(
+                new ColumnExpr(row.SqlAlias, foreignKey),
+                GoodbType.From(path.Member.DslType),
+                path.Member
+            )
+            {
+                CanBeNull = path.MayBeAbsent,
+            };
+        }
+
+        var alias = JoinPath.Add(path, row, Joins, unit.Convention);
 
         var column = EntityColumns.ValueColumn(path.Member, unit.Convention);
 
         return new Operand(
-            new ColumnExpr(QualifiesRoot || path.Hops.Count > 0 ? alias : null, column),
+            new ColumnExpr(
+                QualifiesRoot || !row.IsRoot || path.Hops.Count > 0 ? alias : null,
+                column
+            ),
             GoodbType.From(path.Member.DslType),
             path.Member
         )
         {
-            CanBeNull = path.Member.IsNullable || path.MayBeAbsent,
+            CanBeNull = path.Member.IsNullable || path.MayBeAbsent || row.IsOptional,
         };
+    }
+
+    // 'alias.reference.key', which the row holds itself.
+    private static bool IsReferencedKey(NavigationPath path) =>
+        path.Hops.Count == 1
+        && EntityColumns.SingleKey(path.Hops[0].Target)?.Name == path.Member.Name;
+
+    private void ReportNoRow(NameSegment first)
+    {
+        if (_names.Lets.ContainsKey(first.Text))
+        {
+            Invalid(first.Location, $"'{first.Text}' is a value, which has no members");
+
+            return;
+        }
+
+        Report(DiagnosticDescriptors.UndeclaredAlias, first.Location, first.Text, string.Empty);
+    }
+
+    // '?.' is written exactly where the row itself may be missing: after the alias of a left join.
+    public bool CheckConditionalAccess(EquatableArray<NameSegment> segments, RowSymbol row)
+    {
+        for (var i = 1; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+            var isExpected = i == 1 && row.IsOptional;
+
+            if (segment.IsConditional == isExpected)
+            {
+                continue;
+            }
+
+            Report(
+                isExpected
+                    ? DiagnosticDescriptors.MissingConditionalAccess
+                    : DiagnosticDescriptors.NeedlessConditionalAccess,
+                segment.Location,
+                segments[i - 1].Text,
+                segment.Text
+            );
+
+            return false;
+        }
+
+        return true;
+    }
+
+    public override Operand? RowPresence(NameExpression name)
+    {
+        if (name.Segments.Count != 1 || Row(name.Segments[0].Text) is not { IsOptional: true } row)
+        {
+            return null;
+        }
+
+        if (PresenceColumn(row.Entity) is not var (column, type))
+        {
+            Report(
+                DiagnosticDescriptors.InvalidCollectionUse,
+                name.Location,
+                $"'{name.Segments[0].Text}' has no required member that says whether the row is there"
+            );
+
+            return null;
+        }
+
+        return new Operand(new ColumnExpr(row.SqlAlias, column), GoodbType.From(type))
+        {
+            CanBeNull = true,
+        };
+    }
+
+    // A column that every row of the entity has a value in: its key, else any required member, of a key of several.
+    private (string Column, string Type)? PresenceColumn(CatalogEntity entity)
+    {
+        var property =
+            EntityColumns.SingleKey(entity.Model)
+            ?? entity.Model.Properties.FirstOrDefault(x => !x.IsNullable);
+
+        if (property is not null)
+        {
+            return (EntityColumns.ValueColumn(property, unit.Convention), property.DslType);
+        }
+
+        foreach (var reference in entity.Model.References)
+        {
+            if (
+                reference is { IsRequired: true, Kind: ReferenceKind.Ref }
+                && unit.Entities.Target(entity, reference) is { } target
+                && EntityColumns.SingleKey(target.Model) is { } key
+            )
+            {
+                return (EntityColumns.ForeignKeyColumn(reference, unit.Convention), key.DslType);
+            }
+        }
+
+        return null;
+    }
+
+    public override bool IsCollection(Expression receiver) =>
+        receiver.Unwrapped switch
+        {
+            SubqueryExpression => true,
+            NameExpression x => IsCollectionName(x),
+            _ => false,
+        };
+
+    private bool IsCollectionName(NameExpression name)
+    {
+        var first = name.Segments[0].Text;
+
+        if (name.Segments.Count == 1)
+        {
+            return Let(first)?.Collection is not null;
+        }
+
+        if (Row(first) is not { } row)
+        {
+            return false;
+        }
+
+        var owner = row.Entity;
+
+        for (var i = 1; i < name.Segments.Count; i++)
+        {
+            var reference = owner.Model.References.FirstOrDefault(x =>
+                x.Name == name.Segments[i].Text
+            );
+
+            if (reference is null)
+            {
+                return false;
+            }
+
+            if (i == name.Segments.Count - 1)
+            {
+                return reference.Kind != ReferenceKind.Ref;
+            }
+
+            if (
+                reference.Kind != ReferenceKind.Ref
+                || unit.Entities.Target(owner, reference) is not { } target
+            )
+            {
+                return false;
+            }
+
+            owner = target;
+        }
+
+        return false;
+    }
+
+    public override Operand? Aggregate(CallExpression call) =>
+        Collections is null ? RefuseCollection(call) : Collections.Aggregate(call);
+
+    public override Operand? Subquery(SubqueryExpression subquery)
+    {
+        if (Collections is null)
+        {
+            return RefuseCollection(subquery);
+        }
+
+        Report(
+            DiagnosticDescriptors.InvalidCollectionUse,
+            subquery.Location,
+            "a query in parentheses is a collection; select it as a member, or aggregate it"
+        );
+
+        return null;
+    }
+
+    private Operand? RefuseCollection(Expression expression)
+    {
+        Report(
+            DiagnosticDescriptors.UnsupportedForm,
+            expression.Location,
+            "a collection is not read in a mutation"
+        );
+
+        return null;
     }
 
     public override (Operand Left, Operand Right)? BoundAsText(Operand left, Operand right)
@@ -165,14 +444,18 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         }
 
         // 'alias.Length' is a member of the row or nothing; after a binding, it is the length of its text.
-        if (segments[0].Text != unit.Alias)
+        if (Row(segments[0].Text) is not { } row)
         {
-            return segments.Count == 2 && unit.Bindings.ContainsKey(segments[0].Text);
+            return segments.Count == 2
+                && (
+                    unit.Bindings.ContainsKey(segments[0].Text)
+                    || _names.Lets.ContainsKey(segments[0].Text)
+                );
         }
 
         return segments.Count > 2
             && NavigationPath.Resolve(
-                unit.Root,
+                row.Entity,
                 [.. segments.Skip(1).Select(x => x.Text)],
                 unit.Entities,
                 out _
@@ -239,7 +522,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>Reports a name that is no parameter and no binding, with what was most likely meant.</summary>
     public void ReportUnknown(string name, LocationInfo location)
     {
-        if (name == unit.Alias)
+        if (_names.Rows.ContainsKey(name))
         {
             Invalid(location, $"'{name}' is a row; compare one of its members");
         }
@@ -260,7 +543,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     // What a name alone can stand for, then the members of the row, each spelled as it is written.
     private IEnumerable<(string Name, string Spelled)> NamesInScope()
     {
-        var names = unit.Parameters.Select(x => x.Name).Concat(unit.Bindings.Keys);
+        var names = unit
+            .Parameters.Select(x => x.Name)
+            .Concat(unit.Bindings.Keys)
+            .Concat(_names.Lets.Keys);
 
         var members = ReadsRow
             ? unit.Root.Model.Properties.Select(x => (x.Name, $"{unit.Alias}.{x.Name}"))
@@ -356,6 +642,20 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     private Operand? Bare(NameSegment segment)
     {
+        if (Let(segment.Text) is { } let)
+        {
+            if (let.Value is null && let.Collection is not null)
+            {
+                Report(
+                    DiagnosticDescriptors.InvalidCollectionUse,
+                    segment.Location,
+                    $"'{segment.Text}' is a collection; select it as a member, or aggregate it"
+                );
+            }
+
+            return let.Value;
+        }
+
         if (unit.Bindings.TryGetValue(segment.Text, out var binding))
         {
             if (binding is { } held)
@@ -405,6 +705,30 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             "Char" => SymbolDisplay.FormatLiteral(text[0], quote: true),
             _ => SymbolDisplay.FormatLiteral(text, quote: true),
         };
+}
+
+/// <summary>A name for a row: the root, a joined row, or the row of a query in parentheses.</summary>
+/// <param name="Name">The name as it is written.</param>
+/// <param name="SqlAlias">The alias of its source in the statement.</param>
+/// <param name="Entity">What the row is of.</param>
+/// <param name="IsRoot">Whether it is the row the statement is about.</param>
+/// <param name="IsOptional">Whether there may be no such row, as after a left join.</param>
+internal sealed record RowSymbol(
+    string Name,
+    string SqlAlias,
+    CatalogEntity Entity,
+    bool IsRoot = false,
+    bool IsOptional = false
+);
+
+/// <summary>A name given by <c>let</c> or by a lambda.</summary>
+/// <param name="Value">What it holds, or null for a collection and for a value that is wrong.</param>
+/// <param name="Collection">What a collection is, to be read wherever it is used.</param>
+/// <param name="ReadsRow">Whether it depends on a row.</param>
+internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool ReadsRow)
+{
+    /// <summary>The names a collection was named among, which it is read with.</summary>
+    public VisibleNames? Among { get; init; }
 }
 
 /// <summary>The one value a <c>with</c> binding holds, as an expression reads it.</summary>

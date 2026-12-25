@@ -29,7 +29,8 @@ internal sealed class ShapeValidator(
         string recordType
     ) => Validate(nodes, entity, recordType, isElement: false);
 
-    private bool Validate(
+    /// <summary>As the other overload, for the shape of an element of a collection.</summary>
+    public bool Validate(
         EquatableArray<ShapeNode> nodes,
         CatalogEntity entity,
         string recordType,
@@ -55,6 +56,12 @@ internal sealed class ShapeValidator(
 
         foreach (var node in nodes)
         {
+            // A computed member is checked where it is translated.
+            if (node.Value is not null)
+            {
+                continue;
+            }
+
             isValid &= node.IsRef
                 ? ValidateReference(node, entity, recordType, isElement)
                 : entity.Model.Properties.Any(x => x.Name == node.Name)

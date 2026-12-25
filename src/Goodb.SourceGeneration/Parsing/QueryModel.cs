@@ -21,38 +21,35 @@ internal sealed record QueryFile(
     public bool IsValid => Diagnostics.Count == 0;
 }
 
-/// <summary>A single declared query (003: <c>from alias in Entity [where …] [order by …] select …</c>).</summary>
+/// <summary>A single declared query (003: <c>from alias in Entity … select …</c>).</summary>
 /// <param name="Name">The unit's authored snake_case name (becomes a PascalCase method via <see cref="Emit.Naming.ToPascalCase"/>).</param>
-/// <param name="RootEntity">The entity being selected (the <c>from</c> subject).</param>
-/// <param name="Alias">The subject alias declared in <c>from alias in Entity</c> (003 — member refs are alias-qualified).</param>
 /// <param name="Parameters">Declared parameters, in source order.</param>
-/// <param name="ProjectionFields">Projected field names; empty ⇒ full-entity result.</param>
-/// <param name="Filters">The condition of each <c>where</c>, in source order; all of them apply.</param>
-/// <param name="OrderBy">Order-by terms, in source order.</param>
-/// <param name="Skip">The <c>skip</c> clause, or null.</param>
-/// <param name="Take">The <c>take</c> clause, or null.</param>
-/// <param name="Shape">The 009 root-object select shape, or null for full-entity / flat-projection selects.</param>
-/// <param name="Composition">The 009 free-composition select, or null.</param>
-/// <param name="IntoType">The 009 US3 <c>into</c> target — a user-owned record type name to materialize into, or null.</param>
+/// <param name="Body">What it reads and returns.</param>
 /// <param name="Group">The 022 group that holds the query, or null.</param>
 /// <param name="NameLocation">Where the query is named.</param>
 internal sealed record QueryModel(
     string Name,
-    string RootEntity,
-    string Alias,
     EquatableArray<QueryParameter> Parameters,
-    EquatableArray<SelectedMember> ProjectionFields,
-    EquatableArray<WhereClause> Filters,
-    EquatableArray<OrderTerm> OrderBy,
-    PageBound? Skip,
-    PageBound? Take,
-    SelectShape? Shape = null,
-    FreeComposition? Composition = null,
-    string? IntoType = null,
+    QueryBlockModel Body,
     GroupName? Group = null,
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>The entity being selected (the <c>from</c> subject).</summary>
+    public string RootEntity => Body.Source;
+
+    /// <summary>The subject alias declared in <c>from alias in Entity</c> (003 — member refs are alias-qualified).</summary>
+    public string Alias => Body.Alias;
+
+    public EquatableArray<SelectedMember> ProjectionFields => Body.Select.Projection;
+
+    public SelectShape? Shape => Body.Select.Shape;
+
+    public FreeComposition? Composition => Body.Select.Composition;
+
+    /// <summary>The 009 US3 <c>into</c> target — a user-owned record type name to materialize into, or null.</summary>
+    public string? IntoType => Body.Select.IntoType;
+
     /// <summary>Whether the result is a flat projection (vs a full entity).</summary>
     public bool IsProjection => ProjectionFields.Count > 0;
 
@@ -63,14 +60,112 @@ internal sealed record QueryModel(
     public bool IsComposed => Composition is not null;
 
     /// <summary>
-    /// Whether the query needs the relational SELECT, with qualified columns and joins: a shape, a composition, or a
-    /// filter through a relationship (<c>alias.reference.member</c>).
+    /// Whether the query needs columns qualified by an alias: it returns a shape or a composition, reads through a
+    /// relationship, introduces a name, or reads a collection.
     /// </summary>
     public bool IsRelational =>
         IsShaped
         || IsComposed
-        || Filters.Any(x => x.Condition.Navigates)
-        || OrderBy.Any(x => x.Key.Navigates);
+        || Body.Select.Distinct
+        || Body.Clauses.Any(x => x is LetClause or JoinClause)
+        || IsFilteredAfterPage
+        || Body.Expressions.Any(x => x.Navigates || x.ReadsCollection);
+
+    private bool IsFilteredAfterPage =>
+        Body
+            .Clauses.SkipWhile(x => x is not (SkipClause or TakeClause))
+            .Any(x => x is WhereClause or OrderClause);
+}
+
+/// <summary>
+/// One <c>from … select</c>: the body of a query, or a query in parentheses (026).
+/// </summary>
+/// <param name="Alias">The name a row of the source has.</param>
+/// <param name="Source">An entity, or, in parentheses, a collection of a row as <c>c.orders</c>.</param>
+/// <param name="SourceSegments">The source as a path, when it is one.</param>
+/// <param name="Clauses">The clauses, in the order they are read.</param>
+/// <param name="Select">What is returned.</param>
+/// <param name="Location">Where the alias is declared.</param>
+internal sealed record QueryBlockModel(
+    string Alias,
+    string Source,
+    EquatableArray<NameSegment> SourceSegments,
+    EquatableArray<QueryClause> Clauses,
+    SelectModel Select,
+    LocationInfo Location
+)
+{
+    /// <summary>Every expression written in the block, outside the queries in parentheses inside them.</summary>
+    public IEnumerable<Expression> Expressions =>
+        Clauses
+            .SelectMany(x => x.Expressions)
+            .Concat(Select.Expressions)
+            .SelectMany(x => x.DescendantsAndSelf());
+}
+
+/// <summary>A clause between <c>from</c> and <c>select</c>.</summary>
+internal abstract record QueryClause
+{
+    /// <summary>The expressions the clause is made of.</summary>
+    public abstract IEnumerable<Expression> Expressions { get; }
+}
+
+/// <summary><c>let name = value</c>.</summary>
+internal sealed record LetClause(string Name, Expression Value, LocationInfo Location) : QueryClause
+{
+    public override IEnumerable<Expression> Expressions => [Value];
+}
+
+/// <summary><c>join alias in Entity on condition</c>, or <c>left join</c>.</summary>
+internal sealed record JoinClause(
+    string Alias,
+    string Entity,
+    bool IsLeft,
+    Expression On,
+    string OnText,
+    LocationInfo Location
+) : QueryClause
+{
+    public override IEnumerable<Expression> Expressions => [On];
+}
+
+/// <summary><c>order by</c> with its keys.</summary>
+internal sealed record OrderClause(EquatableArray<OrderTerm> Terms) : QueryClause
+{
+    public override IEnumerable<Expression> Expressions => Terms.Select(x => x.Key);
+}
+
+/// <summary><c>skip</c>.</summary>
+internal sealed record SkipClause(PageBound Bound) : QueryClause
+{
+    public override IEnumerable<Expression> Expressions => [];
+}
+
+/// <summary><c>take</c>.</summary>
+internal sealed record TakeClause(PageBound Bound) : QueryClause
+{
+    public override IEnumerable<Expression> Expressions => [];
+}
+
+/// <summary>What a <c>select</c> returns. With none of the forms, the row itself.</summary>
+internal sealed record SelectModel(
+    EquatableArray<SelectedMember> Projection,
+    SelectShape? Shape = null,
+    FreeComposition? Composition = null,
+    string? IntoType = null,
+    Expression? Value = null,
+    bool Distinct = false
+)
+{
+    public IEnumerable<Expression> Expressions =>
+        (Composition?.Members.Select(x => x.Value) ?? [])
+            .Concat(Shape is null ? [] : ComputedMembers(Shape.Nodes))
+            .Concat(Value is null ? [] : [Value]);
+
+    private static IEnumerable<Expression> ComputedMembers(EquatableArray<ShapeNode> nodes) =>
+        nodes.SelectMany(x =>
+            (x.Value is null ? [] : new[] { x.Value }).Concat(ComputedMembers(x.Children))
+        );
 }
 
 /// <summary>
@@ -108,11 +203,13 @@ internal sealed record SelectShape(string RootAlias, EquatableArray<ShapeNode> N
 /// <param name="IsRef">Whether this is a nested reference shape.</param>
 /// <param name="Children">The nested shape members (for a reference node).</param>
 /// <param name="Location">Where the shape names it.</param>
+/// <param name="Value">What a member that the shape computes holds, written as <c>name = value</c>.</param>
 internal sealed record ShapeNode(
     string Name,
     bool IsRef,
     EquatableArray<ShapeNode> Children,
-    LocationInfo Location
+    LocationInfo Location,
+    Expression? Value = null
 );
 
 /// <summary>A declared query parameter.</summary>

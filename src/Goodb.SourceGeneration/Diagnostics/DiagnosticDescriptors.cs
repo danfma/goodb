@@ -927,6 +927,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A clause or a form of the language that is not built yet (026).</summary>
+    public static readonly DiagnosticDescriptor UnsupportedForm = new(
+        id: "ORM140",
+        title: "Not supported yet",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member of the optional side of a <c>left join</c> read as if the row were always there.</summary>
+    public static readonly DiagnosticDescriptor MissingConditionalAccess = new(
+        id: "ORM141",
+        title: "Member of an optional side without conditional access",
+        messageFormat: "'{0}' may have no row, as the optional side of a 'left join'; write '{0}?.{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>?.</c> where nothing is optional.</summary>
+    public static readonly DiagnosticDescriptor NeedlessConditionalAccess = new(
+        id: "ORM142",
+        title: "Needless conditional access",
+        messageFormat: "'?.' is only written after the alias of a 'left join'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A collection or an aggregate where it cannot be.</summary>
+    public static readonly DiagnosticDescriptor InvalidCollectionUse = new(
+        id: "ORM143",
+        title: "Invalid use of a collection",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The order of a <c>distinct</c> result by something it does not return.</summary>
+    public static readonly DiagnosticDescriptor UnselectedDistinctKey = new(
+        id: "ORM144",
+        title: "Order key that distinct does not select",
+        messageFormat: "'order by' of a 'distinct' result takes a value that is selected",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary><c>@generated</c> over a member the database cannot fill (029 FR-001).</summary>
     public static readonly DiagnosticDescriptor InvalidGeneratedMember = new(
         id: "ORM155",

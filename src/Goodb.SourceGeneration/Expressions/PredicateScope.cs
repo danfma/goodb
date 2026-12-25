@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
@@ -22,6 +23,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 {
     protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
 
+    /// <summary>Whether an expression here can aggregate a collection, which a message can then advise.</summary>
+    protected virtual bool ReadsCollections => false;
+
     /// <summary>Whether a text literal may stand for a date, a time or a UUID, which the database then parses.</summary>
     public virtual bool DatabaseParsesText => false;
 
@@ -29,6 +33,32 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// Whether the expression becomes part of a table definition, where each database computes it as it is written.
     /// </summary>
     public virtual bool IsDefinition => false;
+
+    /// <summary>
+    /// What says that the row a name stands for is there, or <see langword="null"/> when it names no row that may be
+    /// missing.
+    /// </summary>
+    public virtual Operand? RowPresence(NameExpression name) => null;
+
+    /// <summary>Whether what a method is called on is a collection.</summary>
+    public virtual bool IsCollection(Expression receiver) => false;
+
+    /// <summary>A method of a collection.</summary>
+    public virtual Operand? Aggregate(CallExpression call) => NotRead(call);
+
+    /// <summary>A query in parentheses where a value is expected.</summary>
+    public virtual Operand? Subquery(SubqueryExpression subquery) => NotRead(subquery);
+
+    private Operand? NotRead(Expression expression)
+    {
+        Report(
+            DiagnosticDescriptors.UnsupportedForm,
+            expression.Location,
+            "a collection is not read here"
+        );
+
+        return null;
+    }
 
     /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
     public abstract Operand? Name(NameExpression name);
@@ -171,10 +201,16 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
                 break;
             default:
-                Invalid(
-                    segment.Location,
-                    $"'{segment.Text}' is a collection; conditions over collections are not supported"
-                );
+                var written = new NameExpression(
+                    new([.. name.Segments.Take(failure.Segment + 2)]),
+                    name.Location
+                ).Path;
+
+                var advice = ReadsCollections
+                    ? $"; ask about it with an aggregate, such as '{written}.Any(x => …)'"
+                    : ", which is not read here";
+
+                Invalid(segment.Location, $"'{segment.Text}' is a collection{advice}");
 
                 break;
         }

@@ -1,0 +1,630 @@
+# Feature 026: let, queries in parentheses, aggregates and joins.
+module store;
+
+entity Customer {
+  @primary id: Int;
+  name: String;
+  limit: Decimal;
+  rank: Int?;
+  orders: Set<Order>;
+}
+
+entity Order {
+  @primary id: Int;
+  customer: Customer;
+  total: Decimal;
+  quantity: Int;
+  day: Date;
+  code: String?;
+  weight: Double?;
+}
+
+entity Product {
+  @primary id: Int;
+  code: String;
+  price: Decimal;
+}
+
+mutation add_customer(id: Int, name: String, limit: Decimal) {
+  insert Customer c {
+    c.id = id
+    c.name = name
+    c.limit = limit
+  }
+}
+
+mutation rank_customer(id: Int, rank: Int) {
+  update Customer c
+  where c.id == id
+  set { c.rank = rank }
+}
+
+mutation add_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: Date, code: String) {
+  insert Order o {
+    o.id = id
+    o.customer = customer
+    o.total = total
+    o.quantity = quantity
+    o.day = day
+    o.code = code
+  }
+}
+
+mutation add_uncoded_order(id: Int, customer: Int, total: Decimal, quantity: Int, day: Date) {
+  insert Order o {
+    o.id = id
+    o.customer = customer
+    o.total = total
+    o.quantity = quantity
+    o.day = day
+  }
+}
+
+mutation add_product(id: Int, code: String, price: Decimal) {
+  insert Product p {
+    p.id = id
+    p.code = code
+    p.price = price
+  }
+}
+
+# let
+
+query priced_orders(factor: Decimal, least: Decimal) {
+  from o in Order
+  let gross = o.total * factor
+  where gross > least
+  order by gross descending, o.id
+  select { id = o.id, gross = gross, again = gross + gross }
+}
+
+query priced_page(factor: Decimal, take: Int) {
+  from o in Order
+  let gross = o.total * factor
+  order by gross descending, o.id
+  take take
+  select { id = o.id, gross = gross }
+}
+
+query chained(n: Int) {
+  from o in Order
+  let twice = o.quantity * 2
+  let four = twice * 2
+  let unused = o.total * 100
+  where four > n
+  let label = o.code ?? "none"
+  order by o.id
+  select { id = o.id, twice = twice, sum = four + twice, label = label, size = label.Length }
+}
+
+query names_of_owners() {
+  from o in Order
+  let owner = o.customer.name
+  let shout = owner.ToUpper()
+  where shout != "BOB"
+  order by shout, o.id
+  select { id = o.id, owner = owner, shout = shout }
+}
+
+# A page, then clauses over the page.
+query cheapest_of_the_biggest(biggest: Int, over: Int) {
+  from o in Order
+  order by o.total descending
+  take biggest
+  where o.quantity > over
+  order by o.total
+  select o
+}
+
+query filtered_page(biggest: Int) {
+  from o in Order
+  order by o.id
+  take biggest
+  where o.customer.name == "ada"
+  select { id = o.id, name = o.customer.name }
+}
+
+# A query in parentheses
+
+query recent_orders(take: Int) {
+  from c in Customer
+  order by c.id
+  take take
+  select {
+    name = c.name,
+    recent = (from o in c.orders order by o.day descending take 2 select { o.id, o.day, o.total }),
+    codes = (from o in c.orders where o.code is not null order by o.code, o.id select o.code),
+    costs = (from o in c.orders order by o.id select { id = o.id, cost = o.total * o.quantity, owner = o.customer.name })
+  }
+}
+
+query shaped_orders() {
+  from c in Customer
+  let big = (from o in c.orders where o.total > 10 order by o.total select o.total)
+  order by c.id
+  select c {
+    name,
+    big = big,
+    same = big,
+    first = (from o in c.orders order by o.id take 1 select o { id, code, customer: { name } })
+  }
+}
+
+query distinct_codes() {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    codes = (from o in c.orders where o.code is not null order by o.code descending select distinct o.code),
+    all = (from o in Order order by o.id take 1 select o.total),
+    peers = (from o in Order where o.customer.id == c.id && o.quantity > 3 select o.quantity)
+  }
+}
+
+# Aggregates
+
+query totals() {
+  from c in Customer
+  order by c.id
+  select {
+    name = c.name,
+    orders = c.orders.Count(),
+    cheap = c.orders.Count(o => o.total < 1),
+    spent = c.orders.Sum(o => o.total),
+    items = c.orders.Sum(o => o.quantity),
+    mean = c.orders.Average(o => o.total),
+    units = c.orders.Average(o => o.quantity),
+    least = c.orders.Min(o => o.total),
+    most = c.orders.Max(o => o.total),
+    first = c.orders.Min(o => o.day),
+    last_code = c.orders.Max(o => o.code),
+    any = c.orders.Any(),
+    any_cheap = c.orders.Any(o => o.total < 1),
+    all_coded = c.orders.All(o => o.code == "A" || o.code == "B")
+  }
+}
+
+query limit_spent() {
+  from c in Customer
+  let spent = c.orders.Sum(o => o.total)
+  where spent <= c.limit && c.orders.Any(o => o.quantity > 1)
+  order by spent descending, c.id
+  select { name = c.name, spent = spent, left = c.limit - spent }
+}
+
+query outer_values() {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    limits = c.orders.Sum(o => c.limit),
+    ones = c.orders.Sum(o => 1),
+    top_two = (from o in c.orders order by o.total descending take 2 select o.total).Sum(),
+    top_two_large = (from o in c.orders order by o.total descending take 2 select o).Count(o => o.total > 15),
+    codes = (from o in c.orders select distinct o.code).Count(),
+    days = (from o in c.orders let next = o.quantity + 1 where next > 2 select next).Max()
+  }
+}
+
+query by_count(least: Int) {
+  from c in Customer
+  where c.orders.Count() >= least
+  order by c.orders.Count() descending, c.id
+  select c
+}
+
+query codes_used() {
+  from o in Order
+  where o.code is not null
+  order by o.code
+  select distinct { code = o.code }
+}
+
+query page_of_totals(take: Int) {
+  from c in Customer
+  let n = c.orders.Count()
+  order by n descending, c.id
+  take take
+  select { name = c.name, n = n, twice = n + n, recent = (from o in c.orders order by o.id select o.id) }
+}
+
+# Joins
+
+query priced_by_code(least: Decimal) {
+  from o in Order
+  join p in Product on o.code == p.code
+  where p.price > least
+  order by p.price, o.id
+  select { id = o.id, price = p.price, cost = p.price * o.quantity }
+}
+
+query with_price() {
+  from o in Order
+  left join p in Product on o.code == p.code
+  order by o.id
+  select { id = o.id, product = p?.id, price = p?.price, or_zero = p?.price ?? 0 }
+}
+
+query unpriced() {
+  from o in Order
+  left join p in Product on o.code == p.code
+  where p is null
+  order by o.id
+  select o
+}
+
+query spent_on_priced(take: Int) {
+  from c in Customer
+  join o in Order on o.customer.id == c.id
+  left join p in Product on p.code == o.code
+  let price = p?.price ?? 0
+  where price > 1
+  order by price descending, o.id
+  take take
+  select { name = c.name, order_id = o.id, price = price, same = (from x in c.orders where x.code == o.code order by x.id select x.id) }
+}
+
+# Edges
+
+query guarded_after_a_query(least: optional Int, prefix: optional String) {
+  from c in Customer
+  where c.orders.Any() && c.id >= least when least
+  where c.orders.Any(o => o.code == prefix) when prefix
+  order by c.id
+  select c
+}
+
+query guarded_after_a_nested_where(least: optional Int) {
+  from c in Customer
+  where (from o in c.orders where o.total > 0 select o).Any() && c.id >= least when least
+  order by c.id
+  select c
+}
+
+query named_like_references(minimum: Decimal) {
+  from o in Order
+  join customer in Customer on customer.id == o.customer.id
+  where customer.limit >= minimum && o.customer.name == customer.name
+  order by o.id
+  select { id = o.id, a = customer.name, b = o.customer.name, others = customer.orders.Count() }
+}
+
+query through_a_reference() {
+  from o in Order
+  let siblings = o.customer.orders.Count()
+  let mine = (from x in o.customer.orders where x.total > o.total order by x.id select x.id)
+  where siblings > 1
+  order by o.id
+  select { id = o.id, siblings = siblings, bigger = mine, how_many = mine.Count() }
+}
+
+query uncorrelated() {
+  from c in Customer
+  where (from o in Order where o.customer.id == c.id && o.quantity > 3 select o).Any()
+  order by c.id
+  select { name = c.name, biggest = (from o in Order order by o.total descending take 1 select o).Max(o => o.id) }
+}
+
+query any_of_a_page(take: Int) {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    first_is_cheap = (from o in c.orders order by o.id take 1 select o).Any(o => o.total < 1),
+    later = (from o in c.orders order by o.id skip 1 take take select o).Count(),
+    after = (from o in c.orders order by o.id take 3 where o.quantity > 1 order by o.quantity descending select o.id)
+  }
+}
+
+query join_then_children(take: Int) {
+  from o in Order
+  join c in Customer on c.id == o.customer.id
+  let owner = c.name
+  let n = c.orders.Count()
+  order by n, owner, o.id
+  skip 1
+  take take
+  select { id = o.id, owner = owner, n = n, ids = (from x in c.orders order by x.id select x.id) }
+}
+
+query overflowing_sum() {
+  from c in Customer
+  order by c.id
+  select { total = c.orders.Sum(o => o.quantity) }
+}
+
+query decimal_extremes() {
+  from c in Customer
+  order by c.id
+  select {
+    sum = c.orders.Sum(o => o.total),
+    average = c.orders.Average(o => o.total),
+    least = c.orders.Min(o => o.total),
+    most = c.orders.Max(o => o.total),
+    distinct_totals = (from o in c.orders order by o.total select distinct o.total)
+  }
+}
+
+query real_values() {
+  from c in Customer
+  order by c.id
+  select { sum = c.orders.Sum(o => o.weight), mean = c.orders.Average(o => o.weight), top = c.orders.Max(o => o.weight) }
+}
+
+query codes_of(minimum: Int) {
+  from c in Customer
+  let codes = (from o in c.orders where o.quantity >= minimum select o.code)
+  where codes.Any()
+  order by codes.Count() descending, c.id
+  select { name = c.name, codes = codes, coded = codes.Count(x => x is not null) }
+}
+
+# Names that meet in the statement
+
+query codes_that_differ() {
+  from c in Customer
+  let mine = (from o in c.orders where o.code is not null select o)
+  where mine.Any(x => mine.Any(y => y.code != x.code))
+  order by c.id
+  select c
+}
+
+query members_named_like_rows() {
+  from c in Customer
+  join p in Product on p.id == c.id
+  order by c.id
+  select {
+    c = (from o in c.orders order by o.id select o.id),
+    p = (from o in c.orders order by o.id select o.quantity)
+  }
+}
+
+query aliases_that_differ_in_case(least: Int) {
+  from o in Order
+  where o.customer.orders.Count() >= least && (from O in Order where O.quantity > o.quantity select O).Any()
+  order by o.id
+  select o
+}
+
+# A parameter inside a collection, in a command that a 'when' composes.
+query above(least: Int, id: optional Int) {
+  from c in Customer
+  where c.id >= id when id
+  order by c.id
+  select {
+    id = c.id,
+    plain = (from o in c.orders where o.quantity > least select o.id),
+    ordered = (from o in c.orders where o.quantity > least order by o.id select o.id),
+    count = c.orders.Count(o => o.quantity > least)
+  }
+}
+
+query value_over_a_join() {
+  from o in Order
+  let doubled = o.quantity * 2
+  join c in Customer on c.id == doubled
+  let next = c.id + 1
+  order by o.id
+  select { a = next, b = next, c = doubled }
+}
+
+query any_distinct(skip: Int) {
+  from c in Customer
+  order by c.id
+  select {
+    second = (from o in c.orders order by o.code skip skip take 1 select distinct o.code).Any()
+  }
+}
+
+@primary(room, hour)
+entity Slot {
+  room: Int;
+  hour: Int;
+  label: String;
+}
+
+mutation add_slot(room: Int, hour: Int, label: String) {
+  insert Slot s {
+    s.room = room
+    s.hour = hour
+    s.label = label
+  }
+}
+
+query customers_without_a_slot() {
+  from c in Customer
+  left join s in Slot on s.room == c.id && s.hour == 9
+  where s is null
+  order by c.id
+  select c
+}
+
+# The values computed once keep their own names, as the rows do.
+query values_that_differ() {
+  from c in Customer
+  let mine = (from o in c.orders let n = o.quantity * 10 where n > 0 select n)
+  where mine.Any(x => mine.Any(y => y != x))
+  order by c.id
+  select c
+}
+
+query values_that_differ_in_case() {
+  from c in Customer
+  let x = c.id * 2
+  let X = c.id * 3
+  where x > 0 && X > 0
+  order by c.id
+  select { a = x, b = X }
+}
+
+# Conditions with 'when' around a value computed once, and on either side of a page.
+query guarded_around_a_value(least: optional Int, most: optional Int) {
+  from o in Order
+  where o.quantity >= least when least
+  let k = o.quantity * 3
+  where k + k <= most when most
+  order by o.id
+  select { id = o.id, k = k }
+}
+
+query guarded_after_a_fixed_condition(least: optional Int) {
+  from o in Order
+  where o.quantity > 0
+  let k = o.quantity * 3
+  where k + k > 0
+  where o.quantity >= least when least
+  order by o.id
+  select { id = o.id }
+}
+
+query guarded_around_a_page(least: optional Int, most: optional Int) {
+  from o in Order
+  where o.quantity >= least when least
+  order by o.id
+  take 4
+  where o.quantity <= most when most
+  select { id = o.id }
+}
+
+# A named collection means what it meant where it was named.
+query named_before_a_lambda() {
+  from c in Customer
+  let mine = (from o in c.orders where o.code is not null select o.code)
+  order by c.id
+  select {
+    id = c.id,
+    n = c.orders.Count(o => mine.Any(y => y == o.code)),
+    m = c.orders.Count(k => mine.Any(y => y == k.code))
+  }
+}
+
+query named_before_a_join() {
+  from c in Customer
+  let mine = (from p in c.orders select p)
+  join p in Product on p.id == c.id
+  order by c.id
+  select { id = c.id, n = mine.Count(y => y.quantity > p.id) }
+}
+
+# A source takes no alias of a row that what it is part of reads, whatever names are visible there.
+query named_with_a_join_before_a_join() {
+  from c in Customer
+  let mine = (from o in c.orders join p in Product on p.code == o.code select o)
+  join p in Product on p.id == c.id
+  order by c.id
+  select { id = c.id, n = mine.Count(y => y.quantity > p.id) }
+}
+
+query value_of_a_join_beside_a_lambda() {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    n = (from o in c.orders join p in Product on p.code == o.code select p.id)
+      .Count(v => c.orders.Any(p => p.quantity == v * 2))
+  }
+}
+
+query any_over_a_value_of_a_join() {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    a = (from o in c.orders join p in Product on o.code == p.code select p.price)
+      .Any(v => (from p in Product where p.price > v select p).Any())
+  }
+}
+
+entity Zone {
+  @primary id: Int;
+  code: String;
+  top: Decimal;
+}
+
+entity Account {
+  @primary id: Int;
+  zone: Zone;
+  tickets: Set<Ticket>;
+}
+
+entity Ticket {
+  @primary id: Int;
+  account: Account;
+  total: Decimal;
+  quantity: Int;
+}
+
+mutation add_zone(id: Int, code: String, top: Decimal) {
+  insert Zone z {
+    z.id = id
+    z.code = code
+    z.top = top
+  }
+}
+
+mutation add_account(id: Int, zone: Int) {
+  insert Account a {
+    a.id = id
+    a.zone = zone
+  }
+}
+
+mutation add_ticket(id: Int, account: Int, total: Decimal, quantity: Int) {
+  insert Ticket t {
+    t.id = id
+    t.account = account
+    t.total = total
+    t.quantity = quantity
+  }
+}
+
+query value_of_a_reference_read_by_a_page_inside() {
+  from c in Account
+  let r = c.zone.top
+  order by c.id
+  take 5
+  select {
+    id = c.id,
+    n = (from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id)
+  }
+}
+
+query count_of_a_page_inside_beside_a_collection() {
+  from c in Account
+  let r = c.zone.top
+  order by c.id
+  take 5
+  select {
+    id = c.id,
+    n = (from o in c.tickets where o.total > r order by o.id take 3 where o.quantity < c.zone.top select o.id)
+      .Count(),
+    all = (from o in c.tickets order by o.id select o.id)
+  }
+}
+
+query value_read_twice_beside_its_reference() {
+  from c in Account
+  let x = c.zone.code + "!"
+  order by c.id
+  take 3
+  select {
+    id = c.id,
+    a = x,
+    b = x,
+    code = c.zone.code,
+    all = (from o in c.tickets order by o.id select o.id)
+  }
+}
+
+query value_read_twice_of_the_reference_ordered_by() {
+  from c in Account
+  let x = c.zone.top + 1
+  order by c.zone.code, c.id
+  take 3
+  select {
+    id = c.id,
+    a = x,
+    b = x,
+    all = (from o in c.tickets order by o.id select o.id)
+  }
+}

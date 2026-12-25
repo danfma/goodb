@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Goodb.SourceGeneration.Ir;
+
+/// <summary>
+/// Replaces the columns an expression or a block reads from around it. A column of a source that a nested block
+/// defines is that block's own, and stays.
+/// </summary>
+internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
+{
+    private static readonly IReadOnlyCollection<string> None = [];
+
+    /// <summary>The aliases of the columns an expression reads and does not define itself.</summary>
+    public static IReadOnlyList<string> Reads(SqlExpr expr)
+    {
+        var aliases = new List<string>();
+
+        new SqlRewriter(x =>
+        {
+            if (x.Alias is { } alias)
+            {
+                aliases.Add(alias);
+            }
+
+            return x;
+        }).Rewrite(expr);
+
+        return aliases;
+    }
+
+    public SqlExpr Rewrite(SqlExpr expr) => Rewrite(expr, None);
+
+    public SqlSelectItem Rewrite(SqlSelectItem item) => Rewrite(item, None);
+
+    public SqlJoinClause Rewrite(SqlJoinClause join) => Rewrite(join, None);
+
+    public SqlOrderExpr Rewrite(SqlOrderExpr term) => Rewrite(term, None);
+
+    private SqlExpr Rewrite(SqlExpr expr, IReadOnlyCollection<string> own)
+    {
+        SqlExpr Next(SqlExpr x) => Rewrite(x, own);
+
+        return expr switch
+        {
+            ColumnExpr c => c.Alias is null || own.Contains(c.Alias) ? c : replace(c),
+            ComparisonExpr c => c with { Left = Next(c.Left), Right = Next(c.Right) },
+            ComparedWholeExpr c => c with { Operand = Next(c.Operand) },
+            LogicalExpr l => l with { Left = Next(l.Left), Right = Next(l.Right) },
+            NotExpr n => n with { Operand = Next(n.Operand) },
+            ConditionalExpr c => c with { Condition = Next(c.Condition) },
+            InExpr x => x with { Operand = Next(x.Operand), Items = [.. x.Items.Select(Next)] },
+            InListExpr x => x with { Operand = Next(x.Operand) },
+            ExistsExpr x => Exists(x, own),
+            GroupExpr g => g with { Inner = Next(g.Inner) },
+            IsNullExpr n => n with { Operand = Next(n.Operand) },
+            ArithmeticExpr a => a with { Left = Next(a.Left), Right = Next(a.Right) },
+            NegateExpr n => n with { Operand = Next(n.Operand) },
+            BitExpr b => b with { Left = Next(b.Left), Right = Next(b.Right) },
+            ComplementExpr c => c with { Operand = Next(c.Operand) },
+            CastExpr c => c with { Operand = Next(c.Operand) },
+            FitExpr f => f with { Operand = Next(f.Operand) },
+            ByteRangeExpr b => b with { Operand = Next(b.Operand) },
+            ConcatExpr c => c with { Left = Next(c.Left), Right = Next(c.Right) },
+            TextFunctionExpr t => t with
+            {
+                Text = Next(t.Text),
+                Argument = t.Argument is null ? null : Next(t.Argument),
+            },
+            LikeExpr l => l with { Text = Next(l.Text) },
+            CaseExpr c => new CaseExpr(Next(c.Condition), Next(c.Then), Next(c.Otherwise)),
+            CoalesceExpr c => new CoalesceExpr(Next(c.Value), Next(c.Fallback)),
+            ScalarExpr x => x with { Block = Rewrite(x.Block, own) },
+            ExistsBlockExpr x => x with { Block = Rewrite(x.Block, own) },
+            AggregateExpr a => a with { Value = a.Value is null ? null : Next(a.Value) },
+            NotTrueExpr n => n with { Condition = Next(n.Condition) },
+            RowNumberExpr r => r with { OrderBy = [.. r.OrderBy.Select(x => Rewrite(x, own))] },
+            ParamExpr
+            or LiteralExpr
+            or InstantExpr
+            or WallClockExpr
+            or DateExpr
+            or TimeExpr
+            or OneExpr => expr,
+            _ => throw new NotSupportedException($"Unknown expression: {expr.GetType().Name}"),
+        };
+    }
+
+    private SqlSelectItem Rewrite(SqlSelectItem item, IReadOnlyCollection<string> own) =>
+        item switch
+        {
+            ExpressionItem x => x with { Expr = Rewrite(x.Expr, own) },
+            CollectionItem x => new CollectionItem(Rewrite(x.Rows, own), x.Alias),
+            _ => throw new NotSupportedException($"Unknown select item: {item.GetType().Name}"),
+        };
+
+    private SqlJoinClause Rewrite(SqlJoinClause join, IReadOnlyCollection<string> own) =>
+        join switch
+        {
+            SqlJoin x => x with { On = Rewrite(x.On, own) },
+            ComputeJoin x => x with { Value = Rewrite(x.Value, own) },
+            _ => throw new NotSupportedException($"Unknown join: {join.GetType().Name}"),
+        };
+
+    private SqlOrderExpr Rewrite(SqlOrderExpr term, IReadOnlyCollection<string> own) =>
+        term with
+        {
+            Expr = Rewrite(term.Expr, own),
+        };
+
+    private SelectBlock Rewrite(SelectBlock block, IReadOnlyCollection<string> own)
+    {
+        IReadOnlyCollection<string> inside = [.. own.Concat(BlockSealer.Defines(block))];
+
+        return block with
+        {
+            // A source sees none of the joins beside it; it adds what it defines itself.
+            From = block.From is BlockSource source
+                ? source with
+                {
+                    Block = Rewrite(source.Block, own),
+                }
+                : block.From,
+            Items = [.. block.Items.Select(x => Rewrite(x, inside))],
+            Joins = [.. block.Joins.Select(x => Rewrite(x, inside))],
+            Where = [.. block.Where.Select(x => Rewrite(x, inside))],
+            OrderBy = [.. block.OrderBy.Select(x => Rewrite(x, inside))],
+        };
+    }
+
+    private ExistsExpr Exists(ExistsExpr exists, IReadOnlyCollection<string> own)
+    {
+        IReadOnlyCollection<string> inside =
+        [
+            .. own,
+            .. exists.Joins.OfType<SqlJoin>().Select(x => x.Target.Alias!),
+        ];
+
+        return new ExistsExpr(
+            [.. exists.Joins.Select(x => Rewrite(x, inside))],
+            [.. exists.Conditions.Select(x => Rewrite(x, inside))]
+        );
+    }
+}
