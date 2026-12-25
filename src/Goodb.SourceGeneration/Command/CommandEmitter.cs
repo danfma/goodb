@@ -791,7 +791,7 @@ internal static class CommandEmitter
                 .Members.Select(m =>
                 {
                     var prop = entity.Properties.First(x => x.Name == m.Name);
-                    return Col(prop.Name, prop.NameOverride, convention);
+                    return EntityColumns.ValueColumn(prop, convention);
                 })
                 .ToList();
 
@@ -899,7 +899,7 @@ internal static class CommandEmitter
         if (property is not null)
         {
             return (
-                Col(property.Name, property.NameOverride, convention),
+                EntityColumns.ValueColumn(property, convention),
                 BuildValue(assignment.Value, property.DslType, property.DslType, ref p, binds)
             );
         }
@@ -911,7 +911,7 @@ internal static class CommandEmitter
         var keyType = entities.Target(root, reference)!.KeyType;
 
         return (
-            global::Goodb.SourceGeneration.Schema.EntityColumns.ForeignKeyColumn(
+            EntityColumns.ForeignKeyColumn(
                 reference,
                 convention
             ),
@@ -1000,7 +1000,7 @@ internal static class CommandEmitter
             p++;
             where.Add(
                 new SqlCondition(
-                    Col(property.Name, property.NameOverride, convention),
+                    EntityColumns.ValueColumn(property, convention),
                     OperatorSql(filter.Op),
                     p,
                     property.DslType
@@ -1079,9 +1079,6 @@ internal static class CommandEmitter
             .Close();
         return w.ToString().TrimEnd('\n');
     }
-
-    private static string Col(string name, string? nameOverride, NamingConvention convention) =>
-        NamingConventions.Resolve(name, nameOverride, convention);
 
     private static string OperatorSql(CompareOp op) =>
         op switch

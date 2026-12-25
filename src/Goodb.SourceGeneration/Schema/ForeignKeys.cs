@@ -42,7 +42,7 @@ internal static class ForeignKeys
                     ConstraintNames.Of($"{table}_{column}", "fkey"),
                     column,
                     EntityTables.Of(target, schema, convention),
-                    NamingConventions.Resolve(key.Name, key.NameOverride, convention)
+                    EntityColumns.ValueColumn(key, convention)
                 )
             );
         }

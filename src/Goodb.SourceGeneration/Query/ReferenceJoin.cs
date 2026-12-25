@@ -38,7 +38,7 @@ internal static class ReferenceJoin
                 "=",
                 new ColumnExpr(
                     alias,
-                    NamingConventions.Resolve(key.Name, key.NameOverride, convention),
+                    EntityColumns.ValueColumn(key, convention),
                     key.DslType
                 )
             )

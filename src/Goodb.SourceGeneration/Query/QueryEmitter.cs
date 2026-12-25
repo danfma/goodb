@@ -1009,7 +1009,7 @@ internal static class QueryEmitter
                 return new ExpressionItem(
                     new ColumnExpr(
                         ownerAlias,
-                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention)
+                        EntityColumns.ValueColumn(terminal, convention)
                     )
                 );
             })
@@ -1067,7 +1067,7 @@ internal static class QueryEmitter
                 new BinaryExpr(
                     new ColumnExpr(
                         ownerAlias,
-                        NamingConventions.Resolve(terminal.Name, terminal.NameOverride, convention),
+                        EntityColumns.ValueColumn(terminal, convention),
                         terminal.DslType
                     ),
                     OperatorSql(filter.Op),
@@ -1263,14 +1263,12 @@ internal static class QueryEmitter
             _ => "=",
         };
 
-    // Resolves a column's database name from its DSL name, honoring the property's explicit override.
-    private static string ColByName(EntityModel entity, string dslName, NamingConvention convention)
-    {
-        var property = entity.Properties.FirstOrDefault(p => p.Name == dslName);
-        return property is null
-            ? NamingConventions.Resolve(dslName, null, convention)
-            : NamingConventions.Resolve(property.Name, property.NameOverride, convention);
-    }
+    // The column of a value member by its DSL name; validation has refused a name that is none.
+    private static string ColByName(
+        EntityModel entity,
+        string dslName,
+        NamingConvention convention
+    ) => EntityColumns.ValueColumn(entity.Properties.First(x => x.Name == dslName), convention);
 
     private static DiagnosticInfo Diag(
         Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,

@@ -120,7 +120,7 @@ internal static class EntityBindingEmitter
         var colByMember = new Dictionary<string, string>();
         foreach (var p in members)
         {
-            colByMember[p.Name] = Col(p, convention);
+            colByMember[p.Name] = EntityColumns.ValueColumn(p, convention);
         }
 
         foreach (var property in entity.Properties)
@@ -130,7 +130,7 @@ internal static class EntityBindingEmitter
                 continue;
             }
 
-            var col = Col(property, convention);
+            var col = EntityColumns.ValueColumn(property, convention);
             var qcol = "\"" + col + "\"";
 
             foreach (var c in property.Constraints)
@@ -477,16 +477,13 @@ internal static class EntityBindingEmitter
     {
         var defaultValue = p.IsConcurrency ? "0" : null;
         return new ColumnDef(
-            Col(p, convention),
+            EntityColumns.ValueColumn(p, convention),
             p.DslType,
             !p.IsNullable,
             p.IsPrimary,
             defaultValue
         );
     }
-
-    private static string Col(PropertyModel property, NamingConvention convention) =>
-        NamingConventions.Resolve(property.Name, property.NameOverride, convention);
 
     private static void EmitCreateSchemaSql(SourceWriter writer, CreateSchemaStatement createSchema)
     {
@@ -558,7 +555,7 @@ internal static class EntityBindingEmitter
             var select = new SelectStatement(
                 table,
                 colNames,
-                [new SqlCondition(Col(key, convention), "=", 1, key.DslType)],
+                [new SqlCondition(EntityColumns.ValueColumn(key, convention), "=", 1, key.DslType)],
                 [],
                 Limit: null,
                 Offset: null

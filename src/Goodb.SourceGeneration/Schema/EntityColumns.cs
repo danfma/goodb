@@ -57,6 +57,13 @@ internal static class EntityColumns
     }
 
     /// <summary>
+    /// The column of a value member: the one <c>annotation column("…")</c> names, as written, or else its name under
+    /// the convention.
+    /// </summary>
+    internal static string ValueColumn(PropertyModel member, NamingConvention convention) =>
+        NamingConventions.Resolve(member.Name, member.NameOverride, convention);
+
+    /// <summary>
     /// The column of a to-one reference: the one <c>annotation column("…")</c> names, as written, or else
     /// <c>&lt;ref&gt;_id</c>.
     /// </summary>
@@ -119,7 +126,7 @@ internal static class EntityColumns
     internal static List<string> SelectColumnNames(EntityModel entity, NamingConvention convention)
     {
         var names = entity
-            .Properties.Select(p => NamingConventions.Resolve(p.Name, p.NameOverride, convention))
+            .Properties.Select(x => ValueColumn(x, convention))
             .ToList();
         names.AddRange(ToOne(entity).Select(r => ForeignKeyColumn(r, convention)));
         return names;

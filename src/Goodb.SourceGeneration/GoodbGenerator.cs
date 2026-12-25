@@ -131,10 +131,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     }
 
                     foreach (
-                        var problem in NameResolution
+                        var problem in ColumnNameRules
                             .FindColumnCollisions(entity, generatorConfig.Naming)
                             .Concat(
-                                NameResolution.FindSystemColumns(entity, generatorConfig.Naming)
+                                ColumnNameRules.FindSystemColumns(entity, generatorConfig.Naming)
                             )
                     )
                     {

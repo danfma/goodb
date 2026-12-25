@@ -7,8 +7,8 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
 
-/// <summary>Build-time checks over resolved database names (FR-057).</summary>
-internal static class NameResolution
+/// <summary>Build-time checks over the column names of an entity (FR-057).</summary>
+internal static class ColumnNameRules
 {
     /// <summary>ORM116 for each member whose column is named like a system column of PostgreSQL.</summary>
     public static IEnumerable<DiagnosticInfo> FindSystemColumns(
@@ -18,7 +18,7 @@ internal static class NameResolution
     {
         var values = entity.Properties.Select(x =>
             (
-                Column: NamingConventions.Resolve(x.Name, x.NameOverride, convention),
+                Column: EntityColumns.ValueColumn(x, convention),
                 Location: x.NameLocation
             )
         );
@@ -49,22 +49,37 @@ internal static class NameResolution
     )
     {
         var values = entity.Properties.Select(x =>
-            (Member: x.Name, Column: NamingConventions.Resolve(x.Name, x.NameOverride, convention))
+            (
+                Member: x.Name,
+                Column: EntityColumns.ValueColumn(x, convention),
+                Location: x.NameLocation
+            )
         );
 
         var references = EntityColumns
             .ToOne(entity)
-            .Select(x => (Member: x.Name, Column: EntityColumns.ForeignKeyColumn(x, convention)));
+            .Select(x =>
+                (
+                    Member: x.Name,
+                    Column: EntityColumns.ForeignKeyColumn(x, convention),
+                    Location: x.NameLocation
+                )
+            );
+
+        // In the order they are written, so that the second of two members is the one reported.
+        var members = values
+            .Concat(references)
+            .OrderBy(x => x.Location?.TextSpan.Start ?? 0);
 
         var seen = new Dictionary<string, string>(SqliteNameComparer.Instance);
 
-        foreach (var (member, column) in values.Concat(references))
+        foreach (var (member, column, location) in members)
         {
             if (seen.TryGetValue(column, out var firstMember))
             {
                 yield return new DiagnosticInfo(
                     DiagnosticDescriptors.NameCollision,
-                    null,
+                    location,
                     new EquatableArray<string>([entity.Name, firstMember, member, column])
                 );
             }
