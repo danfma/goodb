@@ -46,6 +46,18 @@ internal sealed class SqlStatements
     /// <summary>Where it stands.</summary>
     public int TransactionStart { get; private set; }
 
+    /// <summary>
+    /// Whether a <c>$1</c> stands where only who sends the statement could give it a value: outside of a routine and of
+    /// a <c>PREPARE</c>, which have parameters of their own.
+    /// </summary>
+    public bool RefersToACallerParameter { get; private set; }
+
+    public void NumberedParameter()
+    {
+        Token();
+        RefersToACallerParameter |= !_isRoutine && !Is(_first, "PREPARE");
+    }
+
     /// <summary>Something that is neither a word nor a <c>;</c>.</summary>
     public void Token()
     {

@@ -34,6 +34,9 @@ internal sealed class SqlReading
     /// <summary>Where each statement that was read ends, when a <c>;</c> ends it.</summary>
     public IReadOnlyList<int> StatementEnds => _statements.Ends;
 
+    /// <summary>See <see cref="SqlStatements.RefersToACallerParameter"/>.</summary>
+    public bool RefersToACallerParameter => _statements.RefersToACallerParameter;
+
     public SqlBlockEnd Read()
     {
         while (_pos < _text.Length)
@@ -333,6 +336,7 @@ internal sealed class SqlReading
             }
 
             _pos = end;
+            _statements.NumberedParameter();
 
             return;
         }
