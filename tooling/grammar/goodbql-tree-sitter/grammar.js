@@ -207,6 +207,14 @@ module.exports = grammar({
       $.skip_clause,
       $.take_clause,
       $.with_clause,
+      $.let_clause,
+      $.join_clause,
+    ),
+
+    // `let name = value` and `[left] join alias in Entity on condition` (026).
+    let_clause: $ => seq('let', field('name', $.identifier), '=', $.expression),
+    join_clause: $ => seq(
+      optional('left'), 'join', $.identifier, 'in', $.identifier, 'on', $.expression,
     ),
 
     mutation_statement: $ => choice(
@@ -217,8 +225,9 @@ module.exports = grammar({
       $.returning_clause,
     ),
 
-    // `from alias in Source` (016).
-    from_clause: $ => seq('from', $.identifier, 'in', $.identifier),
+    // `from alias in Source` (016); in parentheses the source may be a collection, `c.orders` (026).
+    from_clause: $ => seq('from', $.identifier, 'in', alias($.source_path, $.qualified_identifier)),
+    source_path: $ => seq($.identifier, repeat(seq(choice('.', '?.'), $.identifier))),
 
     // `where <condition> [when a && b]` (016).
     where_clause: $ => seq('where', $.expression, optional($.when_clause)),
@@ -236,6 +245,7 @@ module.exports = grammar({
     // `select { … }` (free composition, 009 US2), with an optional `into` target (009 US3).
     select_clause: $ => seq(
       'select',
+      optional('distinct'),
       choice(
         $.shape_expression,
         seq($.expression, optional($.shape_expression)),
@@ -342,7 +352,22 @@ module.exports = grammar({
       $.call_expression,
       $.null_test,
       $.membership_expression,
+      $.subquery_expression,
+      $.lambda_expression,
     ),
+
+    // A query in parentheses, and the argument of a method of a collection (026).
+    // It begins with `from`: any other word of a query may be the name of a parameter, as in `(order)`.
+    subquery_expression: $ => seq(
+      '(',
+      alias($._first_statement, $.query_statement),
+      repeat($.query_statement),
+      ')',
+    ),
+    _first_statement: $ => $.from_clause,
+    lambda_expression: $ => prec.right(1, seq(
+      field('parameter', $.identifier), '=>', $.expression,
+    )),
 
     parenthesized_expression: $ => seq('(', $.expression, ')'),
 
@@ -383,7 +408,7 @@ module.exports = grammar({
     // The one function of the standard library.
     builtin_call: $ => seq('std::now', '(', ')'),
 
-    member_expression: $ => prec.left(10, seq($.expression, '.', $.identifier)),
+    member_expression: $ => prec.left(10, seq($.expression, choice('.', '?.'), $.identifier)),
     call_expression: $ => prec(11, seq(
       field('function', $.member_expression),
       '(',

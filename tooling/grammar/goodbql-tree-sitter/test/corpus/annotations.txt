@@ -272,7 +272,8 @@ query titles(order: Int) {
     (query_statement
       (from_clause
         (identifier)
-        (identifier)))
+        (qualified_identifier
+          (identifier))))
     (query_statement
       (where_clause
         (expression
