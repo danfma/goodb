@@ -270,3 +270,54 @@ mutation close_ticket(id: Int) {
   set { t.status = "closed" }
   returning t.version
 }
+
+# An ordered collection and keyed ones: the generic dictionaries of a value key and of a text key.
+entity Basket {
+  @primary id: Int;
+  @order_by(price desc)
+  lines: List<BasketLine>;
+  @key(code)
+  by_code: Map<String, BasketLine>;
+  @key(position)
+  by_position: Map<Int, BasketLine>;
+  @key(due)
+  by_due: Map<Date, BasketLine>;
+}
+
+@unique(basket, code)
+@unique(basket, position)
+@unique(basket, due)
+entity BasketLine {
+  @primary id: Int;
+  basket: Basket;
+  code: String;
+  position: Int;
+  due: Date;
+  price: Decimal;
+}
+
+mutation create_basket(id: Int) {
+  insert Basket b { b.id = id }
+}
+
+mutation create_basket_line(id: Int, basket: Int, code: String, position: Int, due: Date, price: Decimal) {
+  insert BasketLine l {
+    l.id = id
+    l.basket = basket
+    l.code = code
+    l.position = position
+    l.due = due
+    l.price = price
+  }
+}
+
+query basket_contents(id: Int) {
+  from b in Basket
+  where b.id == id
+  select b {
+    lines: { position },
+    by_code: { price },
+    by_position: { code },
+    by_due: { code }
+  }
+}

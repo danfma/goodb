@@ -8,6 +8,7 @@
 
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Sessions;
@@ -94,6 +95,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
             await Appointments(session),
             "09:00Unspecified/- 09:00Unspecified/- 09:00Unspecified/-"
         )
+        && Matches(provider, "basket", await Basket(session), "2,3,1 100/9.5 b c")
         && Matches(
             provider,
             "shares",
@@ -292,6 +294,33 @@ static async Task<string> Shares(ISession session)
     await foreach (var row in session.PaymentShares(payment))
     {
         read.Append(CultureInfo.InvariantCulture, $"{row.Third:G29}/{row.Fee:G29}/{row.Rest:G29}");
+    }
+
+    return read.ToString();
+}
+
+// A list in its order, by a Decimal, and maps of a text key, a value key and a date key.
+static async Task<string> Basket(ISession session)
+{
+    var basket = Random.Shared.Next();
+    var line = Random.Shared.Next(int.MaxValue - 3);
+    var due = new DateOnly(2024, 1, 1);
+
+    await session.CreateBasket(basket);
+    await session.CreateBasketLine(line, basket, "a", 1, due, 9.5m);
+    await session.CreateBasketLine(line + 1, basket, "b", 2, due.AddDays(1), 100m);
+    await session.CreateBasketLine(line + 2, basket, "c", 3, due.AddDays(2), 10m);
+
+    var read = new StringBuilder();
+
+    await foreach (var row in session.BasketContents(basket))
+    {
+        read.Append(string.Join(',', row.Lines.Select(x => x.Position)));
+
+        read.Append(
+            CultureInfo.InvariantCulture,
+            $" {row.ByCode["b"].Price:G29}/{row.ByCode["a"].Price:G29} {row.ByPosition[2].Code} {row.ByDue[due.AddDays(2)].Code}"
+        );
     }
 
     return read.ToString();
