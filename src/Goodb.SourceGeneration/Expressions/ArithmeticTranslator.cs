@@ -72,12 +72,15 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         var first = literalOnTheLeft ? arithmetic.Right : arithmetic.Left;
         var second = literalOnTheLeft ? arithmetic.Left : arithmetic.Right;
 
-        var firstOperand = expressions.Hinted(first, expected);
+        // Only a number takes its type from around the operation: the text of a concatenation is a String also where
+        // it is compared with a Char.
+        var number = expected is { IsNumeric: true } ? expected : null;
+        var firstOperand = expressions.Hinted(first, number);
 
         var hint =
             firstOperand is { Type.IsNumeric: true } typed && !PredicateTranslator.IsLiteral(first)
                 ? typed.Type
-                : expected;
+                : number;
 
         var secondOperand = expressions.Hinted(second, hint);
 

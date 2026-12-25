@@ -42,6 +42,22 @@ public sealed class ComparisonTypeTests
         await Assert.That(Diagnose(predicate)).IsEmpty();
     }
 
+    // The String of a concatenation is not typed by the Char it is compared with.
+    [Test]
+    [Arguments("a.words == 1 && @c == \"ab\" + a.title")]
+    [Arguments("@c == a.title + \"ab\"")]
+    [Arguments("@c == \"x\" + @c + a.title")]
+    [Arguments("@c < (a.done ? \"ab\" : \"c\") + a.title")]
+    [Arguments("\"ab\" + a.title == @c")]
+    public async Task A_text_of_a_concatenation_is_a_string_beside_a_char(string predicate)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            $"query q(@c: Char) {{ from a in Article where {predicate} select a }}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
     private static string[] Diagnose(string predicate) =>
         UnitRun.Diagnostics(
             $$"""
