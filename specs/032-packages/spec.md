@@ -56,4 +56,6 @@ The packages are **not published**. This feature makes them; publishing them is 
 
 ## Not in this feature
 
-Publishing, a publishing workflow, reserved names, signing, a package icon, API compatibility baselines.
+Publishing, a publishing workflow, reserved names, signing, a package icon, API compatibility baselines, and exact
+version ranges between the Goodb packages: a dependency states a minimum, so an application can mix versions once
+there are two of them.

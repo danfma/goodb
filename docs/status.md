@@ -43,7 +43,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Sessions and explicit transactions | **Implemented** | See [sessions and transactions](guides/sessions-and-transactions.md). |
 | `EnsureCreated` | **Implemented** | Creates what is missing; it does not change a table that exists. |
 | Migrations engine (`Goodb.Migrations`): create, apply, baseline, status, dry run | **Partial** | Applies and baselines on PostgreSQL only; SQLite gets a dry run. Forward only. |
-| `goodb` command-line tool | **Partial** | `migration create` and `status` do not yet find the model of your project; use the `MigrationRunner` API. |
+| `goodb` command-line tool | **Partial** | `create` and `status` read the schema of the compiled project; `apply` and `baseline` are for PostgreSQL. See [migrations](guides/migrations.md). |
 | Syntax highlighting for VS Code and Zed | **Implemented** | Under `tooling/`. |
 | Benchmarks against other data access libraries | **Implemented** | `tests/Goodb.Benchmarks` and `tests/Goodb.Benchmarks.PostgreSql`. |
 | NuGet packages | **Partial** | `dotnet pack Goodb.slnx` makes them and CI proves them (`tooling/packaging/verify.sh`). Not published. |
