@@ -72,6 +72,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string RenderOperand(string sql, GoodbType type) =>
         type == GoodbType.Decimal ? sql + " COLLATE " + DecimalCollation : sql;
 
+    // An explicit COLLATE decides how every expression around it compares, up to the next subquery. A text that is
+    // compared or sorted around a Decimal comparison would otherwise be compared as a number.
+    protected override string Isolate(string comparison, GoodbType type) =>
+        type == GoodbType.Decimal ? "(SELECT " + comparison + ")" : comparison;
+
     // A column converts what it is compared with to its affinity; two bound values have none, and SQLite then orders
     // every number before every text. A number compared with a Decimal is therefore made a text.
     protected override string ConvertValue(string sql, GoodbType valueType, GoodbType type) =>

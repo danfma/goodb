@@ -45,3 +45,90 @@ query phrase_endings(@whole: String, @count: optional Int) {
   take @count when @count
   select { id = p.id, ends = @whole.EndsWith(p.text) }
 }
+
+# A text comparison or sort key with a Decimal comparison inside it.
+entity Ticketing {
+  id: Int { constraint primary; }
+  price: Decimal;
+  code: String;
+}
+
+mutation add_code(@id: Int, @price: Decimal, @code: String) {
+  insert Ticketing c {
+    c.id = @id
+    c.price = @price
+    c.code = @code
+  }
+}
+
+query codes_picked(@x: String) {
+  from c in Ticketing
+  where (c.price > 0 ? c.code : c.code) == @x
+  order by c.id
+  select c
+}
+
+query codes_in_picked_order() {
+  from c in Ticketing
+  order by c.price > 0 ? c.code : c.code, c.id
+  select c
+}
+
+query codes_picked_on_the_right(@x: String) {
+  from c in Ticketing
+  where c.code == (c.price > 0 ? @x : @x)
+  order by c.id
+  select c
+}
+
+query codes_picked_in_literals() {
+  from c in Ticketing
+  where (c.price > 0 ? c.code : c.code) in ["1", "9"]
+  order by c.id
+  select c
+}
+
+query codes_picked_in(@values: List<String>) {
+  from c in Ticketing
+  where (c.price > 0 ? c.code : c.code) in @values
+  order by c.id
+  select c
+}
+
+query codes_picked_by_listed_price(@x: String) {
+  from c in Ticketing
+  where (c.price in [1] ? c.code : c.code) == @x
+  order by c.id
+  select c
+}
+
+query codes_joined(@x: String) {
+  from c in Ticketing
+  where "a" + (c.price == 1 ? c.code : c.code) == "a" + @x
+  order by c.id
+  select c
+}
+
+query code_flags(@x: String) {
+  from c in Ticketing
+  order by c.id
+  select { id = c.id, same = (c.price > 0 ? c.code : c.code) == @x, cheap = c.price < 10 }
+}
+
+query codes_priced_and_named(@x: String) {
+  from c in Ticketing
+  where !(c.price > 5) && (c.price == 1 || c.code == @x)
+  order by c.id
+  select c
+}
+
+mutation rename_picked(@x: String, @to: String) {
+  update Ticketing c
+  where (c.price > 0 ? c.code : c.code) == @x
+  set { c.code = c.price > 0 ? @to : c.code }
+}
+
+mutation delete_picked(@x: String) {
+  delete Ticketing c
+  where (c.price > 0 ? c.code : c.code) == @x
+}

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -75,6 +76,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             type
         );
     }
+
+    /// <summary>
+    /// Keeps what a dialect writes to compare as <paramref name="type"/> from deciding how the expression around it
+    /// compares. Every comparison that is a value, and not a condition of the statement, passes through here
+    /// (default: nothing to do).
+    /// </summary>
+    protected virtual string Isolate(string comparison, GoodbType type) => comparison;
 
     /// <summary>
     /// What follows the direction of a key that can be NULL, so that NULL sorts as in C# <c>OrderBy</c>: first when
@@ -459,7 +467,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             sb.Append(join.Kind == JoinKind.Left ? " LEFT JOIN " : " INNER JOIN ")
                 .Append(RenderFromItem(join.Target))
                 .Append(" ON ")
-                .Append(RenderExpr(join.On));
+                .Append(RenderCondition(join.On));
         }
     }
 
@@ -473,10 +481,31 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     // An '||' next to another condition needs its own parentheses, which the author did not have to write.
-    private string RenderConjunct(SqlExpr expr, int conjuncts, bool numbered = true) =>
+    private static string Conjunct(SqlExpr expr, int conjuncts, string sql) =>
         expr is LogicalExpr { Operator: LogicalOperator.Or } && conjuncts > 1
-            ? "(" + RenderExpr(expr, numbered) + ")"
-            : RenderExpr(expr, numbered);
+            ? "(" + sql + ")"
+            : sql;
+
+    private string RenderConjunct(SqlExpr expr, int conjuncts, bool numbered = true) =>
+        Conjunct(expr, conjuncts, RenderCondition(expr, numbered));
+
+    // A condition of the statement, down to the comparisons it is made of. Nothing around them compares, so they are
+    // written bare, which lets the database search an index for them.
+    private string RenderCondition(SqlExpr expr, bool numbered = true) =>
+        expr switch
+        {
+            LogicalExpr l => RenderLogical(l, x => RenderCondition(x, numbered)),
+            NotExpr n => "NOT " + RenderCondition(n.Operand, numbered),
+            GroupExpr g => "(" + RenderCondition(g.Inner, numbered) + ")",
+            _ => RenderBare(expr, numbered),
+        };
+
+    private static string RenderLogical(LogicalExpr logical, Func<SqlExpr, string> render) =>
+        logical.Operator == LogicalOperator.And
+            ? Conjunct(logical.Left, 2, render(logical.Left))
+                + " AND "
+                + Conjunct(logical.Right, 2, render(logical.Right))
+            : render(logical.Left) + " OR " + render(logical.Right);
 
     private string RenderFromItem(FromItem from) =>
         QualifyTable(from.Table.Schema, from.Table.Name) + " " + Quote(from.Alias);
@@ -508,6 +537,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected string RenderExpr(SqlExpr expr, bool numbered = true) =>
         expr switch
         {
+            ComparisonExpr c => Isolate(RenderBare(c, numbered), c.Type),
+            InExpr x => Isolate(RenderBare(x, numbered), x.Type),
+            InListExpr x => Isolate(RenderBare(x, numbered), x.Type),
+            _ => RenderBare(expr, numbered),
+        };
+
+    private string RenderBare(SqlExpr expr, bool numbered) =>
+        expr switch
+        {
             ColumnExpr { Alias: null } c => Quote(c.Column),
             ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
             ParamExpr p => (numbered ? Placeholder(p.Index) : Marked(p.Index))
@@ -517,10 +555,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + SqlOperator.Of(c.Operator)
                 + " "
                 + RenderCompared(c.Right, c.Type, numbered),
-            LogicalExpr { Operator: LogicalOperator.And } l => RenderConjunct(l.Left, 2, numbered)
-                + " AND "
-                + RenderConjunct(l.Right, 2, numbered),
-            LogicalExpr l => RenderExpr(l.Left, numbered) + " OR " + RenderExpr(l.Right, numbered),
+            LogicalExpr l => RenderLogical(l, x => RenderExpr(x, numbered)),
             NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
             ArithmeticExpr a => RenderArithmetic(
