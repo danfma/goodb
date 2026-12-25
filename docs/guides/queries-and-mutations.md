@@ -406,8 +406,13 @@ mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: I
 }
 ```
 
-It is one statement (`INSERT … ON CONFLICT`), so two sessions that run it for the same key do not lose each other's changes and
-neither gets an error. Nothing is read before the write.
+It is one statement (`INSERT … ON CONFLICT`), so two sessions that run it for the same key do not lose each other's changes.
+On an entity with one key, neither gets an error. Nothing is read before the write.
+
+With a second `unique` constraint, two sessions that insert the **same new row** together can fail on PostgreSQL with a unique
+violation (`23505`) on the other key, because `ON CONFLICT` watches only the key it names. This happens with `update` and with
+`ignore`. Run the call again: the row is there by then, and the call succeeds. Inside a transaction of yours, dispose it and run
+the whole unit of work again. Goodb does not retry by itself.
 
 - The members after `on conflict` are the primary key or one `unique` constraint of the entity, in any order; a reference stands for
   its foreign key (`ORM090`).
