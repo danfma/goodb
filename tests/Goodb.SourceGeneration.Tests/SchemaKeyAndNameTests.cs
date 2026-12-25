@@ -43,6 +43,10 @@ public sealed class SchemaKeyAndNameTests
     )]
     [Arguments("entity A { K n: Int { constraint min(1); constraint min(2); } }", "a_n_min_1")]
     [Arguments(
+        "entity A db(\"Members\") { K n: Int { annotation column(\"Code\"); constraint min(1); constraint min(2); } }",
+        "Members_Code_min_1"
+    )]
+    [Arguments(
         "entity T { K a_b: Int; c: Int; b_c: Int; constraint unique on (a_b, c); constraint unique on (a, b_c); a: Int; }",
         "t_a_b_c_key_1"
     )]
