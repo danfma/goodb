@@ -8,10 +8,10 @@ using TUnit.Core;
 namespace Goodb.SourceGeneration.Tests;
 
 /// <summary>
-/// What a collection named by <c>let</c> costs (026): it is translated again wherever it is used, which binds its
-/// constants no more than once and keeps no copy of the names around it.
+/// What a query costs to plan (026). A collection named by <c>let</c> is translated again wherever it is used, which
+/// binds its constants no more than once and keeps no copy of the names around it.
 /// </summary>
-public sealed class CollectionLetCostTests
+public sealed class QueryCostTests
 {
     [Test]
     [Arguments(
@@ -52,6 +52,20 @@ public sealed class CollectionLetCostTests
         await Assert.That((double)many / few).IsLessThan(8);
     }
 
+    // Asking each part of a condition about all of its own parts made a query of 512 take seconds.
+    [Test]
+    [NotInParallel]
+    public async Task The_memory_of_a_condition_does_not_grow_with_its_square()
+    {
+        var few = AllocatedBy(Condition(100));
+        var many = AllocatedBy(Condition(400));
+
+        await Assert.That((double)many / few).IsLessThan(8);
+    }
+
+    private static string Condition(int count) =>
+        $"query q() {{ from a in Article where {string.Join(" && ", Enumerable.Repeat("a.words > 1", count))} select a }}";
+
     private static long Allocated(int count)
     {
         var lets = string.Concat(
@@ -65,7 +79,11 @@ public sealed class CollectionLetCostTests
                 )
         );
 
-        var unit = $"query q() {{ from a in Article {lets} select {{ n = q0.Count() }} }}";
+        return AllocatedBy($"query q() {{ from a in Article {lets} select {{ n = q0.Count() }} }}");
+    }
+
+    private static long AllocatedBy(string unit)
+    {
         var before = GC.GetAllocatedBytesForCurrentThread();
         var diagnostics = UnitRun.DiagnosticIds(unit);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;

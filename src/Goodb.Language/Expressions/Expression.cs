@@ -48,8 +48,25 @@ internal abstract record Expression(LocationInfo Location)
             ? and.Left.Conjuncts().Concat(and.Right.Conjuncts())
             : [this];
 
-    public IEnumerable<Expression> DescendantsAndSelf() =>
-        new[] { this }.Concat(Children.SelectMany(x => x.DescendantsAndSelf()));
+    /// <summary>This expression and every part of it, each before its own parts.</summary>
+    /// <remarks>An iterator inside another for each level would pass every node up through all of them, and a long
+    /// condition is as deep as it is long.</remarks>
+    public IEnumerable<Expression> DescendantsAndSelf()
+    {
+        var pending = new Stack<Expression>();
+        pending.Push(this);
+
+        while (pending.Count > 0)
+        {
+            var next = pending.Pop();
+            yield return next;
+
+            foreach (var child in next.Children.Reverse())
+            {
+                pending.Push(child);
+            }
+        }
+    }
 
     /// <summary>Whether both say the same, wherever they are written and with whatever parentheses.</summary>
     public bool IsSameAs(Expression other)
