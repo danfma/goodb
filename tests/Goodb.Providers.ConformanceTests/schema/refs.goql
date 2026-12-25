@@ -19,6 +19,8 @@ entity Node {
 # The key is declared on the entity, and it is not a Uuid.
 entity Country {
   code: Int;
+  name: String?;
+  cities: Set<City>;
   constraint primary on (code);
 }
 
@@ -62,3 +64,34 @@ mutation add_city(id: Int, country: Int) { insert City c { c.id = id c.country =
 mutation add_region(id: Int) { insert Region r { r.id = id } }
 
 mutation add_store(id: Int, region: Int) { insert Store s { s.id = id s.region = region } }
+
+mutation name_country(code: Int, name: String) {
+  update Country c
+  where c.code == code
+  set { c.name = name }
+}
+
+mutation add_country_with_city(code: Int, city: Int) {
+  with country = (insert Country c { c.code = code })
+  insert City t { t.id = city t.country = country }
+}
+
+query cities_of_country(name: String) { from City c where c.country.name == name select c }
+
+query city_countries() {
+  from City c
+  order by c.id
+  select { city = c.id, country = c.country.name }
+}
+
+query city_shapes() {
+  from City c
+  order by c.id
+  select c { id, country: { code, name } }
+}
+
+query country_shapes() {
+  from Country c
+  order by c.code
+  select c { code, cities: { id } }
+}

@@ -21,14 +21,17 @@ internal sealed record CatalogEntity(
     string ClrName
 )
 {
-    /// <summary>The primary key member, if a single member is the key.</summary>
-    public PropertyModel? Key => Model.Properties.FirstOrDefault(x => x.IsPrimary);
+    /// <summary>
+    /// The member that is the key, or the first of the members that are; <see langword="null"/> without one.
+    /// </summary>
+    public PropertyModel? Key =>
+        EntityColumns.SingleKey(Model) ?? Model.Properties.FirstOrDefault(x => x.IsPrimary);
 
     /// <summary>
     /// The type of the column that refers to this entity: the key's, or <c>Uuid</c> when no single member is the
     /// key, as the DDL declares it.
     /// </summary>
-    public string KeyType => (EntityColumns.SingleKey(Model) ?? Key)?.DslType ?? "Uuid";
+    public string KeyType => Key?.DslType ?? "Uuid";
 }
 
 /// <summary>
