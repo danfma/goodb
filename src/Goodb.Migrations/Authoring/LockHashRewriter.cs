@@ -1,0 +1,61 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Files;
+using Goodb.SourceGeneration.Migrations.Files;
+
+namespace Goodb.Migrations.Authoring;
+
+/// <summary>
+/// <c>goodb migration lock</c> (specs/031): rewrites the hashes of the lock that are stale, and nothing else of it. A
+/// lock that disagrees with the directory in more than that is told and left.
+/// </summary>
+internal sealed class LockHashRewriter
+{
+    private readonly MigrationDirectory _directory;
+
+    public LockHashRewriter(MigrationDirectory directory) => _directory = directory;
+
+    public AuthoringResult Rewrite()
+    {
+        var files = _directory.Read();
+        var set = MigrationSet.Read(files);
+        var errors = set.Diagnostics.Where(x => x.IsError).ToList();
+
+        if (errors.Count > 0 || set.Lock is not { } read)
+        {
+            return new AuthoringResult(errors);
+        }
+
+        var text = files.First(x => x.Path == read.Path).Text;
+        var rewritten = WithHashes(text, read, set.Files.ToList());
+
+        if (rewritten == text)
+        {
+            return new AuthoringResult([]);
+        }
+
+        _directory.WriteLock(rewritten);
+
+        return new AuthoringResult([], read.Path);
+    }
+
+    // Each line stays as it is around its hash, with its end and whatever stands before the first one.
+    private static string WithHashes(
+        string text,
+        MigrationLock read,
+        IReadOnlyList<NumberedMigration> migrations
+    )
+    {
+        var lines = text.Split('\n');
+
+        foreach (var entry in read.Entries)
+        {
+            var migration = migrations.First(x => x.FileName.Name == entry.Name);
+            var line = entry.Line - 1;
+
+            lines[line] = lines[line].Replace(entry.Hash, MigrationHash.Of(migration.Text));
+        }
+
+        return string.Join('\n', lines);
+    }
+}
