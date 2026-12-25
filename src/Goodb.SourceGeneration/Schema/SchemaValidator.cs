@@ -182,6 +182,11 @@ internal static class SchemaValidator
             CheckLiterals(c, member: null, entity, diagnostics);
         }
 
+        foreach (var a in entity.References.SelectMany(x => x.Annotations))
+        {
+            ValidateAnnotation(a, diagnostics);
+        }
+
         foreach (var a in entity.Annotations)
         {
             ValidateAnnotation(a, diagnostics);

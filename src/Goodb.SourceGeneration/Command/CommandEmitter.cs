@@ -173,7 +173,7 @@ internal static class CommandEmitter
             System.StringComparer.Ordinal
         );
         // FR-020/021: an assignment target may be a value property OR a single reference (`alias.ref = expr`
-        // writes the `<ref>_id` FK column).
+        // writes its FK column).
         var singleRefs = new HashSet<string>(
             entity.References.Where(r => r.Kind == ReferenceKind.Ref).Select(r => r.Name),
             System.StringComparer.Ordinal
@@ -882,7 +882,7 @@ internal static class CommandEmitter
     }
 
     // Resolves an assignment's target database column + its value. The target is either a value property or a
-    // single reference (FR-020/021): `alias.author = expr` writes the `author_id` FK column (no json cast;
+    // single reference (FR-020/021): `alias.author = expr` writes the FK column of `author` (no json cast;
     // the value is the target's primary key).
     private static (string Column, SqlValue Value) ResolveAssignment(
         Assignment assignment,
@@ -910,7 +910,10 @@ internal static class CommandEmitter
         var keyType = entities.Target(root, reference)!.KeyType;
 
         return (
-            NamingConventions.Resolve(reference.Name, null, convention) + "_id",
+            global::Goodb.SourceGeneration.Schema.EntityColumns.ForeignKeyColumn(
+                reference,
+                convention
+            ),
             BuildValue(assignment.Value, keyType, dslType: null, ref p, binds)
         );
     }

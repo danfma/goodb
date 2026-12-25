@@ -1,0 +1,86 @@
+using System.Globalization;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>Feature 027: what may name a column.</summary>
+public sealed class ReferenceColumnDiagnosticsTests
+{
+    private const string Id = "id: Int { constraint primary; }";
+
+    [Test]
+    public async Task A_reference_takes_the_column_annotation()
+    {
+        var result = Run(
+            $$"""
+            entity A { {{Id}} }
+            entity B { {{Id}} a: A { annotation column("owner"); } }
+            """
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("as: Set<B> { annotation column(\"x\"); }")]
+    [Arguments("as: List<B> { constraint unique; }")]
+    public async Task A_collection_takes_no_annotation(string collection)
+    {
+        var result = Run(
+            $$"""
+            entity A { {{Id}} {{collection}} }
+            entity B { {{Id}} a: A; }
+            """
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM036"]);
+    }
+
+    [Test]
+    [Arguments("a: A { constraint unique; }")]
+    [Arguments("a: A { annotation other(\"x\"); }")]
+    [Arguments("a: A { annotation column(1); }")]
+    public async Task A_reference_takes_nothing_else(string reference)
+    {
+        var result = Run(
+            $$"""
+            entity A { {{Id}} }
+            entity B { {{Id}} {{reference}} }
+            """
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM036"]);
+    }
+
+    [Test]
+    [Arguments("a_id: Int; a: A;", "a_id")]
+    [Arguments("x: Int; a: A { annotation column(\"x\"); }", "x")]
+    [Arguments("a: A { annotation column(\"x\"); } b: A { annotation column(\"x\"); }", "x")]
+    [Arguments("a: A { annotation column(\"X\"); } x: Int;", "x")]
+    [Arguments("x: Int; y: Int { annotation column(\"X\"); }", "X")]
+    public async Task Two_members_of_one_column_are_reported(string members, string column)
+    {
+        var result = Run(
+            $$"""
+            entity A { {{Id}} }
+            entity B { {{Id}} {{members}} }
+            """
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM013"]);
+
+        await Assert
+            .That(result.Diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains($"'{column}'");
+    }
+
+    private static GeneratorDriverRunResult Run(string entities) =>
+        GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("app.goql", "module app;\n" + entities))
+            .RunGenerators(CSharpCompilation.Create("Test"), CancellationToken.None)
+            .GetRunResult();
+}

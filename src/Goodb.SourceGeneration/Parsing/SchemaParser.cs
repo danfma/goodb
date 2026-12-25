@@ -572,17 +572,12 @@ internal sealed class SchemaParser
             return;
         }
 
-        // Reference: constraints/annotations on references are out of scope in v1 (FR-016 → ORM036).
-        if (constraints.Count > 0 || annotations.Count > 0)
+        // Reference: it takes the column annotation (027), and constraints are out of scope (FR-016 → ORM036).
+        if (constraints.Count > 0)
         {
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                    LocationOf(typeToken),
-                    new EquatableArray<string>([
-                        $"constraints and annotations are not supported on reference member '{name}' (v1)",
-                    ])
-                )
+            ReportInvalidTarget(
+                typeToken,
+                $"constraints are not supported on reference member '{name}'"
             );
         }
 
@@ -594,6 +589,8 @@ internal sealed class SchemaParser
                 KeyType: null,
                 IsRequired: !isNullable,
                 LocationOf(typeToken),
+                nameOverride,
+                new EquatableArray<AnnotationModel>([.. annotations]),
                 nameLocation
             )
         );
@@ -635,7 +632,14 @@ internal sealed class SchemaParser
         _pos++;
 
         Expect(TokenKind.RightAngle, "'>' to close the collection type");
-        Expect(TokenKind.Semicolon, "';' after the member declaration");
+        if (Current.Kind == TokenKind.LeftBrace)
+        {
+            RefuseCollectionBlock(name, targetToken);
+        }
+        else
+        {
+            Expect(TokenKind.Semicolon, "';' after the member declaration");
+        }
 
         references.Add(
             new ReferenceModel(
@@ -645,10 +649,35 @@ internal sealed class SchemaParser
                 keyType,
                 IsRequired: false,
                 LocationOf(targetToken),
-                nameLocation
+                NameLocation: nameLocation
             )
         );
     }
+
+    // A collection has no column to name and no value to constrain.
+    private void RefuseCollectionBlock(string name, Token target)
+    {
+        var constraints = new List<ConstraintModel>();
+        var annotations = new List<AnnotationModel>();
+        ParseMemberBlock(constraints, annotations);
+
+        if (constraints.Count > 0 || annotations.Count > 0)
+        {
+            ReportInvalidTarget(
+                target,
+                $"constraints and annotations are not supported on collection member '{name}', which has no column"
+            );
+        }
+    }
+
+    private void ReportInvalidTarget(Token at, string detail) =>
+        _diagnostics.Add(
+            new DiagnosticInfo(
+                DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                LocationOf(at),
+                new EquatableArray<string>([detail])
+            )
+        );
 
     // A removed legacy member modifier (Feature 012 clean break, FR-012): `primary`, `concurrency`,
     // or trailing `db("…")`. Detected so we can emit a migration diagnostic (ORM035).

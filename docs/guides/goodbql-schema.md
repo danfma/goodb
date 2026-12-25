@@ -46,8 +46,15 @@ A module is a database schema, an entity a table and a member a column. The name
 (see [naming](naming-and-generated-code.md)).
 
 - `db("…")` after the name of an entity names its table, as written: `entity RecentPost db("recent_posts") { … }`.
-- `annotation column("…")` in the block of a value member names its column, as written:
-  `email: String { annotation column("email_address"); }`. A reference does not take it (`ORM036`).
+- `annotation column("…")` in the block of a member names its column, as written:
+  `email: String { annotation column("email_address"); }`, or on a single reference
+  `writer: User { annotation column("author_ref"); }`, where no `_id` is added. Without it the column of a reference is
+  `<reference>_id`. The C# member is `WriterId` either way. A collection has no column, so the annotation there is a build
+  error (`ORM036`), and so are two members that come to one column (`ORM013`), ignoring the case of ASCII letters as SQLite
+  does.
+
+Changing the name of a column that a migration already recorded is, to `migration create`, one column dropped and another
+added, which loses the values of the column: `apply` refuses it without `--allow-destructive`.
 
 On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `db("…")` is the
 whole name of the table: `"recent_posts"`.

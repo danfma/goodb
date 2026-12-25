@@ -193,6 +193,8 @@ internal enum ReferenceKind
 /// <param name="KeyType">For <see cref="ReferenceKind.Map"/>, the DSL key type; otherwise <see langword="null"/>.</param>
 /// <param name="IsRequired">For a single ref: required (bare) vs optional (<c>Target?</c>). Collections are optional.</param>
 /// <param name="TargetLocation">Source location of the target entity name (for located diagnostics).</param>
+/// <param name="NameOverride">The column of a single ref, from a <c>column(…)</c> annotation; null ⇒ <c>&lt;ref&gt;_id</c>.</param>
+/// <param name="Annotations">The annotations of a single ref.</param>
 /// <param name="NameLocation">Where the member is named.</param>
 internal sealed record ReferenceModel(
     string Name,
@@ -201,5 +203,7 @@ internal sealed record ReferenceModel(
     string? KeyType,
     bool IsRequired,
     LocationInfo TargetLocation,
+    string? NameOverride = null,
+    EquatableArray<AnnotationModel> Annotations = default,
     LocationInfo? NameLocation = null
 );
