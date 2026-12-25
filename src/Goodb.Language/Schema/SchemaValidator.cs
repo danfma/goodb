@@ -26,23 +26,7 @@ internal static class SchemaValidator
         var diagnostics = new List<DiagnosticInfo>();
         var keyTypes = EntityColumns.KeyTypes(entities);
 
-        foreach (var entity in entities)
-        {
-            foreach (var reference in entity.References)
-            {
-                if (!defined.Contains(reference.TargetEntity))
-                {
-                    diagnostics.Add(
-                        new DiagnosticInfo(
-                            DiagnosticDescriptors.UndefinedLinkTarget,
-                            reference.TargetLocation,
-                            new EquatableArray<string>([reference.Name, reference.TargetEntity])
-                        )
-                    );
-                }
-            }
-        }
-
+        diagnostics.AddRange(UndefinedTargets(entities, defined));
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, keyTypes))
         );
@@ -65,6 +49,21 @@ internal static class SchemaValidator
 
         return diagnostics;
     }
+
+    // A reference that is inherited is in every entity that extends, and is reported once, where it is declared.
+    private static IEnumerable<DiagnosticInfo> UndefinedTargets(
+        IReadOnlyList<EntityModel> entities,
+        HashSet<string> defined
+    ) =>
+        entities
+            .SelectMany(x => x.References)
+            .Where(x => !defined.Contains(x.TargetEntity))
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.UndefinedLinkTarget,
+                x.TargetLocation,
+                new EquatableArray<string>([x.Name, x.TargetEntity])
+            ))
+            .Distinct();
 
     // The entity is a class of its own name, which declares Equals and GetHashCode when it has a key.
     private static IEnumerable<DiagnosticInfo> UnusableTypeName(EntityModel entity)
