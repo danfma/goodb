@@ -30,7 +30,7 @@ internal static class FilledDocumentation
         foreach (var command in commands)
         {
             var entity = entityOf(command).Model;
-            var versions = entity.Properties.Where(x => x.IsConcurrency).ToList();
+            var versions = entity.Properties.Where(x => x.Fill == MemberFill.Version).ToList();
 
             if (command.Kind == CommandKind.Insert)
             {
@@ -38,10 +38,12 @@ internal static class FilledDocumentation
                     .Properties.Where(x => command.Assignments.All(a => a.Column != x.Name))
                     .ToList();
 
-                database.AddRange(left.Where(x => x.IsGenerated).Select(x => Name(entity, x)));
+                database.AddRange(
+                    left.Where(x => x.Fill == MemberFill.Database).Select(x => Name(entity, x))
+                );
 
                 schema.AddRange(
-                    left.Where(x => x.Default is not null || x.IsConcurrency)
+                    left.Where(x => x.Fill is MemberFill.Version or MemberFill.Default)
                         .Select(x => Name(entity, x) + " = " + Value(x))
                 );
 
@@ -71,11 +73,12 @@ internal static class FilledDocumentation
             : "/// <summary>" + string.Join(" ", sentences) + "</summary>";
     }
 
+    // A member that two commands fill is named once.
     private static string? Sentence(string start, List<string> members, string end) =>
-        members.Count == 0 ? null : start + string.Join(", ", members) + end;
+        members.Count == 0 ? null : start + string.Join(", ", members.Distinct()) + end;
 
     private static string Incremented(List<string> members) =>
-        members.Count == 1 ? " is incremented." : " are incremented.";
+        members.Distinct().Count() == 1 ? " is incremented." : " are incremented.";
 
     // As the schema writes it, on one line and as XML takes it.
     private static string Value(PropertyModel member) =>

@@ -556,6 +556,7 @@ internal static class CommandEmitter
             var insertShape =
                 shape
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
+
             var written = translated
                 .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
                 .ToList();

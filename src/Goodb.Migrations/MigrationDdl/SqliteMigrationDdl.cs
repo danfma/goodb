@@ -126,6 +126,8 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
             DropConstraintOperation => null,
             DropColumnOperation => null,
             AddColumnOperation { Column.PrimaryKey: true } => null,
+            // A generated column is the key, also when a constraint of the table is what says so.
+            AddColumnOperation { Column.IsGenerated: true } => null,
             // SQLite adds a column only with a constant default.
             AddColumnOperation { Column.Default: Now } => null,
             _ => base.Render(operation),

@@ -6,7 +6,8 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>
 /// The value that a column has when an insert gives none, as SQL: that of <c>@default</c>, or 0 for a
 /// <c>@concurrency</c> member (029). Like the literals of a check, it is what PostgreSQL reads, and the SQLite
-/// renderers rewrite what SQLite does not. Expects a value that the schema validator has accepted.
+/// renderers rewrite what SQLite does not. A value that the schema validator refuses is no value: the commands of the
+/// entity are still generated, and must not stop the generator.
 /// </summary>
 internal static class ColumnDefaults
 {
@@ -17,9 +18,18 @@ internal static class ColumnDefaults
 
     /// <summary>Null for a member that has none.</summary>
     public static string? Of(PropertyModel member) =>
-        member.IsConcurrency ? "0"
-        : member.Default is { } value ? Literal(member.DslType, value)
-        : null;
+        member.Fill switch
+        {
+            MemberFill.Version => "0",
+            _ when member.Default is { } value && IsAccepted(member, value) => Literal(
+                member.DslType,
+                value
+            ),
+            _ => null,
+        };
+
+    private static bool IsAccepted(PropertyModel member, MemberDefault value) =>
+        value.IsNow || ConstraintArguments.DefaultProblem(member, value) is null;
 
     private static string Literal(string dslType, MemberDefault value)
     {

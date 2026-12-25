@@ -17,13 +17,14 @@ internal static class SchemaFill
         EntityModel entity,
         NamingConvention convention
     ) =>
-        entity
-            .Properties.Where(x => x.Default is not null || x.IsConcurrency)
-            .Where(x => command.Assignments.All(a => a.Column != x.Name))
-            .Select(x => new SqlAssignment(
-                EntityColumns.ValueColumn(x, convention),
-                new FilledValue(ColumnDefaults.Of(x)!)
-            ));
+        from member in entity.Properties
+        where command.Assignments.All(a => a.Column != member.Name)
+        let value = ColumnDefaults.Of(member)
+        where value is not null
+        select new SqlAssignment(
+            EntityColumns.ValueColumn(member, convention),
+            new FilledValue(value)
+        );
 
     /// <summary>
     /// What every update of a row does besides what it assigns: each version of the stored row goes up by one.
@@ -36,7 +37,7 @@ internal static class SchemaFill
     ) => Versions(entity).Select(x => Incremented(x, convention, rowAlias));
 
     private static IEnumerable<PropertyModel> Versions(EntityModel entity) =>
-        entity.Properties.Where(x => x.IsConcurrency);
+        entity.Properties.Where(x => x.Fill == MemberFill.Version);
 
     private static SqlAssignment Incremented(
         PropertyModel member,

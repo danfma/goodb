@@ -81,6 +81,27 @@ public sealed class DefaultValueTests
     }
 
     [Test]
+    [Arguments("Int", "\"abc\"", "ORM058")]
+    [Arguments("Long", "1.5", "ORM058")]
+    [Arguments("Float", "\"x\"", "ORM058")]
+    [Arguments("Double", "\"x\"", "ORM058")]
+    [Arguments("Decimal", "\"many\"", "ORM047")]
+    [Arguments("Date", "\"x\"", "ORM058")]
+    public async Task A_refused_value_does_not_stop_the_generator(
+        string type,
+        string value,
+        string id
+    )
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ @primary id: Int; @default({value}) v: {type}; }}",
+            "mutation add() { insert E e { e.id = 1 } }"
+        );
+
+        await Assert.That(diagnostics.Select(x => x.Split(' ')[0])).IsEquivalentTo([id]);
+    }
+
+    [Test]
     [Arguments("@primary @default(1) id: Int;", "ORM156")]
     [Arguments("@primary @generated @default(1) id: Int;", "ORM156")]
     [Arguments("@primary id: Int; @concurrency @default(1) v: Int;", "ORM156")]
