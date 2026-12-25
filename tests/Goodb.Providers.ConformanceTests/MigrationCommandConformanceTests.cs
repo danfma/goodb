@@ -166,7 +166,9 @@ public sealed class MigrationCommandConformanceTests
             .IsEqualTo(Standing.Pending | Standing.Drift | Standing.Diverged);
 
         await Assert.That(status.Divergences[0].Code).IsEqualTo("ORM240");
-        await Assert.That(status.Drift.Any(x => x.Contains("app.C.a"))).IsTrue();
+        await Assert
+            .That(status.Drift.Any(x => x.Trim().StartsWith("keep a;", StringComparison.Ordinal)))
+            .IsTrue();
         await Assert.That(status.Kept).Count().IsEqualTo(1);
     }
 
@@ -181,6 +183,23 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That(string.Join('\n', status.Drift)).IsEqualTo(string.Empty);
         await Assert.That(status.IsDriftLookedAt).IsTrue();
         await Assert.That(status.IsDatabaseLookedAt).IsFalse();
+    }
+
+    // The table has that name already, and 'create' writes the annotation all the same.
+    [Test]
+    public async Task Status_tells_drift_where_create_would_write_and_no_table_changes()
+    {
+        var project = ProjectOf(
+            "module app; @table(\"c\") entity C { @primary id: Int; x: Int?; }"
+        );
+
+        var status = await new MigrationStatusReader(Directory(("base", Base))).ReadAsync(
+            null,
+            project
+        );
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.Drift);
+        await Assert.That(string.Join('\n', status.Drift)).Contains("alter @table(\"c\")");
     }
 
     [Test]

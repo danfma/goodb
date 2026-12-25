@@ -29,6 +29,9 @@ internal sealed class CreateRounds
         _state = Schemas.Replayed(migration);
     }
 
+    /// <summary>What the migrations written so far give.</summary>
+    public SchemaState State => _state;
+
     /// <summary>The migrations written so far.</summary>
     public IReadOnlyList<string> Migrations => _migrations;
 

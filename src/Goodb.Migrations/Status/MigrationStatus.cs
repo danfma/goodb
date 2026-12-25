@@ -21,7 +21,10 @@ internal sealed record MigrationStatus
     /// <summary>Why the history and the files do not agree (<c>ORM240</c>, <c>ORM241</c>, <c>ORM242</c>, <c>ORM246</c>).</summary>
     public IReadOnlyList<MigrationRefusal> Divergences { get; init; } = [];
 
-    /// <summary>What the schema of the project has and the migrations do not give, and the other way round.</summary>
+    /// <summary>
+    /// The lines of the migration that <c>create</c> would write from the schema of the project; none when it would write
+    /// nothing.
+    /// </summary>
     public IReadOnlyList<string> Drift { get; init; } = [];
 
     /// <summary>False without the schema of a project: then nothing is known of drift.</summary>
