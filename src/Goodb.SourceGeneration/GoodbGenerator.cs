@@ -275,7 +275,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     queryFile.ModuleName
                 );
 
-                var judged = QueryJudge.Judge(queryFile, allSchemas, generatorConfig);
+                var judged = QueryJudge.Judge(queryFile, allSchemas, generatorConfig).WholeFile();
 
                 foreach (var diagnostic in judged.Diagnostics)
                 {
@@ -381,7 +381,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     commandFile.ModuleName
                 );
 
-                var judged = MutationJudge.Judge(commandFile, allSchemas, generatorConfig);
+                var judged = MutationJudge
+                    .Judge(commandFile, allSchemas, generatorConfig)
+                    .WholeFile();
 
                 foreach (var diagnostic in judged.Diagnostics)
                 {

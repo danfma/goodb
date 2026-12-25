@@ -13,12 +13,22 @@ namespace Goodb.SourceGeneration.Command;
 /// <summary>What the rules say of the mutations of one file.</summary>
 /// <param name="Mutations">Those that passed, in the order declared.</param>
 /// <param name="Diagnostics">What is wrong with the others.</param>
+/// <param name="ReachesLackingEntity">
+/// Whether a mutation reaches an entity that lacks members (035); it has no plan here and nothing is said of it.
+/// </param>
 internal sealed record JudgedMutations(
     IReadOnlyList<PlannedMutation> Mutations,
-    IReadOnlyList<DiagnosticInfo> Diagnostics
+    IReadOnlyList<DiagnosticInfo> Diagnostics,
+    bool ReachesLackingEntity
 )
 {
-    public static JudgedMutations Nothing { get; } = new([], []);
+    public static JudgedMutations Nothing { get; } = new([], [], ReachesLackingEntity: false);
+
+    /// <summary>
+    /// What a build takes of a file, whose mutations are written as one class: nothing where one of them reaches an
+    /// entity that lacks members.
+    /// </summary>
+    public JudgedMutations WholeFile() => ReachesLackingEntity ? Nothing : this;
 }
 
 /// <summary>
@@ -44,48 +54,22 @@ internal static class MutationJudge
 
         var diagnostics = new List<DiagnosticInfo>();
         var mutations = new List<PlannedMutation>();
-        var convention = settings.Naming;
+        var reachesLackingEntity = false;
 
         foreach (var command in file.Commands)
         {
-            // Its name is reported with the names of the other units; there is no method to write for it.
-            if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(command.Name)))
+            var reachedBefore = entities.LackingEntitiesReached;
+            var found = new List<DiagnosticInfo>();
+            var plan = Judge(command, file.ModuleName, entities, settings.Naming, found);
+
+            // The alias is reported where it is declared, and nothing that follows from it is (035).
+            if (entities.LackingEntitiesReached > reachedBefore)
             {
+                reachesLackingEntity = true;
                 continue;
             }
 
-            if (entities.Find(command.RootEntity, file.ModuleName) is not { } root)
-            {
-                diagnostics.Add(
-                    entities.Unresolved(command.Name, command.RootEntity, command.RootLocation!)
-                );
-
-                continue;
-            }
-
-            if (!Validate(command, root, entities, diagnostics))
-            {
-                continue;
-            }
-
-            if (UntellableReturning(command, root) is { } untellable)
-            {
-                diagnostics.Add(untellable);
-                continue;
-            }
-
-            if (!ValidateBindings(command, root, file.ModuleName, entities, diagnostics))
-            {
-                continue;
-            }
-
-            var plan = MutationPlanner.Plan(
-                command,
-                file.ModuleName,
-                entities,
-                convention,
-                diagnostics
-            );
+            diagnostics.AddRange(found);
 
             if (plan is not null)
             {
@@ -93,10 +77,48 @@ internal static class MutationJudge
             }
         }
 
-        // The alias is reported where it is declared, and nothing that follows from it is (035).
-        return entities.ReachedLackingEntity
-            ? JudgedMutations.Nothing
-            : new JudgedMutations(mutations, diagnostics);
+        return new JudgedMutations(mutations, diagnostics, reachesLackingEntity);
+    }
+
+    // The plan of the mutation, or null after reporting why there is none.
+    private static PlannedMutation? Judge(
+        CommandModel command,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        // Its name is reported with the names of the other units; there is no method to write for it.
+        if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(command.Name)))
+        {
+            return null;
+        }
+
+        if (entities.Find(command.RootEntity, module) is not { } root)
+        {
+            diagnostics.Add(
+                entities.Unresolved(command.Name, command.RootEntity, command.RootLocation!)
+            );
+
+            return null;
+        }
+
+        if (!Validate(command, root, entities, diagnostics))
+        {
+            return null;
+        }
+
+        if (UntellableReturning(command, root) is { } untellable)
+        {
+            diagnostics.Add(untellable);
+
+            return null;
+        }
+
+        return ValidateBindings(command, root, module, entities, diagnostics)
+            ? MutationPlanner.Plan(command, module, entities, convention, diagnostics)
+            : null;
     }
 
     // Each `with` binding's command against its (possibly different) entity, then what each binding holds against what
