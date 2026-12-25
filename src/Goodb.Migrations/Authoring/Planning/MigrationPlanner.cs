@@ -89,7 +89,10 @@ internal sealed class MigrationPlanner
             Retable(pair);
         }
 
-        foreach (var entity in Created.Where(x => !_keys.IsReferredBy(x)))
+        var created = Created.ToList();
+        var waiting = _keys.WaitingAmong(created);
+
+        foreach (var entity in created.Where(x => !waiting.Contains(x.QualifiedName)))
         {
             Create(entity);
         }
@@ -103,7 +106,7 @@ internal sealed class MigrationPlanner
 
         WriteDeclare();
 
-        foreach (var entity in Created.Where(_keys.IsReferredBy))
+        foreach (var entity in created.Where(x => waiting.Contains(x.QualifiedName)))
         {
             Create(entity);
         }

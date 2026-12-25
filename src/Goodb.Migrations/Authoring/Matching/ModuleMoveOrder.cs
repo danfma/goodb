@@ -22,6 +22,7 @@ internal static class ModuleMoveOrder
         var waiting = project
             .Modules.Where(x => match.Moved.Contains(x.Name) && !stationary.Contains(x.Name))
             .ToList();
+
         var ordered = new List<ModuleShape>();
 
         while (waiting.Count > 0)

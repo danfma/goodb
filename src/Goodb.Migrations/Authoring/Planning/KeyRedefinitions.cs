@@ -32,6 +32,32 @@ internal sealed class KeyRedefinitions
     public bool IsReferredBy(EntityShape entity) =>
         entity.Members.Any(x => x.IsReference && Has(entity.Module, x.Type));
 
+    /// <summary>
+    /// The new entities that wait for the <c>declare</c>: those that refer to an entity of it, and those that refer to one
+    /// that waits. A foreign key is created before the <c>run</c>, when both tables have to be there.
+    /// </summary>
+    public IReadOnlySet<QualifiedEntityName> WaitingAmong(IReadOnlyList<EntityShape> created)
+    {
+        var waiting = new HashSet<QualifiedEntityName>();
+
+        while (created.FirstOrDefault(IsNextToWait) is { } next)
+        {
+            waiting.Add(next.QualifiedName);
+        }
+
+        return waiting;
+
+        bool IsNextToWait(EntityShape entity) =>
+            !waiting.Contains(entity.QualifiedName)
+            && entity.Members.Any(x =>
+                x.IsReference
+                && (
+                    Has(entity.Module, x.Type)
+                    || waiting.Contains(QualifiedEntityName.From(entity.Module, x.Type))
+                )
+            );
+    }
+
     public DeclaredMembers DeclaredIn(EntityPair pair)
     {
         var declared = new HashSet<string>();

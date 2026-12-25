@@ -616,6 +616,87 @@ public class CreateTests
             );
     }
 
+    // The default is one value, which cannot fill two rows, and neither can the 0 of a version.
+    [Test]
+    public async Task New_unique_required_member_with_a_default_or_concurrency_is_filled_too()
+    {
+        await Assert
+            .That(
+                Created(
+                    From(""),
+                    Head
+                        + "@unique @default(\"open\") a: String; @unique @concurrency version: Int; "
+                        + "@unique @default(\"open\") note: String?; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  add @unique a: String?;
+                  add @unique version: Int?;
+                  add @unique note: String?;
+                }
+
+                // Give each row that exists its own value before the members below are required.
+                todo;
+
+                alter entity Item {
+                  alter @default("open") @unique a: String;
+                  alter @concurrency @unique version: Int;
+                  alter @default("open") @unique note: String?;
+                }
+
+                """
+            );
+    }
+
+    // The foreign keys that wait are created before the 'run' of the declare, when every table has to be there.
+    [Test]
+    public async Task A_new_entity_that_reaches_a_changed_key_through_another_new_one_waits_with_it()
+    {
+        await Assert
+            .That(
+                Created(
+                    ["create module m; create entity K { @primary id: Int; }"],
+                    "module m; entity A { @primary id: Int; } entity C { @primary id: Int; b: B; } "
+                        + "entity B { @primary id: Int; k: K; c: C?; } entity K { @primary id: String; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                create entity A {
+                  @primary id: Int;
+                }
+
+                # create cannot write this change. Replace `todo` by the SQL of each database, or leave `run {}`
+                # if every database already has it (see `migration mark`).
+                declare {
+                  alter entity K {
+                    alter @primary id: String;
+                  }
+                } run {
+                  todo;
+                }
+
+                create entity C {
+                  @primary id: Int;
+                  b: B;
+                }
+
+                create entity B {
+                  @primary id: Int;
+                  k: K;
+                  c: C?;
+                }
+
+                """
+            );
+    }
+
     [Test]
     public async Task Type_that_does_not_widen_or_a_changed_key_is_declared()
     {

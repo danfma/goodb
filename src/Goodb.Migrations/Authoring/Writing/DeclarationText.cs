@@ -47,7 +47,9 @@ internal static class DeclarationText
     /// <param name="entity">The entity that declares it.</param>
     /// <param name="member">Its name.</param>
     /// <param name="isNullable">Whether it is written as optional.</param>
-    /// <param name="hasDefault">Whether its <c>@default</c> is written.</param>
+    /// <param name="hasDefault">
+    /// Whether what gives its column a default is written: <c>@default</c>, and <c>@concurrency</c>, whose default is 0.
+    /// </param>
     public static string Member(
         EntityModel entity,
         string member,
@@ -96,7 +98,10 @@ internal static class DeclarationText
             annotations.Add("@generated");
         }
 
-        annotations.AddRange(Written(constraints, ConstraintKind.Concurrency));
+        if (hasDefault)
+        {
+            annotations.AddRange(Written(constraints, ConstraintKind.Concurrency));
+        }
 
         if (property.NameOverride is { } column)
         {

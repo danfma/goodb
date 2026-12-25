@@ -212,7 +212,7 @@ internal sealed class EntityChanges
         if (isStaged)
         {
             AddOptional(member, comments);
-            Finish(member, isRequired, constraints);
+            Finish(member, constraints);
 
             return;
         }
@@ -262,15 +262,18 @@ internal sealed class EntityChanges
         );
     }
 
-    private void Finish(MemberShape member, bool isRequired, ConstraintChanges constraints)
+    // A default does not fill the rows here: it is of the column only from this stage on.
+    private void Finish(MemberShape member, ConstraintChanges constraints)
     {
+        var needsFill = !member.IsNullable;
+
         if (member.IsNullable && member.Default is null)
         {
             return;
         }
 
         var text = DeclarationText.Member(Target.Model, member.Name);
-        _changes.Complete(new ChangeLine($"alter {text};"), isRequired);
+        _changes.Complete(new ChangeLine($"alter {text};"), needsFill);
 
         // Restating a reference takes its 'unique' away, which is an annotation of the entity.
         if (member.IsReference)
@@ -279,7 +282,7 @@ internal sealed class EntityChanges
             {
                 _changes.Complete(
                     new ChangeLine($"add {DeclarationText.OfEntity(constraint.Declaration!)};"),
-                    isRequired
+                    needsFill
                 );
             }
         }
