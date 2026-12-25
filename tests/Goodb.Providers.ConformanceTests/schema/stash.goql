@@ -1,0 +1,72 @@
+# Feature 037: a collection of values is a column of its owner.
+module stash;
+
+entity Shelf {
+  @primary id: Long;
+  crates: Set<Crate>;
+}
+
+entity Crate {
+  @primary id: Long;
+  shelf: Shelf;
+  tags: Set<String>;
+  @column("image_urls") images: List<String>;
+  marks: Bag<Int>;
+  titles: Map<String, String>;
+  flags: List<Bool>;
+  letters: Set<Char>;
+  bytes: List<Byte>;
+  shorts: List<Short>;
+  longs: Set<Long>;
+  amounts: List<Decimal>;
+  ids: Set<Uuid>;
+  instants: List<DateTime>;
+  clocks: Set<LocalDateTime>;
+  days: List<Date>;
+  times: List<Time>;
+  prices: Map<Int, Decimal>;
+  log: Map<DateTime, LocalDateTime>;
+}
+
+entity Note {
+  @primary id: Long;
+  crate: Crate?;
+}
+
+query crate(id: Long) { from c in Crate where c.id == id select c }
+
+query crate_labels(id: Long) { from c in Crate where c.id == id select c { id, tags, titles } }
+
+query crate_tags(id: Long) { from c in Crate where c.id == id select { t = c.tags, p = c.prices } }
+
+query crate_let(id: Long) {
+  from c in Crate
+  let t = c.tags
+  let clocks = c.clocks
+  where c.id == id
+  select { t = t, clocks = clocks }
+}
+
+query crate_into(id: Long) {
+  from c in Crate
+  where c.id == id
+  select { tags = c.tags, titles = c.titles } into Goodb.Providers.ConformanceTests.CrateLabelsDto
+}
+
+query note_crates() {
+  from n in Note
+  order by n.id
+  select n { id, crate: { id, tags, instants, titles } }
+}
+
+query shelf_crates(id: Long) {
+  from s in Shelf
+  where s.id == id
+  select s {
+    id,
+    crates: {
+      id, tags, images, marks, titles, flags, letters, bytes, shorts, longs, amounts, ids, instants, clocks, days,
+      times, prices, log
+    }
+  }
+}

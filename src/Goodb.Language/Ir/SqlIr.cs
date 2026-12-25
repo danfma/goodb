@@ -314,6 +314,12 @@ internal sealed record ComplementExpr(SqlExpr Operand) : SqlExpr;
 internal sealed record CastExpr(SqlExpr Operand, GoodbType From, GoodbType To) : SqlExpr;
 
 /// <summary>
+/// A collection of values as one JSON text, which is how it travels as an element of a collection of entities: the
+/// arrays of PostgreSQL that differ in length make no array of arrays (037).
+/// </summary>
+internal sealed record CollectionTextExpr(SqlExpr Operand, GoodbType Type) : SqlExpr;
+
+/// <summary>
 /// A whole number of type <paramref name="From"/> where it is compared as <paramref name="To"/>, a type whose values
 /// it cannot all be told from without being told how. <paramref name="IsComputed"/> says whether it, or what it is
 /// compared with, is computed by the database.
