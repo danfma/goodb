@@ -5,13 +5,14 @@ namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
 /// Whether the value of a GoodbQL string literal is a JSON document that the column of its type takes. A
-/// <c>Json</c> is a <c>jsonb</c> on PostgreSQL, which reads the escapes of a string and holds neither U+0000 nor half
-/// of a surrogate pair; a <c>JsonText</c> keeps any document as it is written.
+/// <c>Json</c> is a <c>jsonb</c> on PostgreSQL, which reads the escapes of a string, holds neither U+0000 nor half
+/// of a surrogate pair and limits its numbers (<see cref="JsonbNumber"/>); a <c>JsonText</c> keeps any document as it
+/// is written.
 /// </summary>
 internal static class JsonDocumentText
 {
     private static readonly Regex Scalar = new(
-        @"\G(-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?|true|false|null)",
+        @"\G(-?(?<integer>0|[1-9][0-9]*)(\.(?<fraction>[0-9]+))?([eE](?<exponent>[+-]?[0-9]+))?|true|false|null)",
         RegexOptions.CultureInvariant
     );
 
@@ -31,12 +32,19 @@ internal static class JsonDocumentText
     /// <summary>What an author is told about writing one of <paramref name="dslType"/>, in a diagnostic.</summary>
     public static string HowToWrite(string dslType) =>
         "write a JSON document in quotes, with \\\" before each quote of it, such as \"{\\\"name\\\": \\\"Ada\\\"}\""
-        + (dslType == "Json" ? " (a Json takes no \\u0000 and no half of a surrogate pair)" : "");
+        + (
+            dslType == "Json"
+                ? " (a Json takes no \\u0000, no half of a surrogate pair and "
+                    + JsonbNumber.Limits
+                    + ")"
+                : ""
+        );
 
     // What is open is kept in a stack of its own instead of recursed over: a stack overflow takes the compiler down.
     public static bool IsValid(string text, string dslType)
     {
-        var strings = dslType == "Json" ? BinaryString : AnyString;
+        var isBinary = dslType == "Json";
+        var strings = isBinary ? BinaryString : AnyString;
         var closers = new Stack<char>();
         var position = 0;
 
@@ -63,7 +71,11 @@ internal static class JsonDocumentText
 
                 position++;
             }
-            else if (!Reads(next == '"' ? strings : Scalar, text, ref position))
+            else if (
+                next == '"'
+                    ? !Reads(strings, text, ref position)
+                    : !ReadsScalar(text, ref position, isBinary)
+            )
             {
                 return false;
             }
@@ -123,6 +135,26 @@ internal static class JsonDocumentText
         position++;
 
         return true;
+    }
+
+    // A number, 'true', 'false' or 'null'.
+    private static bool ReadsScalar(string text, ref int position, bool isBinary)
+    {
+        var match = Scalar.Match(text, position);
+        position += match.Length;
+
+        var integer = match.Groups["integer"];
+
+        return match.Success
+            && (
+                !isBinary
+                || !integer.Success
+                || JsonbNumber.IsHeld(
+                    integer.Value,
+                    match.Groups["fraction"].Value,
+                    match.Groups["exponent"].Value
+                )
+            );
     }
 
     private static bool Reads(Regex token, string text, ref int position)

@@ -92,6 +92,23 @@ public sealed class JsonLiteralConformanceTests
     }
 
     [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_literal_at_a_limit_of_a_number_is_compared(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddPaper(1, "1e131071");
+        await session.AddPaper(2, "1e-16383");
+
+        var largest = await Ids(session.PapersOfTheLargestNumber());
+        var smallest = await Ids(session.PapersOfTheSmallestNumber());
+
+        await Assert.That(largest).IsEqualTo("1");
+        await Assert.That(smallest).IsEqualTo("2");
+    }
+
+    [Test]
     [Arguments("postgres", """{ "why":"it's a test", "banned":true }""", true)]
     [Arguments("sqlite", """{ "why":"it's a test", "banned":true }""", false)]
     [Arguments("postgres", """{"banned": true, "why": "it's a test"}""", true)]
