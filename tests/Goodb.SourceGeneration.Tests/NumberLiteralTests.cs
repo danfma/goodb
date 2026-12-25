@@ -81,10 +81,19 @@ public sealed class NumberLiteralTests
     [Arguments("mutation m(id: Int) {\n update T t where t.id == id set { t.g = 5. } }", "5.")]
     [Arguments("query q() {\n from T t where t.g == 5. select t }", "5.")]
     [Arguments("query q() {\n from T t select { x = 5. } }", "5.")]
-    [Arguments("entity K { id: Int { constraint primary; }\n g: Double { constraint min(5.); } }", "5.")]
-    [Arguments("entity K { id: Int { constraint primary; } g: Double;\n constraint check (g > 5.); }", "5.")]
+    [Arguments(
+        "entity K { id: Int { constraint primary; }\n g: Double { constraint min(5.); } }",
+        "5."
+    )]
+    [Arguments(
+        "entity K { id: Int { constraint primary; } g: Double;\n constraint check (g > 5.); }",
+        "5."
+    )]
     [Arguments("mutation m() {\n insert T t { t.id = 1 t.g = \u0663.5 } }", "\u0663.5")]
-    [Arguments("entity K { id: Int { constraint primary; } n: Int;\n constraint check (n > \u0663); }", "\u0663")]
+    [Arguments(
+        "entity K { id: Int { constraint primary; } n: Int;\n constraint check (n > \u0663); }",
+        "\u0663"
+    )]
     public async Task Malformed_number_is_refused_once_wherever_it_is_written(
         string body,
         string number
