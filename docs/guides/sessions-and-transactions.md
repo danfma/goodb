@@ -79,9 +79,9 @@ open another session for work that runs at the same time.
   `CommitAsync` or a `BeginTransactionAsync` while a query is still being enumerated (the last one throws
   `InvalidOperationException`).
 - **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
-  PostgreSQL. While a call waits to commit, another one on the same session throws `InvalidOperationException`; only a
-  rollback or disposing the session is taken, and gives the commit up. Await the commit that was given up before using the
-  session again.
+  PostgreSQL. While a call that writes outside a transaction, `BeginTransactionAsync` or `CommitAsync` has not ended,
+  another call on the same session throws `InvalidOperationException`; only a rollback or disposing the session is taken,
+  and gives a waiting commit up. Await the commit that was given up before using the session again.
 
 ## After An Error
 
