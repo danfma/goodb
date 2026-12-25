@@ -16,10 +16,13 @@ internal static class BlockedEntities
     {
         var blockage = new Blockage();
         var match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
+        var unmoved = -1;
 
         // A module that stays keeps its tables, which may keep another from moving.
-        while (ModuleMoveRule.Apply(match, blockage))
+        while (unmoved < blockage.UnmovedModules.Count)
         {
+            unmoved = blockage.UnmovedModules.Count;
+            ModuleMoveRule.Apply(match, blockage);
             match = SchemaMatch.Between(replayed, project, blockage.UnmovedModules);
         }
 

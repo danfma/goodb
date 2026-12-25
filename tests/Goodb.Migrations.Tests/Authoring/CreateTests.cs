@@ -946,6 +946,57 @@ public class CreateTests
         }
     }
 
+    // The kept tables of a module move with it, onto whatever the schema already holds.
+    [Test]
+    public async Task A_module_whose_kept_table_would_land_on_a_kept_one_stays()
+    {
+        var text = Created(
+            [
+                "create @schema(\"s\") module m; create @schema(\"u\") module n; module m; create entity P { @primary id: Int; } module n; create entity P { @primary id: Int; } create entity R { @primary id: Int; }",
+                "module m; keep entity P; module n; keep entity P;",
+            ],
+            "@schema(\"s\") module m;",
+            "@schema(\"s\") module n; entity R { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("cannot move to the schema \"s\"");
+        await Assert.That(text).Contains("the table of the kept `m.P`");
+        await Assert.That(text).DoesNotContain("alter @schema");
+    }
+
+    [Test]
+    public async Task A_module_whose_kept_table_would_land_on_a_live_one_stays()
+    {
+        var text = Created(
+            [
+                "create @schema(\"s\") module m; create @schema(\"u\") module n; module m; create entity P { @primary id: Int; } module n; create entity P { @primary id: Int; } create entity R { @primary id: Int; }",
+                "module n; keep entity P;",
+            ],
+            "@schema(\"s\") module m; entity P { @primary id: Int; }",
+            "@schema(\"s\") module n; entity R { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("cannot move to the schema \"s\"");
+        await Assert.That(text).DoesNotContain("alter @schema");
+    }
+
+    [Test]
+    public async Task A_kept_module_comes_back_where_it_was_when_its_tables_cannot_move()
+    {
+        var text = Created(
+            [
+                "create @schema(\"s\") module m; create @schema(\"u\") module n; module m; create entity P { @primary id: Int; } module n; create entity P { @primary id: Int; }",
+                "module n; keep entity P; keep module n;",
+            ],
+            "@schema(\"s\") module m; entity P { @primary id: Int; }",
+            "@schema(\"s\") module n; entity R { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("restore module n;");
+        await Assert.That(text).Contains("cannot move to the schema \"s\"");
+        await Assert.That(text).DoesNotContain("alter @schema");
+    }
+
     // An exchange is two statements that only make sense together: the replay takes them, and apply renames through a
     // name aside, so the rows stay with their entity (specs/031).
     [Test]
