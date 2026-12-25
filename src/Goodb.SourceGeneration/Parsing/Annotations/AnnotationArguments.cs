@@ -14,7 +14,13 @@ internal static class AnnotationArguments
         AnnotationDefinition definition,
         Annotation annotation,
         AnnotationTarget target
-    ) => NamedFault(definition, annotation) ?? PositionalFault(definition, annotation, target);
+    ) =>
+        CommaFault(annotation)
+        ?? NamedFault(definition, annotation)
+        ?? PositionalFault(definition, annotation, target);
+
+    private static string? CommaFault(Annotation annotation) =>
+        annotation.EndsInComma ? "a ',' has an argument after it" : null;
 
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)
     {
@@ -98,7 +104,10 @@ internal static class AnnotationArguments
         }
 
         if (
-            definition.Name is AnnotationCatalog.Table or AnnotationCatalog.Schema
+            definition.Name
+                is AnnotationCatalog.Column
+                    or AnnotationCatalog.Schema
+                    or AnnotationCatalog.Table
             && positional.Any(x => x.Value.Length == 0)
         )
         {

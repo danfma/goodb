@@ -59,6 +59,7 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
   say which members: `@primary` and `@unique` by identifiers, `@check` by the expression. Every name is checked (`ORM031`).
 - **FR-003**: Positional arguments come first. The named ones are `name:` (what `as` did), on every constraint, and `schema:`, in
   `@table`. Both take a text.
+  Arguments are separated by `,` as in C#: none ends them, and empty parentheses may stay where no argument is needed.
 - **FR-004**: The constraints are `@primary`, `@concurrency`, `@unique`, `@check`, `@one_of`, `@min`, `@max`, `@min_exclusive`,
   `@max_exclusive`, `@min_length`, `@max_length`, `@length`, `@range` and `@regex`, with the meaning they had. The others are
   `@column("…")` on a member or a to-one reference, `@table(…)` on an entity (`@table("t")`, `@table("t", schema: "s")`,
@@ -73,10 +74,14 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 - **FR-007**: An unknown annotation is `ORM106` and names the closest one.
 - **FR-008**: One that can be there once, written twice over one declaration, is `ORM107`. All can be there once, save `@check`, and save
   `@unique` over an entity.
-- **FR-009**: An annotation with no declaration after it is `ORM108`.
-- **FR-010**: Wrong arguments are `ORM109`: an unknown or repeated named one, a positional one after a named one, too few or too many, or
-  a text where a member is named. `@min`, `@max`, `@min_exclusive`, `@max_exclusive`, `@min_length`, `@max_length`, `@length`, `@regex`,
-  `@column` and `@schema` take one; `@range` two; `@one_of` one or more; `@primary`, `@concurrency` and `@unique` none over a member.
+- **FR-009**: An annotation with no declaration after it is `ORM108`, one for each.
+- **FR-010**: Wrong arguments are `ORM109`: an unknown or repeated named one, a positional one after a named one, a text
+  where a member is named, a `,` before the `)`, an empty database name, or too few or too many for `@column`, `@table` and
+  `@schema`, which take one, `@table` also none with a `schema:`. What a constraint takes is `ORM118`: `@min`, `@max`,
+  `@min_exclusive`, `@max_exclusive`, `@min_length`, `@max_length`, `@length` and `@regex` take one value; `@range` two;
+  `@one_of` one or more; `@primary`, `@concurrency` and `@unique` none over a member; `@check` an expression, which is read
+  as the one of `where`. Only `, name: "…"` may follow that expression; anything else is one `ORM001`. After parentheses
+  that cannot be read, reading goes on past their `)`.
 - **FR-011**: Each old form is one `ORM105` that shows the new text of that declaration, and no other diagnostic. This includes the
   modifiers removed in 012 (`primary`, `concurrency`, `db("…")` after a type). `ORM029` and `ORM035` are retired.
 
@@ -89,7 +94,8 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 ### Converter
 
 - **FR-014**: `tooling/convert-annotations` MUST rewrite the old forms of `.goql` files, of GoodbQL inside C# string literals and of
-  Markdown code blocks, keeping comments, blank lines and everything else. A converted file is left as it is.
+  Markdown code blocks, keeping comments, blank lines and everything else. A converted file is left as it is. A C# string that cannot be read
+  with certainty (its end or that of a hole not found, an escape C# does not have) MUST be left as it is and reported.
 - **FR-015**: What it cannot convert without changing the generated code, it MUST leave as it is and report: an entity-level statement
   in a fragment without its `entity`, a member-level constraint with `on (…)`, and an entity-level constraint other than `primary`, `unique`
   or `check`.

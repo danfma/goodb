@@ -297,25 +297,34 @@ internal sealed partial class UnitParser
     {
         var annotations = SkipAnnotations();
 
-        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
+        // The SchemaParser does not look inside a group.
+        if (IsKeyword("query") || IsKeyword("mutation") || IsKeyword("group"))
         {
-            // The SchemaParser does not look inside a group.
-            foreach (var annotation in annotations)
-            {
-                _diagnostics.Add(
-                    new DiagnosticInfo(
-                        DiagnosticDescriptors.AnnotationWithoutDeclaration,
-                        annotation.Location,
-                        new EquatableArray<string>([annotation.Name])
-                    )
-                );
-            }
-
-            return;
+            RefuseAnnotations(annotations);
+        }
+        else
+        {
+            RefuseDangling(annotations);
         }
 
-        RefuseAnnotations(annotations);
-        ParseUnit(queries, commands, inGroup: true);
+        if (Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
+        {
+            ParseUnit(queries, commands, inGroup: true);
+        }
+    }
+
+    private void RefuseDangling(IReadOnlyList<Annotation> annotations)
+    {
+        foreach (var annotation in annotations)
+        {
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.AnnotationWithoutDeclaration,
+                    annotation.Location,
+                    new EquatableArray<string>([annotation.Name])
+                )
+            );
+        }
     }
 
     // '@' belongs to the annotations of the schema. A unit that writes it is read as if it had not, so that the prefix

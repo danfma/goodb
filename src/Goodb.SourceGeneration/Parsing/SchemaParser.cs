@@ -123,6 +123,7 @@ internal sealed class SchemaParser
             }
             else
             {
+                RefuseDangling(annotations);
                 _tokens.Error("expected 'entity' after 'abstract'");
             }
         }
@@ -137,6 +138,12 @@ internal sealed class SchemaParser
             || _tokens.IsKeyword("group")
         )
         {
+            // Nothing is declared by the removed 'command', which the UnitParser refuses.
+            if (_tokens.IsKeyword("command"))
+            {
+                RefuseDangling(annotations);
+            }
+
             // Units (queries/mutations) share the unified .goql file; they are owned by the UnitParser, which
             // refuses their annotations. Skip their balanced { … } body here.
             SkipUnitDeclaration();
@@ -666,7 +673,7 @@ internal sealed class SchemaParser
         {
             var modifier = _tokens.Current.Text;
             var block = ReadRemovedModifiers();
-            _tokens.SkipStatement();
+            SkipPastEndOfModifiers();
             ReportRemoved(location, modifier, $"'{Joined(annotations, block)}{name}: {type};'");
 
             return block;
@@ -675,6 +682,18 @@ internal sealed class SchemaParser
         _tokens.Expect(TokenKind.Semicolon, "';' after the member");
 
         return new RemovedBlock([]);
+    }
+
+    // Anything else after them is an error, not to be swallowed without a word.
+    private void SkipPastEndOfModifiers()
+    {
+        if (
+            _tokens.Current.Kind != TokenKind.RightBrace
+            && !_tokens.Expect(TokenKind.Semicolon, "';' after the member")
+        )
+        {
+            _tokens.SkipStatement();
+        }
     }
 
     // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
@@ -822,7 +841,7 @@ internal sealed class SchemaParser
                         AnnotationCatalog.Column,
                         null,
                         column,
-                        $"@column(\"{column}\")",
+                        column is null ? string.Empty : $"@column(\"{column}\")",
                         location
                     )
                 );
@@ -852,20 +871,21 @@ internal sealed class SchemaParser
     private void ReportRemoved(LocationInfo location, string removed, string newText) =>
         _tokens.Report(DiagnosticDescriptors.RemovedDeclarationSyntax, location, removed, newText);
 
-    private void RefuseDangling(List<Annotation> annotations)
+    private void RefuseDangling(IReadOnlyList<Annotation> annotations)
     {
-        if (annotations.Count == 0 || _isLost)
+        if (_isLost)
         {
             return;
         }
 
-        var last = annotations[annotations.Count - 1];
-
-        _tokens.Report(
-            DiagnosticDescriptors.AnnotationWithoutDeclaration,
-            last.Location,
-            last.Name
-        );
+        foreach (var annotation in annotations)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.AnnotationWithoutDeclaration,
+                annotation.Location,
+                annotation.Name
+            );
+        }
     }
 
     private static bool TryCollectionKind(string text, out ReferenceKind kind)
@@ -903,7 +923,7 @@ internal sealed class SchemaParser
         string.Concat(
             annotations
                 .Select(x => x.Text)
-                .Concat(block.Statements.Select(x => x.NewText))
+                .Concat(block.Statements.Select(x => x.NewText).Where(x => x.Length > 0))
                 .Select(x => x + " ")
         );
 

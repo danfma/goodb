@@ -76,6 +76,7 @@ internal static class AnnotationReader
         var hasParentheses = tokens.Accept(TokenKind.LeftParen);
         var opened = tokens.Position;
         Expression? check = null;
+        var endsInComma = false;
         var isMalformed = false;
 
         if (!hasParentheses && name.Text == "check")
@@ -86,16 +87,19 @@ internal static class AnnotationReader
 
         if (hasParentheses)
         {
-            var isRead = name.Text != "check" || TryReadCheck(tokens, out check);
+            var isRead =
+                (name.Text != "check" || TryReadCheck(tokens, out check))
+                && ReadArguments(tokens, arguments);
 
-            if (isRead)
+            endsInComma =
+                tokens.Previous.Kind == TokenKind.Comma
+                && tokens.Current.Kind == TokenKind.RightParen;
+
+            isMalformed =
+                !isRead || !tokens.Expect(TokenKind.RightParen, $"')' to close '@{name.Text}('");
+
+            if (isMalformed)
             {
-                ReadArguments(tokens, arguments);
-                tokens.Expect(TokenKind.RightParen, $"')' to close '@{name.Text}('");
-            }
-            else
-            {
-                isMalformed = true;
                 tokens.SkipPastClosingParenthesis(opened);
             }
         }
@@ -106,6 +110,7 @@ internal static class AnnotationReader
             check,
             tokens.TextFrom(at),
             tokens.LocationOf(name),
+            endsInComma,
             isMalformed
         );
     }
@@ -148,7 +153,8 @@ internal static class AnnotationReader
         return isFollowed;
     }
 
-    private static void ReadArguments(TokenStream tokens, List<AnnotationArgument> arguments)
+    // False when an argument could not be read, which is then reported.
+    private static bool ReadArguments(TokenStream tokens, List<AnnotationArgument> arguments)
     {
         while (tokens.Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
         {
@@ -156,16 +162,18 @@ internal static class AnnotationReader
 
             if (ReadValue(tokens, name) is not { } argument)
             {
-                return;
+                return false;
             }
 
             arguments.Add(argument);
 
             if (!tokens.Accept(TokenKind.Comma))
             {
-                return;
+                break;
             }
         }
+
+        return true;
     }
 
     private static string? ReadArgumentName(TokenStream tokens)
