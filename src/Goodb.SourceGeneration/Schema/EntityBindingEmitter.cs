@@ -396,10 +396,12 @@ internal static class EntityBindingEmitter
                     break;
                 case CheckTokenKind.String:
                     parts.Add(
-                        member
-                            is {
-                                DslType: "DateTime" or "LocalDateTime" or "Uuid" or "Date" or "Time"
-                            }
+                        member?.DslType
+                            is "DateTime"
+                                or "LocalDateTime"
+                                or "Uuid"
+                                or "Date"
+                                or "Time"
                             ? Literal(t.Text, member)
                             : Quoted(t.Text)
                     );
