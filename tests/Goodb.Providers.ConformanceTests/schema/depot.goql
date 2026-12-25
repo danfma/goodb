@@ -1,0 +1,39 @@
+# Upsert, paging and navigation over tables and a reference column that the database already named (027).
+module depot db("depot_data");
+
+entity Depositor db("depot_people", "tb_depositors") {
+  id: Int { constraint primary; }
+  name: String;
+  crates: Set<Crate>;
+}
+
+entity Crate db("tb_crates") {
+  id: Int { constraint primary; }
+  code: String;
+  stock: Int { annotation column("qty_on_hand"); }
+  owner: Depositor { annotation column("holder_ref"); }
+  constraint unique on (owner, code);
+}
+
+mutation add_depositor(id: Int, name: String) { insert Depositor d { d.id = id d.name = name } }
+
+mutation store_crate(id: Int, owner: Int, code: String, amount: Int) {
+  insert Crate c { c.id = id c.owner = owner c.code = code c.stock = amount }
+  on conflict (c.owner, c.code) update { c.stock += amount }
+  returning c.stock
+}
+
+query depositor_page(after: Int, size: Int) {
+  from d in Depositor
+  order by d.id ascending
+  skip after
+  take size
+  select d { name, crates: { code, stock } }
+}
+
+query crates_held_by(name: String) {
+  from c in Crate
+  where c.owner.name == name
+  order by c.id ascending
+  select { code = c.code, holder = c.owner.name }
+}
