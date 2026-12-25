@@ -7,9 +7,9 @@ GoodbQL is authored in a database-friendly style, while generated C# uses .NET n
 GoodbQL unit names are snake_case:
 
 ```dql
-query users_by_email(@email: String) {
+query users_by_email(email: String) {
   from u in User
-  where u.email == @email
+  where u.email == email
   select u
 }
 ```
@@ -66,9 +66,9 @@ using Goodb.Sample.Quickstart.Schema.App;
 `select u` returns full immutable entities:
 
 ```dql
-query users_by_email(@email: String) {
+query users_by_email(email: String) {
   from u in User
-  where u.email == @email
+  where u.email == email
   select u
 }
 ```
@@ -76,9 +76,9 @@ query users_by_email(@email: String) {
 `select { ... }` returns a distinct projection type with exactly the selected members:
 
 ```dql
-query user_contacts(@since: DateTime) {
+query user_contacts(since: DateTime) {
   from u in User
-  where u.created_at >= @since
+  where u.created_at >= since
   select {
     u.id
     u.email

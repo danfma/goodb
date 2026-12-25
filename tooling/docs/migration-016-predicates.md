@@ -7,28 +7,27 @@ types do not change, so C# callers keep compiling. The schema of the database do
 
 | Before | After |
 |--------|-------|
-| `query q(email: String)` | `query q(@email: String)` |
-| `where u.email == email` | `where u.email == @email` |
 | `from User u` | `from u in User` |
 | `order by u.name asc` / `desc` | `order by u.name ascending` / `descending` |
 
-`insert`, `update` and `delete` keep `Target alias`. Names introduced by `with` keep no `@`.
+`insert`, `update` and `delete` keep `Target alias`. A parameter is still written by its name alone: `where u.email == email`. `@` belongs
+to the annotations of the schema.
 
 ## 2. Optional filters need `when`
 
 ```goql
-# Before: omitting @name removed the condition.
-where u.name == @name
+# Before: omitting name removed the condition.
+where u.name == name
 
 # After
-where u.name == @name when @name
+where u.name == name when name
 ```
 
 Conditions joined by `&&` that had their own optional parameter become their own `where`:
 
 ```goql
-where w.quantity >= @min when @min
-where w.name == @name when @name
+where w.quantity >= min when min
+where w.name == name when name
 ```
 
 The build reports each clause that lacks it (`ORM061`) and shows the line to write. Optional filters now also work through references and
@@ -41,6 +40,11 @@ in shaped, composed and `into` results (`ORM040` is gone).
 - A mutation takes no `optional` parameter (`ORM062`).
 - A parameter cannot be called `cancellationToken`, start with `__` or repeat (`ORM064`).
 - Predicates are type-checked (`ORM065`): a `String` member cannot be compared with an `Int` parameter.
+- A parameter or a `with` binding cannot share its name with an alias, and a binding cannot be named as a parameter (`ORM064`). A
+  parameter cannot be called `true`, `false`, `null` or `not`.
+- A comparison of an expression with itself (`ORM070`), a condition of a `where` that reads no member (`ORM071`) and a calculation that
+  uses a bare name equal to the member it assigns (`ORM072`) are errors. See
+  [Names](../../docs/guides/queries-and-mutations.md#names).
 - In `check` constraints, a single `=` and arithmetic are now errors; write `==`. The SQL of every other `check` is unchanged, so no new
   migration is produced.
 - A text literal compared with a `DateTime` in a `check` has to be an instant with its offset (`ORM046`).

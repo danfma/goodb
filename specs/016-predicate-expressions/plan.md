@@ -15,14 +15,14 @@ Spec: [spec.md](spec.md).
 | `NullTestExpression(operand, negated)` | `is null`, `is not null` |
 | `MembershipExpression(operand, values, negated)` | `in`, `not in` |
 | `NameExpression(segments)` | `a.writer.name`, a `check` member or a `with` binding |
-| `ParameterExpression(name)` | `@name` |
+| `ParameterExpression(name)` | a declared parameter, written by its name alone |
 | `LiteralExpression(kind, text)` | string, number, boolean |
 
 The tree says what was written, not what it means. A record replaces a node with `with`, so later phases can rewrite it.
 
 ## Place in the generator
 
-- **Lexer**: `@name`, `[`, `]`, escapes in text literals.
+- **Lexer**: `[`, `]`, escapes in text literals. `@name` is still read, to report it with the name to write.
 - **Parser**: one `ExpressionParser` used by units (`where`) and schema (`check`).
   Precedence: `!`, comparison, `&&`, `||`. Comparisons do not chain; `!` takes a member or a parenthesized expression.
 - **Validator**: resolves names (alias path, binding, parameter), assigns each operand a `GoodbType` and reports type errors at the node.
@@ -42,7 +42,7 @@ The tree says what was written, not what it means. A record replaces a node with
 - Generated locals are prefixed `__`; parameters may not start with `__`; C# keywords are escaped.
 - A join is `LEFT` when its reference or one above it is optional, so `||` and `is null` never drop a row; a required
   chain is `INNER`, which the foreign key makes equivalent.
-- List parameters are written `@ids: List<Uuid>` and generate `IReadOnlyList<T>`.
+- List parameters are written `ids: List<Uuid>` and generate `IReadOnlyList<T>`.
 - A mutation takes no `optional` parameter at all: none of its clauses would honour it.
 - Text literals in units decode `\" \\ \n \r \t`; schema literals stay verbatim apart from `\"` (SC-004).
 
@@ -50,9 +50,9 @@ The tree says what was written, not what it means. A record replaces a node with
 
 Each one builds, passes all tests and is pushed.
 
-- **P-A** syntax: `@`, `from x in S`, `ascending`/`descending`, repeated `where`, parameter order, safe names.
+- **P-A** syntax: `from x in S`, `ascending`/`descending`, repeated `where`, parameter order, safe names.
 - **P-B** expression tree for `where` and `check`, located type errors.
-- **P-C** `where … when @name`; ORM040 removed.
+- **P-C** `where … when name`; ORM040 removed.
 - **P-D** `skip`/`take`.
 - **P-E** `in`/`not in`.
 - **P-F** composed predicates and relationships in `update`/`delete`; ORM042 removed.
