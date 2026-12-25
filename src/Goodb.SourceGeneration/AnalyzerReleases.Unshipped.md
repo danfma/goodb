@@ -55,3 +55,4 @@ ORM059  | GoodbQL | Error    | Clause the unit cannot use
 ORM095  | GoodbQL | Error    | Missing module declaration
 ORM096  | GoodbQL | Error    | Reference to an abstract entity
 ORM115  | GoodbQL | Error    | Name that C# cannot take
+ORM116  | GoodbQL | Error    | Column named like a system column of PostgreSQL

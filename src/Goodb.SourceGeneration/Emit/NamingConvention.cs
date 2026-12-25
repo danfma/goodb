@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
@@ -115,6 +116,33 @@ internal static class NamingConventions
 /// <summary>Build-time checks over resolved database names (FR-057).</summary>
 internal static class NameResolution
 {
+    // PostgreSQL gives every table these columns; a quoted name is one of them only in this very case.
+    private static readonly HashSet<string> SystemColumns = new(System.StringComparer.Ordinal)
+    {
+        "ctid",
+        "xmin",
+        "xmax",
+        "cmin",
+        "cmax",
+        "tableoid",
+    };
+
+    /// <summary>ORM116 for each member whose column is named like a system column of PostgreSQL.</summary>
+    public static IEnumerable<DiagnosticInfo> FindSystemColumns(
+        EntityModel entity,
+        NamingConvention convention
+    ) =>
+        entity
+            .Properties.Select(x =>
+                (Member: x, Column: NamingConventions.Resolve(x.Name, x.NameOverride, convention))
+            )
+            .Where(x => SystemColumns.Contains(x.Column))
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.SystemColumnName,
+                x.Member.NameLocation,
+                new EquatableArray<string>([x.Column, entity.Name])
+            ));
+
     /// <summary>
     /// Finds value-column name collisions within an entity under the active convention: two distinct
     /// members resolving to the same database column name (FR-057). Reported as ORM013.
