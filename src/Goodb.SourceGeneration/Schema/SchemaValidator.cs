@@ -142,7 +142,10 @@ internal static class SchemaValidator
                 else
                 {
                     diagnostics.AddRange(ConstraintArguments.ValueProblems(c, p));
-                    CheckArgumentLiterals(c, p, diagnostics);
+                    diagnostics.AddRange(
+                        c.Args.Select(x => ConstraintArguments.TextProblem(x, p, c.Location))
+                            .OfType<DiagnosticInfo>()
+                    );
                 }
 
                 CheckCondition(c, entity.Name, members, diagnostics);
@@ -223,60 +226,6 @@ internal static class SchemaValidator
             NamingConvention.SnakeCase,
             diagnostics
         );
-
-    // A literal that bounds a member as an argument has to be of its type; a check types its own.
-    private static void CheckArgumentLiterals(
-        ConstraintModel constraint,
-        PropertyModel member,
-        List<DiagnosticInfo> diagnostics
-    )
-    {
-        foreach (var argument in constraint.Args)
-        {
-            var text = argument.Value;
-
-            var descriptor = member.DslType switch
-            {
-                "DateTime" when !InstantLiteral.TryParse(text, out _) =>
-                    DiagnosticDescriptors.NotAnInstant,
-                "LocalDateTime" when !LocalDateTimeLiteral.TryParse(text, out _) =>
-                    DiagnosticDescriptors.NotALocalDateTime,
-                "Decimal" when !DecimalLiteral.TryParse(text, out _) =>
-                    DiagnosticDescriptors.NotADecimal,
-                "Date" when !DateLiteral.TryParse(text, out _) =>
-                    DiagnosticDescriptors.LiteralOfAnotherType,
-                "Time" when !TimeLiteral.TryParse(text, out _) =>
-                    DiagnosticDescriptors.LiteralOfAnotherType,
-                "Uuid" when !UuidLiteral.TryParse(text, out _) =>
-                    DiagnosticDescriptors.LiteralOfAnotherType,
-                _ => null,
-            };
-
-            if (descriptor is null)
-            {
-                continue;
-            }
-
-            var args =
-                descriptor == DiagnosticDescriptors.LiteralOfAnotherType
-                    ? new[]
-                    {
-                        text,
-                        member.DslType,
-                        member.Name,
-                        ConstraintArguments.HowToWrite(member.DslType),
-                    }
-                    : new[] { text, member.Name };
-
-            diagnostics.Add(
-                new DiagnosticInfo(
-                    descriptor,
-                    constraint.Location,
-                    new EquatableArray<string>(args)
-                )
-            );
-        }
-    }
 
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
         new(

@@ -1,0 +1,82 @@
+# Feature 029: values that the schema fills in.
+module defaults;
+
+entity Entry {
+  @primary @generated id: Long;
+  @default("open") status: String;
+  @default("it's
+'two' \\ lines") note: String;
+  @default("x") letter: Char;
+  @default(200) tiny: Byte;
+  @default(-3) small: Short;
+  @default(5) qty: Int;
+  @default(-9223372036854775808) least: Long;
+  @default(0.1) single: Float;
+  @default(2.5) ratio: Double;
+  @default(1.50) price: Decimal;
+  @default(true) flag: Bool;
+  @default("0f8fad5b-d9cb-469f-a165-70867728950e") ref_id: Uuid;
+  @default("2024-01-02T03:04:05.5+01:00") at: DateTime;
+  @default("2024-01-02T03:04:05") local: LocalDateTime;
+  @default("2024-01-02") day: Date;
+  @default("13:45:00") hour: Time;
+  @default("{}") doc: Json;
+  @default("[1,2]") raw: JsonText;
+  @default(std::now()) created_at: DateTime;
+  @default(std::now()) updated_at: DateTime;
+  @default("maybe") tag: String?;
+  title: String;
+}
+
+entity Blank {
+  @primary @generated id: Int;
+  marker: Int;
+  value: String?;
+}
+
+mutation add_entry(title: String) {
+  insert Entry e { e.title = title }
+  returning e
+}
+
+mutation add_entry_with_status(title: String, status: String, tag: String) {
+  insert Entry e {
+    e.title = title
+    e.status = status
+    e.tag = tag
+  }
+  returning e
+}
+
+# The only null that a command writes is one that a binding holds.
+mutation add_entry_without_tag(title: String) {
+  with nothing = (insert Blank b { b.marker = 1 } returning b.value)
+  insert Entry e {
+    e.title = title
+    e.tag = nothing
+  }
+  returning e
+}
+
+mutation retitle(id: Long, title: String) {
+  insert Entry e {
+    overwrite e.id = id
+    e.title = title
+  }
+  on conflict (e.id) update { e.title = title }
+  returning e
+}
+
+# A value of each type, compared with what the schema filled in.
+query entries_as_filled(status: String, note: String, letter: Char, tiny: Byte, small: Short, qty: Int, least: Long, single: Float, ratio: Double, price: Decimal, flag: Bool, ref_id: Uuid, at: DateTime, local: LocalDateTime, day: Date, hour: Time) {
+  from e in Entry
+  where e.status == status && e.note == note && e.letter == letter && e.tiny == tiny && e.small == small
+  where e.qty == qty && e.least == least && e.single == single && e.ratio == ratio && e.price == price
+  where e.flag == flag && e.ref_id == ref_id && e.at == at && e.local == local && e.day == day && e.hour == hour
+  select e
+}
+
+query entries() {
+  from e in Entry
+  select e
+}

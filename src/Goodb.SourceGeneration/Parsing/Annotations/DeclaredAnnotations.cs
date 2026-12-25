@@ -6,10 +6,12 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Table">The table that <c>@table</c> names.</param>
 /// <param name="Schema">The database schema that <c>@table</c> or <c>@schema</c> names.</param>
 /// <param name="IsGenerated">Whether <c>@generated</c> says that the database fills the column.</param>
+/// <param name="Default">The value that <c>@default</c> gives an insert that leaves the member out.</param>
 internal sealed record DeclaredAnnotations(
     IReadOnlyList<ConstraintModel> Constraints,
     string? Column = null,
     string? Table = null,
     string? Schema = null,
-    bool IsGenerated = false
+    bool IsGenerated = false,
+    MemberDefault? Default = null
 );

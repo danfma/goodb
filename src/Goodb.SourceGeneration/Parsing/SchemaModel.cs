@@ -127,7 +127,17 @@ internal sealed record PropertyModel(
 {
     /// <summary>Whether the database fills the column at the insert (<c>@generated</c>).</summary>
     public bool IsGenerated { get; init; }
+
+    /// <summary>The value of <c>@default</c>, or null without one.</summary>
+    public MemberDefault? Default { get; init; }
 }
+
+/// <summary>The value of a <c>@default</c> as written.</summary>
+/// <param name="Text">The content of a text, or the number or word.</param>
+/// <param name="IsString">Whether it was written in quotes.</param>
+/// <param name="IsNow">Whether it is <c>std::now()</c>.</param>
+/// <param name="Location">Where the annotation stands.</param>
+internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, LocationInfo Location);
 
 /// <summary>The kind of relationship reference (FR-049): single, or an NHibernate collection.</summary>
 internal enum ReferenceKind

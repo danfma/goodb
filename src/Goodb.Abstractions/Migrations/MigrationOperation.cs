@@ -18,6 +18,7 @@ namespace Goodb.Abstractions.Migrations;
 [JsonDerivedType(typeof(AddConstraintOperation), "addConstraint")]
 [JsonDerivedType(typeof(DropConstraintOperation), "dropConstraint")]
 [JsonDerivedType(typeof(RenameConstraintOperation), "renameConstraint")]
+[JsonDerivedType(typeof(SetDefaultOperation), "setDefault")]
 public abstract record MigrationOperation
 {
     private protected MigrationOperation() { }
@@ -54,6 +55,22 @@ public sealed record DropTableOperation(string? Schema, string Name) : Migration
 /// <summary>Add a column to an existing table.</summary>
 public sealed record AddColumnOperation(string? Schema, string Table, ColumnSnapshot Column)
     : MigrationOperation
+{
+    /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+
+    /// <inheritdoc />
+    public override bool IsDestructive => false;
+}
+
+/// <summary>Change or, with a null <paramref name="Default"/>, remove the default of a column.</summary>
+public sealed record SetDefaultOperation(
+    string? Schema,
+    string Table,
+    string Column,
+    string? Default
+) : MigrationOperation
 {
     /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

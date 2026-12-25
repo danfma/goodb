@@ -17,11 +17,12 @@ internal static class SchemaFill
         EntityModel entity,
         NamingConvention convention
     ) =>
-        Versions(entity)
+        entity
+            .Properties.Where(x => x.Default is not null || x.IsConcurrency)
             .Where(x => command.Assignments.All(a => a.Column != x.Name))
             .Select(x => new SqlAssignment(
                 EntityColumns.ValueColumn(x, convention),
-                new FilledValue("0")
+                new FilledValue(ColumnDefaults.Of(x)!)
             ));
 
     /// <summary>

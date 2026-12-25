@@ -14,6 +14,9 @@ namespace Goodb.Migrations.MigrationDdl;
 /// </summary>
 internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 {
+    // As the generator's ColumnDefaults.Now.
+    private const string Now = "now()";
+
     private const string TimestampPattern =
         @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|-?infinity)(?:\+00)?'";
 
@@ -62,6 +65,12 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
         null;
+
+    // As the generator's SqliteRenderer.
+    protected override string RenderColumnDefault(string literal) =>
+        literal == Now ? "(strftime('%Y-%m-%d %H:%M:%f000', 'now'))"
+        : literal.StartsWith('\'') ? literal
+        : BareLiterals(literal);
 
     // As the generator's SqliteRenderer: a date and time is stored without its type or offset.
     protected override string RenderConstraint(ConstraintSnapshot constraint) =>
@@ -117,6 +126,8 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
             DropConstraintOperation => null,
             DropColumnOperation => null,
             AddColumnOperation { Column.PrimaryKey: true } => null,
+            // SQLite adds a column only with a constant default.
+            AddColumnOperation { Column.Default: Now } => null,
             _ => base.Render(operation),
         };
 }

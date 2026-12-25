@@ -610,6 +610,7 @@ internal sealed class SchemaParser
                 )
                 {
                     IsGenerated = declared.IsGenerated,
+                    Default = declared.Default,
                 }
             );
 

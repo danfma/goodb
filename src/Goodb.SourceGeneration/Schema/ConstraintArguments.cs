@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -45,6 +46,81 @@ internal static class ConstraintArguments
                     HowToWrite(member.DslType),
                 ])
             ));
+
+    /// <summary>
+    /// What is wrong with a text or a number that has to say a moment, a decimal or a Uuid of the member, or null.
+    /// </summary>
+    public static DiagnosticInfo? TextProblem(
+        ConstraintArg argument,
+        PropertyModel member,
+        LocationInfo location
+    )
+    {
+        var text = argument.Value;
+
+        var descriptor = member.DslType switch
+        {
+            "DateTime" when !InstantLiteral.TryParse(text, out _) =>
+                DiagnosticDescriptors.NotAnInstant,
+            "LocalDateTime" when !LocalDateTimeLiteral.TryParse(text, out _) =>
+                DiagnosticDescriptors.NotALocalDateTime,
+            "Decimal" when !DecimalLiteral.TryParse(text, out _) =>
+                DiagnosticDescriptors.NotADecimal,
+            "Date" when !DateLiteral.TryParse(text, out _) =>
+                DiagnosticDescriptors.LiteralOfAnotherType,
+            "Time" when !TimeLiteral.TryParse(text, out _) =>
+                DiagnosticDescriptors.LiteralOfAnotherType,
+            "Uuid" when !UuidLiteral.TryParse(text, out _) =>
+                DiagnosticDescriptors.LiteralOfAnotherType,
+            _ => null,
+        };
+
+        if (descriptor is null)
+        {
+            return null;
+        }
+
+        var args =
+            descriptor == DiagnosticDescriptors.LiteralOfAnotherType
+                ? new[] { text, member.DslType, member.Name, HowToWrite(member.DslType) }
+                : new[] { text, member.Name };
+
+        return new DiagnosticInfo(descriptor, location, new EquatableArray<string>(args));
+    }
+
+    /// <summary>
+    /// What is wrong with the value of a <c>@default</c>, or null. It is checked as a bound is, and also for the range
+    /// of its type, since it is stored.
+    /// </summary>
+    public static DiagnosticInfo? DefaultProblem(PropertyModel member, MemberDefault value)
+    {
+        var argument = new ConstraintArg(value.Text, value.IsString);
+
+        return IsWrittenAs(member.DslType, argument) && IsStorableAs(member.DslType, value.Text)
+            ? TextProblem(argument, member, value.Location)
+            : new DiagnosticInfo(
+                DiagnosticDescriptors.LiteralOfAnotherType,
+                value.Location,
+                new EquatableArray<string>([
+                    value.Text,
+                    member.DslType,
+                    member.Name,
+                    HowToWrite(member.DslType),
+                ])
+            );
+    }
+
+    private static bool IsStorableAs(string dslType, string text) =>
+        dslType switch
+        {
+            "Byte" or "Short" or "Int" or "Long" => LiteralTypes.Fits(
+                text,
+                GoodbType.From(dslType)
+            ),
+            "Char" => text.Length == 1,
+            "JsonText" => JsonDocumentText.IsValid(text),
+            _ => true,
+        };
 
     private static bool HoldsValues(ConstraintKind kind) =>
         kind

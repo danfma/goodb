@@ -41,6 +41,12 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     protected virtual string? RenderDropConstraint(DropConstraintOperation drop) =>
         $"ALTER TABLE {QualifyTable(drop.Schema, drop.Table, drop.IsNameExplicit)} DROP CONSTRAINT {Quote(drop.ConstraintName)}";
 
+    /// <summary><see langword="null"/> for a dialect that changes no default of a column that exists.</summary>
+    protected virtual string? RenderSetDefault(SetDefaultOperation set) => null;
+
+    /// <summary>Writes the default of a column, which the snapshot has as PostgreSQL reads it.</summary>
+    protected virtual string RenderColumnDefault(string literal) => literal;
+
     /// <summary><see langword="null"/> for a dialect that renames no constraint.</summary>
     protected virtual string? RenderRenameConstraint(RenameConstraintOperation rename) => null;
 
@@ -61,6 +67,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 $"ALTER TABLE {QualifyTable(op.Schema, op.Table, op.IsNameExplicit)} DROP COLUMN {Quote(op.Column)}",
             DropConstraintOperation op => RenderDropConstraint(op),
             RenameConstraintOperation op => RenderRenameConstraint(op),
+            SetDefaultOperation op => RenderSetDefault(op),
             _ => null,
         };
 
@@ -218,7 +225,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
         if (c.Default is not null)
         {
-            sql += " DEFAULT " + c.Default;
+            sql += " DEFAULT " + RenderColumnDefault(c.Default);
         }
 
         return sql;
