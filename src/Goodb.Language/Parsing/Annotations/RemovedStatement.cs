@@ -11,7 +11,9 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Constraint">What a <c>constraint</c> declares, or <see langword="null"/>.</param>
 /// <param name="Column">The column that <c>annotation column("…")</c> named.</param>
 /// <param name="NewText">The annotation that says the same, or empty when there is nothing to write.</param>
-/// <param name="IsRefused">Whether the annotation of the name does not take what was said, so that none is written.</param>
+/// <param name="Refusal">
+/// Why the annotation of the name is not written, since the compiler would refuse it, or <see langword="null"/>.
+/// </param>
 /// <param name="Location">Where the name stands.</param>
 internal sealed record RemovedStatement(
     string Name,
@@ -19,7 +21,7 @@ internal sealed record RemovedStatement(
     string? Column,
     string NewText,
     Diagnostics.LocationInfo Location,
-    bool IsRefused = false
+    string? Refusal = null
 )
 {
     /// <summary>Whether no annotation has the name, so that none says what this said.</summary>
@@ -82,23 +84,22 @@ internal sealed record RemovedStatement(
                 : null;
 
         var isSaid = column?.Length != 0 && AnnotationCatalog.Find(name.Text) is not null;
-        var isRefused = isSaid && !IsTaken(name.Text, constraint, arguments, sqlName);
+        var refusal = isSaid ? RefusalOf(name.Text, constraint, arguments, sqlName) : null;
 
         return new RemovedStatement(
             name.Text,
             constraint,
             column,
-            isSaid && !isRefused
+            isSaid && refusal is null
                 ? Written(name.Text, arguments, expressionText, targets, sqlName)
                 : string.Empty,
             location,
-            isRefused
+            refusal
         );
     }
 
-    // Whether the annotation that would be written is one the compiler reads. An entity ignores a 'constraint' that no
-    // annotation replaces, and an 'annotation' other than 'column' says nothing that one of the name would.
-    private static bool IsTaken(
+    // Why the compiler would refuse the annotation that says the same, or null when it takes it.
+    private static string? RefusalOf(
         string name,
         ConstraintModel? constraint,
         List<AnnotationArgument> arguments,
@@ -107,18 +108,24 @@ internal sealed record RemovedStatement(
     {
         if (sqlName?.Length == 0)
         {
-            return false;
+            return "as a name after 'as' cannot be empty";
         }
 
-        if (constraint is null)
+        var isTaken = constraint is null
+            ? name == AnnotationCatalog.Column
+                && arguments is [{ Kind: TokenKind.String, Name: null }]
+            // A key is written with its targets alone.
+            : constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+                || ConstraintShape.Expected(constraint) is null;
+
+        if (isTaken)
         {
-            return name == AnnotationCatalog.Column
-                && arguments is [{ Kind: TokenKind.String, Name: null }];
+            return null;
         }
 
-        // A key is written with its targets alone.
-        return constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
-            || ConstraintShape.Expected(constraint) is null;
+        return constraint is null && name != AnnotationCatalog.Column
+            ? $"as 'annotation {name}' never said what '@{name}' says"
+            : $"as '@{name}' does not take what was said here";
     }
 
     private static string Written(
@@ -142,8 +149,7 @@ internal sealed record RemovedStatement(
         return written.Count == 0 ? $"@{name}" : $"@{name}({string.Join(", ", written)})";
     }
 
-    // The values as written, those of a range in the order of its bounds. What the constraint does not take stays, and
-    // is refused once the text is replaced.
+    // The values as written, those of a range in the order of its bounds.
     private static IEnumerable<string> ValuesAsWritten(
         string name,
         List<AnnotationArgument> arguments

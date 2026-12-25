@@ -1176,6 +1176,7 @@ internal sealed class GoqlDocument
             _code[module + 2].Start,
             _code[close].End
         );
+
         _editor.Before(_code[module].Start, [$"@schema(\"{schema}\")"], separateLine: !_inline);
     }
 

@@ -172,6 +172,14 @@ internal static class SchemaValidator
             ])
         );
 
+    /// <summary>Whether a member takes a constraint: its kind, and the values written in it.</summary>
+    public static bool Takes(ConstraintModel constraint, PropertyModel member) =>
+        AppliesTo(constraint.Kind, GoodbType.From(member.DslType))
+        && !ConstraintArguments.ValueProblems(constraint, member).Any()
+        && constraint.Args.All(x =>
+            ConstraintArguments.TextProblem(x, member, constraint.Location) is null
+        );
+
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
     private static List<DiagnosticInfo> ConstraintProblems(
         EntityModel entity,
