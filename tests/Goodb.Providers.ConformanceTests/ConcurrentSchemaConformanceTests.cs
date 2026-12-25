@@ -4,6 +4,7 @@ using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Testing.PostgreSql;
 using Microsoft.Data.Sqlite;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -17,6 +18,9 @@ public sealed class ConcurrentSchemaConformanceTests
 
     // Each round starts from an empty database, as the race is lost only some of the time.
     private const int Rounds = 5;
+
+    // Given to every statement of the connection, so it has to be enough for them on a loaded machine.
+    private const int CommandTimeoutSeconds = 5;
 
     private static readonly string[] EachOnce = ["0001", "0002"];
 
@@ -65,11 +69,16 @@ public sealed class ConcurrentSchemaConformanceTests
         await holder.LockSchemaAsync();
 
         var creation = Task.Run(async () =>
-            await GoodbPostgres.EnsureCreatedAsync(connectionString + ";Command Timeout=1")
+            await GoodbPostgres.EnsureCreatedAsync(
+                $"{connectionString};Command Timeout={CommandTimeoutSeconds}"
+            )
         );
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
-        await Assert.That(creation.IsCompleted).IsFalse();
+        await WaitsForTheLockLongerThan(
+            connectionString,
+            TimeSpan.FromSeconds(CommandTimeoutSeconds + 2),
+            creation
+        );
 
         await holder.CommitAsync();
         await creation;
@@ -127,6 +136,47 @@ public sealed class ConcurrentSchemaConformanceTests
             });
 
             await Assert.That(applied).IsEquivalentTo(EachOnce);
+        }
+    }
+
+    // As the server sees it: a statement of this database that has asked for an advisory lock and not been given it.
+    // A creation that ends instead of waiting fails the test with its own error.
+    private static async Task WaitsForTheLockLongerThan(
+        string connectionString,
+        TimeSpan duration,
+        Task creation
+    )
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_stat_activity a
+                JOIN pg_locks l ON l.pid = a.pid
+                WHERE a.datname = current_database()
+                  AND l.locktype = 'advisory'
+                  AND NOT l.granted
+                  AND clock_timestamp() - a.query_start > $1
+            )
+            """,
+            connection
+        );
+        command.Parameters.Add(new NpgsqlParameter<TimeSpan> { TypedValue = duration });
+
+        using var giveUp = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+
+        while (!(bool)(await command.ExecuteScalarAsync(giveUp.Token))!)
+        {
+            if (creation.IsCompleted)
+            {
+                await creation;
+                Assert.Fail("The schema was created while another connection held its lock.");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), giveUp.Token);
         }
     }
 
