@@ -1,12 +1,17 @@
+using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Reporting;
 using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Migrations;
 
 /// <summary>
-/// The branch of the pipeline that reads the migrations and the lock (specs/031, piece E) and reports on them. It shares
+/// The branch of the pipeline that reads the migrations and the lock (specs/031, piece E), replays them and reports on
+/// both. It shares
 /// no file with the branches that generate code, and generates none.
 /// </summary>
 internal static class MigrationChecks
@@ -60,8 +65,51 @@ internal static class MigrationChecks
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
+            }
+        );
 
-                // specs/031, piece E: the replay of migrations.Replayable is called here.
+        Replay(context, set);
+    }
+
+    // Each file is parsed by itself, so that an edit of one parses that one alone. Without migrations there is nothing
+    // to replay.
+    private static void Replay(
+        IncrementalGeneratorInitializationContext context,
+        IncrementalValueProvider<MigrationSet> set
+    )
+    {
+        var parsed = set.SelectMany(
+                static (migrations, _) =>
+                    migrations.Replayable is { } replayable
+                        ? [.. replayable.Files]
+                        : Array.Empty<NumberedMigration>()
+            )
+            .Select(static (file, _) => MigrationParser.Parse(file.Path, file.Text))
+            .WithTrackingName(TrackingNames.ParseMigrations)
+            .Collect();
+
+        var convention = set.Select(static (migrations, _) => migrations.Replayable?.Convention);
+
+        var diagnostics = parsed
+            .Combine(convention)
+            .Select(
+                static (pair, _) =>
+                    pair.Right is { } written
+                        ? new EquatableArray<DiagnosticInfo>([
+                            .. MigrationReplay.Run(pair.Left, written).Diagnostics,
+                        ])
+                        : new EquatableArray<DiagnosticInfo>([])
+            )
+            .WithTrackingName(TrackingNames.ReplayMigrations);
+
+        context.RegisterSourceOutput(
+            diagnostics,
+            static (productionContext, found) =>
+            {
+                foreach (var diagnostic in found)
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
+                }
             }
         );
     }

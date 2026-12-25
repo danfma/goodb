@@ -506,6 +506,12 @@ internal static class TrackingNames
     /// <summary>The step that reads what the migrations and the lock show.</summary>
     public const string CheckMigrations = "CheckMigrations";
 
+    /// <summary>The step that parses a migration.</summary>
+    public const string ParseMigrations = "ParseMigrations";
+
+    /// <summary>The step that replays the migrations.</summary>
+    public const string ReplayMigrations = "ReplayMigrations";
+
     /// <summary>The step that projects build configuration (root namespace, project dir).</summary>
     public const string Config = "Config";
 }
