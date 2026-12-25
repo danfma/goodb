@@ -47,12 +47,13 @@ internal static class DatabaseLowering
     {
         var schema = EntityTables.SchemaOf(module, convention);
         var reachable = module.Reachable;
+        var keyTypes = EntityColumns.KeyTypes(reachable);
 
         return module
             .Entities.Where(x => !x.IsTemplate)
             .Select(entity => new EntityTable(
                 entity,
-                TableLowering.BuildCreateTable(entity, schema, convention, reachable) with
+                TableLowering.BuildCreateTable(entity, schema, convention, reachable, keyTypes) with
                 {
                     Entity = $"{module.ModuleName}.{entity.Name}",
                 }
