@@ -23,7 +23,4 @@
     />
   </ItemGroup>
 
-  <ItemGroup>
-    <AdditionalFiles Include="schema/*.goql" />
-  </ItemGroup>
 </Project>

@@ -1,0 +1,8 @@
+<Project>
+  <!-- The projects of the repository refer to the generator by project, and are wired to it by the very file that the
+       packages ship (specs/032-packages), so that the two cannot differ. A project that lists only some of the .goql
+       files of its folder sets EnableDefaultGoodbItems to false. -->
+  <Import
+    Project="$(MSBuildThisFileDirectory)src/Goodb.SourceGeneration/build/Goodb.SourceGeneration.targets"
+  />
+</Project>

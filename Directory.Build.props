@@ -26,11 +26,4 @@
   <PropertyGroup>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
-
-  <!-- Expose these to the GoodbQL source generator for the namespace formula (FR-046). -->
-  <ItemGroup>
-    <CompilerVisibleProperty Include="RootNamespace" />
-    <CompilerVisibleProperty Include="ProjectDir" />
-    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Link" />
-  </ItemGroup>
 </Project>
