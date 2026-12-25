@@ -65,6 +65,31 @@ record CheckedFile(string Path, SchemaModel Schema, UnitParseResult Units, IRead
 
 The types are internal, as everything of the library is; a consumer is named in `InternalsVisibleTo`.
 
+### What is half written
+
+- **FR-009**: The parser keeps a unit that it could read in part, and marks in it what it left out. No diagnostic is given
+  that only follows from that:
+  - An `insert`, `set` or `on conflict … update` block that lost an assignment, or was not closed, is not said to be empty
+    (ORM059) or to lack a member (ORM026), and nothing is said that depends on what an `insert` leaves out (a computed
+    position in the conflict key, a generated key that is never met). What is wrong with the assignments that were read
+    is still said.
+  - A unit whose parameter list lost a parameter is not told of names it cannot find (ORM012, ORM024) or of a `when`
+    that names none (ORM069).
+  - Where the text ends right after an expression, what was to follow may have been part of it: it is not told that a
+    `when` is missing (ORM061), that a value or a collection is not a condition or reads no member (ORM065, ORM071,
+    ORM143), or, for a path that may end in a method without its `(`, of an unknown member (ORM011).
+
+  A unit that anything is left out of has no plan.
+
+  What is left:
+  - A comparison, a sum or an assignment that stops short of its end may still be of the wrong type (ORM058 and the
+    like): `u.id == u.name` before `.Length`.
+  - A name that is half written is an unknown name.
+  - `from u` at the end of the text is read as a source without an alias (ORM021), which is the parser's.
+  - In a unit whose parameter list lost a parameter, a misspelled name is not told either, until the list is whole.
+  - A closed block is what it says: `where u.name }` and `{ u.id = 1 }` are judged as written, wherever the cursor is.
+  - A unit whose shape, projection, composition, `returning` or clause cannot be read is not judged at all.
+
 ### Positions
 
 - **FR-008**: A diagnostic about something written in a file has the span of it, never line 1, column 1 with no length.

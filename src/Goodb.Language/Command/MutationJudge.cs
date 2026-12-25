@@ -63,9 +63,10 @@ internal static class MutationJudge
                 continue;
             }
 
-            diagnostics.AddRange(found);
+            diagnostics.AddRange(found.Where(x => !command.Unfinished.Explains(x)));
 
-            if (plan is not null)
+            // A plan of what is left would be of another statement than the one written.
+            if (plan is not null && !command.WritesLessThanWritten)
             {
                 mutations.Add(plan);
             }

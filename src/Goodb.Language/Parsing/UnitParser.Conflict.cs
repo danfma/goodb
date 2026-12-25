@@ -22,8 +22,9 @@ internal sealed partial class UnitParser
 
         var assignments = new List<Assignment>();
         var isIgnore = ConsumeKeyword("ignore");
+        var isWhole = true;
 
-        if (!isIgnore && !ParseConflictUpdate(alias, assignments))
+        if (!isIgnore && !ParseConflictUpdate(alias, assignments, out isWhole))
         {
             return null;
         }
@@ -35,7 +36,10 @@ internal sealed partial class UnitParser
                 isIgnore,
                 new EquatableArray<Assignment>([.. assignments]),
                 location
-            );
+            )
+            {
+                LeavesAssignmentsOut = !isWhole,
+            };
     }
 
     private List<string>? ParseConflictKey(string alias)
@@ -61,8 +65,10 @@ internal sealed partial class UnitParser
         return Expect(TokenKind.RightParen, "')' to close the conflict key") ? key : null;
     }
 
-    private bool ParseConflictUpdate(string alias, List<Assignment> assignments)
+    private bool ParseConflictUpdate(string alias, List<Assignment> assignments, out bool isWhole)
     {
+        isWhole = true;
+
         if (!ConsumeKeyword("update"))
         {
             Error($"expected 'update' or 'ignore' but found '{Describe(Current)}'");
@@ -75,7 +81,7 @@ internal sealed partial class UnitParser
         }
 
         var start = _pos;
-        ParseAssignmentBlock(alias, assignments);
+        isWhole = ParseAssignmentBlock(alias, assignments);
 
         return !RefusePreviousRow(alias, start, _pos);
     }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
@@ -62,7 +63,7 @@ internal static class QueryJudge
                 continue;
             }
 
-            diagnostics.AddRange(found);
+            diagnostics.AddRange(found.Where(x => !query.Unfinished.Explains(x)));
 
             if (judged is not null)
             {
