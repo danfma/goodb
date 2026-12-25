@@ -212,14 +212,6 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         return (result.Type, columns.ReadCollection(collection, readerMethod));
     }
 
-    private static CollectionResult ListResult(string type, string construct) =>
-        new(
-            $"{ReadOnlyList}<{type}>",
-            $"new {type}[column0.Length]",
-            "elements.Length",
-            $"elements[i] = {construct};"
-        );
-
     // The key is read before the reader is written, since it may select one more column.
     private CollectionResult MapResult(
         string type,
@@ -241,6 +233,14 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             $"elements.Add({key}, {construct});"
         );
     }
+
+    private static CollectionResult ListResult(string type, string construct) =>
+        new(
+            $"{ReadOnlyList}<{type}>",
+            $"new {type}[column0.Length]",
+            "elements.Length",
+            $"elements[i] = {construct};"
+        );
 
     private static string EmitCollectionReader(
         string method,
