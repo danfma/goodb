@@ -198,7 +198,7 @@ internal sealed partial class MigrationParser
     }
 
     // "create" annotations ( "module" | "entity" ) …
-    private ChangeStatement? ReadCreate()
+    private StructuralStatement? ReadCreate()
     {
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
@@ -288,7 +288,7 @@ internal sealed partial class MigrationParser
     }
 
     // "alter" annotations ( "module" | "entity" ) …
-    private ChangeStatement? ReadAlter()
+    private StructuralStatement? ReadAlter()
     {
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
@@ -343,6 +343,11 @@ internal sealed partial class MigrationParser
 
         ExpectClosingBrace("the module body");
 
+        if (schema is not null)
+        {
+            RefuseSetAndRemoved("@schema", module);
+        }
+
         return new AlterModule(module, schema, RemovesSchema: true, location);
     }
 
@@ -393,6 +398,11 @@ internal sealed partial class MigrationParser
             return null;
         }
 
+        if ((declared.Table ?? declared.Schema) is not null && changes.Any(x => x is RemoveTable))
+        {
+            RefuseSetAndRemoved("@table", entity);
+        }
+
         return new AlterEntity(
             entity,
             declared.Table,
@@ -423,7 +433,7 @@ internal sealed partial class MigrationParser
         return changes;
     }
 
-    private ChangeStatement? ReadRename()
+    private StructuralStatement? ReadRename()
     {
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
@@ -457,7 +467,7 @@ internal sealed partial class MigrationParser
             : new RenameEntity(from, to, location);
     }
 
-    private ChangeStatement? ReadDisposal()
+    private StructuralStatement? ReadDisposal()
     {
         var keyword = _tokens.Advance();
         var location = _tokens.LocationOf(keyword);
@@ -512,15 +522,16 @@ internal sealed partial class MigrationParser
         ExpectClosingBrace("'run'");
 
         return new Declare(
-            new EquatableArray<ChangeStatement>([.. changes]),
-            new EquatableArray<ChangeStatement>([.. run]),
+            new EquatableArray<StructuralStatement>([.. changes]),
+            new EquatableArray<RunStatement>([.. run]),
             _tokens.LocationOf(keyword)
         );
     }
 
-    private List<ChangeStatement> ReadBlock(System.Func<ChangeStatement?> read)
+    private List<TStatement> ReadBlock<TStatement>(System.Func<TStatement?> read)
+        where TStatement : ChangeStatement
     {
-        var statements = new List<ChangeStatement>();
+        var statements = new List<TStatement>();
 
         while (_tokens.Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile))
         {
@@ -533,7 +544,7 @@ internal sealed partial class MigrationParser
         return statements;
     }
 
-    private ChangeStatement? ReadDeclaredChange()
+    private StructuralStatement? ReadDeclaredChange()
     {
         RefuseDangling(AnnotationReader.Read(_tokens));
 
@@ -558,7 +569,7 @@ internal sealed partial class MigrationParser
         return null;
     }
 
-    private ChangeStatement? ReadRunStatement()
+    private RunStatement? ReadRunStatement()
     {
         if (_tokens.IsKeyword(SqlBlockHeader.Keyword))
         {
@@ -671,6 +682,14 @@ internal sealed partial class MigrationParser
 
     private LocationInfo LocationBetween(Token first, Token last) =>
         TokenLocation.Between(_tokens.FilePath, first, last);
+
+    // One statement that gives a name and takes it away says nothing.
+    private void RefuseSetAndRemoved(string annotation, DeclarationName declaration) =>
+        _tokens.Report(
+            DiagnosticDescriptors.MigrationSyntaxError,
+            declaration.Location,
+            $"'{declaration.Name}' is given a '{annotation}' that the same statement removes; write one of the two"
+        );
 
     private void RefuseDangling(IReadOnlyList<Annotation> annotations)
     {

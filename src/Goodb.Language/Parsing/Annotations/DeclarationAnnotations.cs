@@ -35,7 +35,10 @@ internal static class DeclarationAnnotations
             }
             else if (definition.Name == AnnotationCatalog.Default)
             {
-                declared = declared with { Default = DefaultOf(positional[0], annotation) };
+                declared = declared with
+                {
+                    Default = DefaultOf(positional[0], annotation.Location),
+                };
             }
             else if (definition.Name == AnnotationCatalog.OrderBy)
             {
@@ -179,12 +182,13 @@ internal static class DeclarationAnnotations
             annotation.Location
         );
 
-    private static MemberDefault DefaultOf(AnnotationArgument argument, Annotation annotation) =>
+    /// <summary>The value that <c>@default</c> takes, and the <c>=</c> of a migration.</summary>
+    public static MemberDefault DefaultOf(AnnotationArgument argument, LocationInfo location) =>
         new(
             TextLiteral.DecodeSchema(argument.Value),
             argument.Kind == TokenKind.String,
             argument.Kind == TokenKind.DoubleColon,
-            annotation.Location
+            location
         );
 
     private static string? Named(Annotation annotation, string name) =>

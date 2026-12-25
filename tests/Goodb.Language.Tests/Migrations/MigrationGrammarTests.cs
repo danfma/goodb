@@ -103,13 +103,13 @@ public sealed class MigrationGrammarTests
         await Assert
             .That(string.Join(",", members.Select(x => x.Name)))
             .IsEqualTo("id,email,status,a,b,referrer,author");
-        await Assert.That(members[0].Property!.IsGenerated).IsTrue();
-        await Assert.That(members[1].Property!.NameOverride).IsEqualTo("e_mail");
-        await Assert.That(members[2].Property!.Default!.Text).IsEqualTo("open");
-        await Assert.That(members[4].Property!.IsNullable).IsTrue();
-        await Assert.That(members[5].Reference!.TargetEntity).IsEqualTo("Customer");
-        await Assert.That(members[5].Reference!.IsRequired).IsFalse();
-        await Assert.That(members[6].Reference!.NameOverride).IsEqualTo("author_ref");
+        await Assert.That(Value(members[0]).IsGenerated).IsTrue();
+        await Assert.That(Value(members[1]).NameOverride).IsEqualTo("e_mail");
+        await Assert.That(Value(members[2]).Default!.Text).IsEqualTo("open");
+        await Assert.That(Value(members[4]).IsNullable).IsTrue();
+        await Assert.That(Reference(members[5]).TargetEntity).IsEqualTo("Customer");
+        await Assert.That(Reference(members[5]).IsRequired).IsFalse();
+        await Assert.That(Reference(members[6]).NameOverride).IsEqualTo("author_ref");
     }
 
     [Test]
@@ -143,39 +143,56 @@ public sealed class MigrationGrammarTests
             .That(string.Join(",", changes.Select(x => x.GetType().Name)))
             .IsEqualTo(
                 "AddMember,AlterMember,RestoreMember,RenameMember,KeepMember,DropMember,AddEntityAnnotation,"
-                    + "AddEntityAnnotation,AddEntityAnnotation,RemoveEntityAnnotation,RemoveEntityAnnotation,"
-                    + "RemoveEntityAnnotation,RemoveEntityAnnotation,RemoveConstraintByName"
+                    + "AddEntityAnnotation,AddEntityAnnotation,RemoveUnique,RemovePrimary,RemoveCheck,RemoveTable,"
+                    + "RemoveConstraintByName"
             );
 
-        var unique = (RemoveEntityAnnotation)changes[9];
+        var unique = (RemoveUnique)changes[9];
 
-        await Assert.That(unique.Annotation).IsEqualTo(RemovedAnnotation.Unique);
         await Assert
             .That(string.Join(",", unique.Members.Select(x => x.Name)))
             .IsEqualTo("customer,number");
         await Assert.That(unique.Name).IsEqualTo("u");
-        await Assert.That(((RemoveEntityAnnotation)changes[11]).Name).IsEqualTo("invoice_dates");
+        await Assert.That(((RemoveCheck)changes[11]).Name).IsEqualTo("invoice_dates");
         await Assert.That(((RemoveConstraintByName)changes[13]).Name).IsEqualTo("invoice_old_key");
         await Assert.That(((RenameMember)changes[3]).To.Name).IsEqualTo("email");
     }
 
     [Test]
-    [Arguments("\"\"", "Text", "")]
-    [Arguments("\"a \\\"b\\\"\"", "Text", "a \"b\"")]
-    [Arguments("42", "Number", "42")]
-    [Arguments("-1.5", "Number", "-1.5")]
-    [Arguments("true", "Boolean", "true")]
-    [Arguments("false", "Boolean", "false")]
-    [Arguments("std::now()", "Now", "std::now()")]
-    [Arguments("todo", "Todo", "todo")]
-    public async Task Reads_each_value_for_existing_rows(string written, string kind, string value)
+    [Arguments("\"\"", "", true, false)]
+    [Arguments("\"a \\\"b\\\"\"", "a \"b\"", true, false)]
+    [Arguments("42", "42", false, false)]
+    [Arguments("-1.5", "-1.5", false, false)]
+    [Arguments("true", "true", false, false)]
+    [Arguments("false", "false", false, false)]
+    [Arguments("\"todo\"", "todo", true, false)]
+    [Arguments("std::now()", "std::now()", false, true)]
+    public async Task Reads_each_value_for_existing_rows(
+        string written,
+        string value,
+        bool isString,
+        bool isNow
+    )
     {
         var file = Parse($"alter entity A {{ add x: String = {written}; }}");
         var add = (AddMember)((AlterEntity)file.Statements.Single()).Changes.Single();
+        var given = ((GivenFill)add.Member.Fill!).Value;
 
         await Assert.That(Messages(file)).IsEmpty();
-        await Assert.That(add.Member.Fill!.Kind.ToString()).IsEqualTo(kind);
-        await Assert.That(add.Member.Fill.Value).IsEqualTo(value);
+        await Assert.That(given.Text).IsEqualTo(value);
+        await Assert.That(given.IsString).IsEqualTo(isString);
+        await Assert.That(given.IsNow).IsEqualTo(isNow);
+    }
+
+    [Test]
+    public async Task Reads_a_value_that_is_still_to_be_decided()
+    {
+        var file = Parse("alter entity A { add x: String = todo; }");
+        var add = (AddMember)((AlterEntity)file.Statements.Single()).Changes.Single();
+
+        await Assert.That(Messages(file)).IsEmpty();
+        await Assert.That(add.Member.Fill).IsTypeOf<UndecidedFill>();
+        await Assert.That(Start(add.Member.Fill!.Location)).IsEqualTo("1,34");
     }
 
     // A scalar and its member may each give a constraint of one kind, written out side by side.
@@ -186,7 +203,7 @@ public sealed class MigrationGrammarTests
         var member = ((CreateEntity)file.Statements.Single()).Members.Single();
 
         await Assert.That(Messages(file)).IsEmpty();
-        await Assert.That(member.Constraints.Count).IsEqualTo(2);
+        await Assert.That(Value(member).Constraints.Count).IsEqualTo(2);
     }
 
     [Test]
@@ -242,7 +259,7 @@ public sealed class MigrationGrammarTests
         var alter = (AlterEntity)file.Statements[1];
         var add = (AddMember)alter.Changes[0];
         var rename = (RenameMember)alter.Changes[1];
-        var remove = (RemoveEntityAnnotation)alter.Changes[2];
+        var remove = (RemoveUnique)alter.Changes[2];
         var sql = (SqlBlock)file.Statements[2];
 
         await Assert.That(Start(file.Statements[0].Location)).IsEqualTo("1,1");
@@ -252,7 +269,7 @@ public sealed class MigrationGrammarTests
         await Assert.That(Start(alter.Location)).IsEqualTo("2,1");
         await Assert.That(Start(alter.Entity.Location)).IsEqualTo("2,14");
         await Assert.That(Start(add.Location)).IsEqualTo("3,3");
-        await Assert.That(Start(add.Member.Property!.NameLocation!)).IsEqualTo("3,7");
+        await Assert.That(Start(Value(add.Member).NameLocation!)).IsEqualTo("3,7");
         await Assert.That(Start(add.Member.Fill!.Location)).IsEqualTo("3,23");
         await Assert.That(Start(rename.From.Location)).IsEqualTo("4,10");
         await Assert.That(Start(rename.To.Location)).IsEqualTo("4,15");
@@ -281,6 +298,12 @@ public sealed class MigrationGrammarTests
             )
             .IsEqualTo("a=3;b=1;c=2;d=3");
     }
+
+    private static PropertyModel Value(MigrationMember member) =>
+        ((ValueMember)member.Parsed).Property;
+
+    private static ReferenceModel Reference(MigrationMember member) =>
+        ((ReferenceMember)member.Parsed).Reference;
 
     private static string Start(SourceGeneration.Diagnostics.LocationInfo location) =>
         $"{location.LineSpan.Start.Line + 1},{location.LineSpan.Start.Character + 1}";

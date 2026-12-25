@@ -177,7 +177,7 @@ internal sealed partial class MigrationParser
 
         return
             _members.Declare(signature, annotations, new RemovedBlock([]), target) is { } declared
-            ? new MigrationMember(declared.Property, declared.Reference, fill)
+            ? new MigrationMember(declared, fill)
             : null;
     }
 
@@ -186,11 +186,16 @@ internal sealed partial class MigrationParser
     {
         var first = _tokens.Current;
 
+        if (_tokens.IsKeyword("todo"))
+        {
+            _tokens.Advance();
+
+            return new UndecidedFill(_tokens.LocationOf(first));
+        }
+
         if (AnnotationReader.StartsNow(_tokens))
         {
-            return AnnotationReader.ReadNow(_tokens, null) is { } now
-                ? Fill(ExistingRowsFillKind.Now, now.Value, first)
-                : null;
+            return Given(AnnotationReader.ReadNow(_tokens, null), first);
         }
 
         if (!StartsLiteral())
@@ -200,37 +205,22 @@ internal sealed partial class MigrationParser
             return null;
         }
 
-        if (AnnotationReader.ReadValue(_tokens, null) is not { } value)
-        {
-            return null;
-        }
-
-        return value.Kind switch
-        {
-            TokenKind.String => Fill(
-                ExistingRowsFillKind.Text,
-                TextLiteral.DecodeSchema(value.Value),
-                first
-            ),
-            TokenKind.Number => Fill(ExistingRowsFillKind.Number, value.Value, first),
-            _ => Fill(
-                value.Value == "todo" ? ExistingRowsFillKind.Todo : ExistingRowsFillKind.Boolean,
-                value.Value,
-                first
-            ),
-        };
+        return Given(AnnotationReader.ReadValue(_tokens, null), first);
     }
+
+    private GivenFill? Given(AnnotationArgument? value, Token first) =>
+        value is null
+            ? null
+            : new GivenFill(
+                DeclarationAnnotations.DefaultOf(value, LocationBetween(first, _tokens.Previous))
+            );
 
     private bool StartsLiteral() =>
         _tokens.Current.IsNumber
         || _tokens.Current.Kind == TokenKind.String
         || (_tokens.Current.Kind == TokenKind.Minus && _tokens.Peek.IsNumber)
-        || _tokens.IsKeyword("todo")
         || _tokens.IsKeyword("true")
         || _tokens.IsKeyword("false");
-
-    private ExistingRowsFill Fill(ExistingRowsFillKind kind, string value, Token first) =>
-        new(kind, value, LocationBetween(first, _tokens.Previous));
 
     private RenameMember? ReadRenamedMember(LocationInfo location)
     {
@@ -334,41 +324,44 @@ internal sealed partial class MigrationParser
         return new RemoveConstraintByName(name, location);
     }
 
-    // removal := "@unique" "(" Name {"," Name} ["," "name" ":" String] ")" | "@primary" "(" Name {"," Name} ")"
+    // removal := "@unique" "(" identifier {"," identifier} ["," "name" ":" String] ")"
+    //          | "@primary" "(" identifier {"," identifier} ")"
     //          | "@check" "(" "name" ":" String ")" | "@table"
-    private static RemoveEntityAnnotation? RemovalOf(Annotation annotation, LocationInfo location)
+    private static MemberChange? RemovalOf(Annotation annotation, LocationInfo location)
     {
-        var members = annotation.Arguments.TakeWhile(x => x.Name is null).ToList();
-        var named = annotation.Arguments.Skip(members.Count).ToList();
+        var written = annotation.Arguments.TakeWhile(x => x.Name is null).ToList();
+        var named = annotation.Arguments.Skip(written.Count).ToList();
 
         var isWellFormed =
             !annotation.EndsInComma
-            && members.All(x => x.Kind == TokenKind.Identifier)
+            && written.All(x => x.Kind == TokenKind.Identifier)
             && named.Count <= 1
             && named.All(x => x is { Name: "name", Kind: TokenKind.String, Value.Length: > 0 });
 
-        RemovedAnnotation? removed = annotation.Name switch
-        {
-            "unique" when members.Count > 0 => RemovedAnnotation.Unique,
-            "primary" when members.Count > 0 && named.Count == 0 => RemovedAnnotation.Primary,
-            "check" when annotation.Check is null && members.Count == 0 && named.Count == 1 =>
-                RemovedAnnotation.Check,
-            AnnotationCatalog.Table when annotation.Arguments.Count == 0 => RemovedAnnotation.Table,
-            _ => null,
-        };
-
-        if (!isWellFormed || removed is not { } kind)
+        if (!isWellFormed)
         {
             return null;
         }
 
-        return new RemoveEntityAnnotation(
-            kind,
-            new EquatableArray<MemberName>([
-                .. members.Select(x => new MemberName(x.Value, x.Location!)),
-            ]),
-            named.Count == 0 ? null : TextLiteral.DecodeSchema(named[0].Value),
-            location
-        );
+        var name = named.Count == 0 ? null : TextLiteral.DecodeSchema(named[0].Value);
+
+        var members = new EquatableArray<MemberName>([
+            .. written.Select(x => new MemberName(x.Value, x.Location!)),
+        ]);
+
+        return annotation.Name switch
+        {
+            "unique" when members.Count > 0 => new RemoveUnique(members, name, location),
+            "primary" when members.Count > 0 && name is null => new RemovePrimary(
+                members,
+                location
+            ),
+            "check" when annotation.Check is null && members.Count == 0 && name is not null =>
+                new RemoveCheck(name, location),
+            AnnotationCatalog.Table when annotation.Arguments.Count == 0 => new RemoveTable(
+                location
+            ),
+            _ => null,
+        };
     }
 }

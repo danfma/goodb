@@ -582,19 +582,14 @@ internal sealed class SchemaParser
 
         var target = new AnnotationTarget(DeclarationKind.Member, name, entity);
 
-        if (_members.Declare(signature, annotations, block, target) is not { } declared)
+        switch (_members.Declare(signature, annotations, block, target))
         {
-            return;
-        }
-
-        if (declared.Property is { } property)
-        {
-            members.Properties.Add(property);
-        }
-
-        if (declared.Reference is { } reference)
-        {
-            members.References.Add(reference);
+            case ValueMember value:
+                members.Properties.Add(value.Property);
+                break;
+            case ReferenceMember reference:
+                members.References.Add(reference.Reference);
+                break;
         }
     }
 

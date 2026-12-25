@@ -46,6 +46,9 @@ public sealed class MigrationDiagnosticTests
     [Arguments("alter @max(1) entity A;", "ORM036(1,8)")]
     [Arguments("alter module m { drop x; }", "ORM230(1,18)")]
     [Arguments("alter module m {}", "ORM230(1,17)")]
+    [Arguments("alter @schema(\"s\") module m { remove @schema; }", "ORM230(1,27)")]
+    [Arguments("alter @table(\"t\") entity A { drop x; remove @table; }", "ORM230(1,26)")]
+    [Arguments("alter @table(schema: \"s\") entity A { remove @table; }", "ORM230(1,34)")]
     [Arguments("@table(\"x\") drop entity A;", "ORM108(1,2)")]
     [Arguments("@table(\"x\") alter entity A;", "ORM108(1,2)")]
     [Arguments("rename entity A B;", "ORM230(1,17)")]
@@ -70,6 +73,15 @@ public sealed class MigrationDiagnosticTests
     public async Task Says_what_is_wrong_and_where(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
+    }
+
+    [Test]
+    [Arguments("create entity A { x: Int; }", true)]
+    [Arguments("create entity A { x: Int; y: int; }", false)]
+    [Arguments("create entity A { x: Int; }\nsql { SELECT 1", false)]
+    public async Task Says_whether_the_tree_is_the_whole_file(string text, bool isValid)
+    {
+        await Assert.That(Parse(text).IsValid).IsEqualTo(isValid);
     }
 
     // A number that C# cannot read is said by the parser of units for a schema, which no migration goes through.

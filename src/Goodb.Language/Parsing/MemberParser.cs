@@ -22,8 +22,23 @@ internal sealed record MemberSignature(
     public bool IsReference => !TypeMap.TryMap(ValueType, out _) && !char.IsLower(Type.Text[0]);
 }
 
-/// <summary>The member a signature and its annotations declare: a property or a reference.</summary>
-internal sealed record ParsedMember(PropertyModel? Property, ReferenceModel? Reference);
+/// <summary>The member a signature and its annotations declare.</summary>
+internal abstract record ParsedMember
+{
+    public abstract string Name { get; }
+}
+
+/// <summary>A member that holds a value.</summary>
+internal sealed record ValueMember(PropertyModel Property) : ParsedMember
+{
+    public override string Name => Property.Name;
+}
+
+/// <summary>A member that refers to an entity.</summary>
+internal sealed record ReferenceMember(ReferenceModel Reference) : ParsedMember
+{
+    public override string Name => Reference.Name;
+}
 
 /// <summary>
 /// Reads a member of an entity, its type and its annotations, for a schema and for a migration (031). What ends a member,
@@ -129,7 +144,7 @@ internal sealed class MemberParser
                 Default = declared.Default,
             };
 
-            return new ParsedMember(property, null);
+            return new ValueMember(property);
         }
 
         if (typeName.Length > 0 && char.IsLower(typeName[0]))
@@ -164,7 +179,7 @@ internal sealed class MemberParser
             _tokens.LocationOf(signature.Name)
         );
 
-        return new ParsedMember(null, reference);
+        return new ReferenceMember(reference);
     }
 
     private static bool TryCollectionKind(string text, out ReferenceKind kind)
