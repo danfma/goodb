@@ -14,12 +14,6 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 {
     public static readonly PostgreSqlRenderer Instance = new();
 
-    public override string EnumMember => "PostgreSql";
-
-    public override bool RendersCreateSchema => true;
-
-    protected override bool DeclaresForeignKeysInTable => false;
-
     /// <summary>
     /// The columns that PostgreSQL gives every table, which no other column may be named after; a quoted name is one
     /// of them only in this very case.
@@ -35,6 +29,12 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         "cmax",
         "tableoid",
     };
+
+    public override string EnumMember => "PostgreSql";
+
+    public override bool RendersCreateSchema => true;
+
+    protected override bool DeclaresForeignKeysInTable => false;
 
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 

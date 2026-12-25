@@ -20,6 +20,7 @@ internal static class EntityMemberNames
         var keys = EntityColumns
             .ToOne(entity)
             .Select(x => Declared(x, EntityColumns.ForeignKeyProperty(x)));
+
         var references = entity.References.Select(x => Declared(x, Naming.ToPascalCase(x.Name)));
 
         // A property is in both kinds of type, so what is wrong with it is found twice.
