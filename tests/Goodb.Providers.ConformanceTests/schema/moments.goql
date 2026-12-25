@@ -142,3 +142,30 @@ mutation rewrite_moment() {
 }
 
 mutation delete_before_march() { delete Moment m where m.at < "2024-03-01T00:00:00Z" }
+
+# The first and last values, which PostgreSQL holds as -infinity and infinity.
+entity Era { @primary id: Int; at: DateTime; wall: LocalDateTime; day: Date; }
+
+mutation add_era(id: Int, at: DateTime, wall: LocalDateTime, day: Date) {
+  insert Era e { e.id = id e.at = at e.wall = wall e.day = day }
+}
+
+mutation write_last_era() {
+  insert Era e {
+    e.id = 3 e.at = "9999-12-31T23:59:59.999999Z" e.wall = "9999-12-31T23:59:59.9999999" e.day = "9999-12-31"
+  }
+}
+
+query eras_at_first() {
+  from e in Era
+  where e.at == "0001-01-01T00:00:00Z" && e.wall == "0001-01-01T00:00" && e.day == "0001-01-01"
+  order by e.id
+  select e
+}
+
+query eras_at_last() {
+  from e in Era
+  where e.at == "9999-12-31T23:59:59.999999Z" && e.wall == "9999-12-31T23:59:59.999999" && e.day == "9999-12-31"
+  order by e.id
+  select e
+}

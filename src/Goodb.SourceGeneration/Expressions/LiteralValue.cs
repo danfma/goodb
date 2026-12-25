@@ -1,5 +1,4 @@
 using System.Globalization;
-using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis.CSharp;
@@ -9,7 +8,7 @@ namespace Goodb.SourceGeneration.Expressions;
 /// <summary>
 /// A literal of a unit, as the C# value of its type that the generated code binds, so that it reaches each database as a
 /// parameter of the type does. It is converted at build time, so a literal that is not of the type never reaches one.
-/// A <c>LocalDateTime</c> is its <c>DateTime</c>: what binds it says which it is (<see cref="ValueConversion"/>).
+/// A <c>LocalDateTime</c> is its <c>DateTime</c>: what binds it says which it is.
 /// </summary>
 internal static class LiteralValue
 {

@@ -344,17 +344,6 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         base.Refused(literal, expected, member);
     }
 
-    private static DiagnosticDescriptor? FormRefusal(GoodbType? expected) =>
-        expected?.Name switch
-        {
-            "Uuid" => DiagnosticDescriptors.UuidLiteralForm,
-            "DateTime" => DiagnosticDescriptors.DateTimeLiteralForm,
-            "LocalDateTime" => DiagnosticDescriptors.LocalDateTimeLiteralForm,
-            "Date" => DiagnosticDescriptors.DateLiteralForm,
-            "Time" => DiagnosticDescriptors.TimeLiteralForm,
-            _ => null,
-        };
-
     public override void Unsupported(
         PropertyModel? member,
         GoodbType type,
@@ -402,6 +391,17 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         return new Operand(new ParamExpr(_binds.Count, type), type);
     }
+
+    private static DiagnosticDescriptor? FormRefusal(GoodbType? expected) =>
+        expected?.Name switch
+        {
+            "Uuid" => DiagnosticDescriptors.UuidLiteralForm,
+            "DateTime" => DiagnosticDescriptors.DateTimeLiteralForm,
+            "LocalDateTime" => DiagnosticDescriptors.LocalDateTimeLiteralForm,
+            "Date" => DiagnosticDescriptors.DateLiteralForm,
+            "Time" => DiagnosticDescriptors.TimeLiteralForm,
+            _ => null,
+        };
 
     private static string CSharpLiteral(string text, GoodbType type) =>
         type.Name switch

@@ -182,7 +182,7 @@ query recent_orders() {
 
 | Type | Written as | Other text |
 | --- | --- | --- |
-| `Uuid` | 32 hexadecimal digits, with or without hyphens, in any case: `"0f8fad5b-d9cb-469f-a165-70867728950e"` | `ORM270` |
+| `Uuid` | 32 hexadecimal digits, in any case, with or without hyphens or braces: `"0f8fad5b-d9cb-469f-a165-70867728950e"` | `ORM270` |
 | `DateTime` | ISO 8601 **with** an offset: `"2024-01-31T13:45:00Z"`, `"2024-01-31 10:45:00.5-03:00"` | `ORM271` |
 | `LocalDateTime` | ISO 8601 **without** an offset: `"2024-01-31T13:45:00"` | `ORM272` |
 | `Date` | `"yyyy-MM-dd"` | `ORM273` |
