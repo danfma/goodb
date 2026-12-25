@@ -303,10 +303,18 @@ public static class SchemaDiffer
         // prototype).
         foreach (var c in after.Columns.Where(c => beforeCols.ContainsKey(c.Name)))
         {
-            // Whether it is the key is compared with the constraints.
-            var old = beforeCols[c.Name] with
+            var held = beforeCols[c.Name];
+
+            if (PassedOn(after, held, c) is { } passedOn)
+            {
+                unsupported.Add(passedOn);
+            }
+
+            // Whether it is the key is compared with the constraints, and whose it is was compared above.
+            var old = held with
             {
                 PrimaryKey = c.PrimaryKey,
+                Member = c.Member,
             };
 
             if (old != c && old with { Default = c.Default } == c)
@@ -343,6 +351,27 @@ public static class SchemaDiffer
                 }
             );
         }
+    }
+
+    // A column that passes to another member keeps what it holds, which is then read as something else. A rename
+    // that keeps the column looks the same, so it is for a person to tell. A snapshot without members says nothing.
+    private static UnsupportedChange? PassedOn(
+        TableSnapshot table,
+        ColumnSnapshot before,
+        ColumnSnapshot after
+    )
+    {
+        if (before.Member is null || after.Member is null || before.Member == after.Member)
+        {
+            return null;
+        }
+
+        return new UnsupportedChange(
+            $"Column '{table.Name}.{after.Name}' held member '{before.Member}' and now holds member "
+                + $"'{after.Member}': what its rows hold would be read as '{after.Member}'. "
+                + $"If '{after.Member}' is '{before.Member}' renamed, the database needs no change; "
+                + "otherwise move the data by hand."
+        );
     }
 
     // Structural equality: ConstraintSnapshot carries a list (Columns), so the record's reference-based

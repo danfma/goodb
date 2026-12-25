@@ -27,7 +27,9 @@ internal sealed record ColumnDef(
     GoodbType DslType,
     bool NotNull,
     bool PrimaryKey,
-    string? Default = null
+    string? Default = null,
+    // The member of the entity that the column holds, which the schema snapshot records.
+    string? Member = null
 )
 {
     /// <summary>Whether the database fills the column at the insert (029 FR-003).</summary>

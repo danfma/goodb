@@ -89,7 +89,7 @@ internal static class SchemaSnapshotEmitter
         foreach (var c in t.Columns)
         {
             sb.AppendLine(
-                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}){(c.IsGenerated ? " { IsGenerated = true }" : "")},"
+                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}){ColumnMarks(c)},"
             );
         }
 
@@ -116,6 +116,23 @@ internal static class SchemaSnapshotEmitter
         sb.AppendLine(
             "                    })" + NameMark(t.Table.IsNameExplicit) + (last ? "" : ",")
         );
+    }
+
+    private static string ColumnMarks(ColumnDef column)
+    {
+        var marks = new List<string>();
+
+        if (column.IsGenerated)
+        {
+            marks.Add("IsGenerated = true");
+        }
+
+        if (column.Member is not null)
+        {
+            marks.Add($"Member = {Str(column.Member)}");
+        }
+
+        return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";
     }
 
     // Said only of a name that @table gave (027).

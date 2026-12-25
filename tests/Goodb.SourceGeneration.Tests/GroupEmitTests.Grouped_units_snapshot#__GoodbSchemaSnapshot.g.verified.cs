@@ -18,8 +18,8 @@ internal static class __GoodbSchemaSnapshot
                     "shop", "product",
                     new global::System.Collections.Generic.List<global::Goodb.Abstractions.Migrations.ColumnSnapshot>
                     {
-                        new("id", "Int", true, true, null),
-                        new("name", "String", true, false, null),
+                        new("id", "Int", true, true, null) { Member = "id" },
+                        new("name", "String", true, false, null) { Member = "name" },
                     },
                     new global::System.Collections.Generic.List<global::Goodb.Abstractions.Migrations.ConstraintSnapshot>
                     {
