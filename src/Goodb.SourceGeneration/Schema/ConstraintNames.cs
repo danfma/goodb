@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -35,7 +35,7 @@ internal static class ConstraintNames
             return name;
         }
 
-        var suffix = "_" + Hash(name) + "_" + kind;
+        var suffix = "_" + StableHash.Of(name) + "_" + kind;
 
         return Start(name, NameBytes - suffix.Length) + suffix;
     }
@@ -54,18 +54,5 @@ internal static class ConstraintNames
         }
 
         return name.Substring(0, length);
-    }
-
-    // FNV-1a: the same in every build, which string.GetHashCode is not.
-    private static string Hash(string name)
-    {
-        var hash = 2166136261u;
-
-        foreach (var value in Encoding.UTF8.GetBytes(name))
-        {
-            hash = unchecked((hash ^ value) * 16777619u);
-        }
-
-        return hash.ToString("x8", CultureInfo.InvariantCulture);
     }
 }

@@ -98,6 +98,58 @@ public sealed class SourceNameTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM131");
     }
 
+    // The binding of the entity and the queries of the file come to one name, out of one file.
+    [Test]
+    public async Task One_file_that_comes_to_one_name_twice_is_still_generated()
+    {
+        var result = Run(
+            (
+                "s/Binding.goql",
+                Schema.Replace("entity A", "entity AppQueries", StringComparison.Ordinal)
+                    + "query q() { from a in AppQueries select a }"
+            )
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM131");
+    }
+
+    [Test]
+    public async Task Editing_the_body_of_a_unit_claims_no_other_names()
+    {
+        var file = new TestAdditionalText("s/q.goql", Unit("query q() { from a in A select a }"));
+        var compilation = CSharpCompilation.Create("Tests");
+
+        var driver = GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("s/a.goql", Schema), file)
+            .RunGenerators(compilation);
+
+        var rerun = driver
+            .ReplaceAdditionalText(
+                file,
+                new TestAdditionalText(
+                    "s/q.goql",
+                    Unit("query q() { from a in A order by a.n select a }")
+                )
+            )
+            .RunGenerators(compilation);
+
+        var reasons = rerun
+            .GetRunResult()
+            .Results[0]
+            .TrackedSteps["SharedFileNames"]
+            .SelectMany(x => x.Outputs)
+            .Select(x => x.Reason);
+
+        await Assert
+            .That(
+                reasons.All(x =>
+                    x is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged
+                )
+            )
+            .IsTrue();
+    }
+
     [Test]
     [Arguments("s/[x]<y>,`z.goql")]
     [Arguments("s/a*b?c|d;e'f\"g€.goql")]
