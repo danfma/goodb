@@ -21,7 +21,9 @@ internal static class DeclaredConstraints
             .Columns.Where(x => x.PrimaryKey)
             .Select(x => new ConstraintSnapshot(
                 ConstraintSnapshotKind.PrimaryKey,
-                ColumnKeyName(table.Name),
+                // PostgreSQL gives such a key the name of a unique constraint over its column, if there is one.
+                table.Constraints.FirstOrDefault(c => IsUniqueOver(c, x.Name))?.Name
+                    ?? ColumnKeyName(table.Name),
                 [x.Name],
                 null
             ));
@@ -37,6 +39,11 @@ internal static class DeclaredConstraints
             .Where(x => x.Kind != ConstraintSnapshotKind.Unique || covered.Add(Columns(x)))
             .ToList();
     }
+
+    private static bool IsUniqueOver(ConstraintSnapshot constraint, string column) =>
+        constraint.Kind == ConstraintSnapshotKind.Unique
+        && constraint.Columns.Count == 1
+        && constraint.Columns[0] == column;
 
     private static string Columns(ConstraintSnapshot constraint) =>
         string.Join('\0', constraint.Columns);
