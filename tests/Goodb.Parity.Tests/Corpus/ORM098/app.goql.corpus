@@ -1,0 +1,4 @@
+module app;
+entity Target { name: String; }
+entity Owner { @primary id: Int; target: Target; }
+query q(n: String) { from o in Owner where o.target.name == n select o }

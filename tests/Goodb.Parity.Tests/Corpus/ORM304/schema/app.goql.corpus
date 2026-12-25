@@ -1,0 +1,23 @@
+module app;
+entity Owner {
+  @primary id: Long;
+  lines: List<Line>(order: id);
+  titles: Map<String, Line>(key: code);
+  marks: Bag<Line>;
+  notes: Set<Line>;
+  codes: Set<Line>(key: code);
+  spot: Owner?;
+}
+@unique(owner, code)
+entity Line {
+  @primary id: Long;
+  owner: Owner;
+  product: Product;
+  gift: Product?;
+  code: String;
+  amount: Decimal;
+  text: String?;
+  count: Int?;
+}
+entity Product { @primary id: Uuid; name: String; lines: Set<Line>(owner: product); }
+query read() { from o in Owner select o { id: text } }

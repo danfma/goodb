@@ -1,0 +1,127 @@
+using System.Collections.Generic;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Query;
+
+/// <summary>What a shaped query selects, and how each row becomes its nested records.</summary>
+/// <param name="Items">The select list.</param>
+/// <param name="Joins">The joins the select list needs.</param>
+/// <param name="Result">What a row becomes.</param>
+/// <param name="Records">The records to declare, an outer one before those it nests.</param>
+/// <param name="Declarations">What the result is read with: the readers of its collections and their comparers.</param>
+internal sealed record ShapePlan(
+    IReadOnlyList<SqlSelectItem> Items,
+    IReadOnlyList<SqlJoin> Joins,
+    ResultValue Result,
+    IReadOnlyList<RecordPlan> Records,
+    IReadOnlyList<CollectionDeclaration> Declarations
+);
+
+/// <summary>The type of a member of a result.</summary>
+/// <param name="IsNullable">Whether it may hold no value.</param>
+internal abstract record ResultType(bool IsNullable);
+
+/// <summary>A type by its name: that of a value, or of a record of the result.</summary>
+internal sealed record NamedResultType(string Name, bool IsNullable = false)
+    : ResultType(IsNullable);
+
+/// <summary>The elements of a collection, in their order.</summary>
+internal sealed record ListResultType(ResultType Element) : ResultType(false);
+
+/// <summary>The elements of a <c>Set</c>.</summary>
+internal sealed record SetResultType(ResultType Element) : ResultType(false);
+
+/// <summary>The elements of a <c>Map</c>, by their keys.</summary>
+/// <param name="Key">The type of a key.</param>
+/// <param name="Element">The type of an element.</param>
+internal sealed record MapResultType(string Key, ResultType Element) : ResultType(false);
+
+/// <summary>A record to declare.</summary>
+internal sealed record RecordPlan(string Name, IReadOnlyList<RecordMember> Members);
+
+/// <summary>A member of a record, by the name the schema or the query gives it.</summary>
+internal sealed record RecordMember(string Name, ResultType Type);
+
+/// <summary>How a value of a result is made.</summary>
+internal abstract record ResultValue;
+
+/// <summary>A column of the row.</summary>
+/// <param name="Ordinal">Its place in the row.</param>
+/// <param name="Type">The type of its values.</param>
+/// <param name="ClrType">The type it is read as.</param>
+/// <param name="CanBeNull">Whether a NULL is no value.</param>
+internal sealed record RowRead(int Ordinal, GoodbType Type, string ClrType, bool CanBeNull)
+    : ResultValue;
+
+/// <summary>Whether a column of the row is NULL, which says that what it is the key of is absent.</summary>
+internal sealed record RowIsNull(int Ordinal) : ResultValue;
+
+/// <summary>A column of a collection, at the current element.</summary>
+/// <param name="Column">Its place among the columns of the collection.</param>
+/// <param name="Type">The type of its values.</param>
+/// <param name="ClrType">The type of one value.</param>
+/// <param name="Presence">When it can be NULL.</param>
+internal sealed record ElementRead(
+    int Column,
+    GoodbType Type,
+    string ClrType,
+    ColumnPresence Presence
+) : ResultValue;
+
+/// <summary>Whether a column of a collection is NULL at the current element.</summary>
+internal sealed record ElementIsNull(int Column) : ResultValue;
+
+/// <summary>A collection of the row, read by the reader of the record named.</summary>
+/// <param name="Ordinal">Where its columns start in the row.</param>
+/// <param name="Reader">The record that the reader is of.</param>
+internal sealed record CollectionValue(int Ordinal, string Reader) : ResultValue;
+
+/// <summary>A record made of values.</summary>
+/// <param name="Type">Its name.</param>
+/// <param name="IsUserType">Whether it is the type of <c>into</c>, which the user declares.</param>
+/// <param name="Arguments">Its values.</param>
+internal sealed record Construction(
+    string Type,
+    bool IsUserType,
+    IReadOnlyList<ConstructionArgument> Arguments
+) : ResultValue;
+
+/// <summary>A value of a record, under the name of its member where the order of the members is not known.</summary>
+internal sealed record ConstructionArgument(string? Member, ResultValue Value);
+
+/// <summary>A value that is there only when what owns it is.</summary>
+internal sealed record PresentValue(ResultValue IsAbsent, ResultValue Value) : ResultValue;
+
+/// <summary>Something a result is read with, declared beside the query.</summary>
+internal abstract record CollectionDeclaration;
+
+/// <summary>What a column of a collection is read as.</summary>
+internal readonly record struct ColumnType(string ClrType, bool IsNullable);
+
+/// <summary>Reads the collection of a result from its columns.</summary>
+/// <param name="Record">The record it is named after.</param>
+/// <param name="Type">What it returns.</param>
+/// <param name="Element">The type of an element.</param>
+/// <param name="Value">What an element is made of.</param>
+/// <param name="Columns">The type each column is read as.</param>
+internal sealed record CollectionReaderPlan(
+    string Record,
+    ResultType Type,
+    ResultType Element,
+    ResultValue Value,
+    IReadOnlyList<ColumnType> Columns
+) : CollectionDeclaration
+{
+    /// <summary>The key of an element of a <c>Map</c>.</summary>
+    public ResultValue? Key { get; init; }
+
+    /// <summary>
+    /// Whether the elements of a <c>Set</c> are compared by the comparer of their record, and not as their type compares.
+    /// </summary>
+    public bool ComparesByKey { get; init; }
+}
+
+/// <summary>Compares the records of the elements of a <c>Set</c> by their key.</summary>
+internal sealed record KeyComparerPlan(string Record, IReadOnlyList<ElementKeyPath> Key)
+    : CollectionDeclaration;

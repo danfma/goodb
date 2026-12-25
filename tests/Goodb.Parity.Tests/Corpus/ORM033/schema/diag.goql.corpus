@@ -1,0 +1,3 @@
+module d;
+@min_length(1) scalar Bad extending Nope;
+entity E { @primary id: Uuid; }

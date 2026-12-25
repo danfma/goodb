@@ -6,13 +6,6 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
 
-/// <summary>A value the statement binds: the C# expression, and the parameters its clause depends on.</summary>
-internal sealed record SqlBind(string Value, IReadOnlyList<string> Guards, bool IsList = false)
-{
-    /// <summary>The method of the parameter writer that binds it.</summary>
-    public string Method => IsList ? "WriteList" : "Write";
-}
-
 /// <summary>A value an assembled statement binds at one of its placeholders, under one dialect or under all.</summary>
 internal sealed record BoundHere(SqlBind Bind, string? Dialect);
 
@@ -62,7 +55,9 @@ internal static class PreparedStatementWriter
 
         for (var i = 0; i < binds.Count; i++)
         {
-            writer.Line($"        __writer.{binds[i].Method}({i + 1}, {binds[i].Value});");
+            writer.Line(
+                $"        __writer.{Method(binds[i])}({i + 1}, {BoundExpression.Of(binds[i])});"
+            );
         }
 
         writer.Line("    });");
@@ -237,7 +232,7 @@ internal static class PreparedStatementWriter
 
         foreach (var (bind, dialect) in values)
         {
-            var write = $"__writer.{bind.Method}(++__i, {bind.Value});";
+            var write = $"__writer.{Method(bind)}(++__i, {BoundExpression.Of(bind)});";
             var conditions = new List<string>();
 
             if (dialect is not null)
@@ -259,6 +254,9 @@ internal static class PreparedStatementWriter
 
         writer.CloseWith("});");
     }
+
+    // The method of the parameter writer that binds it.
+    private static string Method(SqlBind bind) => bind.IsList ? "WriteList" : "Write";
 
     // Text and bind numbers alternate between the markers.
     private static List<int> Placeholders(string text) =>

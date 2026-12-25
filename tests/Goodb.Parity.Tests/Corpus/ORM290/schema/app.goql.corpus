@@ -1,0 +1,8 @@
+module app;
+
+entity T {
+  @primary id: Int;
+  doc: Json?;
+  raw: JsonText?;
+}
+query q() { from t in T where t.doc == "{abc}" select t }

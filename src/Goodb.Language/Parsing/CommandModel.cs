@@ -19,6 +19,18 @@ internal sealed record CommandFile(
 {
     /// <summary>Whether the file is free of error-severity diagnostics and safe to emit.</summary>
     public bool IsValid => Diagnostics.Count == 0;
+
+    /// <summary>
+    /// The mutations of a file as it was parsed. What is wrong with its text is said once, by its queries'
+    /// <see cref="QueryFile"/>.
+    /// </summary>
+    public static CommandFile Of(string filePath, UnitParseResult parse) =>
+        new(
+            parse.ModuleName,
+            filePath,
+            new EquatableArray<CommandModel>([.. parse.Commands]),
+            new EquatableArray<DiagnosticInfo>([])
+        );
 }
 
 /// <summary>The kind of write command (FR-002).</summary>
@@ -63,16 +75,37 @@ internal sealed record CommandModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>Where the entity it writes is named.</summary>
+    public LocationInfo? RootLocation { get; init; }
+
+    /// <summary>Where the group that holds it is named (022).</summary>
+    public LocationInfo? GroupLocation { get; init; }
+
     /// <summary>Every assignment the statement makes: the command's own and those of <c>on conflict</c>.</summary>
     public IEnumerable<Assignment> WrittenValues =>
         Conflict is null ? Assignments : Assignments.Concat(Conflict.Assignments);
+
+    /// <summary>
+    /// Whether the command may write nothing and so return no row: an insert that ignores a conflict, or an update or a
+    /// delete whose condition matches none.
+    /// </summary>
+    public bool MayReturnNoRow =>
+        Kind == CommandKind.Insert ? Conflict is { IsIgnore: true } : Returning is not null;
+
+    /// <summary>The name of the record a <c>returning</c> list is read into.</summary>
+    public string ResultTypeName => GroupName.ResultTypeName(Group, Emit.Naming.ToPascalCase(Name));
 }
 
 /// <summary>A <c>with name = (command)</c> binding: the bound command runs as its own SQL statement and its
 /// result (default: the inserted PK) becomes a C# local referable downstream (003 FR-021/FR-022).</summary>
 /// <param name="Name">The binding name (a C# local in the generated method).</param>
 /// <param name="Command">The bound write command (insert/update/delete).</param>
-internal sealed record WithBinding(string Name, CommandModel Command);
+/// <param name="NameLocation">Where it is named.</param>
+internal sealed record WithBinding(
+    string Name,
+    CommandModel Command,
+    LocationInfo? NameLocation = null
+);
 
 /// <summary>The shape of an explicit <c>returning</c> clause (003 FR-017) — mirrors <c>select</c>.</summary>
 internal enum ReturningKind
@@ -130,6 +163,9 @@ internal sealed record Assignment(
 {
     /// <summary>Where <c>overwrite</c> stands before the assignment, or null without the word (029).</summary>
     public LocationInfo? Overwrite { get; init; }
+
+    /// <summary>Where the member it writes is named.</summary>
+    public LocationInfo? ColumnLocation { get; init; }
 }
 
 /// <summary>The kind of assigned value expression (v1 MVP subset).</summary>

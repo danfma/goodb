@@ -1,0 +1,16 @@
+module app;
+
+scalar Stamp extending DateTime;
+
+entity Moment {
+  @primary id: Int;
+  at: DateTime;
+  stamp: Stamp;
+  seen: DateTime?;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  title: String;
+}
+
+mutation q() { update Moment m where m.id == 1 set { m.wall = std::now() } }

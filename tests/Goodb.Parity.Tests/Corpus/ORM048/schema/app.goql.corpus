@@ -1,0 +1,2 @@
+module app;
+@check(a == b) entity E { @primary id: Int; a: LocalDateTime; b: DateTime; }

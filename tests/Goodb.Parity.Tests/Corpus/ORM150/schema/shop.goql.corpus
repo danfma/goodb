@@ -1,0 +1,4 @@
+module shop;
+
+entity Item { @primary id: Int; name: String; note: String?; at: LocalDateTime; }
+mutation m(id: Int) { delete Item i where i.id == id returning i.note }

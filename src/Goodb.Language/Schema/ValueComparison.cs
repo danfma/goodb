@@ -20,7 +20,7 @@ internal static class ValueComparison
     /// </summary>
     public static DiagnosticInfo? CheckParameter(
         string unitName,
-        string filePath,
+        LocationInfo location,
         string memberName,
         string memberDslType,
         string memberTypeName,
@@ -30,7 +30,7 @@ internal static class ValueComparison
             ? null
             : new(
                 DiagnosticDescriptors.MixedDateTimeTypes,
-                new LocationInfo(filePath, default, default),
+                location,
                 new EquatableArray<string>([
                     unitName,
                     memberTypeName,

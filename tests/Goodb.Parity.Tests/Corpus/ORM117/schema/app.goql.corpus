@@ -1,0 +1,14 @@
+module app;
+
+entity A {
+  @primary id: Int;
+  name: String;
+  at: DateTime;
+  key: Uuid;
+}
+
+entity B {
+  @primary id: Int;
+  owner: A;
+}
+query q(__x: String) { from a in A where a.name == __x select a }

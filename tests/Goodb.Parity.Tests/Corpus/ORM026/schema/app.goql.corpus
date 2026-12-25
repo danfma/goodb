@@ -1,0 +1,16 @@
+module app;
+
+scalar Stamp extending DateTime;
+
+entity Moment {
+  @primary id: Int;
+  at: DateTime;
+  stamp: Stamp;
+  seen: DateTime?;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  title: String;
+}
+
+mutation q() { insert Moment m { m.id = 1 m.at = std::today() } }

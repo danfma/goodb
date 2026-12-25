@@ -1,0 +1,1 @@
+module app; alias K = Nope; entity E { @primary id: Uuid; x: K; }

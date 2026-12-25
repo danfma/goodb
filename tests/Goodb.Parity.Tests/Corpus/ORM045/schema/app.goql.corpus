@@ -1,0 +1,9 @@
+module app;
+
+entity Author { @primary id: Int; name: String; nickname: String?; age: Long; }
+entity Editor { @primary id: Int; name: String; }
+entity Article { @primary id: Int; title: String; writer: Author; hits: Int; }
+mutation m(id: Int, name: String) {
+  with a = (insert Author x { x.id = id x.name = name x.age = id } returning x)
+  insert Article r { r.id = id r.title = name r.writer = a r.hits = id }
+}

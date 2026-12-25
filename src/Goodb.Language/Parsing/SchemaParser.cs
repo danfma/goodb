@@ -22,7 +22,11 @@ internal readonly record struct ParseResult(
     IReadOnlyList<DiagnosticInfo> Diagnostics,
     string? ModuleSchema = null,
     bool LeavesMembersOut = false
-);
+)
+{
+    /// <summary>Where the module is named; null when the file names none.</summary>
+    public LocationInfo? ModuleLocation { get; init; }
+}
 
 /// <summary>
 /// Hand-written recursive-descent parser for the GoodbQL schema grammar (FR-047): a module declaration, scalars and
@@ -58,6 +62,7 @@ internal sealed class SchemaParser
     private readonly EntityComposition _composition;
     private readonly CollectionMemberReader _collections;
     private string? _moduleSchema;
+    private LocationInfo? _moduleLocation;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
@@ -106,7 +111,10 @@ internal sealed class SchemaParser
             _diagnostics,
             _moduleSchema,
             _brokenTypes.Count > 0 || _composition.ExtendsRefusedTrait
-        );
+        )
+        {
+            ModuleLocation = _moduleLocation,
+        };
     }
 
     // module := annotation* 'module' name ';'
@@ -118,6 +126,7 @@ internal sealed class SchemaParser
 
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {
+            _moduleLocation = _tokens.LocationOf(_tokens.Current);
             name = _tokens.Advance().Text;
         }
 

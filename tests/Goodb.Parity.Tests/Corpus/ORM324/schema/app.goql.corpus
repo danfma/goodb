@@ -1,0 +1,1 @@
+module app; trait T { x: Int; } alias U = T;

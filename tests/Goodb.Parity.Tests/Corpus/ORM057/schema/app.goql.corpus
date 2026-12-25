@@ -1,0 +1,5 @@
+module app;
+
+entity A { @primary id: Int; name: String; }
+query q() { from a in A select a }
+query q() { from a in A select a }

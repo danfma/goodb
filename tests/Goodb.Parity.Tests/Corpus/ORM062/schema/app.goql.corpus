@@ -1,0 +1,5 @@
+module app;
+
+entity P { @primary id: Int; first: String; author: Q?; }
+entity Q { @primary id: Int; name: String; }
+mutation m(id: Int, first: optional String) { delete P p where p.id == id }

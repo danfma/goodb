@@ -47,6 +47,18 @@ internal static class SchemaReader
     }
 
     /// <summary>
+    /// What is wrong with one file's schema: what reading it found, and for one that reads well what its tables would
+    /// find.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> ProblemsOf(
+        SchemaModel schema,
+        NamingConvention convention
+    ) =>
+        schema.IsValid
+            ? schema.Diagnostics.Concat(ColumnNameRules.Problems(schema.Entities, convention))
+            : schema.Diagnostics;
+
+    /// <summary>
     /// The schema for one that reads the units of the file too: what is wrong with its text is then said by the
     /// <see cref="UnitParser"/>, and leaves the entities to be generated.
     /// </summary>
@@ -89,6 +101,12 @@ internal static class SchemaReader
         )
         {
             LeavesMembersOut = parse.LeavesMembersOut,
+            // Only a file that says something of the schema is told that it disagrees, and keeping the place of no other
+            // keeps the model of a file of units as it was when a line moves in it.
+            ModuleLocation =
+                parse.ModuleSchema is not null || parse.Entities.Count > 0
+                    ? parse.ModuleLocation
+                    : null,
         };
     }
 }

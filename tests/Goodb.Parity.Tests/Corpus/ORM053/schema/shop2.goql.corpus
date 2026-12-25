@@ -1,0 +1,6 @@
+module shop;
+query products(id: Int) {
+  from p in Product
+  where p.id == id
+  select p
+}

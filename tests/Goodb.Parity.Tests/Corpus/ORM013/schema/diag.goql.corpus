@@ -1,0 +1,1 @@
+module d; entity UserA { @primary id: Int; } entity User_a { @primary id: Int; }

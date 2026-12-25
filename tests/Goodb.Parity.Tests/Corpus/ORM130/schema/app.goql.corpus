@@ -1,0 +1,12 @@
+module app;
+
+entity A {
+  @primary id: Int;
+  name: String;
+}
+
+entity B {
+  @primary id: Int;
+  owner: A;
+}
+query q(x: Int, x: String) { from a in A select a }

@@ -1,0 +1,2 @@
+module app;
+@table entity E { @primary a: Int; }

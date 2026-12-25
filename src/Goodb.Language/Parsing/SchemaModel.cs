@@ -17,6 +17,9 @@ internal sealed record SchemaModel(
     string? ModuleSchema = null
 )
 {
+    /// <summary>Where the module is named; null when the file names none.</summary>
+    public LocationInfo? ModuleLocation { get; init; }
+
     /// <summary>
     /// Whether something of the file is left out for naming an alias or a trait that is reported in another place (035).
     /// </summary>

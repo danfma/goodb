@@ -1,0 +1,7 @@
+module catalog;
+
+entity Widget {
+  @primary id: Uuid;
+  name: String;
+  quantity: Int;
+}

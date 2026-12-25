@@ -1,0 +1,2 @@
+module app;
+entity X { @primary id: Int; } entity XBinding { @primary id: Int; }

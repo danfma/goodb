@@ -144,10 +144,8 @@ internal sealed class EntityCatalog
             : Find(reference.TargetEntity, owner.Module);
 
     /// <summary>Reports why <see cref="Find"/> found nothing for a unit (ORM010 or ORM043).</summary>
-    public DiagnosticInfo Unresolved(string unitName, string filePath, string name)
+    public DiagnosticInfo Unresolved(string unitName, string name, LocationInfo location)
     {
-        var location = new LocationInfo(filePath, default, default);
-
         if (!_entities.ContainsKey(name) && IsTrait(name))
         {
             return new DiagnosticInfo(

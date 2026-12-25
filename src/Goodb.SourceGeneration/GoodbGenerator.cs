@@ -126,15 +126,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             {
                 var (allSchemas, generatorConfig) = pair;
 
-                var clashes = EntityDeclarations
-                    .Repeated(allSchemas)
-                    .Concat(EntityDeclarations.DisagreeingOnSchema(allSchemas))
-                    .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming))
-                    .Concat(
-                        EntityDeclarations.DifferingInCaseAlone(allSchemas, generatorConfig.Naming)
-                    )
-                    .Concat(RelationNameRules.Problems(allSchemas, generatorConfig.Naming))
-                    .Concat(EntityDeclarations.SharingAType(allSchemas, generatorConfig));
+                var clashes = EntityDeclarations.Clashes(allSchemas, generatorConfig);
 
                 foreach (var diagnostic in clashes)
                 {
@@ -172,7 +164,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             {
                 var ((schema, generatorConfig), shared) = pair;
 
-                foreach (var diagnostic in schema.Diagnostics)
+                foreach (var diagnostic in SchemaReader.ProblemsOf(schema, generatorConfig.Naming))
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
@@ -187,13 +179,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 // A reference only reaches entities of its own file (ORM002), so a namesake in another module never
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
-
-                foreach (
-                    var problem in ColumnNameRules.Problems(schema.Entities, generatorConfig.Naming)
-                )
-                {
-                    productionContext.ReportDiagnostic(problem.ToDiagnostic());
-                }
 
                 // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
                 // no type and no table.
@@ -290,25 +275,19 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     queryFile.ModuleName
                 );
 
-                var entities = new EntityCatalog(allSchemas, generatorConfig, @namespace);
+                var judged = QueryJudge.Judge(queryFile, allSchemas, generatorConfig);
 
-                var (source, diagnostics) = QueryEmitter.Emit(
-                    @namespace,
-                    queryFile,
-                    entities,
-                    generatorConfig.Naming
-                );
-
-                // The alias is reported where it is declared, and nothing that follows from it is (035).
-                if (entities.ReachedLackingEntity)
-                {
-                    return;
-                }
-
-                foreach (var diagnostic in diagnostics)
+                foreach (var diagnostic in judged.Diagnostics)
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
+
+                var source = QueryEmitter.Emit(
+                    @namespace,
+                    queryFile.ModuleName,
+                    judged.Queries,
+                    generatorConfig.Naming
+                );
 
                 if (source is not null)
                 {
@@ -319,6 +298,33 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     );
 
                     productionContext.AddSource(file.HintName(shared), source);
+                }
+            }
+        );
+
+        // Where the entities are named is read apart, so that moving one reruns no declaration of a group.
+        var namespaceProblems = unitDeclarations
+            .Collect()
+            .Combine(
+                schemas.Select(static (schema, _) => DeclaredEntities.Placed(schema)).Collect()
+            )
+            .Combine(config)
+            .Select(
+                static (pair, _) =>
+                    new EquatableArray<DiagnosticInfo>([
+                        .. NamespaceUnits
+                            .Of(pair.Left.Left, pair.Left.Right, pair.Right)
+                            .SelectMany(x => x.Problems()),
+                    ])
+            );
+
+        context.RegisterSourceOutput(
+            namespaceProblems,
+            static (productionContext, problems) =>
+            {
+                foreach (var diagnostic in problems)
+                {
+                    productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
             }
         );
@@ -336,15 +342,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 foreach (var scope in NamespaceUnits.Of(files, entities, generatorConfig))
                 {
-                    foreach (
-                        var diagnostic in UnitNameRules
-                            .Check(scope)
-                            .Concat(NamespaceTypeRules.Check(scope))
-                    )
-                    {
-                        productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
-                    }
-
                     if (GroupDeclarationEmitter.Emit(scope) is { } source)
                     {
                         productionContext.AddSource(
@@ -384,25 +381,18 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     commandFile.ModuleName
                 );
 
-                var entities = new EntityCatalog(allSchemas, generatorConfig, @namespace);
+                var judged = MutationJudge.Judge(commandFile, allSchemas, generatorConfig);
 
-                var (source, diagnostics) = CommandEmitter.Emit(
-                    @namespace,
-                    commandFile,
-                    entities,
-                    generatorConfig.Naming
-                );
-
-                // The alias is reported where it is declared, and nothing that follows from it is (035).
-                if (entities.ReachedLackingEntity)
-                {
-                    return;
-                }
-
-                foreach (var diagnostic in diagnostics)
+                foreach (var diagnostic in judged.Diagnostics)
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
+
+                var source = CommandEmitter.Emit(
+                    @namespace,
+                    commandFile.ModuleName,
+                    judged.Mutations
+                );
 
                 if (source is not null)
                 {
@@ -458,42 +448,35 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     }
 
     // 003: one unified pass per .goql produces both reads and writes; we project to QueryFile/CommandFile so
-    // the existing emitters are reused. Diagnostics are carried on the query side only (and not duplicated on
-    // the command side) so each parse diagnostic is reported exactly once.
+    // the emitters read one kind each. Diagnostics are carried on the query side only, so each parse diagnostic is
+    // reported exactly once.
     private static QueryFile BuildQueries(NamedFile named)
     {
         var (file, names) = named;
-        var parse = UnitParser.Parse(file.Path, file.Text, names.Module);
 
-        return new QueryFile(
-            parse.ModuleName,
-            file.Path,
-            new EquatableArray<QueryModel>([.. parse.Queries]),
-            new EquatableArray<DiagnosticInfo>([.. parse.Diagnostics])
-        );
+        return QueryFile.Of(file.Path, UnitParser.Parse(file.Path, file.Text, names.Module));
     }
 
-    private static UnitDeclarations BuildDeclarations(NamedFile named) =>
-        UnitDeclarations.Of(
-            named.File.Path,
-            UnitParser.Parse(named.File.Path, named.File.Text, named.Names.Module)
-        );
+    // A file with a syntax error emits no unit, so it declares none and writes none. That is decided here: the library
+    // judges every unit the parser kept.
+    private static UnitDeclarations BuildDeclarations(NamedFile named)
+    {
+        var parse = UnitParser.Parse(named.File.Path, named.File.Text, named.Names.Module);
 
-    // A condition that does not parse is missing from its command, so a file with a syntax error emits no
-    // command: a `delete` would lose its filter.
+        return UnitDeclarations.Of(named.File.Path, WithoutUnitsOfABrokenFile(parse));
+    }
+
+    // A condition that does not parse is missing from its command: a `delete` would lose its filter.
     private static CommandFile BuildCommands(NamedFile named)
     {
         var (file, names) = named;
         var parse = UnitParser.Parse(file.Path, file.Text, names.Module);
-        var commands = parse.Diagnostics.Count == 0 ? parse.Commands : [];
 
-        return new CommandFile(
-            parse.ModuleName,
-            file.Path,
-            new EquatableArray<CommandModel>([.. commands]),
-            new EquatableArray<DiagnosticInfo>(System.Array.Empty<DiagnosticInfo>())
-        );
+        return CommandFile.Of(file.Path, WithoutUnitsOfABrokenFile(parse));
     }
+
+    private static UnitParseResult WithoutUnitsOfABrokenFile(UnitParseResult parse) =>
+        parse.Diagnostics.Count == 0 ? parse : parse with { Queries = [], Commands = [] };
 }
 
 /// <summary>An equatable model of one loaded GoodbQL file (path + content).</summary>

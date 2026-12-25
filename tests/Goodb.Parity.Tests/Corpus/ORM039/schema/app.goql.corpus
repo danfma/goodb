@@ -1,0 +1,4 @@
+module app;
+entity User { @primary id: Long; written: Set<Post>; }
+entity Post { @primary id: Long; writer: User; editor: User; }
+query read() { from u in User select { n = u.written.Count() } }

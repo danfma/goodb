@@ -1,0 +1,16 @@
+module app;
+
+scalar Stamp extending DateTime;
+
+entity Moment {
+  @primary id: Int;
+  at: DateTime;
+  stamp: Stamp;
+  seen: DateTime?;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  title: String;
+}
+
+query q() { from m in Moment where std::now() > "2024-01-01T00:00:00Z" select m }

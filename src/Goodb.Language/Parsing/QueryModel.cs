@@ -19,6 +19,15 @@ internal sealed record QueryFile(
 {
     /// <summary>Whether the file is free of error-severity diagnostics and safe to emit.</summary>
     public bool IsValid => Diagnostics.Count == 0;
+
+    /// <summary>The queries of a file as it was parsed.</summary>
+    public static QueryFile Of(string filePath, UnitParseResult parse) =>
+        new(
+            parse.ModuleName,
+            filePath,
+            new EquatableArray<QueryModel>([.. parse.Queries]),
+            new EquatableArray<DiagnosticInfo>([.. parse.Diagnostics])
+        );
 }
 
 /// <summary>A single declared query (003: <c>from alias in Entity … select …</c>).</summary>
@@ -35,6 +44,9 @@ internal sealed record QueryModel(
     LocationInfo? NameLocation = null
 )
 {
+    /// <summary>Where the group that holds it is named (022).</summary>
+    public LocationInfo? GroupLocation { get; init; }
+
     /// <summary>The entity being selected (the <c>from</c> subject).</summary>
     public string RootEntity => Body.Source;
 

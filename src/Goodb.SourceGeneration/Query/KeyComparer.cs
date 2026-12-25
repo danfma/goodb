@@ -12,14 +12,12 @@ internal static class KeyComparer
     // What 'HashCode.Combine' takes at once.
     private const int MostCombined = 8;
 
-    /// <summary>
-    /// The class that compares two records of type <paramref name="recordType"/>, named after it, and the expression of
-    /// its one instance.
-    /// </summary>
-    public static (string Declaration, string Instance) Of(
-        string recordType,
-        IReadOnlyList<ElementKeyPath> key
-    )
+    /// <summary>The expression of the one instance of the class that compares records of a type.</summary>
+    public static string InstanceOf(string recordType) =>
+        MethodScope.KeyComparerPrefix + recordType + ".Instance";
+
+    /// <summary>The class that compares two records of type <paramref name="recordType"/>, named after it.</summary>
+    public static string Of(string recordType, IReadOnlyList<ElementKeyPath> key)
     {
         var name = MethodScope.KeyComparerPrefix + recordType;
 
@@ -41,7 +39,7 @@ internal static class KeyComparer
             )
             .Close();
 
-        return (writer.ToString().TrimEnd('\n'), name + ".Instance");
+        return writer.ToString().TrimEnd('\n');
     }
 
     // A reference of the key is compared by the key of its target, which the shape of a Set selects with it.

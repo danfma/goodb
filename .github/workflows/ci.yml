@@ -74,6 +74,12 @@ jobs:
       - name: Run AOT Smoke Tests
         run: ./publish-aot/Goodb.Aot.SmokeTests
 
+      - name: Publish AOT Smoke Tests of Goodb.Language
+        run: dotnet publish tests/Goodb.Language.AotSmokeTests/Goodb.Language.AotSmokeTests.csproj -r linux-x64 -c Release -o ./publish-aot-language
+
+      - name: Run AOT Smoke Tests of Goodb.Language
+        run: ./publish-aot-language/Goodb.Language.AotSmokeTests
+
       - name: Benchmark smoke (BenchmarkDotNet Dry job)
         # Exercises the comparative ORM benchmark suite (Goodb vs Dapper, EF Core, Insight.Database over
         # in-memory SQLite) end to end without the multi-minute full measurement (Constitution IV/VI).

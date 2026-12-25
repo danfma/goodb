@@ -1,0 +1,7 @@
+module app;
+
+entity Blog { @primary id: Uuid; articles: Set<Article>; }
+entity Article { @primary id: Uuid; blog: Blog; tags: Set<Tag>; }
+entity Tag { @primary id: Uuid; label: String; article: Article; }
+
+query blogs() { from b in Blog select b { articles: { tags: { label } } } }
