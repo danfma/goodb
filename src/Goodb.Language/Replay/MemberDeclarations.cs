@@ -1,0 +1,243 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Replay;
+
+/// <summary>The members and constraints of an <see cref="EntityModel"/>, and what becomes of them by a change.</summary>
+internal static class MemberDeclarations
+{
+    public static bool Has(this EntityModel entity, string member) =>
+        entity.Properties.Any(x => x.Name == member)
+        || entity.References.Any(x => x.Name == member);
+
+    /// <summary>The column of a member that the entity has.</summary>
+    public static string ColumnOf(
+        this EntityModel entity,
+        string member,
+        NamingConvention convention
+    ) =>
+        entity.Properties.FirstOrDefault(x => x.Name == member) is { } property
+            ? EntityColumns.ValueColumn(property, convention)
+            : EntityColumns.ForeignKeyColumn(
+                entity.References.First(x => x.Name == member),
+                convention
+            );
+
+    /// <summary>The member whose column is that one on either database, if any.</summary>
+    public static string? MemberOfColumn(
+        this EntityModel entity,
+        string column,
+        NamingConvention convention
+    ) =>
+        entity
+            .Properties.Select(x => (x.Name, Column: EntityColumns.ValueColumn(x, convention)))
+            .Concat(
+                entity.References.Select(x =>
+                    (x.Name, Column: EntityColumns.ForeignKeyColumn(x, convention))
+                )
+            )
+            .FirstOrDefault(x => IsSameName(x.Column, column))
+            .Name;
+
+    public static bool IsSameName(string one, string other) =>
+        SqliteNameComparer.Instance.Equals(
+            ConstraintNames.AsStored(one),
+            ConstraintNames.AsStored(other)
+        );
+
+    public static EntityModel With(this EntityModel entity, ParsedMember member) =>
+        member switch
+        {
+            ValueMember value => entity with
+            {
+                Properties = Replaced(entity.Properties, value.Property, x => x.Name),
+                References = Without(entity.References, x => x.Name == member.Name),
+            },
+            ReferenceMember reference => entity with
+            {
+                References = Replaced(entity.References, reference.Reference, x => x.Name),
+                Properties = Without(entity.Properties, x => x.Name == member.Name),
+            },
+            _ => entity,
+        };
+
+    public static EntityModel WithoutMember(this EntityModel entity, string member) =>
+        entity with
+        {
+            Properties = Without(entity.Properties, x => x.Name == member),
+            References = Without(entity.References, x => x.Name == member),
+        };
+
+    public static EntityModel WithConstraint(this EntityModel entity, ConstraintModel added) =>
+        entity with
+        {
+            Constraints = new EquatableArray<ConstraintModel>([.. entity.Constraints, added]),
+        };
+
+    /// <summary>The constraints of the entity and of its members, but those that <paramref name="removed"/> picks.</summary>
+    public static EntityModel WithoutConstraints(
+        this EntityModel entity,
+        System.Func<ConstraintModel, PropertyModel?, bool> removed
+    ) =>
+        entity with
+        {
+            Constraints = Without(entity.Constraints, x => removed(x, null)),
+            Properties = new EquatableArray<PropertyModel>([
+                .. entity.Properties.Select(x => Stripped(x, removed)),
+            ]),
+        };
+
+    /// <summary>
+    /// What names the member in a constraint of the entity or of another member: a <c>check</c> that reads it, a
+    /// <c>unique</c> or a key over it.
+    /// </summary>
+    public static bool Names(ConstraintModel constraint, string member) =>
+        constraint.Targets.Contains(member)
+        || constraint
+            .Check?.DescendantsAndSelf()
+            .OfType<NameExpression>()
+            .Any(x => x.Segments[0].Text == member) == true;
+
+    /// <summary>A <c>unique</c> of the entity or of the member that is over that member and nothing else.</summary>
+    public static bool IsUniqueOverAlone(
+        ConstraintModel constraint,
+        PropertyModel? owner,
+        string member
+    ) =>
+        constraint.Kind == ConstraintKind.Unique
+        && (
+            owner is null
+                ? constraint.Targets.Count == 1 && constraint.Targets[0] == member
+                : owner.Name == member
+        );
+
+    /// <summary>The name a constraint has in the database, written or derived.</summary>
+    public static string NameOf(
+        this EntityModel entity,
+        ConstraintModel constraint,
+        PropertyModel? owner,
+        NamingConvention convention
+    )
+    {
+        if (constraint.SqlName is { } written)
+        {
+            return written;
+        }
+
+        var table = EntityTables.NameOf(entity, convention);
+
+        if (owner is not null)
+        {
+            var column = EntityColumns.ValueColumn(owner, convention);
+
+            return ConstraintNames.OfMember(constraint.Kind, table, column);
+        }
+
+        var columns = constraint
+            .Targets.Select(x => entity.Has(x) ? entity.ColumnOf(x, convention) : x)
+            .ToList();
+
+        return ConstraintNames.OfEntity(constraint.Kind, table, columns);
+    }
+
+    /// <summary>Every constraint that has a name in the database, with the member it is written on.</summary>
+    public static IEnumerable<(ConstraintModel Constraint, PropertyModel? Owner)> Constrained(
+        this EntityModel entity
+    ) =>
+        entity
+            .Properties.SelectMany(x =>
+                x.Constraints.Select(c => (Constraint: c, Owner: (PropertyModel?)x))
+            )
+            .Concat(entity.Constraints.Select(c => (Constraint: c, Owner: (PropertyModel?)null)))
+            .Where(x => x.Constraint.Kind != ConstraintKind.Concurrency);
+
+    /// <summary>The member under another name, in its declaration and in every constraint that names it.</summary>
+    public static EntityModel Renamed(this EntityModel entity, string from, string to) =>
+        entity with
+        {
+            Properties = new EquatableArray<PropertyModel>([
+                .. entity.Properties.Select(x =>
+                    x with
+                    {
+                        Name = x.Name == from ? to : x.Name,
+                        Constraints = Renaming(x.Constraints, from, to),
+                    }
+                ),
+            ]),
+            References = new EquatableArray<ReferenceModel>([
+                .. entity.References.Select(x => x.Name == from ? x with { Name = to } : x),
+            ]),
+            Constraints = Renaming(entity.Constraints, from, to),
+        };
+
+    private static EquatableArray<ConstraintModel> Renaming(
+        EquatableArray<ConstraintModel> constraints,
+        string from,
+        string to
+    ) =>
+        new([
+            .. constraints.Select(x =>
+                x with
+                {
+                    Targets = new EquatableArray<string>([
+                        .. x.Targets.Select(t => t == from ? to : t),
+                    ]),
+                    Check = x.Check is null ? null : Renaming(x.Check, from, to),
+                }
+            ),
+        ]);
+
+    private static Expression Renaming(Expression expression, string from, string to) =>
+        expression is NameExpression name && name.Segments[0].Text == from
+            ? name with
+            {
+                Segments = new EquatableArray<NameSegment>([
+                    name.Segments[0] with
+                    {
+                        Text = to,
+                    },
+                    .. name.Segments.Skip(1),
+                ]),
+            }
+            : expression.WithChildren(x => Renaming(x, from, to));
+
+    private static PropertyModel Stripped(
+        PropertyModel property,
+        System.Func<ConstraintModel, PropertyModel?, bool> removed
+    )
+    {
+        var constraints = Without(property.Constraints, x => removed(x, property));
+
+        return constraints.Count == property.Constraints.Count
+            ? property
+            : property with
+            {
+                Constraints = constraints,
+                IsPrimary = constraints.Any(x => x.Kind == ConstraintKind.Primary),
+                IsConcurrency = constraints.Any(x => x.Kind == ConstraintKind.Concurrency),
+            };
+    }
+
+    private static EquatableArray<T> Without<T>(
+        EquatableArray<T> items,
+        System.Func<T, bool> removed
+    )
+        where T : System.IEquatable<T> => new([.. items.Where(x => !removed(x))]);
+
+    // In the place of the one of that name, or after the others.
+    private static EquatableArray<T> Replaced<T>(
+        EquatableArray<T> items,
+        T item,
+        System.Func<T, string> name
+    )
+        where T : System.IEquatable<T> =>
+        items.Any(x => name(x) == name(item))
+            ? new([.. items.Select(x => name(x) == name(item) ? item : x)])
+            : new([.. items, item]);
+}

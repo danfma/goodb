@@ -1127,6 +1127,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A statement does not fit the schema that the migrations before it give (031).</summary>
+    public static readonly DiagnosticDescriptor StatementDoesNotFit = new(
+        id: "ORM236",
+        title: "Statement that does not fit the schema",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>todo</c> that a person has not replaced (031).</summary>
+    public static readonly DiagnosticDescriptor UndecidedChange = new(
+        id: "ORM237",
+        title: "Todo left in a migration",
+        messageFormat: "Write what this has to do, in place of 'todo'.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A <c>sql</c> block has no end, two databases disagree about it, or it holds a transaction statement.</summary>
     public static readonly DiagnosticDescriptor InvalidSqlBlock = new(
         id: "ORM238",
