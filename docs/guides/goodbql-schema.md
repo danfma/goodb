@@ -173,14 +173,6 @@ A text with a `T` or an offset was not written by Goodb from a `DateTime` parame
 - **Constraints.** A `check` that compares a `DateTime` with a literal now generates another expression, so the next
   `migration create` replaces that constraint. A table that already exists keeps the old one until then.
 
-## Date And Time
-
-A bound or a value of a constraint on a `Date` is written `"yyyy-MM-dd"`, and on a `Time` `"HH:mm"`, `"HH:mm:ss"` or with a
-fraction of a second, which is cut to the microsecond. Anything else is a build error (`ORM058`).
-
-The constraint holds the value written in full: `"08:00"` is `'08:00:00'`. A migration recorded before that holds it as it was
-written, so the next `migration create` drops the constraint and adds it again, which `apply` takes with `--allow-destructive`.
-
 ## LocalDateTime
 
 A `LocalDateTime` is **what a clock on the wall shows**, without a zone: an appointment at 09:00 stays at 09:00, wherever it
@@ -247,9 +239,6 @@ A name given with `as` is never numbered: the generated one that comes to it tak
 
 A `unique` over the columns of the key adds nothing, and PostgreSQL keeps one constraint for both, so it is left out. When
 a member declares the key without a name and the `unique` has one, the key takes that name.
-
-Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. The second one that
-says something else takes a number (`booking_check`, `booking_check_1`); one that repeats another is left out.
 
 A migration recorded before names were shortened holds the long name, and the database holds it cut. The next
 `migration create` records a rename, so the constraint is not dropped and checked again. `EnsureCreated` leaves a table
@@ -329,12 +318,8 @@ id: Uuid { constraint primary; }
 version: Int { constraint concurrency; }
 ```
 
-The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write paths. It starts at 0, so it is not a
-`Bool`, a `Uuid` or a date or time (`ORM030`).
-
-An entity has one primary key. A key of one member may also be declared on the entity, `constraint primary on (code);`, and
-means the same. A key of several members is declared there, `constraint primary on (order_id, line);`; such an entity has no
-identity equality and is not read with `GetAsync`. A second primary key is a build error (`ORM036`).
+The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write
+paths. It starts at 0, so it is a number, a `String` or a `Char` (`ORM030`).
 
 An entity has one primary key. A key of one member may also be declared on the entity, `constraint primary on (code);`, and
 means the same. A key of several members is declared there, `constraint primary on (order_id, line);`; such an entity has no
