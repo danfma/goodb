@@ -689,6 +689,7 @@ internal sealed partial class UnitParser
             ErrorWhereClauseMayStart(
                 $"unexpected '{Describe(Current)}' after the mutation's terminal command"
             );
+
             return null;
         }
 
@@ -746,6 +747,7 @@ internal sealed partial class UnitParser
             ErrorWhereClauseMayStart(
                 $"expected 'insert', 'update', or 'delete' but found '{Describe(Current)}'"
             );
+
             return null;
         }
 
