@@ -65,6 +65,8 @@ public sealed class AssignedValueTests
     [Arguments("doc", "\"{abc}\"")]
     [Arguments("doc", "1")]
     [Arguments("doc", "\"[1\u0663]\"")]
+    [Arguments("doc", "\"1\u0000 and more\"")]
+    [Arguments("doc", "\"[1]\u0000\"")]
     [Arguments("owner", "\"abc\"")]
     public async Task Literal_of_another_type_is_refused(string member, string literal)
     {
