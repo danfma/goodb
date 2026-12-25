@@ -834,7 +834,7 @@ internal sealed class SchemaParser
                 _pos += 2; // name '='
             }
 
-            if (Current.Kind is TokenKind.String or TokenKind.Number or TokenKind.Identifier)
+            if (Current.IsNumber || Current.Kind is TokenKind.String or TokenKind.Identifier)
             {
                 args.Add(
                     new ConstraintArg(argName, Current.Text, Current.Kind == TokenKind.String)
@@ -925,7 +925,7 @@ internal sealed class SchemaParser
                 case TokenKind.Identifier:
                     tokens.Add(new CheckToken(CheckTokenKind.Identifier, Current.Text));
                     break;
-                case TokenKind.Number:
+                case TokenKind.Number or TokenKind.MalformedNumber:
                     tokens.Add(new CheckToken(CheckTokenKind.Number, Current.Text));
                     break;
                 case TokenKind.String:
