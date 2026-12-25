@@ -22,7 +22,7 @@ internal static class CollectionRules
 
         return entities
             .SelectMany(x => Of(x, elements))
-            .Concat(ListPositionRules.Uncomputable(entities))
+            .Concat(ListPositionRules.UnfillableLists(entities))
             .Distinct();
     }
 

@@ -11,6 +11,28 @@ namespace Goodb.SourceGeneration.Schema;
 internal sealed record ListPosition(string Member, ReferenceModel Owner, long Start)
 {
     /// <summary>
+    /// Each list with <c>index:</c> of a table of <paramref name="entities"/>, with the table of its elements, where the
+    /// member it names can keep a position. One whose member cannot has failed the build, and there may be no column to
+    /// write.
+    /// </summary>
+    public static IEnumerable<(
+        EntityModel Owner,
+        ReferenceModel List,
+        EntityModel Element
+    )> IndexedLists(IEnumerable<EntityModel> entities)
+    {
+        var tables = entities.Where(x => !x.IsAbstract).ToList();
+
+        return from owner in tables
+            from list in owner.References
+            where list.Index is not null
+            from element in tables
+            where element.Name == list.TargetEntity
+            where PositionMember.CanKeep(list.Index!.Member, element)
+            select (owner, list, element);
+    }
+
+    /// <summary>
     /// What the lists of <paramref name="entities"/> say about the positions of <paramref name="element"/>, once per
     /// distinct fill. A schema that is accepted has one for each member; <see cref="ListPositionRules"/> refuses the
     /// others.
@@ -21,16 +43,16 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
     ) =>
         [
             .. (
-                from owner in entities
-                where !owner.IsAbstract
-                from list in owner.References
-                where list.Index is not null && list.TargetEntity == element.Name
-                // One whose member cannot keep a position has failed the build, and there may be no column to write.
-                where PositionMember.CanKeep(list.Index!.Member, element)
-                let backlinks = Backlinks.Of(element, owner, list)
+                from x in IndexedLists(entities)
+                where x.Element.Name == element.Name
+                let backlinks = Backlinks.Of(element, x.Owner, x.List)
                 where backlinks.Count == 1
                 // A start that is no number has failed the build, so what stands for it does not matter.
-                select new ListPosition(list.Index!.Member, backlinks[0], list.Start?.Value ?? 0)
+                select new ListPosition(
+                    x.List.Index!.Member,
+                    backlinks[0],
+                    x.List.Start?.Value ?? 0
+                )
             ).Distinct(),
         ];
 }

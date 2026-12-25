@@ -332,6 +332,7 @@ internal static class CommandEmitter
             entities.PositionsOf(root),
             filePath
         );
+
         diagnostics.AddRange(incomplete);
 
         if (incomplete.Count > 0)

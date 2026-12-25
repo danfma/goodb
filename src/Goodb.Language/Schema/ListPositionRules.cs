@@ -68,20 +68,11 @@ internal static class ListPositionRules
     /// The lists with <c>index:</c> whose positions an insert could not compute: without one reference to the owner, or
     /// two that fill one member of an element differently.
     /// </summary>
-    public static IEnumerable<DiagnosticInfo> Uncomputable(IReadOnlyList<EntityModel> entities)
+    public static IEnumerable<DiagnosticInfo> UnfillableLists(IReadOnlyList<EntityModel> entities)
     {
         var tables = entities.Where(x => !x.IsAbstract).ToList();
 
-        var lists = (
-            from owner in tables
-            from list in owner.References
-            where list.Index is not null
-            from element in tables
-            where
-                element.Name == list.TargetEntity
-                && PositionMember.CanKeep(list.Index!.Member, element)
-            select (Owner: owner, List: list, Element: element)
-        ).ToList();
+        var lists = ListPosition.IndexedLists(tables).ToList();
 
         var withoutSingleOwner =
             from x in lists
