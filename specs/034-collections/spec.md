@@ -141,4 +141,5 @@ key no longer builds. Nothing of this is in the database, so the migrations and 
 
 - The options `index`, `start`, `table`, `schema`, `from`, `value` and `inverse`: they are unknown options until a specification
   gives them a meaning.
+- Options in the declaration of an alias of a collection: `ORM300` sends them to the member that uses it.
 - One member of a to-one reference.

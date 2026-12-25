@@ -1177,6 +1177,14 @@ internal sealed class CollectionAnnotations(GoqlCode code, Findings findings, So
             var name = code[at + 1].Value;
             var takes = name == "order_by" ? "List" : "Map";
 
+            if (IsNamedType(member))
+            {
+                var type = code[member + 2].Value;
+                var option = name == "order_by" ? "order" : "key";
+
+                return $"'{type}' does not say that it is a {takes}; if it is an alias of one, write '{type}({option}: …)'";
+            }
+
             if (kind != takes)
             {
                 return $"'@{name}' is not before a {takes}, and was an error";
@@ -1192,6 +1200,15 @@ internal sealed class CollectionAnnotations(GoqlCode code, Findings findings, So
             ? null
             : "the type of the member is not closed";
     }
+
+    // 'member: Name', where the name may be an alias of a collection.
+    private bool IsNamedType(int member) =>
+        code.Word(member)
+        && code.Is(member + 1, ":")
+        && code.Word(member + 2)
+        && !code.Is(member + 3, "<")
+        && !ValueTypes.Contains(code, member + 2)
+        && code[member + 2].Value is not ("Set" or "List" or "Bag" or "Map");
 
     // 'name', or for an order 'name [desc], …'.
     private bool NamesMembers(int from, int close, bool many)

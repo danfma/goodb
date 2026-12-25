@@ -44,6 +44,67 @@ public sealed class AliasReadingTests
         await Assert.That(models[1].Diagnostics.Single().Descriptor.Id).IsEqualTo("ORM320");
     }
 
+    // The alias is still the list that it names, so that the member says nothing more.
+    [Test]
+    [Arguments("alias Lines = List<Line>(order: position);")]
+    [Arguments("alias Lines = List<Line>();")]
+    [Arguments("alias Items = List<Line>; alias Lines = Items(order: position);")]
+    public async Task Options_in_an_alias_are_sent_to_the_member(string alias)
+    {
+        var schema = SchemaReader.Read(
+            "schema/app.goql",
+            $$"""
+            module app; {{alias}}
+            entity Invoice { @primary id: Uuid; lines: Lines(order: position); }
+            entity Line { @primary id: Uuid; position: Int; invoice: Invoice; }
+            """,
+            NamingConvention.SnakeCase
+        );
+
+        var problem = schema.Diagnostics.Single();
+
+        await Assert.That(problem.Descriptor.Id).IsEqualTo("ORM300");
+
+        await Assert
+            .That(problem.MessageArgs.Single())
+            .IsEqualTo("an alias takes no options; write them on the member, after 'Lines'");
+    }
+
+    [Test]
+    public async Task Options_that_are_not_closed_take_nothing_of_the_next_declaration()
+    {
+        var schema = SchemaReader.Read(
+            "schema/app.goql",
+            """
+            module app; alias Lines = List<Line>(
+            entity Invoice { @primary id: Uuid; lines: Lines; }
+            entity Line { @primary id: Uuid; invoice: Invoice; }
+            """,
+            NamingConvention.SnakeCase
+        );
+
+        await Assert.That(schema.Entities.Select(x => x.Name)).IsEquivalentTo(["Invoice", "Line"]);
+        await Assert.That(schema.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM300");
+        await Assert.That(schema.Diagnostics.Select(x => x.Descriptor.Id)).DoesNotContain("ORM002");
+    }
+
+    [Test]
+    public async Task An_optional_alias_is_refused_after_its_options_too()
+    {
+        var schema = SchemaReader.Read(
+            "schema/app.goql",
+            """
+            module app; alias Lines = List<Line>(order: id)?;
+            entity Line { @primary id: Uuid; }
+            """,
+            NamingConvention.SnakeCase
+        );
+
+        await Assert
+            .That(schema.Diagnostics.Select(x => x.Descriptor.Id))
+            .IsEquivalentTo(["ORM300", "ORM322"]);
+    }
+
     [Test]
     public async Task A_long_chain_of_aliases_is_followed_without_recursion()
     {

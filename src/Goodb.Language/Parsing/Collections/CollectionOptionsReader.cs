@@ -61,7 +61,7 @@ internal static class CollectionOptionsReader
 
     private static bool TryReadOption(TokenStream tokens, List<WrittenOption> options)
     {
-        if (tokens.Current.Kind != TokenKind.Identifier)
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
         {
             tokens.Error("expected the name of an option");
 

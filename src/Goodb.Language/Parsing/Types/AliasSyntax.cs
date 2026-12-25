@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Parsing.Collections;
+
 namespace Goodb.SourceGeneration.Parsing.Types;
 
 /// <summary><c>alias := 'alias' Name '=' type ';'</c> (035).</summary>
@@ -41,6 +43,8 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
             return new AliasSyntax(name, Type: null, IsOptional: false);
         }
 
+        CollectionOptions.RefuseInAlias(tokens, name.Text);
+        isOptional |= tokens.Accept(TokenKind.Question);
         tokens.Expect(TokenKind.Semicolon, "';' after the alias");
 
         return new AliasSyntax(name, type, isOptional);

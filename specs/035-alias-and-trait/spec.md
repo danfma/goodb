@@ -97,4 +97,5 @@ that of the abstract entities.
 
 - Reading an abstract entity (`from p in Party`) and other ways to lay out its tables: a specification of their own.
 - A C# interface for a trait.
-- Options of a collection type (`List<Line>(order: position)`): the alias will carry them with the type.
+- Options in the declaration of an alias (`alias Lines = List<Line>(order: position);`): they are refused (`ORM300`), and go
+  on the member that uses it (`lines: Lines(order: position);`).

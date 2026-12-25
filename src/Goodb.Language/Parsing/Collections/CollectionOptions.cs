@@ -124,6 +124,26 @@ internal static class CollectionOptions
             $"'{member}' is no collection, so it takes no options; they are {string.Join(", ", All.Select(x => $"'{x.Name}' ({string.Join(", ", x.Kinds)})"))}"
         );
 
+    /// <summary>
+    /// Skips the options written at the current token, if any, and reports that they go where <paramref name="alias"/> is
+    /// used: the alias is still the collection that it names.
+    /// </summary>
+    public static void RefuseInAlias(TokenStream tokens, string alias)
+    {
+        if (tokens.Current.Kind != TokenKind.LeftParen)
+        {
+            return;
+        }
+
+        Report(
+            tokens,
+            tokens.LocationOf(tokens.Current),
+            $"an alias takes no options; write them on the member, after '{alias}'"
+        );
+
+        CollectionOptionsReader.Read(tokens);
+    }
+
     private static string? Fault(
         OptionDefinition? definition,
         WrittenOption option,

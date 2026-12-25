@@ -194,6 +194,32 @@ public sealed class AnnotationConverterTests
     }
 
     [Test]
+    public async Task Says_that_a_value_was_never_a_collection()
+    {
+        var (_, _, output) = Run("schema.goql", "entity E { @key(code) name: String; }");
+
+        await Assert.That(output).Contains("'@key' is not before a Map, and was an error");
+    }
+
+    // The type of the member may be an alias of the collection, which another file can declare.
+    [Test]
+    [Arguments("entity E { @order_by(at) lines: Lines; }", "a List", "Lines(order: …)")]
+    [Arguments("entity E { @key(code) by: ByCode; }", "a Map", "ByCode(key: …)")]
+    public async Task Says_where_the_option_goes_when_the_type_is_a_name(
+        string text,
+        string collection,
+        string written
+    )
+    {
+        var (exitCode, converted, output) = Run("schema.goql", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(output).Contains($"does not say that it is {collection}");
+        await Assert.That(output).Contains($"write '{written}'");
+    }
+
+    [Test]
     [Arguments("var a = \"SELECT v FROM t WHERE k = @key\";")]
     [Arguments("var a = \"SELECT v FROM t ORDER BY @order_by, v\";")]
     public async Task A_parameter_of_SQL_is_no_annotation(string code)

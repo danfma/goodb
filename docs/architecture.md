@@ -67,7 +67,8 @@ The stable kernel is grouped by capability rather than generic "ports" terminolo
 
 - `Entities`: `Ref<T>`, `RefSet<T>`, `RefList<T>`, `RefBag<T>`, `RefMap<TKey, TValue>`, entity binding support.
 - `Sessions`: session, explicit transaction and session factory abstractions.
-- `Querying`: prepared statements, compiled queries/commands, row materializers, field and collection readers, parameter writers.
+- `Querying`: prepared statements, compiled queries/commands, row materializers, field and collection readers, parameter writers, and
+  `KeyedSet<T>`, the set that a query returns.
 - `Providers`: data source, database session, SQL dialect/provider contracts.
 - `Mapping`: type binding registries.
 - `Migrations`: migration storage contracts.
