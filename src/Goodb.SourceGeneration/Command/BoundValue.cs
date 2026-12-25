@@ -6,11 +6,13 @@ namespace Goodb.SourceGeneration.Command;
 
 /// <summary>The one value a <c>with</c> binding holds, and what a member needs to know to take it.</summary>
 /// <param name="DslType">The GoodbQL value type.</param>
+/// <param name="TypeName">The type as a message names it: the alias the member was declared with, if any.</param>
 /// <param name="IsNullable">Whether the value can be null.</param>
 /// <param name="KeyOf">The entity whose primary key the value is, if it is one.</param>
 /// <param name="IsRowCount">Whether it is the affected-row count of an update or delete.</param>
 internal sealed record BoundValue(
     string DslType,
+    string TypeName,
     bool IsNullable,
     CatalogEntity? KeyOf,
     bool IsRowCount
@@ -31,7 +33,7 @@ internal sealed record BoundValue(
 
         if (command.Kind != CommandKind.Insert)
         {
-            return new BoundValue("Int", IsNullable: false, KeyOf: null, IsRowCount: true);
+            return new BoundValue("Int", "Int", IsNullable: false, KeyOf: null, IsRowCount: true);
         }
 
         // An insert without `returning` yields the primary key of the new row.
@@ -54,7 +56,7 @@ internal sealed record BoundValue(
     /// <summary>The value as a diagnostic names it.</summary>
     public string Describe()
     {
-        var type = IsNullable ? DslType + "?" : DslType;
+        var type = IsNullable ? TypeName + "?" : TypeName;
 
         return IsRowCount ? $"an affected-row count ({type})"
             : KeyOf is not null ? $"the key of '{KeyOf.Model.Name}' ({type})"
@@ -67,6 +69,7 @@ internal sealed record BoundValue(
 
         return new BoundValue(
             member.DslType,
+            member.TypeName,
             member.IsNullable,
             member.Name == root.Key?.Name || member.IsPrimary ? root : null,
             IsRowCount: false

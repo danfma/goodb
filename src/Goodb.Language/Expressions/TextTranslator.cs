@@ -35,7 +35,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         {
             scope.Invalid(
                 location,
-                $"'Length' is a property of a String, not of a {receiver.Type}"
+                $"'Length' is a property of a String, not of a {receiver.TypeName}"
             );
 
             return null;
@@ -109,7 +109,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         {
             scope.Invalid(
                 call.Location,
-                $"'{call.Method}' is a method of a String, not of a {receiver.Type}"
+                $"'{call.Method}' is a method of a String, not of a {receiver.TypeName}"
             );
 
             return null;
@@ -132,7 +132,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
         {
             scope.Invalid(
                 written.Location,
-                $"'{call.Method}' looks for a text, not for a {argument.Type}"
+                $"'{call.Method}' looks for a text, not for a {argument.TypeName}"
             );
 
             return null;
@@ -171,7 +171,7 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
 
         if (operand.Type != GoodbType.String)
         {
-            scope.Invalid(like.Location, $"'like' matches a String, not a {operand.Type}");
+            scope.Invalid(like.Location, $"'like' matches a String, not a {operand.TypeName}");
             return null;
         }
 

@@ -86,7 +86,7 @@ internal sealed class AssignedValueValidator(
             _ => Report(
                 DiagnosticDescriptors.LiteralOfAnotherType,
                 text,
-                assigned,
+                NameOf(assignment.Column, assigned),
                 assignment.Column,
                 Written(assigned)
             ),
@@ -112,6 +112,7 @@ internal sealed class AssignedValueValidator(
                 filePath,
                 assignment.Column,
                 assigned,
+                NameOf(assignment.Column, assigned),
                 parameter
             )
             ?? Report(
@@ -120,7 +121,7 @@ internal sealed class AssignedValueValidator(
                 parameter.DslType,
                 parameter.Name,
                 assignment.Column,
-                assigned
+                NameOf(assignment.Column, assigned)
             );
     }
 
@@ -153,7 +154,7 @@ internal sealed class AssignedValueValidator(
             _ => Report(
                 DiagnosticDescriptors.NowOfAnotherType,
                 command.Name,
-                assigned,
+                NameOf(assignment.Column, assigned),
                 assignment.Column
             ),
         };
@@ -163,6 +164,10 @@ internal sealed class AssignedValueValidator(
             Location = call.Location,
         };
     }
+
+    // A message names the alias the member was declared with. A reference is assigned a key, whose type is said.
+    private string NameOf(string column, string type) =>
+        root.Model.Properties.FirstOrDefault(x => x.Name == column)?.TypeName ?? type;
 
     private DiagnosticInfo Report(DiagnosticDescriptor descriptor, params string[] args) =>
         new(

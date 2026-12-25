@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
 
@@ -47,7 +48,11 @@ internal sealed partial class MigrationParser
     {
         _text = text;
         _tokens = new TokenStream(path, text, _diagnostics, readsSqlBodies: true);
-        _members = new MemberParser(_tokens, new Dictionary<string, ScalarTypeModel>());
+        _members = new MemberParser(
+            _tokens,
+            new Dictionary<string, ScalarTypeModel>(),
+            ModuleNames.None
+        );
     }
 
     public static MigrationFile Parse(string path, string text)

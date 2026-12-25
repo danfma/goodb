@@ -23,6 +23,7 @@ internal static class ValueComparison
         string filePath,
         string memberName,
         string memberDslType,
+        string memberTypeName,
         QueryParameter? parameter
     ) =>
         parameter is null || !Mixes(memberDslType, parameter.DslType)
@@ -32,7 +33,7 @@ internal static class ValueComparison
                 new LocationInfo(filePath, default, default),
                 new EquatableArray<string>([
                     unitName,
-                    memberDslType,
+                    memberTypeName,
                     memberName,
                     parameter.DslType,
                     parameter.Name,

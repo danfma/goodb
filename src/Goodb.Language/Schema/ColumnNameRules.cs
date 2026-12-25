@@ -19,7 +19,7 @@ internal static class ColumnNameRules
         NamingConvention convention
     ) =>
         InheritedProblems.ToldOnce(
-            entities.Where(x => !x.IsAbstract),
+            entities.Where(x => !x.IsTemplate),
             x => FindColumnCollisions(x, convention).Concat(FindSystemColumns(x, convention))
         );
 

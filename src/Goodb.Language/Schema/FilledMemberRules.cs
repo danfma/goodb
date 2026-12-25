@@ -28,8 +28,8 @@ internal static class FilledMemberRules
 
         var problem =
             member.DslType is not ("Short" or "Int" or "Long")
-                ? $"the database fills only a 'Short', an 'Int' or a 'Long', and this is a '{member.DslType}'"
-            : !entity.IsAbstract && EntityColumns.SingleKey(entity)?.Name != member.Name
+                ? $"the database fills only a 'Short', an 'Int' or a 'Long', and this is a '{member.TypeName}'"
+            : !entity.IsTemplate && EntityColumns.SingleKey(entity)?.Name != member.Name
                 ? "the database fills only a member that alone is the primary key"
             : member.IsNullable ? "a key that the database fills is never missing; remove the '?'"
             : member.IsConcurrency ? "a '@concurrency' member is filled by Goodb"
@@ -85,7 +85,7 @@ internal static class FilledMemberRules
             : IsPartOfKey(entity, member) ? "a key has no default"
             // A default takes no conversion: the column holds what the database computes for it.
             : value.IsNow && member.DslType != NativeFunction.Now.Type.Name
-                ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.DslType}'"
+                ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.TypeName}'"
             : null;
 
         if (problem is not null)

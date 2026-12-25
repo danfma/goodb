@@ -49,7 +49,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         {
             scope.Invalid(
                 location,
-                $"a value of type {right.Type} cannot be added to or subtracted from a {target.Type}"
+                $"a value of type {right.TypeName} cannot be added to or subtracted from a {target.TypeName}"
             );
 
             return null;
@@ -123,7 +123,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         {
             scope.Invalid(
                 location,
-                $"'{symbol}' takes two numbers, not a {left.Type} and a {right.Type}"
+                $"'{symbol}' takes two numbers, not a {left.TypeName} and a {right.TypeName}"
             );
 
             return null;
@@ -133,7 +133,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         {
             scope.Invalid(
                 location,
-                $"'{symbol}' does not take a {left.Type} and a {right.Type}, which C# does not combine without a cast"
+                $"'{symbol}' does not take a {left.TypeName} and a {right.TypeName}, which C# does not combine without a cast"
             );
 
             return null;
@@ -197,7 +197,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
         if (!operand.Type.IsNumeric)
         {
-            scope.Invalid(negation.Location, $"'-' takes a number, not a {operand.Type}");
+            scope.Invalid(negation.Location, $"'-' takes a number, not a {operand.TypeName}");
             return null;
         }
 
@@ -242,7 +242,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         {
             scope.Invalid(
                 bits.Location,
-                $"'{Symbol(bits.Operator)}' takes whole numbers, not a {left.Type} and a {right.Type}"
+                $"'{Symbol(bits.Operator)}' takes whole numbers, not a {left.TypeName} and a {right.TypeName}"
             );
 
             return null;
@@ -281,7 +281,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
             scope.Invalid(
                 prefix.Location,
-                $"'{Symbol(prefix.Operator)}' takes {wanted}, not a {operand.Type}"
+                $"'{Symbol(prefix.Operator)}' takes {wanted}, not a {operand.TypeName}"
             );
 
             return null;

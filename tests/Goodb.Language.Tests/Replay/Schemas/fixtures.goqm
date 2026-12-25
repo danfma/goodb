@@ -31,3 +31,4 @@ create entity Order {
   @concurrency version: Int;
   overwrite: Bool;
 }
+create entity Invoice { stamped_at: DateTime?; cents: Long; @primary id: Uuid; }

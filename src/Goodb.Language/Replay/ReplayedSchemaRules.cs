@@ -131,8 +131,8 @@ internal sealed class ReplayedSchemaRules
         var stubs = targets.Where(x => x != entity).Select(x => KeyOnly(x.Model)).ToList();
 
         var problems = SchemaValidator
-            .Validate([entity.Model, .. stubs], _database.Convention)
-            .Except(SchemaValidator.Validate(stubs, _database.Convention))
+            .Validate([entity.Model, .. stubs], _database.Convention, [])
+            .Except(SchemaValidator.Validate(stubs, _database.Convention, []))
             .Concat(ColumnNameRules.Problems([entity.Model], _database.Convention));
 
         var location = targets

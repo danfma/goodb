@@ -14,7 +14,8 @@ internal static class SchemaValidator
 {
     public static IReadOnlyList<DiagnosticInfo> Validate(
         IReadOnlyList<EntityModel> entities,
-        NamingConvention convention
+        NamingConvention convention,
+        IReadOnlyList<string> traits
     )
     {
         var defined = new HashSet<string>(System.StringComparer.Ordinal);
@@ -26,23 +27,23 @@ internal static class SchemaValidator
         var diagnostics = new List<DiagnosticInfo>();
         var keyTypes = EntityColumns.KeyTypes(entities);
 
-        diagnostics.AddRange(UndefinedTargets(entities, defined));
+        diagnostics.AddRange(UndefinedTargets(entities, defined, traits));
 
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, keyTypes))
         );
         diagnostics.AddRange(InheritedProblems.ToldOnce(entities, FilledMemberRules.Problems));
-        diagnostics.AddRange(entities.Where(x => !x.IsAbstract).SelectMany(UnusableTypeName));
+        diagnostics.AddRange(entities.Where(x => !x.IsTemplate).SelectMany(UnusableTypeName));
 
         diagnostics.AddRange(
-            InheritedProblems.ToldOnce(entities.Where(x => !x.IsAbstract), TableShapeRules.Problems)
+            InheritedProblems.ToldOnce(entities.Where(x => !x.IsTemplate), TableShapeRules.Problems)
         );
 
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
-            EntityMemberNames.Problems(entities.Where(x => !x.IsAbstract), convention)
+            EntityMemberNames.Problems(entities.Where(x => !x.IsTemplate), convention)
         );
-        diagnostics.AddRange(ReferencesToAbstract(entities));
+        diagnostics.AddRange(ReferencesToTemplates(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
         diagnostics.AddRange(ReferencesWithoutOneColumnKey(entities, convention));
 
@@ -52,16 +53,22 @@ internal static class SchemaValidator
     // A reference that is inherited is in every entity that extends, and is reported once, where it is declared.
     private static IEnumerable<DiagnosticInfo> UndefinedTargets(
         IReadOnlyList<EntityModel> entities,
-        HashSet<string> defined
+        HashSet<string> defined,
+        IReadOnlyList<string> traits
     ) =>
         entities
             .SelectMany(x => x.References)
             .Where(x => !defined.Contains(x.TargetEntity))
-            .Select(x => new DiagnosticInfo(
-                DiagnosticDescriptors.UndefinedLinkTarget,
-                x.TargetLocation,
-                new EquatableArray<string>([x.Name, x.TargetEntity])
-            ))
+            .Select(x =>
+                // A trait that another file declares is no type either.
+                traits.Contains(x.TargetEntity)
+                    ? EntityKind.Trait.RefusedAsTarget(x)
+                    : new DiagnosticInfo(
+                        DiagnosticDescriptors.UndefinedLinkTarget,
+                        x.TargetLocation,
+                        new EquatableArray<string>([x.Name, x.TargetAsWritten])
+                    )
+            )
             .Distinct();
 
     // The entity is a class of its own name, which declares Equals and GetHashCode when it has a key.
@@ -88,25 +95,21 @@ internal static class SchemaValidator
         }
     }
 
-    // An abstract entity has no table for a column or a collection to point to. A reference that is inherited is
-    // reported once, where it is declared.
-    private static IEnumerable<DiagnosticInfo> ReferencesToAbstract(
+    // A template has no table for a column or a collection to point to. A reference that is inherited is reported
+    // once, where it is declared.
+    private static IEnumerable<DiagnosticInfo> ReferencesToTemplates(
         IReadOnlyList<EntityModel> entities
     )
     {
-        var templates = new HashSet<string>(
-            entities.Where(x => x.IsAbstract).Select(x => x.Name),
-            System.StringComparer.Ordinal
-        );
+        var templates = entities
+            .Where(x => x.IsTemplate)
+            .GroupBy(x => x.Name, System.StringComparer.Ordinal)
+            .ToDictionary(x => x.Key, x => x.First().Kind, System.StringComparer.Ordinal);
 
         return entities
             .SelectMany(x => x.References)
-            .Where(x => templates.Contains(x.TargetEntity))
-            .Select(x => new DiagnosticInfo(
-                DiagnosticDescriptors.AbstractReferenceTarget,
-                x.TargetLocation,
-                new EquatableArray<string>([x.Name, x.TargetEntity])
-            ))
+            .Where(x => templates.ContainsKey(x.TargetEntity))
+            .Select(x => templates[x.TargetEntity].RefusedAsTarget(x))
             .Distinct();
     }
 
@@ -129,7 +132,7 @@ internal static class SchemaValidator
     )
     {
         var target = entities.FirstOrDefault(x =>
-            !x.IsAbstract && x.Name == reference.TargetEntity
+            !x.IsTemplate && x.Name == reference.TargetEntity
         );
 
         if (target is null)
@@ -148,7 +151,7 @@ internal static class SchemaValidator
             yield return new DiagnosticInfo(
                 DiagnosticDescriptors.KeylessReference,
                 reference.TargetLocation,
-                new EquatableArray<string>([reference.Name, target.Name])
+                new EquatableArray<string>([reference.Name, reference.TargetAsWritten])
             );
         }
     }
@@ -165,7 +168,7 @@ internal static class SchemaValidator
             reference.TargetLocation,
             new EquatableArray<string>([
                 reference.Name,
-                target.Name,
+                reference.TypeName,
                 string.Join(", ", key),
                 ReferenceKeyAdvice.For(reference, target, entities, convention),
             ])
@@ -379,7 +382,7 @@ internal static class SchemaValidator
         new(
             DiagnosticDescriptors.ConstraintTypeMismatch,
             constraint.Location,
-            new EquatableArray<string>([KindName(constraint.Kind), member.Name, member.DslType])
+            new EquatableArray<string>([KindName(constraint.Kind), member.Name, member.TypeName])
         );
 
     // Type applicability of a constraint kind to a member's GoodbQL value type.

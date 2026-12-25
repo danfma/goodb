@@ -121,3 +121,8 @@ ORM272  | GoodbQL | Error    | Text that is not a LocalDateTime
 ORM273  | GoodbQL | Error    | Text that is not a Date
 ORM274  | GoodbQL | Error    | Text that is not a Time
 ORM290  | GoodbQL | Error    | Text that is not a JSON document
+ORM320  | GoodbQL | Error    | Alias of a type that does not exist
+ORM321  | GoodbQL | Error    | Alias of itself
+ORM322  | GoodbQL | Error    | Optional type in an alias
+ORM323  | GoodbQL | Error    | Name of an alias or a trait that something else has
+ORM324  | GoodbQL | Error    | Trait used as a type

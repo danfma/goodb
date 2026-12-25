@@ -109,6 +109,7 @@ internal sealed class AssignmentTranslator(
 
             return new Target(
                 EntityColumns.ValueColumn(property, convention),
+                property.TypeName,
                 type,
                 type,
                 property.IsNullable,
@@ -121,9 +122,12 @@ internal sealed class AssignmentTranslator(
             x.Kind == ReferenceKind.Ref && x.Name == name
         );
 
+        var keyType = GoodbType.From(entities.Target(root, reference)!.KeyType);
+
         return new Target(
             EntityColumns.ForeignKeyColumn(reference, convention),
-            GoodbType.From(entities.Target(root, reference)!.KeyType),
+            keyType.Name,
+            keyType,
             CastType: null,
             !reference.IsRequired,
             IsReference: true
@@ -291,7 +295,7 @@ internal sealed class AssignmentTranslator(
         {
             scope.Invalid(
                 assignment.Location,
-                $"'{assignment.Column}' is a {target.Type} and this value is a {value.Type}, which C# does not convert without a cast"
+                $"'{assignment.Column}' is a {target.TypeName} and this value is a {value.TypeName}, which C# does not convert without a cast"
             );
 
             return null;
@@ -339,12 +343,14 @@ internal sealed class AssignmentTranslator(
 
     /// <summary>The column an assignment writes, and what its values have to be.</summary>
     /// <param name="Column">The database name.</param>
+    /// <param name="TypeName">The type as a message names it.</param>
     /// <param name="Type">The type of its values.</param>
     /// <param name="CastType">The type a bound parameter is cast to; a reference's key never needs one.</param>
     /// <param name="IsNullable">Whether it takes NULL.</param>
     /// <param name="IsReference">Whether it holds the key of a reference.</param>
     private sealed record Target(
         string Column,
+        string TypeName,
         GoodbType Type,
         GoodbType? CastType,
         bool IsNullable,

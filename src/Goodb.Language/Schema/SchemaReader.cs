@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -12,35 +14,71 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class SchemaReader
 {
-    public static SchemaModel Read(string filePath, string text, NamingConvention convention)
-    {
-        var schema = ReadBesideUnits(filePath, text, convention);
-        var lexical = LexicalProblems.Of(filePath, text);
+    /// <summary>A file read by itself, with the aliases that it declares.</summary>
+    public static SchemaModel Read(string filePath, string text, NamingConvention convention) =>
+        ReadAll([(filePath, text)], convention)[0];
 
-        return schema with
-        {
-            Diagnostics = new EquatableArray<DiagnosticInfo>([.. lexical, .. schema.Diagnostics]),
-        };
+    /// <summary>The files of a project, in the order given: an alias of one of them serves its module (035).</summary>
+    public static IReadOnlyList<SchemaModel> ReadAll(
+        IReadOnlyList<(string Path, string Text)> files,
+        NamingConvention convention
+    )
+    {
+        var names = ProjectNames.Resolve(files.Select(x => FileDeclarations.Read(x.Path, x.Text)));
+
+        return
+        [
+            .. files.Select(
+                (x, i) =>
+                {
+                    var schema = ReadBesideUnits(x.Path, x.Text, convention, names.Files[i]);
+                    var lexical = LexicalProblems.Of(x.Path, x.Text);
+
+                    return schema with
+                    {
+                        Diagnostics = new EquatableArray<DiagnosticInfo>([
+                            .. lexical,
+                            .. schema.Diagnostics,
+                        ]),
+                    };
+                }
+            ),
+        ];
     }
 
     /// <summary>
     /// The schema for one that reads the units of the file too: what is wrong with its text is then said by the
     /// <see cref="UnitParser"/>, and leaves the entities to be generated.
     /// </summary>
+    /// <param name="filePath">The path of the file.</param>
+    /// <param name="text">Its text.</param>
+    /// <param name="convention">The naming convention of the project.</param>
+    /// <param name="names">What the file takes from its module.</param>
     public static SchemaModel ReadBesideUnits(
         string filePath,
         string text,
-        NamingConvention convention
+        NamingConvention convention,
+        FileNames names
     )
     {
         var parse = SchemaParser.Parse(
             filePath,
             text,
+            names.Module,
             SchemaValidator.Takes,
             SchemaValidator.TakesOverEntity
         );
+
         var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
-        diagnostics.AddRange(SchemaValidator.Validate(parse.Entities, convention));
+        diagnostics.AddRange(names.Problems);
+
+        // Without the members that a broken alias leaves out, the rules would find only what follows from that.
+        if (!parse.UsesBrokenAlias)
+        {
+            diagnostics.AddRange(
+                SchemaValidator.Validate(parse.Entities, convention, names.Module.Traits)
+            );
+        }
 
         return new SchemaModel(
             parse.ModuleName,
@@ -48,6 +86,9 @@ internal static class SchemaReader
             new EquatableArray<EntityModel>([.. parse.Entities]),
             new EquatableArray<DiagnosticInfo>([.. diagnostics]),
             parse.ModuleSchema
-        );
+        )
+        {
+            UsesBrokenAlias = parse.UsesBrokenAlias,
+        };
     }
 }

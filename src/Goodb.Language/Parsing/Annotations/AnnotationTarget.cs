@@ -7,6 +7,8 @@ internal enum DeclarationKind
     Scalar,
     Entity,
     AbstractEntity,
+    Trait,
+    Alias,
     Member,
     Reference,
     Collection,
@@ -27,5 +29,6 @@ internal sealed record AnnotationTarget(DeclarationKind Kind, string Name, strin
     /// </summary>
     public bool RepeatsConstraints { get; init; }
 
-    public bool IsEntity => Kind is DeclarationKind.Entity or DeclarationKind.AbstractEntity;
+    public bool IsEntity =>
+        Kind is DeclarationKind.Entity or DeclarationKind.AbstractEntity or DeclarationKind.Trait;
 }

@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Types;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -37,6 +38,7 @@ internal sealed partial class UnitParser
 
     private readonly string _filePath;
     private readonly string _source;
+    private readonly ModuleNames _names;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly HashSet<string> _bindingNames = new(System.StringComparer.Ordinal);
@@ -52,8 +54,12 @@ internal sealed partial class UnitParser
     private string? _declaringBinding;
     private int _pos;
 
-    private UnitParser(string filePath, string source, List<Token> tokens)
+    // Set by a unit that names a broken alias, which is reported where the alias is (035).
+    private bool _isAbandoned;
+
+    private UnitParser(string filePath, string source, List<Token> tokens, ModuleNames names)
     {
+        _names = names;
         _filePath = filePath;
         _source = source;
         _tokens = tokens;
@@ -61,9 +67,13 @@ internal sealed partial class UnitParser
         ReadPrefixedNames();
     }
 
-    public static UnitParseResult Parse(string filePath, string text)
+    /// <param name="filePath">The path of the file.</param>
+    /// <param name="text">Its text.</param>
+    /// <param name="names">The names of its module, from every file of it.</param>
+    public static UnitParseResult Parse(string filePath, string text, ModuleNames names)
     {
-        var parser = new UnitParser(filePath, text, Lexer.Tokenize(text, out var unclosedComment));
+        var tokens = Lexer.Tokenize(text, out var unclosedComment);
+        var parser = new UnitParser(filePath, text, tokens, names);
 
         // Said here for the whole file, whatever declares what is wrong: the schema side reads the same text.
         parser._diagnostics.AddRange(LexicalProblems.Of(filePath, parser._tokens, unclosedComment));
@@ -80,7 +90,7 @@ internal sealed partial class UnitParser
 
     private UnitParseResult ParseFile()
     {
-        var moduleName = "Goodb.Generated";
+        var moduleName = ModuleNames.UnnamedModule;
         var queries = new List<QueryModel>();
         var commands = new List<CommandModel>();
 
@@ -134,7 +144,7 @@ internal sealed partial class UnitParser
                 RefuseAnnotations(annotations);
                 ParseGroup(queries, commands);
             }
-            else if (IsKeyword("entity") || IsKeyword("abstract"))
+            else if (IsKeyword("entity") || IsKeyword("abstract") || IsKeyword("trait"))
             {
                 // Schema declarations share the unified .goql file; they are owned by the SchemaParser.
                 RecoverToUnitEnd();
@@ -142,6 +152,10 @@ internal sealed partial class UnitParser
             else if (IsKeyword("scalar"))
             {
                 SkipScalar();
+            }
+            else if (IsKeyword("alias"))
+            {
+                SkipAlias();
             }
             else if (Current.Kind != TokenKind.EndOfFile)
             {
@@ -207,6 +221,36 @@ internal sealed partial class UnitParser
             RecoverToUnitEnd();
         }
         else if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++;
+        }
+    }
+
+    // `alias Name = Type;`, which the SchemaParser reads. One without its ';' ends before the next declaration.
+    private void SkipAlias()
+    {
+        _pos++; // 'alias'
+
+        // The name and the type may be words that begin a declaration elsewhere.
+        if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Equals)
+        {
+            _pos += 2;
+
+            if (Current.Kind == TokenKind.Identifier && Peek().Kind != TokenKind.Identifier)
+            {
+                _pos++;
+            }
+        }
+
+        while (
+            Current.Kind is not (TokenKind.Semicolon or TokenKind.EndOfFile)
+            && !StartsDeclaration(_pos, depth: 0)
+        )
+        {
+            _pos++;
+        }
+
+        if (Current.Kind == TokenKind.Semicolon)
         {
             _pos++;
         }
@@ -350,10 +394,20 @@ internal sealed partial class UnitParser
     {
         var start = _pos;
         var reported = _diagnostics.Count;
+        var (queried, written) = (queries.Count, commands.Count);
+        _isAbandoned = false;
 
         ParseDeclaredUnit(queries, commands, inGroup);
 
-        if (_diagnostics.Count > reported)
+        // Whatever else was found wrong with such a unit follows from the alias.
+        if (_isAbandoned)
+        {
+            _diagnostics.RemoveRange(reported, _diagnostics.Count - reported);
+            queries.RemoveRange(queried, queries.Count - queried);
+            commands.RemoveRange(written, commands.Count - written);
+            _pos = EndOfUnit(start, inGroup);
+        }
+        else if (_diagnostics.Count > reported)
         {
             DropSyntaxErrorsAfter(reported);
             _pos = EndOfUnit(start, inGroup);
@@ -366,6 +420,8 @@ internal sealed partial class UnitParser
         IsKeyword("entity")
         || IsKeyword("abstract")
         || IsKeyword("scalar")
+        || IsKeyword("trait")
+        || IsKeyword("alias")
         || IsKeyword("query")
         || IsKeyword("mutation")
         || IsKeyword("group");
@@ -438,6 +494,12 @@ internal sealed partial class UnitParser
     private bool StartsDeclaration(int index, int depth)
     {
         var token = _tokens[index];
+
+        // Words that 035 added stay names, so they begin a declaration only before a name.
+        if (token.Kind == TokenKind.Identifier && token.Text is "alias" or "trait")
+        {
+            return depth == 0 && _tokens[index + 1].Kind == TokenKind.Identifier;
+        }
 
         if (
             token.Kind != TokenKind.Identifier
@@ -692,7 +754,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var entity = Current.Text;
+        var entity = EntityNamed(Current.Text);
         _pos++;
         CheckAlias(aliasToken, $"from {alias} in {entity}");
 
@@ -925,7 +987,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var entity = Current.Text;
+        var entity = EntityNamed(Current.Text);
         _pos++;
 
         var aliasToken = Current;
@@ -1250,6 +1312,17 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        // An alias of a `List` is the `List` it names (035).
+        var wholeName = Current.Text;
+        var whole = AliasedType(wholeName);
+
+        if (whole is { IsCollection: true, Kind: ReferenceKind.List })
+        {
+            _pos++;
+
+            return ValueParameter(name, whole.Name, isOptional, isList: true, wholeName);
+        }
+
         var isList = Current.Text == "List" && Peek().Kind == TokenKind.LeftAngle;
 
         if (isList)
@@ -1263,23 +1336,57 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var dslType = Current.Text;
+        var written = Current.Text;
+        var dslType = AliasedType(written) is { IsCollection: false } type ? type.Name : written;
         _pos++;
-        var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
 
-        if (clrType.Length == 0)
-        {
-            Error($"unknown parameter type '{dslType}'");
-        }
+        var parameter = ValueParameter(name, dslType, isOptional, isList, written);
 
         if (isList)
         {
             Expect(TokenKind.RightAngle, "'>' to close 'List<'");
+        }
+
+        return parameter;
+    }
+
+    private QueryParameter ValueParameter(
+        string name,
+        string dslType,
+        bool isOptional,
+        bool isList,
+        string? written = null
+    )
+    {
+        var clrType = TypeMap.TryMap(dslType, out var mapped) ? mapped : string.Empty;
+
+        if (clrType.Length == 0)
+        {
+            Error($"unknown parameter type '{written ?? dslType}'");
+        }
+
+        if (isList)
+        {
             clrType = $"global::System.Collections.Generic.IReadOnlyList<{clrType}>";
         }
 
         return new QueryParameter(name, dslType, clrType, isOptional, isList);
     }
+
+    // What a name stands for, when it is an alias. A broken one gives up the unit.
+    private TypeReference? AliasedType(string written)
+    {
+        var alias = _names.Find(written);
+        _isAbandoned |= alias is { Type: null };
+
+        return alias?.Type;
+    }
+
+    // The entity that a unit names, through an alias of it.
+    private string EntityNamed(string written) =>
+        AliasedType(written) is { } type && _names.Find(written) is { IsEntity: true }
+            ? type.Name
+            : written;
 
     // The generated method declares the parameters as written, so what C# cannot declare is refused here.
     private void CheckDeclarations(List<QueryParameter> parameters, List<Token> declarations)

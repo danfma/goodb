@@ -1,0 +1,55 @@
+# 035: aliases and traits on a real database.
+module composition;
+
+@max_length(5) scalar Locale extending String;
+
+alias Key = Uuid;
+alias Money = Amount;
+alias Titles = Map<Language, Title>;
+
+@check(created_at <= updated_at)
+trait Audited {
+  @default(std::now()) created_at: DateTime;
+  @default("2100-01-01T00:00:00Z") updated_at: DateTime;
+}
+
+trait Versioned extending Audited { @concurrency version: Int; }
+
+trait Labelled {
+  @max_length(20) label: String;
+}
+
+abstract entity Party { @primary id: Key; name: String; }
+
+entity Publisher extending Party, Versioned, Audited, Labelled {
+  balance: Money;
+  @key(locale) titles: Titles;
+}
+
+@unique(publisher, locale)
+entity Title extending Labelled {
+  @primary id: Key;
+  publisher: Holder;
+  locale: Language;
+}
+
+mutation add_publisher(id: Key, name: String, label: String, balance: Money) {
+  insert Holder p { p.id = id p.name = name p.label = label p.balance = balance }
+}
+
+mutation add_title(id: Key, publisher: Key, locale: String, label: String) {
+  insert Title t { t.id = id t.publisher = publisher t.locale = locale t.label = label }
+}
+
+mutation rename_publisher(id: Key, version: Int, name: String) {
+  update Holder p where p.id == id && p.version == version set { p.name = name }
+}
+
+query publisher(id: Key) {
+  from p in Holder where p.id == id
+  select p { id, name, label, balance, version, titles: { id, locale, label } }
+}
+
+alias Amount = Decimal;
+alias Language = Locale;
+alias Holder = Publisher;

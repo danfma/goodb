@@ -43,7 +43,7 @@ internal static class ConstraintArguments
                 constraint.Location,
                 new EquatableArray<string>([
                     x.Value,
-                    member.DslType,
+                    member.TypeName,
                     member.Name,
                     HowToWrite(member.DslType),
                 ])
@@ -84,7 +84,7 @@ internal static class ConstraintArguments
 
         var args =
             descriptor == DiagnosticDescriptors.LiteralOfAnotherType
-                ? new[] { text, member.DslType, member.Name, HowToWrite(member.DslType) }
+                ? new[] { text, member.TypeName, member.Name, HowToWrite(member.DslType) }
                 : new[] { text, member.Name };
 
         return new DiagnosticInfo(descriptor, location, new EquatableArray<string>(args));
@@ -105,7 +105,7 @@ internal static class ConstraintArguments
                 value.Location,
                 new EquatableArray<string>([
                     value.Text,
-                    member.DslType,
+                    member.TypeName,
                     member.Name,
                     HowToWrite(member.DslType),
                 ])

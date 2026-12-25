@@ -75,7 +75,7 @@ internal sealed class WithBindingValidator(
                 || Mismatch(
                     assignment,
                     value,
-                    member.IsNullable ? member.DslType + "?" : member.DslType
+                    member.IsNullable ? member.TypeName + "?" : member.TypeName
                 );
         }
 
@@ -87,7 +87,7 @@ internal sealed class WithBindingValidator(
             || Mismatch(
                 assignment,
                 value,
-                $"a reference to '{target.Model.Name}{optional}' ({target.KeyType})"
+                $"a reference to '{reference.TypeName}{optional}' ({target.KeyType})"
             );
     }
 

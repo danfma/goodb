@@ -41,16 +41,12 @@ public sealed class RepositorySchemaReplayTests
     /// <summary>What one of the two has and the other has not, one to a line; empty when they are the same.</summary>
     internal static string Difference(string project, IReadOnlyList<SchemaModel> replayed)
     {
-        var declared = RepositorySchemas
+        var files = RepositorySchemas
             .FilesOf(project)
-            .Select(x =>
-                SchemaReader.Read(
-                    x,
-                    File.ReadAllText(Path.Combine(RepositorySchemas.Root, x)),
-                    NamingConvention.SnakeCase
-                )!
-            )
+            .Select(x => (x, File.ReadAllText(Path.Combine(RepositorySchemas.Root, x))))
             .ToList();
+
+        var declared = SchemaReader.ReadAll(files, NamingConvention.SnakeCase);
 
         var expected = Told(declared);
         var actual = Told(replayed);
@@ -70,11 +66,13 @@ public sealed class RepositorySchemaReplayTests
         var database = DatabaseLowering.Lower(modules, NamingConvention.SnakeCase);
 
         var counted = modules.SelectMany(module =>
-            module.Entities.SelectMany(entity =>
-                entity
-                    .Properties.Where(x => x.IsConcurrency)
-                    .Select(x => $"@concurrency {module.ModuleName}.{entity.Name}.{x.Name}")
-            )
+            module
+                .Entities.Where(x => !x.IsTemplate)
+                .SelectMany(entity =>
+                    entity
+                        .Properties.Where(x => x.IsConcurrency)
+                        .Select(x => $"@concurrency {module.ModuleName}.{entity.Name}.{x.Name}")
+                )
         );
 
         return

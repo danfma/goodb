@@ -213,6 +213,8 @@ public sealed class LongerWayReplayTests
               alter @default(std::now()) created_at: DateTime;
               keep overwrite;
             }
+
+            create entity edge.Invoice { stamped_at: DateTime?; cents: Long; @primary id: Uuid; }
             """,
             """
             module edge;

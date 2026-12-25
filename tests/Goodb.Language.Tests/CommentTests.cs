@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -175,7 +176,7 @@ public sealed class CommentTests
     {
         var text = $"module shop;\nentity A {{ @primary id: Uuid; }}\n  {comment}\n";
 
-        var problem = UnitParser.Parse("shop.goql", text).Diagnostics.Single();
+        var problem = UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics.Single();
 
         await Assert.That(problem.Descriptor.Id).IsEqualTo("ORM001");
         await Assert.That(problem.Location!.LineSpan.Start).IsEqualTo(new LinePosition(2, 2));
@@ -197,7 +198,7 @@ public sealed class CommentTests
 
         await Assert
             .That(schema.Diagnostics.Single())
-            .IsEqualTo(UnitParser.Parse("shop.goql", text).Diagnostics.Single());
+            .IsEqualTo(UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics.Single());
     }
 
     [Test]
@@ -209,7 +210,7 @@ public sealed class CommentTests
 
         await Assert
             .That(schema.Diagnostics.Single())
-            .IsEqualTo(UnitParser.Parse("shop.goql", text).Diagnostics.Single());
+            .IsEqualTo(UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics.Single());
     }
 
     // The line ends of C#: a file may use any of them.
@@ -270,7 +271,9 @@ public sealed class CommentTests
             ",",
             SchemaReader
                 .Read("shop.goql", text, NamingConvention.SnakeCase)
-                .Diagnostics.Concat(UnitParser.Parse("shop.goql", text).Diagnostics)
+                .Diagnostics.Concat(
+                    UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics
+                )
                 .Select(x => x.Descriptor.Id)
         );
 
