@@ -82,7 +82,9 @@ open another session for work that runs at the same time.
   PostgreSQL. While a call that writes outside a transaction, `BeginTransactionAsync` or `CommitAsync` has not ended,
   another call on the same session throws `InvalidOperationException`; only a rollback or disposing the session is taken.
   Both give up a `CommitAsync` that is waiting; a begin or a write outside a transaction that is waiting is given up only
-  by its token or by disposing the session. Await the call that was given up before using the session again.
+  by its token or by disposing the session. Await the call that was given up before using the session again. When a
+  rollback and a waiting commit meet, the commit may already have won, and the rollback then has nothing to undo and ends
+  without an error: the result of the `CommitAsync` says which of the two happened.
 - Disposing a SQLite session waits for what is using the connection: an attempt of a wait, the first step of a statement
   (all the rows, for a write outside a transaction), so the thread that disposes may block that long. It does not wait for
   the further rows of a query that is still being enumerated: end the enumeration first. Parameter binders and row
