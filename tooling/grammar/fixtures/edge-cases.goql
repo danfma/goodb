@@ -23,7 +23,6 @@ entity Note extending Timestamped {
   @max_length(4000) body: String;
   author: Username;
   tags: Set<Tag>(key: name);
-  owner: Person?;
   @concurrency version: Int;
 }
 
@@ -184,8 +183,17 @@ mutation import_order(id: Long, overwrite: Bool) {
 # 034: the options of a collection, whose names are still names, and one member of its elements.
 entity Ledger {
   @primary id: Long;
-  order: List<Entry>(order: [group desc, position], owner: ledger);
-  key: Map<String, Entry>(key: code, owner: other);
+  order: List<LedgerLine>(order: [group desc, position], owner: ledger);
+  key: Map<String, LedgerLine>(key: code, owner: ledger);
+}
+
+@unique(ledger, code)
+entity LedgerLine {
+  @primary id: Long;
+  ledger: Ledger;
+  group: Int;
+  position: Int;
+  code: String;
 }
 
 query ledger_codes(owner: Long) {
