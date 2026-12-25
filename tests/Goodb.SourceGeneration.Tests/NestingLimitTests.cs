@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -192,6 +193,38 @@ public sealed class NestingLimitTests
 
         await Assert.That(result.Results[0].Exception).IsNull();
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+    }
+
+    // The name of a method is no member of the path.
+    [Test]
+    public async Task A_method_after_a_path_of_thirty_two_members_builds()
+    {
+        var result = Run(
+            Schema
+                + "query q(n: String) { from x in A where x."
+                + Repeated("next.", 31)
+                + "s.Trim() == n select x }"
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("s")]
+    [Arguments("s.Trim()")]
+    public async Task A_path_of_thirty_three_members_is_too_long(string end)
+    {
+        var result = Run(
+            Schema
+                + "query q(n: String) { from x in A where x."
+                + Repeated("next.", 32)
+                + end
+                + " == n select x }"
+        );
+
+        await Assert
+            .That(result.Diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains("at most 32 members");
     }
 
     // Arrays are all that nests in the JSON of a literal, and any depth of them is read.
