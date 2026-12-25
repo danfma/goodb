@@ -77,6 +77,21 @@ public sealed class LetConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_value_after_a_condition_is_computed_for_the_rows_it_keeps(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+        await session.AddOrder(6, 2, 5m, 0, new DateOnly(2026, 5, 1), "Z");
+
+        var rows = await session.Ratios().ToListAsync();
+
+        await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("1,2,3,4,5");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_value_is_made_of_earlier_ones(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

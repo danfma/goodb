@@ -297,7 +297,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         return Record(recordType, members, columns, joins);
     }
 
-    private static NameExpression RowMember(CollectionRows rows, SelectedMember member)
+    internal static NameExpression RowMember(CollectionRows rows, SelectedMember member)
     {
         var location = member.Location ?? rows.Query!.Location;
 

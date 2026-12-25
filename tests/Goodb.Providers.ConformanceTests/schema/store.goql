@@ -178,6 +178,48 @@ query shaped_orders() {
   }
 }
 
+# Nulls of a distinct collection are where they are in any other ordered one (FR-012).
+query distinct_codes_with_null() {
+  from c in Customer
+  where c.id == 1
+  select {
+    c.id,
+    up = (from o in c.orders order by o.code select distinct o.code),
+    down = (from o in c.orders order by o.code descending select distinct o.code),
+    free = (from o in c.orders select distinct o.code),
+    tied = (from o in c.orders order by o.customer.id select distinct { owner = o.customer.id, o.code })
+  }
+}
+
+# A value named after a condition on an earlier one is computed for the rows that the condition keeps.
+query ratios() {
+  from o in Order
+  let a = o.quantity * 1
+  where a != 0 && a < 1000000000
+  let r = o.total / o.quantity
+  where r > 0 && r < 100000
+  order by o.id
+  select { o.id, a = a, r = r }
+}
+
+# Distinct values written as members of the row are values too.
+query distinct_members() {
+  from c in Customer
+  order by c.id
+  select {
+    c.id,
+    codes = (from o in c.orders select distinct { o.code }).Count(),
+    any = (from o in c.orders order by o.code take 1 select distinct { o.code }).Any()
+  }
+}
+
+query customers_with_many_items() {
+  from c in Customer
+  where c.orders.Sum(o => o.quantity) > 0
+  order by c.id
+  select { c.id }
+}
+
 query distinct_codes() {
   from c in Customer
   order by c.id

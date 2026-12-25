@@ -11,13 +11,17 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Constraint">What a <c>constraint</c> declares, or <see langword="null"/>.</param>
 /// <param name="Column">The column that <c>annotation column("…")</c> named.</param>
 /// <param name="NewText">The annotation that says the same, or empty when there is nothing to write.</param>
+/// <param name="Refusal">
+/// Why the annotation of the name is not written, since the compiler would refuse it, or <see langword="null"/>.
+/// </param>
 /// <param name="Location">Where the name stands.</param>
 internal sealed record RemovedStatement(
     string Name,
     ConstraintModel? Constraint,
     string? Column,
     string NewText,
-    Diagnostics.LocationInfo Location
+    Diagnostics.LocationInfo Location,
+    string? Refusal = null
 )
 {
     /// <summary>Whether no annotation has the name, so that none says what this said.</summary>
@@ -62,8 +66,7 @@ internal sealed record RemovedStatement(
                 ? arguments.FirstOrDefault()?.Value
                 : null;
 
-        return new RemovedStatement(
-            name.Text,
+        var constraint =
             isConstraint && AnnotationCatalog.Find(name.Text)?.Constraint is { } kind
                 ? new ConstraintModel(
                     kind,
@@ -78,13 +81,57 @@ internal sealed record RemovedStatement(
                     sqlName,
                     location
                 )
-                : null,
+                : null;
+
+        var isSaid = column?.Length != 0 && AnnotationCatalog.Find(name.Text) is not null;
+
+        var refusal = isSaid
+            ? RefusalOf(isConstraint, name.Text, constraint, arguments, sqlName)
+            : null;
+
+        return new RemovedStatement(
+            name.Text,
+            constraint,
             column,
-            column?.Length == 0 || AnnotationCatalog.Find(name.Text) is null
-                ? string.Empty
-                : Written(name.Text, arguments, expressionText, targets, sqlName),
-            location
+            isSaid && refusal is null
+                ? Written(name.Text, arguments, expressionText, targets, sqlName)
+                : string.Empty,
+            location,
+            refusal
         );
+    }
+
+    // Why the compiler would refuse the annotation that says the same, or null when it takes it.
+    private static string? RefusalOf(
+        bool isConstraint,
+        string name,
+        ConstraintModel? constraint,
+        List<AnnotationArgument> arguments,
+        string? sqlName
+    )
+    {
+        if (sqlName?.Length == 0)
+        {
+            return "as a name after 'as' cannot be empty";
+        }
+
+        var isTaken = constraint is null
+            ? name == AnnotationCatalog.Column
+                && arguments is [{ Kind: TokenKind.String, Name: null }]
+            // A key is written with its targets alone.
+            : constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
+                || ConstraintShape.Expected(constraint) is null;
+
+        if (isTaken)
+        {
+            return null;
+        }
+
+        var keyword = isConstraint ? "constraint" : "annotation";
+
+        return constraint is null && name != AnnotationCatalog.Column
+            ? $"as '{keyword} {name}' never said what '@{name}' says"
+            : $"as '@{name}' does not take what was said here";
     }
 
     private static string Written(
@@ -108,8 +155,7 @@ internal sealed record RemovedStatement(
         return written.Count == 0 ? $"@{name}" : $"@{name}({string.Join(", ", written)})";
     }
 
-    // The values as written, those of a range in the order of its bounds. What the constraint does not take stays, and
-    // is refused once the text is replaced.
+    // The values as written, those of a range in the order of its bounds.
     private static IEnumerable<string> ValuesAsWritten(
         string name,
         List<AnnotationArgument> arguments

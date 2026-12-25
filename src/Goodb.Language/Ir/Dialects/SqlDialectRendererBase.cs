@@ -344,9 +344,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected virtual SelectBlock Lower(SelectBlock block) => block;
 
     // Every SELECT of a statement is written here, down to the one a FROM reads.
-    private void ComposeBlock(SqlComposer composer, SelectBlock block, bool numbered)
+    private void ComposeBlock(SqlComposer composer, SelectBlock written, bool numbered)
     {
-        block = Lower(block);
+        var block = Lower(written);
 
         if (block.From is BlockSource { IsMaterialized: true } materialized)
         {
@@ -534,7 +534,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// elements have an order that leaves some of them equal, a page or are told apart, and where a value is not a column of their own rows: SQL
     /// takes an aggregate of nothing but outer columns for one of the outer statement.
     /// </summary>
-    protected static (SelectBlock Rows, IReadOnlyList<string> Order)? ElementRows(
+    protected static (SelectBlock Rows, IReadOnlyList<SqlOrderExpr> Order)? ElementRows(
         CollectionItem collection
     )
     {
@@ -560,49 +560,53 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             .Select((x, i) => x with { Alias = ElementName(i) })
             .ToList();
 
-        var order = new List<string>();
+        var order = new List<SqlOrderExpr>();
 
         if (block.Distinct)
         {
             // Every column makes the order one of the rows, which are all different.
+            var ordered = new HashSet<int>();
+
             foreach (var term in block.OrderBy)
             {
                 var index = items.FindIndex(x => Equals(x.Expr, term.Expr));
 
-                if (index >= 0)
+                if (index >= 0 && ordered.Add(index))
                 {
-                    order.Add(ElementName(index) + (term.Descending ? " DESC" : " ASC"));
+                    order.Add(term with { Expr = ElementColumn(index, term.Type) });
                 }
             }
 
+            // Whether the others can be null is not known here, and saying that they can puts a null in one place in
+            // every dialect.
             order.AddRange(
-                items
-                    .Select(x => x.Alias!)
-                    .Where(x => !order.Any(o => o.StartsWith(x + " ", StringComparison.Ordinal)))
+                Enumerable
+                    .Range(0, items.Count)
+                    .Where(x => !ordered.Contains(x))
+                    .Select(x => ElementOrder(x, items[x].DistinctAs ?? GoodbType.String))
             );
         }
         else if (block.OrderBy.Count > 0)
         {
             items.Add(new ExpressionItem(new RowNumberExpr(block.OrderBy), PositionColumn));
-            order.Add(PositionColumn);
+
+            var position = new ColumnExpr(null, PositionColumn, GoodbType.Long);
+            order.Add(
+                new SqlOrderExpr(position, Descending: false, GoodbType.Long, CanBeNull: false)
+            );
         }
 
         return (block with { Items = [.. items] }, order);
     }
 
+    private static ColumnExpr ElementColumn(int index, GoodbType type) =>
+        new(null, ElementName(index), type);
+
+    private static SqlOrderExpr ElementOrder(int index, GoodbType type) =>
+        new(ElementColumn(index, type), Descending: false, type, CanBeNull: true);
+
     protected static string ElementName(int index) =>
         "c" + index.ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>What follows the value inside the aggregate of one column of a collection.</summary>
-    protected string AggregateOrder(IReadOnlyList<string> order) =>
-        order.Count == 0 ? string.Empty : " ORDER BY " + string.Join(", ", order.Select(Term));
-
-    private string Term(string term)
-    {
-        var space = term.IndexOf(' ');
-
-        return space < 0 ? Quote(term) : Quote(term.Substring(0, space)) + term.Substring(space);
-    }
 
     /// <summary>Writes the FROM of a block that is written as one piece of text, and its joins.</summary>
     protected void AppendSource(StringBuilder sb, SelectBlock block, bool numbered)

@@ -370,7 +370,11 @@ internal sealed record SqlJoin(TableSource Target, JoinKind Kind, SqlExpr On) : 
 /// A value computed once for each row, which what follows reads as the column <paramref name="Name"/> of
 /// <paramref name="Alias"/> (026).
 /// </summary>
-internal sealed record ComputeJoin(string Alias, string Name, SqlExpr Value) : SqlJoinClause;
+internal sealed record ComputeJoin(string Alias, string Name, SqlExpr Value) : SqlJoinClause
+{
+    /// <summary>The conditions written before the value, which is computed only for the rows they keep.</summary>
+    public IReadOnlyList<SqlExpr> After { get; init; } = [];
+}
 
 /// <summary>What a SELECT returns, in ordinal order.</summary>
 internal abstract record SqlSelectItem;

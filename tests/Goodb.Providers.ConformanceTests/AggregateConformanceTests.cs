@@ -12,6 +12,42 @@ public sealed class AggregateConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task Nulls_of_a_distinct_collection_are_ordered_as_in_any_other(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var row = await session.DistinctCodesWithNull().SingleAsync();
+
+        await Assert.That(Written(row.Up)).IsEqualTo("-,A,B");
+        await Assert.That(Written(row.Down)).IsEqualTo("B,A,-");
+        await Assert.That(Written(row.Free)).IsEqualTo("-,A,B");
+        await Assert.That(Written(row.Tied.Select(x => x.Code))).IsEqualTo("-,A,B");
+
+        static string Written(IEnumerable<string?> codes) =>
+            string.Join(",", codes.Select(x => x ?? "-"));
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Distinct_values_written_as_members_are_counted(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.DistinctMembers().ToListAsync();
+
+        await Assert
+            .That(string.Join(";", rows.Select(x => $"{x.Id}:{x.Codes}:{x.Any}")))
+            .IsEqualTo("1:3:True;2:1:True;3:0:False");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task Each_aggregate_of_the_rows_of_a_collection(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

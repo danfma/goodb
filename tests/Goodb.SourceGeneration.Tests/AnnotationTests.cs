@@ -399,8 +399,7 @@ public sealed class AnnotationTests
     // What the message says to write means what the converter writes.
     [Test]
     [Arguments("constraint range(max = 9, min = 1);", "'@range(1, 9) n: Int;'")]
-    [Arguments("constraint range(max = 10);", "'@range(10) n: Int;'")]
-    [Arguments("constraint max;", "'@max n: Int;'")]
+    [Arguments("constraint max(max = 10);", "'@max(10) n: Int;'")]
     public async Task An_old_bound_shows_the_values_that_were_written(
         string statement,
         string newText

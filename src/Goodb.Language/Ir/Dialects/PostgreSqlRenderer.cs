@@ -197,7 +197,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
             // The same terms in every aggregate keep the arrays aligned.
             var order = elements is { } rows
-                ? AggregateOrder(rows.Order)
+                ? OrderByClause(rows.Order, numbered)
                 : OrderByClause(collection.Rows.OrderBy, numbered);
 
             var arrays = collection.Columns.Select(

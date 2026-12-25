@@ -26,22 +26,7 @@ internal static class SchemaValidator
         var diagnostics = new List<DiagnosticInfo>();
         var keyTypes = EntityColumns.KeyTypes(entities);
 
-        foreach (var entity in entities)
-        {
-            foreach (var reference in entity.References)
-            {
-                if (!defined.Contains(reference.TargetEntity))
-                {
-                    diagnostics.Add(
-                        new DiagnosticInfo(
-                            DiagnosticDescriptors.UndefinedLinkTarget,
-                            reference.TargetLocation,
-                            new EquatableArray<string>([reference.Name, reference.TargetEntity])
-                        )
-                    );
-                }
-            }
-        }
+        diagnostics.AddRange(UndefinedTargets(entities, defined));
 
         diagnostics.AddRange(
             InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, keyTypes))
@@ -61,10 +46,25 @@ internal static class SchemaValidator
         );
         diagnostics.AddRange(ReferencesToAbstract(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
-        diagnostics.AddRange(ReferencesWithoutOneColumnKey(entities));
+        diagnostics.AddRange(ReferencesWithoutOneColumnKey(entities, convention));
 
         return diagnostics;
     }
+
+    // A reference that is inherited is in every entity that extends, and is reported once, where it is declared.
+    private static IEnumerable<DiagnosticInfo> UndefinedTargets(
+        IReadOnlyList<EntityModel> entities,
+        HashSet<string> defined
+    ) =>
+        entities
+            .SelectMany(x => x.References)
+            .Where(x => !defined.Contains(x.TargetEntity))
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.UndefinedLinkTarget,
+                x.TargetLocation,
+                new EquatableArray<string>([x.Name, x.TargetEntity])
+            ))
+            .Distinct();
 
     // The entity is a class of its own name, which declares Equals and GetHashCode when it has a key.
     private static IEnumerable<DiagnosticInfo> UnusableTypeName(EntityModel entity)
@@ -115,17 +115,19 @@ internal static class SchemaValidator
     // A reference is one column, which holds a key of one member: it cannot hold several, and there is nothing to hold
     // without any. One that is inherited is reported once, where it is declared.
     private static IEnumerable<DiagnosticInfo> ReferencesWithoutOneColumnKey(
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
     ) =>
         entities
             .SelectMany(EntityColumns.ToOne)
-            .SelectMany(x => Unholdable(x, entities))
+            .SelectMany(x => Unholdable(x, entities, convention))
             .Distinct();
 
     // An abstract target is refused for that (ORM096), and a missing one for that (ORM002).
     private static IEnumerable<DiagnosticInfo> Unholdable(
         ReferenceModel reference,
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
     )
     {
         var target = entities.FirstOrDefault(x =>
@@ -141,7 +143,7 @@ internal static class SchemaValidator
 
         if (key.Count > 1)
         {
-            yield return HeldByNoColumn(reference, target, key, entities);
+            yield return HeldByNoColumn(reference, target, key, entities, convention);
         }
         else if (key.Count == 0)
         {
@@ -157,7 +159,8 @@ internal static class SchemaValidator
         ReferenceModel reference,
         EntityModel target,
         IReadOnlyList<string> key,
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
     ) =>
         new(
             DiagnosticDescriptors.CompositeKeyReference,
@@ -166,9 +169,29 @@ internal static class SchemaValidator
                 reference.Name,
                 target.Name,
                 string.Join(", ", key),
-                ReferenceKeyAdvice.For(reference, target, entities),
+                ReferenceKeyAdvice.For(reference, target, entities, convention),
             ])
         );
+
+    /// <summary>Whether a member takes a constraint: its kind, and the values written in it.</summary>
+    public static bool Takes(ConstraintModel constraint, PropertyModel member) =>
+        AppliesTo(constraint.Kind, GoodbType.From(member.DslType))
+        && !ArgumentProblems(constraint, member).Any();
+
+    // What is wrong with the values written in a constraint of a member, and with what their texts say.
+    private static IEnumerable<DiagnosticInfo> ArgumentProblems(
+        ConstraintModel constraint,
+        PropertyModel member
+    ) =>
+        ConstraintArguments
+            .ValueProblems(constraint, member)
+            .Concat(
+                constraint
+                    .Args.Select(x =>
+                        ConstraintArguments.TextProblem(x, member, constraint.Location)
+                    )
+                    .OfType<DiagnosticInfo>()
+            );
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
     private static List<DiagnosticInfo> ConstraintProblems(
@@ -196,11 +219,7 @@ internal static class SchemaValidator
                 }
                 else
                 {
-                    diagnostics.AddRange(ConstraintArguments.ValueProblems(c, p));
-                    diagnostics.AddRange(
-                        c.Args.Select(x => ConstraintArguments.TextProblem(x, p, c.Location))
-                            .OfType<DiagnosticInfo>()
-                    );
+                    diagnostics.AddRange(ArgumentProblems(c, p));
                 }
 
                 CheckCondition(c, entity.Name, members, diagnostics);

@@ -347,7 +347,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         // The same terms in every aggregate keep the arrays aligned.
         var order = elements is { } rows
-            ? AggregateOrder(rows.Order)
+            ? OrderByClause(rows.Order, numbered)
             : OrderByClause(collection.Rows.OrderBy, numbered);
 
         var columns = collection.Columns.Select(
@@ -444,14 +444,18 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
         foreach (var join in joins)
         {
+            // A condition on a value of the step is applied around it, so what comes after one waits too.
             var (alias, read, kept) = join switch
             {
-                SqlJoin x => (x.Target.Alias!, x.On, tables),
-                ComputeJoin x => (x.Alias, x.Value, values),
+                SqlJoin x => (x.Target.Alias!, [x.On], tables),
+                ComputeJoin x => (x.Alias, (IEnumerable<SqlExpr>)[x.Value, .. x.After], values),
                 _ => throw new System.NotSupportedException($"Unknown join: {join.GetType().Name}"),
             };
 
-            if (SqlRewriter.Reads(read).Any(x => computed.Contains(x) || later.Contains(x)))
+            if (
+                read.SelectMany(SqlRewriter.Reads)
+                    .Any(x => computed.Contains(x) || later.Contains(x))
+            )
             {
                 later.Add(alias);
                 rest.Add(join);
@@ -475,7 +479,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             (AggregateFunction.Max, true) => "goodb_decimal_max(" + value + ")",
             (AggregateFunction.Min, _) => "min(" + value + ")",
             (AggregateFunction.Max, _) => "max(" + value + ")",
-            (AggregateFunction.Sum, _) => Single(aggregate, "COALESCE(sum(" + value + "), 0)"),
+            (AggregateFunction.Sum, _) => Summed(aggregate, "COALESCE(sum(" + value + "), 0)"),
             _ => Single(
                 aggregate,
                 (
@@ -488,6 +492,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
                     + ")"
             ),
         };
+
+    // SQLite adds whole numbers in 64 bits and the others in double precision.
+    private static string Summed(AggregateExpr aggregate, string sum) =>
+        aggregate.Type.Name == "Int" ? "goodb_int(" + sum + ")" : Single(aggregate, sum);
 
     // SQLite computes in double precision.
     private static string Single(AggregateExpr aggregate, string value) =>

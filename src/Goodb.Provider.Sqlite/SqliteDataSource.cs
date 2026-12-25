@@ -34,6 +34,7 @@ internal sealed class SqliteDataSource : IDataSource
         DecimalFunctions.Register(connection);
         DecimalAggregates.Register(connection);
         SinglePrecision.Register(connection);
+        IntRange.Register(connection);
 
         return new SqliteSession(connection);
     }

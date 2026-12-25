@@ -92,7 +92,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .WithTrackingName(TrackingNames.LoadDslFiles)
             .Combine(config.Select(static (x, _) => x.Naming))
             .Select(
-                static (pair, _) => SchemaReader.Read(pair.Left.Path, pair.Left.Text, pair.Right)
+                static (pair, _) =>
+                    SchemaReader.ReadBesideUnits(pair.Left.Path, pair.Left.Text, pair.Right)
             )
             .WithTrackingName(TrackingNames.ParseSchema);
 

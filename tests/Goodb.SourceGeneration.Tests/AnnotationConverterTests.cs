@@ -535,6 +535,106 @@ public sealed class AnnotationConverterTests
         await Assert.That(exitCode).IsEqualTo(1);
     }
 
+    // The compiler of the old forms took a word or a text after 'as', and no annotation takes an empty name.
+    [Test]
+    [Arguments("entity E { a: Int { constraint unique as 1; } }")]
+    [Arguments("entity E { a: Int; constraint unique on (a) as 2; }")]
+    [Arguments("entity E { a: Int { constraint unique as -; } }")]
+    [Arguments("entity E { a: Int { constraint unique as \"\"; } }")]
+    [Arguments("scalar S extending Int { constraint min(0) as 1.5; }")]
+    public async Task Leaves_a_statement_whose_name_is_neither_a_word_nor_a_text(string old)
+    {
+        var (exitCode, converted, output) = Run("schema.goql", old);
+
+        await Assert.That(converted).IsEqualTo(old);
+        await Assert.That(output).Contains("after 'as'");
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
+    // '@check' without an expression is refused.
+    [Test]
+    [Arguments("entity E { a: Int; constraint check; }")]
+    [Arguments("entity E { a: Int; constraint check(); }")]
+    [Arguments("entity E { a: Int { constraint check(); } }")]
+    public async Task Leaves_a_check_without_an_expression(string old)
+    {
+        var (exitCode, converted, output) = Run("schema.goql", old);
+
+        await Assert.That(converted).IsEqualTo(old);
+        await Assert.That(output).Contains("has no expression");
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(
+        "entity E # why\ndb(\"t\") { a: Int; }",
+        "@table(\"t\")\nentity E # why\n{ a: Int; }"
+    )]
+    [Arguments(
+        "entity E /* why */ db(\"t\") { a: Int; }",
+        "@table(\"t\") entity E /* why */ { a: Int; }"
+    )]
+    [Arguments("module m /* why */ db(\"s\");", "@schema(\"s\") module m /* why */ ;")]
+    [Arguments(
+        "entity E db( /* why */ \"t\") { a: Int; }",
+        "@table(\"t\") entity E /* why */ { a: Int; }"
+    )]
+    [Arguments(
+        "entity E db( # why\n  \"t\") { a: Int; }\n",
+        "@table(\"t\")\nentity E # why\n{ a: Int; }\n"
+    )]
+    [Arguments(
+        "abstract entity E /* why */ db(\"t\") { a: Int; }",
+        "abstract entity E /* why */ { a: Int; }"
+    )]
+    [Arguments("entity E /* why */ db(\"\") { a: Int; }", "entity E /* why */ { a: Int; }")]
+    public async Task Keeps_the_comments_around_a_database_name(string old, string expected)
+    {
+        var (_, converted) = Convert("schema.goql", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    // What a file that ends its lines with '\n' becomes, one that ends them with '\r' alone becomes too.
+    [Test]
+    [Arguments(
+        "entity E {\n  a: Int;\n\n  # both\n  constraint unique on (a, b); # why\n  b: Int { constraint primary; }\n}\n"
+    )]
+    [Arguments(
+        "module m db(\"s\");\n\nentity E db(\"t\") {\n  sku: String? {\n    # the code\n    constraint unique; # once\n  }\n\n  constraint check (sku != \"\");\n}\n"
+    )]
+    [Arguments("scalar S extending Int {\n  # why\n  constraint min(0);\n}\n")]
+    public async Task Converts_a_file_that_ends_its_lines_with_a_carriage_return_alone(string old)
+    {
+        var (_, expected) = Convert("schema.goql", old);
+
+        var (_, converted) = Convert("schema.goql", old.Replace('\n', '\r'));
+
+        await Assert.That(converted).IsEqualTo(expected.Replace('\n', '\r'));
+    }
+
+    [Test]
+    public async Task Counts_the_lines_that_end_in_a_carriage_return_alone()
+    {
+        var (_, _, output) = Run("schema.goql", "\r\rentity E { a: Int { constraint max; } }\r");
+
+        await Assert.That(output).Contains("schema.goql:3:");
+    }
+
+    // A comment of C# or a fence of Markdown ends where its line does.
+    [Test]
+    [Arguments("Tests.cs", "// a\nvar a = \"entity E { a: Int { constraint min(0); } }\";\n")]
+    [Arguments("guide.md", "Text\n```goql\nentity E { a: Int { constraint min(0); } }\n```\n")]
+    public async Task Converts_the_GoodbQL_of_a_file_whose_lines_end_in_a_carriage_return(
+        string name,
+        string old
+    )
+    {
+        var (_, converted) = Convert(name, old.Replace('\n', '\r'));
+
+        await Assert.That(converted).Contains("@min(0) a: Int;");
+    }
+
     private static (int ExitCode, string Converted) Convert(string name, string text)
     {
         var (exitCode, converted, _) = Run(name, text);

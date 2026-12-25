@@ -28,6 +28,9 @@ internal sealed class SchemaParser
 {
     private readonly TokenStream _tokens;
     private readonly MemberParser _members;
+
+    // For the old forms to suggest only what is taken.
+    private readonly ConstraintAcceptance _takes;
     private readonly List<DiagnosticInfo> _diagnostics = [];
 
     // Feature 012 US4: custom scalar types declared so far (must precede their use). A member typed
@@ -41,19 +44,21 @@ internal sealed class SchemaParser
     private readonly Dictionary<string, EntityModel> _entitiesByName = new(
         System.StringComparer.Ordinal
     );
+
     private string? _moduleSchema;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
 
-    private SchemaParser(string filePath, string text)
+    private SchemaParser(string filePath, string text, ConstraintAcceptance takes)
     {
         _tokens = new TokenStream(filePath, text, _diagnostics);
         _members = new MemberParser(_tokens, _scalars);
+        _takes = takes;
     }
 
-    public static ParseResult Parse(string filePath, string text) =>
-        new SchemaParser(filePath, text).ParseSchema();
+    public static ParseResult Parse(string filePath, string text, ConstraintAcceptance takes) =>
+        new SchemaParser(filePath, text, takes).ParseSchema();
 
     private ParseResult ParseSchema()
     {
@@ -368,6 +373,11 @@ internal sealed class SchemaParser
             return "nothing, as it had no effect on an entity";
         }
 
+        if (removed.Refusal is not null)
+        {
+            return $"nothing, {removed.Refusal}";
+        }
+
         if (
             removed.Constraint is
             { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: 0 }
@@ -510,7 +520,8 @@ internal sealed class SchemaParser
             var block = ReadRemovedBlock();
             constraints.AddRange(block.OfTheMember().Constraints());
 
-            ReportRemoved(location, "{ … }", NewScalarText(name, baseType, annotations, block));
+            var held = HeldTo(block, name, baseType);
+            ReportRemoved(location, "{ … }", NewScalarText(name, baseType, annotations, held));
         }
         else
         {
@@ -574,7 +585,7 @@ internal sealed class SchemaParser
             name,
             _tokens.TextFrom(signature.Type),
             annotations,
-            signature.IsReference
+            signature.IsReference ? null : signature.ValueType
         );
 
         // A key of several members, written in the block of one, is of the entity.
@@ -599,7 +610,7 @@ internal sealed class SchemaParser
         string name,
         string type,
         IReadOnlyList<Annotation> annotations,
-        bool isReference
+        string? valueType
     )
     {
         var location = _tokens.LocationOf(_tokens.Current);
@@ -612,7 +623,13 @@ internal sealed class SchemaParser
             ReportRemoved(
                 location,
                 "{ … }",
-                NewMemberText(entity, declaration, annotations, block, isReference)
+                NewMemberText(
+                    entity,
+                    declaration,
+                    annotations,
+                    HeldTo(block, name, valueType),
+                    isReference: valueType is null
+                )
             );
 
             return block;
@@ -623,7 +640,16 @@ internal sealed class SchemaParser
             var modifier = _tokens.Current.Text;
             var block = ReadRemovedModifiers();
             SkipPastEndOfModifiers();
-            ReportRemoved(location, modifier, $"'{Joined(annotations, block)}{name}: {type};'");
+
+            var newText = NewMemberText(
+                entity,
+                $"{name}: {type};",
+                annotations,
+                HeldTo(block, name, valueType),
+                isReference: valueType is null
+            );
+
+            ReportRemoved(location, modifier, newText);
 
             return block;
         }
@@ -631,6 +657,20 @@ internal sealed class SchemaParser
         _tokens.Expect(TokenKind.Semicolon, "';' after the member");
 
         return new RemovedBlock([]);
+    }
+
+    // What the type of a member does not take is not to be suggested for it. A reference and an unknown type have no
+    // type to judge by.
+    private RemovedBlock HeldTo(RemovedBlock block, string member, string? valueType)
+    {
+        if (valueType is null || !TypeMap.TryMap(valueType, out var clrType))
+        {
+            return block;
+        }
+
+        var property = new PropertyModel(member, valueType, clrType, false, false, false, null);
+
+        return block.HeldTo(property, _takes);
     }
 
     // Anything else after them is an error, not to be swallowed without a word.
@@ -656,6 +696,8 @@ internal sealed class SchemaParser
         var refused = block
             .Statements.Where(x => x.Column is { Length: > 0 })
             .Concat(block.OfTheEntity())
+            // What no annotation is written for is told with its own reason.
+            .Where(x => x.Refusal is null)
             .ToList();
 
         var staying = new RemovedBlock([.. block.Statements.Except(refused)]);
@@ -678,9 +720,17 @@ internal sealed class SchemaParser
     {
         var unsaid = block.Statements.Where(x => x.HasNoAnnotation).Select(x => x.Name).ToList();
 
-        return unsaid.Count == 0
-            ? text
-            : $"{text}, without '{string.Join(" ", unsaid)}', which no annotation says";
+        var said =
+            unsaid.Count == 0
+                ? text
+                : $"{text}, without '{string.Join(" ", unsaid)}', which no annotation says";
+
+        return said
+            + string.Concat(
+                block
+                    .Statements.Where(x => x.Refusal is not null)
+                    .Select(x => $", without '{x.Name}', {x.Refusal}")
+            );
     }
 
     // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
@@ -694,12 +744,18 @@ internal sealed class SchemaParser
     )
     {
         var staying = block.OfTheMember().Statements;
-        var refused = staying.Where(x => isReference && x.Constraint is not null).ToList();
+        var refused = staying
+            .Where(x => isReference && x.Constraint is not null && x.Refusal is null)
+            .ToList();
 
         var member =
             $"'{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))}{declaration}'";
 
-        var moved = string.Join(" ", block.OfTheEntity().Select(x => x.NewText));
+        var moved = string.Join(
+            " ",
+            block.OfTheEntity().Select(x => x.NewText).Where(x => x.Length > 0)
+        );
+
         var text = moved.Length == 0 ? member : $"{member} and '{moved}' before 'entity {entity}'";
 
         return WithoutTheUnsaid(Without(text, refused, "a reference"), block);
@@ -911,6 +967,7 @@ internal sealed class SchemaParser
             annotations
                 .Select(x => x.Text)
                 .Concat(block.Statements.Select(x => x.NewText).Where(x => x.Length > 0))
+                .Distinct()
                 .Select(x => x + " ")
         );
 

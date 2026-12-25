@@ -322,6 +322,82 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(message).DoesNotContain("navigation");
     }
 
+    // A name that the entity uses already, as a member, in C# or as a column, is not suggested for another.
+    [Test]
+    [Arguments("k_a: Int;")]
+    [Arguments("kA: Int;")]
+    [Arguments("@column(\"k_a\") z: Int;")]
+    [Arguments("@column(\"K_A\") z: Int;")]
+    [Arguments("k_a: Set<U>;")]
+    public async Task A_name_that_is_taken_is_not_suggested(string member)
+    {
+        var message = MessageOfTheReference(
+            "@primary(a, b) entity K { a: Int; b: Int; }",
+            $"k: K; {member}"
+        );
+
+        await Assert.That(message).Contains("such as 'k_b: Int;'");
+        await Assert.That(message).DoesNotContain("k_a: Int");
+        await Assert.That(message).Contains("for 'k_a', since 'U' already uses that name");
+    }
+
+    // The member 'id' of the key would take the column of the reference, which is removed to declare it.
+    [Test]
+    public async Task The_column_of_the_reference_itself_is_free()
+    {
+        var message = MessageOfTheReference(
+            "@primary(id, b) entity K { id: Int; b: Int; }",
+            "k: K;"
+        );
+
+        await Assert.That(message).Contains("such as 'k_id: Int; k_b: Int;'");
+    }
+
+    // What is declared instead of an inherited reference is inherited too.
+    [Test]
+    public async Task A_name_of_an_entity_that_inherits_the_reference_is_not_suggested()
+    {
+        var result = Run(
+            "@primary(a, b) entity K { a: Int; b: Int; } abstract entity H { k: K; } "
+                + "entity E extending H { @primary id: Int; } "
+                + "entity U extending H { @primary id: Int; k_a: Int; }"
+        );
+
+        var message = result
+            .Diagnostics.Single(x => x.Id == "ORM165")
+            .GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(message).Contains("for 'k_a', since 'U' already uses that name");
+    }
+
+    [Test]
+    public async Task A_name_that_no_generated_type_takes_is_not_suggested()
+    {
+        var result = Run(
+            "@primary(type, b) entity K { type: Int; b: Int; } entity U { @primary id: Int; get: K; }"
+        );
+
+        var message = result
+            .Diagnostics.Single(x => x.Id == "ORM165")
+            .GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(message).Contains("such as 'get_b: Int;'");
+        await Assert.That(message).Contains("for 'get_type', since no generated type can have");
+    }
+
+    [Test]
+    public async Task Two_parts_of_a_key_that_come_to_one_name_are_not_suggested_twice()
+    {
+        var message = MessageOfTheReference(
+            "@primary(a_b, a) entity K { a_b: Int; a: Inner; } "
+                + "@primary(b, c) entity Inner { b: Int; c: Int; }",
+            "k: K;"
+        );
+
+        await Assert.That(message).Contains("such as 'k_a_b: Int; k_a_c: Int;'");
+        await Assert.That(message).Contains("since another part of the key comes to that name");
+    }
+
     // The diagnostic of the reference 'k' of 'U'; the entities of the key have diagnostics of their own.
     private static string MessageOfTheReference(string entities, string reference)
     {

@@ -169,6 +169,9 @@ internal sealed class ClausePlanner(
 
         stages.Current.Steps.Add(
             new ComputeJoin(alias, clause.Name, PredicateTranslator.Output(value))
+            {
+                After = [.. stages.Current.Where],
+            }
         );
 
         return value with

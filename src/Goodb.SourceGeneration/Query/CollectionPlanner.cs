@@ -396,7 +396,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             "Sum" => AggregateFunction.Sum,
             "Average" => AggregateFunction.Average,
             "Min" => AggregateFunction.Min,
-            _ => AggregateFunction.Max,
+            "Max" => AggregateFunction.Max,
+            _ => throw new System.NotSupportedException($"Unknown aggregate: {call.Method}"),
         };
 
         var sql = PredicateTranslator.Output(value);
@@ -495,11 +496,9 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var select = rows.Query!.Select;
         var translator = new PredicateTranslator(scope);
 
-        var values = select.Value is { } one
-            ? [one]
-            : select.Composition?.Members.Select(x => x.Value).ToList();
+        var values = SelectedValues(rows, select);
 
-        if (values is null)
+        if (values.Count == 0)
         {
             Refuse(call, "distinct rows are told apart by the values they select");
 
@@ -527,6 +526,13 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         return items;
     }
+
+    // A value alone, the values of a composition, or the members of the row that a projection names.
+    private static List<Expression> SelectedValues(CollectionRows rows, SelectModel select) =>
+        select.Value is { } one
+            ? [one]
+            : select.Composition?.Members.Select(x => x.Value).ToList()
+                ?? [.. select.Projection.Select(x => ShapePlanner.RowMember(rows, x))];
 
     // The type C# gives the result, or null after reporting that the values have none.
     private GoodbType? TypeOf(CallExpression call, GoodbType value)

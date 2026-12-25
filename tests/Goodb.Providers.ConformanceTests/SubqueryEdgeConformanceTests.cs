@@ -117,6 +117,22 @@ public sealed class SubqueryEdgeConformanceTests
             .Throws<Exception>();
     }
 
+    // Read by a condition alone, the sum is not read as an Int by anything.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_sum_beyond_its_type_fails_in_a_condition(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+        await session.AddOrder(6, 2, 1m, int.MaxValue, new DateOnly(2026, 1, 1), "M");
+
+        await Assert
+            .That(async () => await session.CustomersWithManyItems().ToListAsync())
+            .Throws<Exception>();
+    }
+
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
