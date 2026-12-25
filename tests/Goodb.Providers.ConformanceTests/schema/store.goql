@@ -505,3 +505,32 @@ query named_before_a_join() {
   order by c.id
   select { id = c.id, n = mine.Count(y => y.quantity > p.id) }
 }
+
+# A source takes no alias of a row that what it is part of reads, whatever names are visible there.
+query named_with_a_join_before_a_join() {
+  from c in Customer
+  let mine = (from o in c.orders join p in Product on p.code == o.code select o)
+  join p in Product on p.id == c.id
+  order by c.id
+  select { id = c.id, n = mine.Count(y => y.quantity > p.id) }
+}
+
+query value_of_a_join_beside_a_lambda() {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    n = (from o in c.orders join p in Product on p.code == o.code select p.id)
+      .Count(v => c.orders.Any(p => p.quantity == v * 2))
+  }
+}
+
+query any_over_a_value_of_a_join() {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    a = (from o in c.orders join p in Product on o.code == p.code select p.price)
+      .Any(v => (from p in Product where p.price > v select p).Any())
+  }
+}

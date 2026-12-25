@@ -131,6 +131,11 @@ public sealed class SubqueryDiagnosticsTests
     // What a query selects is checked, though counting its rows reads none of it.
     [Arguments("from a in Article select { n = (from t in a.tags select t.nope).Count() }")]
     [Arguments("from a in Article where (from t in a.tags select { x = t.nope }).Any() select a")]
+    [Arguments(
+        "from a in Article select { n = (from t in a.tags select { t.id, t.nope }).Count() }"
+    )]
+    [Arguments("from a in Article where (from t in a.tags select t { nope }).Any() select a")]
+    [Arguments("from a in Article let x = (from t in a.tags select t.nope) select a")]
     public async Task What_a_counted_query_selects_is_checked(string body)
     {
         var diagnostics = UnitRun.Diagnostics($"query q() {{ {body} }}");

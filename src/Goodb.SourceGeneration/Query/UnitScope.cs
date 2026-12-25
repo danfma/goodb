@@ -20,12 +20,12 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 {
     private readonly List<SqlBind> _binds = [];
 
-    private Dictionary<string, RowSymbol> _rows = new(System.StringComparer.Ordinal)
-    {
-        [unit.Alias] = new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true),
-    };
+    private VisibleNames _names = VisibleNames.Of(
+        new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true)
+    );
 
-    private Dictionary<string, LetSymbol> _lets = new(System.StringComparer.Ordinal);
+    // Apart from the names: where a named collection is read, fewer rows are visible than have their alias taken.
+    private HashSet<string> _takenAliases = [unit.Alias];
 
     public IReadOnlyList<SqlBind> Binds => _binds;
 
@@ -58,49 +58,48 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     public int BindCount => _binds.Count;
 
     /// <summary>The names of the rows that can be read here.</summary>
-    public IEnumerable<RowSymbol> Rows => _rows.Values;
+    public IEnumerable<RowSymbol> Rows => _names.Rows.Values;
 
-    /// <summary>The aliases those rows have in the statement.</summary>
-    public IEnumerable<string> Aliases => Rows.Select(x => x.SqlAlias);
+    /// <summary>The aliases of the rows around, which a source here must not take.</summary>
+    public IEnumerable<string> Aliases => _takenAliases;
 
     protected override string Subject => unit.Name;
 
     /// <summary>Forgets the values bound after the first <paramref name="count"/>.</summary>
     public void Forget(int count) => _binds.RemoveRange(count, _binds.Count - count);
 
-    /// <summary>Remembers the names in scope, for <see cref="Leave"/>.</summary>
-    public (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>) Enter()
+    /// <summary>Remembers what is in scope, for <see cref="Leave"/>.</summary>
+    public (VisibleNames Names, HashSet<string> TakenAliases) Enter()
     {
-        var outer = (_rows, _lets);
-        _rows = new(_rows, System.StringComparer.Ordinal);
-        _lets = new(_lets, System.StringComparer.Ordinal);
+        var outer = (_names, _takenAliases);
+        _names = _names.Copy();
+        _takenAliases = new(_takenAliases);
 
         return outer;
     }
 
-    public void Leave((Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>) outer) =>
-        (_rows, _lets) = outer;
+    public void Leave((VisibleNames Names, HashSet<string> TakenAliases) outer) =>
+        (_names, _takenAliases) = outer;
 
     /// <summary>The names in scope as they are now, which later declarations do not change.</summary>
-    public (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>) Capture() =>
-        (new(_rows, System.StringComparer.Ordinal), new(_lets, System.StringComparer.Ordinal));
+    public VisibleNames Capture() => _names.Copy();
 
-    /// <summary>Puts a copy of captured names in scope, in place of those there; <see cref="Leave"/> ends it.</summary>
-    public void Use(
-        (Dictionary<string, RowSymbol> Rows, Dictionary<string, LetSymbol> Lets) names
-    ) =>
-        (_rows, _lets) = (
-            new(names.Rows, System.StringComparer.Ordinal),
-            new(names.Lets, System.StringComparer.Ordinal)
-        );
+    /// <summary>
+    /// Makes a copy of captured names the visible ones, which <see cref="Leave"/> ends. The aliases taken stay so.
+    /// </summary>
+    public void Use(VisibleNames names) => _names = names.Copy();
 
-    public void Declare(RowSymbol row) => _rows[row.Name] = row;
+    public void Declare(RowSymbol row)
+    {
+        _names.Rows[row.Name] = row;
+        _takenAliases.Add(row.SqlAlias);
+    }
 
-    public void Declare(string name, LetSymbol let) => _lets[name] = let;
+    public void Declare(string name, LetSymbol let) => _names.Lets[name] = let;
 
-    public RowSymbol? Row(string name) => _rows.TryGetValue(name, out var row) ? row : null;
+    public RowSymbol? Row(string name) => _names.Rows.TryGetValue(name, out var row) ? row : null;
 
-    public LetSymbol? Let(string name) => _lets.TryGetValue(name, out var let) ? let : null;
+    public LetSymbol? Let(string name) => _names.Lets.TryGetValue(name, out var let) ? let : null;
 
     /// <summary>Whether an expression reads a member of a row, itself or through a <c>let</c>.</summary>
     public bool ReadsAnyRow(Expression expression) =>
@@ -108,9 +107,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             .DescendantsAndSelf()
             .OfType<NameExpression>()
             .Any(x =>
-                _rows.TryGetValue(x.Segments[0].Text, out var row)
+                _names.Rows.TryGetValue(x.Segments[0].Text, out var row)
                     ? x.Segments.Count > 1 || row.IsOptional
-                    : _lets.TryGetValue(x.Segments[0].Text, out var let) && let.ReadsRow
+                    : _names.Lets.TryGetValue(x.Segments[0].Text, out var let) && let.ReadsRow
             );
 
     public override Operand? Name(NameExpression name)
@@ -188,7 +187,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
     private void ReportNoRow(NameSegment first)
     {
-        if (_lets.ContainsKey(first.Text))
+        if (_names.Lets.ContainsKey(first.Text))
         {
             Invalid(first.Location, $"'{first.Text}' is a value, which has no members");
 
@@ -432,7 +431,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return segments.Count == 2
                 && (
                     unit.Bindings.ContainsKey(segments[0].Text)
-                    || _lets.ContainsKey(segments[0].Text)
+                    || _names.Lets.ContainsKey(segments[0].Text)
                 );
         }
 
@@ -505,7 +504,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>Reports a name that is no parameter and no binding, with what was most likely meant.</summary>
     public void ReportUnknown(string name, LocationInfo location)
     {
-        if (_rows.ContainsKey(name))
+        if (_names.Rows.ContainsKey(name))
         {
             Invalid(location, $"'{name}' is a row; compare one of its members");
         }
@@ -529,7 +528,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         var names = unit
             .Parameters.Select(x => x.Name)
             .Concat(unit.Bindings.Keys)
-            .Concat(_lets.Keys);
+            .Concat(_names.Lets.Keys);
 
         var members = ReadsRow
             ? unit.Root.Model.Properties.Select(x => (x.Name, $"{unit.Alias}.{x.Name}"))
@@ -711,7 +710,7 @@ internal sealed record RowSymbol(
 internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool ReadsRow)
 {
     /// <summary>The names a collection was named among, which it is read with.</summary>
-    public (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>)? Among { get; init; }
+    public VisibleNames? Among { get; init; }
 }
 
 /// <summary>The one value a <c>with</c> binding holds, as an expression reads it.</summary>

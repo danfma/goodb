@@ -386,6 +386,33 @@ public sealed class SubqueryAliasConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_join_inside_a_query_hides_no_join_around_it(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var named = await session.NamedWithAJoinBeforeAJoin().ToListAsync();
+        var values = await session.ValueOfAJoinBesideALambda().ToListAsync();
+
+        await Assert
+            .That(string.Join("|", named.Select(x => $"{x.Id} {x.N}")))
+            .IsEqualTo("1 2|2 0");
+
+        await Assert
+            .That(string.Join("|", values.Select(x => $"{x.Id} {x.N}")))
+            .IsEqualTo("1 2|2 0|3 0");
+
+        var any = await session.AnyOverAValueOfAJoin().ToListAsync();
+
+        await Assert
+            .That(string.Join("|", any.Select(x => $"{x.Id} {x.A}")))
+            .IsEqualTo("1 True|2 False|3 False");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_member_is_named_like_a_row(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
