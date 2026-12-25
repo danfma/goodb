@@ -8,7 +8,7 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class EntityTables
 {
     /// <summary>
-    /// The table of <paramref name="entity"/>: in the schema that <c>db("…")</c> gives the entity or its module, or
+    /// The table of <paramref name="entity"/>: in the schema that <c>@table</c> or <c>@schema</c> gives the entity or its module, or
     /// else in <paramref name="schema"/>, the one derived from the name of the module.
     /// </summary>
     public static TableRef Of(EntityModel entity, string schema, NamingConvention convention) =>

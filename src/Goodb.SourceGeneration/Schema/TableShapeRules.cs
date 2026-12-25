@@ -32,16 +32,14 @@ internal static class TableShapeRules
             constraint
                 .Targets.GroupBy(x => x, System.StringComparer.Ordinal)
                 .Where(x => x.Count() > 1)
-                .Select(x =>
-                    Invalid(constraint.Location, $"'on (…)' names '{x.Key}' more than once")
-                )
+                .Select(x => Invalid(constraint.Location, $"'{x.Key}' is named more than once"))
         );
 
     private static IEnumerable<DiagnosticInfo> Keys(EntityModel entity)
     {
         var members = entity.Properties.Where(x => x.IsPrimary).ToList();
 
-        // One without 'on (…)' names no key, which is reported as such; neither does a member that cannot be one.
+        // One that names no member names no key, which is reported as such; neither does a member that cannot be one.
         var declared = entity
             .Constraints.Where(x => x.Kind == ConstraintKind.Primary && x.Targets.Count > 0)
             .ToList();
@@ -60,7 +58,7 @@ internal static class TableShapeRules
             yield return Invalid(
                 keys[1],
                 $"entity '{entity.Name}' has more than one primary key; a key of several members is written "
-                    + "constraint primary on (a, b); on the entity"
+                    + "@primary(a, b) in front of the entity"
             );
         }
 

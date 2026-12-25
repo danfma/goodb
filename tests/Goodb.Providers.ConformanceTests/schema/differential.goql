@@ -3,7 +3,7 @@ module differential;
 # What the differential tests of 025 found. PostgreSQL and SQLite have to answer each unit as C# does.
 
 entity Phrase {
-  id: Int { constraint primary; }
+  @primary id: Int;
   text: String;
 }
 
@@ -48,7 +48,7 @@ query phrase_endings(whole: String, count: optional Int) {
 
 # A text comparison or sort key with a Decimal comparison inside it.
 entity Ticketing {
-  id: Int { constraint primary; }
+  @primary id: Int;
   price: Decimal;
   code: String;
 }
@@ -135,7 +135,7 @@ mutation delete_picked(x: String) {
 
 # Computed values beyond what a decimal holds, in magnitude or in digits.
 entity Magnitude {
-  id: Int { constraint primary; }
+  @primary id: Int;
   d: Decimal;
   e: Decimal;
 }
@@ -182,7 +182,7 @@ mutation delete_tenfold_negative() {
 
 # Whole numbers compared with a Decimal.
 entity Tally {
-  id: Int { constraint primary; }
+  @primary id: Int;
   u8: Byte;
   n: Int;
   l: Long;
@@ -280,15 +280,14 @@ mutation delete_tallies(x: Decimal) {
 }
 
 # The same comparisons in the constraints of the database.
+@check(allowed > (used))
 entity Quota {
-  id: Int { constraint primary; }
+  @primary id: Int;
   used: Int;
   allowed: Decimal;
-  floor: Int { constraint min(1.00000000000000000001); }
-  ceiling: Int { constraint max(4.99999999999999999999); }
-  level: Int { constraint range(0.99999999999999999999, 3.00000000000000000001); }
-
-  constraint check (allowed > (used));
+  @min(1.00000000000000000001) floor: Int;
+  @max(4.99999999999999999999) ceiling: Int;
+  @range(0.99999999999999999999, 3.00000000000000000001) level: Int;
 }
 
 mutation add_quota(id: Int, used: Int, allowed: Decimal, floor: Int, ceiling: Int, level: Int) {
@@ -304,7 +303,7 @@ mutation add_quota(id: Int, used: Int, allowed: Decimal, floor: Int, ceiling: In
 
 # Whole numbers compared with real numbers, which C# converts them to first.
 entity Gauge {
-  id: Int { constraint primary; }
+  @primary id: Int;
   n: Int;
   l: Long;
   f: Float;
@@ -405,14 +404,13 @@ query gauges_chosen_is(x: Float) {
   select g
 }
 
+@check(((n)) == f && (l) == g)
 entity Bound {
-  id: Int { constraint primary; }
+  @primary id: Int;
   n: Int;
   f: Float;
   l: Long;
   g: Double;
-
-  constraint check (((n)) == f && (l) == g);
 }
 
 mutation add_bound(id: Int, n: Int, f: Float, l: Long, g: Double) {
@@ -462,7 +460,7 @@ query phrases_keyed_by_nothing_alone() {
 # The same findings in the update of 'on conflict', which writes what 'set' writes. Each unit inserts its row on the
 # first call and changes the stored one on the next.
 entity Probe {
-  id: Int { constraint primary; }
+  @primary id: Int;
   n: Int;
   d: Decimal;
   text: String;

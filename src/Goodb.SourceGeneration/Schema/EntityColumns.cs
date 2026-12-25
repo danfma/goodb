@@ -57,14 +57,14 @@ internal static class EntityColumns
     }
 
     /// <summary>
-    /// The column of a value member: the one <c>annotation column("…")</c> names, as written, or else its name under
+    /// The column of a value member: the one <c>@column("…")</c> names, as written, or else its name under
     /// the convention.
     /// </summary>
     internal static string ValueColumn(PropertyModel member, NamingConvention convention) =>
         NamingConventions.Resolve(member.Name, member.NameOverride, convention);
 
     /// <summary>
-    /// The column of a to-one reference: the one <c>annotation column("…")</c> names, as written, or else
+    /// The column of a to-one reference: the one <c>@column("…")</c> names, as written, or else
     /// <c>&lt;ref&gt;_id</c>.
     /// </summary>
     internal static string ForeignKeyColumn(

@@ -1,34 +1,34 @@
 module catalog;
 
 entity Widget {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   name: String;
   quantity: Int;
 }
 
 entity Account {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   balance: Int;
-  version: Int { constraint concurrency; }
+  @concurrency version: Int;
 }
 
 entity StockItem {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   itemName: String;
 }
 
 entity Document {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   data: Json;
 }
 
 entity Author {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   name: String;
 }
 
 entity Article {
-  id: Uuid { constraint primary; }
+  @primary id: Uuid;
   title: String;
   writer: Author;
 }

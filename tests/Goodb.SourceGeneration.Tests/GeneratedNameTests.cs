@@ -14,7 +14,7 @@ public sealed class GeneratedNameTests
     private const string Schema = """
         module app;
 
-        entity A { id: Int { constraint primary; } name: String; }
+        entity A { @primary id: Int; name: String; }
         """;
 
     [Test]
@@ -91,44 +91,36 @@ public sealed class GeneratedNameTests
     public async Task Entity_member_that_C_sharp_cannot_take_is_refused(string member, string id)
     {
         var goql =
-            $"module app;\nentity A {{ id: Int {{ constraint primary; }}\n {member}: String; }}\n"
+            $"module app;\nentity A {{ @primary id: Int;\n {member}: String; }}\n"
             + "query q() { from a in A select a }";
 
         var diagnostic = await AssertRefused(goql, id, $"'{member}'", 3);
 
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .Contains($"annotation column(\"{member}\")");
+            .Contains($"@column(\"{member}\")");
     }
 
     [Test]
+    [Arguments("entity Status { @primary id: Int;\n status: String; }", "ORM115", "'status'")]
+    [Arguments("entity A { @primary id: Int; a_b: String;\n aB: String; }", "ORM028", "'aB'")]
     [Arguments(
-        "entity Status { id: Int { constraint primary; }\n status: String; }",
-        "ORM115",
-        "'status'"
-    )]
-    [Arguments(
-        "entity A { id: Int { constraint primary; } a_b: String;\n aB: String; }",
-        "ORM028",
-        "'aB'"
-    )]
-    [Arguments(
-        "entity O { id: Int { constraint primary; } }\nentity A { id: Int { constraint primary; } owner: O; owner_id: Int; }",
+        "entity O { @primary id: Int; }\nentity A { @primary id: Int; owner: O; owner_id: Int; }",
         "ORM028",
         "'owner_id'"
     )]
     [Arguments(
-        "entity O { id: Int { constraint primary; } }\nentity A { id: Int { constraint primary; } ownerId: Int; owner: O; }",
+        "entity O { @primary id: Int; }\nentity A { @primary id: Int; ownerId: Int; owner: O; }",
         "ORM028",
         "'owner'"
     )]
     [Arguments(
-        "entity O { id: Int { constraint primary; } }  entity A { id: Int { constraint primary; }\n equals: O; }",
+        "entity O { @primary id: Int; }  entity A { @primary id: Int;\n equals: O; }",
         "ORM115",
         "'equals'"
     )]
     [Arguments(
-        "abstract entity B {\n clone: Int; }\nentity A extending B { id: Int { constraint primary; } }",
+        "abstract entity B {\n clone: Int; }\nentity A extending B { @primary id: Int; }",
         "ORM115",
         "'clone'"
     )]
@@ -147,9 +139,9 @@ public sealed class GeneratedNameTests
         const string goql = """
             module app;
             entity Status {
-              id: Int { constraint primary; }
-              label: String { annotation column("status"); }
-              same: String { annotation column("equals"); }
+              @primary id: Int;
+              @column("status") label: String;
+              @column("equals") same: String;
             }
             query q() { from s in Status select { is_equal = s.same, label = s.label } }
             query shaped() { from s in Status select s { label same } }
@@ -217,33 +209,31 @@ public sealed class GeneratedNameTests
     [Arguments("cmin: Int;", "'cmin'")]
     [Arguments("cmax: Int;", "'cmax'")]
     [Arguments("tableoid: Int;", "'tableoid'")]
-    [Arguments("first: Int { annotation column(\"tableoid\"); }", "'tableoid'")]
-    [Arguments("first: A? { annotation column(\"tableoid\"); }", "'tableoid'")]
+    [Arguments("@column(\"tableoid\") first: Int;", "'tableoid'")]
+    [Arguments("@column(\"tableoid\") first: A?;", "'tableoid'")]
     public async Task Column_named_like_a_system_column_of_PostgreSQL_is_refused(
         string member,
         string column
     )
     {
-        var goql = $"module app;\nentity A {{ id: Int {{ constraint primary; }}\n {member} }}";
+        var goql = $"module app;\nentity A {{ @primary id: Int;\n {member} }}";
 
         var diagnostic = await AssertRefused(goql, "ORM116", column, 3);
 
-        await Assert
-            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .Contains("annotation column(");
+        await Assert.That(diagnostic.GetMessage(CultureInfo.InvariantCulture)).Contains("@column(");
     }
 
     [Test]
     [Arguments("toString: String;", "to_string")]
     [Arguments("toString: A?;", "to_string_id")]
-    [Arguments("toString: A? { annotation column(\"other\"); }", "other")]
+    [Arguments("@column(\"other\") toString: A?;", "other")]
     public async Task A_member_that_has_to_be_renamed_is_told_how_to_keep_its_column(
         string member,
         string column
     )
     {
         var diagnostic = await AssertRefused(
-            $"module app;\nentity A {{ id: Int {{ constraint primary; }}\n {member} }}",
+            $"module app;\nentity A {{ @primary id: Int;\n {member} }}",
             "ORM115",
             "'toString'",
             3
@@ -251,7 +241,7 @@ public sealed class GeneratedNameTests
 
         await Assert
             .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
-            .Contains($"annotation column(\"{column}\")");
+            .Contains($"@column(\"{column}\")");
     }
 
     [Test]
@@ -259,7 +249,7 @@ public sealed class GeneratedNameTests
     {
         var goql = """
             module app;
-            entity A { id: Int { constraint primary; } xmin: Int { annotation column("version"); } }
+            entity A { @primary id: Int; @column("version") xmin: Int; }
             """;
 
         await Assert.That(Diagnostics(goql)).IsEmpty();

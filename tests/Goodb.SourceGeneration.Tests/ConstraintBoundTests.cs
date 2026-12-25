@@ -30,7 +30,7 @@ public sealed class ConstraintBoundTests
 
     [Test]
     [Arguments("Float", "range(0, 1000000000000000000000000000000000000000)")]
-    [Arguments("Float", "range(min = 1000000000000000000000000000000000000000, max = 1)")]
+    [Arguments("Float", "range(1000000000000000000000000000000000000000, 1)")]
     [Arguments("Float", "max(\"abc\")")]
     [Arguments("Double", "min(true)")]
     public async Task Bound_that_is_not_a_number_of_the_type_is_refused(
@@ -45,7 +45,7 @@ public sealed class ConstraintBoundTests
     [Arguments("Float", "range(0, 100000000000000000000)")]
     [Arguments("Float", "max(1.5)")]
     [Arguments("Double", "max(1000000000000000000000000000000000000000)")]
-    [Arguments("Double", "range(min = .5, max = 2)")]
+    [Arguments("Double", "range(.5, 2)")]
     public async Task Bound_within_the_range_of_the_type_is_accepted(string type, string constraint)
     {
         await Assert.That(Report(type, constraint)).IsEmpty();
@@ -98,8 +98,8 @@ public sealed class ConstraintBoundTests
             module app;
 
             entity T {
-              id: Int { constraint primary; }
-              x: {{type}} { constraint {{constraint}}; }
+              @primary id: Int;
+              @{{constraint}} x: {{type}};
             }
             """;
 

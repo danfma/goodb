@@ -1,56 +1,56 @@
 module money;
 
 entity Product {
-  id: Int { constraint primary; }
+  @primary id: Int;
   price: Decimal;
   stock: Int;
   items: Set<Item>;
 }
 
 entity Item {
-  id: Int { constraint primary; }
+  @primary id: Int;
   product: Product;
   cost: Decimal;
 }
 
 entity Tariff {
-  id: Decimal { constraint primary; }
+  @primary id: Decimal;
   label: String;
 }
 
 entity Rate {
-  id: Int { constraint primary; }
+  @primary id: Int;
   tariff: Tariff;
 }
 
 entity Ledger {
-  id: Int { constraint primary; }
-  amount: Decimal { constraint unique; }
+  @primary id: Int;
+  @unique amount: Decimal;
 }
 
 # Bounds that a double cannot tell apart, and a comparison of two members.
+@check(used <= ceiling && used != 7.0 && large > 0.1234567890123456789)
 entity Limit {
-  id: Int { constraint primary; }
-  share: Decimal { constraint range(0, 100); }
-  large: Decimal { constraint max(12345678901234567890.5); }
+  @primary id: Int;
+  @range(0, 100) share: Decimal;
+  @max(12345678901234567890.5) large: Decimal;
   used: Decimal;
   ceiling: Decimal;
-  constraint check (used <= ceiling && used != 7.0 && large > 0.1234567890123456789);
 }
 
 # A negative bound that a double cannot hold.
+@check(balance >= -12345678901234567.89 && balance < -5)
 entity Debt {
-  id: Int { constraint primary; }
+  @primary id: Int;
   balance: Decimal;
-  constraint check (balance >= -12345678901234567.89 && balance < -5);
 }
 
 # A bound longer than a double holds, on a column of its own.
+@check(total < 12345678901234567890)
 entity Budget {
-  id: Int { constraint primary; }
+  @primary id: Int;
   total: Decimal;
   spent: Decimal;
-  constraint check (total < 12345678901234567890);
 }
 
 mutation add_budget(id: Int, total: Decimal, spent: Decimal) {

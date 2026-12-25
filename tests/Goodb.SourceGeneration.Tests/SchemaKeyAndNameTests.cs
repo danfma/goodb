@@ -10,30 +10,21 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Schemas whose tables a database would refuse to create, or create without a constraint.</summary>
 public sealed class SchemaKeyAndNameTests
 {
-    private const string Key = "id: Int { constraint primary; }";
+    private const string Key = "@primary id: Int;";
 
     // Two checks of one derived name fail on PostgreSQL; a second index of one name is silently not created.
     [Test]
+    [Arguments("@check(n > 0) @check(n < 9) entity A { K n: Int; }", "a_check")]
+    [Arguments("entity A { K @check(n > 0) @check(n < 9) n: Int; }", "a_n_check")]
+    [Arguments("entity A { K @min(1, name: \"a_n_max\") @max(2) n: Int; }", "a_n_max")]
     [Arguments(
-        "entity A { K n: Int; constraint check (n > 0); constraint check (n < 9); }",
-        "a_check"
-    )]
-    [Arguments(
-        "entity A { K n: Int { constraint check (n > 0); constraint check (n < 9); } }",
-        "a_n_check"
-    )]
-    [Arguments("entity A { K n: Int { constraint min(1); constraint min(2); } }", "a_n_min")]
-    [Arguments(
-        "entity T { K a_b: Int; c: Int; b_c: Int; constraint unique on (a_b, c); constraint unique on (a, b_c); a: Int; }",
+        "@unique(a_b, c) @unique(a, b_c) entity T { K a_b: Int; c: Int; b_c: Int; a: Int; }",
         "t_a_b_c_key"
     )]
-    [Arguments(
-        "entity A { K b_c: Int { constraint unique; } } entity A_b { K c: Int { constraint unique; } }",
-        "a_b_c_key"
-    )]
-    [Arguments("entity A { K n: Int { constraint unique as a; } }", "a")]
-    [Arguments("entity A { K n: Int { constraint unique as a_pkey; } }", "a_pkey")]
-    [Arguments("entity A { K n: Int { constraint unique as B; } } entity B { K }", "b")]
+    [Arguments("entity A { K @unique b_c: Int; } entity A_b { K @unique c: Int; }", "a_b_c_key")]
+    [Arguments("entity A { K @unique(name: \"a\") n: Int; }", "a")]
+    [Arguments("entity A { K @unique(name: \"a_pkey\") n: Int; }", "a_pkey")]
+    [Arguments("entity A { K @unique(name: \"B\") n: Int; } entity B { K }", "b")]
     public async Task Two_tables_or_constraints_of_one_name_are_refused(string schema, string name)
     {
         var diagnostics = Diagnostics(schema);
@@ -45,41 +36,32 @@ public sealed class SchemaKeyAndNameTests
     }
 
     [Test]
-    [Arguments(
-        "entity A { K n: Int { constraint unique; constraint unique; } constraint unique on (n); }"
-    )]
-    [Arguments(
-        "entity A { K n: Int; constraint check (n > 0); constraint check (n < 9) as n_small; }"
-    )]
-    [Arguments(
-        "entity A { K n: Int; constraint check (n > 0); } entity B { K n: Int; constraint check (n > 0); }"
-    )]
+    [Arguments("@unique(n) entity A { K @unique n: Int; }")]
+    [Arguments("@check(n > 0) @check(n < 9, name: \"n_small\") entity A { K n: Int; }")]
+    [Arguments("@check(n > 0) entity A { K n: Int; } @check(n > 0) entity B { K n: Int; }")]
     public async Task Names_that_do_not_clash_are_accepted(string schema)
     {
         await Assert.That(Diagnostics(schema)).IsEmpty();
     }
 
     [Test]
-    [Arguments("entity A { K n: Int { constraint primary; } }", "ORM036")]
-    [Arguments("entity A { K n: Int; constraint primary on (n); }", "ORM036")]
-    [Arguments(
-        "entity A { a: Int; b: Int; constraint primary on (a); constraint primary on (b); }",
-        "ORM036"
-    )]
-    [Arguments("entity A { n: Int; constraint primary on (n, n); }", "ORM036")]
-    [Arguments("entity A { K n: Int; constraint unique on (n, n); }", "ORM036")]
-    [Arguments("entity A { id: Int? { constraint primary; } n: Int; }", "ORM036")]
-    [Arguments("entity A { a: Int; b: Int?; constraint primary on (a, b); }", "ORM036")]
+    [Arguments("entity A { K @primary n: Int; }", "ORM036")]
+    [Arguments("@primary(n) entity A { K n: Int; }", "ORM036")]
+    [Arguments("@primary(a) @primary(b) entity A { a: Int; b: Int; }", "ORM107")]
+    [Arguments("@primary(n, n) entity A { n: Int; }", "ORM036")]
+    [Arguments("@unique(n, n) entity A { K n: Int; }", "ORM036")]
+    [Arguments("entity A { @primary id: Int?; n: Int; }", "ORM036")]
+    [Arguments("@primary(a, b) entity A { a: Int; b: Int?; }", "ORM036")]
     [Arguments("entity A { }", "ORM133")]
     [Arguments("entity A { bs: Set<B>; } entity B { K a: A?; }", "ORM133")]
-    [Arguments("entity A { K v: Bool { constraint concurrency; } }", "ORM030")]
-    [Arguments("entity A { K v: Uuid { constraint concurrency; } }", "ORM030")]
-    [Arguments("entity A { K v: Date { constraint concurrency; } }", "ORM030")]
-    [Arguments("entity A { K v: Time { constraint concurrency; } }", "ORM030")]
-    [Arguments("entity A { K v: DateTime { constraint concurrency; } }", "ORM030")]
-    [Arguments("entity A { K v: LocalDateTime { constraint concurrency; } }", "ORM030")]
-    [Arguments("entity A { K n: Int { annotation column(\"x\ny\"); } }", "ORM036")]
-    [Arguments("entity A db(\"x\ny\") { K }", "ORM036")]
+    [Arguments("entity A { K @concurrency v: Bool; }", "ORM030")]
+    [Arguments("entity A { K @concurrency v: Uuid; }", "ORM030")]
+    [Arguments("entity A { K @concurrency v: Date; }", "ORM030")]
+    [Arguments("entity A { K @concurrency v: Time; }", "ORM030")]
+    [Arguments("entity A { K @concurrency v: DateTime; }", "ORM030")]
+    [Arguments("entity A { K @concurrency v: LocalDateTime; }", "ORM030")]
+    [Arguments("entity A { K \n@column(\"x\ny\")\nn: Int; }", "ORM036")]
+    [Arguments("@table(\"x\ny\") entity A { K }", "ORM036")]
     public async Task A_table_that_cannot_be_created_is_refused(string schema, string id)
     {
         await Assert.That(Diagnostics(schema).Select(x => x.Id)).Contains(id);
@@ -95,7 +77,7 @@ public sealed class SchemaKeyAndNameTests
     {
         var errors = GeneratedCodeCompilation.Errors(
             Source(
-                $"entity A {{ K s: String {{ constraint one_of(\"a{lineBreak}b\"); }} constraint check (s != \"c{lineBreak}d\"); }}"
+                $"@check(s != \"c{lineBreak}d\") entity A {{ K @one_of(\"a{lineBreak}b\") s: String; }}"
             ),
             string.Empty
         );

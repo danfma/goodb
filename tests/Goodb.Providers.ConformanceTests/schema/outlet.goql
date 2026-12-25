@@ -1,20 +1,23 @@
 # Feature 027: a module in a database schema of another name, and a table in a schema of its own.
-module outlet db("public");
+@schema("public")
+module outlet;
 
-entity Buyer db("legacy", "tb_buyers") {
-  id: Int { constraint primary; }
-  name: String { constraint unique; }
+@table("tb_buyers", schema: "legacy")
+entity Buyer {
+  @primary id: Int;
+  @unique name: String;
   purchases: Set<Purchase>;
 }
 
-entity Purchase db("tb_purchases") {
-  id: Int { constraint primary; }
+@table("tb_purchases")
+entity Purchase {
+  @primary id: Int;
   label: String;
   buyer: Buyer;
 }
 
 entity Jotting {
-  id: Int { constraint primary; }
+  @primary id: Int;
   body: String;
 }
 

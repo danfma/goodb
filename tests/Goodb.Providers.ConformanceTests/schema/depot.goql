@@ -1,18 +1,21 @@
 # Upsert, paging and navigation over tables and a reference column that the database already named (027).
-module depot db("depot_data");
+@schema("depot_data")
+module depot;
 
-entity Depositor db("depot_people", "tb_depositors") {
-  id: Int { constraint primary; }
+@table("tb_depositors", schema: "depot_people")
+entity Depositor {
+  @primary id: Int;
   name: String;
   crates: Set<Crate>;
 }
 
-entity Crate db("tb_crates") {
-  id: Int { constraint primary; }
+@table("tb_crates")
+@unique(owner, code)
+entity Crate {
+  @primary id: Int;
   code: String;
-  stock: Int { annotation column("qty_on_hand"); }
-  owner: Depositor { annotation column("holder_ref"); }
-  constraint unique on (owner, code);
+  @column("qty_on_hand") stock: Int;
+  @column("holder_ref") owner: Depositor;
 }
 
 mutation add_depositor(id: Int, name: String) { insert Depositor d { d.id = id d.name = name } }

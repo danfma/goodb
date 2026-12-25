@@ -90,7 +90,7 @@ internal static class SchemaValidator
                     entity.Name,
                     "an entity",
                     problem,
-                    "rename it; db(\"…\") names its table",
+                    "rename it; @table(\"…\") names its table",
                 ])
             );
         }
@@ -118,7 +118,7 @@ internal static class SchemaValidator
             .Distinct();
     }
 
-    // Feature 012 (ORM032): explicit `as {name}` constraint names must be unique within the module.
+    // Feature 012 (ORM032): explicit `name:` constraint names must be unique within the module.
     private static void ValidateConstraintNames(
         IReadOnlyList<EntityModel> entities,
         List<DiagnosticInfo> diagnostics
@@ -156,24 +156,18 @@ internal static class SchemaValidator
         }
     }
 
-    // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
+    // Feature 012: constraint semantic checks (ORM030/ORM031/ORM036).
     private static void ValidateConstraints(
         EntityModel entity,
         IReadOnlyList<PropertyModel> members,
         List<DiagnosticInfo> diagnostics
     )
     {
-        // Member-level: type compatibility (ORM030) + member-check member refs (ORM031) + annotations.
+        // Member-level: type compatibility (ORM030) + member-check member refs (ORM031).
         foreach (var p in entity.Properties)
         {
             foreach (var c in p.Constraints)
             {
-                if (c.Targets.Count > 0)
-                {
-                    diagnostics.Add(TargetsOfAMember(c));
-                    continue;
-                }
-
                 if (!AppliesTo(c.Kind, GoodbType.From(p.DslType)))
                 {
                     diagnostics.Add(TypeMismatch(c, p));
@@ -190,22 +184,11 @@ internal static class SchemaValidator
 
                 CheckCondition(c, entity.Name, members, diagnostics);
             }
-
-            foreach (var a in p.Annotations)
-            {
-                ValidateAnnotation(a, diagnostics);
-            }
         }
 
-        // Entity-level: `on (…)` targets + check refs (ORM031) + annotations.
+        // Entity-level: the members named (ORM031) + the references of a check.
         foreach (var c in entity.Constraints)
         {
-            if (IgnoredByTheEntity(c) is { } ignored)
-            {
-                diagnostics.Add(ignored);
-                continue;
-            }
-
             if (ConstraintArguments.ShapeProblem(c) is { } shape)
             {
                 diagnostics.Add(shape);
@@ -213,13 +196,7 @@ internal static class SchemaValidator
 
             foreach (var target in c.Targets)
             {
-                // A reference may be part of a unique constraint, and not of a key, which has to be a value.
-                var candidates =
-                    c.Kind == ConstraintKind.Primary
-                        ? (IReadOnlyList<PropertyModel>)entity.Properties
-                        : members;
-
-                var member = candidates.FirstOrDefault(x => x.Name == target);
+                var member = members.FirstOrDefault(x => x.Name == target);
 
                 if (member is null)
                 {
@@ -231,6 +208,19 @@ internal static class SchemaValidator
                         )
                     );
                 }
+                else if (
+                    c.Kind == ConstraintKind.Primary
+                    && !CanBePartOfKey(entity, member, c.Targets)
+                )
+                {
+                    diagnostics.Add(
+                        Ignored(
+                            c,
+                            $"reference '{target}' cannot be in this key of '{entity.Name}': "
+                                + "a key takes required references, along with another member"
+                        )
+                    );
+                }
                 else if (!AppliesTo(c.Kind, GoodbType.From(member.DslType)))
                 {
                     diagnostics.Add(TypeMismatch(c, member));
@@ -239,50 +229,16 @@ internal static class SchemaValidator
 
             CheckCondition(c, entity.Name, members, diagnostics);
         }
-
-        foreach (var a in entity.References.SelectMany(x => x.Annotations))
-        {
-            ValidateAnnotation(a, diagnostics);
-        }
-
-        foreach (var a in entity.Annotations)
-        {
-            ValidateAnnotation(a, diagnostics);
-        }
     }
 
-    // A constraint of a member is on that member; other members would be ignored.
-    private static DiagnosticInfo TargetsOfAMember(ConstraintModel constraint)
-    {
-        var name = KindName(constraint.Kind);
-
-        var advice = constraint.Kind switch
-        {
-            ConstraintKind.Unique or ConstraintKind.Primary =>
-                $"write it on the entity, such as constraint {name} on (a, b);",
-            ConstraintKind.Check => "write check (…) without it",
-            _ => "remove it",
-        };
-
-        return Ignored(constraint, $"constraint '{name}' of a member takes no 'on (…)'; {advice}");
-    }
-
-    // Only these have a lowering at the level of the entity; any other one would have no effect.
-    private static DiagnosticInfo? IgnoredByTheEntity(ConstraintModel constraint)
-    {
-        var problem = constraint.Kind switch
-        {
-            ConstraintKind.Check => constraint.Targets.Count == 0
-                ? null
-                : "constraint 'check' names its members in the expression and takes no 'on (…)'",
-            ConstraintKind.Unique or ConstraintKind.Primary => constraint.Targets.Count > 0
-                ? null
-                : $"constraint '{KindName(constraint.Kind)}' of an entity names its members with 'on (…)'",
-            _ => $"constraint '{KindName(constraint.Kind)}' belongs in the block of a member",
-        };
-
-        return problem is null ? null : Ignored(constraint, problem);
-    }
+    // A key of one reference would give the entity no key that another could refer to.
+    private static bool CanBePartOfKey(
+        EntityModel entity,
+        PropertyModel member,
+        EquatableArray<string> targets
+    ) =>
+        entity.Properties.Any(x => x.Name == member.Name)
+        || (targets.Count > 1 && !member.IsNullable);
 
     private static DiagnosticInfo Ignored(ConstraintModel constraint, string problem) =>
         new(
@@ -365,35 +321,6 @@ internal static class SchemaValidator
             constraint.Location,
             new EquatableArray<string>([KindName(constraint.Kind), member.Name, member.DslType])
         );
-
-    private static void ValidateAnnotation(AnnotationModel a, List<DiagnosticInfo> diagnostics)
-    {
-        // v1 minimum annotation set: only `column("…")`.
-        if (a.Name != "column")
-        {
-            diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                    a.Location,
-                    new EquatableArray<string>([$"unknown annotation '{a.Name}'"])
-                )
-            );
-            return;
-        }
-
-        if (a.Args.Count != 1 || !a.Args[0].IsString)
-        {
-            diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.InvalidAnnotationOrTarget,
-                    a.Location,
-                    new EquatableArray<string>([
-                        "annotation 'column' takes a single string argument, e.g. column(\"name\")",
-                    ])
-                )
-            );
-        }
-    }
 
     // Type applicability of a constraint kind to a member's GoodbQL value type.
     private static bool AppliesTo(ConstraintKind kind, GoodbType type) =>

@@ -245,7 +245,7 @@ public static class SchemaDiffer
             x.Constraint.Columns[0]
         );
 
-    // Where db("…") gave the name is not part of what a foreign key connects: a snapshot from before 027 does not say.
+    // Where @table gave the name is not part of what a foreign key connects: a snapshot from before 027 does not say.
     private static ForeignKeyTarget? Unmarked(ForeignKeyTarget? target) =>
         target is null ? null : target with { IsNameExplicit = false };
 
@@ -257,7 +257,7 @@ public static class SchemaDiffer
     private static DropConstraintOperation Drop(TableSnapshot table, string constraint) =>
         new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsNameExplicit };
 
-    // Not one text: db("…") may give a schema or a table a name with a dot.
+    // Not one text: @table may give a schema or a table a name with a dot.
     private static (string, string) Key(TableSnapshot t) => (t.Schema ?? "", t.Name);
 
     // Build a name→item lookup that tolerates duplicate keys (last wins) instead of throwing like

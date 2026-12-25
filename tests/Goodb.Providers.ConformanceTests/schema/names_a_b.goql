@@ -2,18 +2,19 @@
 module a_b;
 
 entity C {
-  id: Int { constraint primary; }
+  @primary id: Int;
   label: String;
 }
 
 entity Holder {
-  id: Int { constraint primary; }
+  @primary id: Int;
   item: C;
 }
 
 # A table name of its own that holds a dot.
-entity Dotted db("dot.ted") {
-  id: Int { constraint primary; }
+@table("dot.ted")
+entity Dotted {
+  @primary id: Int;
   label: String;
 }
 

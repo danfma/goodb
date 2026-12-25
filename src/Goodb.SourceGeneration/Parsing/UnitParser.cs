@@ -2,6 +2,7 @@ using System.Globalization;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Annotations;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -40,6 +41,9 @@ internal sealed partial class UnitParser
     private readonly HashSet<string> _parameterNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<int> _prefixed = [];
 
+    // The tokens as written, where the '@' of an annotation still tells it from a name.
+    private readonly List<Token> _written;
+
     // The aliases of the commands bound so far, each with its command as written.
     private readonly Dictionary<string, string> _boundAliases = new(System.StringComparer.Ordinal);
 
@@ -51,6 +55,7 @@ internal sealed partial class UnitParser
         _filePath = filePath;
         _source = source;
         _tokens = tokens;
+        _written = [.. tokens];
         ReadPrefixedNames();
     }
 
@@ -75,6 +80,10 @@ internal sealed partial class UnitParser
         var queries = new List<QueryModel>();
         var commands = new List<CommandModel>();
 
+        var start = _pos;
+        SkipAnnotations();
+        var afterAnnotations = _pos;
+
         if (IsKeyword("module"))
         {
             _pos++;
@@ -87,7 +96,7 @@ internal sealed partial class UnitParser
             {
                 moduleName = Current.Text;
                 _pos++;
-                SkipModuleSchema();
+                SkipRemovedDatabaseName();
                 Expect(TokenKind.Semicolon, "';' after the module declaration");
             }
             else
@@ -100,26 +109,39 @@ internal sealed partial class UnitParser
                 }
             }
         }
-        else if (Current.Kind != TokenKind.EndOfFile)
+        else
         {
-            // Said here for every file, whatever it declares: the schema side reads the same text.
-            _diagnostics.Add(Located(DiagnosticDescriptors.MissingModule, Current));
+            if (Current.Kind != TokenKind.EndOfFile || afterAnnotations > start)
+            {
+                // Said here for every file, whatever it declares: the schema side reads the same text.
+                _diagnostics.Add(Located(DiagnosticDescriptors.MissingModule, _written[start]));
+            }
+
+            // What stands there belongs to the first declaration, and is read again with it.
+            _pos = start;
         }
 
         while (Current.Kind != TokenKind.EndOfFile)
         {
+            var annotations = SkipAnnotations();
+
             if (IsKeyword("group"))
             {
+                RefuseAnnotations(annotations);
                 ParseGroup(queries, commands);
             }
-            else if (IsKeyword("entity") || IsKeyword("abstract") || IsKeyword("scalar"))
+            else if (IsKeyword("entity") || IsKeyword("abstract"))
             {
-                // Schema declarations (entities/scalars) share the unified .goql file; they are owned by the
-                // SchemaParser. Skip their balanced { … } body silently so one file can hold both.
+                // Schema declarations share the unified .goql file; they are owned by the SchemaParser.
                 RecoverToUnitEnd();
             }
-            else
+            else if (IsKeyword("scalar"))
             {
+                SkipScalar();
+            }
+            else if (Current.Kind != TokenKind.EndOfFile)
+            {
+                RefuseAnnotations(annotations);
                 ParseUnit(queries, commands, inGroup: false);
             }
         }
@@ -141,8 +163,66 @@ internal sealed partial class UnitParser
                 )
         );
 
-    // The database schema of the module is read, and checked, by the SchemaParser.
-    private void SkipModuleSchema()
+    // Returns those that were there; the SchemaParser reports what is wrong with how they are written.
+    private List<Annotation> SkipAnnotations()
+    {
+        var tokens = new TokenStream(_filePath, _written, _pos, []);
+        var annotations = AnnotationReader.Read(tokens);
+        _pos = tokens.Position;
+
+        return annotations;
+    }
+
+    // 028: no annotation exists for a unit yet. Over anything else, the SchemaParser speaks.
+    private void RefuseAnnotations(IReadOnlyList<Annotation> annotations)
+    {
+        var kind =
+            IsKeyword("query") ? "query"
+            : IsKeyword("mutation") ? "mutation"
+            : IsKeyword("group") ? "group"
+            : null;
+
+        if (kind is null)
+        {
+            return;
+        }
+
+        foreach (var annotation in annotations)
+        {
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.InvalidAnnotationOrTarget,
+                    annotation.Location,
+                    new EquatableArray<string>([
+                        $"no annotation exists for a {kind} yet, '@{annotation.Name}' included",
+                    ])
+                )
+            );
+        }
+    }
+
+    // `scalar Name extending Base;`, or the block of before annotations.
+    private void SkipScalar()
+    {
+        while (
+            Current.Kind is not (TokenKind.Semicolon or TokenKind.LeftBrace or TokenKind.EndOfFile)
+        )
+        {
+            _pos++;
+        }
+
+        if (Current.Kind == TokenKind.LeftBrace)
+        {
+            RecoverToUnitEnd();
+        }
+        else if (Current.Kind == TokenKind.Semicolon)
+        {
+            _pos++;
+        }
+    }
+
+    // The database schema of the module is read, and reported, by the SchemaParser.
+    private void SkipRemovedDatabaseName()
     {
         if (!IsKeyword("db") || _tokens[_pos + 1].Kind != TokenKind.LeftParen)
         {
@@ -203,13 +283,38 @@ internal sealed partial class UnitParser
             }
             else
             {
-                ParseUnit(groupQueries, groupCommands, inGroup: true);
+                ParseGroupedUnit(groupQueries, groupCommands);
             }
         }
 
         Expect(TokenKind.RightBrace, "'}' to close the group");
         queries.AddRange(groupQueries.Select(x => x with { Group = group }));
         commands.AddRange(groupCommands.Select(x => x with { Group = group }));
+    }
+
+    private void ParseGroupedUnit(List<QueryModel> queries, List<CommandModel> commands)
+    {
+        var annotations = SkipAnnotations();
+
+        if (Current.Kind is TokenKind.RightBrace or TokenKind.EndOfFile)
+        {
+            // The SchemaParser does not look inside a group.
+            foreach (var annotation in annotations)
+            {
+                _diagnostics.Add(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.AnnotationWithoutDeclaration,
+                        annotation.Location,
+                        new EquatableArray<string>([annotation.Name])
+                    )
+                );
+            }
+
+            return;
+        }
+
+        RefuseAnnotations(annotations);
+        ParseUnit(queries, commands, inGroup: true);
     }
 
     // '@' belongs to the annotations of the schema. A unit that writes it is read as if it had not, so that the prefix

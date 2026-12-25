@@ -2,8 +2,8 @@
 module stockroom;
 
 entity Product {
-  id: Int { constraint primary; }
-  name: String { constraint unique; }
+  @primary id: Int;
+  @unique name: String;
   unit_price: Decimal;
   units_in_stock: Int;
   note: String?;
@@ -11,30 +11,30 @@ entity Product {
 }
 
 entity Warehouse {
-  id: Int { constraint primary; }
+  @primary id: Int;
   city: String;
 }
 
 # A key made of a reference and a member.
+@unique(warehouse, code)
 entity Shelf {
-  id: Int { constraint primary; }
+  @primary id: Int;
   warehouse: Warehouse;
   code: String;
   quantity: Int;
-  constraint unique on (warehouse, code);
 }
 
 entity Tally {
-  name: String { constraint primary; }
+  @primary name: String;
   hits: Int;
   total: Decimal;
   label: String;
 }
 
 entity Document {
-  id: Int { constraint primary; }
+  @primary id: Int;
   body: String;
-  version: Int { constraint concurrency; }
+  @concurrency version: Int;
 }
 
 mutation receive_product(id: Int, name: String, unit_price: Decimal, quantity: Int) {

@@ -21,26 +21,26 @@ internal static class ConstraintArguments
                 constraint.Args.Count == 0 ? null : "takes no argument",
             ConstraintKind.Check => constraint.Check is not null
                 ? null
-                : "takes an expression, such as check (a < b)",
+                : "takes an expression, such as @check(a < b)",
             ConstraintKind.Min or ConstraintKind.MinExclusive => IsOne(constraint, "min")
                 ? null
-                : "takes one bound, such as min(5)",
+                : "takes one bound, such as @min(5)",
             ConstraintKind.Max or ConstraintKind.MaxExclusive => IsOne(constraint, "max")
                 ? null
-                : "takes one bound, such as max(5)",
+                : "takes one bound, such as @max(5)",
             ConstraintKind.Range => IsRange(constraint)
                 ? null
-                : "takes two bounds, such as range(0, 10) or range(min = 0, max = 10)",
+                : "takes two bounds, such as @range(0, 10)",
             ConstraintKind.OneOf => constraint.Args.Count > 0
             && constraint.Args.All(x => x.Name is null)
                 ? null
-                : "takes the values it allows, such as one_of(1, 2)",
+                : "takes the values it allows, such as @one_of(1, 2)",
             ConstraintKind.MaxLength or ConstraintKind.MinLength or ConstraintKind.Length => IsOne(
                 constraint,
                 "value"
             ) && IsCount(constraint.Args[0])
                 ? null
-                : "takes a whole number of characters, such as max_length(30)",
+                : "takes a whole number of characters, such as @max_length(30)",
             ConstraintKind.Regex => IsOne(constraint, "pattern") && constraint.Args[0].IsString
                 ? null
                 : "takes one regular expression in quotes",

@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>No two types of one namespace have one name, and every entity has a name a type can have.</summary>
 public sealed class GeneratedTypeNameTests
 {
-    private const string Key = "id: Int { constraint primary; }";
+    private const string Key = "@primary id: Int;";
 
     [Test]
     [Arguments(

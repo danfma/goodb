@@ -10,21 +10,21 @@ public sealed class UpsertTests
     private const string Schema = """
         module shop;
 
+        @unique(owner, shelf)
         entity Item {
-          id: Int { constraint primary; }
-          code: String { constraint unique; }
+          @primary id: Int;
+          @unique code: String;
           stock: Int;
           name: String;
           note: String?;
           at: DateTime?;
           owner: Owner;
           shelf: Int;
-          constraint unique on (owner, shelf);
         }
 
-        entity Owner { id: Int { constraint primary; } name: String; }
+        entity Owner { @primary id: Int; name: String; }
 
-        entity Page { id: Int { constraint primary; } body: String; version: Int { constraint concurrency; } }
+        entity Page { @primary id: Int; body: String; @concurrency version: Int; }
         """;
 
     private const string Parameters = "id: Int, code: String, stock: Int, name: String, owner: Int";

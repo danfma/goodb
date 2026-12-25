@@ -1,0 +1,197 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.CompilerServices;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+// 028: tooling/convert-annotations rewrites the forms that annotations replaced. Run as the program its users run.
+[NotInParallel]
+public sealed class AnnotationConverterTests
+{
+    [Test]
+    [Arguments("entity E { id: Int { constraint primary; } }", "entity E { @primary id: Int; }")]
+    [Arguments(
+        "entity E {\n  id: Int { constraint primary; annotation column(\"k\"); } # key\n}\n",
+        "entity E {\n  @primary @column(\"k\") id: Int; # key\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  sku: String? {\n    # the code\n    constraint unique as e_sku; # once\n    constraint max_length(32);\n  }\n}\n",
+        "entity E {\n  # the code\n  @unique(name: \"e_sku\") # once\n  @max_length(32)\n  sku: String?;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n\n  # both\n  constraint unique on (a, b) as ab; # why\n  b: Int;\n}\n",
+        "# both\n@unique(a, b, name: \"ab\") # why\nentity E {\n  a: Int;\n\n  b: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n\n  constraint check (a > 0 && a < 9);\n}\n",
+        "@check(a > 0 && a < 9)\nentity E {\n  a: Int;\n}\n"
+    )]
+    [Arguments(
+        "module m db(\"s\");\n\nentity E db(\"x\", \"t\") {\n  n: Int { constraint range(max = 9, min = 1); }\n}\n",
+        "@schema(\"s\")\nmodule m;\n\n@table(\"t\", schema: \"x\")\nentity E {\n  @range(1, 9) n: Int;\n}\n"
+    )]
+    [Arguments(
+        "scalar Name extending String {\n  constraint min_length(3);\n  constraint regex(\"^a\");\n}\n",
+        "@min_length(3)\n@regex(\"^a\")\nscalar Name extending String;\n"
+    )]
+    [Arguments("scalar S extending Int { }", "scalar S extending Int;")]
+    [Arguments("entity Other db(\"t\")", "@table(\"t\") entity Other")]
+    [Arguments("entity E db(\"\") { a: Int; }", "entity E { a: Int; }")]
+    [Arguments(
+        "entity E { n: Int { constraint range(min = -5, max = -1); constraint one_of(-1, -2); } }",
+        "entity E { @range(-5, -1) @one_of(-1, -2) n: Int; }"
+    )]
+    [Arguments(
+        "entity E { r: Double { constraint min_exclusive(-0.5); constraint max(max = -1.25); } }",
+        "entity E { @min_exclusive(-0.5) @max(-1.25) r: Double; }"
+    )]
+    [Arguments(
+        "entity E { @primary id: Int; c: String { constraint regex(\"a\\\"b\"); } }",
+        "entity E { @primary id: Int; @regex(\"a\\\"b\") c: String; }"
+    )]
+    public async Task Rewrites_the_old_forms(string old, string expected)
+    {
+        var (exitCode, converted) = Convert("schema.goql", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(
+        "entity E { @primary id: Int; db: String; }\nquery q(id: Int) { from E e select e { a: { b } } }\n"
+    )]
+    [Arguments("@schema(\"s\")\nmodule m;\n@unique(a, b)\nentity E { a: Int; b: Int; }\n")]
+    public async Task Leaves_a_converted_file_as_it_is(string text)
+    {
+        var (exitCode, converted) = Convert("schema.goql", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("constraint unique on (a, b);")]
+    [Arguments("entity E { a: Int; constraint min(0) on (a); }")]
+    [Arguments("entity E { a: Int { constraint unique on (a, b); } b: Int; }")]
+    [Arguments("module m db(\"a\", \"b\");")]
+    [Arguments("module m db(\"\");")]
+    [Arguments("entity E db(\"a\", \"\") { a: Int; }")]
+    [Arguments("entity E db() { a: Int; }")]
+    [Arguments("scalar S extending Int { constraint unique on (a, b); }")]
+    [Arguments("entity E { a: Int; b: Int; constraint check (b > a) on (a); }")]
+    [Arguments("entity E { a: Int { constraint min(1, 2); } }")]
+    [Arguments("entity E { a: Int { constraint min; } }")]
+    [Arguments("entity E { a: Int { constraint range(max = 9); } }")]
+    [Arguments("entity E { a: Int { constraint primary(1); } }")]
+    [Arguments("entity E { a: String { constraint regex; } }")]
+    public async Task Leaves_and_reports_what_it_cannot_convert(string text)
+    {
+        var (exitCode, converted) = Convert("schema.goql", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(
+        "var a = \"module d;\\nentity E { id: Int { constraint primary; } a: String { constraint unique as k; } }\";",
+        "var a = \"module d;\\nentity E { @primary id: Int; @unique(name: \\\"k\\\") a: String; }\";"
+    )]
+    [Arguments(
+        "var a = $$\"\"\"\n    entity E { {{Id}} n: Int { constraint min(0); } constraint unique on (n, m); }\n    \"\"\";",
+        "var a = $$\"\"\"\n    @unique(n, m)\n    entity E { {{Id}} @min(0) n: Int; }\n    \"\"\";"
+    )]
+    [Arguments(
+        "var a = $\"entity E {{ id: Int {{ constraint primary; }} {members} }}\"; // id: Int { constraint primary; }",
+        "var a = $\"entity E {{ @primary id: Int; {members} }}\"; // id: Int { constraint primary; }"
+    )]
+    [Arguments(
+        "var a = $$\"\"\"\n    {{(x is null ? \"\" : $\"entity E {{ id: {x} {{ constraint primary; }} }}\")}}\n    \"\"\";",
+        "var a = $$\"\"\"\n    {{(x is null ? \"\" : $\"entity E {{ @primary id: {x}; }}\")}}\n    \"\"\";"
+    )]
+    [Arguments(
+        "var a = \"entity E { a: Int; \"\n    + \"constraint check (a > 0); }\";",
+        "var a = \"@check(a > 0) entity E { a: Int; \"\n    + \"}\";"
+    )]
+    public async Task Rewrites_the_GoodbQL_of_C_sharp_strings(string old, string expected)
+    {
+        var (_, converted) = Convert("Tests.cs", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    // An interpolation cannot go into a literal that does not interpolate.
+    [Test]
+    public async Task Leaves_strings_it_would_have_to_move_an_interpolation_across()
+    {
+        const string text =
+            "var a = \"entity E { a: Int; \"\n    + $\"constraint check ({x}); }}\";";
+
+        var (exitCode, converted) = Convert("Tests.cs", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Rewrites_the_code_blocks_of_Markdown_alone()
+    {
+        const string prose =
+            "Write `id: Int { constraint primary; }`.\n\n```sql\nid: Int { constraint primary; }\n```\n\n";
+
+        var (_, converted) = Convert(
+            "guide.md",
+            prose + "- item:\n\n  ```goodbql\n  id: Int { constraint primary; }\n  ```\n"
+        );
+
+        await Assert
+            .That(converted)
+            .IsEqualTo(prose + "- item:\n\n  ```goodbql\n  @primary id: Int;\n  ```\n");
+    }
+
+    private static (int ExitCode, string Converted) Convert(string name, string text)
+    {
+        var directory = Directory.CreateTempSubdirectory("goodb-convert-");
+
+        try
+        {
+            var file = Path.Combine(directory.FullName, name);
+            File.WriteAllText(file, text);
+
+            var start = new ProcessStartInfo("dotnet", ["run", Script(), "--", file])
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            using var process = Process.Start(start)!;
+            var error = process.StandardError.ReadToEndAsync();
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+
+            if (process.ExitCode is not (0 or 1))
+            {
+                throw new InvalidOperationException(output + error.GetAwaiter().GetResult());
+            }
+
+            return (process.ExitCode, File.ReadAllText(file));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static string Script([CallerFilePath] string here = "") =>
+        Path.GetFullPath(
+            Path.Combine(
+                Path.GetDirectoryName(here)!,
+                "../../tooling/convert-annotations/convert-annotations.cs"
+            )
+        );
+}

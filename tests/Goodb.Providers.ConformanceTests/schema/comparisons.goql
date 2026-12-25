@@ -3,32 +3,32 @@ module comparisons;
 
 # One value of the list has more digits than a double holds.
 entity Tally {
-  id: Int { constraint primary; }
-  pick: Int { constraint one_of(1, 2.0000000000000000001, 3); }
+  @primary id: Int;
+  @one_of(1, 2.0000000000000000001, 3) pick: Int;
 }
 
 # Two literals: this one holds for every row.
+@check(-99999999999999999999 < 1)
 entity Floor {
-  id: Int { constraint primary; }
-  constraint check (-99999999999999999999 < 1);
+  @primary id: Int;
 }
 
 # Two literals: a fraction that no double holds, beside a whole number.
+@check(1.0000000000000000001 > 1)
 entity Step {
-  id: Int { constraint primary; }
-  constraint check (1.0000000000000000001 > 1);
+  @primary id: Int;
 }
 
 # A literal among literals, one of them written with a fraction.
+@check(99999999999999999999 in [1, 99999999999999999999.0])
 entity Choice {
-  id: Int { constraint primary; }
-  constraint check (99999999999999999999 in [1, 99999999999999999999.0]);
+  @primary id: Int;
 }
 
 # Two literals: this one holds for no row.
+@check(99999999999999999999 > 100000000000000000000)
 entity Ceiling {
-  id: Int { constraint primary; }
-  constraint check (99999999999999999999 > 100000000000000000000);
+  @primary id: Int;
 }
 
 mutation add_tally(id: Int, pick: Int) { insert Tally t { t.id = id t.pick = pick } }

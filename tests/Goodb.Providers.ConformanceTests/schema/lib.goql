@@ -2,13 +2,13 @@
 module lib;
 
 entity Author {
-  id: Int { constraint primary; }
+  @primary id: Int;
   name: String;
   books: Set<Book>;
 }
 
 entity Book {
-  id: Int { constraint primary; }
+  @primary id: Int;
   title: String;
   author: Author;
 }

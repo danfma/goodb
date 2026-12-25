@@ -1,0 +1,26 @@
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
+
+namespace Goodb.SourceGeneration.Parsing.Annotations;
+
+/// <summary>One argument of an annotation, as written.</summary>
+/// <param name="Name">The name before <c>:</c>, or <see langword="null"/> for a positional one.</param>
+/// <param name="Value">The text of a string without its quotes, or the number or identifier.</param>
+/// <param name="Kind">The kind of token the value is.</param>
+internal sealed record AnnotationArgument(string? Name, string Value, TokenKind Kind);
+
+/// <summary><c>@name</c> or <c>@name(arguments)</c> as written, before anything says whether it may stand where it is.</summary>
+/// <param name="Name">The name after <c>@</c>.</param>
+/// <param name="Arguments">Positional and named arguments, in order.</param>
+/// <param name="Check">The expression of <c>@check</c>.</param>
+/// <param name="Text">The annotation as written.</param>
+/// <param name="Location">Where its name stands.</param>
+/// <param name="IsMalformed">Whether its parentheses could not be read, which is then already reported.</param>
+internal sealed record Annotation(
+    string Name,
+    EquatableArray<AnnotationArgument> Arguments,
+    Expression? Check,
+    string Text,
+    LocationInfo Location,
+    bool IsMalformed
+);

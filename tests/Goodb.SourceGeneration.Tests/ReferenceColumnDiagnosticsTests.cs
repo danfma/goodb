@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Feature 027: what may name a column.</summary>
 public sealed class ReferenceColumnDiagnosticsTests
 {
-    private const string Id = "id: Int { constraint primary; }";
+    private const string Id = "@primary id: Int;";
 
     [Test]
     public async Task A_reference_takes_the_column_annotation()
@@ -18,7 +18,7 @@ public sealed class ReferenceColumnDiagnosticsTests
         var result = Run(
             $$"""
             entity A { {{Id}} }
-            entity B { {{Id}} a: A { annotation column("owner"); } }
+            entity B { {{Id}} @column("owner") a: A; }
             """
         );
 
@@ -26,8 +26,8 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("as: Set<B> { annotation column(\"x\"); }")]
-    [Arguments("as: List<B> { constraint unique; }")]
+    [Arguments("@column(\"x\") as: Set<B>;")]
+    [Arguments("@unique as: List<B>;")]
     public async Task A_collection_takes_no_annotation(string collection)
     {
         var result = Run(
@@ -41,10 +41,10 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("a: A { constraint unique; }")]
-    [Arguments("a: A { annotation other(\"x\"); }")]
-    [Arguments("a: A { annotation column(1); }")]
-    public async Task A_reference_takes_nothing_else(string reference)
+    [Arguments("@unique a: A;", "ORM036")]
+    [Arguments("@other(\"x\") a: A;", "ORM106")]
+    [Arguments("@column(1) a: A;", "ORM109")]
+    public async Task A_reference_takes_nothing_else(string reference, string id)
     {
         var result = Run(
             $$"""
@@ -53,15 +53,15 @@ public sealed class ReferenceColumnDiagnosticsTests
             """
         );
 
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM036"]);
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
     }
 
     [Test]
-    [Arguments("key: Int { annotation column(\"a_id\"); } a: A;", "a_id")]
-    [Arguments("x: Int; a: A { annotation column(\"x\"); }", "x")]
-    [Arguments("a: A { annotation column(\"x\"); } c: A { annotation column(\"x\"); }", "x")]
-    [Arguments("a: A { annotation column(\"X\"); } x: Int;", "x")]
-    [Arguments("x: Int; y: Int { annotation column(\"X\"); }", "X")]
+    [Arguments("@column(\"a_id\") key: Int; a: A;", "a_id")]
+    [Arguments("x: Int; @column(\"x\") a: A;", "x")]
+    [Arguments("@column(\"x\") a: A; @column(\"x\") c: A;", "x")]
+    [Arguments("@column(\"X\") a: A; x: Int;", "x")]
+    [Arguments("x: Int; @column(\"X\") y: Int;", "X")]
     public async Task Two_members_of_one_column_are_reported(string members, string column)
     {
         var result = Run(
@@ -79,15 +79,16 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("constraint unique on (a, n);")]
-    [Arguments("constraint check (a != n);")]
-    [Arguments("constraint check (a > 0);")]
+    [Arguments("@unique(a, n)")]
+    [Arguments("@check(a != n)")]
+    [Arguments("@check(a > 0)")]
     public async Task A_constraint_of_the_entity_may_name_a_reference(string constraint)
     {
         var result = Run(
             $$"""
             entity A { {{Id}} }
-            entity B { {{Id}} a: A { annotation column("owner"); } n: Int; {{constraint}} }
+            {{constraint}}
+            entity B { {{Id}} @column("owner") a: A; n: Int; }
             """
         );
 
@@ -103,19 +104,20 @@ public sealed class ReferenceColumnDiagnosticsTests
 
     // A composite key over references is another feature; a collection has no column.
     [Test]
-    [Arguments("constraint primary on (a, n);")]
-    [Arguments("constraint unique on (others);")]
-    public async Task A_constraint_may_not_name_these(string constraint)
+    [Arguments("@primary(a)", "ORM036")]
+    [Arguments("@unique(others)", "ORM031")]
+    public async Task A_constraint_may_not_name_these(string constraint, string id)
     {
         var result = Run(
             $$"""
             entity A { {{Id}} }
             entity C { {{Id}} b: B; }
-            entity B { n: Int; a: A; others: Set<C>; {{constraint}} }
+            {{constraint}}
+            entity B { n: Int; a: A; others: Set<C>; }
             """
         );
 
-        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM031");
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains(id);
     }
 
     private static GeneratorDriverRunResult Run(string entities) =>

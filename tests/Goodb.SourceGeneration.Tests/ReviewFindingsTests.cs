@@ -39,7 +39,7 @@ public sealed class ReviewFindingsTests
     public async Task A_type_error_in_a_check_points_at_the_expression()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "entity Price { id: Uuid { constraint primary; } label: JsonText; constraint check (label == label); }"
+            "@check(label == label) entity Price { @primary id: Uuid; label: JsonText; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -50,19 +50,19 @@ public sealed class ReviewFindingsTests
     public async Task A_check_that_does_not_parse_is_reported_once()
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            "entity Price { id: Uuid { constraint primary; } a: Int; constraint check (a ^ 1 > 0); }"
+            "@check(a ^ 1 > 0) entity Price { @primary id: Uuid; a: Int; }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
     }
 
     [Test]
-    [Arguments("constraint check;")]
-    [Arguments("constraint check (a > 0 a);")]
+    [Arguments("@check")]
+    [Arguments("@check(a > 0 a)")]
     public async Task A_check_without_its_expression_is_one_located_error(string constraint)
     {
         var diagnostics = UnitRun.SchemaDiagnostics(
-            $"entity Price {{ id: Uuid {{ constraint primary; }} a: Int; {constraint} }}"
+            $"{constraint} entity Price {{ @primary id: Uuid; a: Int; }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -83,17 +83,13 @@ public sealed class ReviewFindingsTests
 
     // Every place a check can be written has to reject it with a diagnostic, never take the generator down.
     [Test]
-    [Arguments("scalar Code extending String { constraint check (value > 0); }")]
+    [Arguments("@check(value > 0) scalar Code extending String;")]
+    [Arguments("@check() scalar Code extending String; entity P { @primary id: Uuid; c: Code; }")]
+    [Arguments("@check(missing > 0) abstract entity Base { a: Int; }")]
     [Arguments(
-        "scalar Code extending String { constraint check; } entity P { id: Uuid { constraint primary; } c: Code; }"
+        "@check(a == \"x\") abstract entity Base { a: Int; } entity P extending Base { @primary id: Uuid; }"
     )]
-    [Arguments("abstract entity Base { a: Int; constraint check (missing > 0); }")]
-    [Arguments(
-        "abstract entity Base { a: Int; constraint check (a == \"x\"); } entity P extending Base { id: Uuid { constraint primary; } }"
-    )]
-    [Arguments(
-        "entity P { id: Uuid { constraint primary; } a: Int { constraint check (nothing > 0); } }"
-    )]
+    [Arguments("entity P { @primary id: Uuid; @check(nothing > 0) a: Int; }")]
     public async Task A_bad_check_never_crashes_the_generator(string declarations)
     {
         var diagnostics = UnitRun.Diagnostics(declarations);

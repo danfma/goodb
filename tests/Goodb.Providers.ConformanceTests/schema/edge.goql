@@ -2,7 +2,7 @@
 module edge;
 
 entity Reading {
-  id: Int { constraint primary; }
+  @primary id: Int;
   text: String;
   single: Float;
   wide: Double;

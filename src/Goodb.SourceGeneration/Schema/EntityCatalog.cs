@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Schema;
 /// <param name="Model">The declaration.</param>
 /// <param name="Module">The module that declares it.</param>
 /// <param name="DefaultSchema">
-/// The database schema derived from the name of the module, which <c>db("…")</c> may replace: <see cref="EntityTables"/>
+/// The database schema derived from the name of the module, which <c>@schema</c> may replace: <see cref="EntityTables"/>
 /// says where the table is.
 /// </param>
 /// <param name="ClrName">

@@ -2,13 +2,12 @@
 module contacts;
 
 entity Contact {
-  id: Int { constraint primary; }
-  mail: String {
-    constraint regex("^a'+$");
-    constraint unique;
-  }
-  phone: String? { constraint regex("^[0-9]+$") as phone_digits; }
-  age: Int { constraint range(0, 120); }
+  @primary id: Int;
+  @regex("^a'+$")
+  @unique
+  mail: String;
+  @regex("^[0-9]+$", name: "phone_digits") phone: String?;
+  @range(0, 120) age: Int;
 }
 
 mutation add_contact(id: Int, mail: String, age: Int) {

@@ -1,14 +1,16 @@
 # Feature 027: tables and columns under names of another tool's choosing.
 module shelf;
 
-entity Writer db("tbl_writers") {
-  id: Int { constraint primary; annotation column("writer_pk"); }
-  name: String { annotation column("full_name"); constraint unique; }
+@table("tbl_writers")
+entity Writer {
+  @primary @column("writer_pk") id: Int;
+  @column("full_name") @unique name: String;
   works: Set<Work>;
 }
 
-entity Work db("tbl_works") {
-  id: Int { constraint primary; }
+@table("tbl_works")
+entity Work {
+  @primary id: Int;
   title: String;
   writer: Writer;
 }

@@ -46,18 +46,17 @@ Declared inside a member block or at the entity level. Optional parentheses for 
 or named arguments.
 
 ```dqls
+@unique(email, name: "users_email_alt") # entity-level / multi-field
+@check(age >= 0) # cross-field boolean expression
 entity User {
-  id: Uuid { constraint primary; }
-  email: String {
-    constraint unique as users_email_key;
-    constraint max_length(255);
-    constraint regex("^[^@]+@[^@]+$");
-  }
-  age: Int { constraint range(min = 0, max = 130); }
-  status: String { constraint one_of("Active", "Closed"); }
+  @primary id: Uuid;
+  @unique(name: "users_email_key")
+  @max_length(255)
+  @regex("^[^@]+@[^@]+$")
+  email: String;
+  @range(0, 130) age: Int;
+  @one_of("Active", "Closed") status: String;
 
-  constraint unique on (email) as users_email_alt;   # entity-level / multi-field
-  constraint check (age >= 0);                        # cross-field boolean expression
 }
 ```
 
@@ -73,7 +72,7 @@ Standard library: `unique`, `check`, `one_of`, `max`, `min`, `max_exclusive`, `m
 ## 4. Annotations (metadata)
 
 ```dqls
-title: String { annotation column("note_title"); }
+@column("note_title") title: String;
 ```
 
 `column("…")` sets the database column name (replaces `db("…")`). Unknown annotation names report
@@ -82,12 +81,11 @@ title: String { annotation column("note_title"); }
 ## 5. Custom scalar types
 
 ```dqls
-scalar Username extending String {
-  constraint min_length(3);
-  constraint max_length(30);
-}
+@min_length(3)
+@max_length(30)
+scalar Username extending String;
 
-entity Account { id: Uuid { constraint primary; } handle: Username; }
+entity Account { @primary id: Uuid; handle: Username; }
 ```
 
 A member typed with a scalar inherits the scalar's constraints. Scalars must be declared **before**
@@ -96,15 +94,15 @@ use. An unknown base reports **ORM033**.
 ## 6. Inheritance & composition
 
 ```dqls
+@check(created_at <= updated_at)
 abstract entity Timestamped {
   created_at: DateTime;
   updated_at: DateTime;
-  constraint check (created_at <= updated_at);
 }
 
 entity Article extending Timestamped {
-  id: Uuid { constraint primary; }
-  title: String { constraint max_length(200); }
+  @primary id: Uuid;
+  @max_length(200) title: String;
 }
 ```
 

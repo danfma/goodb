@@ -13,9 +13,9 @@ public sealed class WithBindingTypeTests
     private const string Schema = """
         module app;
 
-        entity Author { id: Int { constraint primary; } name: String; nickname: String?; age: Long; }
-        entity Editor { id: Int { constraint primary; } name: String; }
-        entity Article { id: Int { constraint primary; } title: String; writer: Author; hits: Int; }
+        entity Author { @primary id: Int; name: String; nickname: String?; age: Long; }
+        entity Editor { @primary id: Int; name: String; }
+        entity Article { @primary id: Int; title: String; writer: Author; hits: Int; }
 
         """;
 
