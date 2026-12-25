@@ -8,4 +8,8 @@
     <ProjectReference Include="..\Goodb.Abstractions\Goodb.Abstractions.csproj" />
     <ProjectReference Include="..\Goodb.Language\Goodb.Language.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Goodb.Providers.ConformanceTests" />
+  </ItemGroup>
 </Project>

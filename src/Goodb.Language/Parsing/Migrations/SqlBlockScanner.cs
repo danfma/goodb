@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Goodb.SourceGeneration.Parsing.Migrations;
 
 /// <summary>Where a <c>sql</c> block ends and what is wrong with it.</summary>
@@ -52,6 +54,45 @@ internal static class SqlBlockScanner
         {
             StatementCount = System.Math.Max(postgres.StatementCount, sqlite.StatementCount),
         };
+    }
+
+    /// <summary>
+    /// The statements of a body, each as written and without its <c>;</c>, as one database reads them: what a driver
+    /// that sends one statement at a time is given. A comment goes with the statement that follows it.
+    /// </summary>
+    /// <exception cref="System.ArgumentException">
+    /// The body cannot stand between braces, as one that no file holds.
+    /// </exception>
+    public static IReadOnlyList<string> Statements(string body, SqlDialects dialect)
+    {
+        var block = "{" + body + "}";
+        var reading = new SqlReading(block, openBrace: 0, dialect);
+        var end = reading.Read();
+
+        if (end.Problem is not null || end.CloseBrace != block.Length - 1)
+        {
+            throw new System.ArgumentException(
+                end.Problem ?? "The 'sql' body closes a brace that it did not open.",
+                nameof(body)
+            );
+        }
+
+        var statements = new List<string>();
+        var start = 1;
+
+        foreach (var semicolon in reading.StatementEnds)
+        {
+            statements.Add(block.Substring(start, semicolon - start).Trim());
+            start = semicolon + 1;
+        }
+
+        // The last one may lack its ';'.
+        if (statements.Count < end.StatementCount)
+        {
+            statements.Add(block.Substring(start, block.Length - 1 - start).Trim());
+        }
+
+        return statements;
     }
 
     // What one database alone finds wrong is told as its own: the other reads something else there.

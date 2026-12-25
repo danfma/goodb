@@ -1,0 +1,201 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.RegularExpressions;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.Migrations.Changes;
+
+/// <summary>A table before and after a rename, of itself or of its columns.</summary>
+/// <param name="Before">The table as it was.</param>
+/// <param name="After">The table as it is to be.</param>
+/// <param name="Columns">The new name of each column that was renamed, by its old one.</param>
+internal sealed record RenamedTable(
+    CreateTableStatement Before,
+    CreateTableStatement After,
+    IReadOnlyDictionary<string, string> Columns
+);
+
+/// <summary>
+/// PostgreSQL renames no constraint with a column or a table. A constraint that says the same before and after, under
+/// another name, is renamed, so that a later removal finds it (031, "Rename" and "Constraint names").
+/// </summary>
+internal static class DerivedNames
+{
+    private const string Aside = "goodb_aside_";
+
+    private static readonly Regex QuotedName = new(
+        "\"([^\"]*)\"",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(1)
+    );
+
+    private static readonly Dictionary<string, string> NoRenames = [];
+
+    /// <summary>
+    /// The renames, in an order in which each name is free when it is taken. They run after the tables and columns
+    /// were renamed.
+    /// </summary>
+    public static IReadOnlyList<DatabaseChange> Between(IReadOnlyList<RenamedTable> tables) =>
+        InOrder(tables.SelectMany(RenamesOf).ToList());
+
+    private static IEnumerable<PendingRename> RenamesOf(RenamedTable table) =>
+        ConstraintRenames(table).Concat(ForeignKeyRenames(table));
+
+    private static IEnumerable<PendingRename> ConstraintRenames(RenamedTable table)
+    {
+        var left = Kept(table.After).ToList();
+
+        var before = Kept(table.Before)
+            .Select(x => x with { Columns = [.. x.Columns.Select(c => Renamed(table, c))] })
+            .Select(x => (Constraint: x, Says: Says(x, table.Columns)))
+            .ToList();
+
+        // Those that keep their name are paired first: two of them may say the same.
+        var unpaired = before
+            .Where(x => !TakeSame(left, x.Says, y => y.Name == x.Constraint.Name, out _))
+            .ToList();
+
+        foreach (var (constraint, says) in unpaired)
+        {
+            if (TakeSame(left, says, _ => true, out var after))
+            {
+                yield return new PendingRename(
+                    table.After.Table,
+                    constraint.Name,
+                    after.Name,
+                    (from, to) =>
+                        new RenameConstraint(table.After.Table, constraint with { Name = from }, to)
+                );
+            }
+        }
+    }
+
+    private static IEnumerable<PendingRename> ForeignKeyRenames(RenamedTable table)
+    {
+        foreach (var key in table.Before.ForeignKeys ?? [])
+        {
+            var column = Renamed(table, key.Column);
+            var after = table.After.ForeignKeys?.FirstOrDefault(x => x.Column == column);
+
+            if (after is not null && after.Name != key.Name)
+            {
+                yield return new PendingRename(
+                    table.After.Table,
+                    key.Name,
+                    after.Name,
+                    (from, to) =>
+                        new RenameForeignKey(table.After.Table, after with { Name = from }, to)
+                );
+            }
+        }
+    }
+
+    // A rename waits while another of its schema still holds the name it takes; names that are exchanged go through
+    // one aside.
+    private static List<DatabaseChange> InOrder(List<PendingRename> pending)
+    {
+        var changes = new List<DatabaseChange>();
+        var asides = 0;
+
+        while (pending.Count > 0)
+        {
+            var free = pending.FindIndex(x =>
+                !pending.Any(y => y.Table.Schema == x.Table.Schema && y.From == x.To)
+            );
+
+            if (free >= 0)
+            {
+                changes.Add(pending[free].Change(pending[free].From, pending[free].To));
+                pending.RemoveAt(free);
+                continue;
+            }
+
+            var first = pending[0];
+            var aside = Aside + (++asides);
+            changes.Add(first.Change(first.From, aside));
+            pending[0] = first with { From = aside };
+        }
+
+        return changes;
+    }
+
+    // Of the constraints of a table those that PostgreSQL has, the key that a column declares among them.
+    private static IEnumerable<ConstraintDef> Kept(CreateTableStatement table)
+    {
+        var constraints = FoldedConstraints.KeptByPostgreSql(table);
+        var columnKey = table.Columns.FirstOrDefault(x => x.PrimaryKey);
+
+        return columnKey is null
+            ? constraints
+            : constraints.Prepend(
+                new ConstraintDef(
+                    ConstraintIrKind.PrimaryKey,
+                    [columnKey.Name],
+                    null,
+                    ConstraintNames.OfColumnKey(table.Table.Name)
+                )
+            );
+    }
+
+    private static string Renamed(RenamedTable table, string column) =>
+        table.Columns.TryGetValue(column, out var name) ? name : column;
+
+    private static bool TakeSame(
+        List<ConstraintDef> left,
+        string says,
+        Func<ConstraintDef, bool> alsoHolds,
+        [NotNullWhen(true)] out ConstraintDef? constraint
+    )
+    {
+        var at = left.FindIndex(x => Says(x, NoRenames) == says && alsoHolds(x));
+        constraint = at < 0 ? null : left[at];
+
+        if (at >= 0)
+        {
+            left.RemoveAt(at);
+        }
+
+        return at >= 0;
+    }
+
+    // What a constraint holds a row to, in the names the columns have now.
+    private static string Says(
+        ConstraintDef constraint,
+        IReadOnlyDictionary<string, string> renamed
+    )
+    {
+        var condition = constraint.Condition is null
+            ? string.Empty
+            : PostgreSqlRenderer.Instance.CheckCondition(constraint);
+
+        return $"{constraint.Kind}|{string.Join(",", constraint.Columns)}|{WithNames(condition, renamed)}";
+    }
+
+    // A text of PostgreSQL has its quote doubled inside, so every other piece between quotes is outside of one.
+    private static string WithNames(string sql, IReadOnlyDictionary<string, string> renamed)
+    {
+        var pieces = sql.Split('\'');
+
+        for (var i = 0; i < pieces.Length; i += 2)
+        {
+            pieces[i] = QuotedName.Replace(
+                pieces[i],
+                x =>
+                    renamed.TryGetValue(x.Groups[1].Value, out var name)
+                        ? "\"" + name + "\""
+                        : x.Value
+            );
+        }
+
+        return string.Join("'", pieces);
+    }
+}
+
+/// <summary>A rename that waits for its turn.</summary>
+internal sealed record PendingRename(
+    TableRef Table,
+    string From,
+    string To,
+    Func<string, string, DatabaseChange> Change
+);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Goodb.SourceGeneration.Parsing.Migrations;
@@ -35,6 +36,9 @@ internal sealed class SqlStatements
     public SqlStatements(bool isPostgres) => _isPostgres = isPostgres;
 
     public int Count { get; private set; }
+
+    /// <summary>Where the <c>;</c> of each statement that has one stands.</summary>
+    public List<int> Ends { get; } = [];
 
     /// <summary>The first word of a transaction statement, in capitals, or <see langword="null"/>.</summary>
     public string? TransactionStatement { get; private set; }
@@ -115,7 +119,7 @@ internal sealed class SqlStatements
         _parentheses = System.Math.Max(0, _parentheses + (parenthesis == '(' ? 1 : -1));
     }
 
-    public void Semicolon()
+    public void Semicolon(int position)
     {
         if (_isInBody)
         {
@@ -123,6 +127,11 @@ internal sealed class SqlStatements
         }
         else if (_parentheses == 0)
         {
+            if (_isOpen)
+            {
+                Ends.Add(position);
+            }
+
             _isOpen = false;
         }
     }

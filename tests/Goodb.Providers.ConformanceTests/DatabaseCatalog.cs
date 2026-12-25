@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Npgsql;
 
@@ -9,6 +10,12 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 internal static class DatabaseCatalog
 {
+    private static readonly Regex ColumnPlace = new(
+        @"^(column \S+) \d+ ",
+        RegexOptions.None,
+        TimeSpan.FromSeconds(1)
+    );
+
     private const string PostgreSql = """
         SELECT 'schema ' || nspname FROM pg_namespace
         WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'
@@ -33,12 +40,42 @@ internal static class DatabaseCatalog
         WHERE schemaname !~ '^pg_' AND schemaname <> 'information_schema'
         """;
 
-    public static async Task<List<string>> OfPostgreSqlAsync(string connectionString)
+    // The type of the sequence behind a numbered column, which its own catalog holds.
+    private const string Sequences = """
+        SELECT format('sequence %s.%s %s', n.nspname, c.relname, format_type(s.seqtypid, NULL))
+        FROM pg_sequence s
+        JOIN pg_depend d ON d.objid = s.seqrelid AND d.deptype = 'i'
+        JOIN pg_class c ON c.oid = d.refobjid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        """;
+
+    /// <summary>
+    /// As <see cref="OfPostgreSqlAsync"/>, without the place of a column in its table, which a change cannot give
+    /// (031, "but for column order"), with the type of each numbering, and without the history of migrations.
+    /// </summary>
+    public static async Task<List<string>> OfChangedPostgreSqlAsync(string connectionString)
+    {
+        var lines = await LinesAsync(connectionString, PostgreSql);
+        lines.AddRange(await LinesAsync(connectionString, Sequences));
+
+        return
+        [
+            .. lines
+                .Where(x => !x.Contains("goodb_migration_history", StringComparison.Ordinal))
+                .Select(x => ColumnPlace.Replace(x, "$1 "))
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    public static async Task<List<string>> OfPostgreSqlAsync(string connectionString) =>
+        [.. (await LinesAsync(connectionString, PostgreSql)).Order(StringComparer.Ordinal)];
+
+    private static async Task<List<string>> LinesAsync(string connectionString, string query)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = PostgreSql;
+        command.CommandText = query;
         await using var reader = await command.ExecuteReaderAsync();
         var lines = new List<string>();
 
@@ -47,7 +84,7 @@ internal static class DatabaseCatalog
             lines.Add(reader.GetString(0));
         }
 
-        return [.. lines.Order(StringComparer.Ordinal)];
+        return lines;
     }
 
     public static async Task<List<string>> OfSqliteAsync(string connectionString)
