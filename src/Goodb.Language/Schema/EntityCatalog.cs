@@ -111,10 +111,10 @@ internal sealed class EntityCatalog
     }
 
     /// <summary>
-    /// Whether what was asked for is an entity that lacks members for a broken alias or a refused trait: what would be
-    /// found wrong with a unit that reaches it follows from that (035).
+    /// How many times what was asked for was an entity that lacks members for a broken alias or a refused trait: what
+    /// would be found wrong with a unit that reaches one follows from that (035).
     /// </summary>
-    public bool ReachedLackingEntity { get; private set; }
+    public int LackingEntitiesReached { get; private set; }
 
     /// <summary>The entity <paramref name="name"/> means in <paramref name="module"/>, if it means exactly one.</summary>
     public CatalogEntity? Find(string name, string module)
@@ -129,7 +129,10 @@ internal sealed class EntityCatalog
             : byModule.Count == 1 ? byModule.Values.First()
             : null;
 
-        ReachedLackingEntity |= found is { Model.LacksMembers: true };
+        if (found is { Model.LacksMembers: true })
+        {
+            LackingEntitiesReached++;
+        }
 
         return found;
     }
