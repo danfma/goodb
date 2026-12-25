@@ -271,6 +271,42 @@ public sealed class ParityTests
         await AssertSame(files, settings);
     }
 
+    // The generator takes no name from a broken file, so the library puts the units of whole files first.
+    [Test]
+    public async Task Both_report_a_name_at_the_same_unit_beside_a_broken_file()
+    {
+        var files = new List<(string, string)>
+        {
+            (
+                "schema/a.goql",
+                """
+                module app;
+
+                entity User {
+                  @primary id: Int;
+                }
+
+                group dispose_async { query first() { from u in User select u } }
+
+                query broken() { from u in User select }
+                """
+            ),
+            (
+                "schema/b.goql",
+                """
+                module app;
+
+                group dispose_async { query second() { from u in User select u } }
+                """
+            ),
+        };
+
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
+
+        await Assert.That(Reports.OfTheGenerator(files, settings).Select(Id)).Contains("ORM055");
+        await AssertSame(files, settings);
+    }
+
     private static async Task AssertSame(
         IReadOnlyList<(string Path, string Text)> files,
         ProjectSettings settings
