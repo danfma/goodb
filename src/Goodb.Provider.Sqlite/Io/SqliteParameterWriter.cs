@@ -22,7 +22,13 @@ internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters
             {
                 DateTime instant => SqliteDateTimeText.Write(UtcInstant.From(instant)),
                 WallClockDateTime wallClock => SqliteDateTimeText.Write(wallClock),
+                TimeOnly time => ToMicrosecond(time),
                 _ => (object?)value ?? DBNull.Value,
             }
         );
+
+    // PostgreSQL and the literals of the constraints stop at the microsecond; a seventh digit would order the text
+    // after the value it equals there.
+    private static TimeOnly ToMicrosecond(TimeOnly time) =>
+        new(time.Ticks - (time.Ticks % TimeSpan.TicksPerMicrosecond));
 }

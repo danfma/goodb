@@ -232,3 +232,34 @@ mutation insert_gauge(id: Int, level: Int, ratio: Double, balance: Decimal, pick
     g.pick = pick
   }
 }
+
+# Bounds of a Time at the microsecond, against the seven decimals a TimeOnly has.
+entity Shift {
+  id: Int { constraint primary; }
+  at_most: Time? { constraint max("23:59:59.9999999"); }
+  below: Time? { constraint max_exclusive("23:59:59.9999999"); }
+  above: Time? { constraint min_exclusive("10:00:00.5"); }
+  chosen: Time? { constraint one_of("11:30:00.25", "12:00"); }
+}
+
+mutation insert_shift_at_most(id: Int, time: Time) {
+  insert Shift s { s.id = id s.at_most = time }
+}
+
+mutation insert_shift_below(id: Int, time: Time) {
+  insert Shift s { s.id = id s.below = time }
+}
+
+mutation insert_shift_above(id: Int, time: Time) {
+  insert Shift s { s.id = id s.above = time }
+}
+
+mutation insert_shift_chosen(id: Int, time: Time) {
+  insert Shift s { s.id = id s.chosen = time }
+}
+
+query shifts_choosing(time: Time) {
+  from Shift s
+  where s.chosen == time
+  select s
+}
