@@ -45,6 +45,7 @@ internal static class MigrationScript
 
         var refusal =
             MigrationRefusal.InTheSchemaOfTheHistory(migrations, schema)
+            ?? chosen.Select(x => migrations[x].Unwritable).FirstOrDefault(x => x is not null)
             ?? (destructive is null ? null : MigrationRefusal.Destructive(destructive));
 
         if (refusal is not null)
@@ -94,6 +95,12 @@ internal static class MigrationScript
 
         Line(script, string.Empty);
         Line(script, $"-- {migration.File.Label}  {migration.Hash.Value}");
+
+        foreach (var note in migration.Notes)
+        {
+            Line(script, $"-- {note}");
+        }
+
         Reset(script);
 
         if (migration.RunsInTransaction)

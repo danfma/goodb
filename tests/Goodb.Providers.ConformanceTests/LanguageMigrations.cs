@@ -14,13 +14,21 @@ namespace Goodb.Providers.ConformanceTests;
 internal static class LanguageMigrations
 {
     /// <summary>The files <c>0001_m1.goqm</c>, <c>0002_m2.goqm</c>, … with their lock.</summary>
-    public static IReadOnlyList<MigrationDirectoryFile> Files(IReadOnlyList<string> texts)
+    public static IReadOnlyList<MigrationDirectoryFile> Files(IReadOnlyList<string> texts) =>
+        Named([.. texts.Select((x, i) => ($"m{i + 1}", x))]);
+
+    /// <summary>Files of these names, numbered in the order given, with their lock.</summary>
+    public static IReadOnlyList<MigrationDirectoryFile> Named(
+        params (string Name, string Text)[] migrations
+    )
     {
-        var files = texts
-            .Select((x, i) => new MigrationDirectoryFile($"migrations/{i + 1:D4}_m{i + 1}.goqm", x))
+        var files = migrations
+            .Select(
+                (x, i) => new MigrationDirectoryFile($"migrations/{i + 1:D4}_{x.Name}.goqm", x.Text)
+            )
             .ToList();
 
-        var lines = texts.Select((x, i) => $"m{i + 1} {MigrationHash.Of(x).Value} 1\n");
+        var lines = migrations.Select(x => $"{x.Name} {MigrationHash.Of(x.Text).Value} 1\n");
 
         files.Add(
             new MigrationDirectoryFile(
@@ -32,9 +40,14 @@ internal static class LanguageMigrations
         return files;
     }
 
-    public static ReplayedDirectory Directory(params string[] texts)
+    public static ReplayedDirectory Directory(params string[] texts) => Read(Files(texts));
+
+    public static ReplayedDirectory Directory(params (string Name, string Text)[] migrations) =>
+        Read(Named(migrations));
+
+    private static ReplayedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files)
     {
-        var reading = ReplayedDirectory.From(Files(texts));
+        var reading = ReplayedDirectory.From(files);
 
         return reading.Directory
             ?? throw new InvalidOperationException(
@@ -63,7 +76,7 @@ internal static class LanguageMigrations
 
         var extra = actual
             .Except(expected)
-            .Where(x => !kept.Holds(x) && !IsLeftSchema(x, actual, kept))
+            .Where(x => !IsOfTheHistory(x) && !kept.Holds(x) && !IsLeftSchema(x, actual, kept))
             .Select(x => "has " + x);
 
         return string.Join('\n', extra.Concat(expected.Except(actual).Select(x => "lacks " + x)));
@@ -74,6 +87,9 @@ internal static class LanguageMigrations
         await ChangedDatabase.CreateAsync(
             LoweredSchema.From(DatabaseLowering.Lower(state.Modules, NamingConvention.SnakeCase))
         );
+
+    private static bool IsOfTheHistory(string line) =>
+        line.Contains("migration_history", StringComparison.Ordinal) || line == "schema goodb";
 
     // A schema that a move of its tables, or a module without entities, leaves with nothing in it but what is kept.
     private static bool IsLeftSchema(string line, IReadOnlyList<string> catalog, KeptThings kept) =>

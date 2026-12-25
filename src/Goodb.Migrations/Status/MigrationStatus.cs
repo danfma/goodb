@@ -1,0 +1,42 @@
+using Goodb.Migrations.Applying;
+
+namespace Goodb.Migrations.Status;
+
+/// <summary>How a database and a project stand to the migrations; each that holds.</summary>
+[Flags]
+internal enum Standing
+{
+    UpToDate = 0,
+    Pending = 1,
+    Drift = 2,
+    Diverged = 4,
+}
+
+/// <summary>What <c>status</c> found (031).</summary>
+internal sealed record MigrationStatus
+{
+    /// <summary>The migrations that the database does not have, as their labels.</summary>
+    public IReadOnlyList<string> Pending { get; init; } = [];
+
+    /// <summary>Why the history and the files do not agree (<c>ORM240</c>, <c>ORM241</c>, <c>ORM242</c>, <c>ORM246</c>).</summary>
+    public IReadOnlyList<MigrationRefusal> Divergences { get; init; } = [];
+
+    /// <summary>What the schema of the project has and the migrations do not give, and the other way round.</summary>
+    public IReadOnlyList<string> Drift { get; init; } = [];
+
+    /// <summary>False without the schema of a project: then nothing is known of drift.</summary>
+    public bool IsDriftLookedAt { get; init; }
+
+    /// <summary>False without a connection: then nothing is known of what is pending or diverged.</summary>
+    public bool IsDatabaseLookedAt { get; init; }
+
+    /// <summary>What the migrations keep, as the files say.</summary>
+    public IReadOnlyList<string> Kept { get; init; } = [];
+
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
+    public Standing Standing =>
+        (Pending.Count > 0 ? Standing.Pending : Standing.UpToDate)
+        | (Drift.Count > 0 ? Standing.Drift : Standing.UpToDate)
+        | (Divergences.Count > 0 ? Standing.Diverged : Standing.UpToDate);
+}

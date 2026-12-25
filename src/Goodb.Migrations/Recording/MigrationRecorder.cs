@@ -1,0 +1,262 @@
+using System.Globalization;
+using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Translation;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Migrations;
+
+namespace Goodb.Migrations.Recording;
+
+/// <summary>What was recorded, or forgotten, without running anything.</summary>
+/// <param name="Migrations">The migrations, as their labels or names.</param>
+/// <param name="Refusal">Why the history was not touched, or null.</param>
+internal sealed record RecordingReport(IReadOnlyList<string> Migrations, MigrationRefusal? Refusal)
+{
+    /// <summary>What who asked has to know.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+}
+
+/// <summary>
+/// Writes to the history of a database what no run of a migration does: <c>baseline</c> and <c>mark</c> (031). Each
+/// holds the lock of the database, and writes in one transaction.
+/// </summary>
+internal sealed class MigrationRecorder(
+    ReplayedDirectory directory,
+    IDataSource dataSource,
+    string toolVersion,
+    HistorySchema? historySchema = null
+)
+{
+    private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
+
+    /// <summary>
+    /// Records as applied the migrations up to <paramref name="through"/>, for a database that has their tables.
+    /// </summary>
+    /// <param name="through">The number of the last of them; the first migration when not given.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public async ValueTask<RecordingReport> BaselineAsync(
+        int? through = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var last =
+            through ?? (directory.Files.Count > 0 ? directory.Files[0].FileName.Number : null);
+
+        if (last is null || directory.Files.All(x => x.FileName.Number != last))
+        {
+            return Refused(
+                last is null ? "There is no migration." : $"There is no migration {last}."
+            );
+        }
+
+        var recorded = directory.Files.Where(x => x.FileName.Number <= last).ToList();
+
+        await using var held = await DatabaseLock
+            .TakeAsync(dataSource, cancellationToken)
+            .ConfigureAwait(false);
+
+        var history = HistoryTable.Of(held.Session, _historySchema);
+
+        var reading = await history
+            .ReadAsync(held.Session, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (reading.Refusal is not null)
+        {
+            return new RecordingReport([], reading.Refusal);
+        }
+
+        if (reading.Records.Count > 0)
+        {
+            return Refused(
+                $"{reading.Records[0].Name.Value} is already recorded: a baseline is for a database without history."
+            );
+        }
+
+        var findings = await LookForAsync(held.Session, recorded, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (findings.Missing.Count > 0)
+        {
+            return Refused(
+                "Nothing was recorded, because the database does not have:\n  "
+                    + string.Join("\n  ", findings.Missing)
+            );
+        }
+
+        await RecordAsync(held.Session, history, recorded, RecordedBy.Baseline, cancellationToken)
+            .ConfigureAwait(false);
+
+        var notRun = recorded
+            .Where(x => x.File.Statements.Any(s => s is SqlBlock or Declare))
+            .Select(x => $"The 'sql' of {x.FileName.Label} did not run.");
+
+        return new RecordingReport([.. recorded.Select(x => x.FileName.Label)], null)
+        {
+            Notes = [.. findings.Notes, .. notRun],
+        };
+    }
+
+    /// <summary>Records one migration as applied, without running it and without looking at the database.</summary>
+    /// <param name="migration">Its number, name or label.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public async ValueTask<RecordingReport> MarkAppliedAsync(
+        string migration,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var found = FileOf(migration);
+
+        if (found is null)
+        {
+            return Refused($"There is no migration '{migration}'.");
+        }
+
+        await using var held = await DatabaseLock
+            .TakeAsync(dataSource, cancellationToken)
+            .ConfigureAwait(false);
+
+        var history = HistoryTable.Of(held.Session, _historySchema);
+
+        var reading = await history
+            .ReadAsync(held.Session, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (reading.Refusal is not null)
+        {
+            return new RecordingReport([], reading.Refusal);
+        }
+
+        if (reading.Records.Any(x => x.Name == found.FileName.Name))
+        {
+            return Refused($"{found.FileName.Name.Value} is already recorded.");
+        }
+
+        await RecordAsync(held.Session, history, [found], RecordedBy.Marked, cancellationToken)
+            .ConfigureAwait(false);
+
+        return new RecordingReport([found.FileName.Label], null)
+        {
+            Notes = ["Nothing ran, and nothing of the database was verified."],
+        };
+    }
+
+    /// <summary>Removes the record of one migration, whether or not it has its file.</summary>
+    /// <param name="migration">Its number, name or label; the name alone when no file has it.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public async ValueTask<RecordingReport> ForgetAsync(
+        string migration,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var name = FileOf(migration)?.FileName.Name.Value ?? migration;
+
+        await using var held = await DatabaseLock
+            .TakeAsync(dataSource, cancellationToken)
+            .ConfigureAwait(false);
+
+        var history = HistoryTable.Of(held.Session, _historySchema);
+
+        var reading = await history
+            .ReadAsync(held.Session, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (reading.Refusal is not null)
+        {
+            return new RecordingReport([], reading.Refusal);
+        }
+
+        var isForgotten =
+            reading.IsThere
+            && await history
+                .ForgetAsync(held.Session, name, cancellationToken)
+                .ConfigureAwait(false);
+
+        return isForgotten
+            ? new RecordingReport([name], null)
+            {
+                Notes = ["Nothing of the database was changed but its history."],
+            }
+            : Refused($"{name} is not recorded.");
+    }
+
+    private ReadMigration? FileOf(string migration) =>
+        directory.Files.FirstOrDefault(x =>
+            x.FileName.Name.Value == migration
+            || x.FileName.Label == migration
+            || (
+                int.TryParse(
+                    migration,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var number
+                )
+                && x.FileName.Number == number
+            )
+        );
+
+    // The tables of the schema that the migrations up to the last of them give.
+    private async ValueTask<TableFindings> LookForAsync(
+        IDbSession session,
+        IReadOnlyList<ReadMigration> recorded,
+        CancellationToken cancellationToken
+    )
+    {
+        var state = directory.Replay(recorded).Replay.Final;
+        var catalog = new PostgreSqlTableLookup(session);
+        var live = state.Identities.Select(x => x.Id).ToHashSet();
+        var kept = state.Columns.ToLookup(x => $"{x.Module}.{x.Entity}", x => x.Column);
+        var missing = new List<string>();
+        var notes = new List<string>();
+
+        foreach (var table in PhysicalLowering.TablesOf(state, [], directory.Convention))
+        {
+            var findings = await catalog
+                .LookForAsync(
+                    table,
+                    live.Contains(table.Id),
+                    kept[table.Declared.Entity!].ToHashSet(),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            missing.AddRange(findings.Missing);
+            notes.AddRange(findings.Notes);
+        }
+
+        return new TableFindings(missing, notes);
+    }
+
+    private async ValueTask RecordAsync(
+        IDbSession session,
+        HistoryTable history,
+        IReadOnlyList<ReadMigration> migrations,
+        RecordedBy how,
+        CancellationToken cancellationToken
+    )
+    {
+        var prepared = directory.Sequence.Migrations.ToDictionary(x => x.File.Name);
+
+        await session.BeginAsync(cancellationToken).ConfigureAwait(false);
+        await history.CreateIfMissingAsync(session, cancellationToken).ConfigureAwait(false);
+
+        foreach (var migration in migrations)
+        {
+            await history
+                .RecordAsync(
+                    session,
+                    prepared[migration.FileName.Name],
+                    how,
+                    toolVersion,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        // A commit that has begun is not cancelled.
+        await session.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private static RecordingReport Refused(string why) =>
+        new([], MigrationRefusal.Of(DiagnosticDescriptors.BaselineRefused, why));
+}

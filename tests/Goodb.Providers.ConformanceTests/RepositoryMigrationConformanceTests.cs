@@ -30,7 +30,7 @@ public sealed class RepositoryMigrationConformanceTests
         await using var database = await AppliedDatabase.CreateAsync();
         var applier = new MigrationApplier(database.DataSource, "1");
 
-        var report = await applier.ApplyAsync(directory.Sequence, allowDestructive: true);
+        var report = await applier.ApplyAsync(directory, allowDestructive: true);
 
         await Assert.That(report.Refusal?.Message ?? string.Empty).IsEqualTo(string.Empty);
 
