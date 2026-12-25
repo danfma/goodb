@@ -3,6 +3,11 @@ using Goodb.Abstractions.Querying;
 namespace Goodb.Abstractions.Providers;
 
 /// <summary>Driver port: a connection executing prebuilt statements, inside a transaction once one is begun.</summary>
+/// <remarks>
+/// A session runs one call at a time: finish a call, the enumeration of a query included, before the next one, and
+/// open another session for work that runs at the same time. A provider may refuse a second call. See
+/// <see cref="RollbackAsync"/> for the rollback of a commit that waits.
+/// </remarks>
 public interface IDbSession : IAsyncDisposable
 {
     /// <summary>The dialect this session executes — generated code selects its SQL variant by this (005 FR-003).</summary>
@@ -32,6 +37,10 @@ public interface IDbSession : IAsyncDisposable
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Rolls back the active transaction, if any, and ends it.</summary>
+    /// <remarks>
+    /// A rollback gives up a commit that waits for a lock, and that commit then fails, unless it had already won.
+    /// Not every provider takes this second call: SQLite does; PostgreSQL refuses it, and the commit goes on.
+    /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>
     ValueTask RollbackAsync(CancellationToken cancellationToken = default);
