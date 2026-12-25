@@ -24,7 +24,7 @@ public sealed partial class ColumnListTests
     [Test]
     public async Task No_statement_of_the_test_schemas_stands_for_columns_with_a_star()
     {
-        var root = RepositoryRoot.Path;
+        var root = RepositoryRoot.Folder;
 
         var statements = SchemaDirectories
             .SelectMany(x => StringLiterals(Path.Combine(root, x)))

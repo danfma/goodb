@@ -20,7 +20,7 @@
 - A text that spans lines is highlighted as one, and the body of a PostgreSQL `sql` block no longer ends inside a text
   that an `E'…'` goes on with on a further line.
 - The Zed query of migrations highlights `in`, `is`, `not` and `null` as keywords, as that of schemas does.
-- `tooling/grammar/examples/` shows the whole language.
+- `tooling/grammar/examples/` shows most of the language.
 
 ### Language — collections are configured in parentheses, and a `Set` is a set (034, breaking)
 

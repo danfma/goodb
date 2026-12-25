@@ -71,10 +71,14 @@ public sealed class ExampleTests
             .Select(x => x.GetType())
             .ToHashSet();
 
-        var missing = KindsOfTheLanguage()
+        var kinds = KindsOfTheLanguage().ToList();
+
+        var missing = kinds
             .Where(x => !shown.Contains(x) && !NotShown.Contains(x))
             .Select(x => x.Name);
 
+        await Assert.That(kinds).Contains(typeof(AlterEntity));
+        await Assert.That(kinds).Contains(typeof(RemoveTable));
         await Assert.That(string.Join(",", missing)).IsEqualTo("");
         await Assert.That(statements.Any(x => x.WithoutTransaction)).IsTrue();
     }

@@ -282,7 +282,7 @@
     },
     "entity": {
       "comment": "'entity' and 'trait' with their name; elsewhere they are names.",
-      "begin": "\\b(entity|trait)(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(?:\\bextending\\b|db\\s*\\(|(?:\\{|\\(|//|#|/\\*|$)))",
+      "begin": "\\b(entity|trait)(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(?:\\bextending\\b|(?:\\{|\\(|//|#|/\\*|$)))",
       "end": "(?<=\\})",
       "patterns": [
         {

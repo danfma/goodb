@@ -2,8 +2,8 @@
 # Grammar validation for GoodbQL (Feature 011).
 # Runs from tooling/grammar/. Verifies the portable grammar artifacts and, when the
 # tree-sitter CLI is available, parses real + edge-case fixtures (escaped strings, a very
-# large file) to catch regressions. Without the CLI it falls back to structural checks so
-# the script is still useful in minimal environments (and in CI as a smoke gate).
+# large file) to catch regressions. Without the CLI, 'node' or 'jq' it skips what needs them,
+# so that it is still useful in a minimal environment; in CI it fails instead.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -15,6 +15,8 @@ fail() { echo "✗ $1"; exit 1; }
 # Everything written on the way goes here, and goes away however the script ends.
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
+
+[ -z "${CI:-}" ] || command -v jq >/dev/null 2>&1 || fail "jq is needed to check the grammars"
 
 # Generates the parser of the grammar in folder $1 and compares it with the committed parser.c, which editors compile.
 generate_parser() {
@@ -136,7 +138,11 @@ has_node=false
 
 if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
   has_node=true
-  ( cd "$textmate_tests" && npm ci --no-audit --no-fund >/dev/null ) || fail "could not install what the TextMate tests need"
+  # What is installed is used again while it is that of the lock file, so that only the first run needs the network.
+  installed="$textmate_tests/node_modules/.installed-lock.json"
+  cmp -s "$textmate_tests/package-lock.json" "$installed" \
+    || { ( cd "$textmate_tests" && npm ci --no-audit --no-fund >/dev/null ) && cp "$textmate_tests/package-lock.json" "$installed"; } \
+    || fail "could not install what the TextMate tests need"
   node "$textmate_tests/scopes.mjs" || fail "TextMate scope tests failed"
   echo "✓ TextMate scope tests passed"
 elif [ -n "${CI:-}" ]; then

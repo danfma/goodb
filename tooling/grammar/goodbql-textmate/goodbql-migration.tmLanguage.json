@@ -526,6 +526,21 @@
               "include": "#comment"
             },
             {
+              "comment": "The new name of a 'rename entity' that is cut between lines.",
+              "match": "\\b(to)\\s+(?:([A-Za-z_][A-Za-z0-9_]*)\\s*\\.\\s*)?([A-Za-z_][A-Za-z0-9_]*)",
+              "captures": {
+                "1": {
+                  "name": "keyword.control.goodbql"
+                },
+                "2": {
+                  "name": "variable.other.goodbql"
+                },
+                "3": {
+                  "name": "entity.name.type.goodbql"
+                }
+              }
+            },
+            {
               "begin": "\\{",
               "end": "\\}",
               "patterns": [
@@ -594,6 +609,37 @@
         },
         {
           "match": "\\b(keep|drop)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*;)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.property.goodbql"
+            }
+          }
+        },
+        {
+          "comment": "A change cut between lines: the word alone, with the first name, and what follows on the next line.",
+          "match": "\\b(rename)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            },
+            "2": {
+              "name": "variable.other.property.goodbql"
+            }
+          }
+        },
+        {
+          "match": "\\b(rename|keep|drop)\\s*$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.goodbql"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(to)\\s+([A-Za-z_][A-Za-z0-9_]*)(?=\\s*;)",
           "captures": {
             "1": {
               "name": "keyword.control.goodbql"

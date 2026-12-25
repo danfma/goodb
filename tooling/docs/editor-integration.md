@@ -31,8 +31,8 @@ Zed builds the grammars from the commits that `tooling/zed-goodbql/extension.tom
 ## Colors: the scopes of the TextMate grammars
 
 What an editor that reads the TextMate grammars (`tooling/grammar/goodbql-textmate/`) gets for each thing, to color it or
-to check a theme against. Each scope ends in `.goodbql`, which the table leaves out. The files in
-[`tooling/grammar/examples/`](../grammar/examples/) show the whole language.
+to check a theme against. Each scope ends in `.goodbql`, which the table leaves out, except those of embedded SQL. The files in
+[`tooling/grammar/examples/`](../grammar/examples/) show most of the language.
 
 | Thing | Scope |
 | --- | --- |
@@ -55,12 +55,14 @@ to check a theme against. Each scope ends in `.goodbql`, which the table leaves 
 | Embedded SQL, between the braces of a `sql` block | `meta.embedded.block.sql`, with the SQL grammar's own scopes |
 
 A TextMate grammar reads by syntax, one line at a time. A name alone in an expression is `variable.other` whether it names
-a parameter or a `let`: only a language server can tell. These are read wrong:
+a parameter or a `let`: only a language server can tell. What is cut between lines may be read wrong, for example:
 
 - a declaration cut between its word and its name, such as `entity` or `insert` alone on a line;
 - `from u` with `in User` on the next line;
 - in a shape or an assignment block, a bare name on the line after the operator or the `:` of a choice that takes it,
-  which is read as a field.
+  which is read as a field;
+- a parameter on the line after `when a &&`;
+- `rename module sales` with `to commerce` on the next line.
 
 ## Repository Viewers (GitHub, GitLab, etc.)
 

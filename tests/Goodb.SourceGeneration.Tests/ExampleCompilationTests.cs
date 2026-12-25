@@ -14,7 +14,7 @@ public sealed class ExampleCompilationTests
     public async Task The_examples_of_the_grammars_compile()
     {
         var files = Directory
-            .GetFiles(Path.Combine(RepositoryRoot.Path, "tooling/grammar/examples"), "*.goql")
+            .GetFiles(Path.Combine(RepositoryRoot.Folder, "tooling/grammar/examples"), "*.goql")
             .Order(StringComparer.Ordinal)
             .Select(x => new TestAdditionalText(
                 $"schema/{Path.GetFileName(x)}",
@@ -23,11 +23,12 @@ public sealed class ExampleCompilationTests
             .ToArray<AdditionalText>();
 
         // What the generator says is not among the errors of the C# it writes.
-        var reported = GeneratorTestHarness
+        var result = GeneratorTestHarness
             .CreateDriver(files)
             .RunGenerators(CSharpCompilation.Create("Examples"))
-            .GetRunResult()
-            .Diagnostics;
+            .GetRunResult();
+
+        var generated = string.Join("\n", result.GeneratedTrees);
 
         // The record that 'into' names belongs to the application.
         var errors = GeneratedCodeCompilation.Errors(
@@ -36,7 +37,12 @@ public sealed class ExampleCompilationTests
         );
 
         await Assert.That(files).Count().IsEqualTo(3);
-        await Assert.That(string.Join("\n", reported)).IsEqualTo("");
+
+        // An entity, a query and a mutation: without them nothing below would say anything.
+        await Assert.That(generated).Contains("partial class Book");
+        await Assert.That(generated).Contains("BookPage(");
+        await Assert.That(generated).Contains("PlaceOrder(");
+        await Assert.That(string.Join("\n", result.Diagnostics)).IsEqualTo("");
         await Assert.That(string.Join("\n", errors)).IsEqualTo("");
     }
 }

@@ -6,10 +6,8 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>The folder of the repository whose tests these are.</summary>
 internal static class RepositoryRoot
 {
-    public static string Path => Above();
+    public static string Folder => Above();
 
     private static string Above([CallerFilePath] string thisFile = "") =>
-        System.IO.Path.GetFullPath(
-            System.IO.Path.Combine(System.IO.Path.GetDirectoryName(thisFile)!, "..", "..")
-        );
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
 }

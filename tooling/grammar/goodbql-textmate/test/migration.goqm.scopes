@@ -73,3 +73,22 @@ sql(postgres) {
 module app;
 // <- keyword.control
 //     ^ variable.other
+rename entity Purchase
+to app.Order;
+// <- keyword.control
+// ^ variable.other
+//     ^ entity.name.type
+alter entity Order {
+  rename total
+//^ keyword.control
+//       ^ variable.other.property
+  to amount;
+//^ keyword.control
+//   ^ variable.other.property
+  keep
+//^ keyword.control
+  notes;
+  drop
+//^ keyword.control
+  fax;
+}

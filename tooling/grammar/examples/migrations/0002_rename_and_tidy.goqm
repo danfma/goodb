@@ -16,7 +16,7 @@ alter entity Book {
   keep shelf;
 }
 
-# A change the tool cannot write: the statements say what the schema becomes, and 'run' what makes it so.
+# A change written by hand: the statements say what the schema becomes, and 'run' what makes it so.
 declare {
   alter entity Chapter { rename title to heading; }
 } run {
