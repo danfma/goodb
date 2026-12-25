@@ -104,9 +104,14 @@ internal sealed class MigrationPlanner
             );
         }
 
-        WriteDeclare();
+        var needed = NeededByDeclare(created, waiting);
+        WriteDeclare([.. created.Where(x => needed.Contains(x.QualifiedName))]);
 
-        foreach (var entity in created.Where(x => waiting.Contains(x.QualifiedName)))
+        foreach (
+            var entity in created.Where(x =>
+                waiting.Contains(x.QualifiedName) && !needed.Contains(x.QualifiedName)
+            )
+        )
         {
             Create(entity);
         }
@@ -172,7 +177,52 @@ internal sealed class MigrationPlanner
             ? new ChangeLine($"alter {table} entity {name};")
             : new ChangeLine($"alter entity {name} {{ remove @table; }}");
 
-    private void Create(EntityShape entity)
+    // The new entities that a reference of the 'declare' points to, and those that they need, of the ones that wait for
+    // it: their tables have to be there when its foreign keys are made, which is before the 'run'.
+    private HashSet<QualifiedEntityName> NeededByDeclare(
+        IReadOnlyList<EntityShape> created,
+        IReadOnlySet<QualifiedEntityName> waiting
+    )
+    {
+        var needed = new HashSet<QualifiedEntityName>();
+
+        var reached = new Stack<QualifiedEntityName>(
+            Writable.SelectMany(pair =>
+            {
+                var declared = _keys.DeclaredIn(pair);
+
+                return Referred(pair.Target, declared.Has);
+            })
+        );
+
+        while (reached.TryPop(out var name))
+        {
+            if (waiting.Contains(name) && needed.Add(name))
+            {
+                var entity = created.First(x => x.QualifiedName == name);
+
+                foreach (var next in Referred(entity, _ => true))
+                {
+                    reached.Push(next);
+                }
+            }
+        }
+
+        return needed;
+    }
+
+    private static IEnumerable<QualifiedEntityName> Referred(
+        EntityShape entity,
+        Func<string, bool> isAskedAbout
+    ) =>
+        entity
+            .Members.Where(x => x.IsReference && isAskedAbout(x.Name))
+            .Select(x => QualifiedEntityName.From(entity.Module, x.Type));
+
+    private void Create(EntityShape entity) =>
+        _migration.AddBlock(entity.Module, Head(entity, entity.Name), Members(entity));
+
+    private static string Head(EntityShape entity, string name)
     {
         var model = entity.Model;
 
@@ -183,16 +233,15 @@ internal sealed class MigrationPlanner
             .Where(x => x is not null)
             .Distinct();
 
-        _migration.AddBlock(
-            entity.Module,
-            string.Join(" ", annotations.Prepend("create").Append($"entity {entity.Name}")),
-            [
-                .. entity.Members.Select(x => new ChangeLine(
-                    DeclarationText.Member(model, x.Name) + ";"
-                )),
-            ]
-        );
+        return string.Join(" ", annotations.Prepend("create").Append($"entity {name}"));
     }
+
+    private static List<ChangeLine> Members(EntityShape entity) =>
+        [
+            .. entity.Members.Select(x => new ChangeLine(
+                DeclarationText.Member(entity.Model, x.Name) + ";"
+            )),
+        ];
 
     private static bool IsWrittenOnMember(EntityModel model, ConstraintModel constraint) =>
         constraint.Kind is ConstraintKind.Primary or ConstraintKind.Unique
@@ -246,7 +295,7 @@ internal sealed class MigrationPlanner
             && TypeWidening.Allows(kept.Type, target.Member(target.Key[0])!.Type);
     }
 
-    private void WriteDeclare()
+    private void WriteDeclare(IReadOnlyList<EntityShape> created)
     {
         // What lets go of a key comes first.
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.Unlinked.Count > 0))
@@ -260,6 +309,11 @@ internal sealed class MigrationPlanner
                 entity.QualifiedName,
                 name => new ChangeLine($"keep entity {name};", Aside: $"drop entity {name};")
             );
+        }
+
+        foreach (var entity in created)
+        {
+            _declare.Block(entity.QualifiedName, name => Head(entity, name), Members(entity));
         }
 
         foreach (var (pair, changes) in _changed.Where(x => x.Changes.Declared.Count > 0))

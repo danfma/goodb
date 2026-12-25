@@ -1236,4 +1236,111 @@ public class CreateTests
                     $"@schema(\"s{(x + shift) % count}\") module m{x}; entity Item {{ @primary id: Int; }}"
                 ),
         ];
+
+    private const string KeyedSchema =
+        "create module m; create entity K { @primary id: Int; } create entity A { @primary id: Int; } "
+        + "create entity B { @primary id: Int; x: A; }";
+
+    private const string Rekeyed =
+        "module m; entity K { @primary id: String; } entity A { @primary id: Int; } "
+        + "entity B { @primary id: Int; x: N; } ";
+
+    [Test]
+    public async Task A_new_entity_that_a_declared_reference_points_to_is_created_in_the_declare()
+    {
+        var text = Created(
+            [KeyedSchema],
+            Rekeyed
+                + "entity N { @primary id: Int; m: M; } entity M { @primary id: Int; k: K; } "
+                + "entity Apart { @primary id: Int; k: K; }"
+        );
+
+        var run = text.IndexOf("} run {", StringComparison.Ordinal);
+
+        await Assert.That(Place("create entity N {")).IsBetween(0, run);
+        await Assert.That(Place("create entity M {")).IsBetween(0, run);
+        await Assert.That(Place("create entity Apart {")).IsGreaterThan(run);
+
+        int Place(string statement) => text.IndexOf(statement, StringComparison.Ordinal);
+    }
+
+    [Test]
+    public async Task Kept_member_back_required_and_unique_is_restored_in_three_steps()
+    {
+        await Assert
+            .That(
+                Created(
+                    [
+                        .. From("@unique note: String;"),
+                        "module m; alter entity Item { keep note; }",
+                    ],
+                    Head + "@unique note: String; }"
+                )
+            )
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  // The column comes back with its data; rows written meanwhile hold no value.
+                  // Rows that exist may not satisfy this; apply fails then (ORM244).
+                  restore @unique note: String?;
+                }
+
+                // Give each row that exists its own value before the members below are required.
+                todo;
+
+                alter entity Item {
+                  alter @unique note: String;
+                }
+
+                """
+            );
+    }
+
+    // A constraint that the column did not have may refuse rows that are there.
+    [Test]
+    [Arguments(
+        "a: String?;",
+        "// Rows that exist may not satisfy this; apply fails then (ORM244).\n  "
+    )]
+    [Arguments("@unique a: String?;", "")]
+    public async Task Made_required_with_unique_takes_three_steps(string before, string warning)
+    {
+        await Assert
+            .That(Created(From(before), Head + "@unique a: String; }"))
+            .IsEqualTo(
+                """
+                module m;
+
+                alter entity Item {
+                  alter @unique a: String?;
+                }
+
+                // Give each row that exists its own value before the members below are required.
+                todo;
+
+                alter entity Item {
+                  alter @unique a: String;
+                }
+
+                """.Replace(
+                    "  alter @unique a: String?;",
+                    "  " + warning + "alter @unique a: String?;"
+                )
+            );
+    }
+
+    [Test]
+    [Arguments("@default(\"x\") note: String;", "@default(\"x\") note: String; }")]
+    [Arguments("@concurrency note: Int;", "@concurrency note: Int; }")]
+    public async Task The_rows_of_a_kept_member_with_a_default_hold_it(string before, string after)
+    {
+        var text = Created(
+            [.. From(before), "module m; alter entity Item { keep note; }"],
+            Head + after
+        );
+
+        await Assert.That(text).Contains("rows written meanwhile hold its default.");
+    }
 }
