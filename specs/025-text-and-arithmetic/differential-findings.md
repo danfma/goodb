@@ -50,6 +50,9 @@ Cause seen in the SQL: the integer column is not made a text (`Compared` in `Pre
 side is computed), so SQLite applies the column's `INTEGER` affinity to the `Decimal` text and converts it to `REAL`.
 A computed side (`a.n + 0 == a.d`) gives the right answer. The same holds for `Byte`, `Short` and `Long` columns.
 
+It also reaches `check` constraints: with `constraint check (d > n)`, inserting `n: 1, d: 1.0000000000000000001` succeeds on
+PostgreSQL and fails on SQLite with `CHECK constraint failed`.
+
 ## D2. A `Decimal` compared with a `Double` answers differently on each database
 
 ```goql
