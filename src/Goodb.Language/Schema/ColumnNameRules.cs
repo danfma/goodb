@@ -24,7 +24,7 @@ internal static class ColumnNameRules
         );
 
     /// <summary>ORM116 for each member whose column is named like a system column of PostgreSQL.</summary>
-    private static IEnumerable<DiagnosticInfo> FindSystemColumns(
+    public static IEnumerable<DiagnosticInfo> FindSystemColumns(
         EntityModel entity,
         NamingConvention convention
     )

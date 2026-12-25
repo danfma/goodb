@@ -218,7 +218,11 @@ internal sealed class EntityAlteration
         Database.RemoveColumn(_entity, name, Database.Touch(location));
         Replace(model, location);
 
-        if (target is not null && change.Member.Parsed is ReferenceMember)
+        if (
+            target is not null
+            && change.Member.Parsed is ReferenceMember { Reference: var reference }
+            && IsNameOf(target, reference.TargetEntity)
+        )
         {
             Database.References.Bind(_entity, name, target);
         }
@@ -229,7 +233,8 @@ internal sealed class EntityAlteration
         return true;
     }
 
-    // What a kept column cannot come back as: a reference to another entity, or a member on a taken column.
+    // What a kept column cannot come back as: a member on a taken column, or a reference to another entity, unless a
+    // 'declare' says that the statements beside it changed the rows.
     private bool RefuseRestoring(
         RestoreMember change,
         KeptColumn kept,
@@ -240,7 +245,8 @@ internal sealed class EntityAlteration
         var (name, location) = (change.Member.Name, change.Location);
 
         if (
-            change.Member.Parsed is ReferenceMember { Reference: var reference }
+            !_migration.IsDeclared
+            && change.Member.Parsed is ReferenceMember { Reference: var reference }
             && kept.Target is not null
             && ProblemOfRestoring(kept, target, reference.TargetEntity) is { } problem
         )
@@ -432,17 +438,20 @@ internal sealed class EntityAlteration
         if (target is null)
         {
             return $"{member} referred to a {kept.Target!.Name} that was dropped, and no other entity is it: restore "
-                + "the member with a value type, or drop it.";
+                + "the member with a value type, or drop it. A change of its rows is written with 'declare'.";
         }
 
-        var isNamedByAnother =
-            _entity.Module.Entities.TryGetValue(written, out var named) && named != target;
-
-        return written != target.Name || isNamedByAnother
-            ? $"{member} is a kept reference to {target.QualifiedName}, which '{written}' is not; write "
-                + $"'restore {kept.Member}: {target.Name}…;', or drop the member."
-            : null;
+        return IsNameOf(target, written)
+            ? null
+            : $"{member} is a kept reference to {target.QualifiedName}, which '{written}' is not; write "
+                + $"'restore {kept.Member}: {target.Name}…;', or drop the member. A change of its rows is written with "
+                + "'declare'.";
     }
+
+    // Whether a name written in this module means the entity, and not another one that has it here.
+    private bool IsNameOf(ReplayedEntity target, string written) =>
+        written == target.Name
+        && (!_entity.Module.Entities.TryGetValue(written, out var named) || named == target);
 
     private bool RefuseMissing(string member, LocationInfo location) =>
         Refuse(

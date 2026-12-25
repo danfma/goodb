@@ -501,7 +501,8 @@ to deleted, so:
   to those of another entity. For `restore entity E`, write `alter entity E { drop x; }` above it;
 - a kept reference is restored to **its own target**, under the name that the target has now: after
   `keep customer; rename entity Customer to Client;`, `restore customer: Client?;` is taken, and `restore customer: Customer?;`
-  is `ORM236`, saying that the reference is of `Client`, whether or not a new `Customer` was created.
+  is `ORM236`, saying that the reference is of `Client`, whether or not a new `Customer` was created. In a
+  [`declare`](#declare) both are taken, as a change of key is: its `run` is what gives the column the keys of another entity.
 
 `add` of a member that has the name or column of a kept one is error `ORM236`, which says to write `restore`, or `drop` and
 then `add`. Silently adopting old data is the wrong default, and so is silently deleting it.

@@ -285,6 +285,27 @@ public sealed class ReplayBindingTests
         await Assert.That(said).StartsWith("ORM236 0004(2,");
     }
 
+    // The statements in 'run' gave the column the keys of the new entity.
+    [Test]
+    [Arguments("rename entity Customer to Client;")]
+    [Arguments("drop entity Customer;")]
+    public async Task A_declare_says_that_a_kept_reference_is_of_another_entity(string change)
+    {
+        var state = Replayed.State(
+            Customers,
+            $"alter entity Order {{ keep customer; }}\n{change}",
+            """
+            create entity Customer { @primary id: Int; }
+            declare { alter entity Order { restore customer: Customer?; } } run {}
+            """,
+            "rename entity Customer to Buyer;"
+        );
+
+        await Assert
+            .That(Replayed.Sql(state))
+            .Contains("FOREIGN KEY (\"customer_id\") REFERENCES \"shop\".\"buyer\"");
+    }
+
     [Test]
     [Arguments("ORM031", "alter entity E { add @unique(id, z); }\nkeep entity E;")]
     [Arguments("ORM116", "alter entity E { add xmin: Int?; }\nkeep entity E;")]
