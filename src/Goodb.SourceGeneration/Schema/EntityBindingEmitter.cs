@@ -92,11 +92,13 @@ internal static class EntityBindingEmitter
             );
         }
 
-        return new CreateTableStatement(
-            tableRef,
-            ddlColumns,
-            BuildTableConstraints(entity, convention),
-            ForeignKeys.Of(entity, declared, schema, convention)
+        return TableConstraints.Declare(
+            new CreateTableStatement(
+                tableRef,
+                ddlColumns,
+                BuildTableConstraints(entity, convention),
+                ForeignKeys.Of(entity, declared, schema, convention)
+            )
         );
     }
 
@@ -136,6 +138,9 @@ internal static class EntityBindingEmitter
                     case ConstraintKind.Primary when c.SqlName is { } keyName:
                         result.Add(
                             new ConstraintDef(ConstraintIrKind.PrimaryKey, [col], null, keyName)
+                            {
+                                IsNameWritten = true,
+                            }
                         );
 
                         break;
@@ -147,6 +152,9 @@ internal static class EntityBindingEmitter
                                 null,
                                 c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "key")
                             )
+                            {
+                                IsNameWritten = c.SqlName is not null,
+                            }
                         );
                         break;
                     case ConstraintKind.Max:
@@ -252,6 +260,9 @@ internal static class EntityBindingEmitter
                                 c.Args.Count > 0 ? c.Args[0].Value : string.Empty,
                                 c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "regex")
                             )
+                            {
+                                IsNameWritten = c.SqlName is not null,
+                            }
                         );
                         break;
                     case ConstraintKind.Check:
@@ -283,6 +294,9 @@ internal static class EntityBindingEmitter
                             RenderCheckSql(ec.CheckTokens, entity, colByMember),
                             ec.SqlName ?? ConstraintNames.Of(table, "check")
                         )
+                        {
+                            IsNameWritten = ec.SqlName is not null,
+                        }
                     );
                     continue;
                 }
@@ -321,6 +335,9 @@ internal static class EntityBindingEmitter
                             null,
                             ec.SqlName ?? ConstraintNames.Of($"{table}_{joined}", "key")
                         )
+                        {
+                            IsNameWritten = ec.SqlName is not null,
+                        }
                     );
                 }
                 else if (ec.Kind == ConstraintKind.Primary)
@@ -332,29 +349,16 @@ internal static class EntityBindingEmitter
                             null,
                             ec.SqlName ?? ConstraintNames.Of(table, "pkey")
                         )
+                        {
+                            IsNameWritten = ec.SqlName is not null,
+                        }
                     );
                 }
             }
         }
 
-        return result.Count > 0
-            ? ConstraintNames.Distinct(result, ExplicitNames(entity), ColumnKey(entity, convention))
-            : null;
+        return result.Count > 0 ? result : null;
     }
-
-    // The column that declares the key, when a member does and gives it no name.
-    private static string? ColumnKey(EntityModel entity, NamingConvention convention) =>
-        entity.Properties.FirstOrDefault(x => x.IsPrimary && !x.Constraints.Any(IsNamedKey))
-            is { } key
-            ? Col(key, convention)
-            : null;
-
-    private static IEnumerable<string> ExplicitNames(EntityModel entity) =>
-        entity
-            .Properties.SelectMany(x => x.Constraints)
-            .Concat(entity.Constraints)
-            .Select(x => x.SqlName)
-            .OfType<string>();
 
     // Translates a captured `check (…)` token stream to SQL: identifiers → quoted columns (resolved
     // via the entity's member→column map), string literals → quoted+escaped, operators already SQL.
@@ -464,6 +468,9 @@ internal static class EntityBindingEmitter
                 checkSql,
                 c.SqlName ?? ConstraintNames.Of($"{table}_{col}", suffix)
             )
+            {
+                IsNameWritten = c.SqlName is not null,
+            }
         );
 
     // Resolves a constraint argument by named key, then by positional index; "" when absent.

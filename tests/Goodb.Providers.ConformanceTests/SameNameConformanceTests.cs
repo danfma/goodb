@@ -65,6 +65,33 @@ public sealed class SameNameConformanceTests
         await Assert.That(await command.ExecuteScalarAsync()).IsEqualTo("ticket_pkey");
     }
 
+    [Test]
+    public async Task A_written_name_is_kept_beside_the_generated_one_and_names_the_key_it_repeats()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint "
+            + "WHERE conrelid = 'twice.seat'::regclass";
+
+        await Assert
+            .That(await command.ExecuteScalarAsync())
+            .IsEqualTo("seat_check,seat_check_1,seat_identity");
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await Assert
+            .That(await Outcome(async () => await session.AddSeat(1, 0)))
+            .IsEqualTo("refused");
+        await Assert
+            .That(await Outcome(async () => await session.AddSeat(2, 9)))
+            .IsEqualTo("refused");
+        await Assert
+            .That(await Outcome(async () => await session.AddSeat(3, 1)))
+            .IsEqualTo("accepted");
+    }
+
     private static async Task<string> Outcome(Func<Task> action)
     {
         try

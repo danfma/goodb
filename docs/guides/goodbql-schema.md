@@ -178,6 +178,10 @@ and for two tables of a module (`ORM013`).
 
 Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. The second one that
 says something else takes a number (`booking_check`, `booking_check_1`); one that repeats another is left out.
+A name given with `as` is never numbered: the generated one that comes to it takes the number.
+
+A `unique` over the columns of the key adds nothing, and PostgreSQL keeps one constraint for both, so it is left out. When
+a member declares the key without a name and the `unique` has one, the key takes that name.
 
 A migration recorded before names were shortened holds the long name, and the database holds it cut. The next
 `migration create` records a rename, so the constraint is not dropped and checked again. `EnsureCreated` leaves a table
