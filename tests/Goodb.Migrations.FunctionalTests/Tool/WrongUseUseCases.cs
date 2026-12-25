@@ -1,3 +1,6 @@
+using System.Reflection;
+using Goodb.Abstractions.Migrations;
+
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>Every wrong use ends with an exit code that is not 0 and says why on standard error.</summary>
@@ -146,46 +149,32 @@ public sealed class WrongUseUseCases
         await Assert.That(run.Error).Contains("cannot load");
     }
 
+    // Another preview of the tool's own version has the same numbers in its assembly.
     [Test]
-    public async Task A_project_built_against_another_Goodb_Abstractions()
+    [Arguments("9.0.0")]
+    [Arguments("0.1.0-preview.999")]
+    public async Task A_project_built_against_another_Goodb_Abstractions(string version)
     {
-        using var solution = new UserSolution();
-        var sources = Path.GetDirectoryName(Repository.Source("Goodb.Abstractions"))!;
-
-        foreach (var file in Directory.EnumerateFiles(sources, "*.cs", SearchOption.AllDirectories))
-        {
-            var relative = Path.GetRelativePath(sources, file);
-
-            if (!relative.StartsWith("obj", StringComparison.Ordinal))
-            {
-                solution.Write($"Goodb.Abstractions/{relative}", await File.ReadAllTextAsync(file));
-            }
-        }
-
-        solution.Write(
-            "Goodb.Abstractions/Goodb.Abstractions.csproj",
-            """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
-                <Nullable>enable</Nullable>
-                <ImplicitUsings>enable</ImplicitUsings>
-                <Version>9.0.0</Version>
-              </PropertyGroup>
-            </Project>
-            """
-        );
-
-        solution.AddProject(
-            "App",
-            UserSolution.Tasks,
-            abstractions: "../Goodb.Abstractions/Goodb.Abstractions.csproj"
-        );
+        using var solution = await UsingAbstractionsOfAsync($"<Version>{version}</Version>");
 
         var run = await solution.GoodbAsync("App", "migration", "create");
 
         await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
-        await Assert.That(run.Error).Contains("Goodb.Abstractions 9.0.0.0");
+        await Assert.That(run.Error).Contains($"Goodb.Abstractions {version},");
+        await Assert.That(run.Error).Contains($"this tool has {ReleaseOfTheRepository()}.");
+    }
+
+    [Test]
+    public async Task A_build_of_the_same_version_from_another_commit_is_taken()
+    {
+        using var solution = await UsingAbstractionsOfAsync(
+            $"<Version>{ReleaseOfTheRepository()}</Version>"
+                + "<SourceRevisionId>0000000000000000000000000000000000000000</SourceRevisionId>"
+        );
+
+        var run = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Transcript);
     }
 
     [Test]
@@ -206,4 +195,48 @@ public sealed class WrongUseUseCases
         await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
         await Assert.That(run.Error).Contains("title");
     }
+
+    // A project that refers to a copy of Goodb.Abstractions built with these properties.
+    private static async Task<UserSolution> UsingAbstractionsOfAsync(string properties)
+    {
+        var solution = new UserSolution();
+        var sources = Path.GetDirectoryName(Repository.Source("Goodb.Abstractions"))!;
+
+        foreach (var file in Directory.EnumerateFiles(sources, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(sources, file);
+
+            if (!relative.StartsWith("obj", StringComparison.Ordinal))
+            {
+                solution.Write($"Goodb.Abstractions/{relative}", await File.ReadAllTextAsync(file));
+            }
+        }
+
+        solution.Write(
+            "Goodb.Abstractions/Goodb.Abstractions.csproj",
+            $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>enable</ImplicitUsings>
+                {properties}
+              </PropertyGroup>
+            </Project>
+            """
+        );
+
+        solution.AddProject(
+            "App",
+            UserSolution.Tasks,
+            abstractions: "../Goodb.Abstractions/Goodb.Abstractions.csproj"
+        );
+
+        return solution;
+    }
+
+    private static string ReleaseOfTheRepository() =>
+        typeof(SchemaSnapshotRegistry)
+            .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+            .InformationalVersion.Split('+')[0];
 }
