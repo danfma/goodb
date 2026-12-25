@@ -38,10 +38,11 @@ internal sealed class ProjectLoadContext : AssemblyLoadContext
             return null;
         }
 
-        // A library has no copy of its packages beside it, which MSBuild knows the place of.
-        var path = _dependencies.TryGetValue(assemblyName.Name!, out var dependency)
-            ? dependency
-            : _resolver.ResolveAssemblyToPath(assemblyName);
+        // The resolver knows which copy is for this platform. A library has no copy of its packages beside it, though,
+        // which MSBuild knows the place of.
+        var path =
+            _resolver.ResolveAssemblyToPath(assemblyName)
+            ?? _dependencies.GetValueOrDefault(assemblyName.Name!);
 
         return path is null ? null : LoadFromAssemblyPath(path);
     }

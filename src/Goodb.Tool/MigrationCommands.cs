@@ -189,27 +189,11 @@ internal static class MigrationCommands
             );
         }
 
-        // Comparing the last migration with itself finds no drift: diffing against an empty model would instead report
-        // every table as dropped.
-        var current = readsSchema
-            ? await SchemaAsync(request)
-            : MigrationChain.Load(migrations).Head?.PostSnapshot ?? SchemaSnapshotRegistry.Empty;
+        var current = readsSchema ? await SchemaAsync(request) : LastRecordedSchema(migrations);
 
         await using var ds = GoodbPostgres.CreateDataSource(cs);
         var status = await MigrationRunner.StatusAsync(ds, migrations, current);
-        await Console.Out.WriteLineAsync($"State: {status.State}");
-
-        if (status.Pending.Count > 0)
-        {
-            await Console.Out.WriteLineAsync("  pending: " + string.Join(", ", status.Pending));
-        }
-
-        if (status.Detail is not null)
-        {
-            await (
-                status.State == MigrationState.Diverged ? Console.Error : Console.Out
-            ).WriteLineAsync("  " + status.Detail);
-        }
+        await ReportAsync(status);
 
         if (!readsSchema)
         {
@@ -257,6 +241,27 @@ internal static class MigrationCommands
 
     private static async Task<SchemaSnapshot> SchemaAsync(ProjectRequest request) =>
         ProjectSchema.Read(await ProjectBuild.OfAsync(request));
+
+    // Comparing the last migration with itself finds no drift: diffing against an empty model would instead report every
+    // table as dropped.
+    private static SchemaSnapshot LastRecordedSchema(string migrations) =>
+        MigrationChain.Load(migrations).Head?.PostSnapshot ?? SchemaSnapshotRegistry.Empty;
+
+    private static async Task ReportAsync(StatusResult status)
+    {
+        await Console.Out.WriteLineAsync($"State: {status.State}");
+
+        if (status.Pending.Count > 0)
+        {
+            await Console.Out.WriteLineAsync("  pending: " + string.Join(", ", status.Pending));
+        }
+
+        if (status.Detail is not null)
+        {
+            var writer = status.State == MigrationState.Diverged ? Console.Error : Console.Out;
+            await writer.WriteLineAsync("  " + status.Detail);
+        }
+    }
 
     // A folder that is not there holds no migration, which would pass for a database that is up to date.
     private static string ExistingMigrations(string? migrationsDir)

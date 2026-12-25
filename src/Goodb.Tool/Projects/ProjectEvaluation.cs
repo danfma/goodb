@@ -44,7 +44,7 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
             .RootElement.GetProperty("Items")
             .GetProperty("ReferenceCopyLocalPaths")
             .EnumerateArray()
-            .Where(x => Metadata(x, "Extension") == ".dll" && Metadata(x, "Culture").Length == 0)
+            .Where(IsAssembly)
             .Select(x => Metadata(x, "FullPath"))
             .ToList();
 
@@ -53,7 +53,8 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
 
     private async Task<JsonDocument> QueryAsync(params string[] queries)
     {
-        List<string> arguments = ["msbuild", project, "-nologo", "-nodeReuse:false", .. queries];
+        var arguments = new List<string> { "msbuild", project, "-nologo", "-nodeReuse:false" };
+        arguments.AddRange(queries);
 
         if (request.Configuration is not null)
         {
@@ -94,6 +95,14 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
 
     private static string Property(JsonDocument answer, string name) =>
         answer.RootElement.GetProperty("Properties").GetProperty(name).GetString() ?? "";
+
+    // Native libraries are listed too, and so are the copies for one platform, which the dependency resolver chooses
+    // among when the project runs on it.
+    private static bool IsAssembly(JsonElement item) =>
+        Metadata(item, "Extension") == ".dll"
+        && Metadata(item, "Culture").Length == 0
+        && Metadata(item, "AssetType") != "native"
+        && Metadata(item, "RuntimeIdentifier").Length == 0;
 
     private static string Metadata(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) ? value.GetString() ?? "" : "";

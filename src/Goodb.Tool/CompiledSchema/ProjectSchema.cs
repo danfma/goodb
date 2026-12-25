@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Migrations;
 using Goodb.Tool.CommandLine;
@@ -30,6 +32,7 @@ internal static class ProjectSchema
             var holders = built
                 .Dependencies.Where(x =>
                     Path.GetFileNameWithoutExtension(x) != ProjectLoadContext.Shared.Name
+                    && RefersToGoodb(x)
                 )
                 .Select(context.LoadFromAssemblyPath)
                 .Where(HoldsSchema)
@@ -56,11 +59,28 @@ internal static class ProjectSchema
         }
     }
 
-    // Of a project or of a package. Looking for the type in an assembly that does not refer to Goodb could fail on
-    // what it does refer to.
+    // Of a project or of a package.
     private static bool HoldsSchema(Assembly assembly) =>
-        assembly.GetReferencedAssemblies().Any(x => x.Name == ProjectLoadContext.Shared.Name)
-        && assembly.GetType(SnapshotType) is not null;
+        assembly.GetType(SnapshotType) is not null;
+
+    // Read from the file, without loading it: only an assembly that refers to Goodb can hold a schema, and looking for
+    // a type in another one could fail on what it does refer to.
+    private static bool RefersToGoodb(string path)
+    {
+        using var file = File.OpenRead(path);
+        using var portableExecutable = new PEReader(file);
+
+        if (!portableExecutable.HasMetadata)
+        {
+            return false;
+        }
+
+        var metadata = portableExecutable.GetMetadataReader();
+
+        return metadata
+            .AssemblyReferences.Select(x => metadata.GetAssemblyReference(x).Name)
+            .Any(x => metadata.GetString(x) == ProjectLoadContext.Shared.Name);
+    }
 
     private static void RequireSameAbstractions(Assembly assembly)
     {

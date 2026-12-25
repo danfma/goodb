@@ -211,4 +211,28 @@ public sealed class SchemaOfTheProjectUseCases
         await Assert.That(migration).Contains("\"agenda\"");
         await Assert.That(migration).Contains("\"planner\"");
     }
+
+    // Its packages bring native libraries of every platform, which are not assemblies.
+    [Test]
+    public async Task A_project_with_native_libraries()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks);
+        var file = solution.PathOf("App", "App.csproj");
+        var project = await File.ReadAllTextAsync(file);
+        var provider = Repository.Source("Goodb.Provider.Sqlite");
+
+        await File.WriteAllTextAsync(
+            file,
+            project.Replace(
+                "</Project>",
+                $"""<ItemGroup><ProjectReference Include="{provider}" /></ItemGroup></Project>""",
+                StringComparison.Ordinal
+            )
+        );
+
+        var created = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
+    }
 }
