@@ -235,6 +235,12 @@ A migration recorded before names were shortened holds the long name, and the da
 `migration create` records a rename, so the constraint is not dropped and checked again. `EnsureCreated` leaves a table
 that exists as it is, so a table it created earlier keeps the cut names until a migration renames them.
 
+Two checks that would get one name, such as two `check`s of an entity without `as`, are told apart by a number after it:
+`measure_check`, `measure_check_1`, `measure_check_2`, in the order they are declared. The first keeps the plain name, and
+adding a check after the others renames none of them. Removing or moving one renumbers those after it, and `migration create`
+then drops and adds them again. One that says what an earlier one says is declared once. Name a check with `as` to keep its
+name whatever changes around it.
+
 ## Assigned Values
 
 What a mutation assigns to a member is checked when the project is built, and a literal is turned into a C# value of the
@@ -277,7 +283,7 @@ numbers. There is no `true`, `false`, `null`, `in`, `like` or function.
 | Code | Case |
 | --- | --- |
 | `ORM030` | A concurrency token that is not a number, a `String` or a `Char`: its column starts at `0` |
-| `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two of a module, such as two `check`s on one member or two entity `check`s without `as` |
+| `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two of a module, such as two `constraint unique` over columns that join to one name |
 | `ORM036` | More than one primary key (several members are one key with `constraint primary on (a, b)`), an optional member in a key, a member twice in `on (…)`, or a line break in a database name |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
 | `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |
@@ -329,7 +335,34 @@ and ends in a hash). The column has the type of the key. So a write that refers 
 that does not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`). `on delete`
 cannot be chosen.
 
-A reference to an entity with a composite key, to one without a key, or to an abstract entity has no foreign key.
+A reference to an entity without a key has no foreign key.
+
+### A Composite Key Cannot Be Referred To
+
+A reference is one column, so it cannot hold a primary key of several members: a single reference to such an entity is a build
+error (`ORM165`). Declare the members of the key as value members instead:
+
+```dql
+entity Slot {
+  row: Int;
+  column: Int;
+  constraint primary on (row, column);
+}
+
+entity Reservation {
+  id: Uuid { constraint primary; }
+  slot_row: Int;
+  slot_column: Int;
+  constraint unique on (slot_row, slot_column);
+}
+```
+
+A navigation cannot use those members yet, and the database does not check that they name a row that exists. A collection
+is read through the reference of its elements, so an entity with a composite key has no collection of its own either. It can be
+the element of a collection of an entity with a key of one column.
+
+Earlier versions built such a reference as a `uuid` column that could never hold the key. In a database that has that
+column, replacing the reference with the value members is, to `migration create`, one column dropped and others added.
 
 - **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the index.
   Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Create it
