@@ -22,15 +22,15 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
 
     protected override bool DeclaresForeignKeysInTable => false;
 
-    protected override string QualifyTable(string? schema, string name, bool isNameExplicit) =>
-        schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
+    private protected override string QualifyTable(TableName table) =>
+        table.Schema is null ? Quote(table.Name) : Quote(table.Schema) + "." + Quote(table.Name);
 
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
         When("NOT EXISTS", table, constraint, addition);
 
     protected override string? RenderDropConstraint(DropConstraintOperation drop)
     {
-        var table = QualifyTable(drop.Schema, drop.Table, drop.IsNameExplicit);
+        var table = QualifyTable(TableName.Of(drop));
 
         if (drop.IsPrimaryKey)
         {
@@ -59,7 +59,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
     // constraint over the same columns, or a database taken over by a baseline, may have given it another name.
     protected override string? RenderRenameConstraint(RenameConstraintOperation rename)
     {
-        var table = QualifyTable(rename.Schema, rename.Table, rename.IsNameExplicit);
+        var table = QualifyTable(TableName.Of(rename));
 
         if (rename.IsPrimaryKey)
         {
