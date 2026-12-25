@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: "Replace `{ constraint …; annotation …; }`, `db(…)` and entity-level `constraint … on (…)` by `@name` or
 `@name(arguments)` before the declaration."
