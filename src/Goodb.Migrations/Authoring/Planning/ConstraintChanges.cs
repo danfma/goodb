@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Matching;
 using Goodb.Migrations.Authoring.Writing;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Replay;

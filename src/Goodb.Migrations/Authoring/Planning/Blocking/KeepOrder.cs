@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
-using Goodb.Migrations.Authoring.Planning.Blocking;
+using Goodb.Migrations.Authoring.Matching;
 
-namespace Goodb.Migrations.Authoring.Planning;
+namespace Goodb.Migrations.Authoring.Planning.Blocking;
 
 /// <summary>Which of the entities that left the project are kept, and in which order.</summary>
 internal static class KeepOrder
