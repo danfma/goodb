@@ -155,14 +155,26 @@ grep -q '"email"' "$work/Planner/migrations/0001_init.json" || fail "the migrati
 (cd "$work/Planner" && "$work/tools/goodb" migration create | grep -q 'No schema changes') ||
   fail "a second migration found changes"
 
-step "A project that lists its files itself, in the project and in Directory.Build.targets"
+step "A project that lists its files itself, in the project or in Directory.Build.targets"
 cp -r "$work/Planner" "$work/Listed"
 rm -rf "$work/Listed/bin" "$work/Listed/obj" "$work/Listed/migrations"
 mv "$work/Listed/Planner.csproj" "$work/Listed/Listed.csproj"
-sed -i 's|</Project>|  <ItemGroup><AdditionalFiles Include="schema/*.goql" /></ItemGroup>\n</Project>|' \
-  "$work/Listed/Listed.csproj"
 sed -i 's|<PublishAot>true</PublishAot>|<RootNamespace>Planner</RootNamespace>|' "$work/Listed/Listed.csproj"
+cp "$work/Listed/Listed.csproj" "$work/Listed.csproj.unlisted"
+# It also declares a property that the package declares, which must not be in the way.
+listed='<ItemGroup><CompilerVisibleProperty Include="RootNamespace" /><AdditionalFiles Include="schema/*.goql" /></ItemGroup>'
+sed -i "s|</Project>|  $listed\n</Project>|" "$work/Listed/Listed.csproj"
+
+# The compiler drops a file that it is given twice without a word, so the build alone would prove nothing.
+times_added() {
+  dotnet msbuild "$work/$1" -nodeReuse:false -p:Configuration=Release -target:Compile -getItem:AdditionalFiles |
+    grep -c '"FullPath": ".*\.goql"'
+}
+
 build Listed
+[[ $(times_added Listed) == 1 ]] || fail "a file listed in the project was added again"
+
+cp "$work/Listed.csproj.unlisted" "$work/Listed/Listed.csproj"
 cat >"$work/Listed/Directory.Build.targets" <<'EOF'
 <Project>
   <ItemGroup>
@@ -171,10 +183,10 @@ cat >"$work/Listed/Directory.Build.targets" <<'EOF'
 </Project>
 EOF
 build Listed --no-incremental
+[[ $(times_added Listed) == 1 ]] || fail "a file listed in Directory.Build.targets was added again"
 
 step "The files turned off"
-rm "$work/Listed/Directory.Build.targets"
-# The project still lists them, so it builds.
+# Listed by itself, in Directory.Build.targets, it builds.
 build Listed --no-incremental -p:EnableDefaultGoodbItems=false
 for property in EnableDefaultGoodbItems EnableDefaultItems; do
   # The application lists nothing: without the files there is nothing generated to compile against. With
@@ -222,5 +234,13 @@ build Books
 # The naming convention of the application reaches the generator for the application, not for the library.
 grep -q '"Memo"' "$work/Books/migrations/0001_init.json" || fail "GoodbNamingConvention did not reach the generator"
 grep -q '"owner"' "$work/Books/migrations/0001_init.json" || fail "the schema of the library is not in the migration"
+
+step "A file that is taken away"
+rm "$work/Books/schema/books.goql"
+# Incremental on purpose: the compilation must not be taken for up to date.
+if build Books >"$work/removed.log"; then
+  fail "the project did not compile again without the file"
+fi
+grep -qE 'CS0234|CS0246' "$work/removed.log" || { cat "$work/removed.log"; fail "the build failed for another reason"; }
 
 printf '\nThe packages work (%s, %s).\n' "$version" "$rid"
