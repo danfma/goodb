@@ -532,6 +532,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             NegateExpr n => RenderNegation(n, RenderExpr(n.Operand, numbered)),
             CastExpr c => RenderCast(RenderExpr(c.Operand, numbered), c.From, c.To),
             FitExpr f => RenderFit(RenderExpr(f.Operand, numbered)),
+            ByteRangeExpr b => RenderByteRange(RenderExpr(b.Operand, numbered)),
             ConcatExpr c => RenderExpr(c.Left, numbered) + " || " + RenderExpr(c.Right, numbered),
             TextFunctionExpr t => RenderTextFunction(
                 t.Function,
@@ -608,6 +609,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>Rounds a computed Decimal to what a <c>decimal</c> holds.</summary>
     protected abstract string RenderFit(string sql);
+
+    /// <summary>
+    /// Makes the statement fail for a number outside 0 to 255, for a dialect that otherwise stores it. The number is
+    /// written once, and NULL stays NULL.
+    /// </summary>
+    protected virtual string RenderByteRange(string sql) => sql;
 
     // An operand that binds less tightly than the operation around it keeps its own grouping, as in the tree.
     private string RenderTerm(

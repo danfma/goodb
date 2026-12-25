@@ -114,6 +114,11 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         + sql
         + " AS \"v\") AS \"__value\") AS \"__fit\")";
 
+    // A Byte is a smallint. Moved to be around zero and multiplied by 256, only a number from 0 to 255 is still a
+    // smallint; the others raise "smallint out of range".
+    protected override string RenderByteRange(string sql) =>
+        "CAST((" + sql + " - 128) * 256 AS smallint) / 256 + 128";
+
     protected override string RenderTextFunction(
         TextFunction function,
         string text,

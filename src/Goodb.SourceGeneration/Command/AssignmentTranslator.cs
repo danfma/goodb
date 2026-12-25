@@ -129,10 +129,17 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        return new SqlAssignment(
-            target.Column,
-            new ComputedValue(PredicateTranslator.Output(operand))
-        );
+        return new SqlAssignment(target.Column, new ComputedValue(Stored(operand, target)));
+    }
+
+    // Only '+=' and '-=' give a Byte member a number of a wider type, which the column of a database may then hold.
+    private static SqlExpr Stored(Operand operand, Target target)
+    {
+        var value = PredicateTranslator.Output(operand);
+
+        return target.Type == GoodbType.Byte && operand.Type != GoodbType.Byte
+            ? new ByteRangeExpr(value)
+            : value;
     }
 
     private bool CanBeInserted(Assignment assignment)
