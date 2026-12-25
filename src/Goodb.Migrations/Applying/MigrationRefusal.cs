@@ -119,7 +119,8 @@ internal sealed record MigrationRefusal(string Code, string Message)
         NotApplied(
             migration,
             "A statement of it gave up the lock of the database, without which it cannot go on. Take that out of "
-                + $"the file, which may be edited while it is not applied. {Stayed(ran)}",
+                + "the file, which may be edited while it is not applied. The next apply runs the file from the top, "
+                + $"so what stays in it has to bear running twice. {Stayed(ran)}",
             applied
         ) with
         {
@@ -158,17 +159,22 @@ internal sealed record MigrationRefusal(string Code, string Message)
         if (statement is not null)
         {
             parts.Add("SQL: " + statement.Sql);
+        }
 
-            // What the server says of it, as 08P01, does not name what is wrong.
-            if (statement.IsAsWritten && SqlBlockScanner.RefersToACallerParameter(statement.Sql))
-            {
-                parts.Add("Note: a sql block is given no value for '$1', or for any such number.");
-            }
+        // The server refuses a '$1' that is given no value with 08P01, which does not name it, and which of a
+        // connection says that nobody knows.
+        var asksForAValue =
+            statement is { IsAsWritten: true }
+            && SqlBlockScanner.RefersToACallerParameter(statement.Sql);
+
+        if (asksForAValue)
+        {
+            parts.Add("Note: a sql block is given no value for '$1', or for any such number.");
         }
 
         if (!migration.RunsInTransaction)
         {
-            if (statement is not null && MigrationRun.IsUnanswered(failure))
+            if (statement is not null && !asksForAValue && MigrationRun.IsUnanswered(failure))
             {
                 parts.Add("Whether it took effect is not known: the server did not say.");
             }

@@ -96,7 +96,10 @@ internal sealed class StallingRelay : IAsyncDisposable
             }
         }
         catch (Exception exception)
-            when (exception is OperationCanceledException or SocketException) { }
+            when (exception is OperationCanceledException or SocketException)
+        {
+            // Closed: no more links.
+        }
 
         await Task.WhenAll(links);
     }
