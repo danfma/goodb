@@ -119,6 +119,25 @@ public sealed class MigrationSetTests
             );
     }
 
+    // It would be read by nothing: the migration would silently never run.
+    [Test]
+    public async Task Tells_a_file_with_the_former_extension_its_new_name()
+    {
+        var set = MigrationSet.Read([
+            new MigrationDirectoryFile(Folder + "0001_tidy.goqm", "text of tidy\n"),
+            new MigrationDirectoryFile(Folder + "migrations.lock", Locked("tidy")),
+        ]);
+
+        await Assert.That(set.Replayable).IsNull();
+
+        await Assert
+            .That(Said(set))
+            .IsEqualTo(
+                "ORM234 0001_tidy.goqm(1,1): '0001_tidy.goqm' is not the name of a migration, which ends in "
+                    + "'.goml'. Rename it to 0001_tidy.goml."
+            );
+    }
+
     [Test]
     public async Task Says_nothing_of_a_gap_that_a_file_with_another_form_of_name_may_fill()
     {

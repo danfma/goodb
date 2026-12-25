@@ -19,9 +19,10 @@
       Include="**/*.goql"
       Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
     />
-    <!-- The migrations and their lock are those of one folder of the project (specs/031). -->
+    <!-- The migrations and their lock are those of one folder of the project (specs/031). A file with the former
+         extension (specs/038) is handed over only to be told its new name. -->
     <_GoodbDefaultFile
-      Include="migrations/*.goml"
+      Include="migrations/*.goml;migrations/*.goqm"
       Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
     />
     <_GoodbDefaultFile
@@ -43,7 +44,7 @@
     <ItemGroup>
       <_GoodbListedFile
         Include="@(AdditionalFiles)"
-        Condition="'%(Extension)' == '.goql' Or '%(Extension)' == '.goml' Or '%(Filename)%(Extension)' == 'migrations.lock'"
+        Condition="'%(Extension)' == '.goql' Or '%(Extension)' == '.goml' Or '%(Extension)' == '.goqm' Or '%(Filename)%(Extension)' == 'migrations.lock'"
       />
       <AdditionalFiles Remove="@(_GoodbListedFile)" />
       <AdditionalFiles Include="@(_GoodbListedFile->'%(FullPath)')" />

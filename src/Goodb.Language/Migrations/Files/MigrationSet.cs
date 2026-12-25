@@ -177,14 +177,7 @@ internal sealed record MigrationSet(
             }
             else
             {
-                diagnostics.Add(
-                    Mismatch(
-                        StartOf(file.Path),
-                        $"'{file.Path.Split('/', '\\').Last()}' is not the name of a migration, which is its number in at "
-                            + "least four digits, '_' and a name of a-z, 0-9 and '_', such as "
-                            + $"0001_create_shop{MigrationFileName.Extension}."
-                    )
-                );
+                diagnostics.Add(Mismatch(StartOf(file.Path), NotTheNameOfAMigration(file.Path)));
             }
         }
 
@@ -195,6 +188,23 @@ internal sealed record MigrationSet(
                 .ThenBy(x => x.FileName.Name.Value, StringComparer.Ordinal)
                 .ThenBy(x => x.Path, StringComparer.Ordinal),
         ];
+    }
+
+    private static string NotTheNameOfAMigration(string path)
+    {
+        var fileName = path.Split('/', '\\').Last();
+        var said = $"'{fileName}' is not the name of a migration, which ";
+
+        if (fileName.EndsWith(MigrationFileName.FormerExtension, StringComparison.Ordinal))
+        {
+            var renamed = System.IO.Path.ChangeExtension(fileName, MigrationFileName.Extension);
+
+            return said + $"ends in '{MigrationFileName.Extension}'. Rename it to {renamed}.";
+        }
+
+        return said
+            + "is its number in at least four digits, '_' and a name of a-z, 0-9 and '_', such as "
+            + $"0001_create_shop{MigrationFileName.Extension}.";
     }
 
     private static void CheckRepeatedNumbers(
