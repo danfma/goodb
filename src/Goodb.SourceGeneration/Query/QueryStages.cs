@@ -187,4 +187,15 @@ internal sealed class QueryStages
 
         return joins;
     }
+
+    /// <summary>
+    /// Whether equal rows of a block can be told apart by nothing that orders them: rows that are equal are one, so
+    /// what orders them has to be a part of them.
+    /// </summary>
+    public static bool OrdersByWhatIsNotSelected(SelectBlock block)
+    {
+        var selected = block.Items.OfType<ExpressionItem>().Select(x => x.Expr).ToList();
+
+        return block.Distinct && block.OrderBy.Any(x => !selected.Contains(x.Expr));
+    }
 }

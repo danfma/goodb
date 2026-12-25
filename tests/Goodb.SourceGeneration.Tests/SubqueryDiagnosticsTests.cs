@@ -40,6 +40,14 @@ public sealed class SubqueryDiagnosticsTests
     )]
     // Distinct.
     [Arguments("from a in Article order by a.id select distinct { t = a.title }", "ORM144")]
+    [Arguments(
+        "from a in Article select { n = (from t in a.tags order by t.id select distinct t.label) }",
+        "ORM144"
+    )]
+    [Arguments(
+        "from a in Article select { n = (from t in a.tags order by t.id take 1 select distinct t.label).Count() }",
+        "ORM144"
+    )]
     // A page without an order.
     [Arguments(
         "from a in Article select { n = (from t in a.tags take 1 select t.label) }",

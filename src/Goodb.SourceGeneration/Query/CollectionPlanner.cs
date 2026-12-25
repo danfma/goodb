@@ -285,7 +285,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         return new Operand(new ScalarExpr(block), type) { CanBeNull = call.Method != "Sum" };
     }
 
-    private static SelectBlock Aggregated(
+    private SelectBlock Aggregated(
         CollectionRows rows,
         IReadOnlyList<SqlJoin> joins,
         AggregateFunction function,
@@ -330,7 +330,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     // An aggregate of the values the rows are made of first.
-    private static SelectBlock Over(
+    private SelectBlock Over(
         CollectionRows rows,
         IReadOnlyList<SqlSelectItem> items,
         IReadOnlyList<SqlJoin> joins,
@@ -343,10 +343,14 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             new Selection(items, joins, []) { Distinct = rows.IsDistinct }
         );
 
-        return new SelectBlock(
-            new BlockSource(rows.Stages.Current.IsPaged ? values : Unordered(values), RowsName),
-            [new ExpressionItem(aggregate)]
-        );
+        var source = rows.Stages.Current.IsPaged ? values : Unordered(values);
+
+        if (QueryStages.OrdersByWhatIsNotSelected(source))
+        {
+            context.Report(DiagnosticDescriptors.UnselectedDistinctKey);
+        }
+
+        return new SelectBlock(new BlockSource(source, RowsName), [new ExpressionItem(aggregate)]);
     }
 
     // What a distinct query selects, which is what is told apart.
