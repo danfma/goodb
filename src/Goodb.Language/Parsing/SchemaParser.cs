@@ -12,15 +12,15 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <param name="Entities">The parsed entities.</param>
 /// <param name="Diagnostics">Syntax/type diagnostics collected during parsing.</param>
 /// <param name="ModuleSchema">The database schema that <c>@schema("…")</c> gives the module, or none.</param>
-/// <param name="UsesBrokenAlias">
-/// Whether something of the file is left out for naming an alias that is reported where it is declared (035).
+/// <param name="LeavesMembersOut">
+/// Whether something of the file is left out for naming an alias or a trait that is reported where it is declared (035).
 /// </param>
 internal readonly record struct ParseResult(
     string ModuleName,
     IReadOnlyList<EntityModel> Entities,
     IReadOnlyList<DiagnosticInfo> Diagnostics,
     string? ModuleSchema = null,
-    bool UsesBrokenAlias = false
+    bool LeavesMembersOut = false
 );
 
 /// <summary>
@@ -61,8 +61,12 @@ internal sealed class SchemaParser
 
     // Scalars whose base is a broken alias: what has one is as short of its type as what names the alias.
     private readonly HashSet<string> _brokenScalars = new(System.StringComparer.Ordinal);
+
+    // The traits of this file that are refused (ORM323), and whether something extends one.
+    private readonly HashSet<string> _refusedTraits = new(System.StringComparer.Ordinal);
     private string? _moduleSchema;
     private int _brokenAliasUses;
+    private bool _extendsRefusedTrait;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
@@ -121,7 +125,7 @@ internal sealed class SchemaParser
             entities,
             _diagnostics,
             _moduleSchema,
-            _brokenAliasUses > 0
+            _brokenAliasUses > 0 || _extendsRefusedTrait
         );
     }
 
@@ -313,6 +317,8 @@ internal sealed class SchemaParser
         }
 
         var flattened = Flatten(name, kind, nameToken, extends, members);
+        var extendsRefused = extends.Any(_refusedTraits.Contains);
+        _extendsRefusedTrait |= extendsRefused;
 
         var model = new EntityModel(
             name,
@@ -328,6 +334,7 @@ internal sealed class SchemaParser
         {
             LacksMembers =
                 _brokenAliasUses > brokenBefore
+                || extendsRefused
                 || extends.Any(x =>
                     _entitiesByName.TryGetValue(x, out var extended) && extended.LacksMembers
                 ),
@@ -339,14 +346,21 @@ internal sealed class SchemaParser
             && (_entitiesByName.ContainsKey(name) || _names.RefusedTraits.Contains(name))
         )
         {
+            _refusedTraits.Add(name);
+            Await(model, members);
+
             return null;
         }
 
         _entitiesByName[name] = model;
-        _waiting.AddRange(members.Reports.Select(x => new WaitingReport(model, x)));
+        Await(model, members);
 
         return model;
     }
+
+    // The old forms of a refused trait are told as those of any other declaration.
+    private void Await(EntityModel entity, EntityMembers members) =>
+        _waiting.AddRange(members.Reports.Select(x => new WaitingReport(entity, x)));
 
     // Optional inheritance: `entity Y extending A, B { … }` (US5). Bases must be declared earlier.
     private List<string> ParseExtends()
@@ -573,6 +587,12 @@ internal sealed class SchemaParser
 
         foreach (var baseName in extends)
         {
+            // What holds the name of a refused trait is not what was meant to be extended.
+            if (_refusedTraits.Contains(baseName) && _names.RefusedTraits.Contains(baseName))
+            {
+                continue;
+            }
+
             if (!_entitiesByName.TryGetValue(baseName, out var baseEntity))
             {
                 ReportInheritanceConflict(
