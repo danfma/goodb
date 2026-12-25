@@ -13,7 +13,10 @@ namespace Goodb.Core.Migrations;
 /// </summary>
 public static class SchemaInitializer
 {
-    /// <summary>Creates the schemas and tables for all registered entity bindings within one transaction.</summary>
+    /// <summary>
+    /// Creates the schemas and tables for all registered entity bindings within one transaction, which a failure rolls
+    /// back. The session has to be in none of its own.
+    /// </summary>
     /// <param name="db">An open driver session.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the schema has been applied.</returns>
@@ -24,8 +27,29 @@ public static class SchemaInitializer
     {
         var bindings = EntityBindings.All();
 
+        // Outside the try: a session that is in a transaction of the caller refuses this, and it stays the caller's.
         await db.BeginAsync(cancellationToken).ConfigureAwait(false);
 
+        try
+        {
+            await CreateAsync(db, bindings, cancellationToken).ConfigureAwait(false);
+            await db.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Not with the token of the call, which may be what stopped it.
+            await db.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    // Inside the transaction of the caller of this method.
+    private static async ValueTask CreateAsync(
+        IDbSession db,
+        IReadOnlyCollection<IEntityBinding> bindings,
+        CancellationToken cancellationToken
+    )
+    {
         // Neither IF NOT EXISTS nor the look for missing tables is safe against another instance doing the same.
         await db.LockSchemaAsync(cancellationToken).ConfigureAwait(false);
 
@@ -69,8 +93,6 @@ public static class SchemaInitializer
                 )
                 .ConfigureAwait(false);
         }
-
-        await db.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // None on a dialect that declares foreign keys in CREATE TABLE.
