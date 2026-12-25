@@ -14,9 +14,7 @@ public sealed class AnnotationSpellingTests
     [Arguments("module d; @\nentity E { @primary id: Int; }")]
     [Arguments("module d; @ scalar N extending Int; entity E { @primary id: N; }")]
     [Arguments("@ module d; entity E { @primary id: Int; }")]
-    [Arguments(
-        "module d; entity E { @primary id: Int; } @ query q() { from e in E select e }"
-    )]
+    [Arguments("module d; entity E { @primary id: Int; } @ query q() { from e in E select e }")]
     [Arguments(
         "module d; entity E { @primary id: Int; } group g { @ query q() { from e in E select e } }"
     )]

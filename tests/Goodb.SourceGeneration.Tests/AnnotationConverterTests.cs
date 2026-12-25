@@ -361,11 +361,26 @@ public sealed class AnnotationConverterTests
 
     // Converted, each would say less than it did, or be no annotation at all.
     [Test]
-    [Arguments("entity E { a: Int { annotation column(\"a\", \"extra\"); } }", "'column' takes one text")]
-    [Arguments("entity E { b: Int { constraint max(max = ); } }", "'max' has an argument that is no value")]
-    [Arguments("entity E { e: Int { constraint one_of(1,,2); } }", "'one_of' has an argument that is no value")]
-    [Arguments("entity E { f: Int { constraint max(-); } }", "'max' has an argument that is no value")]
-    [Arguments("scalar S extending Int { constraint max(max = ); }", "'max' has an argument that is no value")]
+    [Arguments(
+        "entity E { a: Int { annotation column(\"a\", \"extra\"); } }",
+        "'column' takes one text"
+    )]
+    [Arguments(
+        "entity E { b: Int { constraint max(max = ); } }",
+        "'max' has an argument that is no value"
+    )]
+    [Arguments(
+        "entity E { e: Int { constraint one_of(1,,2); } }",
+        "'one_of' has an argument that is no value"
+    )]
+    [Arguments(
+        "entity E { f: Int { constraint max(-); } }",
+        "'max' has an argument that is no value"
+    )]
+    [Arguments(
+        "scalar S extending Int { constraint max(max = ); }",
+        "'max' has an argument that is no value"
+    )]
     public async Task Leaves_and_reports_what_it_cannot_write(string old, string note)
     {
         var (exitCode, converted, output) = Run("schema.goql", old);
