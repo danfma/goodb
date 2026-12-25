@@ -14,6 +14,7 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(444234163298)";
 
     private NpgsqlTransaction? _transaction;
+    private bool _isCommitting;
 
     public DialectId Dialect => DialectId.PostgreSql;
 
@@ -38,12 +39,15 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
             return;
         }
 
+        _isCommitting = true;
+
         try
         {
             await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
+            _isCommitting = false;
             await EndTransactionAsync().ConfigureAwait(false);
         }
     }
@@ -55,14 +59,19 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
             return;
         }
 
+        // The driver refuses a rollback while a commit waits. That commit goes on, so the transaction is still the
+        // one of this session: dropping it would not undo it.
         try
         {
             await _transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
         }
-        finally
+        catch when (!_isCommitting)
         {
             await EndTransactionAsync().ConfigureAwait(false);
+            throw;
         }
+
+        await EndTransactionAsync().ConfigureAwait(false);
     }
 
     public async ValueTask<int> ExecuteAsync(
