@@ -87,6 +87,21 @@ public sealed class ConstantOverflowTests
     }
 
     [Test]
+    [Arguments("query q() { from e in Row order by e.n + 2000000000 * 2 select e }")]
+    [Arguments("query q() { from e in Row order by e.id > 0 ? 2000000000 * 2 : 0 select e }")]
+    [Arguments("query q() { from e in Row select { x = 2000000000 * 2 } }")]
+    [Arguments("query q() { from e in Row select { x = e.n ?? 2000000000 * 2 } }")]
+    [Arguments("query q() { from e in Row select { x = -(-2147483647 - 1) } }")]
+    [Arguments("query q() { from e in Row where e.n in [1] && e.n > 2000000000 * 2 select e }")]
+    [Arguments(
+        "mutation m() { insert Row r { r.id = 1 } on conflict (r.id) update { r.n = 2000000000 * 2 } }"
+    )]
+    public async Task Every_other_place_of_a_unit_refuses_a_computation_that_overflows(string unit)
+    {
+        await RefusedInUnit(unit);
+    }
+
+    [Test]
     [Arguments("query q() { from e in Row where e.big > 2000000000 * 2 select e }")]
     [Arguments("query q() { from e in Row where e.d > 2000000000 * 2 select e }")]
     [Arguments("query q() { from e in Row where e.price > 2000000000 * 2 select e }")]
