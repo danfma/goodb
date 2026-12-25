@@ -242,7 +242,7 @@ The build refuses these names:
 | `ORM054` | A type the group needs (`ProductsGroup`, `ShopGroups`) is an entity, or the group is called `<module>_groups` |
 | `ORM055` | A group, or a unit outside any group, named like a member of the session or of `object`, such as `dialect` or `get_type` |
 | `ORM056` | A unit of a group called `session`, `equals`, `get_hash_code`, `get_type`, `to_string` or like the group's own type |
-| `ORM057` | Two units of one group with the same name, in any of its files |
+| `ORM057` | Two units of one group, or two units outside any group, with the same C# name, in any of the files |
 
 A group named like an entity (`group product` with `entity Product`) is fine.
 
@@ -254,6 +254,18 @@ using CatalogProducts = MyApp.Schema.Catalog.ProductsGroup;
 
 var products = new CatalogProducts(session);
 ```
+
+## Names
+
+The build also refuses, at the line that writes it, a name that the database or C# cannot take:
+
+| Code | Case |
+| --- | --- |
+| `ORM028` | Two members of one result, shape, `returning` list or entity with one C# name, such as `a_b` and `aB` |
+| `ORM115` | A member or unit whose name leaves no C# name (`_`), is one a record already has (`equals`, `get_type`, `clone`), or is the name of the type that holds it |
+| `ORM116` | A column called `ctid`, `xmin`, `xmax`, `cmin`, `cmax` or `tableoid`, which PostgreSQL adds to every table |
+
+An entity member keeps its column when it is renamed: `version: Int { annotation column("xmin_value"); }`.
 
 ## Operators
 

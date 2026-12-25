@@ -203,6 +203,39 @@ public sealed class GeneratedNameTests
         await Assert.That(diagnostics.Select(x => x.Id)).Contains("ORM057");
     }
 
+    [Test]
+    [Arguments("ctid: Int;", "'ctid'")]
+    [Arguments("xmin: Int;", "'xmin'")]
+    [Arguments("xmax: Int;", "'xmax'")]
+    [Arguments("cmin: Int;", "'cmin'")]
+    [Arguments("cmax: Int;", "'cmax'")]
+    [Arguments("tableoid: Int;", "'tableoid'")]
+    [Arguments("first: Int { annotation column(\"tableoid\"); }", "'tableoid'")]
+    public async Task Column_named_like_a_system_column_of_PostgreSQL_is_refused(
+        string member,
+        string column
+    )
+    {
+        var goql = $"module app;\nentity A {{ id: Int {{ constraint primary; }}\n {member} }}";
+
+        var diagnostic = await AssertRefused(goql, "ORM116", column, 3);
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .Contains("annotation column(");
+    }
+
+    [Test]
+    public async Task Member_named_like_a_system_column_may_have_another_column()
+    {
+        var goql = """
+            module app;
+            entity A { id: Int { constraint primary; } xmin: Int { annotation column("version"); } }
+            """;
+
+        await Assert.That(Diagnostics(goql)).IsEmpty();
+    }
+
     private static int Lines(string text) => text.Split('\n').Length;
 
     private static async Task<Diagnostic> AssertRefused(

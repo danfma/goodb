@@ -1,3 +1,4 @@
+using System.Linq;
 using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -128,13 +129,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     }
 
                     foreach (
-                        var collision in NameResolution.FindColumnCollisions(
-                            entity,
-                            generatorConfig.Naming
-                        )
+                        var problem in NameResolution
+                            .FindColumnCollisions(entity, generatorConfig.Naming)
+                            .Concat(
+                                NameResolution.FindSystemColumns(entity, generatorConfig.Naming)
+                            )
                     )
                     {
-                        productionContext.ReportDiagnostic(collision.ToDiagnostic());
+                        productionContext.ReportDiagnostic(problem.ToDiagnostic());
                     }
 
                     productionContext.AddSource(

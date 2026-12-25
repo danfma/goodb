@@ -597,6 +597,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A column is named like one that PostgreSQL adds to every table.</summary>
+    public static readonly DiagnosticDescriptor SystemColumnName = new(
+        id: "ORM116",
+        title: "Column named like a system column of PostgreSQL",
+        messageFormat: "Column '{0}' of entity '{1}' cannot be created: PostgreSQL keeps that name for a system column; give the member another column with {{ annotation column(\"…\"); }}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>Two units outside any group have one C# name.</summary>
     public static readonly DiagnosticDescriptor DuplicateUnit = new(
         id: "ORM057",
