@@ -38,23 +38,22 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
-**Feature 028 – Annotations** (`specs/028-annotations/spec.md`) replaced the blocks that 012 describes below:
-constraints and database names are annotations in front of what they describe (`@primary id: Uuid;`,
-`@unique(a, b) entity E`, `@table(…)`), and the old blocks, `db("…")` and `annotation` are errors (`ORM105`).
-`tooling/convert-annotations` rewrites them.
+**Feature 029 – Schema Values** (`specs/029-schema-values/spec.md`): `@generated` keys, `@default` values and counted `@concurrency`
+members; `overwrite` writes over a generated or defaulted member.
 
-**Feature 012 – EdgeQL-Style Constraints** replaces GoodbQL's ad-hoc trailing type-modifiers
-(`primary`, `concurrency`, `db("…")`) with a uniform **constraint system** modeled on Gel/EdgeDB:
-named constraints in a `{ constraint …; }` block on a member or at the entity level, from a standard
-library with familiar names (`exclusive`→`unique`, `expression`→`check`, `max_len_value`→`max_length`,
-…). Constraints can span multiple members (`constraint unique on (a, b)`), carry boolean expressions
-(`constraint check (…)`), and pin the SQL constraint name via `as {name}`. Adds **custom scalar
-types** (`scalar X extending str { … }`) and **entity inheritance/composition** (`abstract entity` +
-`extending`, flattened into one table). `primary`/`concurrency` become constraints; the old modifier
-syntax is **removed (clean break, MAJOR)** with a migration guide. Touches lexer→parser→`SchemaModel`
-→validator(ORM029+)→`SqlIr`(`ConstraintDef`)→per-dialect DDL renderers (PG full; SQLite `regex`
-fallback)→`EntityBindingEmitter`, plus the 011 grammar and all in-repo `.dqls`. Phased P-A…P-F;
-constraint IR + DDL is the high-risk core. The background plans below remain completed-feature context:
+**Feature 028 – Annotations** (`specs/028-annotations/spec.md`): constraints and database names are annotations in front of
+what they describe (`@primary id: Uuid;`, `@unique(a, b) entity E`, `@table(…)`). The `{ constraint …; }` blocks, `db("…")`
+and `annotation` are errors (`ORM105`); `tooling/convert-annotations` rewrites them.
+
+**Feature 027 – Existing Databases** (`specs/027-existing-databases/spec.md`): a schema maps onto the names of a database that
+exists, and `migration baseline` records it without running anything.
+
+**Feature 012 – EdgeQL-Style Constraints** gave GoodbQL a uniform **constraint system** modeled on Gel/EdgeDB, with familiar
+names (`unique`, `check`, `max_length`, …), written since 028 as annotations (`@unique(a, b)`, `@check(…)`,
+`name: "…"` pins the SQL name). It added **custom scalar types** (`@max_length(3) scalar Code extending String;`) and
+**entity inheritance/composition** (`abstract entity` + `extending`, flattened into one table). Touches
+lexer→parser→`SchemaModel`→validator(ORM029+)→`SqlIr`(`ConstraintDef`)→per-dialect DDL renderers (PG full; SQLite `regex`
+fallback)→`EntityBindingEmitter`, plus the 011 grammar. The background plans below remain completed-feature context:
 
 **Feature 011 – DQL Syntax Highlighting** turns the GoodbQL DSL into a first-class citizen in editors. It delivers:
 - A portable grammar (Tree-sitter primary + TextMate secondary) maintained in `tooling/grammar/`.
