@@ -36,6 +36,8 @@ public sealed class JsonLiteralTests
     [Arguments("""d.body in ["{}", "[{}, []]"]""")]
     [Arguments("""d.body == (d.id == 1 ? "1" : "{\"a\": 2}")""")]
     [Arguments("""(d.spare ?? "{\"a\": 1}") == d.body""")]
+    [Arguments("""d.body == "1e131071" """)]
+    [Arguments("""d.body == "[0e1000000, 1e-16383]" """)]
     public async Task A_JSON_document_compiles(string predicate)
     {
         var run = RunOf(Query(predicate));
@@ -133,6 +135,9 @@ public sealed class JsonLiteralTests
             "\"\\ud800\\u0041\""
             """
     )]
+    // Numbers that jsonb does not hold.
+    [Arguments("""d.body == "1e1000000" """, "\"1e1000000\"")]
+    [Arguments("""d.wrapped != "[1e-16384]" """, "\"[1e-16384]\"")]
     public async Task Another_text_is_refused_where_it_is_written(string predicate, string at)
     {
         var source = Schema + "\n\n" + Query(predicate);
@@ -227,6 +232,7 @@ public sealed class JsonLiteralTests
     [Arguments("""@default("nope") body: Json;""", false)]
     [Arguments("""@default("\"\u0000\"") body: Json;""", true)]
     [Arguments("""@default("nope") body: JsonText;""", false)]
+    [Arguments("""@default("1e131072") body: Json;""", true)]
     public async Task A_default_refuses_another_text(string member, bool isOfABinaryDocument)
     {
         var run = RunOf($"entity Bad {{ @primary id: Int; {member} }}");
@@ -240,6 +246,9 @@ public sealed class JsonLiteralTests
         if (isOfABinaryDocument)
         {
             await Assert.That(message).Contains("no half of a surrogate pair");
+            await Assert
+                .That(message)
+                .Contains("131072 digits before the point and 16383 after it");
         }
     }
 
@@ -253,6 +262,7 @@ public sealed class JsonLiteralTests
               @primary id: Int;
               @default("{\"kind\": \"new\"}") body: Json;
               @default("\"\\u0000\"") raw: JsonText;
+              @default("1e1000000") big: JsonText;
               @one_of("{\"a\": 1}", "[\"x\"]") picked: Json;
               @default("\"say \u0022hi\u0022,\n\"") quoted: Json;
             }
