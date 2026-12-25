@@ -1,4 +1,6 @@
+using Goodb.Abstractions.Sessions;
 using Goodb.Providers.ConformanceTests.Schema.Stockroom;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -242,5 +244,61 @@ public sealed class UpsertConformanceTests
 
         await Assert.That(tallies.Single().Hits).IsEqualTo(sessions * perSession);
         await Assert.That(tallies.Single().Total).IsEqualTo((decimal)(sessions * perSession));
+    }
+
+    // ON CONFLICT watches the key it names only, so another session's insert of the same new row can be met on the
+    // other unique key first. That insert is committed by then, so the call run again finds the row.
+    [Test]
+    public async Task With_a_second_unique_key_a_call_that_fails_succeeds_when_run_again()
+    {
+        const int sessions = 8;
+        const int mostKeys = 2000;
+
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        var writers = new List<ISession>();
+
+        for (var i = 0; i < sessions; i++)
+        {
+            writers.Add(await harness.Factory.OpenSessionAsync());
+        }
+
+        var keys = 0;
+        var runAgain = 0;
+
+        while (keys < mostKeys && runAgain == 0)
+        {
+            var id = ++keys;
+
+            await Task.WhenAll(
+                writers.Select(async session =>
+                {
+                    try
+                    {
+                        await session.ReceiveProduct(id, $"n{id}", 1m, 1);
+                    }
+                    catch (PostgresException e)
+                        when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+                    {
+                        Interlocked.Increment(ref runAgain);
+                        await session.ReceiveProduct(id, $"n{id}", 1m, 1);
+                    }
+                })
+            );
+        }
+
+        foreach (var session in writers)
+        {
+            await session.DisposeAsync();
+        }
+
+        await Assert.That(runAgain).IsGreaterThan(0);
+
+        await Assert
+            .That(
+                await harness.RowsAsync(
+                    "SELECT count(*), min(units_in_stock), max(units_in_stock) FROM stockroom.product"
+                )
+            )
+            .IsEquivalentTo([$"{keys} {sessions} {sessions}"]);
     }
 }
