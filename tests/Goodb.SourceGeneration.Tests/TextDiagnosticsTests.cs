@@ -8,20 +8,20 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class TextDiagnosticsTests
 {
     [Test]
-    [Arguments("a.title like @words", "ORM065 '@words':", "'Contains' or 'StartsWith'")]
+    [Arguments("a.title like words", "ORM065 'words':", "'Contains' or 'StartsWith'")]
     [Arguments("a.title like a.title", "ORM065 'a.title':", "literal pattern")]
     [Arguments("a.title like \"a\\\\b\"", "ORM065 ", "followed by")]
     [Arguments("a.title like \"a\\n\"", "ORM065 ", "control character")]
     [Arguments("a.words like \"a%\"", "ORM065 'like':", "not a Int")]
     [Arguments("a.title.Contains(1)", "ORM065 '1':", "not a value of type String")]
     [Arguments("a.title.Contains()", "ORM065 'Contains':", "one argument")]
-    [Arguments("a.title.Trim(\"x\") == @words", "ORM065 'Trim':", "no argument")]
-    [Arguments("a.title.Replace(\"x\") == @words", "ORM065 'Replace':", "not a method")]
+    [Arguments("a.title.Trim(\"x\") == words", "ORM065 'Trim':", "no argument")]
+    [Arguments("a.title.Replace(\"x\") == words", "ORM065 'Replace':", "not a method")]
     [Arguments("a.words.Contains(\"x\")", "ORM065 'Contains':", "method of a String")]
     [Arguments("a.words.Length == 1", "ORM065 'Length':", "property of a String")]
     [Arguments("a.title.Trim().Size == 1", "ORM065 'Size':", "not a property")]
-    [Arguments("a.title + 1 == @words", "ORM065 '+':", "two numbers")]
-    [Arguments("a.title - a.title == @words", "ORM065 '-':", "two numbers")]
+    [Arguments("a.title + 1 == words", "ORM065 '+':", "two numbers")]
+    [Arguments("a.title - a.title == words", "ORM065 '-':", "two numbers")]
     [Arguments("a.words ?? 1", "ORM065 '??':", "can be null")]
     [Arguments("(a.done ? a.words : a.title) == 1", "ORM065 '?':", "one type")]
     [Arguments("(a.done ? a.price : a.rating) == 1", "ORM065 '?':", "one type")]
@@ -34,12 +34,12 @@ public sealed class TextDiagnosticsTests
     }
 
     [Test]
-    [Arguments("!a.title.Contains(@words) && a.title.StartsWith(\"a\")")]
+    [Arguments("!a.title.Contains(words) && a.title.StartsWith(\"a\")")]
     [Arguments("a.editor.nick.Length > 0 && a.writer.name.Trim().Length == 1")]
     [Arguments("(a.editor.nick ?? a.title) like \"a%\"")]
     [Arguments("(a.done ? a.words : 0) > (a.rating ?? 1)")]
     [Arguments("a.done ? a.words > 1 : a.editor.nick is null")]
-    [Arguments("a.title + a.writer.name == @words + \"!\"")]
+    [Arguments("a.title + a.writer.name == words + \"!\"")]
     public async Task An_accepted_form_has_no_diagnostic(string predicate)
     {
         await Assert.That(Diagnose(predicate)).IsEmpty();
@@ -50,14 +50,14 @@ public sealed class TextDiagnosticsTests
     [Arguments("ToUpper")]
     public async Task Changing_case_warns_about_sqlite(string method)
     {
-        var diagnostics = Diagnose($"a.title.{method}() == @words");
+        var diagnostics = Diagnose($"a.title.{method}() == words");
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith($"ORM066 '{method}':");
         await Assert.That(diagnostics[0]).Contains("ASCII");
 
         var generated = UnitRun.Generated(
-            $"query q(@words: String) {{ from a in Article where a.title.{method}() == @words select a }}"
+            $"query q(words: String) {{ from a in Article where a.title.{method}() == words select a }}"
         );
 
         await Assert.That(generated).Contains("Q(string words");
@@ -65,13 +65,13 @@ public sealed class TextDiagnosticsTests
 
     [Test]
     [Arguments("order by 1", "takes a value of the row")]
-    [Arguments("order by @words", "takes a value of the row")]
-    [Arguments("order by a.title + @extra", "has no 'when'")]
+    [Arguments("order by words", "takes a value of the row")]
+    [Arguments("order by a.title + extra", "has no 'when'")]
     [Arguments("order by a.writer", "relationship")]
     public async Task A_key_that_cannot_sort_is_refused(string clause, string message)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"query q(@words: String, @extra: optional String) {{ from a in Article {clause} select a }}"
+            $"query q(words: String, extra: optional String) {{ from a in Article {clause} select a }}"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -82,7 +82,7 @@ public sealed class TextDiagnosticsTests
     public async Task A_selected_value_cannot_depend_on_an_optional_parameter()
     {
         var diagnostics = UnitRun.Diagnostics(
-            "query q(@extra: optional Int) { from a in Article select { n = a.words + @extra } }"
+            "query q(extra: optional Int) { from a in Article select { n = a.words + extra } }"
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
@@ -113,6 +113,6 @@ public sealed class TextDiagnosticsTests
 
     private static string[] Diagnose(string predicate) =>
         UnitRun.Diagnostics(
-            $"query q(@words: String) {{ from a in Article where {predicate} select a }}"
+            $"query q(words: String) {{ from a in Article where {predicate} select a }}"
         );
 }

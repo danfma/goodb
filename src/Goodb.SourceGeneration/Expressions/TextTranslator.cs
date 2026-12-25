@@ -85,6 +85,19 @@ internal sealed class TextTranslator(PredicateScope scope, PredicateTranslator e
             return null;
         }
 
+        if (
+            looks
+            && scope.ReportsSelfComparison(
+                call.Receiver,
+                call.Arguments[0],
+                "." + call.Method,
+                call.Location
+            )
+        )
+        {
+            return null;
+        }
+
         var receiver = expressions.Translate(call.Receiver, expected: null);
 
         if (receiver is null)

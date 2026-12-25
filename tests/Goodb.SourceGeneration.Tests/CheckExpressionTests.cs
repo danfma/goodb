@@ -50,7 +50,7 @@ public sealed class CheckExpressionTests
     [Arguments("a = b")]
     [Arguments("!a == b")]
     [Arguments("a + b > 0")]
-    [Arguments("a == @x")]
+    [Arguments("a == x")]
     [Arguments("other.a > 0")]
     [Arguments("a == \"one\"")]
     public async Task A_check_follows_the_rules_of_where(string expression)

@@ -27,31 +27,31 @@ public sealed class LocalDateTimeTests
         """;
 
     [Test]
-    [Arguments("query q(@at: DateTime) { from e in Event where e.local == @at select e }")]
-    [Arguments("query q(@at: LocalDateTime) { from e in Event where e.instant < @at select e }")]
+    [Arguments("query q(at: DateTime) { from e in Event where e.local == at select e }")]
+    [Arguments("query q(at: LocalDateTime) { from e in Event where e.instant < at select e }")]
     [Arguments(
-        "query q(@at: optional DateTime) { from e in Event where e.local == @at when @at select e }"
+        "query q(at: optional DateTime) { from e in Event where e.local == at when at select e }"
     )]
-    [Arguments("query q(@at: DateTime) { from e in Event where e.place.opens >= @at select e }")]
-    [Arguments("mutation m(@at: DateTime) { delete Event e where e.local == @at }")]
+    [Arguments("query q(at: DateTime) { from e in Event where e.place.opens >= at select e }")]
+    [Arguments("mutation m(at: DateTime) { delete Event e where e.local == at }")]
     [Arguments(
-        "mutation m(@at: DateTime, @id: Int) { update Event e where e.id == @id set { e.local = @at } }"
-    )]
-    [Arguments(
-        "mutation m(@at: LocalDateTime, @id: Int) { update Event e where e.id == @id set { e.instant = @at } }"
-    )]
-    [Arguments("mutation m(@at: DateTime, @id: Int) { insert Slot s { s.id = @id s.day = @at } }")]
-    [Arguments("query q(@at: List<DateTime>) { from e in Event where e.local in @at select e }")]
-    [Arguments(
-        "query q(@at: List<LocalDateTime>) { from e in Event where e.instant not in @at select e }"
+        "mutation m(at: DateTime, id: Int) { update Event e where e.id == id set { e.local = at } }"
     )]
     [Arguments(
-        "query q(@at: optional DateTime) { from e in Event where e.place.opens == @at when @at select e }"
+        "mutation m(at: LocalDateTime, id: Int) { update Event e where e.id == id set { e.instant = at } }"
+    )]
+    [Arguments("mutation m(at: DateTime, id: Int) { insert Slot s { s.id = id s.day = at } }")]
+    [Arguments("query q(at: List<DateTime>) { from e in Event where e.local in at select e }")]
+    [Arguments(
+        "query q(at: List<LocalDateTime>) { from e in Event where e.instant not in at select e }"
+    )]
+    [Arguments(
+        "query q(at: optional DateTime) { from e in Event where e.place.opens == at when at select e }"
     )]
     [Arguments("query q() { from e in Event where e.local < e.instant select e }")]
     [Arguments("query q() { from e in Event select { at = e.id > 0 ? e.local : e.instant } }")]
     [Arguments(
-        "query q(@at: DateTime) { from e in Event order by e.id > 0 ? @at : e.local select e }"
+        "query q(at: DateTime) { from e in Event order by e.id > 0 ? at : e.local select e }"
     )]
     public async Task Parameter_of_the_other_type_reports_ORM048(string unit) =>
         await AssertReports(Run(Schema + unit), "ORM048");
@@ -105,19 +105,19 @@ public sealed class LocalDateTimeTests
         await AssertReports(
             Run(
                 Schema
-                    + "mutation m(@id: Int, @place: Int) { "
-                    + "with a = (update Event e where e.id == @id set { e.id = @id } returning e.instant) "
-                    + "insert Place p { p.id = @place p.opens = a } }"
+                    + "mutation m(id: Int, place: Int) { "
+                    + "with a = (update Event e where e.id == id set { e.id = id } returning e.instant) "
+                    + "insert Place p { p.id = place p.opens = a } }"
             ),
             "ORM044"
         );
 
     [Test]
-    [Arguments("mutation m(@id: Int) { insert Place p { p.id = @id p.opens = std::now() } }")]
+    [Arguments("mutation m(id: Int) { insert Place p { p.id = id p.opens = std::now() } }")]
     [Arguments(
-        "mutation m(@id: Int) { update Event e where e.id == @id set { e.local = std::now() } }"
+        "mutation m(id: Int) { update Event e where e.id == id set { e.local = std::now() } }"
     )]
-    [Arguments("mutation m(@id: Int) { insert Slot s { s.id = @id s.day = std::now() } }")]
+    [Arguments("mutation m(id: Int) { insert Slot s { s.id = id s.day = std::now() } }")]
     public async Task Now_assigned_to_a_LocalDateTime_reports_ORM049(string unit) =>
         await AssertReports(Run(Schema + unit), "ORM049");
 
@@ -132,7 +132,7 @@ public sealed class LocalDateTimeTests
         await AssertReports(
             Run(
                 Schema
-                    + $"mutation m(@id: Int) {{ insert Place p {{ p.id = @id p.opens = {literal} }} }}"
+                    + $"mutation m(id: Int) {{ insert Place p {{ p.id = id p.opens = {literal} }} }}"
             ),
             "ORM050"
         );

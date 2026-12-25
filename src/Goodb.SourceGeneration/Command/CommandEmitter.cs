@@ -169,6 +169,7 @@ internal static class CommandEmitter
                 )
                 {
                     Bindings = bindings,
+                    ReadsRow = command.Kind != CommandKind.Insert,
                 },
                 diagnostics
             );
@@ -228,10 +229,6 @@ internal static class CommandEmitter
             entity.Properties.Select(p => p.Name),
             System.StringComparer.Ordinal
         );
-        var parameters = new HashSet<string>(
-            command.Parameters.Select(p => p.Name),
-            System.StringComparer.Ordinal
-        );
         // FR-020/021: an assignment target may be a value property OR a single reference (`alias.ref = expr`
         // writes the `<ref>_id` FK column).
         var singleRefs = new HashSet<string>(
@@ -257,26 +254,6 @@ internal static class CommandEmitter
 
             if (
                 assignment.Value.Kind == CommandValueKind.Parameter
-                && !parameters.Contains(assignment.Value.Text)
-            )
-            {
-                diagnostics.Add(
-                    Diag(
-                        DiagnosticDescriptors.UnknownQueryParameter,
-                        filePath,
-                        command.Name,
-                        assignment.Value.Text
-                    ) with
-                    {
-                        Location = assignment.Value.Location!,
-                    }
-                );
-
-                ok = false;
-            }
-
-            if (
-                assignment.Value.Kind == CommandValueKind.Parameter
                 && command.Parameters.Any(x => x.Name == assignment.Value.Text && x.IsList)
             )
             {
@@ -284,7 +261,7 @@ internal static class CommandEmitter
                     Diag(
                         DiagnosticDescriptors.InvalidOperand,
                         filePath,
-                        $"'@{assignment.Value.Text}' is a list; it is only written after 'in' and 'not in'"
+                        $"'{assignment.Value.Text}' is a list; it is only written after 'in' and 'not in'"
                     ) with
                     {
                         Location = assignment.Value.Location!,

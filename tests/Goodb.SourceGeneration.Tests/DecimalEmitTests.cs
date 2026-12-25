@@ -23,7 +23,7 @@ public sealed class DecimalEmitTests
     public async Task Literal_is_bound_as_a_decimal(string literal, string bind)
     {
         var result = Run(
-            $"mutation m(@id: Int) {{ insert Item i {{ i.id = @id i.price = {literal} i.name = \"x\" }} }}"
+            $"mutation m(id: Int) {{ insert Item i {{ i.id = id i.price = {literal} i.name = \"x\" }} }}"
         );
 
         await Assert.That(result.Diagnostics).IsEmpty();
@@ -36,7 +36,7 @@ public sealed class DecimalEmitTests
     public async Task Literal_that_is_not_a_decimal_reports_ORM047(string literal)
     {
         var result = Run(
-            $"mutation m(@id: Int) {{ insert Item i {{ i.id = @id i.price = {literal} i.name = \"x\" }} }}"
+            $"mutation m(id: Int) {{ insert Item i {{ i.id = id i.price = {literal} i.name = \"x\" }} }}"
         );
 
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM047"]);
@@ -46,7 +46,7 @@ public sealed class DecimalEmitTests
     public async Task Optional_filter_and_order_name_the_collation_on_SQLite_only()
     {
         var result = Run(
-            "query q(@price: optional Decimal) { from i in Item where i.price > @price when @price order by i.price ascending select i }"
+            "query q(price: optional Decimal) { from i in Item where i.price > price when price order by i.price ascending select i }"
         );
 
         var generated = Generated(result);

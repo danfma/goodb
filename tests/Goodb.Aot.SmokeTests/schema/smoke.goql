@@ -17,52 +17,52 @@ entity Note {
 }
 
 # Several statements in one unit: covers the transaction the generated code joins or begins.
-mutation create_item_with_note(@id: Uuid, @name: String, @noteId: Uuid, @text: String) {
+mutation create_item_with_note(id: Uuid, name: String, noteId: Uuid, text: String) {
   with i = (insert Item x {
-    x.id = @id
-    x.name = @name
+    x.id = id
+    x.name = name
     x.quantity = 1
     x.tags = "{}"
     x.version = 0
   })
   insert Note n {
-    n.id = @noteId
-    n.text = @text
+    n.id = noteId
+    n.text = text
     n.item = i
   }
   returning n.id
 }
 
-mutation create_item(@id: Uuid, @name: String, @quantity: Int, @tags: Json, @version: Int) {
+mutation create_item(id: Uuid, name: String, quantity: Int, tags: Json, version: Int) {
   insert Item i {
-    i.id = @id
-    i.name = @name
-    i.quantity = @quantity
-    i.tags = @tags
-    i.version = @version
+    i.id = id
+    i.name = name
+    i.quantity = quantity
+    i.tags = tags
+    i.version = version
   }
 }
 
-query items_by_name(@name: String) {
+query items_by_name(name: String) {
   from i in Item
-  where i.name == @name
+  where i.name == name
   order by i.name ascending
   select i
 }
 
 # A collection: covers the generic column reads of each provider, value types and nullable ones included.
-query item_notes(@name: String) {
+query item_notes(name: String) {
   from i in Item
-  where i.name == @name
+  where i.name == name
   select i {
     name,
     notes: { id, text, stars }
   }
 }
 
-query item_names(@min: optional Int) {
+query item_names(min: optional Int) {
   from i in Item
-  where i.quantity >= @min when @min
+  where i.quantity >= min when min
   select {
     i.id
     i.name
@@ -70,11 +70,11 @@ query item_names(@min: optional Int) {
 }
 
 # A list parameter of a value type, a reference type and a byte: generic code the compiler has to keep.
-query items_in(@ids: List<Uuid>, @names: List<String>, @quantities: List<Int>, @min: optional Int) {
+query items_in(ids: List<Uuid>, names: List<String>, quantities: List<Int>, min: optional Int) {
   from i in Item
-  where i.id in @ids || i.name in @names
-  where i.quantity not in @quantities
-  where i.quantity >= @min when @min
+  where i.id in ids || i.name in names
+  where i.quantity not in quantities
+  where i.quantity >= min when min
   order by i.name
   skip 0
   take 10
@@ -94,29 +94,29 @@ entity Payment {
   order: Order;
 }
 
-mutation create_order(@id: Int) {
-  insert Order o { o.id = @id }
+mutation create_order(id: Int) {
+  insert Order o { o.id = id }
 }
 
-mutation create_payment(@id: Int, @amount: Decimal, @at: DateTime, @order: Int) {
+mutation create_payment(id: Int, amount: Decimal, at: DateTime, order: Int) {
   insert Payment p {
-    p.id = @id
-    p.amount = @amount
-    p.at = @at
-    p.order = @order
+    p.id = id
+    p.amount = amount
+    p.at = at
+    p.order = order
   }
 }
 
-query payments_above(@amount: Decimal) {
+query payments_above(amount: Decimal) {
   from p in Payment
-  where p.amount > @amount
+  where p.amount > amount
   order by p.amount ascending
   select p
 }
 
-query order_payments(@id: Int) {
+query order_payments(id: Int) {
   from o in Order
-  where o.id == @id
+  where o.id == id
   select o { payments: { at } }
 }
 
@@ -133,46 +133,46 @@ entity Appointment {
   agenda: Agenda;
 }
 
-mutation create_agenda(@id: Int) {
-  insert Agenda a { a.id = @id }
+mutation create_agenda(id: Int) {
+  insert Agenda a { a.id = id }
 }
 
-mutation create_appointment(@id: Int, @starts: LocalDateTime, @agenda: Int) {
+mutation create_appointment(id: Int, starts: LocalDateTime, agenda: Int) {
   insert Appointment a {
-    a.id = @id
-    a.starts = @starts
-    a.agenda = @agenda
+    a.id = id
+    a.starts = starts
+    a.agenda = agenda
   }
 }
 
-query appointments_at(@starts: LocalDateTime) {
+query appointments_at(starts: LocalDateTime) {
   from a in Appointment
-  where a.starts == @starts
+  where a.starts == starts
   select a
 }
 
-query appointments_in(@starts: List<LocalDateTime>) {
+query appointments_in(starts: List<LocalDateTime>) {
   from a in Appointment
-  where a.starts in @starts
+  where a.starts in starts
   select a
 }
 
-query agenda_appointments(@id: Int) {
+query agenda_appointments(id: Int) {
   from a in Agenda
-  where a.id == @id
+  where a.id == id
   select a { appointments: { starts, cancelled } }
 }
 
 # Expressions: the Decimal functions of SQLite are native callbacks, and text functions differ per dialect.
-mutation raise_payment(@id: Int, @by: Decimal) {
+mutation raise_payment(id: Int, by: Decimal) {
   update Payment p
-  where p.id == @id
-  set { p.amount += @by / 3 }
+  where p.id == id
+  set { p.amount += by / 3 }
 }
 
-query payment_shares(@id: Int) {
+query payment_shares(id: Int) {
   from p in Payment
-  where p.id == @id && p.amount % 7 > 1 + 2
+  where p.id == id && p.amount % 7 > 1 + 2
   select {
     third = p.amount / 3
     fee = -p.amount * 1.5
@@ -180,9 +180,9 @@ query payment_shares(@id: Int) {
   }
 }
 
-query items_matching(@part: String) {
+query items_matching(part: String) {
   from i in Item
-  where i.name.Contains(@part) && i.name.StartsWith("joined") && i.name like "%-%"
+  where i.name.Contains(part) && i.name.StartsWith("joined") && i.name like "%-%"
   order by i.name.Length + i.quantity
   select {
     label = i.name.Trim() + "!"

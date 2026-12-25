@@ -24,73 +24,73 @@ entity Note {
   book: Book;
 }
 
-mutation add_author(@id: Int, @name: String) {
+mutation add_author(id: Int, name: String) {
   insert Author a {
-    a.id = @id
-    a.name = @name
+    a.id = id
+    a.name = name
   }
 }
 
-mutation add_book(@id: Int, @title: String, @initial: Char, @pages: Int, @price: Decimal, @author: Int) {
+mutation add_book(id: Int, title: String, initial: Char, pages: Int, price: Decimal, author: Int) {
   insert Book b {
-    b.id = @id
-    b.title = @title
-    b.initial = @initial
-    b.pages = @pages
-    b.price = @price
-    b.author = @author
+    b.id = id
+    b.title = title
+    b.initial = initial
+    b.pages = pages
+    b.price = price
+    b.author = author
   }
 }
 
-mutation describe_book(@id: Int, @subtitle: String, @extra: Int, @editor: Int) {
+mutation describe_book(id: Int, subtitle: String, extra: Int, editor: Int) {
   update Book b
-  where b.id == @id
+  where b.id == id
   set {
-    b.subtitle = @subtitle
-    b.extra = @extra
-    b.editor = @editor
+    b.subtitle = subtitle
+    b.extra = extra
+    b.editor = editor
   }
 }
 
-mutation add_note(@id: Int, @body: String, @book: Int) {
+mutation add_note(id: Int, body: String, book: Int) {
   insert Note n {
-    n.id = @id
-    n.body = @body
-    n.book = @book
+    n.id = id
+    n.body = body
+    n.book = book
   }
 }
 
-query titles_containing(@x: String) {
+query titles_containing(x: String) {
   from b in Book
-  where b.title.Contains(@x)
+  where b.title.Contains(x)
   order by b.id
   select b
 }
 
-query titles_not_containing(@x: String) {
+query titles_not_containing(x: String) {
   from b in Book
-  where !b.title.Contains(@x)
+  where !b.title.Contains(x)
   order by b.id
   select b
 }
 
-query titles_starting(@x: String) {
+query titles_starting(x: String) {
   from b in Book
-  where b.title.StartsWith(@x)
+  where b.title.StartsWith(x)
   order by b.id
   select b
 }
 
-query titles_ending(@x: String) {
+query titles_ending(x: String) {
   from b in Book
-  where b.title.EndsWith(@x)
+  where b.title.EndsWith(x)
   order by b.id
   select b
 }
 
-query subtitles_containing(@x: String) {
+query subtitles_containing(x: String) {
   from b in Book
-  where b.subtitle.Contains(@x)
+  where b.subtitle.Contains(x)
   order by b.id
   select b
 }
@@ -109,9 +109,9 @@ query titles_holding_author() {
   select b
 }
 
-query titles_holding_initial(@c: Char) {
+query titles_holding_initial(c: Char) {
   from b in Book
-  where b.title.Contains(@c)
+  where b.title.Contains(c)
   order by b.id
   select b
 }
@@ -137,37 +137,37 @@ query titles_like_glob_characters() {
   select b
 }
 
-query titles_by_case(@lower: String, @upper: String) {
+query titles_by_case(lower: String, upper: String) {
   from b in Book
-  where b.title.ToLower() == @lower || b.title.ToUpper() == @upper
+  where b.title.ToLower() == lower || b.title.ToUpper() == upper
   order by b.id
   select b
 }
 
-query titles_of_length(@n: Int) {
+query titles_of_length(n: Int) {
   from b in Book
-  where b.title.Length == @n
+  where b.title.Length == n
   order by b.id
   select b
 }
 
-query titles_trimmed_to(@x: String) {
+query titles_trimmed_to(x: String) {
   from b in Book
-  where b.title.Trim() == @x && b.title.Trim().Length > 0
+  where b.title.Trim() == x && b.title.Trim().Length > 0
   order by b.id
   select b
 }
 
-query titles_joined(@x: String) {
+query titles_joined(x: String) {
   from b in Book
-  where b.initial + "-" + b.title == @x
+  where b.initial + "-" + b.title == x
   order by b.id
   select b
 }
 
-query chosen_over(@n: Int, @short: Bool) {
+query chosen_over(n: Int, short: Bool) {
   from b in Book
-  where (@short ? b.pages : b.pages + b.extra ?? 0) > @n
+  where (short ? b.pages : b.pages + b.extra ?? 0) > n
   order by b.id
   select b
 }
@@ -223,45 +223,45 @@ query by_author_name_length() {
   select b
 }
 
-query page_by_editor_name(@skip: Int, @take: Int) {
+query page_by_editor_name(skip: Int, take: Int) {
   from b in Book
   order by b.editor.name, b.id
-  skip @skip
-  take @take
+  skip skip
+  take take
   select b { id, notes: { body } }
 }
 
-query page_by_editor_name_descending(@take: Int, @author: optional String) {
+query page_by_editor_name_descending(take: Int, author: optional String) {
   from b in Book
-  where b.author.name == @author when @author
+  where b.author.name == author when author
   order by b.editor.name descending, b.id
-  take @take
+  take take
   select b { id, author: { name }, notes: { body } }
 }
 
-mutation annotate(@id: Int, @suffix: String) {
+mutation annotate(id: Int, suffix: String) {
   update Book b
-  where b.id == @id && !b.title.Contains(@suffix)
+  where b.id == id && !b.title.Contains(suffix)
   set {
-    b.title += @suffix
+    b.title += suffix
     b.subtitle = b.subtitle ?? b.title
     b.pages = b.title.Length > 3 ? b.pages + 1 : b.pages
   }
 }
 
-mutation drop_short(@n: Int) {
+mutation drop_short(n: Int) {
   delete Book b
-  where b.title.Length < @n
+  where b.title.Length < n
 }
 
 # Values bound in the select list and in the keys of a statement assembled at run time.
-query ranked(@weight: Int, @bonus: Int, @x: optional String, @take: optional Int) {
+query ranked(weight: Int, bonus: Int, x: optional String, take: optional Int) {
   from b in Book
-  where b.title.Contains(@x) when @x
-  where b.pages > @bonus - @bonus
-  order by b.pages * @weight % 7 descending, b.price * -1, b.id
-  take @take when @take
-  select { score = b.pages * @weight + @bonus, id = b.id }
+  where b.title.Contains(x) when x
+  where b.pages > bonus - bonus
+  order by b.pages * weight % 7 descending, b.price * -1, b.id
+  take take when take
+  select { score = b.pages * weight + bonus, id = b.id }
 }
 
 query subtitles_without_length() {
@@ -271,16 +271,16 @@ query subtitles_without_length() {
   select b
 }
 
-mutation take_pages(@id: Int, @from: Int) {
-  with taken = (update Book a where a.id == @from set { a.pages -= 1 } returning a.pages)
+mutation take_pages(id: Int, from: Int) {
+  with taken = (update Book a where a.id == from set { a.pages -= 1 } returning a.pages)
   update Book b
-  where b.id == @id
+  where b.id == id
   set { b.pages = b.pages + taken * 2 }
   returning b.pages
 }
 
-mutation shout_edited_by(@name: String) {
+mutation shout_edited_by(name: String) {
   update Book b
-  where b.editor.name.StartsWith(@name) && b.title.Length > 0
+  where b.editor.name.StartsWith(name) && b.title.Length > 0
   set { b.title += "!" }
 }

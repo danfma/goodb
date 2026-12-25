@@ -425,6 +425,18 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? Comparison(ComparisonExpression comparison)
     {
+        if (
+            scope.ReportsSelfComparison(
+                comparison.Left,
+                comparison.Right,
+                comparison.Operator.Symbol(),
+                comparison.Location
+            )
+        )
+        {
+            return null;
+        }
+
         // A written value takes its type from the other side, so that side is translated first.
         var literalOnTheLeft = IsWritten(comparison.Left) && !IsWritten(comparison.Right);
         var first = literalOnTheLeft ? comparison.Right : comparison.Left;

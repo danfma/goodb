@@ -8,26 +8,28 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReviewFindingsTests
 {
     [Test]
-    [Arguments("order by a.title take n")]
-    [Arguments("order by a.title skip n")]
-    [Arguments("where a.words == 1 when n")]
-    [Arguments("where a.words in n")]
-    public async Task An_unprefixed_parameter_shows_its_corrected_spelling(string clauses)
+    [Arguments("order by a.title take @n")]
+    [Arguments("order by a.title skip @n")]
+    [Arguments("where a.words == 1 when @n")]
+    [Arguments("where a.words in @n")]
+    public async Task A_prefixed_parameter_shows_its_corrected_spelling(string clauses)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"query q(@n: optional Int) {{ from a in Article {clauses} select a }}"
+            $"query q(n: optional Int) {{ from a in Article {clauses} select a }}"
         );
 
         await Assert
             .That(diagnostics[0])
-            .IsEqualTo("ORM060 'n': Parameter 'n' must be written '@n'");
+            .IsEqualTo(
+                "ORM060 '@n': '@n' is written 'n': a parameter or a 'with' binding is used by its name alone"
+            );
     }
 
     [Test]
     public async Task A_parameter_called_nameof_still_compiles()
     {
         var generated = UnitRun.Generated(
-            "query q(@nameof: Int) { from a in Article order by a.title take @nameof select a }"
+            "query q(nameof: Int) { from a in Article order by a.title take nameof select a }"
         );
 
         await Assert.That(generated).Contains("ThrowIfNegative(@nameof, \"nameof\")");
@@ -69,11 +71,11 @@ public sealed class ReviewFindingsTests
 
     [Test]
     [Arguments("where a.done in true")]
-    [Arguments("where a.words in a")]
+    [Arguments("where a.words in false")]
     public async Task Only_a_declared_parameter_is_suggested_after_in(string clause)
     {
         var diagnostics = UnitRun.Diagnostics(
-            $"query q(@n: Int) {{ from a in Article {clause} select a }}"
+            $"query q(n: Int) {{ from a in Article {clause} select a }}"
         );
 
         await Assert.That(diagnostics[0]).StartsWith("ORM001");

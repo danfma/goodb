@@ -22,51 +22,51 @@ entity Comment {
   post: Post;
 }
 
-mutation create_product(@id: Uuid, @name: String, @category: String, @price: Decimal, @quantity: Int) {
+mutation create_product(id: Uuid, name: String, category: String, price: Decimal, quantity: Int) {
   insert Product p {
-    p.id = @id
-    p.name = @name
-    p.category = @category
-    p.price = @price
-    p.quantity = @quantity
+    p.id = id
+    p.name = name
+    p.category = category
+    p.price = price
+    p.quantity = quantity
   }
 }
 
-mutation create_post(@id: Uuid, @title: String, @category: String) {
+mutation create_post(id: Uuid, title: String, category: String) {
   insert Post p {
-    p.id = @id
-    p.title = @title
-    p.category = @category
+    p.id = id
+    p.title = title
+    p.category = category
   }
 }
 
-mutation create_comment(@id: Uuid, @body: String, @score: Int, @post: Uuid) {
+mutation create_comment(id: Uuid, body: String, score: Int, post: Uuid) {
   insert Comment c {
-    c.id = @id
-    c.body = @body
-    c.score = @score
-    c.post = @post
+    c.id = id
+    c.body = body
+    c.score = score
+    c.post = post
   }
 }
 
-query products_by_category(@category: String) {
+query products_by_category(category: String) {
   from p in Product
-  where p.category == @category
+  where p.category == category
   select p
 }
 
-mutation update_product_quantity(@id: Uuid, @quantity: Int) {
+mutation update_product_quantity(id: Uuid, quantity: Int) {
   update Product p
-  where p.id == @id
+  where p.id == id
   set {
-    p.quantity = @quantity
+    p.quantity = quantity
   }
 }
 
 # Two levels in one round trip.
-query posts_with_comments(@category: String) {
+query posts_with_comments(category: String) {
   from p in Post
-  where p.category == @category
+  where p.category == category
   select p {
     title,
     comments: { body, score }
@@ -74,15 +74,15 @@ query posts_with_comments(@category: String) {
 }
 
 # Two dependent inserts that must succeed or fail together.
-mutation create_post_with_comment(@postId: Uuid, @title: String, @commentId: Uuid, @body: String) {
+mutation create_post_with_comment(postId: Uuid, title: String, commentId: Uuid, body: String) {
   with p = (insert Post x {
-    x.id = @postId
-    x.title = @title
+    x.id = postId
+    x.title = title
     x.category = "written"
   })
   insert Comment c {
-    c.id = @commentId
-    c.body = @body
+    c.id = commentId
+    c.body = body
     c.score = 1
     c.post = p
   }

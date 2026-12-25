@@ -16,7 +16,7 @@ public sealed class LiteralComparisonTests
     [Arguments("-1 < 2.5")]
     public async Task Numbers_compare_in_either_order(string predicate)
     {
-        await Assert.That(Diagnose(predicate)).IsEmpty();
+        await Assert.That(Diagnose($"a.done || {predicate}")).IsEmpty();
     }
 
     [Test]
@@ -46,7 +46,7 @@ public sealed class LiteralComparisonTests
     [Test]
     public async Task A_fraction_beyond_a_decimal_is_a_double()
     {
-        await Assert.That(Diagnose("1 < 100000000000000000000000000000.0")).IsEmpty();
+        await Assert.That(Diagnose("a.done || 1 < 100000000000000000000000000000.0")).IsEmpty();
     }
 
     private static string[] Diagnose(string predicate) =>

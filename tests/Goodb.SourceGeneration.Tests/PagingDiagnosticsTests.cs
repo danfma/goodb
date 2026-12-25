@@ -10,10 +10,10 @@ public sealed class PagingDiagnosticsTests
     [Test]
     [Arguments("order by a.title skip -1", "ORM068 '-1':")]
     [Arguments("order by a.title take -5", "ORM068 '-5':")]
-    [Arguments("order by a.title take @t", "ORM065 '@t':")]
-    [Arguments("order by a.title take @n", "ORM061 '@n':")]
-    [Arguments("order by a.title skip @n when @n take @n", "ORM061 '@n':")]
-    [Arguments("order by a.title take @missing", "ORM012 '@missing':")]
+    [Arguments("order by a.title take t", "ORM065 't':")]
+    [Arguments("order by a.title take n", "ORM061 'n':")]
+    [Arguments("order by a.title skip n when n take n", "ORM061 'n':")]
+    [Arguments("order by a.title take missing", "ORM012 'missing':")]
     [Arguments("order by a.title take 1.5", "ORM0")]
     [Arguments("order by a.title take a.words", "ORM0")]
     [Arguments("order by a.title take 1 skip 1", "ORM0")]
@@ -28,9 +28,9 @@ public sealed class PagingDiagnosticsTests
     [Test]
     public async Task The_unguarded_window_shows_the_clause_to_write()
     {
-        var diagnostics = Diagnose("order by a.title take @n");
+        var diagnostics = Diagnose("order by a.title take n");
 
-        await Assert.That(diagnostics[0]).Contains("write 'take @n when @n'");
+        await Assert.That(diagnostics[0]).Contains("write 'take n when n'");
     }
 
     [Test]
@@ -47,5 +47,5 @@ public sealed class PagingDiagnosticsTests
     private static string[] Diagnose(string clauses) => UnitRun.Diagnostics(Unit(clauses));
 
     private static string Unit(string clauses) =>
-        $"query q(@t: String, @n: optional Int) {{ from a in Article {clauses} select a }}";
+        $"query q(t: String, n: optional Int) {{ from a in Article {clauses} select a }}";
 }

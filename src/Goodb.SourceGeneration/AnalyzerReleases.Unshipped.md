@@ -10,7 +10,7 @@ ORM002  | GoodbQL | Error    | Link targets an undefined entity
 ORM003  | GoodbQL | Error    | Unknown property type
 ORM010  | GoodbQL | Error    | Query targets an undefined entity
 ORM011  | GoodbQL | Error    | Unknown member
-ORM012  | GoodbQL | Error    | Query references an undeclared parameter
+ORM012  | GoodbQL | Error    | Unknown name
 ORM013  | GoodbQL | Error    | Database name collision
 ORM020  | GoodbQL | Error    | Removed GoodbQL syntax
 ORM021  | GoodbQL | Error    | Subject is missing an explicit alias
@@ -41,7 +41,7 @@ ORM047  | GoodbQL | Error    | Literal that is not a Decimal
 ORM048  | GoodbQL | Error    | DateTime mixed with LocalDateTime
 ORM049  | GoodbQL | Error    | std::now() assigned to a LocalDateTime
 ORM050  | GoodbQL | Error    | Literal that is not a LocalDateTime
-ORM060  | GoodbQL | Error    | Parameter without prefix
+ORM060  | GoodbQL | Error    | Name with a prefix
 ORM061  | GoodbQL | Error    | Optional parameter in a clause that does not depend on it
 ORM062  | GoodbQL | Error    | Optional parameter in a mutation
 ORM063  | GoodbQL | Error    | Required parameter after an optional one
@@ -51,3 +51,6 @@ ORM066  | GoodbQL | Warning  | Case changed for ASCII letters only on SQLite
 ORM067  | GoodbQL | Warning  | Page without an order
 ORM068  | GoodbQL | Error    | Negative page bound
 ORM069  | GoodbQL | Error    | Invalid when
+ORM070  | GoodbQL | Error    | Comparison of a value with itself
+ORM071  | GoodbQL | Error    | Condition that reads no member
+ORM072  | GoodbQL | Error    | Calculation that does not read the member it is named after

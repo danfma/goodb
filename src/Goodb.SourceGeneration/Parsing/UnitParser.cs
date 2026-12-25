@@ -38,6 +38,12 @@ internal sealed class UnitParser
     private readonly List<DiagnosticInfo> _diagnostics = [];
     private readonly HashSet<string> _bindingNames = new(System.StringComparer.Ordinal);
     private readonly HashSet<string> _parameterNames = new(System.StringComparer.Ordinal);
+    private readonly HashSet<int> _prefixed = [];
+
+    // The aliases of the commands bound so far, each with its command as written.
+    private readonly Dictionary<string, string> _boundAliases = new(System.StringComparer.Ordinal);
+
+    private string? _declaringBinding;
     private int _pos;
 
     private UnitParser(string filePath, string source, List<Token> tokens)
@@ -45,6 +51,7 @@ internal sealed class UnitParser
         _filePath = filePath;
         _source = source;
         _tokens = tokens;
+        ReadPrefixedNames();
     }
 
     public static UnitParseResult Parse(string filePath, string text)
@@ -86,7 +93,10 @@ internal sealed class UnitParser
         {
             if (IsKeyword("query"))
             {
+                var start = _pos;
                 var query = ParseQuery();
+                ReportPrefixedNames(start);
+
                 if (query is not null)
                 {
                     queries.Add(query);
@@ -94,7 +104,10 @@ internal sealed class UnitParser
             }
             else if (IsKeyword("mutation"))
             {
+                var start = _pos;
                 var command = ParseMutation();
+                ReportPrefixedNames(start);
+
                 if (command is not null)
                 {
                     commands.Add(command);
@@ -125,6 +138,33 @@ internal sealed class UnitParser
         }
 
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
+    }
+
+    // '@' belongs to the annotations of the schema. A unit that writes it is read as if it had not, so that the prefix
+    // is the only thing reported.
+    private void ReadPrefixedNames()
+    {
+        for (var i = 0; i < _tokens.Count; i++)
+        {
+            if (_tokens[i].Kind == TokenKind.Parameter)
+            {
+                _tokens[i] = _tokens[i] with { Kind = TokenKind.Identifier };
+                _prefixed.Add(i);
+            }
+        }
+    }
+
+    private void ReportPrefixedNames(int start)
+    {
+        for (var i = start; i < _pos; i++)
+        {
+            if (_prefixed.Contains(i))
+            {
+                _diagnostics.Add(
+                    Located(DiagnosticDescriptors.PrefixedName, _tokens[i], _tokens[i].Text)
+                );
+            }
+        }
     }
 
     // query := 'query' snake_name '(' params? ')' '{' from where? (order by)* select '}'
@@ -306,7 +346,8 @@ internal sealed class UnitParser
             return null;
         }
 
-        var alias = Current.Text;
+        var aliasToken = Current;
+        var alias = aliasToken.Text;
         _pos += 2; // alias 'in'
 
         if (Current.Kind != TokenKind.Identifier)
@@ -317,6 +358,7 @@ internal sealed class UnitParser
 
         var entity = Current.Text;
         _pos++;
+        CheckAlias(aliasToken, $"from {alias} in {entity}");
 
         return (alias, entity);
     }
@@ -423,16 +465,7 @@ internal sealed class UnitParser
             }
 
             var bindingName = Current.Text;
-
-            if (ReservedName(bindingName) is { } reason)
-            {
-                ReportName(Current, bindingName, reason);
-            }
-            else if (_parameterNames.Contains(bindingName) || _bindingNames.Contains(bindingName))
-            {
-                ReportName(Current, bindingName, "a parameter or another binding already has it");
-            }
-
+            CheckBindingName(Current);
             _pos++;
             if (
                 !Expect(TokenKind.Equals, "'=' after the with-binding name")
@@ -443,7 +476,10 @@ internal sealed class UnitParser
                 return null;
             }
 
+            _declaringBinding = bindingName;
             var bound = ParseCommandCore(bindingName, parameters);
+            _declaringBinding = null;
+
             if (bound is null || !Expect(TokenKind.RightParen, "')' to close the bound command"))
             {
                 RecoverToUnitEnd();
@@ -516,10 +552,20 @@ internal sealed class UnitParser
         var entity = Current.Text;
         _pos++;
 
+        var aliasToken = Current;
         var alias = ParseAlias(entity);
+
         if (alias is null)
         {
             return null;
+        }
+
+        var written = $"{kind.ToString().ToLowerInvariant()} {entity} {alias}";
+        CheckAlias(aliasToken, written);
+
+        if (_declaringBinding is not null)
+        {
+            _boundAliases[alias] = written;
         }
 
         var assignments = new List<Assignment>();
@@ -621,8 +667,55 @@ internal sealed class UnitParser
                 or "and"
                 or "or";
 
+    // The alias of a row is a name of the scope of its command, which sees the parameters and the bindings around it.
+    private void CheckAlias(Token token, string subject)
+    {
+        var alias = token.Text;
+
+        var other =
+            _parameterNames.Contains(alias) ? "parameter"
+            : alias == _declaringBinding || _bindingNames.Contains(alias) ? "'with' binding"
+            : null;
+
+        if (other is not null)
+        {
+            ReportName(token, alias, SharedByAlias(subject, other, alias));
+        }
+    }
+
+    private void CheckBindingName(Token token)
+    {
+        var name = token.Text;
+
+        if (ReservedName(name) is { } reason)
+        {
+            ReportName(token, name, reason);
+        }
+        else if (_parameterNames.Contains(name))
+        {
+            ReportName(
+                token,
+                name,
+                $"the parameter '{name}' and the 'with' binding '{name}' are two names of one scope; rename one of them"
+            );
+        }
+        else if (_bindingNames.Contains(name))
+        {
+            ReportName(
+                token,
+                name,
+                $"two 'with' bindings are named '{name}' in one scope; rename one of them"
+            );
+        }
+        else if (_boundAliases.TryGetValue(name, out var subject))
+        {
+            ReportName(token, name, SharedByAlias(subject, "'with' binding", name));
+        }
+    }
+
     private void DeclareScope(List<QueryParameter> parameters)
     {
+        _boundAliases.Clear();
         _bindingNames.Clear();
         _parameterNames.Clear();
         _parameterNames.UnionWith(parameters.Select(x => x.Name));
@@ -641,7 +734,7 @@ internal sealed class UnitParser
         }
     }
 
-    // parameters := '@' name ':' ['optional'] type (',' …)* ')' (FR-010, FR-022, FR-023)
+    // parameters := name ':' ['optional'] type (',' …)* ')' (FR-010, FR-022, FR-023)
     private List<QueryParameter> ParseParameters()
     {
         var parameters = new List<QueryParameter>();
@@ -649,18 +742,13 @@ internal sealed class UnitParser
 
         while (Current.Kind != TokenKind.RightParen && Current.Kind != TokenKind.EndOfFile)
         {
-            if (Current.Kind is not (TokenKind.Parameter or TokenKind.Identifier))
+            if (Current.Kind != TokenKind.Identifier)
             {
-                Error("expected a parameter written '@name'");
+                Error("expected a parameter name");
                 break;
             }
 
             var declaration = Current;
-
-            if (declaration.Kind == TokenKind.Identifier)
-            {
-                ReportUnprefixed(declaration);
-            }
 
             _pos++;
             Expect(TokenKind.Colon, "':' between the parameter name and its type");
@@ -770,19 +858,7 @@ internal sealed class UnitParser
     private void ReportName(Token token, string name, string reason) =>
         _diagnostics.Add(Located(DiagnosticDescriptors.UnusableName, token, name, reason));
 
-    private void ReportUnprefixed(Token token) =>
-        _diagnostics.Add(Located(DiagnosticDescriptors.UnprefixedParameter, token, token.Text));
-
-    private void ReportUnprefixed(string name, LocationInfo location) =>
-        _diagnostics.Add(
-            new DiagnosticInfo(
-                DiagnosticDescriptors.UnprefixedParameter,
-                location,
-                new EquatableArray<string>([name])
-            )
-        );
-
-    // where := expression ('when' '@' name ('&&' '@' name)*)? (016 FR-001, FR-012)
+    // where := expression ('when' name ('&&' name)*)? (016 FR-001, FR-012)
     // Returns false after reporting why there is no clause.
     private bool ParseWherePredicate(List<WhereClause> filters)
     {
@@ -809,7 +885,7 @@ internal sealed class UnitParser
         return true;
     }
 
-    // page := ('skip' | 'take') (integer | '@' name) ('when' …)? (016 FR-014). The current token is the keyword.
+    // page := ('skip' | 'take') (integer | name) ('when' …)? (016 FR-014). The current token is the keyword.
     // Returns null after reporting why there is no clause.
     private PageBound? ParsePageBound()
     {
@@ -840,23 +916,17 @@ internal sealed class UnitParser
     // The integer or the parameter of a 'skip' or 'take', or null after reporting why there is none.
     private (ParameterExpression? Parameter, int Literal)? ParsePageValue(string keyword)
     {
-        if (Current.Kind == TokenKind.Parameter)
-        {
-            var parameter = new ParameterExpression(Current.Text, LocationOf(Current));
-            _pos++;
-            return (parameter, 0);
-        }
-
         if (Current.Text == "-" && Peek().Kind == TokenKind.Number)
         {
             ReportNegativePageBound(keyword);
             return null;
         }
 
-        if (IsUnprefixedParameter())
+        if (StartsName())
         {
-            ReportUnprefixed(Current);
-            return null;
+            var parameter = new ParameterExpression(Current.Text, LocationOf(Current));
+            _pos++;
+            return (parameter, 0);
         }
 
         if (
@@ -894,20 +964,17 @@ internal sealed class UnitParser
         );
     }
 
-    private bool IsUnprefixedParameter() =>
-        Current.Kind == TokenKind.Identifier && _parameterNames.Contains(Current.Text);
+    // Whether the word where a value is expected names one; it may be no parameter, which the scope then reports.
+    private bool StartsName() =>
+        Current.Kind == TokenKind.Identifier
+        && Peek().Kind != TokenKind.Dot
+        && (_parameterNames.Contains(Current.Text) || !IsReserved(Current.Text));
 
     private bool ParseGuards(List<ParameterExpression> guards)
     {
         do
         {
-            if (IsUnprefixedParameter())
-            {
-                ReportUnprefixed(Current);
-                return false;
-            }
-
-            if (Current.Kind != TokenKind.Parameter)
+            if (!StartsName())
             {
                 Error(
                     $"'when' takes one parameter, or several joined by '&&', but found '{Describe(Current)}'"
@@ -982,7 +1049,9 @@ internal sealed class UnitParser
 
         if (Peek().Kind != TokenKind.Dot)
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.UnqualifiedMember, Current, first));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UnqualifiedMember, Current, first, subjectAlias)
+            );
             _pos++;
             return null;
         }
@@ -1006,7 +1075,9 @@ internal sealed class UnitParser
 
         if (first != subjectAlias)
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.UndeclaredAlias, aliasToken, first));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UndeclaredAlias, aliasToken, first, string.Empty)
+            );
             return null;
         }
 
@@ -1036,7 +1107,9 @@ internal sealed class UnitParser
         // Unqualified member: `email` without `.column` after it.
         if (Peek().Kind != TokenKind.Dot)
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.UnqualifiedMember, Current, first));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UnqualifiedMember, Current, first, subjectAlias)
+            );
             _pos++;
             return null;
         }
@@ -1055,7 +1128,9 @@ internal sealed class UnitParser
 
         if (first != subjectAlias)
         {
-            _diagnostics.Add(Located(DiagnosticDescriptors.UndeclaredAlias, Current, first));
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.UndeclaredAlias, Current, first, string.Empty)
+            );
             return null;
         }
 
@@ -1123,7 +1198,12 @@ internal sealed class UnitParser
             if (selectedAlias != alias)
             {
                 _diagnostics.Add(
-                    Located(DiagnosticDescriptors.UndeclaredAlias, _tokens[_pos - 1], selectedAlias)
+                    Located(
+                        DiagnosticDescriptors.UndeclaredAlias,
+                        _tokens[_pos - 1],
+                        selectedAlias,
+                        string.Empty
+                    )
                 );
                 return false;
             }
@@ -1220,9 +1300,7 @@ internal sealed class UnitParser
             _pos++;
             if (selected != alias)
             {
-                _diagnostics.Add(
-                    Located(DiagnosticDescriptors.UndeclaredAlias, _tokens[_pos - 1], selected)
-                );
+                ReportNotTheRow(_tokens[_pos - 1], alias);
                 return false;
             }
 
@@ -1234,6 +1312,17 @@ internal sealed class UnitParser
         );
         return false;
     }
+
+    // A name alone where the row is expected may be a member without its alias.
+    private void ReportNotTheRow(Token token, string alias) =>
+        _diagnostics.Add(
+            Located(
+                DiagnosticDescriptors.UndeclaredAlias,
+                token,
+                token.Text,
+                $"; write '{alias}' for the row, or '{alias}.{token.Text}' for a member"
+            )
+        );
 
     // shape-block := '{' shape-node (','? shape-node)* '}' ; shape-node := IDENT | IDENT ':' shape-block
     // (009 US1; bare field/reference names — resolved against the node's entity by the validator/emitter).
@@ -1340,9 +1429,7 @@ internal sealed class UnitParser
         _pos++;
         if (selected != alias)
         {
-            _diagnostics.Add(
-                Located(DiagnosticDescriptors.UndeclaredAlias, _tokens[_pos - 1], selected)
-            );
+            ReportNotTheRow(_tokens[_pos - 1], alias);
             return null;
         }
 
@@ -1467,7 +1554,12 @@ internal sealed class UnitParser
                 x.Text,
                 x.Location
             ),
-            NameExpression { Segments.Count: 1 } x => BindingReference(x.Segments[0]),
+            NameExpression { Segments.Count: 1 } x
+                when _bindingNames.Contains(x.Segments[0].Text) => new CommandValue(
+                CommandValueKind.WithRef,
+                x.Segments[0].Text,
+                x.Location
+            ),
             var x => new CommandValue(CommandValueKind.Computed, string.Empty, x.Location, x),
         };
     }
@@ -1489,34 +1581,6 @@ internal sealed class UnitParser
         Expect(TokenKind.RightParen, "')' to close the native function call");
 
         return new CommandValue(CommandValueKind.NativeCall, function);
-    }
-
-    // A bare name in a value position is a `with` binding (FR-021); a parameter carries '@'.
-    private CommandValue? BindingReference(NameSegment name)
-    {
-        if (_bindingNames.Contains(name.Text))
-        {
-            return new CommandValue(CommandValueKind.WithRef, name.Text, name.Location);
-        }
-
-        if (_parameterNames.Contains(name.Text))
-        {
-            ReportUnprefixed(name.Text, name.Location);
-        }
-        else
-        {
-            _diagnostics.Add(
-                new DiagnosticInfo(
-                    DiagnosticDescriptors.SyntaxError,
-                    name.Location,
-                    new EquatableArray<string>([
-                        $"'{name.Text}' is not a `with` binding; a parameter is written '@{name.Text}'",
-                    ])
-                )
-            );
-        }
-
-        return null;
     }
 
     // Detects a removed 002 form appearing where a clause keyword was expected, emitting ORM020.
@@ -1558,8 +1622,14 @@ internal sealed class UnitParser
 
     private bool IsOrderBy() => IsKeyword("order") && Peek().Text == "by";
 
+    private static string SharedByAlias(string subject, string other, string name) =>
+        $"the alias of '{subject}' and the {other} '{name}' are two names of one scope; rename one of them";
+
+    // The words of the language are read by where they are, so only those that start a value are no name.
     private static string? ReservedName(string name) =>
-        name == "cancellationToken" ? "the generated method already has it"
+        name is "true" or "false" or "null" ? "it is a value of the language"
+        : name == "not" ? "it is read as an operator before a value"
+        : name == "cancellationToken" ? "the generated method already has it"
         : name.StartsWith("__", System.StringComparison.Ordinal)
             ? "names starting with '__' belong to the generated code"
         : null;

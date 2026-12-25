@@ -21,7 +21,7 @@ public sealed class InstantLiteralTests
         var result = Run(
             $$"""
             entity Event { id: Int { constraint primary; } at: DateTime; }
-            mutation m(@id: Int) { insert Event e { e.id = @id e.at = {{literal}} } }
+            mutation m(id: Int) { insert Event e { e.id = id e.at = {{literal}} } }
             """
         );
 

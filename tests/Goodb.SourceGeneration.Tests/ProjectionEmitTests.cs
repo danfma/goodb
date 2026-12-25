@@ -24,9 +24,9 @@ public sealed class ProjectionEmitTests
     private const string Queries = """
         module catalog;
 
-        query widget_names(@min: Int) {
+        query widget_names(min: Int) {
           from w in Widget
-          where w.quantity >= @min
+          where w.quantity >= min
           order by w.name ascending
           select {
             w.id
@@ -34,9 +34,9 @@ public sealed class ProjectionEmitTests
           }
         }
 
-        query all_widgets(@min: Int) {
+        query all_widgets(min: Int) {
           from w in Widget
-          where w.quantity >= @min
+          where w.quantity >= min
           order by w.quantity descending
           select w
         }

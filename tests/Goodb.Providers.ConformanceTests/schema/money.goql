@@ -53,43 +53,43 @@ entity Budget {
   constraint check (total < 12345678901234567890);
 }
 
-mutation add_budget(@id: Int, @total: Decimal, @spent: Decimal) {
+mutation add_budget(id: Int, total: Decimal, spent: Decimal) {
   insert Budget b {
-    b.id = @id
-    b.total = @total
-    b.spent = @spent
+    b.id = id
+    b.total = total
+    b.spent = spent
   }
 }
 
-mutation add_debt(@id: Int, @balance: Decimal) {
+mutation add_debt(id: Int, balance: Decimal) {
   insert Debt d {
-    d.id = @id
-    d.balance = @balance
+    d.id = id
+    d.balance = balance
   }
 }
 
-mutation add_product(@id: Int, @price: Decimal) {
+mutation add_product(id: Int, price: Decimal) {
   insert Product p {
-    p.id = @id
-    p.price = @price
+    p.id = id
+    p.price = price
     p.stock = 0
   }
 }
 
-mutation add_item(@id: Int, @product: Int, @cost: Decimal) {
+mutation add_item(id: Int, product: Int, cost: Decimal) {
   insert Item i {
-    i.id = @id
-    i.product = @product
-    i.cost = @cost
+    i.id = id
+    i.product = product
+    i.cost = cost
   }
 }
 
-mutation purge_cheaper(@limit: Decimal) {
-  delete Product p where p.price < @limit
+mutation purge_cheaper(limit: Decimal) {
+  delete Product p where p.price < limit
 }
 
-mutation reprice(@min: Decimal) {
-  update Product p where p.price >= @min set { p.stock = 999 }
+mutation reprice(min: Decimal) {
+  update Product p where p.price >= min set { p.stock = 999 }
 }
 
 query products_by_price() {
@@ -104,137 +104,137 @@ query products_by_price_down() {
   select p
 }
 
-query above(@x: Decimal) {
+query above(x: Decimal) {
   from p in Product
-  where p.price > @x
+  where p.price > x
   order by p.price ascending
   select p
 }
 
-query at_least(@x: Decimal) {
+query at_least(x: Decimal) {
   from p in Product
-  where p.price >= @x
+  where p.price >= x
   order by p.price ascending
   select p
 }
 
-query below(@x: Decimal) {
+query below(x: Decimal) {
   from p in Product
-  where p.price < @x
+  where p.price < x
   order by p.price ascending
   select p
 }
 
-query at_most(@x: Decimal) {
+query at_most(x: Decimal) {
   from p in Product
-  where p.price <= @x
+  where p.price <= x
   order by p.price ascending
   select p
 }
 
-query priced(@x: Decimal) {
+query priced(x: Decimal) {
   from p in Product
-  where p.price == @x
+  where p.price == x
   order by p.id ascending
   select p
 }
 
-query not_priced(@x: Decimal) {
+query not_priced(x: Decimal) {
   from p in Product
-  where p.price != @x
+  where p.price != x
   order by p.price ascending
   select p
 }
 
-query search_products(@x: optional Decimal) {
+query search_products(x: optional Decimal) {
   from p in Product
-  where p.price > @x when @x
+  where p.price > x when x
   order by p.price ascending
   select p
 }
 
-query items_of_products_above(@x: Decimal) {
+query items_of_products_above(x: Decimal) {
   from i in Item
-  where i.product.price > @x
+  where i.product.price > x
   order by i.cost ascending
   select i { id, product: { price } }
 }
 
-query item_prices_above(@x: Decimal) {
+query item_prices_above(x: Decimal) {
   from i in Item
-  where i.cost > @x
+  where i.cost > x
   order by i.cost ascending
   select { id = i.id, price = i.product.price }
 }
 
-query product_items(@id: Int) {
+query product_items(id: Int) {
   from p in Product
-  where p.id == @id
+  where p.id == id
   select p { items: { cost } }
 }
 
-mutation add_tariff(@id: Decimal, @label: String) {
+mutation add_tariff(id: Decimal, label: String) {
   insert Tariff t {
-    t.id = @id
-    t.label = @label
+    t.id = id
+    t.label = label
   }
 }
 
-mutation add_rate(@id: Int, @tariff: Decimal) {
+mutation add_rate(id: Int, tariff: Decimal) {
   insert Rate r {
-    r.id = @id
-    r.tariff = @tariff
+    r.id = id
+    r.tariff = tariff
   }
 }
 
-query rate_card(@id: Int) {
+query rate_card(id: Int) {
   from r in Rate
-  where r.id == @id
+  where r.id == id
   select r { tariff: { label } }
 }
 
-mutation add_ledger(@id: Int, @amount: Decimal) {
+mutation add_ledger(id: Int, amount: Decimal) {
   insert Ledger l {
-    l.id = @id
-    l.amount = @amount
+    l.id = id
+    l.amount = amount
   }
 }
 
 # A literal is the same Decimal as a parameter, however it is spelled.
-mutation add_ledger_literal(@id: Int) {
+mutation add_ledger_literal(id: Int) {
   insert Ledger l {
-    l.id = @id
+    l.id = id
     l.amount = 1
   }
 }
 
-mutation add_ledger_quoted(@id: Int) {
+mutation add_ledger_quoted(id: Int) {
   insert Ledger l {
-    l.id = @id
+    l.id = id
     l.amount = "2.500"
   }
 }
 
-mutation add_ledger_precise(@id: Int) {
+mutation add_ledger_precise(id: Int) {
   insert Ledger l {
-    l.id = @id
+    l.id = id
     l.amount = 0.1234567890123456789012345678
   }
 }
 
-query ledger_of(@amount: Decimal) {
+query ledger_of(amount: Decimal) {
   from l in Ledger
-  where l.amount == @amount
+  where l.amount == amount
   select l
 }
 
-mutation add_limit(@id: Int, @share: Decimal, @large: Decimal, @used: Decimal, @ceiling: Decimal) {
+mutation add_limit(id: Int, share: Decimal, large: Decimal, used: Decimal, ceiling: Decimal) {
   insert Limit l {
-    l.id = @id
-    l.share = @share
-    l.large = @large
-    l.used = @used
-    l.ceiling = @ceiling
+    l.id = id
+    l.share = share
+    l.large = large
+    l.used = used
+    l.ceiling = ceiling
   }
 }
 
@@ -245,24 +245,24 @@ query product_ids_by_price() {
   select { p.id }
 }
 
-query product_ids_above(@x: Decimal) {
+query product_ids_above(x: Decimal) {
   from p in Product
-  where p.price > @x
+  where p.price > x
   order by p.price ascending
   select { p.id }
 }
 
 # Lists, optional bounds and pages of Decimal values, and filters through a relationship on one.
-query priced_in(@prices: List<Decimal>) {
+query priced_in(prices: List<Decimal>) {
   from p in Product
-  where p.price in @prices
+  where p.price in prices
   order by p.id
   select p
 }
 
-query priced_outside(@prices: List<Decimal>) {
+query priced_outside(prices: List<Decimal>) {
   from p in Product
-  where p.price not in @prices
+  where p.price not in prices
   order by p.id
   select p
 }
@@ -274,41 +274,41 @@ query priced_in_literals() {
   select p
 }
 
-query stocked_in(@values: List<Decimal>) {
+query stocked_in(values: List<Decimal>) {
   from p in Product
-  where p.stock in @values
+  where p.stock in values
   order by p.id
   select p
 }
 
-query priced_in_counts(@values: List<Int>) {
+query priced_in_counts(values: List<Int>) {
   from p in Product
-  where p.price in @values
+  where p.price in values
   order by p.id
   select p
 }
 
-query price_between(@min: optional Decimal, @max: optional Decimal) {
+query price_between(min: optional Decimal, max: optional Decimal) {
   from p in Product
-  where p.price >= @min when @min
-  where p.price <= @max when @max
+  where p.price >= min when min
+  where p.price <= max when max
   order by p.price
   select p
 }
 
-query price_page(@offset: Int, @size: Int) {
+query price_page(offset: Int, size: Int) {
   from p in Product
   order by p.price descending
-  skip @offset
-  take @size
+  skip offset
+  take size
   select p
 }
 
-query price_page_with_items(@offset: Int, @size: Int) {
+query price_page_with_items(offset: Int, size: Int) {
   from p in Product
   order by p.price descending
-  skip @offset
-  take @size
+  skip offset
+  take size
   select p { id, items: { cost } }
 }
 
@@ -326,83 +326,84 @@ query stock_under_price() {
   select p
 }
 
-query priced_when_count_is_below(@count: Int, @limit: Decimal) {
+# No id is negative, so what these ask of the values decides alone.
+query priced_when_count_is_below(count: Int, limit: Decimal) {
   from p in Product
-  where @count < @limit
+  where p.id < 0 || count < limit
   order by p.id
   select p
 }
 
-query priced_when_limit_is_above(@count: Int, @limit: Decimal) {
+query priced_when_limit_is_above(count: Int, limit: Decimal) {
   from p in Product
-  where @limit > @count
+  where p.id < 0 || limit > count
   order by p.id
   select p
 }
 
-query priced_when_count_is_listed(@count: Int, @values: List<Decimal>) {
+query priced_when_count_is_listed(count: Int, values: List<Decimal>) {
   from p in Product
-  where @count in @values
+  where p.id < 0 || count in values
   order by p.id
   select p
 }
 
-query priced_when_limit_is_listed(@limit: Decimal, @values: List<Int>) {
+query priced_when_limit_is_listed(limit: Decimal, values: List<Int>) {
   from p in Product
-  where @limit in @values
+  where p.id < 0 || limit in values
   order by p.id
   select p
 }
 
 query priced_when_three_is_below() {
   from p in Product
-  where 3 < 2.5
+  where p.id < 0 || 3 < 2.5
   order by p.id
   select p
 }
 
 query priced_when_one_is_below() {
   from p in Product
-  where 1 < 2.5
+  where p.id < 0 || 1 < 2.5
   order by p.id
   select p
 }
 
-mutation cost_items_of_products_above(@price: Decimal, @cost: Decimal) {
+mutation cost_items_of_products_above(price: Decimal, cost: Decimal) {
   update Item i
-  where i.product.price > @price
-  set { i.cost = @cost }
+  where i.product.price > price
+  set { i.cost = cost }
 }
 
-mutation delete_items_of_products_below(@price: Decimal) {
+mutation delete_items_of_products_below(price: Decimal) {
   delete Item i
-  where i.product.price < @price
+  where i.product.price < price
 }
 
-query priced_when_grouped_count_is_below(@count: Int, @limit: Decimal) {
+query priced_when_grouped_count_is_below(count: Int, limit: Decimal) {
   from p in Product
-  where (@count) < @limit
+  where p.id < 0 || (count) < limit
   order by p.id
   select p
 }
 
 query priced_when_grouped_three_is_below() {
   from p in Product
-  where ((3)) < 2.5
+  where p.id < 0 || ((3)) < 2.5
   order by p.id
   select p
 }
 
-query priced_when_grouped_count_is_listed(@count: Int, @values: List<Decimal>) {
+query priced_when_grouped_count_is_listed(count: Int, values: List<Decimal>) {
   from p in Product
-  where (@count) in @values
+  where p.id < 0 || (count) in values
   order by p.id
   select p
 }
 
-query priced_when_grouped_one_is_written(@limit: Decimal) {
+query priced_when_grouped_one_is_written(limit: Decimal) {
   from p in Product
-  where (@limit) in [1, 2]
+  where p.id < 0 || (limit) in [1, 2]
   order by p.id
   select p
 }
