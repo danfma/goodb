@@ -92,8 +92,8 @@ internal sealed class EntityCatalog
     }
 
     /// <summary>
-    /// Whether what was asked for is an entity that lacks members for a broken alias: what would be found wrong with a
-    /// unit that reaches it follows from the alias (035).
+    /// Whether what was asked for is an entity that lacks members for a broken alias or a refused trait: what would be
+    /// found wrong with a unit that reaches it follows from that (035).
     /// </summary>
     public bool ReachedLackingEntity { get; private set; }
 

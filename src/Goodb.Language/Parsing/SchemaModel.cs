@@ -18,12 +18,12 @@ internal sealed record SchemaModel(
 )
 {
     /// <summary>
-    /// Whether something of the file is left out for naming an alias that is reported in another place (035).
+    /// Whether something of the file is left out for naming an alias or a trait that is reported in another place (035).
     /// </summary>
-    public bool UsesBrokenAlias { get; init; }
+    public bool LeavesMembersOut { get; init; }
 
     /// <summary>Whether the schema is free of error-severity diagnostics and safe to emit.</summary>
-    public bool IsValid => Diagnostics.Count == 0 && !UsesBrokenAlias;
+    public bool IsValid => Diagnostics.Count == 0 && !LeavesMembersOut;
 }
 
 /// <summary>The standard-library kind of a constraint (Feature 012, EdgeQL-inspired).</summary>
@@ -112,7 +112,9 @@ internal sealed record EntityModel(
     LocationInfo? NameLocation = null
 )
 {
-    /// <summary>Whether a broken alias left out a member of it, its own or an inherited one (035).</summary>
+    /// <summary>
+    /// Whether a broken alias or a refused trait left out a member of it, its own or an inherited one (035).
+    /// </summary>
     public bool LacksMembers { get; init; }
 
     /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>
