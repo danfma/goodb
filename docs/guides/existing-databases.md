@@ -36,6 +36,42 @@ A name given this way is used exactly as written, in every statement. The C# nam
 table is `"tbl_works"`, and an entity without `db("…")` is `"shelf.work"`
 ([SQLite table names](goodbql-schema.md#table-names-on-sqlite)).
 
+### Schemas
+
+The PostgreSQL schema can be named too, for the module or for one table:
+
+```dql
+module sales db("public");
+
+entity Customer db("legacy", "tb_customers") {
+  id: Int { constraint primary; }
+  orders: Set<Order>;
+}
+
+entity Order db("tb_orders") {
+  id: Int { constraint primary; }
+  customer: Customer;
+}
+
+entity Note {
+  id: Int { constraint primary; }
+}
+```
+
+| Entity | PostgreSQL | SQLite |
+| --- | --- | --- |
+| `Customer` | `"legacy"."tb_customers"` | `"tb_customers"` |
+| `Order` | `"public"."tb_orders"` | `"tb_orders"` |
+| `Note` | `"public"."note"` | `"public.note"` |
+
+- With one name, `db("…")` on an entity is the table, in the schema of the module. With two, the first is the schema.
+- The C# namespace still comes from the name of the module, here `Sales`.
+- References work across schemas, foreign keys included.
+- Each file of the module that declares entities has to write the same `db("…")` after `module` (`ORM100`). A file of
+  queries and mutations alone may leave it out.
+- Two entities that come to one table on either database are a build error (`ORM013`): two-part names that differ only
+  in the schema are one table on SQLite.
+
 ## What Has To Fit
 
 Goodb does not read the database to check it against the schema, so these are yours to check:
@@ -59,7 +95,9 @@ writer: Writer { annotation column("author_ref"); }
 
 A collection (`works: Set<Work>`) has no column of its own: it is the other side of the reference in `Work`.
 
-`EnsureCreated` creates the tables that are missing and leaves a table that exists as it is, without adding constraints to it.
+`EnsureCreated` creates the schemas and tables that are missing and leaves a table that exists as it is, without adding
+constraints to it. A role that may not create schemas can use `public`. Any other schema that the module names needs the
+right to create schemas in the database, even when the schema is there: PostgreSQL asks for it before it looks.
 
 ## Migrations: The Baseline
 

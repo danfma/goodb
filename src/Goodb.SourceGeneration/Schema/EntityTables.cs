@@ -7,10 +7,13 @@ namespace Goodb.SourceGeneration.Schema;
 /// <summary>The one place that says what table an entity is.</summary>
 internal static class EntityTables
 {
-    /// <summary>The table of <paramref name="entity"/>, of a module whose database schema is <paramref name="schema"/>.</summary>
+    /// <summary>
+    /// The table of <paramref name="entity"/>: in the schema that <c>db("…")</c> gives the entity or its module, or
+    /// else in <paramref name="schema"/>, the one derived from the name of the module.
+    /// </summary>
     public static TableRef Of(EntityModel entity, string schema, NamingConvention convention) =>
         new(
-            schema,
+            entity.SchemaOverride ?? schema,
             NamingConventions.Resolve(entity.Name, entity.NameOverride, convention),
             IsNameExplicit: !string.IsNullOrEmpty(entity.NameOverride)
         );

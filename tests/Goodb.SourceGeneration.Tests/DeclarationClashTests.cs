@@ -99,7 +99,6 @@ public sealed class DeclarationClashTests
     [Arguments("module a_b; entity C", "module a; entity B_C")]
     [Arguments("module a_b; entity C", "module a; entity Other db(\"b_c\")")]
     [Arguments("module app; entity User", "module web; entity Other db(\"user\")")]
-    [Arguments("module app; entity A db(\"users\")", "module app; entity Users")]
     [Arguments("module app; entity A db(\"é\")", "module app; entity B db(\"É\")")]
     public async Task Entities_of_two_table_names_on_SQLite_are_accepted(string one, string two)
     {
@@ -108,6 +107,24 @@ public sealed class DeclarationClashTests
         var result = Run(new("schema/one.goql", one + body), new("other/two.goql", two + body));
 
         await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    // The schema of the module keeps the two apart on SQLite, where db("…") is the whole name, and not on PostgreSQL.
+    [Test]
+    public async Task A_name_from_db_that_PostgreSQL_has_already_is_reported()
+    {
+        const string body = " { id: Int { constraint primary; } }";
+
+        var result = Run(
+            new("schema/one.goql", "module app; entity A db(\"users\")" + body),
+            new("other/two.goql", "module app; entity Users" + body)
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM013"]);
+
+        await Assert
+            .That(result.Diagnostics[0].GetMessage(CultureInfo.InvariantCulture))
+            .Contains("'app.users' on PostgreSQL");
     }
 
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>

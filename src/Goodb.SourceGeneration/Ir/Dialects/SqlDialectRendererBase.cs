@@ -55,6 +55,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Renders what a collection puts in the select list: exactly one entry per column (018).</summary>
     protected abstract IReadOnlyList<string> RenderCollection(CollectionItem collection);
 
+    protected virtual string CreateSchema(string schema) =>
+        "CREATE SCHEMA IF NOT EXISTS " + Quote(schema);
+
     public virtual string QualifyTable(TableRef table) =>
         table.Schema is null ? Quote(table.Name) : Quote(table.Schema) + "." + Quote(table.Name);
 
@@ -67,7 +70,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             DeleteStatement delete => RenderDelete(delete),
             UpdateStatement update => RenderUpdate(update),
             CreateSchemaStatement createSchema => RendersCreateSchema
-                ? "CREATE SCHEMA IF NOT EXISTS " + Quote(createSchema.Schema)
+                ? CreateSchema(createSchema.Schema)
                 : string.Empty,
             CreateTableStatement createTable => RenderCreateTable(createTable),
             AddForeignKeysStatement add => RenderAddForeignKeys(add),

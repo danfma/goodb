@@ -567,6 +567,26 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Two entities would be one table on PostgreSQL, and not on SQLite.</summary>
+    public static readonly DiagnosticDescriptor SharedSchemaTableName = new(
+        id: "ORM013",
+        title: "Database name collision",
+        messageFormat: "Entities {0} are both the table '{1}' on PostgreSQL; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The files of one module give it different database schemas.</summary>
+    public static readonly DiagnosticDescriptor ModuleSchemaDisagreement = new(
+        id: "ORM100",
+        title: "Module given two database schemas",
+        messageFormat: "The files of module '{0}' do not agree on its database schema: {1}; write the same db(\"…\") in each file that declares its entities",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary><c>std::now()</c>, an instant, is assigned to a member that cannot hold one.</summary>
     public static readonly DiagnosticDescriptor NowOfAnotherType = new(
         id: "ORM058",

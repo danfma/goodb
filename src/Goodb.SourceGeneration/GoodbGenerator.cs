@@ -71,6 +71,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 var clashes = EntityDeclarations
                     .Repeated(allSchemas)
+                    .Concat(EntityDeclarations.DisagreeingOnSchema(allSchemas))
                     .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming));
 
                 foreach (var diagnostic in clashes)
@@ -396,7 +397,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             parse.ModuleName,
             file.Path,
             new EquatableArray<EntityModel>([.. parse.Entities]),
-            new EquatableArray<DiagnosticInfo>([.. diagnostics])
+            new EquatableArray<DiagnosticInfo>([.. diagnostics]),
+            parse.ModuleSchema
         );
     }
 

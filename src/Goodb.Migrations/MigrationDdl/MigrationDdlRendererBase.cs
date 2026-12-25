@@ -29,6 +29,9 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
 
     protected abstract string QualifyTable(string? schema, string name, bool isNameExplicit);
 
+    protected virtual string CreateSchema(string schema) =>
+        $"CREATE SCHEMA IF NOT EXISTS {Quote(schema)}";
+
     /// <summary>
     /// Makes <paramref name="addition"/> run only when <paramref name="table"/> has no constraint of that name;
     /// <see langword="null"/> for a dialect that adds no constraint to a table that exists.
@@ -45,7 +48,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
         operation switch
         {
             CreateSchemaOperation op => RendersCreateSchema
-                ? $"CREATE SCHEMA IF NOT EXISTS {Quote(op.Schema)}"
+                ? CreateSchema(op.Schema)
                 : null,
             CreateTableOperation op => RenderCreateTable(op.Table),
             DropTableOperation op =>

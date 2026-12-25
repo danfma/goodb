@@ -51,10 +51,10 @@ internal static class EntityBindingEmitter
                 $"internal static void Register() => {Abs}.Entities.EntityBindings.Register<{entity.Name}>(new {entity.Name}Binding());"
             )
             .Line()
-            .Line($"public string Schema => {Quote(schema)};")
+            .Line($"public string Schema => {Quote(tableRef.Schema!)};")
             .Line();
 
-        EmitCreateSchemaSql(writer, new CreateSchemaStatement(schema));
+        EmitCreateSchemaSql(writer, new CreateSchemaStatement(tableRef.Schema!));
         EmitCreateTableSql(writer, createTable);
         EmitForeignKeySql(writer, createTable);
         EmitMaterialize(writer, entity);

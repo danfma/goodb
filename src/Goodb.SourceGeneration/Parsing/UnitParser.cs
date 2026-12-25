@@ -75,6 +75,7 @@ internal sealed class UnitParser
             {
                 moduleName = Current.Text;
                 _pos++;
+                SkipModuleSchema();
                 Expect(TokenKind.Semicolon, "';' after the module declaration");
             }
             else
@@ -127,6 +128,25 @@ internal sealed class UnitParser
                     )
                 )
         );
+
+    // The database schema of the module is read, and checked, by the SchemaParser.
+    private void SkipModuleSchema()
+    {
+        if (!IsKeyword("db") || _tokens[_pos + 1].Kind != TokenKind.LeftParen)
+        {
+            return;
+        }
+
+        while (Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
+        {
+            _pos++;
+        }
+
+        if (Current.Kind == TokenKind.RightParen)
+        {
+            _pos++;
+        }
+    }
 
     // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).
     private void ParseGroup(List<QueryModel> queries, List<CommandModel> commands)
