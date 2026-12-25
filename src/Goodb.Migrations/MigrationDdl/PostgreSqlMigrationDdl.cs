@@ -47,7 +47,9 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
                 table,
                 drop.ConstraintName,
                 base.RenderDropConstraint(drop)!,
-                " AND contype = 'u'"
+                // One that a foreign key depends on stays: it cannot be dropped, and it takes nothing from the schema.
+                " AND contype = 'u' AND NOT EXISTS (SELECT 1 FROM pg_constraint f WHERE f.contype = 'f' "
+                    + "AND f.conindid = pg_constraint.conindid)"
             )
             : base.RenderDropConstraint(drop);
     }
@@ -76,6 +78,15 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
         );
     }
 
+    protected override string RenderRegexConstraint(ConstraintSnapshot constraint) =>
+        "CONSTRAINT "
+        + Quote(constraint.Name)
+        + " CHECK ("
+        + Quote(constraint.Columns[0])
+        + " ~ "
+        + Literal(constraint.CheckSql ?? string.Empty)
+        + ")";
+
     // Runs the statement, built with the name of the primary key in `key`, where the condition holds.
     private static string OnTheKey(string table, string condition, string statement) =>
         "DO $goodb$ DECLARE key name; BEGIN SELECT conname INTO key FROM pg_constraint WHERE conrelid = "
@@ -85,15 +96,6 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
         + " THEN EXECUTE "
         + statement
         + "; END IF; END $goodb$";
-
-    protected override string RenderRegexConstraint(ConstraintSnapshot constraint) =>
-        "CONSTRAINT "
-        + Quote(constraint.Name)
-        + " CHECK ("
-        + Quote(constraint.Columns[0])
-        + " ~ "
-        + Literal(constraint.CheckSql ?? string.Empty)
-        + ")";
 
     private static string When(
         string test,

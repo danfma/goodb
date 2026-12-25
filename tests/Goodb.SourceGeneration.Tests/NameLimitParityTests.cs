@@ -39,12 +39,17 @@ public sealed class NameLimitParityTests
 
     // The differ names the key a column declares as the generator names one declared on the entity.
     [Test]
-    [Arguments(58)]
-    [Arguments(59)]
-    [Arguments(63)]
-    public async Task The_generator_and_the_differ_name_the_key_of_a_column_alike(int bytes)
+    [Arguments("t", 58)]
+    [Arguments("t", 59)]
+    [Arguments("t", 63)]
+    [Arguments("é", 29)]
+    [Arguments("é", 31)]
+    public async Task The_generator_and_the_differ_name_the_key_of_a_column_alike(
+        string letter,
+        int count
+    )
     {
-        var table = new string('t', bytes);
+        var table = string.Concat(Enumerable.Repeat(letter, count));
         var listed = Generated(
             $$"""module app; entity E db("{{table}}") { a: Int; constraint primary on (a); }""",
             "ConstraintSnapshotKind.PrimaryKey"
