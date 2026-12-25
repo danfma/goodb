@@ -225,12 +225,6 @@ public sealed class SubqueryNestingLimitTests
         await Assert.That(result.GeneratedTrees.Sum(x => x.Length)).IsLessThan(200_000);
     }
 
-    // Comparisons joined as a balanced tree: many parts, few levels.
-    private static string Balanced(int from, int to) =>
-        to - from == 1
-            ? $"x.id == {from}"
-            : $"({Balanced(from, (from + to) / 2)} || {Balanced((from + to) / 2, to)})";
-
     // The length of a long text is computed once: written at each of its reads, the text would be written with it.
     [Test]
     public async Task The_length_of_a_long_text_read_often_is_computed_once()
@@ -246,6 +240,12 @@ public sealed class SubqueryNestingLimitTests
         await Assert.That(result.Diagnostics).IsEmpty();
         await Assert.That(result.GeneratedTrees.Sum(x => x.Length)).IsLessThan(200_000);
     }
+
+    // Comparisons joined as a balanced tree: many parts, few levels.
+    private static string Balanced(int from, int to) =>
+        to - from == 1
+            ? $"x.id == {from}"
+            : $"({Balanced(from, (from + to) / 2)} || {Balanced((from + to) / 2, to)})";
 
     private static async Task AssertReported(string query)
     {

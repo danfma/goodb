@@ -771,6 +771,14 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             InListExpr x => RenderMembership(x, numbered),
             IsNullExpr n => RenderExpr(n.Operand, numbered)
                 + (n.Negated ? " IS NOT NULL" : " IS NULL"),
+            _ => RenderOverRows(expr, numbered),
+        };
+
+    // Apart from the others: in a Debug build each arm takes room in the frame of its method, which a long expression
+    // enters hundreds of times.
+    private string RenderOverRows(SqlExpr expr, bool numbered) =>
+        expr switch
+        {
             ScalarExpr x => "(" + RenderBlock(x.Block, numbered) + ")",
             ExistsBlockExpr x => (x.Negated ? "NOT EXISTS (" : "EXISTS (")
                 + RenderBlock(x.Block, numbered)
