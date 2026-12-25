@@ -138,12 +138,7 @@ internal static class EntityDeclarations
             .Select(x => x.First())
             .GroupBy(x =>
                 (
-                    Namespace: Naming.ComputeNamespace(
-                        config.RootNamespace,
-                        config.ProjectDir,
-                        x.Schema.FilePath,
-                        x.Schema.ModuleName
-                    ),
+                    Namespace: config.NamespaceOf(x.Schema.FilePath, x.Schema.ModuleName),
                     x.Entity.Name
                 )
             )
