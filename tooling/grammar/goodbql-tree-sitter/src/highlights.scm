@@ -58,6 +58,7 @@
 "=" @operator
 "+=" @operator
 "=>" @operator
+"?." @operator
 "-=" @operator
 "?" @operator
 (negation_expression "-" @operator)
