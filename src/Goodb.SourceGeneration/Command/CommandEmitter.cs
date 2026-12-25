@@ -425,26 +425,15 @@ internal static class CommandEmitter
     }
 
     // The terminal command alone: the value of a binding is needed, so no row there is a failure and not null.
-    private static DiagnosticInfo? UntellableReturning(CommandModel command, CatalogEntity root)
-    {
-        if (
-            command.Kind == CommandKind.Insert
-            || command.Returning is not { Kind: ReturningKind.Scalar } returning
-        )
-        {
-            return null;
-        }
-
-        var member = returning.Members[0];
-
-        return root.Model.Properties.Any(x => x.Name == member.Name && x.IsNullable)
+    private static DiagnosticInfo? UntellableReturning(CommandModel command, CatalogEntity root) =>
+        command.Kind != CommandKind.Insert
+        && command.Returning?.LoneOptionalMember(root.Model) is { } member
             ? new DiagnosticInfo(
                 DiagnosticDescriptors.ReturningCannotTellNoRow,
                 member.Location,
                 new EquatableArray<string>([command.Name, command.Alias, member.Name])
             )
             : null;
-    }
 
     private static string EmitMethod(
         CommandModel command,

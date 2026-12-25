@@ -289,7 +289,10 @@ internal sealed record ComparedWholeExpr(
 /// </summary>
 internal sealed record FitExpr(SqlExpr Operand) : SqlExpr;
 
-/// <summary>A computed number kept within the range of a <c>Byte</c>, where the database holds a wider one.</summary>
+/// <summary>
+/// A computed number kept within the range of a <c>Byte</c>, where the database holds a wider one. It is the whole
+/// value of an assignment, never an operand, so it is written without parentheses.
+/// </summary>
 internal sealed record ByteRangeExpr(SqlExpr Operand) : SqlExpr;
 
 /// <summary>Two texts, one after the other.</summary>

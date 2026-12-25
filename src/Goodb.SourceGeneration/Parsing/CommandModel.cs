@@ -90,7 +90,18 @@ internal enum ReturningKind
 /// <summary>An explicit mutation <c>returning</c> shape. <see cref="Members"/> is empty for
 /// <see cref="ReturningKind.Entity"/>, a single member for <see cref="ReturningKind.Scalar"/>, and the
 /// projected members for <see cref="ReturningKind.Projection"/> (FR-008/FR-017).</summary>
-internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members);
+internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members)
+{
+    /// <summary>
+    /// The optional member that is all this returns, or null. Where there may be no row, a null of it would not say
+    /// whether there was one.
+    /// </summary>
+    public SelectedMember? LoneOptionalMember(EntityModel entity) =>
+        Kind == ReturningKind.Scalar
+        && entity.Properties.Any(x => x.Name == Members[0].Name && x.IsNullable)
+            ? Members[0]
+            : null;
+}
 
 /// <summary>How an assignment changes its member.</summary>
 internal enum AssignmentOperator

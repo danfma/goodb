@@ -656,10 +656,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     protected abstract string RenderFit(string sql);
 
     /// <summary>
-    /// Makes the statement fail for a number outside 0 to 255, for a dialect that otherwise stores it. The number is
-    /// written once, and NULL stays NULL.
+    /// Writes a number that a <c>Byte</c> takes. A dialect that can make the statement fail for one outside 0 to 255
+    /// does so, writing the number once and keeping NULL.
     /// </summary>
-    protected virtual string RenderByteRange(string sql) => sql;
+    protected abstract string RenderByteRange(string sql);
 
     // An operand that binds less tightly than the operation around it keeps its own grouping, as in the tree.
     private string RenderTerm(

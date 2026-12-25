@@ -57,13 +57,10 @@ internal sealed class ConflictClauseValidator(
     // Without the row there is nothing to tell an optional member that is missing from a row that existed.
     private IEnumerable<DiagnosticInfo> Ignored()
     {
-        if (
-            command.Returning is { Kind: ReturningKind.Scalar } returning
-            && _entity.Properties.Any(x => x.Name == returning.Members[0].Name && x.IsNullable)
-        )
+        if (command.Returning?.LoneOptionalMember(_entity) is { } member)
         {
             yield return Unsupported(
-                $"'returning' of the optional member '{returning.Members[0].Name}' after 'ignore' could not tell a missing value from a row that existed; return the row or a projection"
+                $"'returning' of the optional member '{member.Name}' after 'ignore' could not tell a missing value from a row that existed; return the row or a projection"
             );
         }
     }
