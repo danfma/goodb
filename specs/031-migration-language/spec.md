@@ -400,6 +400,8 @@ rename entity Customer to Client;
 - PostgreSQL does **not** rename constraints with a column or a table (verified: after renaming `customer.mail` to
   `client.email`, the names are still `customer_mail_key` and `customer_pkey`). The tool therefore also renames every
   constraint whose name it derived, so that a later `remove` finds it. A name given with `name:` stays.
+- The schema `public` is never dropped or renamed: `drop module` or `rename module` of a module in it runs nothing on the
+  schema.
 - A `rename` runs what the names in the database need, which is **nothing** when `@column` or `@table` keeps them. The
   migration still records it, because later data statements use the new name.
 - A `rename` and the `alter` that restates what it renamed, written right after it (in the same block for a member, as
@@ -608,6 +610,10 @@ The body is sent as it is, inside the transaction of the migration. It may hold 
 a statement that begins, ends or marks a transaction (`ORM238`): `BEGIN`, `START`, `COMMIT`, `END`, `ROLLBACK`, `ABORT`,
 `SAVEPOINT`, `RELEASE` and `PREPARE TRANSACTION`. The `BEGIN … END` of a SQLite trigger and the `BEGIN ATOMIC … END` of a
 PostgreSQL function are bodies, not statements. Nothing is substituted in it.
+
+On PostgreSQL the statements are sent **one at a time**, each as written, cut at the `;` that the scanner reads as the
+end of one (measured: the driver splits and rewrites a command itself, and misreads a `BEGIN ATOMIC` function; with a
+positional parameter it sends the text untouched, and PostgreSQL then takes one statement). A failure names the block.
 
 **Where the body ends.** At the `}` that matches the opening `{`, counting braces **outside** of the things that the named
 databases read as one piece:
@@ -1012,6 +1018,13 @@ columns** (as the key is today). A `check` has only its name: rename it once, wi
 constraints over the same columns, left by an earlier version, are both removed when the files have none left, except one a
 foreign key depends on. When the files remove one of two, the kept one is renamed only if the other name is not there;
 otherwise only the removed one is dropped.
+
+**What the lookup does not forgive.** A `check`, a `unique` or a key that the files rename or remove, and that the
+database holds under no name and no columns that find it, makes the statement fail (`ORM251`): a rule that was meant to
+go is not left behind in silence. A foreign key that `keep` removes, and `remove constraint "…"`, are "if it is there".
+
+**What PostgreSQL does not rename**, and nothing here does: the sequence behind a `@generated` column and an index made
+by hand keep their names when the table is renamed.
 
 ## The version of the language
 
