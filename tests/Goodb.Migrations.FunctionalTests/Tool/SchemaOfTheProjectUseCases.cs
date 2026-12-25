@@ -212,6 +212,25 @@ public sealed class SchemaOfTheProjectUseCases
         await Assert.That(migration).Contains("\"planner\"");
     }
 
+    // The property for several frameworks, with one in it.
+    [Test]
+    public async Task A_project_that_lists_a_single_framework()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks);
+        var file = solution.PathOf("App", "App.csproj");
+        var project = await File.ReadAllTextAsync(file);
+
+        await File.WriteAllTextAsync(
+            file,
+            project.Replace("TargetFramework>", "TargetFrameworks>", StringComparison.Ordinal)
+        );
+
+        var created = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
+    }
+
     // Its packages bring native libraries of every platform, which are not assemblies.
     [Test]
     public async Task A_project_with_native_libraries()

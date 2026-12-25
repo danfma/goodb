@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -7,10 +8,14 @@ using Goodb.Tool.CommandLine;
 namespace Goodb.Tool.Projects;
 
 /// <summary>The frameworks a project targets, as MSBuild names them.</summary>
-/// <param name="Several">The list of a project that targets several; empty otherwise.</param>
+/// <param name="Listed">Those of a project that lists them; empty for one that names its only one.</param>
 /// <param name="Identifier">The family of the framework.</param>
 /// <param name="Version">Its version, without the leading <c>v</c>.</param>
-internal sealed record TargetFramework(string Several, string Identifier, string Version);
+internal sealed record TargetFramework(
+    IReadOnlyList<string> Listed,
+    string Identifier,
+    string Version
+);
 
 /// <summary>Asks MSBuild about a project, with the configuration and framework of a request.</summary>
 internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest request)
@@ -22,7 +27,8 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
         );
 
         return new TargetFramework(
-            Property(answer, "TargetFrameworks"),
+            Property(answer, "TargetFrameworks")
+                .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             Property(answer, "TargetFrameworkIdentifier"),
             Property(answer, "TargetFrameworkVersion").TrimStart('v')
         );
@@ -99,7 +105,7 @@ internal sealed class ProjectEvaluation(ProjectFile project, ProjectRequest requ
     // Native libraries are listed too, and so are the copies for one platform, which the dependency resolver chooses
     // among when the project runs on it.
     private static bool IsAssembly(JsonElement item) =>
-        Metadata(item, "Extension") == ".dll"
+        Metadata(item, "Extension").Equals(".dll", StringComparison.OrdinalIgnoreCase)
         && Metadata(item, "Culture").Length == 0
         && Metadata(item, "AssetType") != "native"
         && Metadata(item, "RuntimeIdentifier").Length == 0;

@@ -53,8 +53,10 @@ internal static class ProjectSchema
         catch (Exception exception) when (exception is not CommandFailedException)
         {
             // What a module initializer throws comes wrapped.
+            var cause = exception.GetBaseException();
+
             throw new CommandFailedException(
-                $"The schema of '{built.Project.Name}' could not be loaded: {exception.GetBaseException().Message}"
+                $"The schema of '{built.Project.Name}' could not be loaded: {cause.GetType().Name}: {cause.Message}"
             );
         }
     }

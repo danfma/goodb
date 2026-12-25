@@ -110,6 +110,29 @@ public sealed class WrongUseUseCases
     }
 
     [Test]
+    public async Task An_initializer_that_throws_is_named_by_what_it_threw()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks);
+
+        solution.Write(
+            "App/Startup.cs",
+            """
+            internal static class Startup
+            {
+                [System.Runtime.CompilerServices.ModuleInitializer]
+                internal static void Run() => throw new NullReferenceException();
+            }
+            """
+        );
+
+        var run = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("NullReferenceException");
+    }
+
+    [Test]
     [Arguments("net48")]
     [Arguments("net99.0")]
     public async Task A_framework_that_the_tool_cannot_load(string framework)

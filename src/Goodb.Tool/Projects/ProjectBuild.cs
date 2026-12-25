@@ -12,11 +12,12 @@ internal static class ProjectBuild
     private const string NetCore = ".NETCoreApp";
 
     /// <summary>Builds the project, unless told not to, and asks MSBuild where the assemblies are.</summary>
-    public static async Task<BuiltProject> OfAsync(ProjectRequest request)
+    public static async Task<BuiltProject> OfAsync(ProjectRequest asked)
     {
-        var project = ProjectFile.From(request.Project);
+        var project = ProjectFile.From(asked.Project);
+        var request = await WithFrameworkAsync(project, asked);
         var evaluation = new ProjectEvaluation(project, request);
-        await RequireLoadableFrameworkAsync(evaluation, project, request);
+        await RequireLoadableFrameworkAsync(evaluation, project);
 
         if (!request.NoBuild)
         {
@@ -33,22 +34,37 @@ internal static class ProjectBuild
             );
     }
 
+    // A project that lists its frameworks has no assembly until one of them is chosen, even when it lists only one.
+    private static async Task<ProjectRequest> WithFrameworkAsync(
+        ProjectFile project,
+        ProjectRequest asked
+    )
+    {
+        if (asked.Framework is not null)
+        {
+            return asked;
+        }
+
+        var target = await new ProjectEvaluation(project, asked).TargetFrameworkAsync();
+
+        return target.Listed switch
+        {
+            [] => asked,
+            [var only] => asked with { Framework = only },
+            _ => throw new CommandFailedException(
+                $"'{project.Name}' targets several frameworks ({string.Join(';', target.Listed)}). "
+                    + "Choose one with --framework."
+            ),
+        };
+    }
+
     // Asked before the build: the SDK may not even build what the tool cannot load.
     private static async Task RequireLoadableFrameworkAsync(
         ProjectEvaluation evaluation,
-        ProjectFile project,
-        ProjectRequest request
+        ProjectFile project
     )
     {
         var target = await evaluation.TargetFrameworkAsync();
-
-        if (request.Framework is null && target.Several.Length > 0)
-        {
-            throw new CommandFailedException(
-                $"'{project.Name}' targets several frameworks ({target.Several}). Choose one with --framework."
-            );
-        }
-
         var newest = new Version(Environment.Version.Major, Environment.Version.Minor);
 
         if (
