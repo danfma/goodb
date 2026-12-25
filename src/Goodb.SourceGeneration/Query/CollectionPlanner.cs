@@ -66,6 +66,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
                 segments[0].Location,
                 $"'{segments[0].Text}' is a 'let', which is not the source of a query yet; use it, or name the collection it reads"
             );
+
             scope.Leave(outer);
             return null;
         }

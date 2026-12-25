@@ -98,7 +98,10 @@ internal sealed class QueryStages
         {
             if (Current.OrderBy.Count > 0)
             {
-                var selected = selection.Items.OfType<ExpressionItem>().Select(x => x.Expr).ToList();
+                var selected = selection
+                    .Items.OfType<ExpressionItem>()
+                    .Select(x => x.Expr)
+                    .ToList();
 
                 order.RemoveAll(x => !Current.OrderBy.Contains(x) && !selected.Contains(x.Expr));
             }
