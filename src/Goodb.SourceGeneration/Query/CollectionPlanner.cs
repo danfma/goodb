@@ -76,11 +76,8 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         if (owned is not null)
         {
             stages.Current.Where.Add(owned.Correlation(alias, context.Convention));
-        }
 
-        // The elements of a List come in its order (030), which the keys of the query go before.
-        if (owned is not null)
-        {
+            // The elements of a List come in its order (030), which the keys of the query go before.
             stages.SourceOrder = new ListOrder(
                 entity,
                 alias,
