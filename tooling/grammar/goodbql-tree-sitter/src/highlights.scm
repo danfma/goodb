@@ -56,8 +56,9 @@
 (annotation "@" @attribute)
 (annotation name: (identifier) @attribute)
 (argument name: (identifier) @property)
-(argument member: (identifier) @property)
-(argument "desc" @keyword)
+(collection_option name: (identifier) @property)
+(option_member member: (identifier) @property)
+(option_member "desc" @keyword)
 
 ; Operators
 (binary_operator) @operator

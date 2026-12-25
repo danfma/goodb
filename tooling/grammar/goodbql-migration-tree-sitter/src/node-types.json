@@ -132,16 +132,6 @@
     "type": "argument",
     "named": true,
     "fields": {
-      "member": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      },
       "name": {
         "multiple": false,
         "required": false,
@@ -155,7 +145,7 @@
     },
     "children": {
       "multiple": false,
-      "required": false,
+      "required": true,
       "types": [
         {
           "type": "expression",
@@ -1105,10 +1095,6 @@
   },
   {
     "type": "declare",
-    "named": false
-  },
-  {
-    "type": "desc",
     "named": false
   },
   {

@@ -41,11 +41,11 @@ abstract entity Owned { }
   code: Code;
 # ^ property
 #       ^ type
-  @order_by(name desc) reports: List<Person>;
-#  ^ attribute
-#           ^ property
-#                ^ keyword
-#                      ^ property
-#                               ^ type
-#                                    ^ type
+  reports: List<Person>(order: name desc);
+#   ^ property
+#           ^ type
+#                ^ type
+#                         ^ property
+#                                ^ property
+#                                      ^ keyword
 }
