@@ -973,26 +973,10 @@ internal sealed partial class UnitParser
         return alias;
     }
 
-    // Clause/structural keywords that may immediately follow a subject; they can never be an alias.
+    // These may follow a subject, so none of them can be its alias. 'order', 'let', 'join' and 'left' start a clause
+    // too, and are free as aliases: an alias is read before any clause can start.
     private static bool IsReserved(string text) =>
-        text
-            is "where"
-                or "in"
-                or "when"
-                or "skip"
-                or "take"
-                or "select"
-                or "set"
-                or "from"
-                or "insert"
-                or "update"
-                or "delete"
-                or "query"
-                or "mutation"
-                or "returning"
-                or "with"
-                or "and"
-                or "or";
+        ClauseWords.Contains(text) && text is not ("order" or "let" or "join" or "left");
 
     // The generated method declares its own names with this prefix, in the scope of these.
     private void RefuseReservedName(Token name)
@@ -1308,7 +1292,7 @@ internal sealed partial class UnitParser
         Current.Kind == TokenKind.Identifier
         && Peek().Kind != TokenKind.Dot
         && Current.Text is not ("true" or "false" or "null")
-        && (_parameterNames.Contains(Current.Text) || !IsReserved(Current.Text));
+        && (_parameterNames.Contains(Current.Text) || !ClauseWords.Contains(Current.Text));
 
     private bool ParseGuards(List<ParameterExpression> guards)
     {

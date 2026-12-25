@@ -175,7 +175,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     // One typed array per column, taken from a lateral subquery that carries the collection's alias.
     protected override IReadOnlyList<string> RenderCollection(CollectionItem collection) =>
-        [.. collection.Columns.Select((_, i) => Quote(collection.From.Alias) + "." + ArrayName(i))];
+        [.. collection.Columns.Select((_, i) => Quote(collection.Alias) + "." + ArrayName(i))];
 
     // PostgreSQL evaluates a lateral subquery before LIMIT, so a paged statement chooses its page in a derived
     // table first (016 FR-021).
@@ -188,9 +188,9 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             );
 
             sb.Append(" CROSS JOIN LATERAL (SELECT ").Append(string.Join(", ", arrays));
-            AppendSource(sb, collection.From, collection.Joins);
-            AppendWhere(sb, collection.Where);
-            sb.Append(") ").Append(Quote(collection.From.Alias));
+            AppendSource(sb, collection.Rows);
+            AppendWhere(sb, collection.Rows.Where);
+            sb.Append(") ").Append(Quote(collection.Alias));
         }
     }
 

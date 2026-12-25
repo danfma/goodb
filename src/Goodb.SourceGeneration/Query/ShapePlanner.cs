@@ -111,7 +111,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
                 node,
                 owner,
                 target,
-                new FromItem(
+                new TableSource(
                     EntityTables.Of(target.Model, target.DefaultSchema, convention),
                     alias
                 ),
@@ -163,13 +163,13 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         ShapeNode node,
         Owner owner,
         CatalogEntity target,
-        FromItem source,
+        TableSource source,
         IShapeColumns columns
     )
     {
         var elementColumns = new ElementColumns();
         var elementJoins = new List<SqlJoin>();
-        var element = new Owner(target, source.Alias, IsRoot: false, MayBeAbsent: false);
+        var element = new Owner(target, source.Alias!, IsRoot: false, MayBeAbsent: false);
         var construct = Construct(type, node.Children, element, elementColumns, elementJoins);
         var ownerKey = EntityColumns.SingleKey(owner.Entity.Model)!;
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model).Single();
@@ -181,12 +181,16 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             GoodbType.From(ownerKey.DslType)
         );
 
-        var collection = new CollectionItem(
+        var rows = new SelectBlock(
             source,
-            elementJoins,
-            elementColumns.Expressions,
-            [belongsToOwner]
-        );
+            [.. elementColumns.Expressions.Select(x => new ExpressionItem(x))]
+        )
+        {
+            Joins = elementJoins,
+            Where = [belongsToOwner],
+        };
+
+        var collection = new CollectionItem(rows, source.Alias!);
 
         var readerMethod = MethodScope.CollectionReaderPrefix + type;
         _collectionReaders.Add(EmitCollectionReader(readerMethod, type, construct, elementColumns));
