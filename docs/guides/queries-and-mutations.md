@@ -265,6 +265,9 @@ The build also refuses, at the line that writes it, a name that the database or 
 | `ORM115` | A member or unit whose name leaves no C# name (`_`), is one a record already has (`equals`, `get_type`, `clone`), or is the name of the type that holds it |
 | `ORM116` | A column called `ctid`, `xmin`, `xmax`, `cmin`, `cmax` or `tableoid`, which PostgreSQL adds to every table |
 
+A parameter or a `with` binding may have any name, a C# keyword included, except one that starts with `__` (`ORM117`). A
+unit with a parameter or binding called `cancellationToken` takes its token as `__cancellationToken`.
+
 An entity member keeps its column when it is renamed: `version: Int { annotation column("xmin_value"); }`.
 
 ## Operators

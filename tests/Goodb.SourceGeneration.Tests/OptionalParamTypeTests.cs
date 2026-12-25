@@ -59,16 +59,16 @@ public sealed class OptionalParamTypeTests
                 "public global::System.Collections.Generic.IAsyncEnumerable<Widget> SearchWidgets(int? minQuantity = default, string? name = default,"
             );
         // Runtime fragment selection — each optional filter included only when its parameter is supplied.
-        await Assert.That(generated).Contains("if (minQuantity != null) { conds.Add(");
-        await Assert.That(generated).Contains("if (name != null) { conds.Add(");
+        await Assert.That(generated).Contains("if (minQuantity != null) { __conds.Add(");
+        await Assert.That(generated).Contains("if (name != null) { __conds.Add(");
         await Assert
             .That(generated)
             .Contains(
-                "if (conds.Count > 0) { sql.Append(\" WHERE \").Append(string.Join(\" AND \", conds)); }"
+                "if (__conds.Count > 0) { __sql.Append(\" WHERE \").Append(string.Join(\" AND \", __conds)); }"
             );
         // Value-type optional unwrapped via .Value when binding.
         await Assert
             .That(generated)
-            .Contains("if (minQuantity != null) { writer.Write(++i, minQuantity.Value); }");
+            .Contains("if (minQuantity != null) { __writer.Write(++__i, minQuantity.Value); }");
     }
 }

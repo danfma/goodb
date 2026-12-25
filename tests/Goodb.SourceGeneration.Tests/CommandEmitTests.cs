@@ -71,11 +71,11 @@ public sealed class CommandEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "new global::Goodb.Abstractions.Querying.CompiledCommand<Widget>(statement, static reader => new Widget(reader))"
+                "new global::Goodb.Abstractions.Querying.CompiledCommand<Widget>(__statement, static reader => new Widget(reader))"
             );
         await Assert
             .That(generated)
-            .Contains("session.ExecuteCommandAsync(command, cancellationToken)");
+            .Contains("session.ExecuteCommandAsync(__command, cancellationToken)");
     }
 
     private static string RunWith(string commands)
@@ -178,7 +178,7 @@ public sealed class CommandEmitTests
             .Contains("DELETE FROM \"catalog\".\"widget\" WHERE \"id\" = $1 RETURNING \"id\"");
         await Assert
             .That(generated)
-            .Contains("session.ExecuteCommandAsync(command, cancellationToken)");
+            .Contains("session.ExecuteCommandAsync(__command, cancellationToken)");
     }
 
     // 003 T037/T038/FR-020: a command assigns a single ref via `alias.ref = expr`, writing the `<ref>_id`
@@ -261,7 +261,7 @@ public sealed class CommandEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "global::Goodb.Abstractions.Querying.CompiledCommand<global::System.Guid>(statement_u"
+                "global::Goodb.Abstractions.Querying.CompiledCommand<global::System.Guid>(__statement_u"
             );
         // Terminal writes the FK column; the `p.author = u` value binds the local `u`.
         await Assert
@@ -269,7 +269,7 @@ public sealed class CommandEmitTests
             .Contains(
                 "INSERT INTO \"app\".\"post\" (\"id\", \"title\", \"author_id\") VALUES ($1, $2, $3) RETURNING \"id\""
             );
-        await Assert.That(generated).Contains("writer.Write(3, u);");
+        await Assert.That(generated).Contains("__writer.Write(3, u);");
         // The statements succeed or fail together, inside the caller's transaction or one of the unit's own (017).
         await Assert.That(generated).Contains("await __session.JoinOrBeginTransactionAsync(");
         await Assert.That(generated).Contains("await __transaction.CommitAsync(");
