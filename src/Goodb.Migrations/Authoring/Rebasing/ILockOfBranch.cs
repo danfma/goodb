@@ -24,5 +24,5 @@ internal sealed record BranchLock
 internal interface ILockOfBranch
 {
     /// <summary>The lock of <paramref name="branch"/>, or of the default branch when null.</summary>
-    BranchLock Read(string? branch);
+    BranchLock Read(BranchName? branch);
 }

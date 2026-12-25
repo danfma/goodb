@@ -1231,7 +1231,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor RepeatedMigrationNumber = new(
         id: "ORM231",
         title: "Two migrations with one number",
-        messageFormat: "{0} and {1} both have number {2}. Run 'goodb migration rebase'.",
+        messageFormat: "{0} and {1} both have number {2}. {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

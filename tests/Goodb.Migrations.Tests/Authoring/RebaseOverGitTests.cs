@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Files;
+using Goodb.Migrations.Authoring.Rebasing;
 using Goodb.Migrations.Authoring.Rebasing.Git;
 using static Goodb.Migrations.Tests.Authoring.Schemas;
 
@@ -119,18 +120,19 @@ public class RebaseOverGitTests
         repository.Run("branch", "without");
         repository.Write("0001_one.goqm", "create module m;\n");
 
-        await Assert.That(Problem(repository, "--output=x")).Contains("starts with '-'");
         await Assert.That(Problem(repository, "nowhere")).Contains("no branch or commit 'nowhere'");
         await Assert.That(Problem(repository, "without")).Contains("has no");
         await Assert.That(Problem(repository, "without")).Contains("fatal:");
         await Assert.That(Problem(repository, branch: null)).Contains("default branch");
 
-        var absent = new GitLockOfBranch(repository.Migrations, "no-such-git").Read("main");
+        var absent = new GitLockOfBranch(repository.Migrations, "no-such-git").Read(
+            BranchName.From("main")
+        );
         await Assert.That(absent.Problem).Contains("Git could not be run");
 
         using var plain = new TemporaryDirectory();
         plain.Put("0001_one.goqm", "create module m;\n");
-        var outside = new GitLockOfBranch(plain.Migrations).Read("main");
+        var outside = new GitLockOfBranch(plain.Migrations).Read(BranchName.From("main"));
         await Assert.That(outside.Problem).Contains("not in a Git repository");
     }
 
@@ -146,8 +148,39 @@ public class RebaseOverGitTests
         await Assert.That(result.Refusal).Contains("nowhere");
     }
 
+    [Test]
+    [Arguments("--output=x")]
+    [Arguments("")]
+    public async Task What_Git_would_read_as_an_option_is_no_branch(string text)
+    {
+        await Assert.That(BranchName.From(text)).IsNull();
+    }
+
+    // A hook runs with the repository that it is of in its environment.
+    [Test]
+    [NotInParallel]
+    public async Task The_repository_is_the_one_of_the_directory_whatever_the_environment_says()
+    {
+        using var other = new GitRepository("");
+        using var repository = Branches("app", Adding("mobile"), Adding("nickname"));
+        repository.Fails("merge", "-q", "main");
+        Environment.SetEnvironmentVariable("GIT_DIR", other.Objects);
+
+        try
+        {
+            await Assert.That(repository.Rebase("main").IsRefused).IsFalse();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GIT_DIR", null);
+        }
+    }
+
+    private static BranchName? Named(string? branch) =>
+        branch is null ? null : BranchName.From(branch);
+
     private static string? Problem(GitRepository repository, string? branch) =>
-        new GitLockOfBranch(repository.Migrations).Read(branch).Problem;
+        new GitLockOfBranch(repository.Migrations).Read(Named(branch)).Problem;
 
     private static async Task MeetsAfterRebase(GitRepository repository)
     {
@@ -214,6 +247,8 @@ public class RebaseOverGitTests
 
         public string Migrations { get; }
 
+        public string Objects => Path.Combine(_root, ".git");
+
         public string Lock => File.ReadAllText(Path.Combine(Migrations, "migrations.lock"));
 
         public AuthoringResult Create(string schema, string name)
@@ -230,7 +265,7 @@ public class RebaseOverGitTests
         public RebaseResult Rebase(string? branch) =>
             new MigrationRebase(new MigrationDirectory(Migrations)).Onto(
                 new GitLockOfBranch(Migrations),
-                branch
+                Named(branch)
             );
 
         public void Write(string name, string text)

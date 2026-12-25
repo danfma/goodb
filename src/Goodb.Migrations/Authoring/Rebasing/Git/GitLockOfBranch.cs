@@ -24,16 +24,8 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         _git = git;
     }
 
-    public BranchLock Read(string? branch)
+    public BranchLock Read(BranchName? branch)
     {
-        // Git would read it as an option.
-        if (branch?.StartsWith('-') == true)
-        {
-            return BranchLock.Missing(
-                $"'{branch}' is not a branch or a commit: it starts with '-'."
-            );
-        }
-
         try
         {
             return ReadFromRepository(branch);
@@ -46,7 +38,7 @@ internal sealed class GitLockOfBranch : ILockOfBranch
         }
     }
 
-    private BranchLock ReadFromRepository(string? branch)
+    private BranchLock ReadFromRepository(BranchName? branch)
     {
         // Where the directory is in its repository, which need not be at the root of it.
         var prefix = Run("rev-parse", "--show-prefix");
@@ -67,7 +59,7 @@ internal sealed class GitLockOfBranch : ILockOfBranch
             );
         }
 
-        var commit = Run("rev-parse", "--verify", "--quiet", name + "^{commit}");
+        var commit = Run("rev-parse", "--verify", "--quiet", name.Value + "^{commit}");
 
         if (commit.ExitCode != 0)
         {
@@ -84,11 +76,11 @@ internal sealed class GitLockOfBranch : ILockOfBranch
             );
     }
 
-    private string? DefaultBranch()
+    private BranchName? DefaultBranch()
     {
         var head = Run("symbolic-ref", "--quiet", "--short", DefaultOfOrigin);
 
-        return head.ExitCode == 0 ? head.Output.Trim() : null;
+        return head.ExitCode == 0 ? BranchName.From(head.Output.Trim()) : null;
     }
 
     private GitRun Run(params string[] arguments)
@@ -100,6 +92,14 @@ internal sealed class GitLockOfBranch : ILockOfBranch
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+
+        // A hook of Git runs with these, and they would name another repository than the one of the directory.
+        start.Environment.Remove("GIT_DIR");
+        start.Environment.Remove("GIT_WORK_TREE");
+
+        // A partial clone would fetch what it lacks, and ask for a password that nobody is there to give.
+        start.Environment["GIT_NO_LAZY_FETCH"] = "1";
+        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
 
         using var process = new Process { StartInfo = start };
         var error = new StringBuilder();

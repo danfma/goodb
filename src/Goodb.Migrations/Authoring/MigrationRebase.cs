@@ -26,7 +26,7 @@ internal sealed class MigrationRebase
     public RebaseResult Onto(string otherLock) => Make(PlanOnto(otherLock));
 
     /// <summary>The same, with the lock that <paramref name="branches"/> gives.</summary>
-    public RebaseResult Onto(ILockOfBranch branches, string? branch)
+    public RebaseResult Onto(ILockOfBranch branches, BranchName? branch)
     {
         var read = branches.Read(branch);
 
@@ -34,7 +34,7 @@ internal sealed class MigrationRebase
     }
 
     /// <summary>Puts the migration of that name after all the others.</summary>
-    public RebaseResult Move(string name) => Make(PlanMove(name));
+    public RebaseResult Move(MigrationName name) => Make(PlanMove(name));
 
     /// <summary>What <see cref="Onto(string)"/> would do, without doing it.</summary>
     public RebasePlan PlanOnto(string otherLock)
@@ -50,7 +50,7 @@ internal sealed class MigrationRebase
         var problems = files
             .Problems(other.Convention)
             .Concat(own.HeaderProblems(other.Convention))
-            .Concat(own.NewerLines())
+            .Concat(own.UnreadableLines())
             .ToList();
 
         if (problems.Count > 0)
@@ -89,7 +89,7 @@ internal sealed class MigrationRebase
     }
 
     /// <summary>What <see cref="Move"/> would do, without doing it.</summary>
-    public RebasePlan PlanMove(string name)
+    public RebasePlan PlanMove(MigrationName name)
     {
         var (files, own) = Read();
         var (convention, unreadable) = own.Convention();
@@ -101,8 +101,8 @@ internal sealed class MigrationRebase
 
         var problems = files
             .Problems(written)
-            .Concat(own.NewerLines())
-            .Concat(own.ForgottenLines(files))
+            .Concat(own.UnreadableLines())
+            .Concat(own.FilelessLines(files))
             .ToList();
 
         if (problems.Count > 0)
@@ -110,7 +110,7 @@ internal sealed class MigrationRebase
             return Refused(null, problems);
         }
 
-        if (files.Numbered.FirstOrDefault(x => x.FileName.Name.Value == name) is not { } moved)
+        if (files.Numbered.FirstOrDefault(x => x.FileName.Name == name) is not { } moved)
         {
             return Refused($"There is no migration named '{name}'.", []);
         }

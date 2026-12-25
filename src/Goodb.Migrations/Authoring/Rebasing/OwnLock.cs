@@ -82,9 +82,12 @@ internal sealed class OwnLock
         return [];
     }
 
-    /// <summary><c>ORM248</c> for a line of a language that is newer than this one reads.</summary>
-    public IEnumerable<DiagnosticInfo> NewerLines() =>
-        Unreadable().Where(x => x.Descriptor == DiagnosticDescriptors.NewerMigrationLanguage);
+    /// <summary>
+    /// What is wrong with each line that cannot be read, or is of a newer language (<c>ORM248</c>): written again from
+    /// the rest, the lock would lose the line, and with it the order that it gives.
+    /// </summary>
+    public IEnumerable<DiagnosticInfo> UnreadableLines() =>
+        Lines().SelectMany(x => Reading(x).Diagnostics);
 
     /// <summary>
     /// The naming convention of its header, for a rebase that has no other lock to take it from; or why it has none.
@@ -138,24 +141,19 @@ internal sealed class OwnLock
     }
 
     /// <summary>
-    /// What writing the lock again from its own lines would forget: a line that cannot be read, and <c>ORM234</c> for
-    /// each name that it lists and no file has.
+    /// <c>ORM234</c> for each name that it lists and no file has, which writing it from its own lines would forget.
     /// </summary>
-    public IEnumerable<DiagnosticInfo> ForgottenLines(MigrationFiles files)
+    public IEnumerable<DiagnosticInfo> FilelessLines(MigrationFiles files)
     {
         var present = new HashSet<MigrationName>(files.Numbered.Select(x => x.FileName.Name));
 
-        var fileless = Names
+        return Names
             .Where(x => !present.Contains(x))
             .Select(x =>
                 Mismatch(
                     $"{MigrationLock.FileName} lists '{x}', which no file has. Restore the file, or take its line out."
                 )
             );
-
-        return Unreadable()
-            .Where(x => x.Descriptor != DiagnosticDescriptors.NewerMigrationLanguage)
-            .Concat(fileless);
     }
 
     public static OwnLock From(string path, string? text) => new(path, text);
@@ -206,9 +204,6 @@ internal sealed class OwnLock
 
     private IEnumerable<LockEntry> Entries() =>
         Lines().SelectMany(x => Reading(x).Lock?.Entries.ToArray() ?? []);
-
-    private IEnumerable<DiagnosticInfo> Unreadable() =>
-        Lines().SelectMany(x => Reading(x).Diagnostics);
 
     // A line as the only one of a lock, so that what is around it does not matter.
     private MigrationLockReading Reading(string line) =>

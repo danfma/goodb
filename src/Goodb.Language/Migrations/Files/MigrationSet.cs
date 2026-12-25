@@ -214,7 +214,8 @@ internal sealed record MigrationSet(
                             x,
                             sharing.First().FileName.Label,
                             x.FileName.Label,
-                            Text(sharing.Key)
+                            Text(sharing.Key),
+                            "Run 'goodb migration rebase'."
                         )
                     )
             );

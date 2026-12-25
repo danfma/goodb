@@ -290,6 +290,23 @@ public class MigrationRebaseTests
         await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
     }
 
+    // Written again from the other lines, the lock would lose the order that this one gives.
+    [Test]
+    public async Task A_line_of_mine_that_cannot_be_read_is_told_and_changes_nothing()
+    {
+        using var directory = Met();
+        directory.Put(
+            "migrations.lock",
+            Header + Line("add_nickname", Nickname).Replace(" 1\n", " 1 \n")
+        );
+        var before = Snapshot(directory);
+
+        var result = Rebase(directory).Onto(Theirs);
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM234"]);
+        await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
+    }
+
     [Test]
     public async Task A_line_of_mine_of_a_newer_language_is_ORM248()
     {
@@ -394,7 +411,7 @@ public class MigrationRebaseTests
         using var directory = Rebased();
         directory.Put("0004_to_alias.goqm", Alias + "# edited\n");
 
-        var result = Rebase(directory).Move("add_mobile");
+        var result = Rebase(directory).Move(Named("add_mobile"));
 
         var stale = result.Diagnostics.Single();
         await Assert.That(stale.Message).Contains("0003_to_alias");
@@ -407,7 +424,7 @@ public class MigrationRebaseTests
         using var directory = Met();
         var before = Snapshot(directory);
 
-        var result = Rebase(directory).Move("to_alias");
+        var result = Rebase(directory).Move(Named("to_alias"));
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM231"]);
         await Assert.That(result.Refusal).Contains("Rename");
@@ -421,7 +438,7 @@ public class MigrationRebaseTests
         directory.Put("migrations.lock", directory.Text("migrations.lock") + "add_fax nothing 1\n");
         var before = Snapshot(directory);
 
-        var result = Rebase(directory).Move("add_mobile");
+        var result = Rebase(directory).Move(Named("add_mobile"));
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM234"]);
         await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
@@ -432,7 +449,7 @@ public class MigrationRebaseTests
     {
         using var directory = Met();
 
-        var result = Rebase(directory).Move("add_mobile");
+        var result = Rebase(directory).Move(Named("add_mobile"));
 
         await Assert.That(result.IsRefused).IsFalse();
         await Assert.That(result.Replayed).IsEqualTo(4);
@@ -457,13 +474,13 @@ public class MigrationRebaseTests
                     + Line("add_mobile", Mobile)
             );
 
-        await Assert.That(Rebase(directory).Move("add_mobile").IsUnchanged).IsTrue();
+        await Assert.That(Rebase(directory).Move(Named("add_mobile")).IsUnchanged).IsTrue();
     }
 
     [Test]
     public async Task Move_stops_between_any_two_steps_and_running_it_again_finishes()
     {
-        var count = Changes(Rebased(), x => x.PlanMove("add_mobile"));
+        var count = Changes(Rebased(), x => x.PlanMove(Named("add_mobile")));
 
         await Assert.That(count).IsEqualTo(4);
 
@@ -472,12 +489,12 @@ public class MigrationRebaseTests
             using var directory = Rebased();
             var rebase = Rebase(directory);
 
-            foreach (var change in rebase.PlanMove("add_mobile").Changes.Take(done))
+            foreach (var change in rebase.PlanMove(Named("add_mobile")).Changes.Take(done))
             {
                 rebase.Make(change);
             }
 
-            var result = Rebase(directory).Move("add_mobile");
+            var result = Rebase(directory).Move(Named("add_mobile"));
 
             await Assert.That(result.IsRefused).IsFalse();
             await Assert.That(directory.Text("0002_add_nickname.goqm")).IsEqualTo(Nickname);
@@ -494,7 +511,7 @@ public class MigrationRebaseTests
         using var directory = Met();
         directory.Put("0001_create_shop.goqm", Shop + "# edited\n");
 
-        var result = Rebase(directory).Move("add_mobile");
+        var result = Rebase(directory).Move(Named("add_mobile"));
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM235"]);
         await Assert.That(directory.Text("migrations.lock")).Contains(Line("create_shop", Shop));
@@ -506,7 +523,7 @@ public class MigrationRebaseTests
         using var directory = Met();
         var before = Snapshot(directory);
 
-        var result = Rebase(directory).Move("add_fax");
+        var result = Rebase(directory).Move(Named("add_fax"));
 
         await Assert.That(result.Refusal).Contains("add_fax");
         await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
@@ -519,7 +536,7 @@ public class MigrationRebaseTests
         directory.Put("migrations.lock", directory.Text("migrations.lock") + Line("add_fax", ""));
         var before = Snapshot(directory);
 
-        var result = Rebase(directory).Move("add_mobile");
+        var result = Rebase(directory).Move(Named("add_mobile"));
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM234"]);
         await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
@@ -531,7 +548,7 @@ public class MigrationRebaseTests
         using var directory = Met();
         File.Delete(Path.Combine(directory.Migrations, "migrations.lock"));
 
-        var result = Rebase(directory).Move("add_mobile");
+        var result = Rebase(directory).Move(Named("add_mobile"));
 
         await Assert.That(Ids(result)).IsEquivalentTo(["ORM234"]);
     }
@@ -632,6 +649,8 @@ public class MigrationRebaseTests
 
     private static IEnumerable<string> Ids(RebaseResult result) =>
         result.Diagnostics.Select(x => x.Descriptor.Id);
+
+    private static MigrationName Named(string name) => MigrationName.From(name)!.Value;
 
     private static MigrationRebase Rebase(TemporaryDirectory directory) =>
         new(new MigrationDirectory(directory.Migrations));

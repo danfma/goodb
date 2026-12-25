@@ -875,7 +875,21 @@ ORM236 migrations/0002_add_mobile.goqm(4): Customer.phone already exists; 0002_a
 Nothing was changed. Edit one of the two files and run rebase again.
 ```
 
-`--onto` defaults to the default branch of `origin`. Without Git: `rebase --move add_mobile`. After a rebase `create` shows
+It never guesses an order. It refuses, and changes nothing, when:
+
+- the other lock lists a migration that no file here has: merge that branch first;
+- two of mine have **one number** (`ORM231`);
+- the lock lists two of mine **in another order than their numbers** (`ORM234`). So it is after the second commit of a
+  `git rebase` when each of two commits brought a migration: the first one was renumbered above the second. Rename the
+  files, and put the lines of the lock in that order;
+- a line of the lock cannot be read (`ORM234`), since writing the lock again would lose it, and the order it gives.
+
+A name is all that says whose a migration is. The hash of a file that the other lock lists is never computed: it stays the
+one of that lock, or the one that `migration lock` wrote here for the file as it is, and one that differs is `ORM235`. A
+line of mine whose file is gone leaves the lock, and the result names it. Stopped half way, `rebase` is run again and
+finishes.
+
+`--onto` defaults to the default branch of `origin`, as it was fetched last. Without Git: `rebase --move add_mobile`. After a rebase `create` shows
 whatever the merged schema still differs in.
 
 Two migrations with the **same name** from two branches are either one path (Git reports an add/add conflict) or two numbers

@@ -48,6 +48,7 @@ internal sealed record MigrationFiles(
                                 sharing.First().FileName.Label,
                                 x.FileName.Label,
                                 sharing.Key.ToString(CultureInfo.InvariantCulture),
+                                "Give one of them another.",
                             ])
                         ))
                 ),
