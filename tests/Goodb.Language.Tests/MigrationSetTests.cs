@@ -14,6 +14,7 @@ namespace Goodb.Language.Tests;
 public sealed class MigrationSetTests
 {
     private const string Folder = "/project/migrations/";
+    private const string Header = "goodb-migrations 1 naming=snake_case\n";
 
     [Test]
     public async Task Gives_the_files_in_the_order_of_their_numbers()
@@ -27,7 +28,7 @@ public sealed class MigrationSetTests
 
         // The numbers of this example have a gap on purpose: the order is by number, not by text.
         await Assert
-            .That(string.Join(",", set.Files.Select(x => x.Name)))
+            .That(string.Join(",", set.Files.Select(x => x.FileName.Name)))
             .IsEqualTo("create_shop,add_email,tidy");
     }
 
@@ -37,6 +38,7 @@ public sealed class MigrationSetTests
         var set = Read(Locked("create_shop", "add_email"), "0001_create_shop", "00002_add_email");
 
         await Assert.That(Said(set)).IsEqualTo(string.Empty);
+        await Assert.That(set.IsInOrder).IsTrue();
     }
 
     [Test]
@@ -107,6 +109,8 @@ public sealed class MigrationSetTests
     {
         var set = Read(Header, name);
 
+        await Assert.That(set.IsInOrder).IsFalse();
+
         await Assert
             .That(Said(set))
             .IsEqualTo(
@@ -134,8 +138,8 @@ public sealed class MigrationSetTests
         var set = MigrationSet.Read(
             [Source("0001_create_shop")],
             [
-                new MigrationSource(Folder + "migrations.lock", Locked("create_shop")),
-                new MigrationSource("/other/migrations.lock", Header),
+                new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop")),
+                new MigrationDirectoryFile("/other/migrations.lock", Header),
             ],
             NamingConvention.SnakeCase
         );
@@ -197,7 +201,7 @@ public sealed class MigrationSetTests
     {
         var set = MigrationSet.Read(
             [Source("0001_create_shop")],
-            [new MigrationSource(Folder + "migrations.lock", Locked("create_shop"))],
+            [new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop"))],
             NamingConvention.Verbatim
         );
 
@@ -213,8 +217,11 @@ public sealed class MigrationSetTests
     public async Task Warns_of_a_hash_that_is_stale()
     {
         var set = MigrationSet.Read(
-            [Source("0001_create_shop"), new MigrationSource(Folder + "0002_tidy.goqm", "edited")],
-            [new MigrationSource(Folder + "migrations.lock", Locked("create_shop", "tidy"))],
+            [
+                Source("0001_create_shop"),
+                new MigrationDirectoryFile(Folder + "0002_tidy.goqm", "edited"),
+            ],
+            [new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop", "tidy"))],
             NamingConvention.SnakeCase
         );
 
@@ -232,8 +239,8 @@ public sealed class MigrationSetTests
     public async Task Takes_a_checkout_with_other_line_ends_for_the_same_file()
     {
         var set = MigrationSet.Read(
-            [new MigrationSource(Folder + "0001_tidy.goqm", "\uFEFFtext of tidy\r\n")],
-            [new MigrationSource(Folder + "migrations.lock", Locked("tidy"))],
+            [new MigrationDirectoryFile(Folder + "0001_tidy.goqm", "\uFEFFtext of tidy\r\n")],
+            [new MigrationDirectoryFile(Folder + "migrations.lock", Locked("tidy"))],
             NamingConvention.SnakeCase
         );
 
@@ -246,13 +253,12 @@ public sealed class MigrationSetTests
     {
         var set = Read(Locked("tidy"), "0002_tidy");
 
+        await Assert.That(set.IsInOrder).IsFalse();
         await Assert.That(Said(set)).StartsWith("ORM232 ");
         await Assert.That(set.Diagnostics.Count).IsEqualTo(1);
     }
 
-    private const string Header = "goodb-migrations 1 naming=snake_case\n";
-
-    private static MigrationSource Source(string name) =>
+    private static MigrationDirectoryFile Source(string name) =>
         new(Folder + name + ".goqm", $"text of {name[(name.IndexOf('_') + 1)..]}\n");
 
     private static string Locked(params string[] names) =>
@@ -261,7 +267,9 @@ public sealed class MigrationSetTests
     private static MigrationSet Read(string? lockText, params string[] files) =>
         MigrationSet.Read(
             [.. files.Select(Source)],
-            lockText is null ? [] : [new MigrationSource(Folder + "migrations.lock", lockText)],
+            lockText is null
+                ? []
+                : [new MigrationDirectoryFile(Folder + "migrations.lock", lockText)],
             NamingConvention.SnakeCase
         );
 

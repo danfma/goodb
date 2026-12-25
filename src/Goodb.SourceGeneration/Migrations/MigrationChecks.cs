@@ -4,7 +4,7 @@ using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Reporting;
 using Microsoft.CodeAnalysis;
 
-namespace Goodb.SourceGeneration;
+namespace Goodb.SourceGeneration.Migrations;
 
 /// <summary>
 /// The branch of the pipeline that reads the migrations and the lock (specs/031, piece E) and reports on them. It shares
@@ -34,7 +34,7 @@ internal static class MigrationChecks
             .Where(static x => x.Right)
             .Select(
                 static (pair, cancellationToken) =>
-                    new MigrationSource(
+                    new MigrationDirectoryFile(
                         pair.Left.Path,
                         pair.Left.GetText(cancellationToken)?.ToString() ?? string.Empty
                     )
@@ -77,7 +77,7 @@ internal static class MigrationChecks
     }
 
     private static bool IsMigration(string path) =>
-        path.EndsWith(MigrationSet.Extension, StringComparison.Ordinal);
+        path.EndsWith(MigrationFileName.Extension, StringComparison.Ordinal);
 
     private static bool IsLock(string path) =>
         string.Equals(

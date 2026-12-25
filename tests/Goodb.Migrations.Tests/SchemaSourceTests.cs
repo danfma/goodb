@@ -14,11 +14,13 @@ public sealed class SchemaSourceTests
         "module planner;",
         "snake_case"
     );
+
     private static readonly SchemaSource Agenda = new(
         "schema/app.goql",
         "module agenda;",
         "verbatim"
     );
+
     private static readonly SchemaSource Shared = new("a.goql", "module shared;", "snake_case");
 
     private static readonly string[] Expected =
