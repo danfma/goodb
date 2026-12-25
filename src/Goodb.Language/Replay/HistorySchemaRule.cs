@@ -25,10 +25,12 @@ internal static class HistorySchemaRule
         NamingConvention convention
     )
     {
-        var step =
-            replay.Diagnostics.Count > 0
-                ? null
-                : replay.Steps.FirstOrDefault(x => IsUsedBy(x.After, convention));
+        // A 'todo;' stops no statement from doing what it says, so it does not stop this rule.
+        var step = replay.Diagnostics.Any(x =>
+            x.Descriptor != DiagnosticDescriptors.UndecidedChange
+        )
+            ? null
+            : replay.Steps.FirstOrDefault(x => IsUsedBy(x.After, convention));
 
         if (step is null)
         {

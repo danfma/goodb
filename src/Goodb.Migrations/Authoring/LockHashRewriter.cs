@@ -11,9 +11,9 @@ namespace Goodb.Migrations.Authoring;
 /// </summary>
 internal sealed class LockHashRewriter
 {
-    private readonly MigrationDirectory _directory;
+    private readonly AuthoredDirectory _directory;
 
-    public LockHashRewriter(MigrationDirectory directory) => _directory = directory;
+    public LockHashRewriter(AuthoredDirectory directory) => _directory = directory;
 
     public AuthoringResult Rewrite()
     {

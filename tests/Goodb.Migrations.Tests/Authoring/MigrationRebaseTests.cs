@@ -659,7 +659,7 @@ public class MigrationRebaseTests
     private static MigrationName Named(string name) => MigrationName.From(name)!.Value;
 
     private static MigrationRebase Rebase(TemporaryDirectory directory) =>
-        new(new MigrationDirectory(directory.Migrations));
+        new(new AuthoredDirectory(directory.Migrations));
 
     private static string Line(string name, string text, int version = 1) =>
         $"{name} {MigrationHash.Of(text).Value} {version}\n";

@@ -1,18 +1,11 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
-using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Translation;
-
-/// <summary>A migration of a directory, read.</summary>
-internal sealed record ReadMigration(
-    MigrationFileName FileName,
-    MigrationHash Hash,
-    MigrationFile File
-);
 
 /// <summary>Migrations replayed in one order, and the SQL that the steps of that replay give.</summary>
 /// <param name="Replay">The replay.</param>
@@ -26,14 +19,14 @@ internal sealed record OrderedReplay(
 /// <param name="Directory">The directory, or null while something is wrong with its files.</param>
 /// <param name="Diagnostics">What is wrong, and what is warned about.</param>
 internal sealed record DirectoryReading(
-    ReplayedDirectory? Directory,
+    TranslatedDirectory? Directory,
     IReadOnlyList<DiagnosticInfo> Diagnostics
 );
 
-/// <summary>The migrations of a directory, which replay into a schema.</summary>
-internal sealed class ReplayedDirectory : IMigrationSource
+/// <summary>The migrations of a directory, which replay into a schema, with the SQL of each.</summary>
+internal sealed class TranslatedDirectory : IMigrationSource
 {
-    private ReplayedDirectory(
+    private TranslatedDirectory(
         IReadOnlyList<ReadMigration> files,
         NamingConvention convention,
         OrderedReplay inFileOrder
@@ -55,90 +48,51 @@ internal sealed class ReplayedDirectory : IMigrationSource
     public MigrationSequence Sequence => MigrationSequence.Of(InFileOrder.Migrations);
 
     /// <summary>Reads the migrations and the lock of a directory on disk.</summary>
-    public static DirectoryReading Read(string directory)
-    {
-        var files = Directory.Exists(directory)
-            ? Directory
-                .EnumerateFiles(directory)
-                .Where(MigrationDirectoryFile.IsOne)
-                .Select(x => new MigrationDirectoryFile(
-                    x.Replace('\\', '/'),
-                    System.IO.File.ReadAllText(x)
-                ))
-                .ToList()
-            : [];
-
-        return From(files);
-    }
+    public static DirectoryReading Read(string directory) =>
+        From(new MigrationDirectory(directory).Read());
 
     public static DirectoryReading From(IReadOnlyList<MigrationDirectoryFile> given)
     {
-        var set = MigrationSet.Read(given);
-        var diagnostics = set.Diagnostics.ToList();
+        var read = ReplayedDirectory.Read(given);
 
-        if (set.Replayable is not { } replayable)
+        if (read.Diagnostics.Any(x => x.IsError))
         {
-            var isEmpty = diagnostics.Count == 0 && set.Files.Count == 0;
-
-            return new DirectoryReading(
-                isEmpty ? Of([], NamingConvention.SnakeCase).Directory : null,
-                diagnostics
-            );
+            return new DirectoryReading(null, read.Diagnostics);
         }
 
-        var files = replayable
-            .Files.Select(x => new ReadMigration(
-                x.FileName,
-                MigrationHash.Of(x.Text),
-                MigrationParser.Parse(x.Path, x.Text)
-            ))
-            .ToList();
+        var inFileOrder = Translated(read.Migrations, read.Replay, read.Convention);
+        var directory = new TranslatedDirectory(read.Migrations, read.Convention, inFileOrder);
 
-        var (read, problems) = Of(files, replayable.Convention);
-        diagnostics.AddRange(problems);
-
-        var isWrong = diagnostics.Any(x =>
-            x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error
-        );
-
-        return new DirectoryReading(isWrong ? null : read, diagnostics);
+        return new DirectoryReading(directory, read.Diagnostics);
     }
 
     /// <summary>
     /// Replays these migrations of the directory in this order, which is that of a database when it got them in
-    /// another one than the files have.
+    /// another one than the files have. Nothing runs when the replay is refused.
     /// </summary>
-    public OrderedReplay Replay(IReadOnlyList<ReadMigration> order) => Replay(order, Convention);
+    public OrderedReplay Replay(IReadOnlyList<ReadMigration> order)
+    {
+        var replaying = Replaying.Of(order.Select(x => x.File), Convention);
+
+        return replaying.Diagnostics.Count > 0
+            ? new OrderedReplay(replaying.Replay with { Diagnostics = replaying.Diagnostics }, [])
+            : Translated(order, replaying.Replay, Convention);
+    }
 
     public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
         DatabaseOrder.Of(this, records);
 
-    private static (ReplayedDirectory? Directory, IReadOnlyList<DiagnosticInfo> Diagnostics) Of(
-        IReadOnlyList<ReadMigration> files,
-        NamingConvention convention
-    )
-    {
-        var ordered = Replay(files, convention);
-
-        return ordered.Replay.Diagnostics.Count > 0
-            ? (null, ordered.Replay.Diagnostics)
-            : (new ReplayedDirectory(files, convention, ordered), []);
-    }
-
-    private static OrderedReplay Replay(
+    private static OrderedReplay Translated(
         IReadOnlyList<ReadMigration> order,
+        ReplayResult replay,
         NamingConvention convention
     )
     {
-        var parsed = order.Select(x => x.File).ToList();
-        var replay = MigrationReplay.Run(parsed, convention);
-
-        if (replay.Diagnostics.Count > 0)
-        {
-            return new OrderedReplay(replay, []);
-        }
-
-        var translated = MigrationTranslation.Of(parsed, replay, convention);
+        var translated = MigrationTranslation.Of(
+            [.. order.Select(x => x.File)],
+            replay,
+            convention
+        );
 
         return new OrderedReplay(replay, [.. order.Zip(translated, Written)]);
     }

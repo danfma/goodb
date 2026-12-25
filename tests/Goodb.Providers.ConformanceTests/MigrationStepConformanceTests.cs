@@ -464,7 +464,10 @@ public sealed class MigrationStepConformanceTests
         );
     }
 
-    private static async Task ShouldHoldAsync(ReplayedDirectory directory, string connectionString)
+    private static async Task ShouldHoldAsync(
+        TranslatedDirectory directory,
+        string connectionString
+    )
     {
         var final = directory.InFileOrder.Replay.Final;
         await using var created = await CreatedAsync(final);

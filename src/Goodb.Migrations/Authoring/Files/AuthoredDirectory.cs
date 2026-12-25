@@ -2,40 +2,28 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Migrations.Files;
 
 namespace Goodb.Migrations.Authoring.Files;
 
 /// <summary>
-/// The directory of the migrations of a project on disk. A file is written beside its place and then moved there, so
-/// that none is ever half written.
+/// The directory of the migrations of a project on disk, as who writes it has it. A file is written beside its place and
+/// then moved there, so that none is ever half written.
 /// </summary>
-internal sealed class MigrationDirectory
+internal sealed class AuthoredDirectory
 {
     // Without a mark of its own: a mark that a file had is in its text, and goes back as it came.
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly string _path;
 
-    public MigrationDirectory(string path) => _path = path;
+    public AuthoredDirectory(string path) => _path = path;
 
     private string LockPath => Path.Combine(_path, MigrationLock.FileName);
 
-    /// <summary>The migrations and the lock; none when there is no directory yet.</summary>
-    public IReadOnlyList<MigrationDirectoryFile> Read() =>
-        Directory.Exists(_path)
-            ?
-            [
-                .. Directory
-                    .EnumerateFiles(_path)
-                    .Where(MigrationDirectoryFile.IsOne)
-                    .Order(System.StringComparer.Ordinal)
-                    .Select(x => new MigrationDirectoryFile(
-                        x,
-                        Utf8.GetString(File.ReadAllBytes(x))
-                    )),
-            ]
-            : [];
+    /// <inheritdoc cref="MigrationDirectory.Read"/>
+    public IReadOnlyList<MigrationDirectoryFile> Read() => new MigrationDirectory(_path).Read();
 
     /// <summary>
     /// Writes one more migration, which is never one that there is, and then the lock that lists it. When the lock

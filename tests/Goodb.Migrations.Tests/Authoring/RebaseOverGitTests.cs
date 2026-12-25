@@ -253,7 +253,7 @@ public class RebaseOverGitTests
 
         public AuthoringResult Create(string schema, string name)
         {
-            var result = new MigrationAuthor(new MigrationDirectory(Migrations)).Create(
+            var result = new MigrationAuthor(new AuthoredDirectory(Migrations)).Create(
                 new MigrationRequest(Sources(schema), name)
             );
 
@@ -263,13 +263,13 @@ public class RebaseOverGitTests
         }
 
         public RebaseResult Rebase(string branch) =>
-            new MigrationRebase(new MigrationDirectory(Migrations)).Onto(
+            new MigrationRebase(new AuthoredDirectory(Migrations)).Onto(
                 new GitLockOfBranch(Migrations),
                 Named(branch)
             );
 
         public RebaseResult RebaseOntoDefault() =>
-            new MigrationRebase(new MigrationDirectory(Migrations)).Onto(
+            new MigrationRebase(new AuthoredDirectory(Migrations)).Onto(
                 new GitLockOfBranch(Migrations)
             );
 

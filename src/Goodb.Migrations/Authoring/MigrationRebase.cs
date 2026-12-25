@@ -18,9 +18,9 @@ internal sealed class MigrationRebase
         "so their order is not known. Rename the files to numbers that are free, in the order they have to run, with "
         + "the lines of the lock in that order, then run rebase again.";
 
-    private readonly MigrationDirectory _directory;
+    private readonly AuthoredDirectory _directory;
 
-    public MigrationRebase(MigrationDirectory directory) => _directory = directory;
+    public MigrationRebase(AuthoredDirectory directory) => _directory = directory;
 
     /// <summary>Puts what <paramref name="otherLock"/> does not list after what it does.</summary>
     public RebaseResult Onto(string otherLock) => Make(PlanOnto(otherLock));
@@ -47,7 +47,7 @@ internal sealed class MigrationRebase
         }
 
         var problems = files
-            .Problems(other.Convention)
+            .Unnamed.Concat(files.RepeatedNames())
             .Concat(own.HeaderProblems(other.Convention))
             .Concat(own.UnreadableLines())
             .ToList();
@@ -57,7 +57,7 @@ internal sealed class MigrationRebase
             return Refused(null, problems);
         }
 
-        var byName = files.Numbered.ToDictionary(x => x.FileName.Name);
+        var byName = files.Files.ToDictionary(x => x.FileName.Name);
         var missing = other.Entries.Where(x => !byName.ContainsKey(x.Name)).ToList();
 
         if (missing.Count > 0)
@@ -66,8 +66,8 @@ internal sealed class MigrationRebase
         }
 
         var listed = new HashSet<MigrationName>(other.Entries.Select(x => x.Name));
-        var mine = files.Numbered.Where(x => !listed.Contains(x.FileName.Name)).ToList();
-        var tied = MigrationFiles.SharingNumbers(mine);
+        var mine = files.Files.Where(x => !listed.Contains(x.FileName.Name)).ToList();
+        var tied = SharingNumbers(mine);
 
         if (tied.Count > 0)
         {
@@ -99,7 +99,7 @@ internal sealed class MigrationRebase
         }
 
         var problems = files
-            .Problems(written)
+            .Unnamed.Concat(files.RepeatedNames())
             .Concat(own.UnreadableLines())
             .Concat(own.FilelessLines(files))
             .ToList();
@@ -109,13 +109,13 @@ internal sealed class MigrationRebase
             return Refused(null, problems);
         }
 
-        if (files.Numbered.FirstOrDefault(x => x.FileName.Name == name) is not { } moved)
+        if (files.Files.FirstOrDefault(x => x.FileName.Name == name) is not { } moved)
         {
             return Refused($"There is no migration named '{name}'.", []);
         }
 
-        var others = files.Numbered.Where(x => x != moved).ToList();
-        var tied = MigrationFiles.SharingNumbers(others);
+        var others = files.Files.Where(x => x != moved).ToList();
+        var tied = SharingNumbers(others);
 
         if (tied.Count > 0)
         {
@@ -142,6 +142,10 @@ internal sealed class MigrationRebase
     /// <summary>Makes one change of a plan.</summary>
     public void Make(DirectoryChange change) => change.ApplyTo(_directory);
 
+    // Nothing applied knows a migration by its number.
+    private static List<DiagnosticInfo> SharingNumbers(IEnumerable<NumberedMigration> files) =>
+        [.. NumberedMigrations.SharingNumbers(files, "Give one of them another.")];
+
     private RebaseResult Onto(BranchLock read) =>
         read.Text is { } text ? Onto(text) : RebaseResult.Refused(read.Problem);
 
@@ -155,7 +159,7 @@ internal sealed class MigrationRebase
         return plan.Result;
     }
 
-    private (MigrationFiles Files, OwnLock Lock) Read()
+    private (NumberedMigrations Files, OwnLock Lock) Read()
     {
         var all = _directory.Read();
         var locked = all.Where(x => MigrationDirectoryFile.IsLock(x.Path)).ToList();
@@ -164,7 +168,7 @@ internal sealed class MigrationRebase
             ? OwnLock.From(one.Path, one.Text)
             : OwnLock.From(MigrationLock.FileName, text: null);
 
-        return (MigrationFiles.Of(all), own);
+        return (NumberedMigrations.Of(all), own);
     }
 
     // The line of the other lock, as it is. A hash that was rewritten here for the file as it is stays too: rebase

@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Files;
 using Goodb.Migrations.Authoring.Planning;
+using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
@@ -16,9 +17,9 @@ namespace Goodb.Migrations.Authoring;
 /// </summary>
 internal sealed class MigrationAuthor
 {
-    private readonly MigrationDirectory _directory;
+    private readonly AuthoredDirectory _directory;
 
-    public MigrationAuthor(MigrationDirectory directory) => _directory = directory;
+    public MigrationAuthor(AuthoredDirectory directory) => _directory = directory;
 
     public AuthoringResult Create(MigrationRequest request)
     {
@@ -88,7 +89,7 @@ internal sealed class MigrationAuthor
             convention
         );
 
-        var broken = after.Diagnostics.Where(ReplayedDirectory.KeepsFromWriting).ToList();
+        var broken = after.Diagnostics.Where(WritingRefusals.KeepsFromWriting).ToList();
 
         if (broken.Count > 0)
         {
@@ -111,13 +112,13 @@ internal sealed class MigrationAuthor
         if (request.IsEmpty)
         {
             // The module has to be one that the migrations give: without one the file is left empty.
-            var modules = replayed.State.Modules;
+            var modules = replayed.Replay.Final.Modules;
 
             return modules.Count > 0 ? $"module {modules[0].ModuleName};\n" : string.Empty;
         }
 
         var plan = MigrationPlanner.Plan(
-            replayed.State,
+            replayed.Replay.Final,
             SchemaShape.Of(project.Modules, convention),
             convention
         );

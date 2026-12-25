@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
@@ -16,7 +17,7 @@ internal static class DatabaseOrder
     /// <param name="directory">The migrations of the files.</param>
     /// <param name="records">The history, in order; each of its names has a file.</param>
     public static PendingMigrations Of(
-        ReplayedDirectory directory,
+        TranslatedDirectory directory,
         IReadOnlyList<HistoryRecord> records
     )
     {
@@ -65,7 +66,7 @@ internal static class DatabaseOrder
         );
     }
 
-    private static string? ProblemOf(ReplayedDirectory directory, OrderedReplay replayed)
+    private static string? ProblemOf(TranslatedDirectory directory, OrderedReplay replayed)
     {
         if (replayed.Replay.Diagnostics is [var refused, ..])
         {
@@ -85,7 +86,7 @@ internal static class DatabaseOrder
 
     // The replay does not see what a 'sql' block does, so it cannot say that the order makes no difference to it.
     private static IReadOnlyList<string> WarningsOf(
-        ReplayedDirectory directory,
+        TranslatedDirectory directory,
         IReadOnlyList<ReadMigration> order
     ) =>
         [

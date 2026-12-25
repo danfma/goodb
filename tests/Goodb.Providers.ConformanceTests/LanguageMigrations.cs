@@ -40,14 +40,14 @@ internal static class LanguageMigrations
         return files;
     }
 
-    public static ReplayedDirectory Directory(params string[] texts) => Read(Files(texts));
+    public static TranslatedDirectory Directory(params string[] texts) => Read(Files(texts));
 
-    public static ReplayedDirectory Directory(params (string Name, string Text)[] migrations) =>
+    public static TranslatedDirectory Directory(params (string Name, string Text)[] migrations) =>
         Read(Named(migrations));
 
-    private static ReplayedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files)
+    private static TranslatedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files)
     {
-        var reading = ReplayedDirectory.From(files);
+        var reading = TranslatedDirectory.From(files);
 
         return reading.Directory
             ?? throw new InvalidOperationException(

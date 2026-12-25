@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Goodb.Migrations.Authoring.Files;
+using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
@@ -22,12 +23,9 @@ internal static class RebasePlanner
         NamingConvention convention
     )
     {
-        var (_, replayed) = ReplayedDirectory.Replay(
-            order.Select(x => new MigrationDirectoryFile(x.File.Path, x.File.Text)),
-            convention
-        );
+        var replaying = Replaying.Of(order.Select(x => ReadMigration.Of(x.File).File), convention);
 
-        var broken = replayed.Where(ReplayedDirectory.KeepsFromWriting).ToList();
+        var broken = replaying.Diagnostics.Where(WritingRefusals.KeepsFromWriting).ToList();
 
         if (broken.Count > 0)
         {

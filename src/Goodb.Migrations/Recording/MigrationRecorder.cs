@@ -1,6 +1,7 @@
 using System.Globalization;
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing.Migrations;
@@ -21,7 +22,7 @@ internal sealed record RecordingReport(IReadOnlyList<string> Migrations, Migrati
 /// holds the lock of the database, and writes in one transaction.
 /// </summary>
 internal sealed class MigrationRecorder(
-    ReplayedDirectory directory,
+    TranslatedDirectory directory,
     IDataSource dataSource,
     string toolVersion,
     HistorySchema? historySchema = null
