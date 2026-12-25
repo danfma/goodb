@@ -9,7 +9,7 @@ internal static class GeneratedCodeCompilation
 {
     // Each reference holds the metadata of its assembly in native memory until it is collected, which the collector
     // does not feel: read again by every test, they took gigabytes.
-    private static readonly IReadOnlyList<MetadataReference> References =
+    public static readonly IReadOnlyList<MetadataReference> References =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
