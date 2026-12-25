@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Groups;
@@ -49,9 +50,15 @@ internal static class ProjectCheck
     /// read once. Migrations have rules of their own.
     /// </param>
     /// <param name="settings">What the build would say of the project: its naming convention, folder and namespace.</param>
-    public static CheckedProject Run(IReadOnlyList<ProjectFile> given, GeneratorConfig settings)
+    /// <param name="cancellationToken">Looked at between files and between units.</param>
+    /// <exception cref="System.OperationCanceledException">The token was cancelled.</exception>
+    public static CheckedProject Run(
+        IReadOnlyList<ProjectFile> given,
+        GeneratorConfig settings,
+        CancellationToken cancellationToken = default
+    )
     {
-        var files = Read(given, settings);
+        var files = Read(given, settings, cancellationToken);
         var schemas = files.Select(x => x.Schema).ToList();
         var declared = EntityDeclarations.FirstOfEach(schemas).ToList();
 
@@ -59,9 +66,14 @@ internal static class ProjectCheck
         [
             .. EntityDeclarations.Clashes(schemas, settings),
             .. files.SelectMany(x => x.Units.Diagnostics),
-            .. declared.SelectMany(x => SchemaReader.ProblemsOf(x, settings.Naming)),
+            .. declared.SelectMany(x =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                return SchemaReader.ProblemsOf(x, settings.Naming);
+            }),
             .. ProblemsOfNames(files, declared, settings),
-            .. files.SelectMany(x => ProblemsOfUnits(x, declared, settings)),
+            .. files.SelectMany(x => ProblemsOfUnits(x, declared, settings, cancellationToken)),
         ];
 
         var located = diagnostics.ToLookup(
@@ -82,7 +94,11 @@ internal static class ProjectCheck
         );
     }
 
-    private static List<ParsedFile> Read(IEnumerable<ProjectFile> given, GeneratorConfig settings)
+    private static List<ParsedFile> Read(
+        IEnumerable<ProjectFile> given,
+        GeneratorConfig settings,
+        CancellationToken cancellationToken
+    )
     {
         var files = GivenFiles.ReadOnce(
             given.Where(x => x.Path.EndsWith(Extension, System.StringComparison.Ordinal)),
@@ -92,12 +108,21 @@ internal static class ProjectCheck
         );
 
         // 035: an alias serves every file of its module, so the names are read from all files before any file is.
-        var names = ProjectNames.Resolve(files.Select(x => FileDeclarations.Read(x.Path, x.Text)));
+        var names = ProjectNames.Resolve(
+            files.Select(x =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                return FileDeclarations.Read(x.Path, x.Text);
+            })
+        );
 
         return
         [
             .. files.Select(x =>
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var module = names.Of(x.Path);
 
                 return new ParsedFile(
@@ -126,16 +151,32 @@ internal static class ProjectCheck
     private static IEnumerable<DiagnosticInfo> ProblemsOfUnits(
         ParsedFile file,
         IReadOnlyList<SchemaModel> declared,
-        GeneratorConfig settings
-    ) =>
+        GeneratorConfig settings,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return
         [
             .. QueryJudge
-                .Judge(QueryFile.Of(file.Path, file.Units), declared, settings)
+                .Judge(
+                    QueryFile.Of(file.Path, file.Units),
+                    declared,
+                    settings,
+                    cancellationToken
+                )
                 .Diagnostics,
             .. MutationJudge
-                .Judge(CommandFile.Of(file.Path, file.Units), declared, settings)
+                .Judge(
+                    CommandFile.Of(file.Path, file.Units),
+                    declared,
+                    settings,
+                    cancellationToken
+                )
                 .Diagnostics,
         ];
+    }
 
     private sealed record ParsedFile(string Path, SchemaModel Schema, UnitParseResult Units);
 }
