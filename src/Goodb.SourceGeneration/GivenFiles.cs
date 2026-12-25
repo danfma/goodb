@@ -20,15 +20,18 @@ internal static class GivenFiles
     )
     {
         // Only a broken build gives one path two contents, and the first of them is read.
-        var paths = files.GroupBy(pathOf, StringComparer.Ordinal).Select(x => x.First()).ToList();
+        var onePerPath = files
+            .GroupBy(pathOf, StringComparer.Ordinal)
+            .Select(x => x.First())
+            .ToList();
 
-        var inProject = paths
+        var inProject = onePerPath
             .Where(x => config.IsInProject(pathOf(x)))
             .ToLookup(textOf, StringComparer.Ordinal);
 
         return
         [
-            .. paths.Where(x =>
+            .. onePerPath.Where(x =>
                 config.IsInProject(pathOf(x))
                 || !inProject[textOf(x)]
                     .Any(y => IsSecondPath(pathOf(x), config.PathInProject(pathOf(y)), config))
