@@ -144,7 +144,7 @@ internal enum CommandValueKind
     /// <summary>A numeric literal.</summary>
     NumberLiteral,
 
-    /// <summary>A native function call (e.g. <c>datetime::now()</c>).</summary>
+    /// <summary>A native function call (e.g. <c>std::now()</c>).</summary>
     NativeCall,
 
     /// <summary>A reference to a <c>with</c>-bound name (003 FR-021); in a ref/FK context it is the target PK.</summary>
