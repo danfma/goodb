@@ -107,6 +107,60 @@ internal sealed record Token(Lexeme Kind, string Value, int Start, int End)
     public bool Is(string value) => Kind is Lexeme.Word or Lexeme.Punctuation && Value == value;
 }
 
+/// <summary>
+/// The lines a file is written in, which end in "\n", "\r\n" or a "\r" alone. What ends a comment is for
+/// <see cref="GoqlTokens.IsLineEnd"/> to say, which counts more.
+/// </summary>
+internal static class Lines
+{
+    public static readonly char[] Breaks = ['\r', '\n'];
+
+    /// <summary>Where the line that <paramref name="position"/> is on starts.</summary>
+    public static int StartOf(string text, int position)
+    {
+        var last = position - 1;
+
+        while (last >= 0 && !EndsAt(text, last))
+        {
+            last--;
+        }
+
+        return last + 1;
+    }
+
+    /// <summary>The last character of the line break that comes at or after <paramref name="from"/>, or -1.</summary>
+    public static int NextBreak(string text, int from)
+    {
+        for (var i = from; i < text.Length; i++)
+        {
+            if (EndsAt(text, i))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>The number of the line that <paramref name="position"/> is on, from 1.</summary>
+    public static int NumberOf(string text, int position)
+    {
+        var number = 1;
+
+        for (var i = 0; i < position; i++)
+        {
+            number += EndsAt(text, i) ? 1 : 0;
+        }
+
+        return number;
+    }
+
+    public static bool HasBreak(string text) => text.IndexOfAny(Breaks) >= 0;
+
+    private static bool EndsAt(string text, int at) =>
+        text[at] == '\n' || (text[at] == '\r' && (at + 1 == text.Length || text[at + 1] != '\n'));
+}
+
 internal static class GoqlTokens
 {
     private static readonly string[] Pairs = ["->", "<=", ">=", "==", "!=", "&&", "||", "::", ":="];
@@ -242,6 +296,9 @@ internal sealed record Statement(
 
     /// <summary>Whether <c>on (…)</c> is other than names with a ',' between them.</summary>
     public bool HasMalformedTargets { get; init; }
+
+    /// <summary>Whether what follows 'as' is neither a word nor a text that says a name.</summary>
+    public bool HasUnwritableName { get; init; }
 
     /// <summary>Where the expression of a check stands, comments included.</summary>
     public (int Start, int End) ExpressionSpan { get; init; }
@@ -389,10 +446,16 @@ internal sealed class OldStatements(string text, GoqlCode code)
 
         var (targets, afterTargets, malformed) = ReadTargets(afterArguments);
 
-        var sqlName =
-            code.Is(afterTargets, "as") && afterTargets + 1 < code.Count
-                ? code[afterTargets + 1].Value
-                : null;
+        var named = code.Is(afterTargets, "as") && afterTargets + 1 < code.Count;
+        var sqlName = named ? code[afterTargets + 1].Value : null;
+
+        // The compiler of those forms took a word or a text, and an annotation takes no empty name.
+        var unwritable =
+            named
+            && (
+                sqlName!.Length == 0
+                || code[afterTargets + 1].Kind is not (Lexeme.Word or Lexeme.Text)
+            );
 
         var end = sqlName is null ? afterTargets : afterTargets + 2;
 
@@ -411,6 +474,7 @@ internal sealed class OldStatements(string text, GoqlCode code)
                 {
                     HasJoinedArguments = joined,
                     HasMalformedTargets = malformed,
+                    HasUnwritableName = unwritable,
                     ExpressionSpan = SpanOf(expression, start + 3),
                 },
                 end + 1
@@ -562,7 +626,7 @@ internal sealed class Findings(string text, List<Note> notes)
     public void Leave(int at, string why) => Note(at, "left as it was: " + why);
 
     public void Note(int at, string message) =>
-        notes.Add(new Note(1 + text.AsSpan(0, at).Count('\n'), message));
+        notes.Add(new Note(Lines.NumberOf(text, at), message));
 }
 
 /// <summary>The annotation that generates what an old form did, or null, with the reason noted.</summary>
@@ -570,6 +634,11 @@ internal sealed class NewAnnotations(string text, Findings findings)
 {
     public string? Of(Statement statement, bool targets = false)
     {
+        if (statement.HasUnwritableName)
+        {
+            return Refuse(statement, "has no word or text after 'as' to be the name");
+        }
+
         if (!statement.IsConstraint)
         {
             return statement.Arguments is [var (_, column)] && column.Kind == Lexeme.Text
@@ -579,6 +648,11 @@ internal sealed class NewAnnotations(string text, Findings findings)
 
         if (statement.Name == "check")
         {
+            if (statement.Expression.Length == 0)
+            {
+                return Refuse(statement, "has no expression");
+            }
+
             return Call("check", [statement.Expression], statement.SqlName);
         }
 
@@ -701,6 +775,28 @@ internal sealed class SourceEditor(string text, GoqlCode code)
 
     public void Replace(int start, int end, string replacement) =>
         _edits.Add(new Edit(start, end, replacement));
+
+    /// <summary>
+    /// Takes out the <c>db(…)</c> at <c>[start, end)</c>, with the blank that sets it apart. A comment before it or
+    /// inside it stays.
+    /// </summary>
+    public void RemoveDatabaseName(int previousEnd, int start, int end)
+    {
+        var inside = code.Comments(start, end, []).Select(x => x.Value).ToList();
+
+        if (inside.Count > 0)
+        {
+            ReplaceByComments(start, end, inside);
+        }
+        else if (code.Comments(previousEnd, start, []).Any())
+        {
+            RemoveWithinLine(start, end);
+        }
+        else
+        {
+            Replace(previousEnd, end, string.Empty);
+        }
+    }
 
     /// <summary>Takes a statement of an entity out, with the comments that are about it, which are returned.</summary>
     public List<string> Remove(Statement statement, out string? trailing)
@@ -846,6 +942,26 @@ internal sealed class SourceEditor(string text, GoqlCode code)
     private bool IsBlankWithinLine(int from, int to) =>
         SameLine(from, to) && string.IsNullOrWhiteSpace(text[from..to]);
 
+    private void ReplaceByComments(int start, int end, List<string> comments)
+    {
+        var written = string.Join(
+            " ",
+            comments.Select(x => x.StartsWith("/*", StringComparison.Ordinal) ? x : x + NewLine())
+        );
+
+        // A comment that ends its line leaves what follows at the start of the next one.
+        while (
+            written.EndsWith(NewLine(), StringComparison.Ordinal)
+            && end < text.Length
+            && text[end] is ' ' or '\t'
+        )
+        {
+            end++;
+        }
+
+        Replace(start, end, written);
+    }
+
     private void RemoveWithinLine(int from, int to)
     {
         while (to < text.Length && text[to] is ' ' or '\t')
@@ -867,7 +983,8 @@ internal sealed class SourceEditor(string text, GoqlCode code)
 
     private void RemoveLines(int lineStart, int lineEnd)
     {
-        var next = lineEnd < text.Length ? text.IndexOf('\n', lineEnd) + 1 : text.Length;
+        var lastBreak = Lines.NextBreak(text, lineEnd);
+        var next = lastBreak < 0 ? text.Length : lastBreak + 1;
 
         // The blank line that set it apart from the members would be left before the closing brace.
         if (text[next..].TrimStart().StartsWith('}'))
@@ -887,12 +1004,11 @@ internal sealed class SourceEditor(string text, GoqlCode code)
 
     private bool IsEdited(int position) => _edits.Any(x => x.Start <= position && position < x.End);
 
-    private int LineStart(int position) =>
-        position == 0 ? 0 : text.LastIndexOf('\n', position - 1) + 1;
+    private int LineStart(int position) => Lines.StartOf(text, position);
 
     private int LineEnd(int position)
     {
-        var end = text.IndexOf('\n', position);
+        var end = Lines.NextBreak(text, position);
 
         return end < 0 ? text.Length
             : end > position && text[end - 1] == '\r' ? end - 1
@@ -911,7 +1027,10 @@ internal sealed class SourceEditor(string text, GoqlCode code)
         return text[lineStart..end];
     }
 
-    private string NewLine() => text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+    private string NewLine() =>
+        text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n"
+        : text.Contains('\r') && !text.Contains('\n') ? "\r"
+        : "\n";
 
     private bool SameLine(int from, int to) => !text[from..to].Any(GoqlTokens.IsLineEnd);
 }
@@ -958,7 +1077,7 @@ internal sealed class GoqlDocument
     private GoqlDocument(string text, bool inline, List<Note> notes)
     {
         _text = text;
-        _inline = inline || !text.Contains('\n');
+        _inline = inline || !Lines.HasBreak(text);
         _code = new GoqlCode(text);
         _old = new OldStatements(text, _code);
         _findings = new Findings(text, notes);
@@ -1052,7 +1171,11 @@ internal sealed class GoqlDocument
             return;
         }
 
-        _editor.Replace(_code[module + 1].End, _code[close].End, string.Empty);
+        _editor.RemoveDatabaseName(
+            _code[module + 1].End,
+            _code[module + 2].Start,
+            _code[close].End
+        );
         _editor.Before(_code[module].Start, [$"@schema(\"{schema}\")"], separateLine: !_inline);
     }
 
@@ -1118,7 +1241,7 @@ internal sealed class GoqlDocument
             .ToList();
 
         _editor.Replace(_code[scalar + 3].End, _code[close].End, ";");
-        var multiline = !_inline && _text[_code[open].Start.._code[close].End].Contains('\n');
+        var multiline = !_inline && Lines.HasBreak(_text[_code[open].Start.._code[close].End]);
 
         _editor.Before(
             _code[scalar].Start,
@@ -1192,7 +1315,7 @@ internal sealed class GoqlDocument
             return null;
         }
 
-        _editor.Replace(_code[db - 1].End, _code[close].End, string.Empty);
+        _editor.RemoveDatabaseName(_code[db - 1].End, _code[db].Start, _code[close].End);
         var table = NewAnnotations.Table(names);
 
         if (isAbstract && table is not null)
@@ -1407,7 +1530,7 @@ internal sealed class GoqlDocument
                 _code[name].Start,
                 declaration,
                 lines,
-                multiline: block.Contains('\n') || lines.Any(x => x.IsComment)
+                multiline: Lines.HasBreak(block) || lines.Any(x => x.IsComment)
             )
         );
     }
@@ -1472,7 +1595,7 @@ internal static class GoqlFile
             && (last.Value.Length < 4 || !last.Value.EndsWith("*/", StringComparison.Ordinal))
         )
         {
-            var line = 1 + text.AsSpan(0, last.Start).Count('\n');
+            var line = Lines.NumberOf(text, last.Start);
             notes.Add(new Note(line, "this comment is not closed: nothing after it was read"));
         }
     }
@@ -1768,7 +1891,7 @@ internal static class CSharpFile
 
         foreach (var group in Joined(source, Literals(source)))
         {
-            var line = source.AsSpan(0, group[0].Start).Count('\n');
+            var line = Lines.NumberOf(source, group[0].Start) - 1;
 
             if (!group.All(x => x.IsClosed))
             {
@@ -1847,7 +1970,7 @@ internal static class CSharpFile
 
         foreach (var (start, end) in holes)
         {
-            var line = source.AsSpan(0, start).Count('\n');
+            var line = Lines.NumberOf(source, start) - 1;
             var found = new List<Note>();
 
             // Without its braces, which would otherwise read as a hole again.
@@ -1893,7 +2016,7 @@ internal static class CSharpFile
             }
             else if (source[i] == '/' && i + 1 < to && source[i + 1] == '/')
             {
-                i = source.IndexOf('\n', i);
+                i = source.IndexOfAny(Lines.Breaks, i);
 
                 if (i < 0 || i >= to)
                 {
@@ -1921,7 +2044,7 @@ internal static class CSharpFile
 
             if (c == '/' && next == '/')
             {
-                var end = source.IndexOf('\n', i);
+                var end = source.IndexOfAny(Lines.Breaks, i);
                 i = end < 0 ? source.Length : end;
             }
             else if (c == '/' && next == '*')
@@ -2162,7 +2285,7 @@ internal static class CSharpFile
     {
         if (source[at + 1] == '/')
         {
-            var newLine = source.IndexOf('\n', at);
+            var newLine = source.IndexOfAny(Lines.Breaks, at);
 
             return newLine < 0 ? source.Length : newLine;
         }
@@ -2202,7 +2325,7 @@ internal static class MarkdownFile
         var number = 0;
         var opened = 0;
 
-        foreach (var line in Lines(text))
+        foreach (var line in LinesOf(text))
         {
             number++;
             var trimmed = line.TrimStart();
@@ -2258,14 +2381,14 @@ internal static class MarkdownFile
         return converted;
     }
 
-    private static IEnumerable<string> Lines(string text)
+    private static IEnumerable<string> LinesOf(string text)
     {
         var start = 0;
 
         while (start < text.Length)
         {
-            var end = text.IndexOf('\n', start);
-            end = end < 0 ? text.Length : end + 1;
+            var last = Lines.NextBreak(text, start);
+            var end = last < 0 ? text.Length : last + 1;
 
             yield return text[start..end];
             start = end;
