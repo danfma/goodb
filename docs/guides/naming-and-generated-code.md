@@ -61,6 +61,9 @@ The quickstart sample uses:
 using Goodb.Sample.Quickstart.Schema.App;
 ```
 
+Two modules whose names come to one C# namespace, such as `app_x` and `appX` in one folder, cannot both declare an entity
+of one name (`ORM131`).
+
 ## Query Results
 
 `select u` returns full immutable entities:

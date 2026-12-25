@@ -100,10 +100,6 @@ internal static class Naming
 
         return string.Join(".", parts.Where(p => p.Length > 0).Select(ToPascalCase));
     }
-
-    /// <summary>Builds a stable, unique hint name for a generated entity source file.</summary>
-    public static string HintName(string @namespace, string entityName) =>
-        @namespace + "." + entityName + ".g.cs";
 }
 
 /// <summary>Minimal indentation-aware writer that always emits <c>\n</c> newlines (determinism).</summary>
