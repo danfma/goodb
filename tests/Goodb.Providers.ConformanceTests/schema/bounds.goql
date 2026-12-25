@@ -1,0 +1,19 @@
+# Bounds of a date and of a time of day.
+module bounds;
+
+entity Shift {
+  id: Int { constraint primary; }
+  day: Date { constraint min("2020-01-01"); constraint max_exclusive("2030-01-01"); }
+  starts: Time { constraint range("08:00:00", "18:00:00"); }
+}
+
+mutation add_shift(id: Int, day: Date, starts: Time) {
+  insert Shift s { s.id = id s.day = day s.starts = starts }
+}
+
+entity Break {
+  id: Int { constraint primary; }
+  ends: Time { constraint max("18:00:00.500"); }
+}
+
+mutation add_break(id: Int, ends: Time) { insert Break b { b.id = id b.ends = ends } }

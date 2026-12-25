@@ -31,15 +31,15 @@ public sealed class ToolApplyConformanceTests
     {
         await using var database = await MigratedDatabase.StartAsync();
         database.Capture(Members(Id));
+
         var broken = new ConstraintSnapshot(
             ConstraintSnapshotKind.Check,
             "member_missing_check",
             [],
             "\"missing\" > 0"
         );
-        database.Capture(
-            new(1, ["app"], [new TableSnapshot("app", "member", [Id], [broken])])
-        );
+
+        database.Capture(new(1, ["app"], [new TableSnapshot("app", "member", [Id], [broken])]));
 
         var (exitCode, output, error) = await ApplyAsync(database);
 
