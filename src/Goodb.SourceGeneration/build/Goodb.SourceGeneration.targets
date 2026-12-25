@@ -4,6 +4,8 @@
     <CompilerVisibleProperty Include="RootNamespace" />
     <CompilerVisibleProperty Include="ProjectDir" />
     <CompilerVisibleProperty Include="GoodbNamingConvention" />
+    <!-- Where a file from outside of the project folder belongs, for its namespace. -->
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Link" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(EnableDefaultGoodbItems)' == ''">

@@ -27,12 +27,18 @@ internal static class GeneratorTestHarness
     public static GeneratorDriver CreateDriver(
         System.Collections.Generic.Dictionary<string, string> globalOptions,
         params AdditionalText[] additionalTexts
+    ) => CreateDriver(new TestOptionsProvider(globalOptions), additionalTexts);
+
+    // Variant that also supplies the metadata of the files.
+    public static GeneratorDriver CreateDriver(
+        TestOptionsProvider options,
+        AdditionalText[] additionalTexts
     ) =>
         CSharpGeneratorDriver.Create(
             generators: [new GoodbGenerator().AsSourceGenerator()],
             additionalTexts: additionalTexts,
             parseOptions: null,
-            optionsProvider: new TestOptionsProvider(globalOptions),
+            optionsProvider: options,
             driverOptions: new GeneratorDriverOptions(
                 IncrementalGeneratorOutputKind.None,
                 trackIncrementalGeneratorSteps: true
@@ -40,9 +46,14 @@ internal static class GeneratorTestHarness
         );
 }
 
-// Supplies global analyzer-config options (build properties) to the generator under test.
+// Supplies analyzer-config options to the generator under test: the build properties, and the metadata of the files
+// by their path.
 internal sealed class TestOptionsProvider(
-    System.Collections.Generic.Dictionary<string, string> global
+    System.Collections.Generic.Dictionary<string, string> global,
+    System.Collections.Generic.Dictionary<
+        string,
+        System.Collections.Generic.Dictionary<string, string>
+    >? files = null
 ) : Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptionsProvider
 {
     public override Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions GlobalOptions { get; } =
@@ -54,7 +65,10 @@ internal sealed class TestOptionsProvider(
 
     public override Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions GetOptions(
         AdditionalText textFile
-    ) => TestOptions.Empty;
+    ) =>
+        files?.GetValueOrDefault(textFile.Path) is { } metadata
+            ? new TestOptions(metadata)
+            : TestOptions.Empty;
 }
 
 internal sealed class TestOptions(System.Collections.Generic.Dictionary<string, string> values)

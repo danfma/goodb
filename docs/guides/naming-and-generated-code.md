@@ -61,6 +61,18 @@ of `my folder (x)/` are in `….MyFolder_x_.<Module>`, and those of `2024/` in `
 separate words, as in any name, and a dot separates two parts of the namespace. Two folders that come to one name share the
 namespace.
 
+The schema folders are those the file has in the project folder. A file from outside of it, such as one that two projects
+share, has the folders of its `Link`:
+
+```xml
+<AdditionalFiles Include="../Shared/billing.goql" Link="Shared/billing.goql" />
+```
+
+is in `<RootNamespace>.Shared.Billing`, for a module `billing`. Without a `Link`, or with one that is an absolute path or
+leaves the project with `..`, it is in `<RootNamespace>.Billing`: the folders of the machine are never part of a
+namespace. The Goodb packages make `Link` visible to the generator; a project that refers to the generator by itself
+declares `<CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="Link" />`.
+
 The quickstart sample uses:
 
 ```csharp

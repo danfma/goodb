@@ -43,15 +43,12 @@ internal sealed record NamespaceUnits(
         GeneratorConfig config
     )
     {
-        string NamespaceOf(string filePath, string moduleName) =>
-            Naming.ComputeNamespace(config.RootNamespace, config.ProjectDir, filePath, moduleName);
-
         var entities = declaredEntities
             .SelectMany(
                 x => x.Names,
                 (file, name) =>
                     (
-                        Namespace: NamespaceOf(file.FilePath, file.ModuleName),
+                        Namespace: config.NamespaceOf(file.FilePath, file.ModuleName),
                         Name: name,
                         file.FilePath
                     )
@@ -60,7 +57,10 @@ internal sealed record NamespaceUnits(
 
         return files
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
-            .GroupBy(x => NamespaceOf(x.FilePath, x.ModuleName), System.StringComparer.Ordinal)
+            .GroupBy(
+                x => config.NamespaceOf(x.FilePath, x.ModuleName),
+                System.StringComparer.Ordinal
+            )
             .Select(x => new NamespaceUnits(
                 x.Key,
                 [

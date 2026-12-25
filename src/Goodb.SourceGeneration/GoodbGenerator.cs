@@ -23,10 +23,29 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        // The Link of each file that has one, which says where a file from outside of the project folder belongs.
+        var links = context
+            .AdditionalTextsProvider.Where(static text =>
+                text.Path.EndsWith(".goql", StringComparison.Ordinal)
+            )
+            .Combine(context.AnalyzerConfigOptionsProvider)
+            .Select(
+                static (pair, _) =>
+                    pair
+                        .Right.GetOptions(pair.Left)
+                        .TryGetValue("build_metadata.AdditionalFiles.Link", out var link)
+                        ? new FileLink(pair.Left.Path, link)
+                        : new FileLink(pair.Left.Path, string.Empty)
+            )
+            .Where(static x => x.Link.Length > 0)
+            .Collect();
+
         var config = context
-            .AnalyzerConfigOptionsProvider.Select(
-                static (provider, _) =>
+            .AnalyzerConfigOptionsProvider.Combine(links)
+            .Select(
+                static (pair, _) =>
                 {
+                    var (provider, linked) = pair;
                     provider.GlobalOptions.TryGetValue(
                         "build_property.RootNamespace",
                         out var rootNamespace
@@ -42,7 +61,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return new GeneratorConfig(
                         rootNamespace,
                         projectDir,
-                        NamingConventions.Parse(naming)
+                        NamingConventions.Parse(naming),
+                        new EquatableArray<FileLink>([.. linked])
                     );
                 }
             )
@@ -135,12 +155,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return;
                 }
 
-                var @namespace = Naming.ComputeNamespace(
-                    generatorConfig.RootNamespace,
-                    generatorConfig.ProjectDir,
-                    schema.FilePath,
-                    schema.ModuleName
-                );
+                var @namespace = generatorConfig.NamespaceOf(schema.FilePath, schema.ModuleName);
 
                 // The module maps to a database schema (FR-045); its name follows the active convention.
                 var schemaName = NamingConventions.Resolve(
@@ -272,9 +287,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return;
                 }
 
-                var @namespace = Naming.ComputeNamespace(
-                    generatorConfig.RootNamespace,
-                    generatorConfig.ProjectDir,
+                var @namespace = generatorConfig.NamespaceOf(
                     queryFile.FilePath,
                     queryFile.ModuleName
                 );
@@ -362,9 +375,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     return;
                 }
 
-                var @namespace = Naming.ComputeNamespace(
-                    generatorConfig.RootNamespace,
-                    generatorConfig.ProjectDir,
+                var @namespace = generatorConfig.NamespaceOf(
                     commandFile.FilePath,
                     commandFile.ModuleName
                 );
@@ -405,12 +416,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         GeneratorConfig config
     )
     {
-        string NamespaceOf(string filePath, string moduleName) =>
-            Naming.ComputeNamespace(config.RootNamespace, config.ProjectDir, filePath, moduleName);
-
         var units = files.SelectMany(file =>
         {
-            var @namespace = NamespaceOf(file.FilePath, file.ModuleName);
+            var @namespace = config.NamespaceOf(file.FilePath, file.ModuleName);
 
             return new[]
             {
@@ -422,7 +430,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         var types = entities.SelectMany(file =>
         {
-            var @namespace = NamespaceOf(file.FilePath, file.ModuleName);
+            var @namespace = config.NamespaceOf(file.FilePath, file.ModuleName);
 
             return file.Names.SelectMany(name =>
                 new[]
@@ -493,11 +501,31 @@ internal readonly record struct DslFile(string Path, string Text);
 /// <param name="RootNamespace">The consuming project's root namespace, if known.</param>
 /// <param name="ProjectDir">The consuming project's directory, if known.</param>
 /// <param name="Naming">The project-level database naming convention (default snake_case).</param>
+/// <param name="Links">The files that have a <c>Link</c>.</param>
 internal readonly record struct GeneratorConfig(
     string? RootNamespace,
     string? ProjectDir,
-    NamingConvention Naming
-);
+    NamingConvention Naming,
+    EquatableArray<FileLink> Links
+)
+{
+    /// <summary>The namespace of what <paramref name="filePath"/> declares in <paramref name="moduleName"/>.</summary>
+    public string NamespaceOf(string filePath, string moduleName)
+    {
+        var link = Links.FirstOrDefault(x => x.Path == filePath).Link;
+
+        return Emit.Naming.ComputeNamespace(
+            RootNamespace,
+            ProjectFolders.Of(ProjectDir, filePath, link),
+            moduleName
+        );
+    }
+}
+
+/// <summary>The <c>Link</c> that the project gave a file.</summary>
+/// <param name="Path">The file path.</param>
+/// <param name="Link">Where the file belongs in the project.</param>
+internal readonly record struct FileLink(string Path, string Link);
 
 /// <summary>Stable pipeline step names used by cacheability tests (research §8).</summary>
 internal static class TrackingNames

@@ -75,16 +75,7 @@ internal sealed class EntityCatalog
         var namespaces = declarations
             .Select(x => x.Schema)
             .Distinct()
-            .ToDictionary(
-                x => x,
-                x =>
-                    Naming.ComputeNamespace(
-                        config.RootNamespace,
-                        config.ProjectDir,
-                        x.FilePath,
-                        x.ModuleName
-                    )
-            );
+            .ToDictionary(x => x, x => config.NamespaceOf(x.FilePath, x.ModuleName));
 
         foreach (var (schema, entity) in declarations)
         {

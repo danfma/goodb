@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
@@ -68,14 +67,12 @@ internal static class Naming
 
     /// <summary>
     /// Computes the generated namespace as <c>PascalCaseEachPart(rootNamespace + folders + module)</c>
-    /// (FR-046), where folders are the schema file's directory relative to the project (e.g.
-    /// <c>schema/app.goql</c> in <c>Goodb.Sample.Quickstart</c> → <c>Goodb.Sample.Quickstart.Schema.App</c>).
-    /// Falls back gracefully when the project's root namespace or directory is unknown.
+    /// (FR-046), where folders are those the schema file has in its project (e.g. <c>schema/app.goql</c> in
+    /// <c>Goodb.Sample.Quickstart</c> → <c>Goodb.Sample.Quickstart.Schema.App</c>).
     /// </summary>
     public static string ComputeNamespace(
         string? rootNamespace,
-        string? projectDir,
-        string filePath,
+        IReadOnlyList<string> folders,
         string moduleName
     )
     {
@@ -86,16 +83,7 @@ internal static class Naming
             parts.AddRange(rootNamespace!.Split('.'));
         }
 
-        var dir = Path.GetDirectoryName(filePath) ?? string.Empty;
-        if (
-            !string.IsNullOrEmpty(projectDir)
-            && dir.StartsWith(projectDir!.TrimEnd('/', '\\'), StringComparison.Ordinal)
-        )
-        {
-            dir = dir.Substring(projectDir!.TrimEnd('/', '\\').Length);
-        }
-
-        parts.AddRange(dir.Split('/', '\\'));
+        parts.AddRange(folders);
         parts.Add(moduleName);
 
         // A dot in a folder name separates two parts, as it always has.
