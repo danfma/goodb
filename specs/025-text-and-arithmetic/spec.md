@@ -58,6 +58,9 @@ fixed at build time, one text per dialect.
   wherever a comparison is written: members, parameters, literals, lists, `min`, `max`, `check`, `update` and `delete`. SQLite would turn
   a `Decimal` into floating point beside an integer column, so the generated SQL makes the whole number a text there. An equality with a
   column still narrows the rows with the column's index. A range comparison of an integer column with a `Decimal` does not use one.
+- **FR-007c**: The definition of a `check`, `min`, `max`, `range` or `one_of` that compares a whole number as FR-003b or FR-007b says
+  changes, an exception to 016 SC-004: it writes the conversion as `CAST("column" AS …)`. A migration of an unchanged schema drops and adds
+  such a constraint once, and the drop needs `--allow-destructive`.
 - **FR-007a**: A computed `Decimal` that a statement stores or returns is rounded, only when it has more, to **28 significant digits** (at
   most 28 places), half away from zero, on both databases: it is what a `decimal` holds, and Npgsql cannot read a longer `numeric`. A value
   computed inside a comparison or a sort key keeps every digit.

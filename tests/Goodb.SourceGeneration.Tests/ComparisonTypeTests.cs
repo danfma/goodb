@@ -87,6 +87,20 @@ public sealed class ComparisonTypeTests
         await Assert.That(diagnostics[0]).StartsWith($"{id} '{at}':");
     }
 
+    // The SQLite renderer finds the column of a whole number through the parentheses the author wrote.
+    [Test]
+    [Arguments("(a.words) == @m")]
+    [Arguments("((a.words)) == @m")]
+    [Arguments("@m == (a.words)")]
+    public async Task A_grouped_column_keeps_its_index_beside_a_decimal(string predicate)
+    {
+        var generated = UnitRun.Generated(
+            $"query q(@m: Decimal) {{ from a in Article where {predicate} select a }}"
+        );
+
+        await Assert.That(generated).Contains(" = CAST(@p1 AS INTEGER) AND ");
+    }
+
     private static string[] Diagnose(string predicate) =>
         UnitRun.Diagnostics(
             $$"""

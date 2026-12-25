@@ -131,6 +131,9 @@ A whole number compared with a `Float` or a `Double` is converted to it first, a
 true for `n = 16777217`. SQLite has no single precision, so the provider registers the function `goodb_single` for it; a `check` that
 compares an `Int` or a `Long` column with a `Float` uses it, and another tool writing to such a table needs it too.
 
+A `check`, `min`, `max`, `range` or `one_of` of the schema that makes such a comparison now writes the conversion in its definition, so the
+next migration drops and adds that constraint, which needs `--allow-destructive`.
+
 On SQLite, an equality or `in` with an integer column still uses the column's index; `<`, `<=`, `>`, `>=` between an integer column and a
 `Decimal` do not.
 

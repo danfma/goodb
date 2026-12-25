@@ -288,7 +288,7 @@ entity Quota {
   ceiling: Int { constraint max(4.99999999999999999999); }
   level: Int { constraint range(0.99999999999999999999, 3.00000000000000000001); }
 
-  constraint check (allowed > used);
+  constraint check (allowed > (used));
 }
 
 mutation add_quota(@id: Int, @used: Int, @allowed: Decimal, @floor: Int, @ceiling: Int, @level: Int) {
@@ -412,7 +412,7 @@ entity Bound {
   l: Long;
   g: Double;
 
-  constraint check (n == f && l == g);
+  constraint check (((n)) == f && (l) == g);
 }
 
 mutation add_bound(@id: Int, @n: Int, @f: Float, @l: Long, @g: Double) {
