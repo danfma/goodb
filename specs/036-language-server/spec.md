@@ -96,6 +96,8 @@ The types are internal, as everything of the library is; a consumer is named in 
   - In a unit whose parameter list lost a parameter, a misspelled name is not told either, until the list is whole.
   - A closed block is what it says: `where u.name }` and `{ u.id = 1 }` are judged as written, wherever the cursor is.
   - A unit whose shape, projection, composition, `returning` or clause cannot be read is not judged at all.
+  - A member whose type is none (`fax: Strin?`, or a type half written) is read as a reference to an entity that is not
+    there: besides ORM002, a unit that compares it is told that it is a relationship (ORM065).
 
 ### Positions
 
