@@ -24,7 +24,8 @@ goodb migration dry-run  --provider <postgres|sqlite> [--migration <id>] [--migr
   migration runs once.
   A migration written by an earlier version with a `regex` constraint cannot be applied: it holds `CHECK` over the bare
   pattern. Delete that migration and the ones after it, none of which has been applied, and run `create` again.
-- **status** — reports `UpToDate` / `Pending` / `Drift` / `Diverged`.
+- **status** — reports `UpToDate` / `Pending` / `Drift` / `Diverged`. A change that no migration can express is drift
+  too: `status` and `create` name it, and it has to be made by hand.
 - **dry-run** — prints the SQL a migration would run for a chosen provider, **without touching a
   database** (SQLite reports operations it cannot express).
 

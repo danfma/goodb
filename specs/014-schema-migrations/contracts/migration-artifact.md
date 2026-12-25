@@ -60,6 +60,11 @@
   - `AddConstraint` → `ALTER TABLE … ADD CONSTRAINT …`.
   - `DropConstraint` → `ALTER TABLE … DROP CONSTRAINT …` (PostgreSQL); SQLite: dry-run reports unsupported.
   - `RenameConstraint` → `ALTER TABLE … RENAME CONSTRAINT …`, where the old name exists (PostgreSQL); SQLite: unsupported.
+    It renames a primary key that keeps its columns, and a constraint recorded under a name longer than 63 bytes.
+- A primary key of one column is the same constraint whether the snapshot marks it on the column or lists it: moving it
+  between a member and its entity is no change.
+- Whatever gives a name up (constraint drops, table drops, then renames) comes before whatever takes one, across all
+  the tables of a migration.
   - A `Regex` constraint → `CHECK ("column" ~ 'pattern')` (PostgreSQL); left out on SQLite.
 - PostgreSQL renders all prototype ops (apply target). SQLite is **dry-run only**; ops it cannot express
   are reported as unsupported-for-provider rather than emitted as invalid SQL.
