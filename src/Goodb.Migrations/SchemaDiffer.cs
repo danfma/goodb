@@ -39,6 +39,29 @@ public static class SchemaDiffer
             );
         }
 
+        var beforeTables = Index(before.Tables, Key);
+        var afterTables = Index(after.Tables, Key);
+
+        var changes = after
+            .Tables.Where(t => beforeTables.ContainsKey(Key(t)))
+            .Select(t => TableChange.Between(beforeTables[Key(t)], t))
+            .ToList();
+
+        // Whatever gives a name up runs before anything takes one: the names of indexes are those of the whole
+        // schema, so a constraint of one table may pass to another, or to the table an entity is renamed to.
+        foreach (var change in changes)
+        {
+            DropConstraints(change, ops);
+        }
+
+        // Dropped tables (destructive), stable order.
+        foreach (var t in before.Tables.Where(t => !afterTables.ContainsKey(Key(t))))
+        {
+            ops.Add(new DropTableOperation(t.Schema, t.Name) { IsNameExplicit = t.IsNameExplicit });
+        }
+
+        RenameConstraints(changes, ops);
+
         // New schemas (ordered).
         var beforeSchemas = new HashSet<string>(before.Schemas, StringComparer.Ordinal);
         foreach (
@@ -50,9 +73,6 @@ public static class SchemaDiffer
             ops.Add(new CreateSchemaOperation(schema));
         }
 
-        var beforeTables = Index(before.Tables, Key);
-        var afterTables = Index(after.Tables, Key);
-
         // Created tables (stable order).
         foreach (var t in after.Tables.Where(t => !beforeTables.ContainsKey(Key(t))))
         {
@@ -60,72 +80,88 @@ public static class SchemaDiffer
         }
 
         // Altered tables present in both: column + constraint diffs.
-        foreach (var t in after.Tables.Where(t => beforeTables.ContainsKey(Key(t))))
+        foreach (var change in changes)
         {
-            DiffTable(beforeTables[Key(t)], t, ops, unsupported);
-        }
-
-        // Dropped tables (destructive), stable order.
-        foreach (var t in before.Tables.Where(t => !afterTables.ContainsKey(Key(t))))
-        {
-            ops.Add(new DropTableOperation(t.Schema, t.Name) { IsNameExplicit = t.IsNameExplicit });
+            DiffTable(change, ops, unsupported);
         }
 
         return new SchemaDiff(ops, unsupported);
     }
 
+    // Removed and changed constraints (destructive) go before the columns: PostgreSQL drops a constraint together
+    // with its column, and then has none to drop. Foreign keys are dropped before anything else.
+    private static void DropConstraints(TableChange change, List<MigrationOperation> ops)
+    {
+        foreach (
+            var c in change.DeclaredBefore.Where(c =>
+                c.References is null
+                && !change.Renamed.ContainsKey(c.Name)
+                && (
+                    !change.ConstraintsAfter.TryGetValue(c.Name, out var kept)
+                    || !ConstraintEquals(c, kept)
+                )
+            )
+        )
+        {
+            ops.Add(Drop(change.After, c.Name));
+        }
+    }
+
+    // A name may pass from one constraint to another, as two keys that exchange theirs. A constraint whose name is
+    // taken steps aside under a name of its own first, so that the one that takes it finds it free.
+    private static void RenameConstraints(
+        IReadOnlyList<TableChange> changes,
+        List<MigrationOperation> ops
+    )
+    {
+        var renames = changes
+            .SelectMany(
+                change => change.Renamed,
+                (change, x) =>
+                    new RenameConstraintOperation(
+                        change.After.Schema,
+                        change.After.Name,
+                        x.Key,
+                        x.Value
+                    )
+                    {
+                        IsNameExplicit = change.After.IsNameExplicit,
+                    }
+            )
+            .ToList();
+
+        var taken = new HashSet<(string?, string)>(renames.Select(x => (x.Schema, x.NewName)));
+        var last = new List<RenameConstraintOperation>();
+
+        foreach (var x in renames.Where(x => taken.Contains((x.Schema, x.ConstraintName))))
+        {
+            var aside = $"goodb_renaming_{last.Count + 1}";
+
+            ops.Add(x with { NewName = aside });
+            last.Add(x with { ConstraintName = aside });
+        }
+
+        ops.AddRange(renames.Where(x => !taken.Contains((x.Schema, x.ConstraintName))));
+        ops.AddRange(last);
+    }
+
     private static void DiffTable(
-        TableSnapshot before,
-        TableSnapshot after,
+        TableChange change,
         List<MigrationOperation> ops,
         List<UnsupportedChange> unsupported
     )
     {
-        var declaredBefore = DeclaredConstraints.Of(before);
-        var declaredAfter = DeclaredConstraints.Of(after);
-        var beforeCons = Index(declaredBefore, c => c.Name);
-        var afterCons = Index(declaredAfter, c => c.Name);
-        var renamed = Renames(declaredBefore, declaredAfter);
-
-        foreach (var (from, to) in renamed)
-        {
-            ops.Add(
-                new RenameConstraintOperation(after.Schema, after.Name, from, to)
-                {
-                    IsNameExplicit = after.IsNameExplicit,
-                }
-            );
-        }
-
-        // Removed and changed constraints (destructive) go before the columns: PostgreSQL drops a constraint
-        // together with its column, and then has none to drop. Foreign keys are dropped before anything else.
-        foreach (
-            var c in declaredBefore.Where(c =>
-                c.References is null
-                && !renamed.ContainsKey(c.Name)
-                && (!afterCons.TryGetValue(c.Name, out var kept) || !ConstraintEquals(c, kept))
-            )
-        )
-        {
-            ops.Add(Drop(after, c.Name));
-        }
+        var (before, after) = (change.Before, change.After);
+        var beforeCons = change.ConstraintsBefore;
 
         DiffColumns(before, after, ops, unsupported);
 
-        // A column added as the key declares its key itself.
-        var addedKeys = new HashSet<string>(
-            after
-                .Columns.Where(x => x.PrimaryKey && before.Columns.All(b => b.Name != x.Name))
-                .Select(x => x.Name),
-            StringComparer.Ordinal
-        );
-
         // Added constraints.
         foreach (
-            var c in declaredAfter.Where(c =>
+            var c in change.DeclaredAfter.Where(c =>
                 !beforeCons.ContainsKey(c.Name)
-                && !renamed.ContainsValue(c.Name)
-                && !(c.Kind == ConstraintSnapshotKind.PrimaryKey && addedKeys.Contains(c.Columns[0]))
+                && !change.Renamed.ContainsValue(c.Name)
+                && !change.ComesWithItsColumn(c)
             )
         )
         {
@@ -133,7 +169,11 @@ public static class SchemaDiffer
         }
 
         // Changed constraints (same name, different definition) come back once their columns are there.
-        foreach (var c in declaredAfter.Where(c => beforeCons.ContainsKey(c.Name)))
+        foreach (
+            var c in change.DeclaredAfter.Where(c =>
+                beforeCons.ContainsKey(c.Name) && !change.ComesWithItsColumn(c)
+            )
+        )
         {
             if (!ConstraintEquals(beforeCons[c.Name], c))
             {
@@ -290,5 +330,42 @@ public static class SchemaDiffer
         }
 
         return dict;
+    }
+
+    // A table that is in both schemas, with the constraints it has in the database before and after.
+    private sealed record TableChange(
+        TableSnapshot Before,
+        TableSnapshot After,
+        IReadOnlyList<ConstraintSnapshot> DeclaredBefore,
+        IReadOnlyList<ConstraintSnapshot> DeclaredAfter,
+        Dictionary<string, ConstraintSnapshot> ConstraintsBefore,
+        Dictionary<string, ConstraintSnapshot> ConstraintsAfter,
+        Dictionary<string, string> Renamed
+    )
+    {
+        public static TableChange Between(TableSnapshot before, TableSnapshot after)
+        {
+            var declaredBefore = DeclaredConstraints.Of(before);
+            var declaredAfter = DeclaredConstraints.Of(after);
+
+            return new TableChange(
+                before,
+                after,
+                declaredBefore,
+                declaredAfter,
+                Index(declaredBefore, c => c.Name),
+                Index(declaredAfter, c => c.Name),
+                Renames(declaredBefore, declaredAfter)
+            );
+        }
+
+        // A column added as the key declares its key itself.
+        public bool ComesWithItsColumn(ConstraintSnapshot constraint) =>
+            constraint.Kind == ConstraintSnapshotKind.PrimaryKey
+            && After.Columns.Any(x =>
+                x.PrimaryKey
+                && x.Name == constraint.Columns[0]
+                && Before.Columns.All(b => b.Name != x.Name)
+            );
     }
 }
