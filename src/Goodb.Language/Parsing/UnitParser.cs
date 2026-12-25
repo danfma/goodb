@@ -1635,8 +1635,16 @@ internal sealed partial class UnitParser
                 break;
             }
 
-            parameters.Add(parameter);
-            declarations.Add(declaration);
+            // One of a type that is none is left out as well: what its uses would be told follows from that (036).
+            if (TypeMap.TryMap(parameter.DslType, out _))
+            {
+                parameters.Add(parameter);
+                declarations.Add(declaration);
+            }
+            else
+            {
+                _leavesParametersOut = true;
+            }
 
             if (Current.Kind == TokenKind.Comma)
             {

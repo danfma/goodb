@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Goodb.Providers.ConformanceTests;
-using Goodb.SourceGeneration;
-using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Projects;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -13,13 +11,6 @@ namespace Goodb.Parity.Tests;
 // Feature 036: what is not finished is told once, by its syntax error. Nothing that only follows from it is said.
 public sealed partial class HalfWrittenTests
 {
-    private static readonly ProjectSettings OfNoBuild = new(
-        "",
-        "",
-        NamingConvention.SnakeCase,
-        default
-    );
-
     [Test]
     public async Task A_unit_that_is_cut_at_a_word_gets_no_error_that_follows_from_the_cut()
     {
@@ -129,6 +120,17 @@ public sealed partial class HalfWrittenTests
     [Arguments("query q(n: optional Int) { from u in User order by u.id take n")]
     [Arguments("query q(limit: Int) { from u in User where limit")]
     [Arguments("mutation m(id: Int) { delete User u where u.name")]
+    [Arguments("query q(x: In")]
+    [Arguments("query q(x: In) { from u in User where x select u }")]
+    [Arguments("query q(x: In) { from u in User where !x select u }")]
+    [Arguments("query q(x: In) { from u in User where u.id == x select u }")]
+    [Arguments("query q(x: In) { from u in User where u.id + x > 0 select u }")]
+    [Arguments("query q(x: In) { from u in User where x.StartsWith(\"a\") select u }")]
+    [Arguments("query q(x: In) { from u in User where u.name.StartsWith(x) select u }")]
+    [Arguments("query q(x: List<In>) { from u in User where u.id in x select u }")]
+    [Arguments("query q(x: In) { from u in User order by u.id take x select u }")]
+    [Arguments("mutation m(x: In) { insert User u { u.id = x u.name = x } }")]
+    [Arguments("mutation m(x: In) { update User u where u.id == x set { u.boss = x } }")]
     public async Task What_is_not_finished_is_told_only_by_its_syntax_error(string unit)
     {
         var said = Check([new ProjectFile("schema/app.goql", Accounts + unit)], "schema/app.goql");
@@ -162,7 +164,7 @@ public sealed partial class HalfWrittenTests
         string path
     )
     {
-        var checkedProject = ProjectCheck.Run(files, OfNoBuild);
+        var checkedProject = ProjectCheck.Run(files, Settings);
 
         var parsed = checkedProject
             .Files.SelectMany(x => x.Units.Diagnostics)
