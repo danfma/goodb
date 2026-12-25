@@ -2,6 +2,7 @@ using System.Data.Common;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
+using Goodb.Testing.PostgreSql;
 using Microsoft.Data.Sqlite;
 using Npgsql;
 using Testcontainers.PostgreSql;

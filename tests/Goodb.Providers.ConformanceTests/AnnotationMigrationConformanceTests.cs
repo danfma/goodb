@@ -19,7 +19,7 @@ public sealed class AnnotationMigrationConformanceTests
         string module
     )
     {
-        await using var migrated = await MigratedDatabase.StartAsync();
+        await using var migrated = await MigratedDatabase.CreateAsync();
         CopyArtifacts(module, migrated.MigrationsDirectory);
         var schema = SnapshotOf(module);
 

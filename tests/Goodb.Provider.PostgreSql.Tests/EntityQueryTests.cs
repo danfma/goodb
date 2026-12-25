@@ -3,7 +3,7 @@ using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
-using Testcontainers.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -17,9 +17,8 @@ public sealed class EntityQueryTests
     [Test]
     public async Task Full_entity_query_populates_all_columns_filtered_and_ordered()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        await using var factory = await SeedAsync(postgres.GetConnectionString());
+        await using var database = await PostgresDatabase.CreateAsync();
+        await using var factory = await SeedAsync(database.ConnectionString);
 
         var results = new List<Widget>();
         await using (var session = await factory.OpenSessionAsync())
@@ -41,9 +40,8 @@ public sealed class EntityQueryTests
     [Test]
     public async Task Flat_projection_query_returns_distinct_record()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        await using var factory = await SeedAsync(postgres.GetConnectionString());
+        await using var database = await PostgresDatabase.CreateAsync();
+        await using var factory = await SeedAsync(database.ConnectionString);
 
         var names = new List<WidgetNamesResult>();
         await using (var session = await factory.OpenSessionAsync())

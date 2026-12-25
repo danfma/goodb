@@ -25,7 +25,7 @@ public sealed class SchemaMigrationConformanceTests
     public async Task Postgres_gets_the_constraints_of_schema_creation()
     {
         await using var created = await ProviderHarness.CreateAsync("postgres");
-        await using var migrated = await MigratedDatabase.StartAsync();
+        await using var migrated = await MigratedDatabase.CreateAsync();
         migrated.Capture(SchemaSnapshotRegistry.Current!);
 
         var result = await migrated.ApplyAsync();

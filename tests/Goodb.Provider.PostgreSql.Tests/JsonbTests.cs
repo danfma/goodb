@@ -1,6 +1,6 @@
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
-using Testcontainers.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -16,9 +16,8 @@ public sealed class JsonbTests
     [Test]
     public async Task Json_property_round_trips_through_a_jsonb_column()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        var connectionString = postgres.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
         await using var factory = GoodbPostgres.CreateSessionFactory(connectionString);

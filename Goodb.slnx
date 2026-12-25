@@ -24,5 +24,6 @@
     <Project Path="tests/Goodb.Providers.ConformanceTests/Goodb.Providers.ConformanceTests.csproj" />
     <Project Path="tests/Goodb.SourceGeneration.Tests/Goodb.SourceGeneration.Tests.csproj" />
     <Project Path="tests/Goodb.Spatial.PostgreSql.Tests/Goodb.Spatial.PostgreSql.Tests.csproj" />
+    <Project Path="tests/Goodb.Testing.PostgreSql/Goodb.Testing.PostgreSql.csproj" />
   </Folder>
 </Solution>

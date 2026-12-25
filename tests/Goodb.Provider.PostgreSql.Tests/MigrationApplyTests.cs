@@ -1,6 +1,6 @@
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.PostgreSql.Tests.Schema.Catalog;
-using Testcontainers.PostgreSql;
+using Goodb.Testing.PostgreSql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -14,9 +14,8 @@ public sealed class MigrationApplyTests
     [Test]
     public async Task EnsureCreated_is_idempotent_and_creates_usable_schema()
     {
-        await using var postgres = new PostgreSqlBuilder("postgres:16-alpine").Build();
-        await postgres.StartAsync();
-        var connectionString = postgres.GetConnectionString();
+        await using var database = await PostgresDatabase.CreateAsync();
+        var connectionString = database.ConnectionString;
 
         // Apply twice — second run must not fail (CREATE SCHEMA/TABLE IF NOT EXISTS).
         await GoodbPostgres.EnsureCreatedAsync(connectionString);
