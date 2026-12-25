@@ -57,6 +57,8 @@ internal sealed class UnitParser
 
     private UnitParseResult ParseFile()
     {
+        ReportMalformedNumbers();
+
         var moduleName = "Goodb.Generated";
         var queries = new List<QueryModel>();
         var commands = new List<CommandModel>();
@@ -102,6 +104,20 @@ internal sealed class UnitParser
 
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
     }
+
+    // Said here for the whole file, whatever declares the number: the schema side reads the same text.
+    private void ReportMalformedNumbers() =>
+        _diagnostics.AddRange(
+            _tokens
+                .Where(x => x.Kind == TokenKind.MalformedNumber)
+                .Select(x =>
+                    Located(
+                        DiagnosticDescriptors.SyntaxError,
+                        x,
+                        $"'{x.Text}' is not a number; write the digits 0 to 9, with at least one after a point, such as 5 or 5.0"
+                    )
+                )
+        );
 
     // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).
     private void ParseGroup(List<QueryModel> queries, List<CommandModel> commands)
@@ -1291,12 +1307,12 @@ internal sealed class UnitParser
                 var s = Current.Text;
                 _pos++;
                 return new CommandValue(CommandValueKind.StringLiteral, s);
-            case TokenKind.Number:
+            case TokenKind.Number or TokenKind.MalformedNumber:
                 var n = Current.Text;
                 _pos++;
                 return new CommandValue(CommandValueKind.NumberLiteral, n);
             // The lexer keeps a minus apart from its number.
-            case TokenKind.Unknown when Current.Text == "-" && Peek().Kind == TokenKind.Number:
+            case TokenKind.Unknown when Current.Text == "-" && Peek().IsNumber:
                 _pos++; // '-'
                 var negative = "-" + Current.Text;
                 _pos++;

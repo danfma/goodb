@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -7,6 +8,9 @@ internal enum TokenKind
 {
     Identifier,
     Number,
+
+    /// <summary>Digits that C# cannot read as a number, such as <c>5.</c>.</summary>
+    MalformedNumber,
     String,
     Colon,
     Assign,
@@ -42,7 +46,14 @@ internal readonly record struct Token(
     int Length,
     int Line,
     int Column
-);
+)
+{
+    /// <summary>
+    /// Whether the token stands where a number does. A malformed one is reported by the unit parser, and read as a
+    /// number so that it has no other consequence.
+    /// </summary>
+    public bool IsNumber => Kind is TokenKind.Number or TokenKind.MalformedNumber;
+}
 
 /// <summary>
 /// Hand-written GoodbQL lexer. Recognizes identifiers, punctuation (<c>: ; { } -> ?</c>), skips
@@ -261,10 +272,11 @@ internal static class Lexer
                 }
 
                 var numLen = i - start;
+                var number = text.Substring(start, numLen);
                 tokens.Add(
                     new Token(
-                        TokenKind.Number,
-                        text.Substring(start, numLen),
+                        IsWellFormed(number) ? TokenKind.Number : TokenKind.MalformedNumber,
+                        number,
                         start,
                         numLen,
                         startLine,
@@ -304,6 +316,10 @@ internal static class Lexer
         tokens.Add(new Token(TokenKind.EndOfFile, string.Empty, i, 0, line, column));
         return tokens;
     }
+
+    // C# reads the digits 0 to 9 alone, and wants one after the point.
+    private static bool IsWellFormed(string number) =>
+        number[number.Length - 1] != '.' && number.All(x => x == '.' || x is >= '0' and <= '9');
 
     private static bool IsIdentifierStart(char c) => char.IsLetter(c) || c == '_';
 
