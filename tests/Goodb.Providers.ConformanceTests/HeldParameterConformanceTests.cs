@@ -17,10 +17,10 @@ public sealed class HeldParameterConformanceTests
     {
         await AssertBoth(
             async session =>
-            [
-                Ids(await session.ItemsWithFirst(20L).ToListAsync()),
-                Ids(await session.ItemsByDistance(10.5m).ToListAsync()),
-            ],
+                [
+                    Ids(await session.ItemsWithFirst(20L).ToListAsync()),
+                    Ids(await session.ItemsByDistance(10.5m).ToListAsync()),
+                ],
             "2,1,3",
             "3,2,1"
         );
@@ -40,11 +40,11 @@ public sealed class HeldParameterConformanceTests
     {
         await AssertBoth(
             async session =>
-            [
-                Ids(await session.ItemsOver((short)5, 24L).ToListAsync()),
-                $"raised {await session.RaisePrice(1, (short)2)}",
-                .. Rows(await session.HeldItems().ToListAsync()),
-            ],
+                [
+                    Ids(await session.ItemsOver((short)5, 24L).ToListAsync()),
+                    $"raised {await session.RaisePrice(1, (short)2)}",
+                    .. Rows(await session.HeldItems().ToListAsync()),
+                ],
             "2,3",
             "raised 1",
             "1 10 Alpha 12.5",
@@ -74,10 +74,10 @@ public sealed class HeldParameterConformanceTests
     {
         await AssertBoth(
             async session =>
-            [
-                Ids(await session.ItemsContaining('a').ToListAsync()),
-                Ids(await session.ItemsNamed("BETA").ToListAsync()),
-            ],
+                [
+                    Ids(await session.ItemsContaining('a').ToListAsync()),
+                    Ids(await session.ItemsNamed("BETA").ToListAsync()),
+                ],
             "1,2",
             "2"
         );
@@ -103,8 +103,7 @@ public sealed class HeldParameterConformanceTests
         await Assert.That(string.Join(" | ", sqlite)).IsEqualTo(string.Join(" | ", expected));
     }
 
-    private static string Ids(IEnumerable<Item> items) =>
-        string.Join(",", items.Select(x => x.Id));
+    private static string Ids(IEnumerable<Item> items) => string.Join(",", items.Select(x => x.Id));
 
     private static IEnumerable<string> Rows(IEnumerable<Item> items) =>
         items.Select(x =>
