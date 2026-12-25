@@ -680,13 +680,49 @@ internal sealed class ExpressionParser(
         );
     }
 
+    private bool NamesUnknownFunction()
+    {
+        var name = tokens[System.Math.Min(Position + 2, tokens.Count - 1)];
+        var parenthesis = tokens[System.Math.Min(Position + 3, tokens.Count - 1)];
+
+        // Without the parenthesis it is no call, as in the 'a::int' of PostgreSQL.
+        return name.Kind == TokenKind.Identifier
+            && parenthesis.Kind == TokenKind.LeftParen
+            && NativeFunction.Find(Current.Text, name.Text) is null;
+    }
+
+    // A check writes no call, so a function that there is not is refused where it is read.
+    private Expression? RefuseFunction()
+    {
+        if (ParseFunction() is FunctionExpression call)
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.InvalidOperand,
+                    call.Location,
+                    new EquatableArray<string>([NativeFunction.Unknown(call.Library, call.Name)])
+                )
+            );
+        }
+
+        return null;
+    }
+
     private Expression? ParseWordOrName()
     {
         var first = Current;
 
-        if (!inCheck && Next.Kind == TokenKind.DoubleColon)
+        if (Next.Kind == TokenKind.DoubleColon)
         {
-            return ParseFunction();
+            if (!inCheck)
+            {
+                return ParseFunction();
+            }
+
+            if (NamesUnknownFunction())
+            {
+                return RefuseFunction();
+            }
         }
 
         if (Next.Kind != TokenKind.Dot)
