@@ -17,13 +17,13 @@ public sealed class LongerWayReplayTests
 
             create entity Room {
               @primary id: Uuid;
-              title: Int;
+              title: Char;
               seats: Int;
               created_at: DateTime?;
             }
             create entity Slot {
               @primary id: Uuid;
-              day: String;
+              day: Short;
               room: Room?;
               @unique(name: "slot_note_key") note: String;
             }
@@ -158,11 +158,11 @@ public sealed class LongerWayReplayTests
               updated_at: DateTime;
               @primary id: Int;
               customer: Customer;
-              db: Int;
+              db: Char;
             }
             create entity Order {
               @primary @generated id: Long;
-              created_at: String?;
+              created_at: DateTime?;
               @default("new") status: String;
               priority: Int;
               @default(false) visible: Bool;

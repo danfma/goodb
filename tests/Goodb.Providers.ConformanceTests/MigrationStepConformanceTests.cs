@@ -337,8 +337,8 @@ public sealed class MigrationStepConformanceTests
     {
         var directory = Directory(
             "create module app; create entity A { @primary @generated id: Int; x: Int; }",
-            "alter entity A { alter x: String; }",
             "alter entity A { alter @primary id: Int; }",
+            "alter entity A { add @unique(x); }\nalter entity A { remove @primary(id); add @primary(x); }",
             "declare { alter entity A { alter x: Int; } } run { sql(sqlite) { SELECT 1 } }"
         );
 
@@ -410,13 +410,12 @@ public sealed class MigrationStepConformanceTests
     [Test]
     public async Task A_check_that_no_longer_types_just_before_a_drop_is_read()
     {
-        var directory = Directory(
-            "create module app; create entity A { @primary id: Int; }",
-            "alter entity app.A { add @check(id > 0, name: \"y\"); }",
-            "alter entity app.A { alter id: Uuid; }\ndrop entity app.A;"
+        // Bit operations are of whole numbers, so the check does not type once the column is a Decimal.
+        await using var database = await AppliesAsync(
+            "create module app; create entity A { @primary id: Int; x: Int; }",
+            "alter entity app.A { add @check((x & 1) == 0, name: \"y\"); }",
+            "alter entity app.A { alter x: Decimal; }\ndrop entity app.A;"
         );
-
-        await Assert.That(directory.InFileOrder.Migrations[2].Unwritable!.Code).IsEqualTo("ORM243");
     }
 
     [Test]
