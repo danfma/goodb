@@ -63,6 +63,29 @@ public sealed class SchemaKeyAndNameTests
             .Contains(name);
     }
 
+    // Moving a key of one member between the member and the entity is no change, however long the table name.
+    [Test]
+    [Arguments("a: Int { constraint primary; }")]
+    [Arguments("a: Int; constraint primary on (a);")]
+    public async Task A_key_of_one_member_has_one_name_wherever_it_is_declared(string members)
+    {
+        var table = new string('t', 60);
+
+        var result = GeneratorTestHarness
+            .CreateDriver(
+                new TestAdditionalText(
+                    "schema/app.goql",
+                    $$"""module app; entity A db("{{table}}") { {{members}} }"""
+                )
+            )
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult();
+
+        var generated = string.Concat(result.GeneratedTrees.Select(x => x.ToString()));
+
+        await Assert.That(generated).DoesNotContain(table + "_");
+    }
+
     // A constraint counts in the names of its table, whatever its kind, and a foreign key has one too.
     [Test]
     [Arguments(

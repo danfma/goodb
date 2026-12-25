@@ -707,10 +707,10 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>Two tables or constraints of one module would have one name in the database.</summary>
+    /// <summary>Two tables or constraints would have one name in the database.</summary>
     public static readonly DiagnosticDescriptor RepeatedRelationName = new(
         id: "ORM032",
-        title: "Duplicate constraint name",
+        title: "Two things of one name in the database",
         messageFormat: "'{0}' would name both {1} and {2} in the database; name a constraint with 'as'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,

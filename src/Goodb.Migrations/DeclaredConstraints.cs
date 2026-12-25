@@ -33,12 +33,32 @@ internal static class DeclaredConstraints
             System.StringComparer.Ordinal
         );
 
-        return declared
-            .Where(x => x.Kind != ConstraintSnapshotKind.Unique || covered.Add(Columns(x)))
-            .ToList();
+        var kept = new List<ConstraintSnapshot>(declared.Count);
+
+        foreach (var constraint in declared)
+        {
+            var repeats =
+                constraint.Kind == ConstraintSnapshotKind.Unique
+                && !covered.Add(Columns(constraint));
+
+            if (!repeats)
+            {
+                kept.Add(constraint);
+            }
+        }
+
+        return kept;
     }
 
-    private static string Columns(ConstraintSnapshot constraint) =>
+    /// <summary>The unique constraints the snapshot lists that <see cref="Of"/> leaves out.</summary>
+    public static IReadOnlyList<ConstraintSnapshot> Repeated(TableSnapshot table)
+    {
+        var declared = Of(table);
+
+        return table.Constraints.Where(x => !declared.Contains(x)).ToList();
+    }
+
+    public static string Columns(ConstraintSnapshot constraint) =>
         string.Join('\0', constraint.Columns);
 
     // The name PostgreSQL gives the key a column declares.

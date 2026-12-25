@@ -151,6 +151,104 @@ public sealed class KeyMigrationConformanceTests
             ]);
     }
 
+    // An earlier version wrote a unique constraint over the columns of the key too. PostgreSQL keeps one constraint
+    // for both, under the name of the unique one, unless it was added after the table, and then there are two.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_key_beside_a_unique_constraint_that_repeats_it_is_moved(bool both)
+    {
+        await using var database = await RepeatedKey(both);
+        database.Capture(MovedToCode());
+
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo(["app.member member_pkey PRIMARY KEY (code)"]);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task A_key_takes_the_name_of_the_unique_constraint_that_repeated_it(bool both)
+    {
+        await using var database = await RepeatedKey(both);
+        var captured = database.Capture(Member(inline: false, Key("member_id_key", "id")));
+
+        var result = await database.ApplyAsync();
+
+        await Assert.That(captured.Migration!.IsDestructive).IsFalse();
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo(["app.member member_id_key PRIMARY KEY (id)"]);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task The_first_of_two_unique_constraints_over_the_same_columns_is_removed(
+        bool both
+    )
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Member(inline: false, Unique("first", "id"), Unique("second", "id")));
+        await database.ApplyAsync();
+
+        if (both)
+        {
+            await database.QueryAsync("ALTER TABLE app.member ADD CONSTRAINT second UNIQUE (id)");
+        }
+
+        database.Capture(Member(inline: false, Unique("second", "id")));
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo(["app.member second UNIQUE (id)"]);
+    }
+
+    // The table as PostgreSQL makes it at once, or with the unique constraint added later.
+    private static async Task<MigratedDatabase> RepeatedKey(bool both)
+    {
+        var database = await MigratedDatabase.StartAsync();
+        database.Capture(Member(inline: true, Unique("member_id_key", "id")));
+        await database.ApplyAsync();
+
+        if (both)
+        {
+            await database.QueryAsync(
+                "ALTER TABLE app.member DROP CONSTRAINT member_id_key, "
+                    + "ADD CONSTRAINT member_pkey PRIMARY KEY (id), ADD CONSTRAINT member_id_key UNIQUE (id)"
+            );
+        }
+
+        return database;
+    }
+
+    private static SchemaSnapshot MovedToCode() =>
+        new(
+            1,
+            ["app"],
+            [
+                new TableSnapshot(
+                    "app",
+                    "member",
+                    [
+                        new ColumnSnapshot("id", "Int", true, false, null),
+                        new ColumnSnapshot("code", "Int", true, true, null),
+                    ],
+                    []
+                ),
+            ]
+        );
+
     // As above, over names that db("…") gave, one with a dot and capital letters.
     [Test]
     public async Task Tables_named_by_the_schema_exchange_the_names_of_their_keys()
