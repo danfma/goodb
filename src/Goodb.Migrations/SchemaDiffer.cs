@@ -78,7 +78,7 @@ public static class SchemaDiffer
             ops.Add(new CreateTableOperation(t));
         }
 
-        ReportPassedTables(before, changes, unsupported);
+        unsupported.AddRange(PassedTables(before, changes));
 
         // Altered tables present in both: column + constraint diffs.
         foreach (var change in changes)
@@ -91,10 +91,9 @@ public static class SchemaDiffer
 
     // A table that passes to an entity that had another one keeps its rows, which are then read as that entity. A name
     // that no table had is a rename, or cannot be told from one. A snapshot without entities says nothing.
-    private static void ReportPassedTables(
+    private static IEnumerable<UnsupportedChange> PassedTables(
         SchemaSnapshot before,
-        IReadOnlyList<TableChange> changes,
-        List<UnsupportedChange> unsupported
+        IReadOnlyList<TableChange> changes
     )
     {
         var heldBefore = new HashSet<string>(
@@ -102,20 +101,18 @@ public static class SchemaDiffer
             StringComparer.Ordinal
         );
 
-        unsupported.AddRange(
-            changes
-                .Where(x =>
-                    x.Before.Entity is { } old
-                    && x.After.Entity is { } now
-                    && old != now
-                    && heldBefore.Contains(now)
-                )
-                .Select(x => new UnsupportedChange(
-                    $"Table '{x.After.Name}' held entity '{x.Before.Entity}' and now holds entity "
-                        + $"'{x.After.Entity}', which had another table: the rows of '{x.Before.Entity}' would be "
-                        + $"read as '{x.After.Entity}'. Move the data by hand, or undo the change of the table names."
-                ))
-        );
+        return changes
+            .Where(x =>
+                x.Before.Entity is { } old
+                && x.After.Entity is { } now
+                && old != now
+                && heldBefore.Contains(now)
+            )
+            .Select(x => new UnsupportedChange(
+                $"Table '{x.After.Name}' held entity '{x.Before.Entity}' and now holds entity "
+                    + $"'{x.After.Entity}', which had another table: the rows of '{x.Before.Entity}' would be "
+                    + $"read as '{x.After.Entity}'. Move the data by hand, or undo the change of the table names."
+            ));
     }
 
     // Removed and changed constraints (destructive) go before the columns: PostgreSQL drops a constraint together
