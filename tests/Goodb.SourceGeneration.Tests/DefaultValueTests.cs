@@ -200,4 +200,20 @@ public sealed class DefaultValueTests
                 "\"created_at\" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f000', 'now'))"
             );
     }
+
+    // A text of a schema goes to the database as it is written: only \" is an escape there.
+    [Test]
+    public async Task A_backslash_of_a_text_is_kept_and_a_line_break_is_written_as_itself()
+    {
+        const string schema =
+            "module d; entity E { @primary id: Int; @default(\"a\\nb\") v: String; @default(\"c\nd\") w: String; }";
+
+        var generated = Filled.Generated(schema, string.Empty);
+
+        await Assert.That(generated).Contains("DEFAULT 'a\\nb'");
+
+        // The statement is a raw string literal, so the second line is indented with the rest of it.
+        await Assert.That(generated).Matches("DEFAULT 'c\n *d'");
+        await Assert.That(Filled.CompileErrors(schema, string.Empty)).IsEmpty();
+    }
 }

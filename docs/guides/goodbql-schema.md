@@ -95,6 +95,18 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 Errors: `ORM036` an annotation where it has no meaning, `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one
 with nothing after it, `ORM109` wrong arguments.
 
+### Texts In An Annotation
+
+A text in a schema goes to the database as it is written. The only escape is `\"`: a backslash followed by anything else
+is a backslash and that character, so `@default("a\nb")` holds the four characters `a`, `\`, `n`, `b`. A unit is
+different and reads `\"`, `\\`, `\n`, `\r` and `\t` ([queries and mutations](queries-and-mutations.md)).
+
+A schema does not decode them because its texts are the definition of the database. `@regex` and `@check` carry patterns
+whose backslashes mean something to the database, one rule holds for every text of a schema, so that a `@check` and a
+`@default` say the same value with the same text, and decoding would silently change the columns and constraints of an
+existing database. To put a line break in a value, write it as a line break inside the quotes. A line that ends in
+`CR LF` puts both characters in the value.
+
 ### From The Earlier Syntax
 
 Earlier versions wrote constraints and database names in three places. Those forms no longer build: each is one `ORM105`
