@@ -34,8 +34,8 @@
         Include="@(_GoodbSchemaFile->'%(FullPath)')"
         Exclude="@(_GoodbListedFile->'%(FullPath)')"
       />
-      <!-- A file that is taken away compiles the project again. -->
-      <CoreCompileCache Include="@(_GoodbSchemaFile->'%(FullPath)')" />
+      <!-- A file that is taken away compiles the project again, listed or not. -->
+      <CoreCompileCache Include="@(_GoodbListedFile->'%(FullPath)');@(_GoodbSchemaFile->'%(FullPath)')" />
     </ItemGroup>
   </Target>
 </Project>

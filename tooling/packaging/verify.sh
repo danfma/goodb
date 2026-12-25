@@ -181,7 +181,8 @@ fi
 [[ $("$work/aot/Planner") == "found ada@example.com" ]] || fail "the native application did not find what it wrote"
 
 step "A migration, created by the installed tool"
-dotnet tool install Goodb.Tool --version "$version" --tool-path "$work/tools" --configfile "$work/nuget.config"
+# As the guide says: from a folder below the one of nuget.config.
+(cd "$work/Planner" && dotnet tool install Goodb.Tool --prerelease --tool-path "$work/tools")
 (cd "$work/Planner" && "$work/tools/goodb" migration create --name init)
 grep -q '"email"' "$work/Planner/migrations/0001_init.json" || fail "the migration does not have the schema"
 (cd "$work/Planner" && "$work/tools/goodb" migration create | grep -q 'No schema changes') ||
@@ -207,6 +208,16 @@ times_added() {
 
 build Listed
 [[ $(times_added Listed) == 1 ]] || fail "a file listed in the project was added again"
+
+# Only what the project lists, and the only file of the list is taken away: it must compile again, and fail.
+build Listed -p:EnableDefaultGoodbItems=false
+mv "$work/Listed/schema/app.goql" "$work/app.goql.away"
+if build Listed -p:EnableDefaultGoodbItems=false >"$work/listed-removed.log"; then
+  fail "the project did not compile again without the file it listed"
+fi
+grep -qE 'CS0234|CS0246' "$work/listed-removed.log" ||
+  { cat "$work/listed-removed.log"; fail "the build failed for another reason"; }
+mv "$work/app.goql.away" "$work/Listed/schema/app.goql"
 
 cp "$work/Listed.csproj.unlisted" "$work/Listed/Listed.csproj"
 cat >"$work/Listed/Directory.Build.targets" <<'EOF'
@@ -281,6 +292,21 @@ build Domain
 if grep -qE '"(Goodb\.(Core|Provider\.[A-Za-z]+)|Npgsql|Microsoft\.Data\.Sqlite[A-Za-z.]*)/' "$work/Domain/obj/project.assets.json"; then
   fail "a library that only has a schema got the engine or a driver"
 fi
+
+# The application that uses it has the provider, and the generator comes to it by both ways.
+project Shop Exe "$(package Goodb.Provider.Sqlite)<ProjectReference Include=\"../Domain/Domain.csproj\" />"
+cat >"$work/Shop/schema/shop.goql" <<'EOF'
+module shop;
+
+entity Order {
+  @primary id: Int;
+}
+EOF
+echo 'Console.WriteLine(typeof(Shop.Schema.Shop.Order).Name + " " + typeof(Domain.Schema.Ledger.Account).Name);' \
+  >"$work/Shop/Program.cs"
+build Shop
+[[ $(dotnet "$work/Shop/bin/Release/net10.0/Shop.dll") == "Order Account" ]] ||
+  fail "the application does not have the schema of the library"
 
 step "A file that is taken away"
 rm "$work/Books/schema/books.goql"

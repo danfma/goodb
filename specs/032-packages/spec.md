@@ -14,6 +14,8 @@ Goodb: the generator is wired by a `ProjectReference` that each project writes, 
 
 and writes `.goql` files. Nothing else. `dotnet tool install Goodb.Tool` gives the `goodb` command.
 
+A library that only has a schema refers to `Goodb.Abstractions` and `Goodb.SourceGeneration` instead.
+
 The packages are **not published**. This feature makes them; publishing them is the owner's.
 
 ## Packages
@@ -42,9 +44,12 @@ The packages are **not published**. This feature makes them; publishing them is 
   generator. That is more lenient than what the documentation says, and nothing here relies on it.
 - **FR-003** Every `.goql` file of the project folder, outside of `bin`, `obj` and folders that start with a dot,
   reaches the generator. A file that the project lists itself in `AdditionalFiles` is not added again.
-  `EnableDefaultGoodbItems=false`, or `EnableDefaultItems=false`, turns this off.
+  `EnableDefaultGoodbItems=false`, or `EnableDefaultItems=false`, turns this off. A file that is taken away compiles the
+  project again, listed or not.
 - **FR-003a** A `.goql` file that a project lists itself has the namespace of its folder in the project, also when the
   project is reached through a symbolic link and the file is listed by a relative path.
+- **FR-003b** What is generated for a schema compiles with `Goodb.Abstractions` only: a library that has nothing else
+  gets neither the engine nor a database driver.
 - **FR-004** The package makes `RootNamespace`, `ProjectDir` and `GoodbNamingConvention` visible to the generator.
 - **FR-005** `goodb migration create` works in a project that uses the packages.
 - **FR-006** Every package has the version of `Directory.Build.props`, a readme, the repository, a symbols package
@@ -54,8 +59,9 @@ The packages are **not published**. This feature makes them; publishing them is 
 - **FR-007** No licence is declared: the repository has no licence file, and choosing one is the owner's.
 - **FR-008** `tooling/packaging/verify.sh` packs into a local folder, makes projects outside of the repository that
   have that folder as their only source of Goodb, and checks: build, run, publish with Native AOT without a
-  warning, a migration created by the installed tool, a schema through a class library, a listed file, and the
-  property that turns the files off. CI runs it as a job of its own.
+  warning, a migration created by the installed tool, a schema through a class library, a library that only has a
+  schema with an application that uses it, a listed file (also behind a symbolic link), a file that is taken away, and
+  the property that turns the files off. CI runs it as a job of its own.
 
 ## Not in this feature
 

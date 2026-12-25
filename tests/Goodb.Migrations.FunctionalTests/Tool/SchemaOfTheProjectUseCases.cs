@@ -255,23 +255,26 @@ public sealed class SchemaOfTheProjectUseCases
         var app = solution.PathOf("App", "App.csproj");
         var application = await File.ReadAllTextAsync(app);
 
+        // Its own packages folder, or the package of an earlier run would stand in for this one. By the property of this
+        // project: NUGET_PACKAGES wins over nuget.config, and would also move the packages of the repository's projects.
         await File.WriteAllTextAsync(
             app,
             application.Replace(
                 "</Project>",
-                """<ItemGroup><PackageReference Include="Entities" Version="1.0.0" /></ItemGroup></Project>""",
+                """
+                  <PropertyGroup>
+                    <RestorePackagesPath>../packages</RestorePackagesPath>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <PackageReference Include="Entities" Version="1.0.0" />
+                  </ItemGroup>
+                </Project>
+                """,
                 StringComparison.Ordinal
             )
         );
 
-        // Its own packages folder, or the package of an earlier run would stand in for this one. By the variable, which
-        // wins over nuget.config where the machine sets it.
-        var created = await ProcessRun.StartAsync(
-            "dotnet",
-            solution.PathOf("App"),
-            [Repository.ToolAssembly, "migration", "create", "--name", "init"],
-            new Dictionary<string, string?> { ["NUGET_PACKAGES"] = solution.PathOf("packages") }
-        );
+        var created = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
 
         await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
 

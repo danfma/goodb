@@ -18,9 +18,9 @@ git clone https://github.com/danfma/goodb.git
 dotnet pack goodb/Goodb.slnx -c Release -o "$PWD/feed"
 ```
 
-Next to that folder, or in any folder above your project, make a `nuget.config` that takes the packages of Goodb from
-it and from nowhere else. Without the mapping, a package that somebody else publishes under one of these names could be
-installed in place of yours:
+In the folder that has `feed`, which must also be above your project, make a `nuget.config` that takes the packages of
+Goodb from there and from nowhere else. Without the mapping, a package that somebody else publishes under one of these names could be
+installed in place of yours. `<clear />` leaves out every other source that your machine has: add the ones you need.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -56,10 +56,11 @@ out.
 A library that only has a schema does not need a database driver: refer to `Goodb.Abstractions` and
 `Goodb.SourceGeneration` there, and to the provider in the application.
 
-The `goodb` command, for migrations, is a .NET tool:
+The `goodb` command, for migrations, is a .NET tool. Install it from the folder of that `nuget.config` or from one below
+it, such as the one of your project:
 
 ```sh
-dotnet tool install --global Goodb.Tool --source ./feed --prerelease
+dotnet tool install --global Goodb.Tool --prerelease
 ```
 
 NuGet keeps what it restored once: after packing changed sources under the same version, delete the `goodb.*` folders
