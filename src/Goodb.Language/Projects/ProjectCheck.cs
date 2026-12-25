@@ -104,6 +104,7 @@ internal static class ProjectCheck
         }
 
         var paths = read.Select(x => x.Path).ToList();
+        var entities = new ProjectEntities(declared, settings);
 
         diagnostics.AddRange(
             NamespaceUnits
@@ -121,18 +122,13 @@ internal static class ProjectCheck
 
             diagnostics.AddRange(
                 QueryJudge
-                    .Judge(QueryFile.Of(paths[i], units[i]), declared, settings, cancellationToken)
+                    .Judge(QueryFile.Of(paths[i], units[i]), entities, cancellationToken)
                     .Diagnostics
             );
 
             diagnostics.AddRange(
                 MutationJudge
-                    .Judge(
-                        CommandFile.Of(paths[i], units[i]),
-                        declared,
-                        settings,
-                        cancellationToken
-                    )
+                    .Judge(CommandFile.Of(paths[i], units[i]), entities, cancellationToken)
                     .Diagnostics
             );
         }
