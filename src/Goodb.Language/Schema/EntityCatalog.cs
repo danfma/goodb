@@ -87,8 +87,12 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
 
     /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>
-        project.Template(owner.Module, reference.TargetEntity) is { } template
-            ? Seen(template)
+        (
+            project.Template(owner.Module, reference.TargetEntity)
+            ?? project.Repeated(owner.Module, reference.TargetEntity)
+        )
+            is { } declared
+            ? Seen(declared)
             : Find(reference.TargetEntity, owner.Module);
 
     /// <summary>

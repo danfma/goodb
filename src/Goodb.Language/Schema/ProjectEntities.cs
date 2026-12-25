@@ -47,10 +47,11 @@ internal sealed class ProjectEntities
 
     private readonly Dictionary<(string Module, string Name), DeclaredEntity> _templates = new();
 
-    private readonly Dictionary<
-        (string Module, string Name),
-        IReadOnlyList<ListPosition>
-    > _positions = new();
+    // Those declared before (ORM013, ORM131), which only a reference of their own module may still reach.
+    private readonly Dictionary<(string Module, string Name), DeclaredEntity> _repeated = new();
+
+    private readonly Dictionary<(string Module, string Name), List<ListPosition>> _positions =
+        new();
 
     /// <param name="schemas">The schemas of every file, each entity declared once.</param>
     /// <param name="settings">The settings of the project.</param>
@@ -66,25 +67,29 @@ internal sealed class ProjectEntities
             var @namespace = settings.NamespaceOf(schema.FilePath, schema.ModuleName);
             var defaultSchema = EntityTables.SchemaOf(schema, settings.Naming);
 
-            // A list reaches the entities of its own file alone.
-            var positions = ListPosition.ByElement(schema.Entities);
+            DeclaredEntity Declared(EntityModel entity) =>
+                new(
+                    entity,
+                    schema.ModuleName,
+                    defaultSchema,
+                    @namespace,
+                    homonyms.Contains(entity.Name)
+                );
 
             foreach (var entity in schema.Entities)
             {
-                Add(
-                    new DeclaredEntity(
-                        entity,
-                        schema.ModuleName,
-                        defaultSchema,
-                        @namespace,
-                        homonyms.Contains(entity.Name)
-                    )
-                );
+                Add(Declared(entity));
+            }
 
-                if (!entity.IsTemplate && positions.TryGetValue(entity.Name, out var kept))
-                {
-                    _positions[(schema.ModuleName, entity.Name)] = kept;
-                }
+            foreach (var entity in schema.Repeated)
+            {
+                _repeated[(schema.ModuleName, entity.Name)] = Declared(entity);
+            }
+
+            // A list reaches the entities of its own file alone, those declared before among them.
+            foreach (var kept in ListPosition.ByElement(schema.Reachable))
+            {
+                Keep(schema.ModuleName, kept.Key, kept.Value);
             }
         }
     }
@@ -102,9 +107,41 @@ internal sealed class ProjectEntities
     public bool IsTrait(string name) =>
         _templates.Values.Any(x => x.Model.Kind == EntityKind.Trait && x.Model.Name == name);
 
-    /// <summary>The members of an entity that a list keeps the position of its elements in.</summary>
-    public IReadOnlyList<ListPosition> PositionsOf(string module, string name) =>
-        _positions.TryGetValue((module, name), out var positions) ? positions : [];
+    /// <summary>The entity that a reference of the module reaches without its being the one of its name.</summary>
+    public DeclaredEntity? Repeated(string module, string name) =>
+        Named(name)?.ContainsKey(module) != true && _repeated.TryGetValue((module, name), out var x)
+            ? x
+            : null;
+
+    /// <summary>
+    /// The members of an entity that a list keeps the position of its elements in: those that the declaration which
+    /// counts has.
+    /// </summary>
+    public IReadOnlyList<ListPosition> PositionsOf(string module, string name)
+    {
+        if (
+            !_positions.TryGetValue((module, name), out var positions)
+            || Named(name) is not { } byModule
+            || !byModule.TryGetValue(module, out var counted)
+        )
+        {
+            return [];
+        }
+
+        return [.. positions.Where(x => PositionMember.CanKeep(x.Member, counted.Model))];
+    }
+
+    // Once per member: two files that declare the element may each keep a list of it.
+    private void Keep(string module, string element, IReadOnlyList<ListPosition> positions)
+    {
+        if (!_positions.TryGetValue((module, element), out var kept))
+        {
+            kept = [];
+            _positions[(module, element)] = kept;
+        }
+
+        kept.AddRange(positions.Where(x => kept.All(y => y.Member != x.Member)));
+    }
 
     private void Add(DeclaredEntity declared)
     {
