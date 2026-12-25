@@ -151,6 +151,38 @@ public sealed class AnnotationConverterTests
             .IsEqualTo("# first\n@unique(a, b)\nentity E {\n  a: Int;\n  b: Int;\n}\n");
     }
 
+    // A comment inside an expression goes with the expression, and is not written again.
+    [Test]
+    [Arguments(
+        "entity E {\n  n: Int;\n  constraint check (n > 0 # why\n    && n < 9);\n}\n",
+        "@check(n > 0 # why\n    && n < 9)\nentity E {\n  n: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  n: Int {\n    constraint check (n > 0 # why\n      && n < 9);\n  }\n}\n",
+        "entity E {\n  @check(n > 0 # why\n      && n < 9)\n  n: Int;\n}\n"
+    )]
+    [Arguments(
+        "scalar S extending Int {\n  constraint check (value > 0 # why\n    && value < 9);\n}\n",
+        "@check(value > 0 # why\n    && value < 9)\nscalar S extending Int;\n"
+    )]
+    public async Task Keeps_a_comment_of_an_expression_once(string old, string expected)
+    {
+        var (_, converted) = Convert("schema.goql", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Reports_an_empty_block_of_a_value_type_outside_an_entity()
+    {
+        const string text = "var m = \"  id: Long {}\";";
+
+        var (exitCode, converted) = Convert("Tests.cs", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
     [Test]
     public async Task Leaves_and_reports_a_constraint_of_a_reference()
     {
