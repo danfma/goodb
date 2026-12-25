@@ -33,7 +33,7 @@ else
 fi
 
 # 3. Edge-case fixtures must exist (spec.md Edge Cases: escaped/raw strings, special chars).
-for fx in fixtures/edge-cases.goql; do
+for fx in fixtures/edge-cases.goql fixtures/queries-026.goql; do
   [ -f "$fx" ] && echo "✓ fixture present: $fx" || fail "missing fixture: $fx"
 done
 
@@ -57,6 +57,8 @@ if command -v tree-sitter >/dev/null 2>&1; then
 
   # Edge-case fixtures (escaped strings, dense operators).
   parse "$GRAMMAR_DIR/fixtures/edge-cases.goql"
+
+  parse "$GRAMMAR_DIR/fixtures/queries-026.goql"
 
   # Real repository samples — regression guard so the grammar keeps pace with the DSL
   # (FR-005 / SC-005). The conformance catalog exercises 009 shapes, into, and navigation.

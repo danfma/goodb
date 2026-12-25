@@ -32,6 +32,11 @@
   "null"
   "into"
   "optional"
+  ; 026: values, joins and distinct
+  "let"
+  "join"
+  "left"
+  "distinct"
   ; 012: schema vocabulary
   "scalar"
   "extending"
@@ -52,6 +57,7 @@
 "!" @operator
 "=" @operator
 "+=" @operator
+"=>" @operator
 "-=" @operator
 "?" @operator
 (negation_expression "-" @operator)
@@ -84,6 +90,7 @@
 ; syntax does not tell apart.
 (parameter name: (identifier) @variable.parameter)
 (when_clause (identifier) @variable.parameter)
+(lambda_expression parameter: (identifier) @variable.parameter)
 (page_bound (identifier) @variable.parameter)
 (membership_expression (identifier) @variable.parameter)
 
