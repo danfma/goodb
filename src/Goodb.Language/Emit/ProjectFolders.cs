@@ -12,6 +12,17 @@ internal static class ProjectFolders
 {
     public static IReadOnlyList<string> Of(string? projectDir, string filePath, string? link)
     {
+        if (Inside(projectDir, filePath) is { } folders)
+        {
+            return folders;
+        }
+
+        return link is { Length: > 0 } && !IsRooted(link) ? Resolved(Folders(link)) ?? [] : [];
+    }
+
+    /// <summary>The folders of a file below the folder of the project; null when it is not below it.</summary>
+    public static IReadOnlyList<string>? Inside(string? projectDir, string filePath)
+    {
         // A relative path says by itself where the file is in the project.
         var whole = Folders(filePath);
         var isRelative = !IsRooted(filePath);
@@ -22,26 +33,21 @@ internal static class ProjectFolders
             return whole;
         }
 
-        if (Resolved(whole) is { } folders)
+        var resolved = Resolved(whole);
+
+        if (isRelative || resolved is null || !hasProject)
         {
-            if (isRelative)
-            {
-                return folders;
-            }
-
-            // Folder by folder, so that '/a/App' does not hold '/a/AppShared'.
-            var project = hasProject ? Resolved(Segments(projectDir!)) : null;
-
-            if (
-                project is not null
-                && folders.Take(project.Count).SequenceEqual(project, StringComparer.Ordinal)
-            )
-            {
-                return [.. folders.Skip(project.Count)];
-            }
+            return isRelative ? resolved : null;
         }
 
-        return link is { Length: > 0 } && !IsRooted(link) ? Resolved(Folders(link)) ?? [] : [];
+        // Folder by folder, so that '/a/App' does not hold '/a/AppShared'.
+        var project = Resolved(Segments(projectDir!));
+
+        return
+            project is not null
+            && resolved.Take(project.Count).SequenceEqual(project, StringComparer.Ordinal)
+            ? [.. resolved.Skip(project.Count)]
+            : null;
     }
 
     // What precedes the file name, split by either separator.

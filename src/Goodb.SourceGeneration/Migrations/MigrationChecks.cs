@@ -13,9 +13,11 @@ internal static class MigrationChecks
 {
     public static void Register(
         IncrementalGeneratorInitializationContext context,
-        IncrementalValueProvider<NamingConvention> naming
+        IncrementalValueProvider<GeneratorConfig> config
     )
     {
+        var naming = config.Select(static (x, _) => x.Naming);
+
         // GoodbMigrationChecks=false turns it off: the tool builds so, or the errors would stop what resolves them.
         var enabled = context.AnalyzerConfigOptionsProvider.Select(
             static (provider, _) =>
@@ -42,7 +44,13 @@ internal static class MigrationChecks
             .Collect();
 
         var set = files
-            .Select(static (given, _) => MigrationSet.Read(given))
+            .Combine(config)
+            .Select(
+                static (pair, _) =>
+                    MigrationSet.Read(
+                        SecondPaths.Without(pair.Left, pair.Right, x => x.Path, x => x.Text)
+                    )
+            )
             .WithTrackingName(TrackingNames.CheckMigrations);
 
         context.RegisterSourceOutput(

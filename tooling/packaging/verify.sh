@@ -310,6 +310,13 @@ EOF
 build Listed --no-incremental
 [[ $(times_added Listed) == 1 ]] || fail "a file listed in Directory.Build.targets was added again"
 
+# Listed by its real path in the project opened through the link: the compiler is given two paths of one file, which
+# the generator reads once, with the namespace of the file in the project (Program.cs uses it).
+replace "$work/Listed/Directory.Build.targets" '$(MSBuildProjectDirectory)' "$work/Listed.real"
+build Listed --no-incremental >"$work/second-path.log" ||
+  { cat "$work/second-path.log"; fail "a file listed by its real path was read twice"; }
+replace "$work/Listed/Directory.Build.targets" "$work/Listed.real" '$(MSBuildProjectDirectory)'
+
 step "The files turned off"
 # Listed by itself, in Directory.Build.targets, it builds.
 build Listed --no-incremental -p:EnableDefaultGoodbItems=false
