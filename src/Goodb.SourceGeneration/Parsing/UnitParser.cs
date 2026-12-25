@@ -66,17 +66,26 @@ internal sealed class UnitParser
         if (IsKeyword("module"))
         {
             _pos++;
-            if (Current.Kind == TokenKind.Identifier)
+
+            // A declaration that follows `module` is not its name.
+            if (
+                Current.Kind == TokenKind.Identifier
+                && (Peek().Kind == TokenKind.Semicolon || !IsDeclarationKeyword())
+            )
             {
                 moduleName = Current.Text;
                 _pos++;
+                Expect(TokenKind.Semicolon, "';' after the module declaration");
             }
             else
             {
                 Error("expected a module name after 'module'");
-            }
 
-            Expect(TokenKind.Semicolon, "';' after the module declaration");
+                if (Current.Kind == TokenKind.Semicolon)
+                {
+                    _pos++;
+                }
+            }
         }
         else if (Current.Kind != TokenKind.EndOfFile)
         {
@@ -177,7 +186,7 @@ internal sealed class UnitParser
         var start = _pos;
         var reported = _diagnostics.Count;
 
-        ParseDeclaredUnit(queries, commands);
+        ParseDeclaredUnit(queries, commands, inGroup);
 
         if (_diagnostics.Count > reported)
         {
@@ -185,6 +194,14 @@ internal sealed class UnitParser
             _pos = EndOfUnit(start, inGroup);
         }
     }
+
+    private bool IsDeclarationKeyword() =>
+        IsKeyword("entity")
+        || IsKeyword("abstract")
+        || IsKeyword("scalar")
+        || IsKeyword("query")
+        || IsKeyword("mutation")
+        || IsKeyword("group");
 
     private void DropSyntaxErrorsAfter(int first)
     {
@@ -275,7 +292,11 @@ internal sealed class UnitParser
             && _tokens[index + 2].Kind == TokenKind.LeftParen;
     }
 
-    private void ParseDeclaredUnit(List<QueryModel> queries, List<CommandModel> commands)
+    private void ParseDeclaredUnit(
+        List<QueryModel> queries,
+        List<CommandModel> commands,
+        bool inGroup
+    )
     {
         if (IsKeyword("query"))
         {
@@ -304,7 +325,11 @@ internal sealed class UnitParser
         }
         else
         {
-            Error($"unexpected '{Describe(Current)}'; expected 'query' or 'mutation'");
+            var expected = inGroup
+                ? "'query' or 'mutation'"
+                : "'entity', 'abstract entity', 'scalar', 'query', 'mutation' or 'group'";
+
+            Error($"unexpected '{Describe(Current)}'; expected {expected}");
         }
     }
 

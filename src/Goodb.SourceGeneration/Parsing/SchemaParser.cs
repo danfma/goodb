@@ -62,20 +62,16 @@ internal sealed class SchemaParser
         var moduleName = "Goodb.Generated";
         var entities = new List<EntityModel>();
 
+        // What is wrong with the declaration of the module is the UnitParser's to say: it reads the same text.
         if (IsKeyword("module"))
         {
             _pos++;
+
             if (Current.Kind == TokenKind.Identifier)
             {
                 moduleName = Current.Text;
                 _pos++;
             }
-            else
-            {
-                Error("expected a module name after 'module'");
-            }
-
-            Expect(TokenKind.Semicolon, "';' after the module declaration");
         }
 
         while (Current.Kind != TokenKind.EndOfFile)
@@ -119,15 +115,9 @@ internal sealed class SchemaParser
                 // Skip their balanced { … } body here so a single file can hold both schema and units.
                 SkipUnitDeclaration();
             }
-            else if (Current.Kind == TokenKind.RightBrace)
-            {
-                _pos++; // a stray '}' is the UnitParser's to report: it may be what a broken unit left behind
-            }
             else
             {
-                Error(
-                    $"unexpected '{Describe(Current)}'; expected 'entity', 'abstract', or 'scalar'"
-                );
+                // The UnitParser reads the same text, and says what stands where no declaration does.
                 _pos++;
             }
         }
