@@ -686,9 +686,7 @@ internal sealed class SourceEditor(string text, GoqlCode code)
     {
         var lineStart = LineStart(at);
         var startsLine = string.IsNullOrWhiteSpace(text[lineStart..at]);
-        var hasComments = annotations.Any(x =>
-            GoqlTokens.Of(x).Any(t => t.Kind == Lexeme.Comment)
-        );
+        var hasComments = annotations.Any(x => GoqlTokens.Of(x).Any(t => t.Kind == Lexeme.Comment));
 
         if ((separateLine && startsLine) || hasComments)
         {
