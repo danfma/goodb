@@ -335,8 +335,15 @@ internal static class EntityBindingEmitter
             }
         }
 
-        return result.Count > 0 ? result : null;
+        return result.Count > 0 ? ConstraintNames.Distinct(result, ExplicitNames(entity)) : null;
     }
+
+    private static IEnumerable<string> ExplicitNames(EntityModel entity) =>
+        entity
+            .Properties.SelectMany(x => x.Constraints)
+            .Concat(entity.Constraints)
+            .Select(x => x.SqlName)
+            .OfType<string>();
 
     // Translates a captured `check (…)` token stream to SQL: identifiers → quoted columns (resolved
     // via the entity's member→column map), string literals → quoted+escaped, operators already SQL.
