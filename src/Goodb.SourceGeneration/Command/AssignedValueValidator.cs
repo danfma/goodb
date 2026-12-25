@@ -196,7 +196,7 @@ internal sealed class AssignedValueValidator(
             "Uuid" => "write it in quotes, such as \"0f8fad5b-d9cb-469f-a165-70867728950e\"",
             "Date" => "write \"yyyy-MM-dd\"",
             "Time" => "write \"HH:mm:ss\"",
-            "Json" or "JsonText" => "write a JSON document in quotes",
+            "Json" or "JsonText" => ConstraintArguments.HowToWrite(dslType),
             _ => "pass a parameter",
         };
 }

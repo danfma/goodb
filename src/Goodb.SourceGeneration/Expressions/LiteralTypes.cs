@@ -14,17 +14,16 @@ internal static class LiteralTypes
         }
 
         var fits =
-            type.IsJson
-            || type.Name == "String"
+            type.Name == "String"
             || (type.Name == "Char" && text.Length == 1)
-            || IsMomentOrUuid(text, type);
+            || IsOfTextForm(text, type);
 
         return fits ? type : null;
     }
 
-    // What a value is bound from says which text is one: a DateTime needs an offset, a LocalDateTime must have none.
-    private static bool IsMomentOrUuid(string text, GoodbType type) =>
-        (type.IsTemporal || type.Name == "Uuid")
+    // What a value is bound from says which text is one: a DateTime needs an offset, a Json has to be a document.
+    private static bool IsOfTextForm(string text, GoodbType type) =>
+        (type.IsTemporal || type.IsJson || type.Name == "Uuid")
         && LiteralValue.OfText(type.Name, text) is not null;
 
     public static GoodbType? OfNumber(string text, GoodbType? expected)

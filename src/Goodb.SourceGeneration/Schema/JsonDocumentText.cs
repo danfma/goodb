@@ -1,55 +1,74 @@
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// Whether a GoodbQL string literal is a JSON document. A literal cannot hold a double quote, so no document it
-/// writes has a string or a member name: what is left are numbers, words, arrays and the empty object.
+/// Whether the value of a GoodbQL string literal is a JSON document that the column of its type takes. A
+/// <c>Json</c> is a <c>jsonb</c> on PostgreSQL, which reads the escapes of a string and holds neither U+0000 nor half
+/// of a surrogate pair; a <c>JsonText</c> keeps any document as it is written.
 /// </summary>
 internal static class JsonDocumentText
 {
     private static readonly Regex Scalar = new(
-        @"\G(-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?|true|false|null|\{[ \t\r\n]*\})",
+        @"\G(-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?|true|false|null)",
         RegexOptions.CultureInvariant
     );
 
-    // Arrays are all that nests, so their depth is counted instead of recursed over: a stack overflow takes the
-    // compiler down.
-    public static bool IsValid(string text)
+    private static readonly Regex AnyString = new(
+        @"\G""(?>[^""\\\x00-\x1F]+|\\[""\\/bfnrt]|\\u[0-9a-fA-F]{4})*""",
+        RegexOptions.CultureInvariant
+    );
+
+    // A surrogate is only taken with its other half, as a character or as an escape, and U+0000 not at all.
+    private static readonly Regex BinaryString = new(
+        @"\G""(?>[^""\\\x00-\x1F\uD800-\uDFFF]+|[\uD800-\uDBFF][\uDC00-\uDFFF]|\\[""\\/bfnrt]"
+            + @"|\\u(?!0000|[dD][89a-fA-F])[0-9a-fA-F]{4}"
+            + @"|\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2})*""",
+        RegexOptions.CultureInvariant
+    );
+
+    // What is open is kept in a stack of its own instead of recursed over: a stack overflow takes the compiler down.
+    public static bool IsValid(string text, string dslType)
     {
+        var strings = dslType == "Json" ? BinaryString : AnyString;
+        var closers = new Stack<char>();
         var position = 0;
-        var depth = 0;
 
         while (true)
         {
-            if (Peek(text, ref position) == '[')
-            {
-                position++;
-                depth++;
+            var next = Peek(text, ref position);
 
-                if (Peek(text, ref position) != ']')
+            if (next is '[' or '{')
+            {
+                var closer = next == '[' ? ']' : '}';
+                position++;
+
+                if (Peek(text, ref position) != closer)
                 {
+                    closers.Push(closer);
+
+                    if (closer == '}' && !ReadsName(text, ref position, strings))
+                    {
+                        return false;
+                    }
+
                     continue;
                 }
+
+                position++;
             }
-            else
-            {
-                var scalar = Scalar.Match(text, position);
-
-                if (!scalar.Success)
-                {
-                    return false;
-                }
-
-                position += scalar.Length;
-            }
-
-            if (!CloseArrays(text, ref position, ref depth))
+            else if (!Reads(next == '"' ? strings : Scalar, text, ref position))
             {
                 return false;
             }
 
-            if (depth == 0)
+            if (!ReadsToNextValue(text, ref position, closers, strings))
+            {
+                return false;
+            }
+
+            if (closers.Count == 0)
             {
                 SkipWhiteSpace(text, ref position);
 
@@ -58,28 +77,55 @@ internal static class JsonDocumentText
         }
     }
 
-    // What may follow a value inside arrays: the ']' of each that ends, then the ',' before the next value.
-    private static bool CloseArrays(string text, ref int position, ref int depth)
+    // What may follow a value: the closer of each array or object that ends, then the ',' and, in an object, the name
+    // before the next value.
+    private static bool ReadsToNextValue(
+        string text,
+        ref int position,
+        Stack<char> closers,
+        Regex strings
+    )
     {
-        while (depth > 0)
+        while (closers.Count > 0)
         {
             var separator = Peek(text, ref position);
             position++;
 
             if (separator == ',')
             {
-                return true;
+                return closers.Peek() != '}' || ReadsName(text, ref position, strings);
             }
 
-            if (separator != ']')
+            if (separator != closers.Pop())
             {
                 return false;
             }
-
-            depth--;
         }
 
         return true;
+    }
+
+    // The name of a member of an object, with its ':'.
+    private static bool ReadsName(string text, ref int position, Regex strings)
+    {
+        SkipWhiteSpace(text, ref position);
+
+        if (!Reads(strings, text, ref position) || Peek(text, ref position) != ':')
+        {
+            return false;
+        }
+
+        position++;
+
+        return true;
+    }
+
+    private static bool Reads(Regex token, string text, ref int position)
+    {
+        var match = token.Match(text, position);
+        position += match.Length;
+
+        return match.Success;
     }
 
     // The next character that is not white space, or '\0' at the end.

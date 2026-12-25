@@ -103,3 +103,4 @@ ORM271  | GoodbQL | Error    | Text that is not a DateTime
 ORM272  | GoodbQL | Error    | Text that is not a LocalDateTime
 ORM273  | GoodbQL | Error    | Text that is not a Date
 ORM274  | GoodbQL | Error    | Text that is not a Time
+ORM290  | GoodbQL | Error    | Text that is not a JSON document

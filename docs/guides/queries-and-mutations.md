@@ -167,9 +167,9 @@ another side of `||` matches.
 `in` sends a list parameter as one value, so the statement is the same for any number of items. An empty list matches nothing, and
 `not in` with an empty list matches everything.
 
-### Literals of `Uuid`, dates and times
+### Literals of `Uuid`, dates, times and JSON
 
-A text is a `Uuid`, a date or a time where the other side of a comparison, or the member it is stored in, has that type:
+A text is a `Uuid`, a date, a time or a JSON document where the other side of a comparison, or the member it is stored in, has that type:
 
 ```goql
 query recent_orders() {
@@ -187,14 +187,22 @@ query recent_orders() {
 | `LocalDateTime` | ISO 8601 **without** an offset: `"2024-01-31T13:45:00"` | `ORM272` |
 | `Date` | `"yyyy-MM-dd"` | `ORM273` |
 | `Time` | `"HH:mm"` or `"HH:mm:ss"`, with up to seven decimals | `ORM274` |
+| `Json`, `JsonText` | A JSON document, with `\"` before each of its quotes: `"{\"name\": \"Ada\"}"` | `ORM290` |
 
 The text is checked when the project is built, and a custom scalar takes the literals of its type. The value is bound as a
 parameter of the type would be, so it finds the rows that a parameter wrote and the other way around, on both databases. A fraction of
 a second is kept to the microsecond, and a `DateTime` is the instant it says, whatever its offset.
 
 It works in every comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`), in `c ? a : b` and `??`, and in the values of
-`insert` and `update`. A value that an `insert` or an `update` assigns directly, not computed, is refused with the codes of the
-[schema](goodbql-schema.md): `ORM046` for a `DateTime`, `ORM050` for a `LocalDateTime`, `ORM058` for the others. Two literals
+`insert` and `update`. A `JsonText` has no comparison, so a text compared with one is `ORM041` whatever it says.
+
+A JSON document is any JSON value, such as `"[1, 2]"`, `"true"` or `"\"text\""`. Its backslashes are those of GoodbQL first: the
+JSON escape `\n` is written `\\n`. A `Json` refuses `\u0000` and half of a surrogate pair, which `jsonb` cannot hold. It is compared
+as a parameter with the same text is: PostgreSQL compares documents, so the order of keys and the spaces do not count, and
+SQLite compares the texts.
+
+A value that an `insert` or an `update` assigns directly, not computed, is refused with the codes of the
+[schema](goodbql-schema.md): `ORM046` for a `DateTime`, `ORM050` for a `LocalDateTime`, `ORM058` for the others, a JSON document included. Two literals
 compared with each other are texts.
 
 ## Arithmetic

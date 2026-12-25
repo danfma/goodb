@@ -425,7 +425,7 @@ member's type, so both databases receive the same thing:
 | `Date` | `"2024-01-31"` |
 | `Time` | `"13:45:00"`, cut to the microsecond |
 | `Bool` | `true` or `false` |
-| `Json`, `JsonText` | A JSON document in quotes; a literal cannot hold `"`, so only numbers, words, arrays and `{}` |
+| `Json`, `JsonText` | A JSON document in quotes, with `\"` before each of its quotes: `"{\"name\": \"Ada\"}"`. A `Json` takes no `\u0000` and no half of a surrogate pair |
 
 A literal of a constraint has the type of its member too. A `Date` or a `Time` bound, in `min`, `max`, `range`, their
 exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,

@@ -1126,6 +1126,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A text where a <c>Json</c> or a <c>JsonText</c> is wanted is not a document it takes (033).</summary>
+    public static readonly DiagnosticDescriptor JsonLiteralForm = new(
+        id: "ORM290",
+        title: "Text that is not a JSON document",
+        messageFormat: "'{0}' is not a JSON document that the column takes; write the document with \\\" before each quote of it, such as \"{{\\\"name\\\": \\\"Ada\\\"}}\" (a Json takes no \\u0000 and no half of a surrogate pair)",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>
