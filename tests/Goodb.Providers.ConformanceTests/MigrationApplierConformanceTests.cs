@@ -54,6 +54,7 @@ public sealed class MigrationApplierConformanceTests
 
         await Assert.That(again.Refusal).IsNull();
         await Assert.That(again.Applied).IsEmpty();
+
         await Assert
             .That(await database.RowsAsync("SELECT * FROM app.item"))
             .IsEquivalentTo(["1|2"]);
@@ -221,6 +222,7 @@ public sealed class MigrationApplierConformanceTests
         var first = Initial();
         await database.ApplyAsync(first);
         var next = Migration(2, "next", Sql("CREATE TABLE never (id int)"));
+
         var changed = Prepared(
             1,
             "create",
@@ -228,6 +230,7 @@ public sealed class MigrationApplierConformanceTests
             withoutTransaction: false,
             new CreateSchema("app")
         );
+
         var other = Prepared(
             1,
             "other",
@@ -235,6 +238,7 @@ public sealed class MigrationApplierConformanceTests
             withoutTransaction: false,
             new CreateSchema("app")
         );
+
         var renamed = Prepared(
             1,
             "renamed",
@@ -305,9 +309,11 @@ public sealed class MigrationApplierConformanceTests
         var refusal = report.Refusal!;
         await Assert.That(refusal.Code).IsEqualTo("ORM251");
         await Assert.That(refusal.Message).Contains("0002_indexes.goqm(3) failed with 23505");
+
         await Assert
             .That(refusal.Message)
             .Contains("ran and stay: CREATE INDEX CONCURRENTLY IF NOT EXISTS plain");
+
         await Assert.That(refusal.Ran.Count).IsEqualTo(1);
         await Assert.That(await database.RecordedAsync()).IsEquivalentTo(["create|1|apply"]);
 
@@ -361,6 +367,7 @@ public sealed class MigrationApplierConformanceTests
         await Assert.That((await one).Applied).IsEquivalentTo(["0002_slow"]);
         await Assert.That((await two).Applied).IsEmpty();
         await Assert.That((await two).Refusal).IsNull();
+
         await Assert
             .That(await database.RowsAsync("SELECT count(*) FROM app.item"))
             .IsEquivalentTo(["1"]);
@@ -441,7 +448,8 @@ public sealed class MigrationApplierConformanceTests
 
         var apply = database.ApplyAsync(Initial());
 
-        await Task.WhenAny(apply, Task.Delay(1000));
+        await database.WaitUntilAsync(TryingForTheLock);
+
         await Assert.That(apply.IsCompleted).IsFalse();
 
         await holder.CommitAsync();
@@ -526,6 +534,7 @@ public sealed class MigrationApplierConformanceTests
         );
 
         await Assert.That(report.Refusal).IsNull();
+
         await Assert
             .That(await database.RowsAsync("SELECT length(text) FROM app.note"))
             .IsEquivalentTo(["2"]);
@@ -552,5 +561,22 @@ public sealed class MigrationApplierConformanceTests
                 )
             )
             .IsEquivalentTo(["public|3"]);
+    }
+
+    [Test]
+    public async Task Without_a_transaction_the_record_is_kept_where_the_history_is()
+    {
+        await using var database = await CreateAsync();
+
+        var report = await database.ApplyAsync(
+            Initial(),
+            Prepared(2, "path", "path", withoutTransaction: true, Sql("SET search_path TO app"))
+        );
+
+        await Assert.That(report.Refusal).IsNull();
+
+        await Assert
+            .That(await database.RecordedAsync())
+            .IsEquivalentTo(["create|1|apply", "path|2|apply"]);
     }
 }

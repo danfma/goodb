@@ -152,6 +152,7 @@ public sealed class MigrationScriptConformanceTests
         await Assert
             .That(await scripted.RowsAsync(Contents))
             .IsEquivalentTo(await applied.RowsAsync(Contents));
+
         await Assert
             .That(await scripted.RowsAsync(History))
             .IsEquivalentTo(await applied.RowsAsync(History));

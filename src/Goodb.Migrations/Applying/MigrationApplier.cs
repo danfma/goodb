@@ -2,7 +2,6 @@ using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Goodb.Migrations.Changes;
-using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.Migrations.Applying;

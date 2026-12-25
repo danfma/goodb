@@ -1304,7 +1304,7 @@ stop it, and stays, with its numbers, until a `drop coupon;`.
 | DDL renderers (PostgreSQL, SQLite) | **Stay**, extended; the SQLite rebuild is new. Their type maps and constraint rendering merge with the generator's, which they copy today |
 | A changed primary key | Generated today (`DROP` and `ADD`); becomes `declare` |
 | `MigrationRunner` | **Stays** in shape (refuse, lock, one transaction per migration, report what was applied), rewritten around names |
-| Database lock (`LockSchemaAsync`) | **Stays** |
+| Database lock (`LockSchemaAsync`) | **Stays**; the new `apply` holds the same lock for its whole run |
 | Baseline and `PostgreSqlCatalog` | **Stay**, extended (`--through`, SQLite) |
 | Foreign-key orphan message | **Stays**, one case of `ORM244` |
 | `MigrationArtifact`, `MigrationJson`, `MigrationChain` (parent hash, post snapshot) | **Removed**, no converter |

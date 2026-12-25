@@ -737,6 +737,54 @@ public sealed class DatabaseChangeConformanceTests
         await Assert.That(renames.Count).IsEqualTo(3);
     }
 
+    // The check waits for a name of two keys that exchange theirs, and is not part of that exchange.
+    [Test]
+    public async Task A_name_that_waits_behind_an_exchange_is_given()
+    {
+        // The check is put first, so that its turn is looked for before that of the keys.
+        static CreateTableStatement ChecksFirst(string module)
+        {
+            var table = LoweredSchema
+                .Of(module)
+                .Entity(module.Contains("First") ? "First" : "Second");
+
+            return table with
+            {
+                TableConstraints =
+                [
+                    .. table.TableConstraints!.OrderBy(x => x.Kind != ConstraintIrKind.Check),
+                ],
+            };
+        }
+
+        static RenamedTable Table(string before, string after) =>
+            new(ChecksFirst(before), ChecksFirst(after), new Dictionary<string, string>());
+
+        static string First(string check, string unique) =>
+            $"module app; @check(a > 0, name: \"{check}\") entity First {{ @primary id: Int; a: Int; "
+            + $"@unique(name: \"{unique}\") b: Int; }}";
+
+        static string Second(string unique) =>
+            $"module app; entity Second {{ @primary id: Int; @unique(name: \"{unique}\") b: Int; }}";
+
+        var renames = DerivedNames.Between([
+            Table(First("x", "n"), First("n", "m")),
+            Table(Second("m"), Second("n")),
+        ]);
+
+        await Assert.That(renames.Count).IsEqualTo(4);
+    }
+
+    [Test]
+    public async Task A_sql_block_that_ends_in_a_comment_is_one_statement()
+    {
+        var block = new RunSql(SqlDialects.PostgreSql, "SELECT 1 -- the end");
+
+        await Assert
+            .That(block.StatementsFor(SqlDialects.PostgreSql))
+            .IsEquivalentTo(["SELECT 1 -- the end"]);
+    }
+
     [Test]
     public async Task A_sql_block_reaches_the_server_as_it_is_written()
     {
@@ -816,6 +864,16 @@ public sealed class DatabaseChangeConformanceTests
                     ColumnLiteral.From("")
                 ),
             () => _ = new AddConstraint(table, CheckOf("a") with { Condition = null }),
+            () =>
+                _ = new AddConstraint(
+                    table,
+                    CheckOf("a") with
+                    {
+                        Kind = ConstraintIrKind.Regex,
+                        Columns = ["a"],
+                        Condition = null,
+                    }
+                ),
             () =>
                 _ = new AddConstraint(
                     table,

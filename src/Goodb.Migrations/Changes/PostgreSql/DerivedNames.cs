@@ -112,13 +112,30 @@ internal static class DerivedNames
                 continue;
             }
 
-            var first = pending[0];
+            var held = InExchange(pending);
+            var exchanged = pending[held];
             var aside = Aside + (++asides);
-            changes.Add(first.Change(first.From, aside));
-            pending[0] = first with { From = aside };
+            changes.Add(exchanged.Change(exchanged.From, aside));
+            pending[held] = exchanged with { From = aside };
         }
 
         return changes;
+    }
+
+    // With no name free, the holders that one rename waits for end in names that are exchanged. Only one of those,
+    // put aside, frees the others.
+    private static int InExchange(List<PendingRename> pending)
+    {
+        var passed = new HashSet<int>();
+        var at = 0;
+
+        while (passed.Add(at))
+        {
+            var wanting = pending[at];
+            at = pending.FindIndex(x => Holds(x, wanting.To, wanting));
+        }
+
+        return at;
     }
 
     // A name is one of its table; that of a key or a 'unique' is also the name of an index, which is one of its schema.
