@@ -497,6 +497,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A check compares two members whose types do not compare.</summary>
+    public static readonly DiagnosticDescriptor ComparedMembersOfOtherTypes = new(
+        id: "ORM058",
+        title: "Value of another type than the member",
+        messageFormat: "A check of '{0}' compares the {1} '{2}' with the {3} '{4}', and the two types do not compare",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary><c>into</c> follows a <c>select</c> that is not a composition.</summary>
     public static readonly DiagnosticDescriptor IntoWithoutComposition = new(
         id: "ORM059",

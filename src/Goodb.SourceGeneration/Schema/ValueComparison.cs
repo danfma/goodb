@@ -19,6 +19,21 @@ internal static class ValueComparison
     public static bool IsSortable(string dslType) => dslType is not ("Json" or "JsonText");
 
     /// <summary>
+    /// Whether values of the two types compare on both databases: those of one type, two numbers, or two texts.
+    /// </summary>
+    public static bool Compares(string dslType, string otherDslType) =>
+        dslType == otherDslType
+        || (IsNumber(dslType) && IsNumber(otherDslType))
+        || (IsText(dslType) && IsText(otherDslType));
+
+    /// <summary>Whether the type is one of the numbers.</summary>
+    public static bool IsNumber(string dslType) =>
+        dslType is "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Decimal";
+
+    /// <summary>Whether the values of the type are text.</summary>
+    public static bool IsText(string dslType) => dslType is "String" or "Char";
+
+    /// <summary>
     /// Whether one type is an instant and the other a wall-clock time. Both are a <c>DateTime</c> in C#, so only the
     /// build can keep them apart.
     /// </summary>

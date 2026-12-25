@@ -86,7 +86,11 @@ internal static class ConstraintArguments
                 or ConstraintKind.Range
                 or ConstraintKind.OneOf;
 
-    private static bool IsWrittenAs(string dslType, ConstraintArg argument) =>
+    /// <summary>
+    /// Whether the literal is written as a value of the type is. What the text of a date, a time, a decimal or a Uuid
+    /// says is not looked at here.
+    /// </summary>
+    public static bool IsWrittenAs(string dslType, ConstraintArg argument) =>
         dslType switch
         {
             "Byte" or "Short" or "Int" or "Long" => IsNumber(argument),
@@ -98,7 +102,7 @@ internal static class ConstraintArguments
             _ => true,
         };
 
-    private static string HowToWrite(string dslType) =>
+    public static string HowToWrite(string dslType) =>
         dslType switch
         {
             "String" or "Char" => "write it in quotes",

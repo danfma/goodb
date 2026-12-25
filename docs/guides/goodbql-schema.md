@@ -263,6 +263,10 @@ quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constr
 takes, or with a length that is not a whole number, is `ORM118`. At the level of the entity only `check`, and `unique` and
 `primary` with `on (…)`, exist; any other constraint there is `ORM036`.
 
+A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
+`ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number, and
+`String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`.
+
 A `Time` is held to the microsecond on both databases, parameters included: the seventh decimal of a `TimeOnly` is dropped.
 
 A `Date` or `Time` literal in `one_of` or `check`, and a bound at the first or last value of a type, are now written
