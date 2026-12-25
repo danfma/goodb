@@ -1,0 +1,38 @@
+create module scheduling;
+
+create @check(created_at <= updated_at)
+entity Resource {
+  created_at: DateTime;
+  updated_at: DateTime;
+  @primary id: Uuid;
+  @unique name: String;
+}
+
+create @check(created_at <= updated_at)
+@unique(day, slot, name: "bookings_day_slot_key")
+@check(start_at <= end_at, name: "booking_interval_check")
+entity Booking {
+  created_at: DateTime;
+  updated_at: DateTime;
+  @primary id: Uuid;
+  resource: Resource;
+  day: Int;
+  slot: Int;
+  start_at: DateTime;
+  end_at: DateTime;
+}
+create entity Participant { @primary id: Uuid; booking: Booking; name: String; }
+
+create module todo;
+
+create entity TodoList {
+  @primary id: Uuid;
+  @unique(name: "todo_list_name_key") name: String;
+}
+create entity Todo {
+  @primary id: Uuid;
+  @min_length(1) @max_length(200) title: String;
+  @check(position >= 0) position: Int;
+  done: Bool;
+  list: TodoList;
+}

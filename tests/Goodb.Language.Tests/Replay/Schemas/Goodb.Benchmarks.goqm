@@ -1,0 +1,9 @@
+create module bench;
+
+create entity Product {
+  @primary id: Uuid;
+  name: String;
+  category: String;
+  price: Decimal;
+  quantity: Int;
+}
