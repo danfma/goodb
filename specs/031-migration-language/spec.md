@@ -657,7 +657,7 @@ sql(postgres) {
 ```
 
 A `$1` that asks the sender for a value (outside texts, comments, routines and `PREPARE`) is sent with no value, so that
-the server refuses it: the parameter that keeps the driver from rewriting a statement never stands for it.
+the server refuses it (`42P02`, or `08P01` where it inferred a type for it), and `ORM251` says why: the parameter that keeps the driver from rewriting a statement never stands for it.
 
 PostgreSQL bodies are read with `standard_conforming_strings` on; `apply` and `script` set it. An unterminated string,
 comment or dollar quote is `ORM238` at the line where it starts.

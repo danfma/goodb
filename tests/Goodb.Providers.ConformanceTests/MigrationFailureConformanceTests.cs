@@ -47,6 +47,27 @@ public sealed class MigrationFailureConformanceTests
         await Assert.That(await database.RecordedAsync()).IsEquivalentTo(["create|1|apply"]);
     }
 
+    // The server answers 08P01, of the class of the failures of a connection, which this one is not.
+    [Test]
+    public async Task A_parameter_without_a_transaction_is_not_a_lost_answer()
+    {
+        await using var database = await CreateAsync();
+        var first = Initial();
+        await database.ApplyAsync(first);
+        var insert = Sql("INSERT INTO app.owner VALUES ($1)");
+
+        var report = await database.ApplyAsync(
+            first,
+            Prepared(2, "parameter", "parameter", withoutTransaction: true, insert)
+        );
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
+        await Assert
+            .That(report.Refusal.Message)
+            .Contains("a sql block is given no value for '$1'");
+        await Assert.That(report.Refusal.Message).DoesNotContain("not known");
+    }
+
     [Test]
     public async Task A_number_that_is_a_parameter_of_a_routine_or_a_text_is_kept()
     {

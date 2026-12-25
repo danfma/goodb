@@ -254,10 +254,11 @@ internal sealed class MigrationRun(
     }
 
     /// <summary>
-    /// No answer of the server, or one that says the connection ends (08, 57P): what was sent may have been done.
+    /// No answer of the server, or one that says the connection ends (08, 57P): what was sent may have been done. Not
+    /// 08P01, with which the server refuses a message and goes on, as it does a <c>$1</c> that is given no value.
     /// </summary>
     public static bool IsUnanswered(DbException failure) =>
         failure.SqlState is not { } state
-        || state.StartsWith("08", StringComparison.Ordinal)
+        || (state.StartsWith("08", StringComparison.Ordinal) && state != "08P01")
         || state.StartsWith("57P", StringComparison.Ordinal);
 }

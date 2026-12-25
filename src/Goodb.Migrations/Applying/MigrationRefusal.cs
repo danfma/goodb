@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Applying;
 
@@ -157,6 +158,12 @@ internal sealed record MigrationRefusal(string Code, string Message)
         if (statement is not null)
         {
             parts.Add("SQL: " + statement.Sql);
+
+            // What the server says of it, as 08P01, does not name what is wrong.
+            if (statement.IsAsWritten && SqlBlockScanner.RefersToACallerParameter(statement.Sql))
+            {
+                parts.Add("Note: a sql block is given no value for '$1', or for any such number.");
+            }
         }
 
         if (!migration.RunsInTransaction)
