@@ -83,16 +83,21 @@ internal sealed record MigrationRefusal(string Code, string Message)
     public static MigrationRefusal NotKnown(
         PreparedMigration migration,
         Unanswered unanswered,
+        bool wasRead,
         IReadOnlyList<string> applied
     )
     {
         var said = Said(unanswered.Failure);
 
+        var found = wasRead
+            ? "the record is not there, though the server may still be writing it"
+            : "the history could not be read to look for its record";
+
         var reason = migration.RunsInTransaction
             ? $"It is not known whether {migration.File.Label} was applied: the answer of its commit was lost "
-                + $"({said}) and its record is not there, though the server may still be writing it."
+                + $"({said}) and {found}."
             : $"It is not known whether {migration.File.Label} is recorded: the answer of its record was lost "
-                + $"({said}) and the record is not there, though the server may still be writing it.\n"
+                + $"({said}) and {found}.\n"
                 + Stayed(unanswered.Ran);
 
         return new MigrationRefusal(
@@ -112,7 +117,8 @@ internal sealed record MigrationRefusal(string Code, string Message)
     ) =>
         NotApplied(
             migration,
-            $"A statement of it gave up the lock of the database, without which it cannot go on. {Stayed(ran)}",
+            "A statement of it gave up the lock of the database, without which it cannot go on. Take that out of "
+                + $"the file, which may be edited while it is not applied. {Stayed(ran)}",
             applied
         ) with
         {

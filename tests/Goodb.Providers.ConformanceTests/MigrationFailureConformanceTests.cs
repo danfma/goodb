@@ -380,6 +380,7 @@ public sealed class MigrationFailureConformanceTests
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
         await Assert.That(report.Refusal.Message).Contains("lock of the database");
+        await Assert.That(report.Refusal.Message).Contains("Take that out of the file");
         await Assert
             .That(report.Refusal.Message)
             .Contains("ran and stay: SELECT pg_advisory_unlock_all()");
@@ -410,6 +411,36 @@ public sealed class MigrationFailureConformanceTests
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() "
                 + "AND wait_event = 'PgSleep'"
         );
+
+    [Test]
+    public async Task When_the_server_cannot_be_asked_the_record_is_not_said_to_be_missing()
+    {
+        await using var database = await CreateAsync();
+        await using var relay = StallingRelay.To(database.ConnectionString);
+
+        await using var dataSource = GoodbPostgres.CreateDataSource(
+            relay.Through(database.ConnectionString) + ";Timeout=3"
+        );
+
+        await database.ApplyAsync(Initial());
+
+        var applying = Task.Run(async () =>
+            await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
+                MigrationSequence.Of([Initial(), SlowToCommit()])
+            )
+        );
+
+        await database.WaitUntilAsync(Sleeping);
+        relay.Close();
+        var report = await applying;
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
+        await Assert
+            .That(report.Refusal.Message)
+            .Contains("It is not known whether 0002_slow was applied");
+        await Assert.That(report.Refusal.Message).Contains("could not be read");
+        await Assert.That(report.Refusal.Message).DoesNotContain("is not there");
+    }
 
     // Its deferred trigger keeps the commit waiting.
     private static PreparedMigration SlowToCommit() =>
