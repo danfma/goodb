@@ -114,3 +114,4 @@ ORM273  | GoodbQL | Error    | Text that is not a Date
 ORM274  | GoodbQL | Error    | Text that is not a Time
 ORM290  | GoodbQL | Error    | Text that is not a JSON document
 ORM300  | GoodbQL | Error    | Invalid option of a collection
+ORM301  | GoodbQL | Error    | Owner that is no reference back

@@ -9,6 +9,15 @@ internal static class CollectionOptions
 {
     public const string Order = "order";
     public const string Key = "key";
+    public const string Owner = "owner";
+
+    private static readonly ReferenceKind[] Every =
+    [
+        ReferenceKind.Set,
+        ReferenceKind.List,
+        ReferenceKind.Bag,
+        ReferenceKind.Map,
+    ];
 
     private static readonly OptionDefinition[] All =
     [
@@ -18,6 +27,7 @@ internal static class CollectionOptions
             "a member, or a list of them in brackets, each optionally followed by 'desc'"
         ),
         new(Key, [ReferenceKind.Map], "one member of the element"),
+        new(Owner, Every, "one reference of the element"),
     ];
 
     /// <summary>
@@ -69,15 +79,18 @@ internal static class CollectionOptions
 
     /// <summary>What options that are written well say.</summary>
     public static DeclaredOptions With(DeclaredOptions declared, WrittenOption option) =>
-        option.Name == Order
-            ? declared with
-            {
-                Order = OrderOf(option),
-            }
-            : declared with
+        option.Name switch
+        {
+            Order => declared with { Order = OrderOf(option) },
+            Key => declared with
             {
                 Key = new CollectionKey(option.Values[0].Text, option.Location),
-            };
+            },
+            _ => declared with
+            {
+                Owner = new CollectionOwner(option.Values[0].Text, option.Location),
+            },
+        };
 
     private static DeclaredOptions Declare(
         TokenStream tokens,

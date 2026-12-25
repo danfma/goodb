@@ -69,6 +69,12 @@ internal static class CollectionRules
                 continue;
             }
 
+            // What an abstract entity declares is judged in each entity that inherits it.
+            if (!owner.IsAbstract && OwnerProblem(collection, owner, element) is { } unowned)
+            {
+                yield return unowned;
+            }
+
             if (collection.Kind == ReferenceKind.List)
             {
                 foreach (var problem in OrderProblems(collection, element))
@@ -91,6 +97,30 @@ internal static class CollectionRules
                 }
             }
         }
+    }
+
+    private static DiagnosticInfo? OwnerProblem(
+        ReferenceModel collection,
+        EntityModel owner,
+        EntityModel element
+    )
+    {
+        if (collection.Owner is not { } named || Backlinks.Of(element, owner, collection).Count > 0)
+        {
+            return null;
+        }
+
+        var references = Backlinks.All(element, owner).Select(x => x.Name).ToList();
+
+        return Report(
+            DiagnosticDescriptors.OwnerThatIsNoBacklink,
+            named.Location,
+            collection.Name,
+            named.Member,
+            element.Name,
+            owner.Name,
+            references.Count == 0 ? "it has none" : "it has " + string.Join(", ", references)
+        );
     }
 
     private static IEnumerable<DiagnosticInfo> OrderProblems(
@@ -239,7 +269,7 @@ internal static class CollectionRules
         EntityModel element
     )
     {
-        var backlinks = Backlinks.Of(element, owner);
+        var backlinks = Backlinks.Of(element, owner, collection);
 
         // Without a key there is nothing to share, and that is already reported.
         if (backlinks.Count != 1 || collection.Key is not { Member: var member })

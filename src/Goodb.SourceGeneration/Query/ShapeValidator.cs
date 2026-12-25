@@ -108,10 +108,13 @@ internal sealed class ShapeValidator(
             return ReportMissingKey(node, entity.Model);
         }
 
-        var backlinks = Backlinks.Of(target.Model, entity.Model);
+        var backlinks = Backlinks.Of(target.Model, entity.Model, reference);
 
         return backlinks.Count switch
         {
+            // An 'owner:' that names nothing, or was not read, is reported with the schema.
+            0 when reference.Owner is not null => false,
+            > 1 when reference.IsOptionRefused => false,
             0 => Report(
                 DiagnosticDescriptors.CollectionWithoutBacklink,
                 node.Name,
@@ -124,7 +127,8 @@ internal sealed class ShapeValidator(
                 node.Name,
                 target.Model.Name,
                 entity.Model.Name,
-                string.Join(", ", backlinks.Select(x => x.Name))
+                string.Join(", ", backlinks.Select(x => x.Name)),
+                backlinks[0].Name
             ),
         };
     }

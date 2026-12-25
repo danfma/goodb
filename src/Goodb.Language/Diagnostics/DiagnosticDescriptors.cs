@@ -250,7 +250,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor AmbiguousCollectionBacklink = new(
         id: "ORM039",
         title: "Collection with more than one reference back to its owner",
-        messageFormat: "Query '{0}' selects the collection '{1}', but entity '{2}' refers to '{3}' more than once ({4}), so its elements are ambiguous; read them with a query of their own",
+        messageFormat: "Query '{0}' selects the collection '{1}', but entity '{2}' refers to '{3}' more than once ({4}), so say whose elements it holds after its type, as in '(owner: {5})'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1062,6 +1062,16 @@ internal static class DiagnosticDescriptors
         id: "ORM300",
         title: "Invalid option of a collection",
         messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An <c>owner:</c> that names no reference of the element back to the entity (034 FR-005).</summary>
+    public static readonly DiagnosticDescriptor OwnerThatIsNoBacklink = new(
+        id: "ORM301",
+        title: "Owner that is no reference back",
+        messageFormat: "'{0}' cannot be owned through '{1}', which is no reference of '{2}' to '{3}': {4}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

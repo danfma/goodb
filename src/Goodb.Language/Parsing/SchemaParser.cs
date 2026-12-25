@@ -798,6 +798,7 @@ internal sealed class SchemaParser
             {
                 Order = options.Order,
                 Key = options.Key,
+                Owner = options.Owner,
                 IsOptionRefused = options.IsRefused,
             }
         );

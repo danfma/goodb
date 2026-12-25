@@ -179,7 +179,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         var element = new Owner(target, source.Alias, IsRoot: false, MayBeAbsent: false);
         var construct = Construct(type, node.Children, element, elementColumns, elementJoins);
         var ownerKey = EntityColumns.SingleKey(owner.Entity.Model)!;
-        var backlink = Backlinks.Of(target.Model, owner.Entity.Model).Single();
+        var backlink = Backlinks.Of(target.Model, owner.Entity.Model, reference).Single();
 
         var belongsToOwner = new ComparisonExpr(
             new ColumnExpr(

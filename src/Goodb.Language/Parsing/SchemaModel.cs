@@ -194,6 +194,9 @@ internal sealed record ReferenceModel(
     /// <summary>The <c>key:</c> of a collection; null without one.</summary>
     public CollectionKey? Key { get; init; }
 
+    /// <summary>The <c>owner:</c> of a collection; null without one.</summary>
+    public CollectionOwner? Owner { get; init; }
+
     /// <summary>Whether an option was written and refused, which may be the one the collection needs.</summary>
     public bool IsOptionRefused { get; init; }
 }
@@ -212,3 +215,8 @@ internal sealed record OrderMember(string Name, bool Descending);
 /// <param name="Member">The member of the element.</param>
 /// <param name="Location">Where the option stands.</param>
 internal sealed record CollectionKey(string Member, LocationInfo Location);
+
+/// <summary>The <c>owner:</c> of a collection.</summary>
+/// <param name="Member">The reference of the element that points back.</param>
+/// <param name="Location">Where the option stands.</param>
+internal sealed record CollectionOwner(string Member, LocationInfo Location);

@@ -1,0 +1,69 @@
+# Feature 034: what stands in parentheses after the type of a collection, on both databases.
+module authoring;
+
+entity User {
+  @primary id: Int;
+  name: String;
+  written: Set<Post>(owner: writer);
+  edited: List<Post>(owner: editor, order: title);
+}
+
+entity Post {
+  @primary id: Int;
+  writer: User;
+  editor: User?;
+  title: String;
+}
+
+# Inherited by Team, where the reference back is one of two.
+abstract entity Staffed {
+  assigned: Bag<Job>(owner: assignee);
+}
+
+entity Team extending Staffed {
+  @primary id: Int;
+}
+
+entity Job {
+  @primary id: Int;
+  assignee: Team;
+  reviewer: Team;
+}
+
+# An entity that contains itself, in two ways.
+entity Folder {
+  @primary id: Int;
+  name: String;
+  parent: Folder?;
+  previous: Folder?;
+  children: List<Folder>(order: name, owner: parent);
+  successors: Set<Folder>(owner: previous);
+}
+
+mutation add_user(id: Int, name: String) { insert User u { u.id = id u.name = name } }
+
+mutation add_post(id: Int, writer: Int, editor: Int, title: String) {
+  insert Post p { p.id = id p.writer = writer p.editor = editor p.title = title }
+}
+
+mutation add_team(id: Int) { insert Team t { t.id = id } }
+
+mutation add_job(id: Int, assignee: Int, reviewer: Int) {
+  insert Job j { j.id = id j.assignee = assignee j.reviewer = reviewer }
+}
+
+mutation add_root(id: Int, name: String) { insert Folder f { f.id = id f.name = name } }
+
+mutation add_folder(id: Int, name: String, parent: Int, previous: Int) {
+  insert Folder f { f.id = id f.name = name f.parent = parent f.previous = previous }
+}
+
+query authors() {
+  from u in User order by u.id select u { id, written: { id, title }, edited: { id, title } }
+}
+
+query teams() { from t in Team order by t.id select t { id, assigned: { id } } }
+
+query folders() {
+  from f in Folder order by f.id select f { id, children: { id, name }, successors: { id } }
+}
