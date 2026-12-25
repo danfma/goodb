@@ -12,6 +12,13 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
 
     protected override bool RendersCreateSchema => true;
 
+    // PostgreSQL asks for the right to create schemas before it looks whether the schema exists, which a role that
+    // only uses `public` does not have.
+    protected override string CreateSchema(string schema) =>
+        schema == "public"
+            ? "DO $goodb$ BEGIN IF to_regnamespace('public') IS NULL THEN CREATE SCHEMA \"public\"; END IF; END $goodb$"
+            : base.CreateSchema(schema);
+
     protected override bool DeclaresForeignKeysInTable => false;
 
     protected override string QualifyTable(string? schema, string name, bool isNameExplicit) =>

@@ -1,3 +1,4 @@
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Microsoft.CodeAnalysis.Text;
@@ -8,10 +9,12 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <param name="ModuleName">The declared module name (or <c>Goodb.Generated</c> when omitted).</param>
 /// <param name="Entities">The parsed entities.</param>
 /// <param name="Diagnostics">Syntax/type diagnostics collected during parsing.</param>
+/// <param name="ModuleSchema">The database schema that <c>db("…")</c> gives the module, or none.</param>
 internal readonly record struct ParseResult(
     string ModuleName,
     IReadOnlyList<EntityModel> Entities,
-    IReadOnlyList<DiagnosticInfo> Diagnostics
+    IReadOnlyList<DiagnosticInfo> Diagnostics,
+    string? ModuleSchema = null
 );
 
 /// <summary>
@@ -38,6 +41,7 @@ internal sealed class SchemaParser
     private readonly Dictionary<string, EntityModel> _entitiesByName = new(
         System.StringComparer.Ordinal
     );
+    private string? _moduleSchema;
     private int _pos;
 
     private SchemaParser(string filePath, List<Token> tokens)
@@ -75,6 +79,7 @@ internal sealed class SchemaParser
                 Error("expected a module name after 'module'");
             }
 
+            _moduleSchema = TryParseDbNames(most: 1) is [var moduleSchema] ? moduleSchema : null;
             Expect(TokenKind.Semicolon, "';' after the module declaration");
         }
 
@@ -128,7 +133,7 @@ internal sealed class SchemaParser
             }
         }
 
-        return new ParseResult(moduleName, entities, _diagnostics);
+        return new ParseResult(moduleName, entities, _diagnostics, _moduleSchema);
     }
 
     /// <summary>
@@ -195,7 +200,10 @@ internal sealed class SchemaParser
         }
 
         // Optional explicit table name: `entity RecentPost db("recent_post") { … }` (FR-054).
-        var nameOverride = TryParseDbOverride();
+        // One name is the table, in the schema of the module; two are the schema and the table.
+        var dbNames = TryParseDbNames(most: 2);
+        var nameOverride = dbNames is [.., var tableName] ? tableName : null;
+        var schemaOverride = dbNames.Count > 1 ? dbNames[0] : _moduleSchema;
 
         if (!Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
         {
@@ -310,7 +318,8 @@ internal sealed class SchemaParser
             IsAbstract: isAbstract,
             Extends: new EquatableArray<string>([.. extends]),
             Constraints: new EquatableArray<ConstraintModel>([.. finalConstraints]),
-            Annotations: new EquatableArray<AnnotationModel>([.. finalAnnotations])
+            Annotations: new EquatableArray<AnnotationModel>([.. finalAnnotations]),
+            SchemaOverride: schemaOverride
         );
         _entitiesByName[name] = model;
         return model;
@@ -382,34 +391,48 @@ internal sealed class SchemaParser
     }
 
     // Optional `db("name")` override (FR-054); returns the literal name or null when absent.
-    private string? TryParseDbOverride()
+    // The quoted names of `db("…")`, none when it is not written. An empty name is an error, save where it stands alone
+    // for the table of an entity, which has always meant no name of its own.
+    private List<string> TryParseDbNames(int most)
     {
-        if (
-            !(
-                Current.Kind == TokenKind.Identifier
-                && Current.Text == "db"
-                && Peek().Kind == TokenKind.LeftParen
-            )
-        )
+        var names = new List<string>();
+
+        if (!IsKeyword("db") || Peek().Kind != TokenKind.LeftParen)
         {
-            return null;
+            return names;
         }
 
         _pos++; // 'db'
         _pos++; // '('
-        string? name = null;
-        if (Current.Kind == TokenKind.String)
+
+        while (true)
         {
-            name = Current.Text;
+            if (Current.Kind != TokenKind.String)
+            {
+                Error("expected a quoted database name inside db(\"…\")");
+
+                break;
+            }
+
+            names.Add(Current.Text);
             _pos++;
-        }
-        else
-        {
-            Error("expected a quoted database name inside db(\"…\")");
+
+            if (names.Count == most || Current.Kind != TokenKind.Comma)
+            {
+                break;
+            }
+
+            _pos++; // ','
         }
 
         Expect(TokenKind.RightParen, "')' to close the db(\"…\") override");
-        return name;
+
+        if ((most == 1 || names.Count > 1) && names.Any(string.IsNullOrEmpty))
+        {
+            Error("a database name cannot be empty");
+        }
+
+        return [.. names.Where(x => !string.IsNullOrEmpty(x))];
     }
 
     // member  := name ':' typeExpr modifier* ';'

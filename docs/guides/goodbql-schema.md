@@ -59,10 +59,16 @@ A `constraint unique on (…)` or `check (…)` of an entity names a reference b
 On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `db("…")` is the
 whole name of the table: `"recent_posts"`.
 
+The schema can be named as well, as written: `module sales db("public");` for the tables of the module, and
+`entity Customer db("legacy", "tb_customers")`, schema first, for one table. The C# namespace still comes from the module
+name. See [existing databases](existing-databases.md#schemas). To `migration create`, a table that changes schema is one
+table dropped and another created.
+
 ### Table Names On SQLite
 
-SQLite has no schemas, so without `db("…")` the module is part of the name of the table, before a dot: `"app.user"`.
-A module name holds no dot, so the first one always separates the two. SQL written by hand needs the quotes, or SQLite
+SQLite has no schemas, so without `db("…")` the schema of the module is part of the name of the table, before a dot:
+`"app.user"`. A module name holds no dot, so the first one always separates the two, unless `db("…")` gave the module a
+schema with a dot in it. SQL written by hand needs the quotes, or SQLite
 reads `app.user` as the table `user` of a database called `app`:
 
 ```sql

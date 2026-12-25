@@ -7,11 +7,13 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <param name="FilePath">The schema file path (used to derive the generated namespace, FR-046).</param>
 /// <param name="Entities">The declared entities, in source order.</param>
 /// <param name="Diagnostics">Syntax/validation diagnostics collected while building the model.</param>
+/// <param name="ModuleSchema">The database schema that <c>db("…")</c> gives the module, or none.</param>
 internal sealed record SchemaModel(
     string ModuleName,
     string FilePath,
     EquatableArray<EntityModel> Entities,
-    EquatableArray<DiagnosticInfo> Diagnostics
+    EquatableArray<DiagnosticInfo> Diagnostics,
+    string? ModuleSchema = null
 )
 {
     /// <summary>Whether the schema is free of error-severity diagnostics and safe to emit.</summary>
@@ -129,6 +131,7 @@ internal sealed record ScalarTypeModel(
 /// <param name="Extends">Base entity names this entity extends/composes (Feature 012 US5).</param>
 /// <param name="Constraints">Entity-level constraints (multi-field / <c>check</c>; Feature 012 US2).</param>
 /// <param name="Annotations">Entity-level annotations (Feature 012).</param>
+/// <param name="SchemaOverride">The database schema that <c>db("…")</c> gives the entity or its module, or none.</param>
 internal sealed record EntityModel(
     string Name,
     EquatableArray<PropertyModel> Properties,
@@ -137,7 +140,8 @@ internal sealed record EntityModel(
     bool IsAbstract = false,
     EquatableArray<string> Extends = default,
     EquatableArray<ConstraintModel> Constraints = default,
-    EquatableArray<AnnotationModel> Annotations = default
+    EquatableArray<AnnotationModel> Annotations = default,
+    string? SchemaOverride = null
 );
 
 /// <summary>A declared value property.</summary>

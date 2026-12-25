@@ -74,6 +74,7 @@ internal sealed class UnitParser
                 Error("expected a module name after 'module'");
             }
 
+            SkipModuleSchema();
             Expect(TokenKind.Semicolon, "';' after the module declaration");
         }
 
@@ -96,6 +97,25 @@ internal sealed class UnitParser
         }
 
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
+    }
+
+    // The database schema of the module is read, and checked, by the SchemaParser.
+    private void SkipModuleSchema()
+    {
+        if (!IsKeyword("db") || _tokens[_pos + 1].Kind != TokenKind.LeftParen)
+        {
+            return;
+        }
+
+        while (Current.Kind is not (TokenKind.RightParen or TokenKind.EndOfFile))
+        {
+            _pos++;
+        }
+
+        if (Current.Kind == TokenKind.RightParen)
+        {
+            _pos++;
+        }
     }
 
     // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).

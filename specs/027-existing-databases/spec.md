@@ -46,6 +46,19 @@ and a migration tool that only knows how to create could not take it over. On SQ
   types, and its output says so.
 - **FR-011**: After it, `status` and `apply` MUST go on from the second migration.
 
+### Schemas
+
+- **FR-012**: `db("…")` after `module X` MUST name the PostgreSQL schema of the tables of the module, and
+  `entity E db("schema", "table")` the schema and table of one entity, both as written. With one name, `db` on an entity
+  is the table, in the schema of the module. The C# namespace MUST NOT change.
+- **FR-013**: References between entities of different schemas MUST work, foreign keys included.
+- **FR-014**: `EnsureCreated` and migrations MUST create a schema that is missing, and MUST NOT fail on `public` for a role
+  that may not create schemas.
+- **FR-015**: On SQLite a two-part name MUST be its table part alone, and an entity without `db` MUST be
+  `{schema of the module}.{entity}`, where the schema is the one that `db` gives the module, if it does.
+- **FR-016**: `ORM013` MUST look at the final names on each database: on PostgreSQL the schema and the table.
+- **FR-017**: Files of one module that declare entities, or write `db` after `module`, MUST agree on it (`ORM100`).
+
 ## Limits
 
 - A SQLite database created by an earlier version has to have its tables renamed by hand; `EnsureCreated` would create empty ones
@@ -55,3 +68,6 @@ and a migration tool that only knows how to create could not take it over. On SQ
 - The primary key declared on a member has no constraint name, so the baseline does not look for it.
 - Values that another tool stored in SQLite in another format (`Decimal`, `Uuid`, dates) are not converted.
 - No schema is generated from a database.
+- A schema other than `public` that a module names needs the right to create schemas, even when it exists, as module
+  schemas already did.
+- To a migration, a table that changes schema is one table dropped and another created.
