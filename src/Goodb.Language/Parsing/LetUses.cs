@@ -1,9 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
-using Goodb.SourceGeneration.Parsing;
 
-namespace Goodb.SourceGeneration.Query;
+namespace Goodb.SourceGeneration.Parsing;
 
 /// <summary>
 /// How many times the value of each <c>let</c> of a block is read, which decides between writing it where it is read
