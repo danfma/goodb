@@ -152,6 +152,117 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // A part that refers to an entity with a composite key is held by the members of that key.
+    [Test]
+    [Arguments(
+        "@primary(o, n) entity K { o: Inner; n: Int; } @primary(a, b) entity Inner { a: Uuid; b: String; }",
+        "k: K;",
+        "'k_o_a: Uuid; k_o_b: String; k_n: Int;'"
+    )]
+    [Arguments(
+        "@primary(o, n) entity K { o: Middle; n: Int; } entity Middle { @primary id: Int; } "
+            + "@primary(m, n) entity Far { m: K; n: Int; }",
+        "k: Far?;",
+        "'k_m_o: Int?; k_m_n: Int?; k_n: Int?;'"
+    )]
+    public async Task The_advice_names_the_members_of_an_inner_key(
+        string entities,
+        string reference,
+        string advice
+    )
+    {
+        var message = MessageOfTheReference(entities, reference);
+
+        await Assert.That(message).Contains(advice);
+    }
+
+    [Test]
+    [Arguments("entity Inner { x: Int; }", "'Inner' has no primary key")]
+    [Arguments("abstract entity Inner { @primary id: Int; }", "'Inner' is no entity with a table")]
+    [Arguments("", "'Inner' is no entity with a table")]
+    [Arguments(
+        "@primary(back, x) entity Inner { back: K; x: Int; }",
+        "the key of 'K' leads back to itself"
+    )]
+    public async Task A_part_with_nothing_right_to_declare_says_why(string inner, string why)
+    {
+        var message = MessageOfTheReference(
+            $"@primary(o, n) entity K {{ o: Inner; n: Int; }} {inner}",
+            "k: K;"
+        );
+
+        await Assert.That(message).Contains("k_n: Int;");
+        await Assert.That(message).Contains("no declaration for 'k_o");
+        await Assert.That(message).Contains(why);
+        await Assert.That(message).DoesNotContain("Uuid");
+    }
+
+    [Test]
+    public async Task A_key_with_nothing_right_to_declare_suggests_no_member()
+    {
+        var message = MessageOfTheReference(
+            "@primary(o, p) entity K { o: Inner; p: Inner; } entity Inner { x: Int; }",
+            "k: K;"
+        );
+
+        await Assert.That(message).Contains("no value member can be suggested");
+        await Assert.That(message).Contains("'k_o'");
+        await Assert.That(message).Contains("'k_p'");
+        await Assert.That(message).DoesNotContain("Uuid");
+    }
+
+    // Each entity of the chain doubles the values of the key, so a long one has too many to write down.
+    [Test]
+    [Arguments(6)]
+    [Arguments(40)]
+    public async Task A_key_of_too_many_values_is_not_written_out(int length)
+    {
+        var chain = string.Join(
+            " ",
+            Enumerable
+                .Range(0, length)
+                .Select(x => $"@primary(a, b) entity C{x} {{ a: C{x + 1}; b: C{x + 1}; }}")
+        );
+
+        var message = MessageOfTheReference(
+            $"{chain} entity C{length} {{ @primary id: Int; }}",
+            "k: C0;"
+        );
+
+        await Assert.That(message).Contains("more than 32 values");
+        await Assert.That(message).DoesNotContain("k_a");
+    }
+
+    // A chain of keys adds a value at each entity, and is not followed to its end.
+    [Test]
+    public async Task A_key_at_the_end_of_a_long_chain_is_reported()
+    {
+        var chain = string.Join(
+            " ",
+            Enumerable
+                .Range(0, 2_000)
+                .Select(x => $"@primary(a, n) entity C{x} {{ a: C{x + 1}; n: Int; }}")
+        );
+
+        var message = MessageOfTheReference(
+            $"{chain} entity C2000 {{ @primary id: Int; }}",
+            "k: C0;"
+        );
+
+        await Assert.That(message).Contains("more than 32 values");
+    }
+
+    // The diagnostic of the reference 'k' of 'U'; the entities of the key have diagnostics of their own.
+    private static string MessageOfTheReference(string entities, string reference)
+    {
+        var result = Run($"{entities}\nentity U {{ @primary id: Int; {reference} }}");
+
+        return result
+            .Diagnostics.Where(x => x.Id == "ORM165")
+            .Select(x => x.GetMessage(CultureInfo.InvariantCulture))
+            .Single(x => x.StartsWith("Reference 'k'", StringComparison.Ordinal));
+    }
+
     private static GeneratorDriverRunResult Run(string declarations) =>
         GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("schema/app.goql", "module app;\n" + declarations))

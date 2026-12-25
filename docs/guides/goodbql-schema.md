@@ -651,6 +651,10 @@ entity Reservation {
 }
 ```
 
+A part of the key that refers to an entity with a composite key of its own is held by the members of that key, so the
+error names them too (`slot_hall_building`, `slot_hall_number`). For a part with nothing to hold, such as one that refers
+to an entity without a key, the error names no member and says why.
+
 A navigation cannot use those members yet, and the database does not check that they name a row that exists. A collection
 is read through the reference of its elements, so an entity with a composite key has no collection of its own either. It can be
 the element of a collection of an entity with a key of one column.
