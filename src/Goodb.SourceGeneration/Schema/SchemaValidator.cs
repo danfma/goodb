@@ -41,7 +41,31 @@ internal static class SchemaValidator
         }
 
         ValidateConstraintNames(entities, diagnostics);
+        diagnostics.AddRange(ReferencesToAbstract(entities));
+
         return diagnostics;
+    }
+
+    // An abstract entity has no table for a column or a collection to point to. A reference that is inherited is
+    // reported once, where it is declared.
+    private static IEnumerable<DiagnosticInfo> ReferencesToAbstract(
+        IReadOnlyList<EntityModel> entities
+    )
+    {
+        var templates = new HashSet<string>(
+            entities.Where(x => x.IsAbstract).Select(x => x.Name),
+            System.StringComparer.Ordinal
+        );
+
+        return entities
+            .SelectMany(x => x.References)
+            .Where(x => templates.Contains(x.TargetEntity))
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.AbstractReferenceTarget,
+                x.TargetLocation,
+                new EquatableArray<string>([x.Name, x.TargetEntity])
+            ))
+            .Distinct();
     }
 
     // Feature 012 (ORM032): explicit `as {name}` constraint names must be unique within the module.

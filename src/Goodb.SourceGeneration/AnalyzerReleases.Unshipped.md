@@ -53,3 +53,4 @@ ORM057  | GoodbQL | Error    | Two units of one name in a group
 ORM058  | GoodbQL | Error    | Value of another type than the member
 ORM059  | GoodbQL | Error    | Clause the unit cannot use
 ORM095  | GoodbQL | Error    | Missing module declaration
+ORM096  | GoodbQL | Error    | Reference to an abstract entity

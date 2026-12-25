@@ -576,6 +576,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A reference or a collection targets an abstract entity, which has no table.</summary>
+    public static readonly DiagnosticDescriptor AbstractReferenceTarget = new(
+        id: "ORM096",
+        title: "Reference to an abstract entity",
+        messageFormat: "Reference '{0}' targets '{1}', an abstract entity, which has no table; refer to a concrete entity",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>
