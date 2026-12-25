@@ -1,0 +1,369 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.Migrations.Authoring.Planning;
+
+/// <summary>
+/// The changes of the block of an entity that the migrations have, live or kept (specs/031, "What <c>create</c>
+/// writes"). What a table says once it is renamed or moved is a statement of its own.
+/// </summary>
+internal sealed class EntityChanges
+{
+    private const string MayFail =
+        "Rows that exist may not satisfy this; apply fails then (ORM244).";
+
+    private readonly EntityPair _pair;
+    private readonly DeclaredMembers _declared;
+    private readonly SchemaShape _project;
+    private readonly NamingConvention _convention;
+    private readonly BlockChanges _changes = new();
+
+    private EntityChanges(
+        EntityPair pair,
+        DeclaredMembers declared,
+        SchemaShape project,
+        NamingConvention convention
+    )
+    {
+        _convention = convention;
+        _pair = pair;
+        _declared = declared;
+        _project = project;
+    }
+
+    private EntityShape Source => _pair.Source;
+
+    private EntityShape Target => _pair.Target;
+
+    public static BlockChanges Of(
+        EntityPair pair,
+        DeclaredMembers declared,
+        SchemaShape project,
+        NamingConvention convention
+    )
+    {
+        var changes = new EntityChanges(pair, declared, project, convention);
+        changes.Plan();
+
+        return changes._changes;
+    }
+
+    private void Plan()
+    {
+        var added = _pair.AddedMembers.ToList();
+        var restored = _pair.RestoredMembers.ToList();
+        var gone = _pair.Difference.GoneMembers;
+        var altered = Target.Members.Where(IsAltered).ToList();
+        var staged = added.Where(IsStaged).ToList();
+
+        var constraints = ConstraintChanges.Between(
+            _pair,
+            altered,
+            [.. added, .. restored],
+            _convention
+        );
+
+        foreach (var member in altered)
+        {
+            Alter(member);
+        }
+
+        foreach (var member in restored)
+        {
+            Restore(member);
+        }
+
+        foreach (var member in added)
+        {
+            Add(member, gone, staged.Contains(member), constraints);
+        }
+
+        foreach (var member in gone)
+        {
+            Keep(member);
+        }
+
+        Constrain(constraints, staged, [.. added, .. restored, .. altered]);
+    }
+
+    private bool IsAltered(MemberShape member)
+    {
+        if (Source.Member(member.Name) is not { } old)
+        {
+            return false;
+        }
+
+        // What a 'declare' says is restated even unchanged: a reference takes the type of the new key.
+        if (old != member || (_declared.Has(member.Name) && member.IsReference))
+        {
+            return true;
+        }
+
+        // A reference has its constraints at the entity, so none of them asks for the member to be restated.
+        return !member.IsReference
+            && (
+                Target
+                    .ConstraintsOf(member.Name)
+                    .Where(x => ConstraintChanges.IsRestated(x, Target, member.Name))
+                    .Any(x => !Source.Constraints.Any(x.IsSameAs))
+                || Source
+                    .ConstraintsOf(member.Name)
+                    .Where(x => ConstraintChanges.IsOfTheMember(x, Source, member.Name))
+                    .Any(x => !Target.Constraints.Any(x.IsSameAs))
+            );
+    }
+
+    // One value cannot fill a unique column of two rows: the member is added optional, filled, then required.
+    private bool IsStaged(MemberShape member) =>
+        !_declared.Has(member.Name)
+        && (!member.IsNullable || member.Default is not null)
+        && Target
+            .ConstraintsOf(member.Name)
+            .Any(x => x.Role is ConstraintRole.Unique or ConstraintRole.PrimaryKey);
+
+    private void Alter(MemberShape member)
+    {
+        var old = Source.Member(member.Name)!;
+        var isDeclared = _declared.Has(member.Name);
+        var isFilled = !isDeclared && old.IsNullable && !member.IsNullable;
+        var text = DeclarationText.Member(Target.Model, member.Name);
+
+        _changes.Add(
+            BlockPosition.Alteration,
+            new ChangeLine(
+                $"alter {text}{Fill(isFilled)};",
+                isFilled ? ["Rows that exist may hold no value; give them one."] : null
+            ),
+            isDeclared,
+            member.Name
+        );
+    }
+
+    private void Restore(MemberShape member)
+    {
+        var isDeclared = _declared.Has(member.Name);
+        var isFilled = !isDeclared && !member.IsNullable;
+        var text = DeclarationText.Member(Target.Model, member.Name);
+        var kept = _pair.KeptColumn(member.Name)!;
+
+        // The 'unique' that stayed on the column goes, unless the member says it again under its name.
+        var unsaid = kept.Uniques.Where(unique =>
+            !Target.ConstraintsOf(member.Name).Any(x => x.DatabaseName == unique)
+        );
+
+        foreach (var unique in unsaid)
+        {
+            _changes.Add(
+                BlockPosition.Removal,
+                new ChangeLine($"remove constraint {GoodbqlText.Quoted(unique)};"),
+                isDeclared
+            );
+        }
+
+        _changes.Add(
+            BlockPosition.Restoration,
+            new ChangeLine($"restore {text}{Fill(isFilled)};", RestoreComments(member)),
+            isDeclared,
+            member.Name
+        );
+    }
+
+    private IReadOnlyList<string> RestoreComments(MemberShape member)
+    {
+        if (member.IsReference)
+        {
+            return OrphanQuery.WarningOf(
+                Target,
+                member,
+                _project.Entity(Target.Module, member.Type)!
+            );
+        }
+
+        return
+        [
+            member.IsNullable
+                ? "The column comes back with the data it was kept with, which may be out of date."
+                : "The column comes back with its data; rows written meanwhile hold no value.",
+        ];
+    }
+
+    private void Add(
+        MemberShape member,
+        IReadOnlyList<MemberShape> gone,
+        bool isStaged,
+        ConstraintChanges constraints
+    )
+    {
+        var isDeclared = _declared.Has(member.Name);
+
+        var isRequired =
+            !member.IsNullable
+            && member.Default is null
+            && !member.IsConcurrency
+            && !member.IsGenerated;
+
+        var comments = Suggestions(member, gone);
+
+        if (isStaged)
+        {
+            var optional = DeclarationText.Member(
+                Target.Model,
+                member.Name,
+                isNullable: true,
+                hasDefault: false
+            );
+
+            _changes.Add(
+                BlockPosition.Addition,
+                new ChangeLine($"add {optional};", comments),
+                member: member.Name
+            );
+
+            Finish(member, isRequired, constraints);
+
+            return;
+        }
+
+        var isFilled = !isDeclared && isRequired;
+        var text = DeclarationText.Member(Target.Model, member.Name);
+
+        if (isFilled)
+        {
+            comments.Add(
+                $"Existing rows need a value, or make it optional: `{member.Name}: {member.Type}?`."
+            );
+        }
+
+        _changes.Add(
+            BlockPosition.Addition,
+            new ChangeLine($"add {text}{Fill(isFilled)};", comments),
+            isDeclared,
+            member.Name
+        );
+    }
+
+    private void Finish(MemberShape member, bool isRequired, ConstraintChanges constraints)
+    {
+        if (member.IsNullable && member.Default is null)
+        {
+            return;
+        }
+
+        var text = DeclarationText.Member(Target.Model, member.Name);
+        _changes.Complete(new ChangeLine($"alter {text};"), isRequired);
+
+        // Restating a reference takes its 'unique' away, which is an annotation of the entity.
+        if (member.IsReference)
+        {
+            foreach (var constraint in constraints.Added.Where(x => x.OwnerMember == member.Name))
+            {
+                _changes.Complete(
+                    new ChangeLine($"add {DeclarationText.OfEntity(constraint.Declaration!)};"),
+                    isRequired
+                );
+            }
+        }
+    }
+
+    // A name gone and a name added of one type may be a rename, which only a person writes.
+    private static List<string> Suggestions(MemberShape member, IReadOnlyList<MemberShape> gone) =>
+        [
+            .. gone.Where(x =>
+                    x.Type == member.Type
+                    && x.IsReference == member.IsReference
+                    && x.IsNullable == member.IsNullable
+                )
+                .Take(1)
+                .SelectMany(x =>
+                    new[]
+                    {
+                        $"Is `{member.Name}` the old `{x.Name}`? Then write this instead of the `add` and the `keep`:",
+                        $"rename {x.Name} to {member.Name};",
+                    }
+                ),
+        ];
+
+    private void Keep(MemberShape member)
+    {
+        var line = new ChangeLine(
+            $"keep {member.Name};",
+            member.IsReference
+                ? [$"The foreign key of \"{member.Column}\" goes; the column and its data stay."]
+                : null,
+            $"drop {member.Name};"
+        );
+
+        if (member.IsReference && _declared.Has(member.Name))
+        {
+            _changes.Unlink(line);
+        }
+        else
+        {
+            _changes.Add(BlockPosition.Keeping, line, _declared.Has(member.Name));
+        }
+    }
+
+    private void Constrain(
+        ConstraintChanges constraints,
+        IReadOnlyList<MemberShape> staged,
+        IReadOnlyList<MemberShape> written
+    )
+    {
+        foreach (var constraint in constraints.Removed)
+        {
+            _changes.Add(
+                BlockPosition.Removal,
+                new ChangeLine($"remove {constraints.RemovalOf(constraint)};"),
+                // What a 'declare' adds under this name would go with it, were it removed afterwards.
+                _declared.Touches(constraint)
+                    || constraints.Added.Any(x =>
+                        x.DatabaseName == constraint.DatabaseName && _declared.Touches(x)
+                    )
+            );
+        }
+
+        foreach (var constraint in constraints.Added)
+        {
+            _changes.Add(
+                BlockPosition.Constraint,
+                new ChangeLine(
+                    $"add {DeclarationText.OfEntity(constraint.Declaration!)};",
+                    CanFail(constraint) ? [MayFail] : null
+                ),
+                _declared.Touches(constraint)
+            );
+        }
+
+        foreach (var member in written)
+        {
+            var isNewRule = Target
+                .ConstraintsOf(member.Name)
+                .Where(x => ConstraintChanges.IsRestated(x, Target, member.Name))
+                .Any(CanFail);
+
+            if (isNewRule && !_declared.Has(member.Name) && !staged.Contains(member))
+            {
+                _changes.Warn(member.Name, MayFail);
+            }
+        }
+    }
+
+    // What the table held rows to already, under any name, and what is looser than it, cannot fail.
+    private bool CanFail(ComparedConstraint constraint) =>
+        constraint.Role != ConstraintRole.PrimaryKey
+        && !Source.Constraints.Any(constraint.SaysTheSameAs)
+        && !Source.Constraints.Any(x => ConstraintLooseness.Loosens(x, constraint))
+        && constraint.Members.Any(HasValues);
+
+    // A column that is new, optional and without a default holds no value that a rule could refuse.
+    private bool HasValues(string member) =>
+        Source.Member(member) is not null
+        || _pair.KeptColumn(member) is not null
+        || Target.Member(member) is { IsNullable: false } or { Default: not null };
+
+    private static string Fill(bool isFilled) => isFilled ? " = todo" : string.Empty;
+}
