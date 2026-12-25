@@ -13,7 +13,8 @@ internal sealed class PreparedMigration
         MigrationHash hash,
         IReadOnlyList<ChangeSql> statements,
         bool runsInTransaction,
-        IReadOnlyList<string> drops
+        IReadOnlyList<string> drops,
+        IReadOnlyList<(string Schema, StatementSource Source)> schemas
     )
     {
         File = file;
@@ -21,6 +22,7 @@ internal sealed class PreparedMigration
         Statements = statements;
         RunsInTransaction = runsInTransaction;
         Drops = drops;
+        Schemas = schemas;
     }
 
     public MigrationFileName File { get; }
@@ -35,6 +37,9 @@ internal sealed class PreparedMigration
 
     /// <summary>What it deletes, with its data.</summary>
     public IReadOnlyList<string> Drops { get; }
+
+    /// <summary>The database schemas that its changes name, each with the statement that names it.</summary>
+    public IReadOnlyList<(string Schema, StatementSource Source)> Schemas { get; }
 
     /// <summary>The SQL as the history keeps it.</summary>
     public string Sql => string.Join('\n', Statements.Select(x => x.Terminated));
@@ -65,7 +70,8 @@ internal sealed class PreparedMigration
             hash,
             PostgreSqlChangeSql.Write(changes),
             !withoutTransaction,
-            [.. changes.Select(x => x.Change.Deletes).OfType<string>()]
+            [.. changes.Select(x => x.Change.Deletes).OfType<string>()],
+            [.. changes.SelectMany(x => x.Change.Schemas.Select(y => (y, x.Source)))]
         );
     }
 }

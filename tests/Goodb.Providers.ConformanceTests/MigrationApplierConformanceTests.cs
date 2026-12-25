@@ -13,9 +13,12 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class MigrationApplierConformanceTests
 {
     private const string History =
-        "SELECT coalesce(to_regclass('goodb_migration_history')::text, '')";
+        "SELECT coalesce(to_regclass('goodb.migration_history')::text, '')";
 
-    private const string WaitingForALock = "SELECT count(*) FROM pg_locks WHERE NOT granted";
+    // Of this database alone: the other tests of the server wait for locks of their own.
+    private const string WaitingForALock =
+        "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
+        + "WHERE NOT l.granted AND a.datname = current_database()";
 
     private const string TryingForTheLock =
         "SELECT count(*) FROM pg_stat_activity WHERE query LIKE 'SELECT pg_try_advisory_lock%' "
@@ -42,7 +45,7 @@ public sealed class MigrationApplierConformanceTests
             .That(
                 await database.RowsAsync(
                     "SELECT name, hash, position, tool_version, how, sql, applied_at > now() - interval '1 hour' "
-                        + "FROM goodb_migration_history ORDER BY position"
+                        + "FROM goodb.migration_history ORDER BY position"
                 )
             )
             .IsEquivalentTo([
@@ -68,7 +71,7 @@ public sealed class MigrationApplierConformanceTests
         await holder.BeginAsync();
         await holder.LockSchemaAsync();
         await using var session = await database.DataSource.OpenAsync();
-        var history = await HistoryTable.OfAsync(session, CancellationToken.None);
+        var history = HistoryTable.Of(session, HistorySchema.Default);
 
         var none = await history.ReadAsync(session, CancellationToken.None);
 
@@ -82,7 +85,7 @@ public sealed class MigrationApplierConformanceTests
     {
         await using var database = await CreateAsync();
         await using var session = await database.DataSource.OpenAsync();
-        var history = await HistoryTable.OfAsync(session, CancellationToken.None);
+        var history = HistoryTable.Of(session, HistorySchema.Default);
         await history.CreateIfMissingAsync(session, CancellationToken.None);
         var migration = Initial();
 
@@ -117,7 +120,8 @@ public sealed class MigrationApplierConformanceTests
 
         await database.ExecuteAsync(
             "CREATE TABLE goodb_migration_history (id text PRIMARY KEY, name text NOT NULL, "
-                + "content_hash text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())"
+                + "content_hash text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now()); "
+                + "INSERT INTO goodb_migration_history VALUES ('1', 'create', 'x')"
         );
 
         var report = await database.ApplyAsync(Initial());
@@ -556,11 +560,11 @@ public sealed class MigrationApplierConformanceTests
         await Assert
             .That(
                 await database.RowsAsync(
-                    "SELECT schemaname, (SELECT count(*) FROM public.goodb_migration_history) FROM pg_tables "
-                        + "WHERE tablename = 'goodb_migration_history'"
+                    "SELECT schemaname, (SELECT count(*) FROM goodb.migration_history) FROM pg_tables "
+                        + "WHERE tablename = 'migration_history'"
                 )
             )
-            .IsEquivalentTo(["public|3"]);
+            .IsEquivalentTo(["goodb|3"]);
     }
 
     [Test]

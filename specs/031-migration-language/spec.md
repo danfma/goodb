@@ -880,7 +880,7 @@ Two migrations with the **same name** from two branches are either one path (Git
 
 ## History of a database
 
-`goodb_migration_history`:
+`"goodb"."migration_history"`:
 
 | Column | |
 | --- | --- |
@@ -891,16 +891,38 @@ Two migrations with the **same name** from two branches are either one path (Git
 | `how` | `apply`, `script`, `baseline` or `marked` |
 | `sql` | The SQL that ran, as sent (empty for `baseline` and `marked`) |
 
-**The lock of `apply`.** One run holds one advisory lock of a **session** from before it reads the history until it ends,
-on a session that begins no transaction; the key is the one the providers lock a schema change with. It is asked for
-again and again (`pg_try_advisory_lock`), not waited for: a statement that waits holds a snapshot, which
-`CREATE INDEX CONCURRENTLY` in the run that holds the lock waits for (measured: a second `apply` that polls lets it
-end). A second `apply` waits for the first and then finds nothing to do.
+**A schema of its own.** The history is in the schema `goodb`, and every statement names it with that schema, those of a
+script too: no search path, role or module decides where it is. (Under the default path `"$user", public`, a role named
+as a module changes its current schema with the first migration that creates it, and a history looked for there would be
+missed, and every migration run again.) The name of the schema is a parameter of the library, `goodb` when not given, for
+two applications in one database; the tool gets an option for it. A name of more than 63 bytes or that starts with `pg_`
+is refused. The schema and the table are created only where they are not there, since PostgreSQL asks for the right to
+create before it looks: a role that may only read and write the history can apply.
+
+No module and no entity may have its tables in the schema of the history (`ORM236`). A build refuses `goodb`, the default;
+with another name, `apply` and `script` refuse, before anything runs, the migrations whose statements name it. A `sql`
+block is not read.
+
+**A history of an earlier version** was `goodb_migration_history`, in whatever schema the search path gave. Such a table
+with rows, in **any** schema of the database, is `ORM246`, for `apply` and in a script; so is one that the role may not
+read. An empty one is left alone. SQLite, which has no schemas, keeps the name `goodb_migration_history`.
+
+**The lock of `apply`.** One run holds one advisory lock of a **session** from before it reads the history until it ends;
+the key is the one the providers lock a schema change with. It is asked for again and again (`pg_try_advisory_lock`), not
+waited for: a statement that waits holds a snapshot, which `CREATE INDEX CONCURRENTLY` in the run that holds the lock
+waits for (measured: a second `apply` that polls lets it end). A second `apply` waits for the first and then finds nothing
+to do.
+
+**The session that holds the lock runs the migrations**, so that losing the lock with it (`idle_session_timeout`, a proxy,
+an administrator) is losing the run, and `apply` needs one connection only. Before each migration the session is made as
+one that has run nothing: `SET SESSION AUTHORIZATION DEFAULT`, `RESET ROLE`, `RESET ALL`, `CLOSE ALL`, `UNLISTEN *`,
+`DISCARD PLANS`, `DISCARD TEMPORARY`, `DISCARD SEQUENCES` and `DEALLOCATE` of what `PREPARE` made: `DISCARD ALL` would
+give the lock up. A `sql` block may give it up itself (`pg_advisory_unlock_all`), so before each migration `apply` looks
+that it is still held, and stops with `ORM251` when it is not. An advisory lock of its own that a `sql` block takes is
+held until the run ends.
 
 In the transaction of a migration its **record goes first**, so that whoever records the same name meanwhile, a script
-for one, fails before changing anything. The table is that of the current schema of the connection, and `apply` names it
-with that schema, so that a `sql` block that sets `search_path` does not move it. Its `position` is one more than the
-largest there is.
+for one, fails before changing anything. Its `position` is one more than the largest there is.
 
 The number is never stored: a developer who applied `0002_add_email` and then rebased does not run it again as `0003`.
 
@@ -949,23 +971,29 @@ which a large index or table needs raised.
 
 ### `script`
 
-For those who apply with another tool. `status` then works. The script creates the history table if it is not there, and has
-one block per migration:
+For those who apply with another tool. `status` then works. The script takes the lock of the database for its run, so that
+it does not run beside an `apply` or another script; it creates the schema and the table of the history where they are not
+there, and has one block per migration:
 
 ```sql
 -- 0002_add_email  sha256:b41c…
+SET SESSION AUTHORIZATION DEFAULT;  -- and the rest of what makes a clean session
 BEGIN;
-DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM "goodb_migration_history" WHERE "name" = 'create_shop')
+DO $goodb$ … refuse a history of an earlier version with rows … $goodb$;
+DO $goodb$ … refuse when the lock of the database is not held … $goodb$;
+DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM "goodb"."migration_history" WHERE "name" = 'create_shop')
   THEN RAISE EXCEPTION 'create_shop has to be applied first'; END IF; END $goodb$;
-INSERT INTO "goodb_migration_history" (…) VALUES ('add_email', 'sha256:b41c…', …, 'script', '…');
+INSERT INTO "goodb"."migration_history" (…) VALUES ('add_email', 'sha256:b41c…', …, 'script', '…');
 ALTER TABLE "app"."customer" ADD COLUMN "email" text;
 COMMIT;
 ```
 
 The guard and the insert come **first**. Without the migration before it, or run a second time, the block fails at once, the
-transaction is aborted and nothing else in it takes effect, even in a tool that goes on after an error. The script starts
-with `SET standard_conforming_strings = on`. Where it holds `sql` blocks it also remembers the `search_path` and sets it
-back after each such block, as `apply` gives each migration a session of its own.
+transaction is aborted and nothing else in it takes effect, even in a tool that goes on after an error. Each block begins
+as a session of its own, as `apply` gives it, with `standard_conforming_strings` on: a role, a time zone or a temporary
+table of one migration is not there for the next. So a role that the script has to run as is one of the connection
+(`PGOPTIONS="-c role=…"`), not a `SET ROLE` before it. The script waits for the lock in a `DO` that commits between two
+asks, which a tool that sends the whole file in one transaction refuses when another holds the lock.
 
 **Without a transaction nothing can stop the statements that follow an error.** Such a block has its guard, which reports,
 but a tool that goes on runs the statements below it, and its insert. The script says so above the block: run it with
@@ -1108,7 +1136,7 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM243` | No SQL for this database | tool | `0005_key: 'declare' has nothing to run on sqlite.` `0006_back(3): 'restore coupon' rebuilds "app.order", which a script cannot do.` |
 | `ORM244` | Existing rows refuse | tool | `0003_x was not applied: "app"."customer" has rows with no "phone". SELECT * FROM … WHERE "phone" IS NULL;` `0006_back was not applied: "app"."order" has rows whose "coupon_id" matches no row of "app"."coupon". SELECT child.* FROM …` |
 | `ORM245` | `drop` without `--allow-destructive` | tool | `0004_x drops column "fax". Run again with --allow-destructive.` |
-| `ORM246` | History of an older shape | tool | `goodb_migration_history is that of an earlier version. Drop it and run 'migration baseline'.` |
+| `ORM246` | History of an older shape | tool | `"public".goodb_migration_history is that of an earlier version. Drop it and run 'migration baseline'.` |
 | `ORM247` | `without transaction` rules | yes | `0007_idx.goqm(3): one statement in each sql block of a migration without a transaction.` |
 | `ORM248` | Newer language | yes | `These migrations need goodb-migrations 2; this is 1. Update Goodb.` |
 | `ORM249` | SQLite: a rebuild or a drop would lose or break something | tool | `"app.customer" has a column "legacy_ref" that no migration declares; rebuilding would lose it.` |
@@ -1328,7 +1356,7 @@ stop it, and stays, with its numbers, until a `drop coupon;`.
 | Baseline and `PostgreSqlCatalog` | **Stay**, extended (`--through`, SQLite) |
 | Foreign-key orphan message | **Stays**, one case of `ORM244` |
 | `MigrationArtifact`, `MigrationJson`, `MigrationChain` (parent hash, post snapshot) | **Removed**, no converter |
-| `goodb_migration_history` | New shape |
+| `goodb_migration_history` | `"goodb"."migration_history"`, of a new shape |
 | `IMigrationStore` (nothing implements it) and `MigrationRecord` (the history reads it) in `Abstractions` | Removed |
 | `SchemaSnapshot` in generated code | **Stays**, and gains the text of the `.goql` files and the naming convention, so that the compiled project can be compared with the replay |
 

@@ -101,7 +101,11 @@ internal sealed class AppliedDatabase : IAsyncDisposable
             cancellationToken: cancellationToken
         );
 
-    public Task<string> RunWithPsqlAsync(string script) => _database.RunWithPsqlAsync(script);
+    public Task<string> RunWithPsqlAsync(
+        string script,
+        string? role = null,
+        bool stopsAtAnError = false
+    ) => _database.RunWithPsqlAsync(script, role, stopsAtAnError);
 
     public async Task ExecuteAsync(string sql)
     {
@@ -143,7 +147,7 @@ internal sealed class AppliedDatabase : IAsyncDisposable
     }
 
     public Task<List<string>> RecordedAsync() =>
-        RowsAsync("SELECT name, position, how FROM goodb_migration_history ORDER BY position");
+        RowsAsync("SELECT name, position, how FROM goodb.migration_history ORDER BY position");
 
     public async Task WaitUntilAsync(string countIsNotZero)
     {
