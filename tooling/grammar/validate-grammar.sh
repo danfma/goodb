@@ -12,6 +12,30 @@ REPO_ROOT="$(cd ../.. && pwd)"
 
 fail() { echo "✗ $1"; exit 1; }
 
+# Everything written on the way goes here, and goes away however the script ends.
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+
+# Generates the parser of the grammar in folder $1 and compares it with the committed parser.c, which editors compile.
+generate_parser() {
+  local parser="$1/src/parser.c" committed="$scratch/$1-src" made_with cli
+
+  cp -R "$1/src" "$committed"
+  ( cd "$1" && tree-sitter generate >/dev/null )
+  cmp -s "$committed/parser.c" "$parser" && return
+
+  # Another version writes other files from the same grammar, so the difference says nothing about the committed ones.
+  made_with="$(sed -n '1s/.*tree-sitter v\([0-9.]*\).*/\1/p' "$committed/parser.c")"
+  cli="$(tree-sitter --version | sed -n 's/^tree-sitter \([0-9.]*\).*/\1/p')"
+
+  if [ -n "$made_with" ] && [ "$made_with" != "$cli" ]; then
+    cp -R "$committed/." "$1/src/"
+    fail "$parser was generated with tree-sitter $made_with and this CLI is $cli: install $made_with to compare them"
+  fi
+
+  fail "$parser was out of date: it is generated again, commit it"
+}
+
 echo "Validating GoodbQL grammars..."
 
 # 1. TextMate grammar must be valid JSON.
@@ -41,7 +65,7 @@ done
 #    large generated file (large-file edge case) with NO parse errors.
 if command -v tree-sitter >/dev/null 2>&1; then
   echo "• tree-sitter CLI found — generating parser and parsing fixtures + real samples"
-  ( cd goodbql-tree-sitter && tree-sitter generate >/dev/null )
+  generate_parser goodbql-tree-sitter
 
   parse() {
     # tree-sitter parse exits non-zero and prints (ERROR ...) nodes on failure.
@@ -66,7 +90,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   [ "$sources" -gt 0 ] || fail "no .goql file was found in the repository"
 
   # Large-file edge case: synthesize ~2000 entities and confirm it parses.
-  big="$(mktemp -t goodbql-big-XXXX).goql"
+  big="$scratch/big.goql"
   {
     echo "module big;"
     for i in $(seq 1 2000); do
@@ -75,8 +99,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   } > "$big"
   ( cd goodbql-tree-sitter && tree-sitter parse "$big" >/dev/null 2>&1 ) \
     && echo "  ✓ parsed large generated file (2000 entities) without errors" \
-    || { rm -f "$big"; fail "parse errors in large generated file"; }
-  rm -f "$big"
+    || fail "parse errors in large generated file"
 
   # Highlight query must stay valid against the grammar.
   ( cd goodbql-tree-sitter && tree-sitter query src/highlights.scm \
