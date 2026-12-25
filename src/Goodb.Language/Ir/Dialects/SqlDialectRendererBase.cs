@@ -118,11 +118,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         switch (statement)
         {
-            case SelectStatement select:
-                ComposeSelect(composer, select, placeholders);
-                break;
-            case JoinedSelectStatement joined:
-                ComposeJoinedSelect(composer, joined, placeholders);
+            case SelectBlock block:
+                ComposeBlock(composer, block, placeholders);
                 break;
             default:
                 composer.Append(Render(statement));
@@ -136,7 +133,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         statement switch
         {
             InsertStatement insert => RenderInsert(insert),
-            SelectStatement or JoinedSelectStatement => RenderFixedSelect(statement),
+            SelectBlock block => RenderFixedSelect(block),
             DeleteStatement delete => RenderDelete(delete),
             UpdateStatement update => RenderUpdate(update),
             CreateSchemaStatement createSchema => RendersCreateSchema
@@ -320,82 +317,42 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderColumnList(IReadOnlyList<string> columns) =>
         string.Join(", ", columns.Select(Quote));
 
-    private string RenderFixedSelect(SqlStatement statement)
+    private string RenderFixedSelect(SelectBlock block)
     {
         var composer = new SqlComposer();
-
-        if (statement is SelectStatement select)
-        {
-            ComposeSelect(composer, select, numbered: true);
-        }
-        else
-        {
-            ComposeJoinedSelect(composer, (JoinedSelectStatement)statement, numbered: true);
-        }
+        ComposeBlock(composer, block, numbered: true);
 
         return composer.FixedText();
     }
 
-    private void ComposeSelect(SqlComposer composer, SelectStatement select, bool numbered)
+    // Every SELECT of a statement is written here, down to the one a FROM reads.
+    private void ComposeBlock(SqlComposer composer, SelectBlock block, bool numbered)
     {
-        composer
-            .Append("SELECT " + string.Join(", ", select.Columns.Select(Quote)))
-            .Append(" FROM " + QualifyTable(select.Table));
+        var items = block.Items.SelectMany(x => RenderSelectItem(x, numbered));
+        composer.Append("SELECT " + string.Join(", ", items));
+        ComposeSource(composer, block.From, numbered);
 
-        ComposeWhere(composer, select.Where, numbered);
-        composer.Append(OrderByClause(select.OrderBy, numbered));
-        ComposePage(composer, select.Limit, select.Offset, numbered);
+        var joins = new StringBuilder();
+        AppendJoins(joins, block.Joins, numbered);
+        AppendCollections(joins, block.Items);
+        composer.Append(joins.ToString());
+
+        ComposeWhere(composer, block.Where, numbered);
+        composer.Append(OrderByClause(block.OrderBy, numbered));
+        ComposePage(composer, block.Take, block.Skip, numbered);
     }
 
-    // 009 P-B: a relational SELECT with aliased FROM, JOINs, and qualified-column expressions.
-    private void ComposeJoinedSelect(
-        SqlComposer composer,
-        JoinedSelectStatement select,
-        bool numbered
-    )
+    private void ComposeSource(SqlComposer composer, RowSource source, bool numbered)
     {
-        var items =
-            "SELECT "
-            + string.Join(", ", select.Items.SelectMany(x => RenderSelectItem(x, numbered)));
-
-        if (select.Page is not { } source)
+        if (source is not BlockSource derived)
         {
-            composer.Append(items + SourceClause(select.From, select.Joins, select.Items));
-            ComposeWhere(composer, select.Where, numbered);
-            composer.Append(OrderByClause(select.OrderBy, numbered));
-            ComposePage(composer, select.Limit, select.Offset, numbered);
+            composer.Append(" FROM " + RenderTableSource((TableSource)source));
             return;
         }
 
-        // The derived table chooses the page; the collections are read for its rows alone.
-        var alias = Quote(select.From.Alias);
-        var columns = string.Join(", ", source.Columns.Select(x => alias + "." + Quote(x)));
-        var page = new StringBuilder(items + " FROM (SELECT " + columns);
-        AppendSource(page, select.From, source.Joins);
-        composer.Append(page.ToString());
-
-        ComposeWhere(composer, select.Where, numbered);
-        composer.Append(OrderByClause(select.OrderBy, numbered));
-        ComposePage(composer, select.Limit, select.Offset, numbered);
-
-        var outer = new StringBuilder(") " + alias);
-        AppendJoins(outer, select.Joins);
-        AppendCollections(outer, select.Items);
-        composer.Append(outer.ToString());
-        composer.Append(OrderByClause(select.OrderBy, numbered));
-    }
-
-    private string SourceClause(
-        FromItem from,
-        IReadOnlyList<SqlJoin> joins,
-        IReadOnlyList<SqlSelectItem> items
-    )
-    {
-        var sb = new StringBuilder();
-        AppendSource(sb, from, joins);
-        AppendCollections(sb, items);
-
-        return sb.ToString();
+        composer.Append(" FROM (");
+        ComposeBlock(composer, derived.Block, numbered);
+        composer.Append(") " + Quote(derived.Name));
     }
 
     private void ComposePage(SqlComposer composer, SqlLimit? take, SqlLimit? skip, bool numbered)
@@ -500,20 +457,25 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         // A dialect that fetches collections in the select list needs nothing here.
     }
 
-    protected void AppendSource(StringBuilder sb, FromItem from, IReadOnlyList<SqlJoin> joins)
+    /// <summary>Writes the FROM of a block that is written as one piece of text, and its joins.</summary>
+    protected void AppendSource(StringBuilder sb, SelectBlock block)
     {
-        sb.Append(" FROM ").Append(RenderFromItem(from));
-        AppendJoins(sb, joins);
+        sb.Append(" FROM ").Append(RenderTableSource((TableSource)block.From));
+        AppendJoins(sb, block.Joins);
     }
 
-    private void AppendJoins(StringBuilder sb, IReadOnlyList<SqlJoin> joins)
+    private void AppendJoins(
+        StringBuilder sb,
+        IReadOnlyList<SqlJoinClause> joins,
+        bool numbered = true
+    )
     {
-        foreach (var join in joins)
+        foreach (var join in joins.Cast<SqlJoin>())
         {
             sb.Append(join.Kind == JoinKind.Left ? " LEFT JOIN " : " INNER JOIN ")
-                .Append(RenderFromItem(join.Target))
+                .Append(RenderTableSource((TableSource)join.Target))
                 .Append(" ON ")
-                .Append(RenderCondition(join.On));
+                .Append(RenderCondition(join.On, numbered));
         }
     }
 
@@ -553,8 +515,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + Conjunct(logical.Right, 2, render(logical.Right))
             : render(logical.Left) + " OR " + render(logical.Right);
 
-    private string RenderFromItem(FromItem from) =>
-        QualifyTable(from.Table) + " " + Quote(from.Alias);
+    private string RenderTableSource(TableSource source) =>
+        source.Alias is null
+            ? QualifyTable(source.Table)
+            : QualifyTable(source.Table) + " " + Quote(source.Alias);
 
     private IReadOnlyList<string> RenderSelectItem(SqlSelectItem item, bool numbered) =>
         item switch

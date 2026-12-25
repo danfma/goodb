@@ -773,7 +773,8 @@ internal sealed class ExpressionParser(
     private bool StartsName() =>
         Current.Kind == TokenKind.Identifier
         && Next.Kind != TokenKind.Dot
-        && Current.Text is not ("true" or "false" or "null");
+        && Current.Text is not ("true" or "false" or "null")
+        && (parameterNames.Contains(Current.Text) || !ClauseWords.Contains(Current.Text));
 
     private bool StartsTest() =>
         OperatorAt(Current) is not null || IsWord("is") || StartsMembership() || StartsLike();

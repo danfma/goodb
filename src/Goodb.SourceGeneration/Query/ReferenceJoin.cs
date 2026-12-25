@@ -28,7 +28,7 @@ internal static class ReferenceJoin
         var key = EntityColumns.SingleKey(target)!;
 
         return new SqlJoin(
-            new FromItem(EntityTables.Of(target, schema, convention), alias),
+            new TableSource(EntityTables.Of(target, schema, convention), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
             new ComparisonExpr(
                 new ColumnExpr(ownerAlias, EntityColumns.ForeignKeyColumn(reference, convention)),
