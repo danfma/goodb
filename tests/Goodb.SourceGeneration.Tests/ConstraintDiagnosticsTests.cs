@@ -52,6 +52,28 @@ public sealed class ConstraintDiagnosticsTests
     }
 
     [Test]
+    [Arguments("a: Int { constraint primary; } b: Int { constraint primary; }")]
+    [Arguments("a: Int { constraint primary; } b: Int; constraint primary on (b);")]
+    [Arguments("a: Int; b: Int; constraint primary on (a); constraint primary on (b);")]
+    [Arguments("a: Int { constraint primary; } constraint primary on (a);")]
+    public async Task A_second_primary_key_reports_ORM036(string members)
+    {
+        var ids = DiagnosticIds($$"""module d; entity E { {{members}} }""");
+
+        await Assert.That(ids).Contains("ORM036");
+    }
+
+    [Test]
+    [Arguments("a: Int { constraint primary; }")]
+    [Arguments("a: Int; b: Int; constraint primary on (a, b);")]
+    public async Task One_primary_key_is_accepted(string members)
+    {
+        var ids = DiagnosticIds($$"""module d; entity E { {{members}} }""");
+
+        await Assert.That(ids).DoesNotContain("ORM036");
+    }
+
+    [Test]
     public async Task Removed_modifier_reports_ORM035()
     {
         var ids = DiagnosticIds("module d;\nentity E { id: Uuid primary; }");
