@@ -151,6 +151,43 @@ public sealed class KeyMigrationConformanceTests
             ]);
     }
 
+    // As above, over names that db("…") gave, one with a dot and capital letters.
+    [Test]
+    public async Task Tables_named_by_the_schema_exchange_the_names_of_their_keys()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Named("first_identity", "second_identity"));
+        await database.ApplyAsync();
+
+        database.Capture(Named("second_identity", "first_identity"));
+        var result = await database.ApplyAsync();
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(await database.QueryAsync(Keys))
+            .IsEquivalentTo([
+                "app.\"Card.Items\" second_identity PRIMARY KEY (id)",
+                "app.\"Member.List\" first_identity PRIMARY KEY (id)",
+            ]);
+    }
+
+    private static SchemaSnapshot Named(string card, string member) =>
+        new(
+            1,
+            ["app"],
+            [
+                Keyed("Card.Items", card) with
+                {
+                    IsNameExplicit = true,
+                },
+                Keyed("Member.List", member) with
+                {
+                    IsNameExplicit = true,
+                },
+            ]
+        );
+
     private static SchemaSnapshot Pair(string card, string member) =>
         new(1, ["app"], [Keyed("card", card), Keyed("member", member)]);
 
