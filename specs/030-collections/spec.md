@@ -98,6 +98,7 @@ Each on PostgreSQL and SQLite, with rows inserted in shuffled order.
 | Collection inside a collection | Still a build error (ORM037) |
 | Composition (`select { … }`) and `into` records | The language has no way to put a collection there |
 | `order by` of its own inside a shape | The language does not have it; when it does, what it says wins over `@order_by` |
+| Query in parentheses or aggregate over the collection (026) | Its `order by` goes first, and the order of the list breaks ties (026 FR-027) |
 
 ## Implementation
 
