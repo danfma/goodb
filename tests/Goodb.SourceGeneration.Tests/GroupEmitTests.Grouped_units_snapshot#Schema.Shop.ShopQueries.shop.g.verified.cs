@@ -59,7 +59,7 @@ public readonly partial struct ProductsGroup
     }
     public global::System.Collections.Generic.IAsyncEnumerable<Product> Search(string? name = default, global::System.Threading.CancellationToken cancellationToken = default)
     {
-        var __session = Session;
+        var __session = this.Session;
         var __sql = new global::System.Text.StringBuilder();
         var __p = 0;
         string __Ph(int n) => __session.Dialect switch

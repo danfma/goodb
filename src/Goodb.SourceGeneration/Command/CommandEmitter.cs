@@ -598,12 +598,11 @@ internal static class CommandEmitter
         string? materializer,
         bool isCount,
         string local,
-        string session,
         bool mayReturnNoRow = false
     )
     {
         var stmtVar = "__statement" + suffix;
-        PreparedStatementWriter.Write(w, stmtVar, statement, binds, session);
+        PreparedStatementWriter.Write(w, stmtVar, statement, binds, UnitWriter.SessionName);
 
         if (mayReturnNoRow)
         {
@@ -613,7 +612,7 @@ internal static class CommandEmitter
                 $"var {queryVar} = new {Abs}.Querying.CompiledQuery<{clr}?>({stmtVar}, {materializer});"
             );
 
-            w.Line($"var {Naming.Identifier(local)} = {FirstRow(session, queryVar)};");
+            w.Line($"var {Naming.Identifier(local)} = {FirstRow(queryVar)};");
             return;
         }
 
@@ -744,8 +743,7 @@ internal static class CommandEmitter
                 bclr,
                 bmat,
                 bIsCount,
-                binding.Name,
-                UnitWriter.SessionName
+                binding.Name
             );
         }
 
@@ -766,7 +764,6 @@ internal static class CommandEmitter
             terminalMat,
             terminalIsCount,
             "__result",
-            UnitWriter.SessionName,
             MayReturnNoRow(terminal)
         );
 
@@ -852,14 +849,14 @@ internal static class CommandEmitter
         var optional = mayReturnNoRow ? "?" : string.Empty;
 
         var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}{optional}>");
-        EmitStatement(w, statement, binds, UnitWriter.SessionName);
+        EmitStatement(w, statement, binds);
 
         if (mayReturnNoRow)
         {
             w.Line(
                     $"var __query = new {Abs}.Querying.CompiledQuery<{clr}?>(__statement, {materializer});"
                 )
-                .Line($"return {FirstRow(UnitWriter.SessionName, "__query")};")
+                .Line($"return {FirstRow("__query")};")
                 .Close();
         }
         else
@@ -877,8 +874,8 @@ internal static class CommandEmitter
     }
 
     // Null when no row came back.
-    private static string FirstRow(string session, string query) =>
-        $"await {session}.QuerySingleOrDefaultAsync({query}, cancellationToken).ConfigureAwait(false)";
+    private static string FirstRow(string query) =>
+        $"await {UnitWriter.SessionName}.QuerySingleOrDefaultAsync({query}, cancellationToken).ConfigureAwait(false)";
 
     // A bound date and time of the wrong kind is refused when its statement is bound; in a mutation with bindings
     // the statements before it would already have run, so every one is checked first.
@@ -952,9 +949,8 @@ internal static class CommandEmitter
     private static void EmitStatement(
         SourceWriter w,
         SqlStatement statement,
-        IReadOnlyList<SqlBind> binds,
-        string session
-    ) => PreparedStatementWriter.Write(w, "__statement", statement, binds, session);
+        IReadOnlyList<SqlBind> binds
+    ) => PreparedStatementWriter.Write(w, "__statement", statement, binds, UnitWriter.SessionName);
 
     // update/delete return the affected-row count (0 on a stale concurrency token → caller's conflict).
     private static string EmitWriteMethod(
@@ -964,7 +960,7 @@ internal static class CommandEmitter
     )
     {
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
-        EmitStatement(w, statement, binds, UnitWriter.SessionName);
+        EmitStatement(w, statement, binds);
 
         w.Line(
                 $"return await {UnitWriter.SessionName}.ExecuteWriteAsync(__statement, cancellationToken).ConfigureAwait(false);"

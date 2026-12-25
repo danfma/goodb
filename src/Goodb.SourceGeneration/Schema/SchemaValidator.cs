@@ -215,10 +215,10 @@ internal static class SchemaValidator
                 continue;
             }
 
-            string[] args =
+            var args =
                 descriptor == DiagnosticDescriptors.LiteralOfAnotherType
-                    ? [text, member.DslType, member.Name, HowToWrite(member.DslType)]
-                    : [text, member.Name];
+                    ? new[] { text, member.DslType, member.Name, HowToWrite(member.DslType) }
+                    : new[] { text, member.Name };
 
             diagnostics.Add(
                 new DiagnosticInfo(
