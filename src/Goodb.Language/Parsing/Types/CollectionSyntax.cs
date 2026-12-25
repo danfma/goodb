@@ -85,10 +85,10 @@ internal sealed record CollectionSyntax(
         bool readsOptional
     )
     {
-        if (tokens.Current.Kind != TokenKind.Identifier)
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
         {
             tokens.Error(expected);
-            tokens.SkipStatement();
+            tokens.SkipUnfinished();
 
             return null;
         }

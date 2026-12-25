@@ -114,6 +114,40 @@ internal sealed class TokenStream
         Accept(TokenKind.Semicolon);
     }
 
+    /// <summary>Whether an annotation is here, or a word that begins a declaration with the name that follows it.</summary>
+    public bool StartsDeclaration() =>
+        Current.Kind == TokenKind.Parameter
+        || (
+            Current.Kind == TokenKind.Identifier
+            && Peek.Kind == TokenKind.Identifier
+            && Current.Text
+                is "entity"
+                    or "abstract"
+                    or "scalar"
+                    or "trait"
+                    or "alias"
+                    or "query"
+                    or "mutation"
+                    or "group"
+        );
+
+    /// <summary>
+    /// Skips what is left of a statement that is not finished, as <see cref="SkipStatement"/> does, but takes nothing of
+    /// a declaration that follows it.
+    /// </summary>
+    public void SkipUnfinished()
+    {
+        while (
+            Current.Kind is not (TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
+            && !StartsDeclaration()
+        )
+        {
+            Advance();
+        }
+
+        Accept(TokenKind.Semicolon);
+    }
+
     /// <summary>The expression of a check, or <see langword="null"/> after reporting why there is none.</summary>
     public Expression? ReadCheck()
     {

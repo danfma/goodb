@@ -241,4 +241,20 @@ public sealed class AliasReviewTests
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM001"]);
     }
+
+    [Test]
+    [Arguments("alias A Int")]
+    [Arguments("alias A Int @table(\"t\")")]
+    [Arguments("alias A = List<")]
+    [Arguments("alias A = Map<String")]
+    [Arguments("alias A = Set<Int")]
+    [Arguments("alias = Int")]
+    public async Task An_unfinished_alias_leaves_the_next_declaration_whole(string alias)
+    {
+        var result = GeneratedOutput.Run(
+            $"module app; {alias}\nentity E {{ @primary id: Int; x: Int; }} query q() {{ from e in E select e }}"
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result).Distinct()).IsEquivalentTo(["ORM001"]);
+    }
 }

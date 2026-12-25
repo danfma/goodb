@@ -250,6 +250,7 @@ internal sealed class AliasResolution
     private TypeReference? TypeOf(string name)
     {
         var (file, _, alias) = _aliases[name];
+
         // The parser has said why an alias that is not finished names nothing.
         if (alias.Type is not { } type)
         {

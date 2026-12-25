@@ -17,10 +17,10 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
     {
         tokens.Advance(); // 'alias'
 
-        if (tokens.Current.Kind != TokenKind.Identifier || StartsDeclaration(tokens))
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
         {
             tokens.Error("expected a name after 'alias'");
-            SkipHalfWritten(tokens);
+            tokens.SkipUnfinished();
 
             return null;
         }
@@ -29,7 +29,7 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
 
         if (!tokens.Expect(TokenKind.Equals, "'=' after the name of the alias"))
         {
-            SkipHalfWritten(tokens);
+            tokens.SkipUnfinished();
 
             return new AliasSyntax(name, Type: null, IsOptional: false);
         }
@@ -46,32 +46,6 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
         return new AliasSyntax(name, type, isOptional);
     }
 
-    // An alias that is not finished takes nothing of the declaration that follows it.
-    private static void SkipHalfWritten(TokenStream tokens)
-    {
-        if (!StartsDeclaration(tokens))
-        {
-            tokens.SkipStatement();
-        }
-    }
-
-    // An annotation, or a word that begins a declaration with the name that follows it.
-    private static bool StartsDeclaration(TokenStream tokens) =>
-        tokens.Current.Kind == TokenKind.Parameter
-        || (
-            tokens.Current.Kind == TokenKind.Identifier
-            && tokens.Peek.Kind == TokenKind.Identifier
-            && tokens.Current.Text
-                is "entity"
-                    or "abstract"
-                    or "scalar"
-                    or "trait"
-                    or "alias"
-                    or "query"
-                    or "mutation"
-                    or "group"
-        );
-
     private static (TypeReference? Type, bool IsOptional) ReadType(TokenStream tokens)
     {
         if (CollectionSyntax.StartsAt(tokens))
@@ -86,10 +60,10 @@ internal sealed record AliasSyntax(Token Name, TypeReference? Type, bool IsOptio
             return (type, collection.IsOptional | tokens.Accept(TokenKind.Question));
         }
 
-        if (tokens.Current.Kind != TokenKind.Identifier || StartsDeclaration(tokens))
+        if (tokens.Current.Kind != TokenKind.Identifier || tokens.StartsDeclaration())
         {
             tokens.Error("expected the type that the alias names");
-            SkipHalfWritten(tokens);
+            tokens.SkipUnfinished();
 
             return (null, false);
         }
