@@ -182,16 +182,6 @@ internal sealed class KeptRecords
         }
     }
 
-    // What a target became, when it is among those that moved.
-    private static KeptTarget? Followed(
-        KeptTarget? target,
-        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
-    ) =>
-        target?.Entity is { } name
-        && moved.TryGetValue(QualifiedEntityName.Parse(name), out var next)
-            ? next
-            : null;
-
     private void Record(ReplayedEntity entity) =>
         Entities = Entities.SetItem(
             entity.Kept!.Order,
@@ -202,4 +192,14 @@ internal sealed class KeptRecords
                 entity.Kept.Since
             )
         );
+
+    // What a target became, when it is among those that moved.
+    private static KeptTarget? Followed(
+        KeptTarget? target,
+        IReadOnlyDictionary<QualifiedEntityName, KeptTarget> moved
+    ) =>
+        target?.Entity is { } name
+        && moved.TryGetValue(QualifiedEntityName.Parse(name), out var next)
+            ? next
+            : null;
 }
