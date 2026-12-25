@@ -10,18 +10,6 @@ namespace Goodb.SourceGeneration.Parsing.Collections;
 /// </summary>
 internal static class RemovedCollectionAnnotation
 {
-    private const string OrderBy = "order_by";
-    private const string Key = "key";
-
-    public static bool Is(string name) => name is OrderBy or Key;
-
-    /// <summary>Whether a member of it may be followed by <c>desc</c>.</summary>
-    public static bool TakesDirection(string name) => name == OrderBy;
-
-    /// <summary>The option that says what the annotation said.</summary>
-    private static string OptionName(string annotation) =>
-        annotation == OrderBy ? CollectionOptions.Order : CollectionOptions.Key;
-
     /// <summary>
     /// The option that says the same, or <see langword="null"/> when what the annotation was given is not what it took.
     /// </summary>
@@ -31,7 +19,7 @@ internal static class RemovedCollectionAnnotation
 
         var isWhatItTook =
             arguments.Count > 0
-            && (annotation.Name == OrderBy || arguments.Count == 1)
+            && (RemovedAnnotationNames.TakesDirection(annotation.Name) || arguments.Count == 1)
             && arguments.All(x => x.Name is null && x.Kind == TokenKind.Identifier);
 
         if (annotation.IsMalformed || !isWhatItTook)
@@ -40,7 +28,7 @@ internal static class RemovedCollectionAnnotation
         }
 
         return new WrittenOption(
-            OptionName(annotation.Name),
+            RemovedAnnotationNames.OptionName(annotation.Name),
             [.. arguments.Select(x => new WrittenValue(x.Value, x.Kind, x.IsDescending))],
             IsBracketed: arguments.Count > 1,
             annotation.Location
@@ -82,7 +70,7 @@ internal static class RemovedCollectionAnnotation
 
         foreach (var annotation in annotations)
         {
-            var option = OptionName(annotation.Name);
+            var option = RemovedAnnotationNames.OptionName(annotation.Name);
 
             var advice = CollectionOptions.Takes(kind, option)
                 ? newText
@@ -101,13 +89,4 @@ internal static class RemovedCollectionAnnotation
             IsRefused = true,
         };
     }
-
-    /// <summary>Reports one where no collection is, so that there is no declaration to show.</summary>
-    public static void Refuse(TokenStream tokens, Annotation annotation) =>
-        tokens.Report(
-            DiagnosticDescriptors.RemovedDeclarationSyntax,
-            annotation.Location,
-            "@" + annotation.Name,
-            $"'{OptionName(annotation.Name)}:' in parentheses after the type of a collection"
-        );
 }

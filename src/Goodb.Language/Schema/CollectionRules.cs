@@ -46,7 +46,8 @@ internal static class CollectionRules
             ReferenceKind.Map => collection.Key is not null
                 && !KeyProblems(collection, element).Any(),
             ReferenceKind.Set => collection.Key is null
-                ? EntityColumns.KeyMemberNames(element).Count > 0
+                ? !collection.IsOptionRefused
+                    && EntityColumns.KeyMemberNames(element).Count > 0
                     && EntityColumns
                         .KeyMemberNames(element)
                         .All(name => IsColumn(name, element, hasTarget))

@@ -117,6 +117,16 @@ public sealed class SingleMemberCollectionTests
         await Assert.That(diagnostics[0]).StartsWith("ORM001 ");
     }
 
+    [Test]
+    public async Task A_member_after_what_is_no_collection_says_that_it_cannot_stand_there()
+    {
+        var diagnostics = Filled.Diagnostics(Schema, Read("id: text"));
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM304 ");
+        await Assert.That(diagnostics[0]).Contains("collection");
+    }
+
     private static string Read(string member) =>
         $"query read() {{ from {Object} in Owner select {Object} {{ {member} }} }}";
 }

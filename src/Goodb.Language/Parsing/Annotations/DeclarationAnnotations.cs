@@ -1,7 +1,6 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -91,9 +90,9 @@ internal static class DeclarationAnnotations
         HashSet<string> seen
     )
     {
-        if (RemovedCollectionAnnotation.Is(annotation.Name))
+        if (RemovedAnnotationNames.Is(annotation.Name))
         {
-            RemovedCollectionAnnotation.Refuse(tokens, annotation);
+            RemovedAnnotationNames.Refuse(tokens, annotation);
 
             return null;
         }

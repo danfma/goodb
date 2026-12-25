@@ -1,6 +1,5 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
-using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Parsing.Collections;
 
@@ -24,53 +23,62 @@ internal static class CollectionOptions
         new(
             Order,
             [ReferenceKind.List],
-            "a member, or a list of them in brackets, each optionally followed by 'desc'"
+            "a member, or a list of them in brackets, each optionally followed by 'desc'",
+            x => x.Values.Count > 0 && x.Values.All(v => v.IsName),
+            (declared, x) => declared with { Order = OrderOf(x) }
         ),
-        new(Key, [ReferenceKind.Set, ReferenceKind.Map], "one member of the element"),
-        new(Owner, Every, "one reference of the element"),
+        new(
+            Key,
+            [ReferenceKind.Set, ReferenceKind.Map],
+            "one member of the element",
+            IsOneMember,
+            (declared, x) => declared with { Key = new CollectionKey(x.Values[0].Text, x.Location) }
+        ),
+        new(
+            Owner,
+            Every,
+            "one reference of the element",
+            IsOneMember,
+            (declared, x) =>
+                declared with
+                {
+                    Owner = new CollectionOwner(x.Values[0].Text, x.Location),
+                }
+        ),
     ];
 
     /// <summary>
-    /// What stands in parentheses at the current token, if anything does, and what the removed annotations in front of
-    /// the member said, reporting what says nothing there.
+    /// What stands in parentheses at the current token, if anything does, reporting what says nothing there.
     /// </summary>
     /// <param name="tokens">The tokens, after the type of the collection.</param>
-    /// <param name="annotations">The <c>@order_by</c> and <c>@key</c> in front of the member.</param>
     /// <param name="kind">The kind of the collection.</param>
-    /// <param name="declaration">The member and its type, as in <c>notes: Set&lt;Note&gt;</c>.</param>
-    public static DeclaredOptions Read(
+    /// <returns>The options as written, and what they say.</returns>
+    public static (IReadOnlyList<WrittenOption> Written, DeclaredOptions Declared) Read(
         TokenStream tokens,
-        IReadOnlyList<Annotation> annotations,
-        ReferenceKind kind,
-        string declaration
+        ReferenceKind kind
     )
     {
         var location = tokens.LocationOf(tokens.Current);
         var hasParentheses = tokens.Current.Kind == TokenKind.LeftParen;
         var written = hasParentheses ? CollectionOptionsReader.Read(tokens) : [];
 
-        if (hasParentheses && written is { Count: 0 })
+        if (written is null)
+        {
+            return ([], new DeclaredOptions(IsRefused: true));
+        }
+
+        if (hasParentheses && written.Count == 0)
         {
             Report(
                 tokens,
                 location,
                 $"there is no option between the parentheses; a {kind} takes {TakenBy(kind)}"
             );
+
+            return (written, new DeclaredOptions(IsRefused: true));
         }
 
-        var declared =
-            written is null || (hasParentheses && written.Count == 0)
-                ? new DeclaredOptions(IsRefused: true)
-                : Declare(tokens, written, kind);
-
-        return RemovedCollectionAnnotation.Declare(
-            tokens,
-            annotations,
-            written ?? [],
-            kind,
-            declaration,
-            declared
-        );
+        return (written, Declare(tokens, written, kind));
     }
 
     /// <summary>Whether <paramref name="kind"/> takes the option <paramref name="name"/>.</summary>
@@ -79,18 +87,7 @@ internal static class CollectionOptions
 
     /// <summary>What options that are written well say.</summary>
     public static DeclaredOptions With(DeclaredOptions declared, WrittenOption option) =>
-        option.Name switch
-        {
-            Order => declared with { Order = OrderOf(option) },
-            Key => declared with
-            {
-                Key = new CollectionKey(option.Values[0].Text, option.Location),
-            },
-            _ => declared with
-            {
-                Owner = new CollectionOwner(option.Values[0].Text, option.Location),
-            },
-        };
+        All.First(x => x.Name == option.Name).Apply(declared, option);
 
     private static DeclaredOptions Declare(
         TokenStream tokens,
@@ -148,16 +145,11 @@ internal static class CollectionOptions
             return "a member is named without quotes";
         }
 
-        return HasItsForm(option) ? null : $"'{option.Name}' takes {definition.Takes}";
+        return definition.HasItsForm(option) ? null : $"'{option.Name}' takes {definition.Takes}";
     }
 
-    private static bool HasItsForm(WrittenOption option) =>
-        option.Values.All(x => x.IsName)
-        && (
-            option.Name == Order
-                ? option.Values.Count > 0
-                : !option.IsBracketed && !option.Values[0].IsDescending
-        );
+    private static bool IsOneMember(WrittenOption option) =>
+        !option.IsBracketed && option.Values[0] is { IsName: true, IsDescending: false };
 
     private static CollectionOrder OrderOf(WrittenOption option) =>
         new(
@@ -177,7 +169,13 @@ internal static class CollectionOptions
     private static void Report(TokenStream tokens, LocationInfo location, string problem) =>
         tokens.Report(DiagnosticDescriptors.InvalidCollectionOption, location, problem);
 
-    private sealed record OptionDefinition(string Name, ReferenceKind[] Kinds, string Takes)
+    private sealed record OptionDefinition(
+        string Name,
+        ReferenceKind[] Kinds,
+        string Takes,
+        System.Func<WrittenOption, bool> HasItsForm,
+        System.Func<DeclaredOptions, WrittenOption, DeclaredOptions> Apply
+    )
     {
         public bool IsOf(ReferenceKind kind) => Kinds.Contains(kind);
     }

@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -20,17 +18,12 @@ internal static class KeyComparer
     /// </summary>
     public static (string Declaration, string Instance) Of(
         string recordType,
-        ReferenceModel set,
-        CatalogEntity element,
-        EntityCatalog entities
+        IReadOnlyList<ElementKeyPath> key
     )
     {
         var name = MethodScope.KeyComparerPrefix + recordType;
 
-        var paths = ElementKey
-            .Of(set, element.Model)
-            .Select(x => PathOf(x, element, entities))
-            .ToList();
+        var paths = key.Select(PropertyOf).ToList();
 
         var equal = string.Join(" && ", paths.Select(x => $"x.{x}.Equals(y.{x})"));
 
@@ -52,19 +45,10 @@ internal static class KeyComparer
     }
 
     // A reference of the key is compared by the key of its target, which the shape of a Set selects with it.
-    private static string PathOf(string member, CatalogEntity element, EntityCatalog entities)
-    {
-        var reference = element.Model.References.FirstOrDefault(x => x.Name == member);
-
-        if (reference is null)
-        {
-            return Naming.ToPascalCase(member);
-        }
-
-        var id = EntityColumns.SingleKey(entities.Target(element, reference)!.Model)!.Name;
-
-        return $"{Naming.ToPascalCase(member)}.{Naming.ToPascalCase(id)}";
-    }
+    private static string PropertyOf(ElementKeyPath path) =>
+        path.TargetId is null
+            ? Naming.ToPascalCase(path.Member)
+            : $"{Naming.ToPascalCase(path.Member)}.{Naming.ToPascalCase(path.TargetId)}";
 
     private static string HashOf(IReadOnlyList<string> values)
     {

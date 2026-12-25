@@ -101,8 +101,9 @@ internal sealed record SelectedMember(string Name, LocationInfo? Location);
 internal sealed record SelectShape(string RootAlias, EquatableArray<ShapeNode> Nodes);
 
 /// <summary>
-/// One member of a shape: a scalar field (<see cref="IsRef"/> false) or a nested to-one reference shape
-/// (<see cref="IsRef"/> true, with its own <see cref="Children"/>). To-many is a later slice.
+/// One member of a shape: a scalar field (<see cref="IsRef"/> false), the shape of a reference or of a collection
+/// (<see cref="IsRef"/> true, with its own <see cref="Children"/>), or one member of the elements of a collection
+/// (<see cref="IsSingleMember"/>).
 /// </summary>
 /// <param name="Name">The field or reference name (bare, resolved against the node's entity).</param>
 /// <param name="IsRef">Whether this is a nested reference shape.</param>
@@ -120,6 +121,9 @@ internal sealed record ShapeNode(
     /// path. Empty for every other node.
     /// </summary>
     public EquatableArray<string> Member { get; init; }
+
+    /// <summary>Whether <see cref="Member"/> stands for the elements.</summary>
+    public bool IsSingleMember => Member.Count > 0;
 }
 
 /// <summary>A declared query parameter.</summary>

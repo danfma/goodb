@@ -157,6 +157,47 @@ public sealed class SetCollectionTests
         await Assert.That(refused[0]).Contains("'owner: { id }'");
     }
 
+    [Test]
+    [Arguments("@primary(a, b)\nentity Part { a: Int; b: Int; }")]
+    [Arguments("entity Part { a: Int; }")]
+    public async Task A_key_through_a_target_without_a_single_key_is_an_error_of_the_schema(
+        string part
+    )
+    {
+        var schema = $$"""
+            module app;
+            entity Owner { @primary id: Long; lines: Set<Line>; }
+            @primary(owner, part)
+            entity Line { owner: Owner; part: Part; number: Int; }
+            {{part}}
+            """;
+
+        var diagnostics = Filled.Diagnostics(
+            schema,
+            "query read() { from o in Owner select o { lines: { number } } }"
+        );
+
+        await Assert.That(diagnostics).IsNotEmpty();
+        await Assert
+            .That(diagnostics)
+            .DoesNotContain(x => x.StartsWith("CS", System.StringComparison.Ordinal));
+        await Assert
+            .That(diagnostics)
+            .Contains(x => x.StartsWith("ORM16", System.StringComparison.Ordinal));
+    }
+
+    [Test]
+    public async Task A_refused_key_is_reported_once()
+    {
+        var diagnostics = Filled.Diagnostics(
+            Schema("notes: Set<Note>(key: \"code\");"),
+            Read("code")
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM300 ");
+    }
+
     private static string Schema(string member, string annotation = "") =>
         $"module app;\nentity Owner {{ @primary id: Long; {member} }}\n{annotation} {Others}";
 

@@ -1020,7 +1020,7 @@ internal static class DiagnosticDescriptors
     /// <summary>A <c>key:</c> that names a member that cannot be one (030 FR-006).</summary>
     public static readonly DiagnosticDescriptor UnusableKeyMember = new(
         id: "ORM178",
-        title: "Member that cannot be the key of a map",
+        title: "Member that cannot be the key of a collection",
         messageFormat: "'{0}' cannot be keyed by '{1}': {2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -1030,7 +1030,7 @@ internal static class DiagnosticDescriptors
     /// <summary>A <c>Map</c> whose key is not unique in its owner (030 FR-008).</summary>
     public static readonly DiagnosticDescriptor SharedMapKey = new(
         id: "ORM179",
-        title: "Map key that two elements can share",
+        title: "Key that two elements can share",
         messageFormat: "Two elements of '{0}' could have the same '{1}': write '@unique({2}, {1})' before 'entity {3}'",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
@@ -1040,7 +1040,7 @@ internal static class DiagnosticDescriptors
     /// <summary>A <c>Map</c> of a key type that cannot identify (030 FR-007).</summary>
     public static readonly DiagnosticDescriptor UnusableKeyType = new(
         id: "ORM180",
-        title: "Type that cannot be the key of a map",
+        title: "Type that cannot be the key of a collection",
         messageFormat: "'{0}' cannot have keys of type '{1}': a key is of a value type that a primary key takes",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,

@@ -758,7 +758,7 @@ internal sealed class SchemaParser
         var targetToken = _tokens.Advance();
         _tokens.Expect(TokenKind.RightAngle, "'>' to close the collection type");
 
-        var removed = annotations.Where(x => RemovedCollectionAnnotation.Is(x.Name)).ToList();
+        var removed = annotations.Where(x => RemovedAnnotationNames.Is(x.Name)).ToList();
 
         DeclarationAnnotations.Read(
             _tokens,
@@ -766,11 +766,16 @@ internal sealed class SchemaParser
             new AnnotationTarget(DeclarationKind.Collection, name, entity)
         );
 
-        var options = CollectionOptions.Read(
+        var declaration = $"{name}: {_tokens.TextFrom(first)}";
+        var (parentheses, declared) = CollectionOptions.Read(_tokens, kind);
+
+        var options = RemovedCollectionAnnotation.Declare(
             _tokens,
             removed,
+            parentheses,
             kind,
-            $"{name}: {_tokens.TextFrom(first)}"
+            declaration,
+            declared
         );
 
         if (_tokens.Current.Kind == TokenKind.LeftBrace)

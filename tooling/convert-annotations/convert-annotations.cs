@@ -1009,6 +1009,12 @@ internal sealed class CollectionAnnotations(GoqlCode code, Findings findings, So
 
         var last = cursor - 1;
 
+        // A parameter of SQL, such as '@key', stands before no member.
+        if (!code.Word(cursor) || !code.Is(cursor + 1, ":"))
+        {
+            return last;
+        }
+
         if (WhyLeft(annotations, cursor) is { } why)
         {
             findings.Leave(code[first].Start, why);

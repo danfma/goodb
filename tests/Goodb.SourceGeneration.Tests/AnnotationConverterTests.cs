@@ -194,6 +194,17 @@ public sealed class AnnotationConverterTests
     }
 
     [Test]
+    [Arguments("var a = \"SELECT v FROM t WHERE k = @key\";")]
+    [Arguments("var a = \"SELECT v FROM t ORDER BY @order_by, v\";")]
+    public async Task A_parameter_of_SQL_is_no_annotation(string code)
+    {
+        var (exitCode, converted) = Convert("Queries.cs", code);
+
+        await Assert.That(converted).IsEqualTo(code);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments(
         "var a = \"entity E { @order_by(at) lines: List<L>; }\";",
         "var a = \"entity E { lines: List<L>(order: at); }\";"

@@ -31,7 +31,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     private const string CollectionReader = "global::Goodb.Abstractions.Querying.ICollectionReader";
 
     private readonly List<string> _records = [];
-    private readonly List<string> _collectionReaders = [];
+    private readonly List<string> _collectionDeclarations = [];
 
     public ShapePlan Plan(string resultType, QueryModel query, CatalogEntity entity)
     {
@@ -51,7 +51,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             joins,
             $"static reader => {construct}",
             _records,
-            _collectionReaders
+            _collectionDeclarations
         );
     }
 
@@ -91,6 +91,15 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     {
         var property = owner.Entity.Model.Properties.First(x => x.Name == node.Name);
 
+        return PlanValue(property, owner, columns);
+    }
+
+    private (string Type, string Read) PlanValue(
+        PropertyModel property,
+        Owner owner,
+        IShapeColumns columns
+    )
+    {
         var presence =
             property.IsNullable ? ColumnPresence.Optional
             : owner.MayBeAbsent ? ColumnPresence.WithItsOwner
@@ -183,11 +192,12 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         var elementColumns = new ElementColumns();
         var elementJoins = new List<SqlJoin>();
         var element = new Owner(target, source.Alias, IsRoot: false, MayBeAbsent: false);
+
         // One member stands for the element itself, so that there is no record.
-        var (elementType, construct) =
-            node.Member.Count > 0
-                ? PlanMember(node.Member, element, elementColumns)
-                : (type, Construct(type, node.Children, element, elementColumns, elementJoins));
+        var (elementType, construct) = node.IsSingleMember
+            ? PlanMember(node.Member, element, elementColumns)
+            : (type, Construct(type, node.Children, element, elementColumns, elementJoins));
+
         var ownerKey = EntityColumns.SingleKey(owner.Entity.Model)!;
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model, reference).Single();
 
@@ -212,7 +222,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
                 elementColumns
             ),
             // A member that stands alone is the key, and compares as its type does.
-            ReferenceKind.Set when node.Member.Count > 0 => SetResult(
+            ReferenceKind.Set when node.IsSingleMember => SetResult(
                 elementType,
                 construct,
                 $"{EqualityComparer}<{elementType}>.Default"
@@ -239,7 +249,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         };
 
         var readerMethod = MethodScope.CollectionReaderPrefix + type;
-        _collectionReaders.Add(EmitCollectionReader(readerMethod, result, elementColumns));
+        _collectionDeclarations.Add(EmitCollectionReader(readerMethod, result, elementColumns));
 
         return (result.Type, columns.ReadCollection(collection, readerMethod));
     }
@@ -277,8 +287,10 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     // The class that compares the elements is written beside the reader that gives it to the set.
     private string Comparer(string type, ReferenceModel reference, CatalogEntity target)
     {
-        var (declaration, instance) = KeyComparer.Of(type, reference, target, entities);
-        _collectionReaders.Add(declaration);
+        // The validator plans no Set whose key cannot be read.
+        var key = ElementKeyPath.Of(reference, target, entities)!;
+        var (declaration, instance) = KeyComparer.Of(type, key);
+        _collectionDeclarations.Add(declaration);
 
         return instance;
     }
@@ -302,12 +314,11 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
 
         if (reference is null)
         {
-            var node = new ShapeNode(path[0], false, default, default!);
-
-            return PlanScalar(node, element, columns);
+            return PlanValue(model.Properties.First(x => x.Name == path[0]), element, columns);
         }
 
         var target = entities.Target(element.Entity, reference)!;
+
         var key = EntityColumns.SingleKey(target.Model)! with
         {
             IsNullable = !reference.IsRequired,

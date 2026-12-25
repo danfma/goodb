@@ -1,6 +1,5 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
-using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -73,7 +72,7 @@ internal static class AnnotationReader
         && tokens.Peek.Kind != TokenKind.Colon
         && (
             AnnotationCatalog.Find(tokens.Current.Text) is not null
-            || RemovedCollectionAnnotation.Is(tokens.Current.Text)
+            || RemovedAnnotationNames.Is(tokens.Current.Text)
         );
 
     // The name alone, without the '@' that the token spans.
@@ -108,7 +107,7 @@ internal static class AnnotationReader
                 && ReadArguments(
                     tokens,
                     arguments,
-                    RemovedCollectionAnnotation.TakesDirection(name.Text)
+                    RemovedAnnotationNames.TakesDirection(name.Text)
                 );
 
             endsInComma =

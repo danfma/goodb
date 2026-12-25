@@ -56,8 +56,7 @@ internal sealed class ShapeValidator(
         {
             isValid &= node.IsRef
                 ? ValidateReference(node, entity, recordType, isElement)
-                : entity.Model.Properties.Any(x => x.Name == node.Name)
-                    || ReportUnknown(node, entity.Model);
+                : IsProperty(node.Name, entity.Model) || ReportUnknown(node, entity.Model);
         }
 
         return isValid;
@@ -74,6 +73,15 @@ internal sealed class ShapeValidator(
 
         var reference = entity.Model.References.FirstOrDefault(x => x.Name == node.Name);
 
+        if (reference is null && node.IsSingleMember && IsProperty(node.Name, entity.Model))
+        {
+            return ReportNotAlone(
+                node,
+                entity.Model,
+                $"'{node.Name}' is no collection; one member can stand only for the elements of one"
+            );
+        }
+
         if (reference is null || entities.Target(entity, reference) is not { } target)
         {
             return ReportUnknown(node, entity.Model);
@@ -81,7 +89,7 @@ internal sealed class ShapeValidator(
 
         if (reference.Kind == ReferenceKind.Ref)
         {
-            if (node.Member.Count > 0)
+            if (node.IsSingleMember)
             {
                 return ReportNotAlone(
                     node,
@@ -130,7 +138,7 @@ internal sealed class ShapeValidator(
                 target.Model.Name,
                 entity.Model.Name
             ),
-            1 when node.Member.Count > 0 => CanStandAlone(node, reference, target),
+            1 when node.IsSingleMember => CanStandAlone(node, reference, target),
             1 => Validate(node.Children, target, nestedType, isElement: true)
                 && HasKey(node, reference, target),
             _ => Report(
@@ -152,7 +160,12 @@ internal sealed class ShapeValidator(
             return true;
         }
 
-        var leftOut = SetShapeRules.LeftOut(collection, element, node.Children, entities);
+        if (ElementKeyPath.Of(collection, element, entities) is not { } key)
+        {
+            return false;
+        }
+
+        var leftOut = SetShapeRules.LeftOut(key, node.Children);
 
         return leftOut.Count == 0
             || Report(
@@ -162,6 +175,9 @@ internal sealed class ShapeValidator(
                 element.Model.Name
             );
     }
+
+    private static bool IsProperty(string name, EntityModel entity) =>
+        entity.Properties.Any(x => x.Name == name);
 
     private bool CanStandAlone(ShapeNode node, ReferenceModel collection, CatalogEntity element)
     {

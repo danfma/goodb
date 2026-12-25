@@ -9,5 +9,5 @@ internal sealed record ShapePlan(
     IReadOnlyList<SqlJoin> Joins,
     string Materializer,
     IReadOnlyList<string> Records,
-    IReadOnlyList<string> CollectionReaders
+    IReadOnlyList<string> CollectionDeclarations
 );
