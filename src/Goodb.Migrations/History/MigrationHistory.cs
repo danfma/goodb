@@ -53,10 +53,15 @@ public static class MigrationHistory
 
     /// <summary>
     /// Whether the history table is where <see cref="EnsureTableAsync"/> would create it. It only reads, so it needs no
-    /// lock and no transaction. PostgreSQL only.
+    /// lock and no transaction. Only PostgreSQL is asked: on another dialect the answer is no.
     /// </summary>
     internal static async ValueTask<bool> ExistsAsync(IDbSession db, CancellationToken ct)
     {
+        if (db.Dialect != DialectId.PostgreSql)
+        {
+            return false;
+        }
+
         var sql =
             $"SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = '{TableName}'";
 

@@ -3,9 +3,9 @@ using Goodb.Abstractions.Migrations;
 namespace Goodb.Migrations;
 
 /// <summary>What names a table: its schema, its name, and whether <c>@table</c> gave that name (027).</summary>
-internal readonly record struct TableName
+internal readonly record struct QualifiedTableName
 {
-    private TableName(string? schema, string name, bool isExplicit)
+    private QualifiedTableName(string? schema, string name, bool isExplicit)
     {
         Schema = schema;
         Name = name;
@@ -26,37 +26,33 @@ internal readonly record struct TableName
     /// </summary>
     public (string Schema, string Name) Identity => (Schema ?? "", Name);
 
-    public static TableName From(string? schema, string name, bool isExplicit)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+    public static QualifiedTableName From(string? schema, string name, bool isExplicit) =>
+        new(schema, name, isExplicit);
 
-        return new TableName(schema, name, isExplicit);
-    }
-
-    public static TableName Of(TableSnapshot table) =>
+    public static QualifiedTableName Of(TableSnapshot table) =>
         From(table.Schema, table.Name, table.IsNameExplicit);
 
-    public static TableName Of(ForeignKeyTarget target) =>
+    public static QualifiedTableName Of(ForeignKeyTarget target) =>
         From(target.Schema, target.Table, target.IsNameExplicit);
 
-    public static TableName Of(DropTableOperation operation) =>
+    public static QualifiedTableName Of(DropTableOperation operation) =>
         From(operation.Schema, operation.Name, operation.IsNameExplicit);
 
-    public static TableName Of(AddColumnOperation operation) =>
+    public static QualifiedTableName Of(AddColumnOperation operation) =>
         From(operation.Schema, operation.Table, operation.IsNameExplicit);
 
-    public static TableName Of(DropColumnOperation operation) =>
+    public static QualifiedTableName Of(DropColumnOperation operation) =>
         From(operation.Schema, operation.Table, operation.IsNameExplicit);
 
-    public static TableName Of(AddConstraintOperation operation) =>
+    public static QualifiedTableName Of(AddConstraintOperation operation) =>
         From(operation.Schema, operation.Table, operation.IsNameExplicit);
 
-    public static TableName Of(DropConstraintOperation operation) =>
+    public static QualifiedTableName Of(DropConstraintOperation operation) =>
         From(operation.Schema, operation.Table, operation.IsNameExplicit);
 
-    public static TableName Of(RenameConstraintOperation operation) =>
+    public static QualifiedTableName Of(RenameConstraintOperation operation) =>
         From(operation.Schema, operation.Table, operation.IsNameExplicit);
 
-    public static TableName Of(SetDefaultOperation operation) =>
+    public static QualifiedTableName Of(SetDefaultOperation operation) =>
         From(operation.Schema, operation.Table, operation.IsNameExplicit);
 }

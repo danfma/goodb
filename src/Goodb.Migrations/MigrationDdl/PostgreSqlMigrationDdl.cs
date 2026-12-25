@@ -23,7 +23,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
     protected override bool DeclaresForeignKeysInTable => false;
 
     protected override string? RenderSetDefault(SetDefaultOperation set) =>
-        $"ALTER TABLE {QualifyTable(TableName.Of(set))} ALTER COLUMN {Quote(set.Column)} "
+        $"ALTER TABLE {QualifyTable(QualifiedTableName.Of(set))} ALTER COLUMN {Quote(set.Column)} "
         + (
             set.Default is null ? "DROP DEFAULT" : "SET DEFAULT " + RenderColumnDefault(set.Default)
         );
@@ -32,7 +32,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
     protected override string RenderGenerated(ColumnSnapshot column, ConstraintSnapshot? key) =>
         (column.PrimaryKey ? " PRIMARY KEY" : string.Empty) + " GENERATED ALWAYS AS IDENTITY";
 
-    private protected override string QualifyTable(TableName table) =>
+    private protected override string QualifyTable(QualifiedTableName table) =>
         table.Schema is null ? Quote(table.Name) : Quote(table.Schema) + "." + Quote(table.Name);
 
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
@@ -40,7 +40,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
 
     protected override string? RenderDropConstraint(DropConstraintOperation drop)
     {
-        var table = QualifyTable(TableName.Of(drop));
+        var table = QualifyTable(QualifiedTableName.Of(drop));
 
         if (drop.IsPrimaryKey)
         {
@@ -69,7 +69,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
     // constraint over the same columns, or a database taken over by a baseline, may have given it another name.
     protected override string? RenderRenameConstraint(RenameConstraintOperation rename)
     {
-        var table = QualifyTable(TableName.Of(rename));
+        var table = QualifyTable(QualifiedTableName.Of(rename));
 
         if (rename.IsPrimaryKey)
         {
