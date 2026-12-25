@@ -71,7 +71,7 @@ internal sealed class ShapeValidator(
         bool isElement
     )
     {
-        var nestedType = recordType + Naming.ToPascalCase(node.Name);
+        var nestedType = GroupName.NestedTypeName(recordType, node.Name);
 
         var reference = entity.Model.References.FirstOrDefault(x => x.Name == node.Name);
 

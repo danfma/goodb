@@ -55,6 +55,8 @@ internal static class SchemaValidator
 
         ValidateConstraintNames(entities, diagnostics);
 
+        diagnostics.AddRange(entities.Where(x => !x.IsAbstract).SelectMany(UnusableTypeName));
+
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
             entities
@@ -64,6 +66,30 @@ internal static class SchemaValidator
         diagnostics.AddRange(ReferencesToAbstract(entities));
 
         return diagnostics;
+    }
+
+    // The entity is a class of its own name, which declares Equals and GetHashCode when it has a key.
+    private static IEnumerable<DiagnosticInfo> UnusableTypeName(EntityModel entity)
+    {
+        var problem =
+            !GeneratedName.CanNameType(entity.Name) ? "C# keeps that word for itself"
+            : EntityEmitter.HasIdentity(entity) && entity.Name is "Equals" or "GetHashCode"
+                ? "its class declares a method of that name"
+            : null;
+
+        if (problem is not null)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.UnusableName,
+                entity.NameLocation,
+                new EquatableArray<string>([
+                    entity.Name,
+                    "an entity",
+                    problem,
+                    "rename it; db(\"…\") names its table",
+                ])
+            );
+        }
     }
 
     // An abstract entity has no table for a column or a collection to point to. A reference that is inherited is

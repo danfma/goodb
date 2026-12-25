@@ -9,11 +9,13 @@ namespace Goodb.SourceGeneration.Groups;
 /// <param name="Name">The authored snake_case name.</param>
 /// <param name="IsMutation">Whether it is a mutation, which is written in the class of the commands.</param>
 /// <param name="NameLocation">Where it is named.</param>
+/// <param name="Records">The names of the records it is given: its result and those nested in it.</param>
 internal sealed record UnitDeclaration(
     GroupName? Group,
     string Name,
     bool IsMutation,
-    LocationInfo? NameLocation
+    LocationInfo? NameLocation,
+    EquatableArray<string> Records
 );
 
 /// <summary>
@@ -40,14 +42,16 @@ internal sealed record UnitDeclarations(
                         x.Group,
                         x.Name,
                         IsMutation: false,
-                        x.NameLocation
+                        x.NameLocation,
+                        new EquatableArray<string>([.. ResultRecords.Of(x)])
                     ))
                     .Concat(
                         parse.Commands.Select(x => new UnitDeclaration(
                             x.Group,
                             x.Name,
                             IsMutation: true,
-                            x.NameLocation
+                            x.NameLocation,
+                            new EquatableArray<string>([.. ResultRecords.Of(x)])
                         ))
                     )
                     .ToArray();

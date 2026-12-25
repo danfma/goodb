@@ -308,7 +308,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 foreach (var scope in NamespaceUnits.Of(files, entities, generatorConfig))
                 {
-                    foreach (var diagnostic in UnitNameRules.Check(scope))
+                    foreach (
+                        var diagnostic in UnitNameRules
+                            .Check(scope)
+                            .Concat(NamespaceTypeRules.Check(scope))
+                    )
                     {
                         productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                     }
