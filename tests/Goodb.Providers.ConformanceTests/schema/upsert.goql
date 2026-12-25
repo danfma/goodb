@@ -190,3 +190,54 @@ query document(id: Int) {
   where d.id == id
   select d
 }
+
+# A parameter and a member of one name: the member is the stored one, written through the alias.
+mutation add_hits(name: String, hits: Int, total: Decimal) {
+  insert Tally t {
+    t.name = name
+    t.hits = hits
+    t.total = total
+    t.label = "x"
+  }
+  on conflict (t.name) update {
+    t.hits = t.hits + hits
+    t.total = t.total + total
+  }
+  returning t
+}
+
+# Every name the database or the generated code uses is a parameter's to take.
+mutation merge_with_reserved_names(name: String, excluded: Int, session: Int, statement: Decimal, writer: String, reader: Int, result: Int, old: Int) {
+  insert Tally t {
+    t.name = name
+    t.hits = excluded
+    t.total = statement
+    t.label = writer
+  }
+  on conflict (t.name) update {
+    t.hits += excluded + session + reader + result + old
+    t.total += statement
+    t.label += writer
+  }
+  returning t
+}
+
+# And a binding's.
+mutation shelve_in_excluded_warehouse(warehouse: Int, id: Int, code: String, quantity: Int) {
+  with excluded = (insert Warehouse x {
+    x.id = warehouse
+    x.city = "first"
+  } on conflict (x.id) update {
+    x.city = "again"
+  })
+  insert Shelf s {
+    s.id = id
+    s.warehouse = excluded
+    s.code = code
+    s.quantity = quantity
+  }
+  on conflict (s.warehouse, s.code) update {
+    s.quantity += excluded
+  }
+  returning s.quantity
+}

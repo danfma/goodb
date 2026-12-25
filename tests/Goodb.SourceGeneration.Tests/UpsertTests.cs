@@ -244,6 +244,93 @@ public sealed class UpsertTests
             .IsEmpty();
     }
 
+    [Test]
+    [Arguments("on conflict (id) ignore")]
+    [Arguments("on conflict (i.id) update { name = name }")]
+    [Arguments("on conflict (i.id) update { i.stock = shelf + 1 }")]
+    [Arguments("on conflict (i.id) update { i.stock = i.stock + shelf }")]
+    [Arguments("on conflict (i.id) update { i.name = i.name } returning name")]
+    public async Task A_member_written_without_the_alias_is_refused_in_the_clause(string clause)
+    {
+        var unit = $"mutation m({Parameters}) {{ {InsertItem} {clause} }}";
+
+        await Assert.That(Run(unit)).IsNotEmpty();
+        await Assert.That(Generated(unit)).DoesNotContain(" M(");
+    }
+
+    [Test]
+    [Arguments("i.stock = stock + 1", "ORM072", "write 'i.stock' for the member")]
+    [Arguments("i.stock += 1 i.note = name == name ? name : code", "ORM070", "")]
+    public async Task A_parameter_named_as_a_member_is_not_read_for_it_in_the_update(
+        string assignments,
+        string id,
+        string advice
+    )
+    {
+        var unit = $"mutation m({Parameters}) {{ {InsertItem} on conflict (i.id) update {{ {assignments} }} }}";
+
+        var diagnostics = Run(unit);
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith(id);
+        await Assert.That(diagnostics[0]).Contains(advice);
+        await Assert.That(Generated(unit)).DoesNotContain(" M(");
+    }
+
+    [Test]
+    [Arguments("excluded")]
+    [Arguments("old")]
+    [Arguments("session")]
+    [Arguments("statement")]
+    [Arguments("writer")]
+    [Arguments("reader")]
+    [Arguments("result")]
+    [Arguments("row")]
+    [Arguments("command")]
+    [Arguments("query")]
+    [Arguments("parameters")]
+    [Arguments("connection")]
+    [Arguments("transaction")]
+    [Arguments("dialect")]
+    [Arguments("value")]
+    [Arguments("sql")]
+    [Arguments("p1")]
+    [Arguments("global")]
+    [Arguments("var")]
+    [Arguments("await")]
+    public async Task A_name_of_the_generator_is_a_parameter_of_an_upsert(string name)
+    {
+        var source = $$"""
+            mutation direct({{Parameters}}, {{name}}: Int) { {{InsertItem}} on conflict (i.id) update { i.stock = i.stock + {{name}} } returning i }
+            mutation ignored({{Parameters}}, {{name}}: Int) { insert Item i { i.id = id i.code = code i.stock = {{name}} i.name = name i.owner = owner i.shelf = 1 } on conflict (i.id) ignore returning i.stock }
+            group items {
+              mutation bound({{Parameters}}, {{name}}: Int) { with w = (insert Owner o { o.id = {{name}} o.name = name } on conflict (o.id) update { o.name = name }) {{InsertItem}} on conflict (i.id) update { i.stock += {{name}} } }
+            }
+            """;
+
+        await Assert.That(Run(source)).IsEmpty();
+        await Assert
+            .That(GeneratedCodeCompilation.Errors($"{Schema}\n{source}", string.Empty))
+            .IsEmpty();
+    }
+
+    [Test]
+    [Arguments("excluded")]
+    [Arguments("old")]
+    [Arguments("statement")]
+    [Arguments("session")]
+    public async Task A_name_of_the_generator_is_a_binding_before_an_upsert(string name)
+    {
+        var source = $$"""
+            mutation m({{Parameters}}) { with {{name}} = (insert Owner o { o.id = owner o.name = name } on conflict (o.id) update { o.name = name }) insert Item i { i.id = id i.code = code i.stock = stock i.name = name i.owner = {{name}} i.shelf = 1 } on conflict (i.id) update { i.stock += {{name}} } returning i.stock }
+            """;
+
+        await Assert.That(Run(source)).IsEmpty();
+        await Assert
+            .That(GeneratedCodeCompilation.Errors($"{Schema}\n{source}", string.Empty))
+            .IsEmpty();
+    }
+
     // The diagnostics of an insert of Item followed by the clause.
     private static string[] Diagnostics(string clause) =>
         Run($"mutation m({Parameters}) {{ {InsertItem} {clause} }}");

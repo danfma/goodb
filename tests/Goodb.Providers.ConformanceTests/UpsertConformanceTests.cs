@@ -243,4 +243,51 @@ public sealed class UpsertConformanceTests
         await Assert.That(tallies.Single().Hits).IsEqualTo(sessions * perSession);
         await Assert.That(tallies.Single().Total).IsEqualTo((decimal)(sessions * perSession));
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_parameter_and_a_member_of_one_name_do_not_mix(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddHits(name: "a", hits: 3, total: 1.5m);
+        await session.AddHits(name: "b", hits: 100, total: 100m);
+        var updated = await session.AddHits(name: "a", hits: 4, total: 2m);
+
+        await Assert.That(updated.Hits).IsEqualTo(7);
+        await Assert.That(updated.Total).IsEqualTo(3.5m);
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_name_of_the_database_or_of_the_generator_is_a_parameter(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.MergeWithReservedNames("a", 1, 0, 2m, "x", 0, 0, 0);
+        var updated = await session.MergeWithReservedNames("a", 2, 3, 4m, "y", 5, 6, 7);
+
+        await Assert.That(updated.Hits).IsEqualTo(1 + 2 + 3 + 5 + 6 + 7);
+        await Assert.That(updated.Total).IsEqualTo(6m);
+        await Assert.That(updated.Label).IsEqualTo("xy");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_binding_named_excluded_is_the_value_it_holds(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        var inserted = await session.ShelveInExcludedWarehouse(3, 1, "a", 10);
+        var updated = await session.ShelveInExcludedWarehouse(3, 2, "a", 99);
+
+        await Assert.That(inserted).IsEqualTo(10);
+        await Assert.That(updated).IsEqualTo(13);
+    }
 }
