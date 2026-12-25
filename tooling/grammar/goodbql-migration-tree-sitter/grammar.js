@@ -193,11 +193,5 @@ module.exports = grammar(goodbql, {
       $.builtin_call,
       'todo',
     ),
-
-    // The language of migrations has no block comment.
-    comment: _ => token(choice(
-      seq('#', /.*/),
-      seq('//', /.*/),
-    )),
   },
 });

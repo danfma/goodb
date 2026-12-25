@@ -43,8 +43,17 @@
   ],
   "repository": {
     "comment": {
-      "match": "(#|//).*$",
-      "name": "comment.line.goodbql"
+      "patterns": [
+        {
+          "match": "(#|//)[^\\r\\n\\x{85}\\x{2028}\\x{2029}]*",
+          "name": "comment.line.goodbql"
+        },
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.goodbql"
+        }
+      ]
     },
     "sql-sqlite": {
       "name": "meta.block.sql.goodbql",
@@ -87,7 +96,7 @@
     },
     "sql-postgres": {
       "name": "meta.block.sql.goodbql",
-      "begin": "(?<![.\\w])sql\\b(?=\\s*(?:\\(|\\{|#|//|$))",
+      "begin": "(?<![.\\w])sql\\b(?=\\s*(?:\\(|\\{|#|//|/\\*|$))",
       "beginCaptures": {
         "0": {
           "name": "keyword.control.goodbql"

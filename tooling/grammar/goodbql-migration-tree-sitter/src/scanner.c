@@ -345,12 +345,34 @@ static bool read_body(Source *source, bool is_postgres, uint32_t *end) {
   return false;
 }
 
-// Past blanks and the comments of a migration; false at a '/' that starts no comment, which is already consumed.
+// Where C# ends a line, which is where a line comment of a migration ends.
+static bool ends_line(int32_t c) { return c == '\r' || c == '\n' || c == 0x85 || c == 0x2028 || c == 0x2029; }
+
+// Past what follows the '/*' of a block comment, which does not nest; false when it is not closed.
+static bool skip_migration_block_comment(TSLexer *lexer) {
+  bool after_star = false;
+
+  while (!lexer->eof(lexer)) {
+    int32_t current = lexer->lookahead;
+    lexer->advance(lexer, false);
+
+    if (after_star && current == '/') {
+      return true;
+    }
+
+    after_star = current == '*';
+  }
+
+  return false;
+}
+
+// Past blanks and the comments of a migration; false at a '/' that starts no comment, which is already consumed, and at
+// a comment that is not closed.
 static bool skip_trivia(TSLexer *lexer) {
   for (;;) {
     int32_t current = lexer->lookahead;
 
-    if (current == ' ' || current == '\t' || current == '\r' || current == '\n') {
+    if (current == ' ' || current == '\t' || ends_line(current)) {
       lexer->advance(lexer, false);
 
       continue;
@@ -359,6 +381,16 @@ static bool skip_trivia(TSLexer *lexer) {
     if (current == '/') {
       lexer->advance(lexer, false);
 
+      if (lexer->lookahead == '*') {
+        lexer->advance(lexer, false);
+
+        if (!skip_migration_block_comment(lexer)) {
+          return false;
+        }
+
+        continue;
+      }
+
       if (lexer->lookahead != '/') {
         return false;
       }
@@ -366,7 +398,7 @@ static bool skip_trivia(TSLexer *lexer) {
       return true;
     }
 
-    while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
+    while (!lexer->eof(lexer) && !ends_line(lexer->lookahead)) {
       lexer->advance(lexer, false);
     }
   }
