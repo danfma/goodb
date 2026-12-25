@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -220,7 +219,7 @@ internal static class CommandEmitter
             $"global::System.Threading.Tasks.ValueTask<{result.Clr}{optional}>"
         );
 
-        EmitDateTimeGuards(w, terminal);
+        EmitDateTimeGuards(w, mutation);
 
         w.Line(
             $"var {MethodScope.Transaction} = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
@@ -316,16 +315,22 @@ internal static class CommandEmitter
 
     // A bound date and time of the wrong kind is refused when its statement is bound; in a mutation with bindings
     // the statements before it would already have run, so every one is checked first.
-    private static void EmitDateTimeGuards(SourceWriter w, CommandModel terminal)
+    private static void EmitDateTimeGuards(SourceWriter w, PlannedMutation mutation)
     {
-        var commands = terminal.Bindings.Select(x => x.Command).Append(terminal);
-
         var bound = new HashSet<string>(
-            commands.SelectMany(BoundParameters),
+            mutation
+                .Bindings.Select(x => x.Step)
+                .Append(mutation.Terminal)
+                .SelectMany(x => x.Binds)
+                .Select(x => x.Input)
+                .OfType<ParameterInput>()
+                .Select(x => x.Name),
             System.StringComparer.Ordinal
         );
 
-        foreach (var parameter in terminal.Parameters.Where(x => bound.Contains(x.Name)))
+        foreach (
+            var parameter in mutation.Terminal.Command.Parameters.Where(x => bound.Contains(x.Name))
+        )
         {
             var name = MethodScope.Identifier(parameter.Name);
 
@@ -346,20 +351,6 @@ internal static class CommandEmitter
             w.Close();
         }
     }
-
-    // What a command binds from the caller: assigned values, and the parameters of its conditions.
-    private static IEnumerable<string> BoundParameters(CommandModel command) =>
-        command
-            .WrittenValues.Where(x => x.Value.Kind == CommandValueKind.Parameter)
-            .Select(x => x.Value.Text)
-            .Concat(
-                command
-                    .Filters.Select(x => x.Condition)
-                    .Concat(command.WrittenValues.Select(x => x.Value.Tree).OfType<Expression>())
-                    .SelectMany(x => x.DescendantsAndSelf())
-                    .OfType<ParameterExpression>()
-                    .Select(x => x.Name)
-            );
 
     private static string CancellationTokenName(CommandModel command) =>
         MethodScope.CancellationToken(

@@ -31,6 +31,9 @@ internal readonly record struct GoodbType
 
     public bool IsJson => Name is "Json" or "JsonText";
 
+    /// <summary>Whether C# holds a value of the type by reference, so that an optional one has no <c>Value</c>.</summary>
+    public bool IsHeldByReference => Name == "String" || IsJson;
+
     public bool IsTemporal => Name is "DateTime" or "LocalDateTime" or "Date" or "Time";
 
     /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>

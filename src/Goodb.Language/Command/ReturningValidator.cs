@@ -1,0 +1,73 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Query;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Command;
+
+/// <summary>Checks what <c>returning</c> asks of a command.</summary>
+internal sealed class ReturningValidator(CommandModel command, CatalogEntity root)
+{
+    private readonly EntityModel _entity = root.Model;
+
+    /// <summary>The members that it names, and the names of the record a projection declares.</summary>
+    public IReadOnlyList<DiagnosticInfo> Problems()
+    {
+        if (command.Returning is not { } returning)
+        {
+            return [];
+        }
+
+        var columns = new HashSet<string>(
+            _entity.Properties.Select(x => x.Name),
+            System.StringComparer.Ordinal
+        );
+
+        var unknown = returning
+            .Members.Where(x => !columns.Contains(x.Name))
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.UnknownQueryColumn,
+                x.Location!,
+                new EquatableArray<string>([command.Name, x.Name, _entity.Name])
+            ));
+
+        return [.. unknown, .. ClashesOfTheRecord(returning)];
+    }
+
+    /// <summary>
+    /// ORM150 where no row and a missing value would be one answer. Of the last command of a mutation alone: the value of
+    /// a binding is needed, so no row there is a failure and not null.
+    /// </summary>
+    public DiagnosticInfo? Untellable() =>
+        command.Kind != CommandKind.Insert
+        && command.MayReturnNoRow
+        && command.Returning?.LoneOptionalMember(_entity) is { } member
+            ? new DiagnosticInfo(
+                DiagnosticDescriptors.ReturningCannotTellNoRow,
+                member.Location,
+                new EquatableArray<string>([command.Name, command.Alias, member.Name])
+            )
+            : null;
+
+    private IEnumerable<DiagnosticInfo> ClashesOfTheRecord(ReturningShape returning)
+    {
+        if (returning.Kind != ReturningKind.Projection)
+        {
+            return [];
+        }
+
+        var type = new GeneratedType(
+            command.ResultTypeName,
+            $"a result member of mutation '{command.Name}'"
+        );
+
+        return GeneratedName.Check(
+            type,
+            returning.Members.Select(x => SelectedMembers.Declared(x, "the mutation")),
+            areEntityMembers: true
+        );
+    }
+}

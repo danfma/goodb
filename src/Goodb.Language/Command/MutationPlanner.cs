@@ -10,7 +10,10 @@ using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
 
-/// <summary>Plans the statements of a mutation whose commands passed their checks.</summary>
+/// <summary>
+/// Plans the statements of a mutation whose commands passed the checks of their members. A value or a filter is typed as
+/// it is translated, so what cannot be written is reported here.
+/// </summary>
 internal static class MutationPlanner
 {
     /// <summary>The plan, or null after reporting why a value or a filter of the mutation cannot be written.</summary>
