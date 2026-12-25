@@ -1,0 +1,105 @@
+namespace Goodb.Migrations.FunctionalTests.Tool;
+
+/// <summary>
+/// A temporary folder outside the repository that holds the projects of a user of Goodb, which reference the projects of
+/// the repository.
+/// </summary>
+public sealed class UserSolution : IDisposable
+{
+    public const string Tasks = """
+        module planner;
+
+        entity Task {
+          id: Int { constraint primary; }
+          title: String;
+        }
+        """;
+
+    public const string TasksWithDone = """
+        module planner;
+
+        entity Task {
+          id: Int { constraint primary; }
+          title: String;
+          done: Bool?;
+        }
+        """;
+
+    public UserSolution()
+    {
+        Root = Path.Combine(Path.GetTempPath(), "goodb_tool_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Root);
+    }
+
+    public string Root { get; }
+
+    public string PathOf(params string[] parts) => Path.Combine([Root, .. parts]);
+
+    public void Write(string relativePath, string content)
+    {
+        var path = PathOf(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+    }
+
+    /// <summary>
+    /// An executable or a library named <paramref name="name"/> in its own folder. Its entry point leaves a file behind,
+    /// so that a test can tell whether it ran.
+    /// </summary>
+    public void AddProject(
+        string name,
+        string? schema,
+        bool executable = true,
+        string framework = "net10.0",
+        IReadOnlyList<string>? references = null,
+        string? abstractions = null
+    )
+    {
+        var projects = (references ?? []).Select(x => $"../{x}/{x}.csproj");
+
+        Write(
+            $"{name}/{name}.csproj",
+            $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>{framework}</TargetFramework>
+                <OutputType>{(executable ? "Exe" : "Library")}</OutputType>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>enable</ImplicitUsings>
+              </PropertyGroup>
+              <ItemGroup>
+                <CompilerVisibleProperty Include="RootNamespace" />
+                <CompilerVisibleProperty Include="ProjectDir" />
+                <AdditionalFiles Include="schema/*.goql" />
+              </ItemGroup>
+              <ItemGroup>
+                <ProjectReference Include="{abstractions ?? Repository.Source(
+                "Goodb.Abstractions"
+            )}" />
+                <ProjectReference Include="{Repository.Source("Goodb.SourceGeneration")}"
+                                  OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+            {string.Concat(projects.Select(x => $"    <ProjectReference Include=\"{x}\" />\n"))}  </ItemGroup>
+            </Project>
+            """
+        );
+
+        if (executable)
+        {
+            Write(
+                $"{name}/Program.cs",
+                """System.IO.File.WriteAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "ran"), "");"""
+            );
+        }
+
+        if (schema is not null)
+        {
+            Write($"{name}/schema/{name.ToLowerInvariant()}.goql", schema);
+        }
+    }
+
+    /// <summary>Runs the tool of the repository from a folder of the solution.</summary>
+    public Task<ProcessRun> GoodbAsync(string folder, params string[] arguments) =>
+        ProcessRun.StartAsync("dotnet", PathOf(folder), [Repository.ToolAssembly, .. arguments]);
+
+    public void Dispose() => Directory.Delete(Root, recursive: true);
+}
