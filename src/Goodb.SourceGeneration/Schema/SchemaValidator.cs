@@ -53,6 +53,9 @@ internal static class SchemaValidator
             ValidateConstraints(entity, members, diagnostics);
         }
 
+        diagnostics.AddRange(
+            entities.Where(x => !x.IsAbstract).SelectMany(FilledMemberRules.Problems)
+        );
         diagnostics.AddRange(entities.Where(x => !x.IsAbstract).SelectMany(UnusableTypeName));
 
         diagnostics.AddRange(

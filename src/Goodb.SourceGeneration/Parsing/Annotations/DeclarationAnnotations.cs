@@ -29,6 +29,10 @@ internal static class DeclarationAnnotations
             {
                 constraints.Add(Constraint(kind, annotation, target));
             }
+            else if (definition.Name == AnnotationCatalog.Generated)
+            {
+                declared = declared with { IsGenerated = true };
+            }
             else if (definition.Name == AnnotationCatalog.Column)
             {
                 declared = declared with { Column = TextLiteral.DecodeSchema(positional[0].Value) };

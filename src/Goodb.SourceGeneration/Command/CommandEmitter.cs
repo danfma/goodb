@@ -297,6 +297,10 @@ internal static class CommandEmitter
                 && ValidateValues(update, root, entities, filePath, diagnostics);
         }
 
+        var overruled = new FilledMemberValidator(command, root).Problems();
+        diagnostics.AddRange(overruled);
+        ok &= overruled.Count == 0;
+
         var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
         diagnostics.AddRange(incomplete);
 
@@ -551,7 +555,13 @@ internal static class CommandEmitter
                 translated.Assignments.Select(x => x.Value).ToList(),
                 ReturningColumns(insertShape, entity, convention),
                 Resolution(cmd, entity, convention, translated)
-            );
+            )
+            {
+                OverridesGeneratedKey = cmd.Assignments.Any(x =>
+                    x.Overwrite is not null
+                    && entity.Properties.Any(p => p.Name == x.Column && p.IsGenerated)
+                ),
+            };
         }
 
         // A subquery in the condition is correlated with the row through its alias.

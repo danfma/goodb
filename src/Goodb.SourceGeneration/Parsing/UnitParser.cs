@@ -1915,6 +1915,8 @@ internal sealed partial class UnitParser
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
+            var overwrite = ParseOverwrite();
+
             // Removed 002 form: `column := value` (no alias, ':=' assignment).
             if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Assign)
             {
@@ -1943,7 +1945,9 @@ internal sealed partial class UnitParser
 
             if (value is not null)
             {
-                assignments.Add(new Assignment(column, value, operation, location));
+                assignments.Add(
+                    new Assignment(column, value, operation, location) { Overwrite = overwrite }
+                );
             }
 
             if (Current.Kind == TokenKind.Comma)
@@ -1953,6 +1957,21 @@ internal sealed partial class UnitParser
         }
 
         Expect(TokenKind.RightBrace, "'}' to close the assignment block");
+    }
+
+    // The word is read by where it is: before the alias of an assignment, so a member, a parameter and an alias may
+    // have the name.
+    private LocationInfo? ParseOverwrite()
+    {
+        if (!IsKeyword("overwrite") || Peek().Kind != TokenKind.Identifier)
+        {
+            return null;
+        }
+
+        var location = LocationOf(Current);
+        _pos++;
+
+        return location;
     }
 
     private Expression? ParseExpression()

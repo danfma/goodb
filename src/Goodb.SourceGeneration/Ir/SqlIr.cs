@@ -28,7 +28,11 @@ internal sealed record ColumnDef(
     bool NotNull,
     bool PrimaryKey,
     string? Default = null
-);
+)
+{
+    /// <summary>Whether the database fills the column at the insert (029 FR-003).</summary>
+    public bool IsGenerated { get; init; }
+}
 
 /// <summary>
 /// A value supplied to an INSERT/UPDATE: a bound positional parameter (optionally a JSON value, which some
@@ -56,7 +60,11 @@ internal sealed record InsertStatement(
     IReadOnlyList<SqlValue> Values,
     IReadOnlyList<string>? Returning = null,
     ConflictResolution? OnConflict = null
-) : SqlStatement;
+) : SqlStatement
+{
+    /// <summary>Whether a value is written over a column that the database numbers (029 FR-008).</summary>
+    public bool OverridesGeneratedKey { get; init; }
+}
 
 /// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
 /// <param name="Key">The columns of the primary key or of one unique constraint.</param>

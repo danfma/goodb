@@ -608,6 +608,9 @@ internal sealed class SchemaParser
                     new EquatableArray<ConstraintModel>(constraints),
                     _tokens.LocationOf(nameToken)
                 )
+                {
+                    IsGenerated = declared.IsGenerated,
+                }
             );
 
             return;

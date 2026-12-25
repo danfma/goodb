@@ -58,10 +58,10 @@ internal static class AssignmentListValidator
         return [.. repeated, .. missing];
     }
 
-    // The members and references whose column is NOT NULL without a default; only a concurrency token has one.
+    // The members and references whose column is NOT NULL and that nothing else fills.
     private static IEnumerable<string> Required(EntityModel entity) =>
         entity
-            .Properties.Where(x => !x.IsNullable && !x.IsConcurrency)
+            .Properties.Where(x => !x.IsNullable && !x.IsConcurrency && !x.IsGenerated)
             .Select(x => x.Name)
             .Concat(EntityColumns.ToOne(entity).Where(x => x.IsRequired).Select(x => x.Name));
 

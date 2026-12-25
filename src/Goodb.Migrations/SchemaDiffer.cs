@@ -309,7 +309,7 @@ public static class SchemaDiffer
             {
                 unsupported.Add(
                     new UnsupportedChange(
-                        $"Column '{after.Name}.{c.Name}' changed (type/nullability/default). "
+                        $"Column '{after.Name}.{c.Name}' changed (type/nullability/default/generated). "
                             + "Alterations are not auto-generated in this prototype; handle manually."
                     )
                 );

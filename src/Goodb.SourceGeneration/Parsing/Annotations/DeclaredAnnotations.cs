@@ -5,9 +5,11 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Column">The column that <c>@column</c> names.</param>
 /// <param name="Table">The table that <c>@table</c> names.</param>
 /// <param name="Schema">The database schema that <c>@table</c> or <c>@schema</c> names.</param>
+/// <param name="IsGenerated">Whether <c>@generated</c> says that the database fills the column.</param>
 internal sealed record DeclaredAnnotations(
     IReadOnlyList<ConstraintModel> Constraints,
     string? Column = null,
     string? Table = null,
-    string? Schema = null
+    string? Schema = null,
+    bool IsGenerated = false
 );

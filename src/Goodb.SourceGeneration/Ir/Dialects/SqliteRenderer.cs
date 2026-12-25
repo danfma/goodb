@@ -59,6 +59,17 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string Quote(string identifier) => "\"" + identifier + "\"";
 
+    // Only 'INTEGER PRIMARY KEY' on the column is numbered, and AUTOINCREMENT keeps the key of a deleted row from
+    // being given again, as PostgreSQL does.
+    protected override string RenderGenerated(ColumnDef column, ConstraintDef? key) =>
+        (key is null ? string.Empty : " CONSTRAINT " + Quote(key.Name))
+        + " PRIMARY KEY AUTOINCREMENT";
+
+    protected override bool IsDeclaredByColumn(
+        ConstraintDef constraint,
+        CreateTableStatement table
+    ) => constraint.Kind == ConstraintIrKind.PrimaryKey && table.Columns.Any(x => x.IsGenerated);
+
     // SQLite has no schemas: fold the module schema into a single prefixed, quoted table identifier.
     public override string QualifyTable(TableRef table) => Quote(TableName(table));
 

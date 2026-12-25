@@ -123,7 +123,11 @@ internal sealed record PropertyModel(
     string? NameOverride = null,
     EquatableArray<ConstraintModel> Constraints = default,
     LocationInfo? NameLocation = null
-);
+)
+{
+    /// <summary>Whether the database fills the column at the insert (<c>@generated</c>).</summary>
+    public bool IsGenerated { get; init; }
+}
 
 /// <summary>The kind of relationship reference (FR-049): single, or an NHibernate collection.</summary>
 internal enum ReferenceKind

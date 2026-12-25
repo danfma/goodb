@@ -936,6 +936,46 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary><c>@generated</c> over a member the database cannot fill (029 FR-001).</summary>
+    public static readonly DiagnosticDescriptor InvalidGeneratedMember = new(
+        id: "ORM155",
+        title: "Member the database cannot fill",
+        messageFormat: "'@generated' cannot go on '{0}.{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A plain assignment to a member that the database or Goodb fills (029 FR-007, FR-011).</summary>
+    public static readonly DiagnosticDescriptor AssignedFilledMember = new(
+        id: "ORM158",
+        title: "Assignment to a member that is filled",
+        messageFormat: "Mutation '{0}' cannot assign '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>overwrite</c> where it means nothing (029 FR-006).</summary>
+    public static readonly DiagnosticDescriptor MisplacedOverwrite = new(
+        id: "ORM159",
+        title: "Misplaced overwrite",
+        messageFormat: "Mutation '{0}' cannot say 'overwrite' before '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>on conflict</c> over a key that the database is still to choose (029 FR-019).</summary>
+    public static readonly DiagnosticDescriptor ConflictOverGeneratedKey = new(
+        id: "ORM160",
+        title: "Conflict that can never happen",
+        messageFormat: "Mutation '{0}' can never meet a row on '{1}', which the database chooses at the insert; write 'overwrite' before its assignment or name another key",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>
