@@ -16,6 +16,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | Entities, value types, optional members, references and collections in `.goql` files | **Implemented** | See the [schema guide](guides/goodbql-schema.md). A `List` has its `@order_by` and a `Map` its `@key`; `Bag` behaves as `Set` does. |
 | Constraints (`primary`, `concurrency`, `unique`, `check`, bounds, lengths, allowed values), composite ones included | **Implemented** | A `concurrency` member is not checked or incremented by Goodb itself. |
 | Custom scalars and abstract entities (`extending`) | **Implemented** | |
+| `alias` and `trait` | **Implemented** | Reading an abstract entity and other layouts of its tables are not: a specification of their own. |
 | Foreign keys | **Implemented** | For references to an entity with a single-column key. |
 | `Json` and `JsonText` | **Implemented** | |
 | Schemas, tables and columns under names of your choosing | **Implemented** | See [existing databases](guides/existing-databases.md). |

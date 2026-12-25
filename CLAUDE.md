@@ -38,6 +38,11 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 035 – Alias and Trait** (`specs/035-alias-and-trait/spec.md`): `alias Name = Type;` is another name for a type,
+resolved over every file of its module before any file is parsed (`SchemaReader.ReadAll` for what reads files itself), and
+gone after the parser. `trait Name { … }` is members that entities reuse through `extending`: the same declaration as an
+`abstract entity` (`EntityKinds` says where they differ), with no table, type or interface.
+
 **Feature 029 – Schema Values** (`specs/029-schema-values/spec.md`): `@generated` keys, `@default` values and counted `@concurrency`
 members; `overwrite` assigns a generated key or a version in an `insert`.
 

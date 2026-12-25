@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: In progress
+**Status**: Implemented
 
 **Input**: "A name for a type, and members that entities reuse without being a kind of one another."
 
