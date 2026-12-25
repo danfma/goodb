@@ -5,7 +5,7 @@ rename entity Purchase to Order;
 
 alter entity Author {
   drop nationality;
-  add @max_length(2) @min_length(2) country: String?;
+  add @length(2) country: String?;
 }
 
 alter entity Customer {
@@ -24,7 +24,7 @@ declare {
   sql(sqlite) { ALTER TABLE "bookshop.chapter" RENAME COLUMN "title" TO "heading"; }
 }
 
-drop entity Coupon;
+keep entity Coupon;   # the table and its rows stay
 
 sql(postgres) {
   -- A '}' in a text or in a comment does not close the block: '}'

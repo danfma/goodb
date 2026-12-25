@@ -44,7 +44,7 @@ const treeKinds = {
   number: 'number', string: 'string', comment: 'comment', sql: 'sql',
 };
 
-export const textmateKind = scopes => {
+const textmateKind = scopes => {
   // A body of SQL is the SQL grammar's: whatever it says a word is, to both grammars of GoodbQL it is SQL.
   if (scopes.includes('meta.embedded.block.sql')) {
     return 'sql';
@@ -126,7 +126,7 @@ const agree = (tree, textmate) =>
   // A group is a property of the session to the queries, and a namespace to a theme.
   || (tree === 'property' && textmate === 'group');
 
-export const differencesOf = (path, scratch) => {
+const differencesOf = (path, scratch) => {
   const language = path.endsWith('.goqm') ? 'goqm' : 'goql';
   const lines = readFileSync(join(repository, path), 'utf8').split(/\r?\n/);
   const found = captures(language, join(repository, path), scratch);
@@ -151,7 +151,8 @@ const files = () => execFileSync('git', ['-C', repository, 'ls-files', '-z', '-c
   .filter(path => path && !path.includes('/test/corpus/'))
   .sort();
 
-// 'path:word:tree:textmate' of each line that differences.txt keeps; what follows '#' says why.
+// 'path:word:tree:textmate:count' of each line that differences.txt keeps, so that one more of the same is told; what
+// follows '#' says why.
 const kept = () => new Set(readFileSync(join(here, 'differences.txt'), 'utf8')
   .split('\n')
   .map(line => line.split('#')[0].trim())
@@ -162,17 +163,25 @@ const scratch = mkdtempSync(join(tmpdir(), 'goodbql-parity-'));
 try {
   const sources = files();
   const differences = sources.flatMap(path => differencesOf(path, scratch));
-  const keys = differences.map(x => `${x.path}:${x.word}:${x.tree}:${x.textmate}`);
+  const keyOf = x => `${x.path}:${x.word}:${x.tree}:${x.textmate}`;
+  const counts = new Map();
+
+  for (const x of differences) {
+    counts.set(keyOf(x), (counts.get(keyOf(x)) ?? 0) + 1);
+  }
+
+  const counted = key => `${key}:${counts.get(key)}`;
   const allowed = kept();
-  const unexplained = differences.filter((_, i) => !allowed.has(keys[i]));
-  const stale = [...allowed].filter(key => !keys.includes(key));
+  const unexplained = differences.filter(x => !allowed.has(counted(keyOf(x))));
+  const found = new Set([...counts.keys()].map(counted));
+  const stale = [...allowed].filter(line => !found.has(line));
 
   for (const x of unexplained) {
     console.log(`${x.path}:${x.row}:${x.column} '${x.word}' is ${x.tree} to tree-sitter and ${x.textmate} to TextMate: ${x.line}`);
   }
 
-  for (const key of stale) {
-    console.log(`differences.txt lists what is no longer a difference: ${key}`);
+  for (const line of stale) {
+    console.log(`differences.txt lists what is not so, or not that many times: ${line}`);
   }
 
   console.log(`${sources.length} files compared, ${differences.length - unexplained.length} explained differences, `

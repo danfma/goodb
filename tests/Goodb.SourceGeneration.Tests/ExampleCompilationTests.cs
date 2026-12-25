@@ -13,15 +13,8 @@ public sealed class ExampleCompilationTests
     [Test]
     public async Task The_examples_of_the_grammars_compile()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Goodb.slnx")))
-        {
-            root = root.Parent;
-        }
-
         var files = Directory
-            .GetFiles(Path.Combine(root!.FullName, "tooling/grammar/examples"), "*.goql")
+            .GetFiles(Path.Combine(RepositoryRoot.Path, "tooling/grammar/examples"), "*.goql")
             .Order(StringComparer.Ordinal)
             .Select(x => new TestAdditionalText(
                 $"schema/{Path.GetFileName(x)}",

@@ -21,8 +21,16 @@ mutation add_book(id: Uuid, isbn: String, title: String, pages: Int, price: Deci
   returning b
 }
 
-# Writes over what the schema fills.
-mutation import_order(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
+# 'overwrite' writes over what the schema fills, such as a generated key.
+mutation import_customer(id: Long, email: String, name: String) {
+  insert Customer c {
+    overwrite c.id = id
+    c.email = email
+    c.name = name
+  }
+}
+
+mutation place_order(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
   insert Order o {
     o.id = id
     o.customer = customer

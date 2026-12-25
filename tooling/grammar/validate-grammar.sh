@@ -72,7 +72,7 @@ echo "✓ the extensions have the grammars and queries of this folder"
 
 # A TextMate grammar stands alone, so that of migrations repeats what a type, a text and a number are.
 if command -v jq >/dev/null 2>&1; then
-  for rule in type string number constant word-operators member-access annotation arguments; do
+  for rule in type string number constant word-operators member-access annotation arguments identifier; do
     # '-e' fails on a rule that is not there, which would otherwise be the same nothing in both.
     of_schemas="$(jq -ecS --arg rule "$rule" '.repository[$rule]' goodbql-textmate/goodbql.tmLanguage.json)" \
       || fail "the TextMate rule '$rule' is not in the grammar of schemas"
@@ -139,6 +139,8 @@ if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
   ( cd "$textmate_tests" && npm ci --no-audit --no-fund >/dev/null ) || fail "could not install what the TextMate tests need"
   node "$textmate_tests/scopes.mjs" || fail "TextMate scope tests failed"
   echo "✓ TextMate scope tests passed"
+elif [ -n "${CI:-}" ]; then
+  fail "node and npm are needed for the TextMate tests"
 else
   echo "• node or npm not found — skipping the TextMate tests"
 fi

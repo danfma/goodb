@@ -19,6 +19,7 @@ query search(statuses: List<String>, size: Int, text: optional String, offset: o
   from b in Book
   where b.title.Contains(text) when text
   where b.status in statuses && b.translator.id is null
+  where b.title like "The %"
   order by b.price descending, b.title ascending
   skip offset when offset
   take size

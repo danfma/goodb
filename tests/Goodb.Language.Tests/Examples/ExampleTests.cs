@@ -21,12 +21,16 @@ public sealed class ExampleTests
 {
     private const string Folder = "tooling/grammar/examples";
 
+    // 'todo' stands for what a person has yet to decide: a file that has it is refused.
+    private static readonly HashSet<Type> NotShown = [typeof(Todo)];
+
     [Test]
     public async Task The_parsers_take_every_schema_and_unit()
     {
         var files = Read("", "*.goql");
         var names = ProjectNames.Resolve(files.Select(x => FileDeclarations.Read(x.Path, x.Text)));
         var schemas = SchemaReader.ReadAll(files, NamingConvention.SnakeCase);
+
         var units = files
             .Select((x, i) => UnitParser.Parse(x.Path, x.Text, names.Files[i].Module))
             .ToList();
@@ -50,44 +54,53 @@ public sealed class ExampleTests
         var replayed = Replayed.Run(migrations);
 
         await Assert.That(Replayed.Said(replayed)).IsEqualTo("");
-        await Assert
-            .That(RepositorySchemaReplayTests.Difference(Folder, replayed.Final.Modules))
-            .IsEqualTo("");
+
+        await Assert.That(SchemaTables.Difference(Folder, replayed.Final.Modules)).IsEqualTo("");
     }
 
     [Test]
     public async Task The_migrations_show_every_kind_of_statement()
     {
         var statements = Read("migrations", "*.goqm")
-            .SelectMany(x => MigrationParser.Parse(x.Path, x.Text).Statements)
+            .Select(x => MigrationParser.Parse(x.Path, x.Text))
             .ToList();
 
-        var kinds = statements
-            .Select(x => x.GetType().Name)
-            .Concat(
-                statements
-                    .OfType<AlterEntity>()
-                    .SelectMany(x => x.Changes)
-                    .Select(x => x.GetType().Name)
-            )
-            .ToHashSet(StringComparer.Ordinal);
+        var shown = statements
+            .SelectMany(x => x.Statements)
+            .SelectMany(WithWhatItHolds)
+            .Select(x => x.GetType())
+            .ToHashSet();
 
-        string[] shown =
-        [
-            "ModuleScope",
-            "CreateModule",
-            "CreateEntity",
-            "RenameEntity",
-            "AddMember",
-            "KeepMember",
-            "DropMember",
-            "DropDeclaration",
-            "Declare",
-            "SqlBlock",
-        ];
+        var missing = KindsOfTheLanguage()
+            .Where(x => !shown.Contains(x) && !NotShown.Contains(x))
+            .Select(x => x.Name);
 
-        await Assert.That(string.Join(",", shown.Where(x => !kinds.Contains(x)))).IsEqualTo("");
+        await Assert.That(string.Join(",", missing)).IsEqualTo("");
+        await Assert.That(statements.Any(x => x.WithoutTransaction)).IsTrue();
     }
+
+    // Every kind of statement and of change that the parser of migrations has, so that a new one has to be shown.
+    private static IEnumerable<Type> KindsOfTheLanguage() =>
+        typeof(ChangeStatement)
+            .Assembly.GetTypes()
+            .Where(x => !x.IsAbstract)
+            .Where(x =>
+                x.IsSubclassOf(typeof(ChangeStatement)) || x.IsSubclassOf(typeof(MemberChange))
+            );
+
+    // The statement, and what 'alter entity' and 'declare' hold.
+    private static IEnumerable<object> WithWhatItHolds(ChangeStatement statement) =>
+        statement switch
+        {
+            AlterEntity altered => [altered, .. altered.Changes],
+            Declare declared =>
+            [
+                declared,
+                .. declared.Changes.SelectMany(WithWhatItHolds),
+                .. declared.Run.SelectMany(WithWhatItHolds),
+            ],
+            _ => [statement],
+        };
 
     // In the order of their names, which is that of the migrations.
     private static List<(string Path, string Text)> Read(string subfolder, string pattern) =>
