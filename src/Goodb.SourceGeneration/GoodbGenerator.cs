@@ -208,23 +208,37 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         // Feature 014: emit one dialect-neutral schema snapshot across ALL modules, registered into
         // SchemaSnapshotRegistry at module init (reflection-free). Projected from the same CreateTable IR
         // the bindings render, so the migration tool's model matches the generated DDL by construction.
+        // specs/031: the snapshot also carries the text of every file, which the tool reads with the parser of the build.
+        var sources = files
+            .Combine(config)
+            .Select(static (pair, _) => SourceOf(pair.Left, pair.Right))
+            .Collect();
+
         context.RegisterSourceOutput(
-            schemas.Collect().Combine(config),
+            schemas.Collect().Combine(config).Combine(sources),
             static (productionContext, pair) =>
             {
-                var (allSchemas, generatorConfig) = pair;
+                var ((allSchemas, generatorConfig), schemaSources) = pair;
 
                 var tables = DatabaseLowering
                     .Lower([.. allSchemas.Where(x => x.IsValid)], generatorConfig.Naming)
                     .Tables;
 
-                var source = SchemaSnapshotEmitter.Emit(tables);
+                // Without a table, a schema that does not read generates nothing, as ever.
+                if (tables.Count == 0 && allSchemas.Any(x => !x.IsValid))
+                {
+                    return;
+                }
+
+                var source = SchemaSnapshotEmitter.Emit(tables, schemaSources);
                 if (source is not null)
                 {
                     productionContext.AddSource("__GoodbSchemaSnapshot.g.cs", source);
                 }
             }
         );
+
+        MigrationChecks.Register(context, config.Select(static (x, _) => x.Naming));
 
         // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
@@ -370,6 +384,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
     }
 
+    private static SchemaSourceFile SourceOf(DslFile file, GeneratorConfig config) =>
+        new(
+            config.PathInProject(file.Path),
+            file.Text,
+            config.Naming == NamingConvention.Verbatim ? "verbatim" : "snake_case"
+        );
+
     // Each file counts for both kinds of units, whether it has them or not: a name counted and not used costs a hash in
     // another name, and one used and not counted costs every generated file.
     private static EquatableArray<string> SharedStems(
@@ -479,6 +500,12 @@ internal static class TrackingNames
 
     /// <summary>The step that parses a command file.</summary>
     public const string ParseCommands = "ParseCommands";
+
+    /// <summary>The step that loads the migrations and the lock.</summary>
+    public const string LoadMigrationFiles = "LoadMigrationFiles";
+
+    /// <summary>The step that reads what the migrations and the lock show.</summary>
+    public const string CheckMigrations = "CheckMigrations";
 
     /// <summary>The step that projects build configuration (root namespace, project dir).</summary>
     public const string Config = "Config";

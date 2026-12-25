@@ -24,5 +24,11 @@ internal static class __GoodbSchemaSnapshot
                     new global::System.Collections.Generic.List<global::Goodb.Abstractions.Migrations.ConstraintSnapshot>
                     {
                     }) { Entity = "shop.Product" }
-            });
+            })
+        {
+            Sources = new global::Goodb.Abstractions.Migrations.SchemaSource[]
+            {
+                new("schema/shop.goql", "module shop;\n\nentity Product {\n  @primary id: Int;\n  name: String;\n}\n\ngroup products {\n  query by_id(id: Int) {\n    from p in Product\n    where p.id == id\n    select p\n  }\n\n  query search(name: optional String) {\n    from p in Product\n    where p.name == name when name\n    select p\n  }\n\n  mutation rename(id: Int, name: String) {\n    update Product p\n    where p.id == id\n    set { p.name = name }\n  }\n}\n\nquery all_named(name: String) {\n  from p in Product\n  where p.name == name\n  select p\n}", "snake_case"),
+            },
+        };
 }

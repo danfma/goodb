@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
@@ -17,16 +18,18 @@ internal readonly record struct GeneratorConfig(
 )
 {
     /// <summary>The namespace of what <paramref name="filePath"/> declares in <paramref name="moduleName"/>.</summary>
-    public string NamespaceOf(string filePath, string moduleName)
-    {
-        var link = Links.FirstOrDefault(x => x.Path == filePath).Link;
+    public string NamespaceOf(string filePath, string moduleName) =>
+        Emit.Naming.ComputeNamespace(RootNamespace, FoldersOf(filePath), moduleName);
 
-        return Emit.Naming.ComputeNamespace(
-            RootNamespace,
-            ProjectFolders.Of(ProjectDir, filePath, link),
-            moduleName
-        );
-    }
+    /// <summary>
+    /// The path of a file from the folder of the project, with <c>/</c>. It holds nothing of the machine: a file from
+    /// outside of that folder has the folders of its <c>Link</c>, or its name alone.
+    /// </summary>
+    public string PathInProject(string filePath) =>
+        string.Join("/", FoldersOf(filePath).Concat([filePath.Split('/', '\\').Last()]));
+
+    private IReadOnlyList<string> FoldersOf(string filePath) =>
+        ProjectFolders.Of(ProjectDir, filePath, Links.FirstOrDefault(x => x.Path == filePath).Link);
 }
 
 /// <summary>The <c>Link</c> that the project gave a file.</summary>
