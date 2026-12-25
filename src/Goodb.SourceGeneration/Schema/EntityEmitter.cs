@@ -21,11 +21,9 @@ internal static class EntityEmitter
         IReadOnlyDictionary<string, string> refPkDslTypes
     )
     {
-        var primaryKey = entity.Properties.FirstOrDefault(p => p.IsPrimary);
-        var hasSinglePrimaryKey =
-            primaryKey is not null && entity.Properties.Count(p => p.IsPrimary) == 1;
+        var key = EntityColumns.SingleKey(entity);
 
-        var declaration = hasSinglePrimaryKey
+        var declaration = key is not null
             ? $"public partial class {entity.Name} : global::System.IEquatable<{entity.Name}>"
             : $"public partial class {entity.Name}";
 
@@ -63,9 +61,9 @@ internal static class EntityEmitter
             );
         }
 
-        if (hasSinglePrimaryKey)
+        if (key is not null)
         {
-            EmitIdentityEquality(writer, entity.Name, primaryKey!);
+            EmitIdentityEquality(writer, entity.Name, key);
         }
 
         return writer.Close().ToString();
@@ -145,7 +143,8 @@ internal static class EntityEmitter
     )
     {
         var keyName = Naming.ToPascalCase(key.Name);
-        var cmp = $"global::System.Collections.Generic.EqualityComparer<{key.ClrType}>.Default";
+        var keyType = key.IsNullable ? key.ClrType + "?" : key.ClrType;
+        var cmp = $"global::System.Collections.Generic.EqualityComparer<{keyType}>.Default";
 
         writer
             .Line()
