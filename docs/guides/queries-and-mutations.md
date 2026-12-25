@@ -248,7 +248,7 @@ of the session changes nothing, because a `DateTime` is an instant.
 ## Arithmetic
 
 `+ - * / %` and unary `-` work on numbers, in `where`, in the members of `select { … }`, in `order by` and on the right side of an
-assignment. A `check` constraint takes none of them. The result type is the one C# would give:
+assignment. A `check` constraint computes too, with [its own limits](goodbql-schema.md#check-constraints). The result type is the one C# would give:
 
 | Operands | Result |
 | --- | --- |
@@ -271,8 +271,10 @@ assignment. A `check` constraint takes none of them. The result type is the one 
 A computation of whole numbers alone has to stay in the type it is computed in, as C# requires (CS0220): otherwise it is a
 build error, `ORM065` in a unit and `ORM132` in a `check`. That holds for every step and for a sign, so both
 `2000000000 * 2` and `-(-2147483647 - 1)` are refused where they are computed as an `Int`. The type is that of the
-computation: with a `Long` member `big`, `big < 2000000000 * 2` is computed as a `Long`, and beside a `Double` member it
-is computed as a `Double`, so both are accepted.
+computation: with a `Long` member `big`, `big < 2000000000 * 2` is computed as a `Long`, and beside a `Double` member
+`d < 2000000000 * 2` is computed as a `Double`, so both are accepted. In a `check`, a step of whole numbers that fits
+its type stays in it: in `d < 1000000000 * 2 * 2` the first product is an `Int`, the second is computed from it, and the
+check is refused. Write `2.0` to compute in a `Double`.
 
 No suffix writes a `Long`. A whole number beyond `Int` is one, so write the result (`4000000000`) where a `Long` is taken,
 such as in a member of `select { … }` or beside a `Long` member. An `Int` cannot hold it at all. No whole type is wider

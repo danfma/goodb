@@ -92,22 +92,13 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         };
     }
 
-    private Operand Number(LiteralExpression literal, GoodbType? hint)
-    {
-        var type =
+    private Operand Number(LiteralExpression literal, GoodbType? hint) =>
+        Written(
+            literal,
             hint is { } wanted && LiteralTypes.Fits(literal.Text, wanted)
                 ? wanted
-                : LiteralTypes.NaturalType(literal.Text);
-
-        var operand = scope.Literal(literal, type);
-
-        return type.IsInteger
-            ? operand with
-            {
-                Constant = decimal.Parse(literal.Text, CultureInfo.InvariantCulture),
-            }
-            : operand;
-    }
+                : LiteralTypes.NaturalType(literal.Text)
+        );
 
     /// <summary>
     /// A value computed for a place of type <paramref name="expected"/>, which gives its number literals their type.
@@ -562,7 +553,20 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        return scope.Literal(literal, type.Value);
+        return Written(literal, type.Value);
+    }
+
+    // A literal as a value of 'type'. A whole number is also a constant, which what is computed from it needs.
+    private Operand Written(LiteralExpression literal, GoodbType type)
+    {
+        var operand = scope.Literal(literal, type);
+
+        return literal.Kind == LiteralKind.Number && type.IsInteger
+            ? operand with
+            {
+                Constant = decimal.Parse(literal.Text, CultureInfo.InvariantCulture),
+            }
+            : operand;
     }
 
     // The type the literal has where 'expected' is wanted, or null when it cannot be one.

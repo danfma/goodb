@@ -326,11 +326,19 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
 
     // A definition holds its literals as written, so a computation over whole numbers alone stays in whole numbers,
     // as in C#, and is converted where it is compared. A wider whole type still says how far it has to reach. One
-    // that leaves the type of its literals is not taken as whole numbers, which C# would not compile.
+    // that leaves the type of its literals is computed in a Double where one is expected; a check computes in no
+    // Decimal and no Float, so there it stays whole and is refused for the overflow.
     private GoodbType? Hint(Expression computation, GoodbType? expected) =>
-        scope.IsDefinition && expected is { IsInteger: false } && WholeConstant.Is(computation)
+        scope.IsDefinition
+        && expected is { IsInteger: false } wanted
+        && IsWhole(computation, wanted)
             ? null
             : expected;
+
+    private static bool IsWhole(Expression computation, GoodbType expected) =>
+        expected.IsNumeric && !ComputesAlike(expected)
+            ? WholeConstant.IsOfWholeNumbers(computation)
+            : WholeConstant.Is(computation);
 
     private static string Written(decimal value) => value.ToString(CultureInfo.InvariantCulture);
 

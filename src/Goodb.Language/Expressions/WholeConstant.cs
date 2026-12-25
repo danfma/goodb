@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
@@ -12,6 +13,21 @@ internal static class WholeConstant
 
     /// <summary>Whether <paramref name="computation"/> is one, and stays in the type of its literals all the way.</summary>
     public static bool Is(Expression computation) => Value(computation) is not null;
+
+    /// <summary>Whether it computes with whole literals alone, whatever it gives.</summary>
+    public static bool IsOfWholeNumbers(Expression computation) =>
+        computation
+            .DescendantsAndSelf()
+            .All(x =>
+                x
+                    is GroupedExpression
+                        or NegationExpression
+                        or PrefixExpression
+                        or BitExpression
+                        or ArithmeticExpression
+                || x is LiteralExpression { Kind: LiteralKind.Number } literal
+                    && LiteralTypes.NaturalType(literal.Text).IsInteger
+            );
 
     /// <summary>
     /// The result of two whole numbers computed in <paramref name="type"/>, or null when it leaves that type. A
