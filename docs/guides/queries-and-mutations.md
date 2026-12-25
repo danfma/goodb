@@ -116,7 +116,9 @@ of the statement when a value is absent is not supported yet.
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
 twice (`ORM028`), a function other than `std::now()` (`ORM059`), and an `insert` that leaves out a required member or
-reference (`ORM026`). Required means not marked `?`; only a `concurrency` member has a default.
+reference (`ORM026`). Required means not marked `?`; only a `concurrency` member has a default. The build knows only
+what the schema declares, so `ORM026` also applies where an existing database gives the column a default or generates
+it as an identity: such a member cannot be left out of an `insert` yet.
 
 ## Returning
 
