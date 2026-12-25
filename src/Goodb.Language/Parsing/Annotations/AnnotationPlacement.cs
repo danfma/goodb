@@ -12,6 +12,12 @@ internal static class AnnotationPlacement
         AnnotationTarget target
     )
     {
+        if (target.Kind == DeclarationKind.Alias)
+        {
+            return $"'@{definition.Name}' does not go before an alias, which is another name for a type; a type "
+                + "with rules is a 'scalar'";
+        }
+
         if (definition.Name == AnnotationCatalog.Schema)
         {
             return target.Kind == DeclarationKind.Module
@@ -34,11 +40,8 @@ internal static class AnnotationPlacement
             DeclarationKind.Reference => definition.Name == AnnotationCatalog.Column
                 ? null
                 : $"'@{definition.Name}' is not supported on reference member '{target.Name}'",
-            DeclarationKind.Entity or DeclarationKind.AbstractEntity => OverEntity(
-                definition,
-                annotation,
-                target
-            ),
+            DeclarationKind.Entity or DeclarationKind.AbstractEntity or DeclarationKind.Trait =>
+                OverEntity(definition, annotation, target),
             _ => OverValue(definition, annotation, target),
         };
     }
@@ -83,7 +86,7 @@ internal static class AnnotationPlacement
         {
             return target.Kind == DeclarationKind.Entity
                 ? null
-                : $"'@table' means nothing on abstract entity '{target.Name}', which has no table";
+                : $"'@table' means nothing on {NounOf(target.Kind)} '{target.Name}', which has no table";
         }
 
         if (definition.Constraint is ConstraintKind.Check)
@@ -101,6 +104,9 @@ internal static class AnnotationPlacement
             : $"'@{definition.Name}' over an entity says which members: write '@{definition.Name}(a, b)' before "
                 + $"'entity {target.Name}', or '@{definition.Name}' before the member";
     }
+
+    private static string NounOf(DeclarationKind kind) =>
+        (kind == DeclarationKind.Trait ? EntityKind.Trait : EntityKind.Abstract).Noun();
 
     private static bool NamesMembers(AnnotationDefinition definition, Annotation annotation) =>
         definition.Constraint is ConstraintKind.Primary or ConstraintKind.Unique

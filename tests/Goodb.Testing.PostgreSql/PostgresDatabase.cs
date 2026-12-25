@@ -1,3 +1,4 @@
+using System.Text;
 using Npgsql;
 
 namespace Goodb.Testing.PostgreSql;
@@ -14,6 +15,23 @@ public sealed class PostgresDatabase : IAsyncDisposable
     }
 
     public string ConnectionString { get; }
+
+    /// <summary>
+    /// Runs a script with <c>psql</c>, which goes on after an error unless the script says otherwise, and returns what
+    /// it wrote of errors.
+    /// </summary>
+    public async Task<string> RunWithPsqlAsync(string script)
+    {
+        var server = await PostgresServer.ContainerAsync();
+        var path = $"/tmp/{_name}_{Guid.NewGuid():N}.sql";
+        await server.CopyAsync(Encoding.UTF8.GetBytes(script), path);
+        var user = new NpgsqlConnectionStringBuilder(ConnectionString).Username!;
+        var run = await server.ExecAsync(["psql", "-U", user, "-d", _name, "-f", path]);
+
+        return run.ExitCode == 0
+            ? run.Stderr
+            : throw new InvalidOperationException($"psql did not run the script: {run.Stderr}");
+    }
 
     // FORCE ends the connections that the pools of the test still hold.
     public async ValueTask DisposeAsync() =>

@@ -1,0 +1,51 @@
+module sales;
+# <- keyword
+
+@max_length(3) scalar Code extending String;
+# <- attribute
+#^ attribute
+#           ^ number
+#              ^ keyword
+#                     ^ type
+#                          ^ keyword
+#                                    ^ type.builtin
+
+abstract entity Audited {
+# <- keyword
+#        ^ keyword
+#               ^ type
+  name: String;
+# ^ property
+#       ^ type.builtin
+}
+# <- punctuation.bracket
+
+abstract entity Owned { }
+
+@table("people") entity Person extending Audited, Owned {
+#^ attribute
+#      ^ string
+#                ^ keyword
+#                       ^ type
+#                              ^ keyword
+#                                        ^ type
+#                                                 ^ type
+  @primary id: Uuid;
+#  ^ attribute
+#          ^ property
+#              ^ type.builtin
+  boss: Person?;
+# ^ property
+#       ^ type
+#             ^ operator
+  code: Code;
+# ^ property
+#       ^ type
+  @order_by(name desc) reports: List<Person>;
+#  ^ attribute
+#           ^ property
+#                ^ keyword
+#                      ^ property
+#                               ^ type
+#                                    ^ type
+}

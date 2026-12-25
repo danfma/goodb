@@ -27,21 +27,23 @@ internal static class ConstraintArguments
     }
 
     /// <summary>
-    /// ORM058 for each bound or allowed value that is not written as one of the member's type is. The other arguments are
-    /// not values of the member.
+    /// ORM058 for each bound or allowed value that is not written as one of the member's type is, and for each allowed
+    /// value that the type cannot hold, which no row could have. The other arguments are not values of the member.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> ValueProblems(
         ConstraintModel constraint,
         PropertyModel member
     ) =>
         constraint
-            .Args.Where(x => HoldsValues(constraint.Kind) && !IsWrittenAs(member.DslType, x))
+            .Args.Where(x =>
+                HoldsValues(constraint.Kind) && !IsValueFor(constraint.Kind, member, x)
+            )
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.LiteralOfAnotherType,
                 constraint.Location,
                 new EquatableArray<string>([
                     x.Value,
-                    member.DslType,
+                    member.TypeName,
                     member.Name,
                     HowToWrite(member.DslType),
                 ])
@@ -82,7 +84,7 @@ internal static class ConstraintArguments
 
         var args =
             descriptor == DiagnosticDescriptors.LiteralOfAnotherType
-                ? new[] { text, member.DslType, member.Name, HowToWrite(member.DslType) }
+                ? new[] { text, member.TypeName, member.Name, HowToWrite(member.DslType) }
                 : new[] { text, member.Name };
 
         return new DiagnosticInfo(descriptor, location, new EquatableArray<string>(args));
@@ -103,7 +105,7 @@ internal static class ConstraintArguments
                 value.Location,
                 new EquatableArray<string>([
                     value.Text,
-                    member.DslType,
+                    member.TypeName,
                     member.Name,
                     HowToWrite(member.DslType),
                 ])
@@ -120,6 +122,15 @@ internal static class ConstraintArguments
             "Char" => text.Length == 1,
             _ => true,
         };
+
+    // A bound is only compared with, so it may be a number that the member cannot hold.
+    private static bool IsValueFor(
+        ConstraintKind kind,
+        PropertyModel member,
+        ConstraintArg argument
+    ) =>
+        IsWrittenAs(member.DslType, argument)
+        && (kind != ConstraintKind.OneOf || IsStorableAs(member.DslType, argument.Value));
 
     private static bool HoldsValues(ConstraintKind kind) =>
         kind
@@ -146,7 +157,8 @@ internal static class ConstraintArguments
     public static string HowToWrite(string dslType) =>
         dslType switch
         {
-            "String" or "Char" => "write it in quotes",
+            "String" => "write it in quotes",
+            "Char" => "write one character in quotes",
             "Bool" => "write true or false",
             "Json" or "JsonText" => JsonDocumentText.HowToWrite(dslType),
             "Uuid" => "write a Uuid in quotes",

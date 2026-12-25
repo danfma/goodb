@@ -3,6 +3,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -73,7 +75,13 @@ public sealed class HostileMigrationTests
         var text = string.Concat(Enumerable.Repeat("@a(", 130_000));
         var watch = Stopwatch.StartNew();
 
-        SchemaParser.Parse("schema.goql", text);
+        SchemaParser.Parse(
+            "schema.goql",
+            text,
+            ModuleNames.None,
+            SchemaValidator.Takes,
+            SchemaValidator.TakesOverEntity
+        );
 
         await Assert.That(watch.Elapsed).IsLessThan(Budget);
     }
@@ -85,7 +93,7 @@ public sealed class HostileMigrationTests
         var text = string.Concat(Enumerable.Repeat("@a(1 2) scalar S extending Int;\n", 50_000));
         var watch = Stopwatch.StartNew();
 
-        UnitParser.Parse("units.goql", text);
+        UnitParser.Parse("units.goql", text, ModuleNames.None);
 
         await Assert.That(watch.Elapsed).IsLessThan(Budget);
     }

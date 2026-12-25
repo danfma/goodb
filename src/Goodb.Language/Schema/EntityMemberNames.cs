@@ -12,12 +12,26 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class EntityMemberNames
 {
+    /// <summary>
+    /// What is wrong with the members of the entities, one that they inherit told once, where it is written.
+    /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
-        EntityModel entity,
+        IEnumerable<EntityModel> entities,
         NamingConvention convention
+    ) =>
+        InheritedProblems.ToldOnce(
+            entities,
+            x => Problems(x, convention, $"a member of entity '{x.Name}'"),
+            x => Problems(x, convention, "a member")
+        );
+
+    private static IEnumerable<DiagnosticInfo> Problems(
+        EntityModel entity,
+        NamingConvention convention,
+        string description
     )
     {
-        var type = new GeneratedType(entity.Name, $"a member of entity '{entity.Name}'");
+        var type = new GeneratedType(entity.Name, description);
         var properties = entity.Properties.Select(x => Declared(x, convention)).ToList();
 
         var keys = EntityColumns

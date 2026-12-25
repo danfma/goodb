@@ -24,10 +24,9 @@ internal static class DeclarationRules
         NamingConvention convention
     ) =>
         SchemaValidator
-            .Validate([entity, .. targets], convention)
-            .Except(SchemaValidator.Validate([.. targets], convention))
-            .Concat(ColumnNameRules.FindSystemColumns(entity, convention))
-            .Concat(ColumnNameRules.FindColumnCollisions(entity, convention))
+            .Validate([entity, .. targets], convention, [])
+            .Except(SchemaValidator.Validate([.. targets], convention, []))
+            .Concat(ColumnNameRules.Problems([entity], convention))
             .ToList();
 
     /// <summary>What is wrong with the whole of an entity that is about to be kept.</summary>
@@ -94,7 +93,7 @@ internal static class DeclarationRules
             References = new EquatableArray<ReferenceModel>([member]),
         };
 
-        return ColumnNameRules.FindSystemColumns(alone, convention).ToList();
+        return ColumnNameRules.Problems([alone], convention).ToList();
     }
 
     /// <summary>What the rules of a referring entity read of its target: its name and its key.</summary>

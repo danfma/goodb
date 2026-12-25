@@ -27,7 +27,7 @@ internal static class ForeignKeys
         foreach (var reference in EntityColumns.ToOne(entity))
         {
             var target =
-                declared.FirstOrDefault(x => !x.IsAbstract && x.Name == reference.TargetEntity)
+                declared.FirstOrDefault(x => !x.IsTemplate && x.Name == reference.TargetEntity)
                 ?? throw new System.InvalidOperationException(
                     $"'{entity.Name}.{reference.Name}' refers to '{reference.TargetEntity}', which has no table in its module."
                 );

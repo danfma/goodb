@@ -177,7 +177,7 @@ internal static class AnnotationReader
             var name = ReadArgumentName(tokens);
             var location = tokens.LocationOf(tokens.Current);
 
-            var read = StartsNow(tokens) ? ReadNow(tokens, name) : ReadValue(tokens, name);
+            var read = StartsCall(tokens) ? ReadCall(tokens, name) : ReadValue(tokens, name);
 
             if (read is not { } argument)
             {
@@ -208,30 +208,48 @@ internal static class AnnotationReader
         return true;
     }
 
-    public static bool StartsNow(TokenStream tokens) =>
-        tokens.Current is { Kind: TokenKind.Identifier, Text: "std" }
-        && tokens.Peek.Kind == TokenKind.DoubleColon;
+    public static bool StartsCall(TokenStream tokens) =>
+        tokens.Current.Kind == TokenKind.Identifier && tokens.Peek.Kind == TokenKind.DoubleColon;
 
-    // 'std::now()', the only function.
-    public static AnnotationArgument? ReadNow(TokenStream tokens, string? name)
+    // 'library::name()'.
+    public static AnnotationArgument? ReadCall(TokenStream tokens, string? name)
     {
-        tokens.Advance();
+        var library = tokens.Advance();
         tokens.Advance();
 
-        if (tokens.Current is not { Kind: TokenKind.Identifier, Text: "now" })
+        if (tokens.Current.Kind != TokenKind.Identifier)
         {
-            tokens.Error("the only function is std::now()");
+            tokens.Error("expected a native function name after '::'");
 
             return null;
         }
 
-        tokens.Advance();
+        var called = tokens.Advance();
 
-        return
-            tokens.Expect(TokenKind.LeftParen, "'(' after 'std::now'")
-            && tokens.Expect(TokenKind.RightParen, "')' to close 'std::now('")
-            ? new AnnotationArgument(name, "std::now()", TokenKind.DoubleColon)
-            : null;
+        if (!tokens.Expect(TokenKind.LeftParen, "'(' after the native function name"))
+        {
+            return null;
+        }
+
+        var close = tokens.Current;
+
+        if (!tokens.Expect(TokenKind.RightParen, "')' to close the native function call"))
+        {
+            return null;
+        }
+
+        if (NativeFunction.Find(library.Text, called.Text) is not { } function)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidOperand,
+                tokens.LocationBetween(library, close),
+                NativeFunction.Unknown(library.Text, called.Text)
+            );
+
+            return null;
+        }
+
+        return new AnnotationArgument(name, function.Call, TokenKind.DoubleColon);
     }
 
     private static string? ReadArgumentName(TokenStream tokens)

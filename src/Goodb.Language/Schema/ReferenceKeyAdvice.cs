@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -22,24 +23,27 @@ internal static class ReferenceKeyAdvice
     public static string For(
         ReferenceModel reference,
         EntityModel target,
-        IReadOnlyList<EntityModel> entities
+        IReadOnlyList<EntityModel> entities,
+        NamingConvention convention
     )
     {
         // One more than the limit tells that the key is over it, without walking the rest.
-        var parts = Parts(reference.Name, target, entities, ImmutableList.Create(target.Name))
+        var key = Parts(reference.Name, target, entities, ImmutableList.Create(target.Name))
             .Take(MaxParts + 1)
             .ToList();
 
-        if (parts.Count > MaxParts)
+        if (key.Count > MaxParts)
         {
             return $"no value member can be suggested, since the key comes to more than {MaxParts} parts";
         }
+
+        var parts = WithFreeNames(key, TakenNames.Around(reference, entities, convention)).ToList();
 
         var optional = reference.IsRequired ? string.Empty : "?";
 
         var values = string.Join(
             " ",
-            parts.OfType<KeyValue>().Select(x => $"{x.Name}: {x.DslType}{optional};")
+            parts.OfType<KeyValue>().Select(x => $"{x.Name}: {x.TypeName}{optional};")
         );
 
         var gaps = parts.OfType<KeyGap>().ToList();
@@ -53,6 +57,17 @@ internal static class ReferenceKeyAdvice
         return values.Length == 0
             ? $"no value member can be suggested {reasons}"
             : $"declare them here as value members, such as '{values}', with no declaration {reasons}{NavigationRemark}";
+    }
+
+    // A value of a name that is taken would be refused as well, so there is a gap in its place.
+    private static IEnumerable<KeyPart> WithFreeNames(IEnumerable<KeyPart> parts, TakenNames taken)
+    {
+        foreach (var part in parts)
+        {
+            yield return part is KeyValue && taken.Claim(part.Name) is { } reason
+                ? new KeyGap(part.Name, reason)
+                : part;
+        }
     }
 
     // 'path' holds the entities followed to reach 'entity', itself included.
@@ -72,7 +87,7 @@ internal static class ReferenceKeyAdvice
 
             if (entity.Properties.FirstOrDefault(x => x.Name == member) is { } property)
             {
-                yield return new KeyValue(name, property.DslType);
+                yield return new KeyValue(name, property.TypeName);
             }
             else if (
                 EntityColumns.ToOne(entity).FirstOrDefault(x => x.Name == member) is { } reference
@@ -101,7 +116,7 @@ internal static class ReferenceKeyAdvice
         ImmutableList<string> path
     )
     {
-        var target = entities.FirstOrDefault(x => !x.IsAbstract && x.Name == targetName);
+        var target = entities.FirstOrDefault(x => !x.IsTemplate && x.Name == targetName);
 
         if (target is null)
         {
@@ -125,7 +140,7 @@ internal static class ReferenceKeyAdvice
 
     private abstract record KeyPart(string Name);
 
-    private sealed record KeyValue(string Name, string DslType) : KeyPart(Name);
+    private sealed record KeyValue(string Name, string TypeName) : KeyPart(Name);
 
     private sealed record KeyGap(string Name, string Reason) : KeyPart(Name);
 }

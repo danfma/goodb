@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Goodb.SourceGeneration.Parsing.Migrations;
 
 /// <summary>
@@ -28,6 +30,9 @@ internal sealed class SqlReading
         _statements = new SqlStatements(_isPostgres);
         _pos = openBrace + 1;
     }
+
+    /// <summary>Where each statement that was read ends, when a <c>;</c> ends it.</summary>
+    public IReadOnlyList<int> StatementEnds => _statements.Ends;
 
     public SqlBlockEnd Read()
     {
@@ -108,7 +113,7 @@ internal sealed class SqlReading
                 SkipVariable();
                 break;
             case ';':
-                _statements.Semicolon();
+                _statements.Semicolon(_pos);
                 _pos++;
                 break;
             case '(' or ')':

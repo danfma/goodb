@@ -114,6 +114,40 @@ internal sealed class TokenStream
         Accept(TokenKind.Semicolon);
     }
 
+    /// <summary>Whether an annotation is here, or a word that begins a declaration with the name that follows it.</summary>
+    public bool StartsDeclaration() =>
+        Current.Kind == TokenKind.Parameter
+        || (
+            Current.Kind == TokenKind.Identifier
+            && Peek.Kind == TokenKind.Identifier
+            && Current.Text
+                is "entity"
+                    or "abstract"
+                    or "scalar"
+                    or "trait"
+                    or "alias"
+                    or "query"
+                    or "mutation"
+                    or "group"
+        );
+
+    /// <summary>
+    /// Skips what is left of a statement that is not finished, as <see cref="SkipStatement"/> does, but takes nothing of
+    /// a declaration that follows it.
+    /// </summary>
+    public void SkipUnfinished()
+    {
+        while (
+            Current.Kind is not (TokenKind.Semicolon or TokenKind.RightBrace or TokenKind.EndOfFile)
+            && !StartsDeclaration()
+        )
+        {
+            Advance();
+        }
+
+        Accept(TokenKind.Semicolon);
+    }
+
     /// <summary>The expression of a check, or <see langword="null"/> after reporting why there is none.</summary>
     public Expression? ReadCheck()
     {
@@ -154,27 +188,14 @@ internal sealed class TokenStream
         }
     }
 
-    /// <summary>
-    /// An error for a comment that is not closed and for each number that is none, wherever they stand. The parser of units
-    /// says them of a schema.
-    /// </summary>
-    public void ReportMalformedTokens()
-    {
-        if (_unclosedComment is { } comment)
-        {
-            Report(DiagnosticDescriptors.SyntaxError, LocationOf(comment), Lexer.UnclosedComment);
-        }
-
-        foreach (var token in _tokens)
-        {
-            if (token.Kind == TokenKind.MalformedNumber)
-            {
-                Report(DiagnosticDescriptors.SyntaxError, LocationOf(token), token.NotANumber);
-            }
-        }
-    }
+    /// <summary>Reports what is wrong with the text itself, for a parser that reads the whole of it.</summary>
+    public void ReportMalformedTokens() =>
+        _diagnostics.AddRange(LexicalProblems.Of(_filePath, _tokens, _unclosedComment));
 
     public LocationInfo LocationOf(Token token) => TokenLocation.Of(_filePath, token);
+
+    public LocationInfo LocationBetween(Token first, Token last) =>
+        TokenLocation.Between(_filePath, first, last);
 
     public void Error(string message) =>
         Report(DiagnosticDescriptors.SyntaxError, LocationOf(Current), message);

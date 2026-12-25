@@ -1,0 +1,273 @@
+==================
+Empty and blank bodies
+==================
+
+sql {}
+sql(sqlite) {  
+ };
+sql(sqlite, postgres) { SELECT 1 }
+
+---
+
+(source_file (sql_block) (sql_block (dialect) body: (sql_body)) (sql_block (dialect) (dialect) body: (sql_body)))
+
+==================
+A block after a statement without its ';'
+==================
+
+drop entity A sql(postgres) { SELECT $$ " $$ }
+todo;
+
+---
+
+(source_file (disposal_statement (entity_name name: (identifier))) (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+A block after a comment and no ';'
+==================
+
+rename entity A to B # why
+// and how
+sql { SELECT "}" }
+todo;
+
+---
+
+(source_file (rename_entity (entity_name name: (identifier)) (entity_name name: (identifier))) (comment) (comment) (sql_block body: (sql_body)) (todo_statement))
+
+==================
+A block comment stands on several lines
+==================
+
+/* one
+   two } sql {
+*/
+todo; /* three */
+/**/ todo;
+
+---
+
+(source_file (comment) (todo_statement) (comment) (comment) (todo_statement))
+
+==================
+Block comments do not nest
+==================
+
+/* a /* b */
+todo;
+
+---
+
+(source_file (comment) (todo_statement))
+
+==================
+A block comment inside a statement
+==================
+
+drop /* a */ entity /* b */ A /* c */;
+
+---
+
+(source_file (disposal_statement (comment) (comment) (entity_name name: (identifier)) (comment)))
+
+==================
+A block comment that is not closed is an error
+:error
+==================
+
+todo;
+/* oops
+todo;
+
+---
+
+
+
+==================
+A block after a block comment and no ';'
+==================
+
+drop entity A /* sql
+*/ sql /* { */ { SELECT "}" }
+todo;
+
+---
+
+(source_file (disposal_statement (entity_name name: (identifier))) (comment) (sql_block (comment) body: (sql_body)) (todo_statement))
+
+==================
+In a body, a block comment is read by the rules of the database
+==================
+
+sql(postgres) { /* /* } */ } */ }
+sql(sqlite) { /* /* */ }
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+A line comment ends at a carriage return alone
+==================
+
+# atodo; // btodo;
+
+---
+
+(source_file (comment) (todo_statement) (comment) (todo_statement))
+
+==================
+A block after a comment ended by a carriage return alone and no ';'
+==================
+
+drop entity A // whysql { SELECT "}" }
+todo;
+
+---
+
+(source_file (disposal_statement (entity_name name: (identifier))) (comment) (sql_block body: (sql_body)) (todo_statement))
+
+==================
+A line comment ends at U+0085
+==================
+
+# atodo; // btodo;
+
+---
+
+(source_file (comment) (todo_statement) (comment) (todo_statement))
+
+==================
+A block after a comment ended by U+0085 and no ';'
+==================
+
+drop entity A // whysql { SELECT "}" }
+todo;
+
+---
+
+(source_file (disposal_statement (entity_name name: (identifier))) (comment) (sql_block body: (sql_body)) (todo_statement))
+
+==================
+A line comment ends at U+2028
+==================
+
+# a todo; // b todo;
+
+---
+
+(source_file (comment) (todo_statement) (comment) (todo_statement))
+
+==================
+A block after a comment ended by U+2028 and no ';'
+==================
+
+drop entity A // why sql { SELECT "}" }
+todo;
+
+---
+
+(source_file (disposal_statement (entity_name name: (identifier))) (comment) (sql_block body: (sql_body)) (todo_statement))
+
+==================
+A line comment ends at U+2029
+==================
+
+# a todo; // b todo;
+
+---
+
+(source_file (comment) (todo_statement) (comment) (todo_statement))
+
+==================
+A block after a comment ended by U+2029 and no ';'
+==================
+
+drop entity A // why sql { SELECT "}" }
+todo;
+
+---
+
+(source_file (disposal_statement (entity_name name: (identifier))) (comment) (sql_block body: (sql_body)) (todo_statement))
+
+==================
+A list of databases without its '(' opens a body
+==================
+
+sql postgres { SELECT $$ " } $$; }
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+A list of databases without its ')' opens a body
+==================
+
+sql(postgres { SELECT $$ " } $$; }
+sql( { SELECT 1 };
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Such a body is read by the rules of the database named
+==================
+
+sql sqlite { SELECT [}] }
+sql(sqlite { SELECT [}] }
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Such a list may name both databases
+==================
+
+sql postgres, sqlite { SELECT 1 }
+sql(sqlite postgres, { SELECT 1 }
+todo;
+
+---
+
+(source_file (sql_block (dialect) (dialect) body: (sql_body)) (sql_block (dialect) (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Such a block after a statement without its ';'
+==================
+
+drop entity A sql postgres { SELECT $$ " } $$ }
+drop entity B sql, { SELECT "}" }
+todo;
+
+---
+
+(source_file (disposal_statement (entity_name name: (identifier))) (sql_block (dialect) body: (sql_body)) (disposal_statement (entity_name name: (identifier))) (sql_block body: (sql_body)) (todo_statement))
+
+==================
+A ')' that closes no '(' opens no body
+:error
+==================
+
+sql postgres) { SELECT 1 }
+todo;
+
+---
+
+
+==================
+A ')' after a second '(' opens no body
+:error
+==================
+
+sql((postgres) { SELECT 1 }
+todo;
+
+---
+

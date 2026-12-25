@@ -249,7 +249,7 @@ internal static class EntityStatements
             new EquatableArray<PropertyModel>([]),
             new EquatableArray<ReferenceModel>([]),
             statement.Table,
-            IsAbstract: false,
+            Kind: EntityKind.Concrete,
             Extends: new EquatableArray<string>([]),
             Constraints: statement.Constraints,
             SchemaOverride: statement.Schema,

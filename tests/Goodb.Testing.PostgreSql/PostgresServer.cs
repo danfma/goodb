@@ -23,6 +23,9 @@ public static class PostgresServer
         return server.GetConnectionString();
     }
 
+    /// <summary>The container, which holds the tools of PostgreSQL, such as <c>psql</c>.</summary>
+    internal static Task<PostgreSqlContainer> ContainerAsync() => Container.Value;
+
     /// <summary>Disposes the container, if one started.</summary>
     public static async Task StopAsync()
     {

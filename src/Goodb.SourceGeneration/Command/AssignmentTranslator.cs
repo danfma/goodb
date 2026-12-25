@@ -109,6 +109,7 @@ internal sealed class AssignmentTranslator(
 
             return new Target(
                 EntityColumns.ValueColumn(property, convention),
+                property.TypeName,
                 type,
                 type,
                 property.IsNullable,
@@ -121,17 +122,20 @@ internal sealed class AssignmentTranslator(
             x.Kind == ReferenceKind.Ref && x.Name == name
         );
 
+        var keyType = GoodbType.From(entities.Target(root, reference)!.KeyType);
+
         return new Target(
             EntityColumns.ForeignKeyColumn(reference, convention),
-            GoodbType.From(entities.Target(root, reference)!.KeyType),
+            keyType.Name,
+            keyType,
             CastType: null,
             !reference.IsRequired,
             IsReference: true
         );
     }
 
-    // A parameter, a literal or a binding is bound as a positional parameter; a native call is written inline.
-    private SqlValue Bound(CommandValue value, Target target)
+    // A parameter, a literal or a binding is bound as a positional parameter.
+    private ParamValue Bound(CommandValue value, Target target)
     {
         switch (value.Kind)
         {
@@ -144,8 +148,7 @@ internal sealed class AssignmentTranslator(
                     ),
                     target.CastType
                 );
-            case CommandValueKind.StringLiteral:
-            case CommandValueKind.NumberLiteral:
+            default:
                 // The validator has refused a literal that is not of the type.
                 return new ParamValue(
                     scope.Add(
@@ -153,8 +156,6 @@ internal sealed class AssignmentTranslator(
                     ),
                     target.CastType
                 );
-            default:
-                return new NativeValue(value.Text);
         }
     }
 
@@ -238,11 +239,11 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        if (assignment.Value.Kind == CommandValueKind.NativeCall)
+        if (NativeFunction.CalledAlone(assignment.Value.Tree) is { } function)
         {
             scope.Invalid(
                 assignment.Location,
-                $"std::{assignment.Value.Text}() is not a value to add; it is only assigned with '='"
+                $"{function.Call} is not a value to add; it is only assigned with '='"
             );
 
             return null;
@@ -273,6 +274,15 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
+        // What a call alone converts to is more than what C# converts its result to.
+        if (
+            NativeFunction.CalledAlone(assignment.Value.Tree) is { } function
+            && function.ConvertsWhenAssignedTo(target.Type)
+        )
+        {
+            return value;
+        }
+
         var targetName = new Operand(value.Sql, target.Type) { Input = assignment.Column };
 
         if (value.Type.MixesInstantWith(target.Type))
@@ -285,7 +295,7 @@ internal sealed class AssignmentTranslator(
         {
             scope.Invalid(
                 assignment.Location,
-                $"'{assignment.Column}' is a {target.Type} and this value is a {value.Type}, which C# does not convert without a cast"
+                $"'{assignment.Column}' is a {target.TypeName} and this value is a {value.TypeName}, which C# does not convert without a cast"
             );
 
             return null;
@@ -333,12 +343,14 @@ internal sealed class AssignmentTranslator(
 
     /// <summary>The column an assignment writes, and what its values have to be.</summary>
     /// <param name="Column">The database name.</param>
+    /// <param name="TypeName">The type as a message names it.</param>
     /// <param name="Type">The type of its values.</param>
     /// <param name="CastType">The type a bound parameter is cast to; a reference's key never needs one.</param>
     /// <param name="IsNullable">Whether it takes NULL.</param>
     /// <param name="IsReference">Whether it holds the key of a reference.</param>
     private sealed record Target(
         string Column,
+        string TypeName,
         GoodbType Type,
         GoodbType? CastType,
         bool IsNullable,

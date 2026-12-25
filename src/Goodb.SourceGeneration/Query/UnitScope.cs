@@ -115,7 +115,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             location,
             unit.Name,
             member.Member.Name,
-            member.Type,
+            member.TypeName,
             value.Type,
             value.Input!
         );

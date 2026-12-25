@@ -1,0 +1,36 @@
+using System.Linq;
+
+namespace Goodb.SourceGeneration.Parsing.Types;
+
+/// <summary>One alias of a module, with what it comes to.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Type">
+/// The type it names, through every other alias, or <see langword="null"/> for a broken alias, which is reported where
+/// it is declared and nowhere that uses it.
+/// </param>
+/// <param name="IsEntity">Whether that type is an entity of the module.</param>
+internal sealed record ModuleAlias(string Name, TypeReference? Type, bool IsEntity = false);
+
+/// <summary>
+/// What a file has to know of the other files of its module to be read (035): the aliases, which any of them declares,
+/// the names that are traits, and those of traits that are refused. Equatable and without locations, so that a change
+/// elsewhere reads nothing again.
+/// </summary>
+internal sealed record ModuleNames(
+    EquatableArray<ModuleAlias> Aliases,
+    EquatableArray<string> Traits,
+    EquatableArray<string> RefusedTraits
+)
+{
+    /// <summary>The module of a file that names none.</summary>
+    public const string UnnamedModule = "Goodb.Generated";
+
+    public static ModuleNames None { get; } =
+        new(
+            new EquatableArray<ModuleAlias>([]),
+            new EquatableArray<string>([]),
+            new EquatableArray<string>([])
+        );
+
+    public ModuleAlias? Find(string name) => Aliases.FirstOrDefault(x => x.Name == name);
+}

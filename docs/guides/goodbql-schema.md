@@ -40,7 +40,7 @@ Two modules may declare entities of the same name. A name then means the entity 
 ## Entity
 
 A module declares an entity once, over all its files (`ORM013`); an `abstract entity` is the exception, since every file
-that extends it declares it.
+that extends it declares it, as it does a `trait`.
 
 An `abstract entity` has no table, so no reference or collection targets one (`ORM096`).
 
@@ -57,10 +57,82 @@ entity User {
 
 Entity names are PascalCase. Member names are snake_case in GoodbQL and become PascalCase members in generated C#.
 
+## Names For Types And Shared Members
+
+| | What it is | Has rules | |
+| --- | --- | --- | --- |
+| `alias` | another name for a type, a collection included | no | `alias Titles = Map<String, Title>;` |
+| `scalar` | a value with constraints | yes | `@max_length(5) scalar Locale extending String;` |
+| `trait` | members that entities reuse | those of the members | `trait Audited { created_at: DateTime; }` |
+| `abstract entity` | an entity that others inherit from, a table for each concrete entity | those of the members | `abstract entity Party { … }` |
+
+An **alias** is gone after the build reads it: the C#, the SQL and the migrations are those of the type that it names. It
+may name a value type, a `scalar`, an entity, a collection with its type arguments or another alias, may be declared after
+its use and in any file of its module, and serves members, collections, the base of a scalar, `extending`, parameters and
+the entity of a unit. It takes no annotation (a type with rules is a `scalar`) and no `?`, which stands where a member is
+declared. An alias of nothing is `ORM320`, one of itself `ORM321`, an optional one `ORM322`, and a name that something
+else has `ORM323`.
+
+```goql
+alias Money = Decimal;
+
+entity Invoice {
+  @primary id: Uuid;
+  total: Money;
+  discount: Money?;
+}
+```
+
+A **scalar** is a type of its own name with rules that every member of it gets:
+
+```goql
+@max_length(5) scalar Locale extending String;
+
+entity Title {
+  @primary id: Uuid;
+  locale: Locale;
+}
+```
+
+A **trait** is members that entities, abstract entities and other traits take with `extending`, as many as they like. It
+has no table and no C# type or interface, is not queried and is no type of a member (`ORM324`). It takes what an
+`abstract entity` takes, `@unique(…)` and `@check(…)` in front of it included, and is declared before what extends it, in
+the same file. A trait reached by two ways counts once; two members of one name from two places are `ORM034`; a trait
+extends traits alone.
+
+```goql
+trait Audited {
+  created_at: DateTime;
+  updated_at: DateTime?;
+}
+
+abstract entity Party {
+  @primary id: Uuid;
+  name: String;
+}
+
+entity Person extending Party, Audited {
+  birth: Date;
+}
+```
+
+An **abstract entity** says that each entity that extends it *is* one of it, with a table of its own for each:
+
+```goql
+abstract entity Party {
+  @primary id: Uuid;
+  name: String;
+}
+
+entity Company extending Party {
+  tax_number: String;
+}
+```
+
 ## Annotations
 
 An annotation is `@name` or `@name(arguments)`, written **before** what it describes: `module`, `scalar`, `entity`,
-`abstract entity` or a member. A member and a scalar end in `;` and have no block.
+`abstract entity`, `trait` or a member. A member and a scalar end in `;` and have no block.
 
 ```dql
 @min(0)
@@ -104,8 +176,8 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 - Over a member or a scalar, an annotation is about it and names no member. Over an entity, `@primary`, `@unique` and
   `@check` say which members. Those names are identifiers, and each is checked (`ORM031`).
 - Every constraint takes `name: "…"`, the name of the constraint in the database. Named arguments come last.
-- Constraints and `@column` of an abstract entity are inherited, and so are the constraints of a custom scalar.
-  `@table` is not: an abstract entity has no table.
+- Constraints and `@column` of an abstract entity and of a trait are inherited, and so are the constraints of a custom
+  scalar. `@table` is not: neither has a table.
 - A composite primary key may name required references, along with other members. No single reference can refer to it
   (`ORM165`), and it has no identity equality. A key of one reference is not supported.
 - Only `@check`, and `@unique` over an entity, may be written twice on one declaration.
@@ -443,7 +515,7 @@ member's type, so both databases receive the same thing:
 | `Date` | `"2024-01-31"` |
 | `Time` | `"13:45:00"`, cut to the microsecond |
 | `Bool` | `true` or `false` |
-| `Json`, `JsonText` | A JSON document in quotes, with `\"` before each of its quotes: `"{\"name\": \"Ada\"}"`. A `Json` takes no `\u0000` and no half of a surrogate pair. In a schema, only `\"` is an escape of GoodbQL, so the escapes of the JSON are written once, as `\n`, and a quote inside one of its strings as `\u0022` |
+| `Json`, `JsonText` | A JSON document in quotes, with `\"` before each of its quotes: `"{\"name\": \"Ada\"}"`. A `Json` takes no `\u0000`, no half of a surrogate pair and no number with more than 131072 digits before the point or 16383 after it. In a schema, only `\"` is an escape of GoodbQL, so the escapes of the JSON are written once, as `\n`, and a quote inside one of its strings as `\u0022` |
 
 A literal of a constraint has the type of its member too. A `Date` or a `Time` bound, in `min`, `max`, `range`, their
 exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,
@@ -452,7 +524,9 @@ exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL a
 Bounds and allowed values may be negative (`@range(-5, 5)`) and may have an exponent (`@max(1.5e-3)`), which no query or
 mutation takes. A numeric member takes unquoted numbers, a `String` or a `Char`
 quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constraint with more or fewer arguments than it
-takes, or with a length that is not a whole number, is `ORM118`. In front of an entity only `@check`, and `@unique` and
+takes, or with a length that is not a whole number, is `ORM118`. A value of `one_of` is one that the member can hold,
+so a fraction, an exponent or a number out of range on an integer member, and a text of more than one character on a `Char`,
+is `ORM058`, as in a `check` with `in`; a bound is only compared with, and `@max(2.5)` on an `Int` is taken. In front of an entity only `@check`, and `@unique` and
 `@primary` with the names of members, exist; any other constraint there is `ORM036`. A constraint of a member is
 about that member alone, so `@unique(a, b)` or `@primary(a, b)` there is `ORM036` too.
 

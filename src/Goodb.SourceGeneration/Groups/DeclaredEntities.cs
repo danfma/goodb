@@ -21,7 +21,7 @@ internal sealed record DeclaredEntities(
             schema.ModuleName,
             schema.FilePath,
             new EquatableArray<string>(
-                schema.Entities.Where(x => !x.IsAbstract).Select(x => x.Name).ToArray()
+                schema.Entities.Where(x => !x.IsTemplate).Select(x => x.Name).ToArray()
             )
         );
 }

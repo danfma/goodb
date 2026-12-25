@@ -656,16 +656,6 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A mutation calls a function that does not exist.</summary>
-    public static readonly DiagnosticDescriptor UnknownFunction = new(
-        id: "ORM059",
-        title: "Clause the unit cannot use",
-        messageFormat: "Mutation '{0}' calls 'std::{1}', which does not exist; the only function is std::now()",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
     /// <summary>An insert or update assigns a member twice.</summary>
     public static readonly DiagnosticDescriptor DuplicateAssignment = new(
         id: "ORM028",
@@ -1167,6 +1157,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A migration that a database has was changed since (031).</summary>
+    public static readonly DiagnosticDescriptor AppliedMigrationChanged = new(
+        id: "ORM240",
+        title: "Applied migration changed",
+        messageFormat: "{0} was applied with another content. Restore the file; write a new migration for the change.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A database has a migration that no file has (031).</summary>
+    public static readonly DiagnosticDescriptor AppliedMigrationWithoutFile = new(
+        id: "ORM241",
+        title: "Applied migration without a file",
+        messageFormat: "The database has '{0}', which no file has: {1}.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The rows that are there refuse a migration (031).</summary>
+    public static readonly DiagnosticDescriptor ExistingRowsRefuse = new(
+        id: "ORM244",
+        title: "Existing rows refuse",
+        messageFormat: "{0} was not applied: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A migration deletes, and was not allowed to (031).</summary>
+    public static readonly DiagnosticDescriptor DestructiveMigration = new(
+        id: "ORM245",
+        title: "Destructive migration",
+        messageFormat: "{0} drops {1}. Run again with --allow-destructive.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>The history of migrations is that of an earlier version (031).</summary>
+    public static readonly DiagnosticDescriptor OlderMigrationHistory = new(
+        id: "ORM246",
+        title: "History of an older shape",
+        messageFormat: "{0} is that of an earlier version. Drop it and run 'migration baseline'.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A migration <c>without transaction</c> holds what only a transaction could keep whole.</summary>
     public static readonly DiagnosticDescriptor InvalidWithoutTransaction = new(
         id: "ORM247",
@@ -1182,6 +1222,16 @@ internal static class DiagnosticDescriptors
         id: "ORM248",
         title: "Migrations of a newer language",
         messageFormat: "These migrations need goodb-migrations {0}; this is {1}. Update Goodb.",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A statement of a migration failed when applied (031).</summary>
+    public static readonly DiagnosticDescriptor FailedMigrationStatement = new(
+        id: "ORM251",
+        title: "Statement failed when applied",
+        messageFormat: "{0} was not applied: {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1242,6 +1292,56 @@ internal static class DiagnosticDescriptors
         id: "ORM290",
         title: "Text that is not a JSON document",
         messageFormat: "'{0}' is not a JSON document that the column takes; {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An alias names what is no type of its module (035).</summary>
+    public static readonly DiagnosticDescriptor UnknownAliasedType = new(
+        id: "ORM320",
+        title: "Alias of a type that does not exist",
+        messageFormat: "Alias '{0}' names '{1}', which is no type of the module",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An alias of itself, directly or through others (035).</summary>
+    public static readonly DiagnosticDescriptor AliasCycle = new(
+        id: "ORM321",
+        title: "Alias of itself",
+        messageFormat: "Alias '{0}' names itself: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>?</c> in an alias (035).</summary>
+    public static readonly DiagnosticDescriptor OptionalAlias = new(
+        id: "ORM322",
+        title: "Optional type in an alias",
+        messageFormat: "Alias '{0}' cannot be optional; write '?' where a member is declared",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An alias or a trait with the name of something else (035).</summary>
+    public static readonly DiagnosticDescriptor TakenTypeName = new(
+        id: "ORM323",
+        title: "Name of an alias or a trait that something else has",
+        messageFormat: "The {0} '{1}' has the name of {2}; give it another",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A trait where a type stands (035).</summary>
+    public static readonly DiagnosticDescriptor TraitAsType = new(
+        id: "ORM324",
+        title: "Trait used as a type",
+        messageFormat: "{0} '{1}', which is a trait: members that entities reuse with 'extending', with no table and no type",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

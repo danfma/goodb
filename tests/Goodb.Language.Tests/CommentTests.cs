@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -175,7 +176,7 @@ public sealed class CommentTests
     {
         var text = $"module shop;\nentity A {{ @primary id: Uuid; }}\n  {comment}\n";
 
-        var problem = UnitParser.Parse("shop.goql", text).Diagnostics.Single();
+        var problem = UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics.Single();
 
         await Assert.That(problem.Descriptor.Id).IsEqualTo("ORM001");
         await Assert.That(problem.Location!.LineSpan.Start).IsEqualTo(new LinePosition(2, 2));
@@ -183,6 +184,33 @@ public sealed class CommentTests
         await Assert
             .That(problem.MessageArgs[0])
             .IsEqualTo("this comment is not closed; end it with '*/'");
+    }
+
+    // Whoever reads a schema alone is told, since what follows the '/*' was not read.
+    [Test]
+    public async Task A_schema_read_alone_is_told_of_a_comment_that_is_not_closed()
+    {
+        var text = "module shop;\nentity A { @primary id: Uuid; }\n  /* open\n";
+
+        var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
+
+        await Assert.That(schema.IsValid).IsFalse();
+
+        await Assert
+            .That(schema.Diagnostics.Single())
+            .IsEqualTo(UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics.Single());
+    }
+
+    [Test]
+    public async Task A_schema_read_alone_is_told_of_a_malformed_number()
+    {
+        var text = "module shop;\nentity A { @primary id: Int; @max(5.) n: Int; }\n";
+
+        var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
+
+        await Assert
+            .That(schema.Diagnostics.Single())
+            .IsEqualTo(UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics.Single());
     }
 
     // The line ends of C#: a file may use any of them.
@@ -243,7 +271,9 @@ public sealed class CommentTests
             ",",
             SchemaReader
                 .Read("shop.goql", text, NamingConvention.SnakeCase)
-                .Diagnostics.Concat(UnitParser.Parse("shop.goql", text).Diagnostics)
+                .Diagnostics.Concat(
+                    UnitParser.Parse("shop.goql", text, ModuleNames.None).Diagnostics
+                )
                 .Select(x => x.Descriptor.Id)
         );
 

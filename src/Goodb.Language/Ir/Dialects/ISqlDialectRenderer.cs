@@ -40,6 +40,29 @@ internal interface ISqlDialectRenderer
     /// </summary>
     string CheckCondition(ConstraintDef constraint);
 
+    /// <summary>
+    /// What stands between the parentheses of <c>CREATE TABLE</c>: the columns, the constraints and, for a dialect that
+    /// declares them there, the foreign keys.
+    /// </summary>
+    string TableElements(CreateTableStatement table);
+
+    /// <summary>
+    /// A column as <c>CREATE TABLE</c> and <c>ADD COLUMN</c> define it. <paramref name="tableKey"/> is the primary key
+    /// that the table declares as a constraint, if it does.
+    /// </summary>
+    string ColumnDefinition(ColumnDef column, ConstraintDef? tableKey);
+
+    /// <summary>
+    /// A constraint of a table, with its name; empty where the dialect does not enforce it.
+    /// </summary>
+    string ConstraintDefinition(ConstraintDef constraint);
+
+    /// <summary>A foreign key, with its name.</summary>
+    string ForeignKeyDefinition(ForeignKeyDef foreignKey);
+
+    /// <summary>What follows <c>DEFAULT</c> for a value that the schema fills in, given as PostgreSQL reads it.</summary>
+    string DefaultExpression(string literal);
+
     /// <summary>Renders a statement node to this dialect's SQL text (the single string boundary).</summary>
     string Render(SqlStatement statement);
 

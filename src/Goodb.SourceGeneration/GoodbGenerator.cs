@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Migrations;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Reporting;
 using Goodb.SourceGeneration.Schema;
@@ -88,11 +89,28 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     all.GroupBy(x => x.Path, StringComparer.Ordinal).Select(x => x.First())
             );
 
-        var declaredSchemas = files
+        // 035: an alias serves every file of its module, so the names are read from all files before any file is.
+        var projectNames = files
+            .Select(static (file, _) => FileDeclarations.Read(file.Path, file.Text))
+            .Collect()
+            .Select(static (all, _) => ProjectNames.Resolve(all))
+            .WithTrackingName(TrackingNames.ProjectNames);
+
+        var namedFiles = files
+            .Combine(projectNames)
+            .Select(static (pair, _) => new NamedFile(pair.Left, pair.Right.Of(pair.Left.Path)));
+
+        var declaredSchemas = namedFiles
             .WithTrackingName(TrackingNames.LoadDslFiles)
             .Combine(config.Select(static (x, _) => x.Naming))
             .Select(
-                static (pair, _) => SchemaReader.Read(pair.Left.Path, pair.Left.Text, pair.Right)
+                static (pair, _) =>
+                    SchemaReader.ReadBesideUnits(
+                        pair.Left.File.Path,
+                        pair.Left.File.Text,
+                        pair.Right,
+                        pair.Left.Names
+                    )
             )
             .WithTrackingName(TrackingNames.ParseSchema);
 
@@ -126,7 +144,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // 022: a group may be split over files, so what they share is emitted, and their names checked, from the
         // names every file declares.
-        var unitDeclarations = files
+        var unitDeclarations = namedFiles
             .Select(static (file, _) => BuildDeclarations(file))
             .WithTrackingName(TrackingNames.DeclareUnits);
 
@@ -164,6 +182,13 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
 
+                foreach (
+                    var problem in ColumnNameRules.Problems(schema.Entities, generatorConfig.Naming)
+                )
+                {
+                    productionContext.ReportDiagnostic(problem.ToDiagnostic());
+                }
+
                 // Of this file alone: its bindings are emitted per file and must stay so. Abstract entities (US5) emit
                 // no type and no table.
                 foreach (
@@ -173,17 +198,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     )
                 )
                 {
-                    foreach (
-                        var problem in ColumnNameRules
-                            .FindColumnCollisions(entity, generatorConfig.Naming)
-                            .Concat(
-                                ColumnNameRules.FindSystemColumns(entity, generatorConfig.Naming)
-                            )
-                    )
-                    {
-                        productionContext.ReportDiagnostic(problem.ToDiagnostic());
-                    }
-
                     productionContext.AddSource(
                         SourceFile
                             .Entity(@namespace, entity.Name, schema.FilePath)
@@ -244,7 +258,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
-        var queries = files
+        var queries = namedFiles
             .WithTrackingName(TrackingNames.LoadQueryFiles)
             .Select(static (file, _) => BuildQueries(file))
             .WithTrackingName(TrackingNames.ParseQueries);
@@ -278,6 +292,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     entities,
                     generatorConfig.Naming
                 );
+
+                // The alias is reported where it is declared, and nothing that follows from it is (035).
+                if (entities.ReachedLackingEntity)
+                {
+                    return;
+                }
 
                 foreach (var diagnostic in diagnostics)
                 {
@@ -332,7 +352,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // Command files (.goql) compile to ISession write-command extension methods carrying build-time SQL
         // (002 fork, FR-002). Same files as queries; the command parser extracts `command` blocks.
-        var commands = files
+        var commands = namedFiles
             .WithTrackingName(TrackingNames.LoadCommandFiles)
             .Select(static (file, _) => BuildCommands(file))
             .WithTrackingName(TrackingNames.ParseCommands);
@@ -366,6 +386,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     entities,
                     generatorConfig.Naming
                 );
+
+                // The alias is reported where it is declared, and nothing that follows from it is (035).
+                if (entities.ReachedLackingEntity)
+                {
+                    return;
+                }
 
                 foreach (var diagnostic in diagnostics)
                 {
@@ -428,9 +454,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     // 003: one unified pass per .goql produces both reads and writes; we project to QueryFile/CommandFile so
     // the existing emitters are reused. Diagnostics are carried on the query side only (and not duplicated on
     // the command side) so each parse diagnostic is reported exactly once.
-    private static QueryFile BuildQueries(DslFile file)
+    private static QueryFile BuildQueries(NamedFile named)
     {
-        var parse = UnitParser.Parse(file.Path, file.Text);
+        var (file, names) = named;
+        var parse = UnitParser.Parse(file.Path, file.Text, names.Module);
+
         return new QueryFile(
             parse.ModuleName,
             file.Path,
@@ -439,14 +467,18 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
     }
 
-    private static UnitDeclarations BuildDeclarations(DslFile file) =>
-        UnitDeclarations.Of(file.Path, UnitParser.Parse(file.Path, file.Text));
+    private static UnitDeclarations BuildDeclarations(NamedFile named) =>
+        UnitDeclarations.Of(
+            named.File.Path,
+            UnitParser.Parse(named.File.Path, named.File.Text, named.Names.Module)
+        );
 
     // A condition that does not parse is missing from its command, so a file with a syntax error emits no
     // command: a `delete` would lose its filter.
-    private static CommandFile BuildCommands(DslFile file)
+    private static CommandFile BuildCommands(NamedFile named)
     {
-        var parse = UnitParser.Parse(file.Path, file.Text);
+        var (file, names) = named;
+        var parse = UnitParser.Parse(file.Path, file.Text, names.Module);
         var commands = parse.Diagnostics.Count == 0 ? parse.Commands : [];
 
         return new CommandFile(
@@ -462,6 +494,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 /// <param name="Path">The file path.</param>
 /// <param name="Text">The file contents.</param>
 internal readonly record struct DslFile(string Path, string Text);
+
+/// <summary>A file with what it takes from its module (035).</summary>
+internal readonly record struct NamedFile(DslFile File, FileNames Names);
 
 /// <summary>Stable pipeline step names used by cacheability tests (research §8).</summary>
 internal static class TrackingNames
@@ -498,6 +533,9 @@ internal static class TrackingNames
 
     /// <summary>The step that parses a command file.</summary>
     public const string ParseCommands = "ParseCommands";
+
+    /// <summary>The step that resolves the names that each module declares.</summary>
+    public const string ProjectNames = "ProjectNames";
 
     /// <summary>The step that loads the migrations and the lock.</summary>
     public const string LoadMigrationFiles = "LoadMigrationFiles";

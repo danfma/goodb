@@ -1,0 +1,171 @@
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Parsing.Migrations;
+
+namespace Goodb.Migrations.Changes.PostgreSql;
+
+/// <summary>
+/// The statements that make each change on PostgreSQL, in the order in which the changes are given (031, piece G).
+/// What a column, a constraint and a foreign key are is written by the renderer of the generated code.
+/// </summary>
+internal static class PostgreSqlChangeSql
+{
+    private static readonly PostgreSqlRenderer Renderer = PostgreSqlRenderer.Instance;
+
+    public static IReadOnlyList<ChangeSql> Write(IEnumerable<SourcedChange> changes) =>
+        [.. changes.SelectMany(x => Write(x.Change, x.Source))];
+
+    private static IEnumerable<ChangeSql> Write(DatabaseChange change, StatementSource source) =>
+        change switch
+        {
+            CreateSchema x => [One(Renderer.Render(new CreateSchemaStatement(x.Schema)), source)],
+            DropSchema x => [One($"DROP SCHEMA {Renderer.Quote(x.Schema)}", source)],
+            RenameSchema x =>
+            [
+                One(
+                    $"ALTER SCHEMA {Renderer.Quote(x.From)} RENAME TO {Renderer.Quote(x.To)}",
+                    source
+                ),
+            ],
+            CreateTable x => [Create(x, source)],
+            DropTable x => [One($"DROP TABLE {Renderer.QualifyTable(x.Table)}", source)],
+            MoveTable x => [One($"{Alter(x.Table)} SET SCHEMA {Renderer.Quote(x.Schema)}", source)],
+            RenameTable x => [One($"{Alter(x.Table)} RENAME TO {Renderer.Quote(x.Name)}", source)],
+            ColumnChange x => Column(x, source),
+            AddConstraint x => [ConstraintSql.Add(x, source)],
+            DropConstraint x => [ConstraintSql.Drop(x, source)],
+            DropConstraintByName x => [ConstraintSql.Drop(x, source)],
+            RenameConstraint x => [ConstraintSql.Rename(x, source)],
+            AddForeignKey x => [ConstraintSql.Add(x, source)],
+            DropForeignKey x => [ConstraintSql.Drop(x, source)],
+            RenameForeignKey x => [ConstraintSql.Rename(x, source)],
+            RunSql x => AsWritten(x, source),
+            _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
+        };
+
+    private static ChangeSql One(string sql, StatementSource source) => new(sql, source);
+
+    private static string Alter(TableRef table) => "ALTER TABLE " + Renderer.QualifyTable(table);
+
+    private static ChangeSql Create(CreateTable change, StatementSource source) =>
+        One(
+            $"CREATE TABLE {Renderer.QualifyTable(change.Table.Table)} ({Renderer.TableElements(change.Table)})",
+            source
+        );
+
+    private static IEnumerable<ChangeSql> Column(ColumnChange change, StatementSource source)
+    {
+        var table = Renderer.QualifyTable(change.Table);
+        var column = Renderer.Quote(change.Column);
+        var alterColumn = $"ALTER TABLE {table} ALTER COLUMN {column}";
+
+        return change switch
+        {
+            AddColumn x => Add(x, source),
+            DropColumn => [One($"ALTER TABLE {table} DROP COLUMN {column}", source)],
+            RenameColumn x =>
+            [
+                One(
+                    $"ALTER TABLE {table} RENAME COLUMN {column} TO {Renderer.Quote(x.Name)}",
+                    source
+                ),
+            ],
+            ChangeColumnType x => Retype(alterColumn, x, source),
+            ChangeColumnDefault x =>
+            [
+                One(
+                    x.Default is null
+                        ? $"{alterColumn} DROP DEFAULT"
+                        : $"{alterColumn} SET DEFAULT {Renderer.DefaultExpression(x.Default)}",
+                    source
+                ),
+            ],
+            RequireColumn x => Require(x, source),
+            MakeColumnOptional => [One($"{alterColumn} DROP NOT NULL", source)],
+            _ => throw new NotSupportedException($"Unknown change: {change.GetType().Name}"),
+        };
+    }
+
+    // The value for the rows that are there is given as a default, which then makes way for that of the column.
+    private static IEnumerable<ChangeSql> Add(AddColumn change, StatementSource source)
+    {
+        var table = Renderer.QualifyTable(change.Table);
+
+        var definition = change.ExistingRows is null
+            ? change.Definition
+            : change.Definition with
+            {
+                Default = change.ExistingRows,
+            };
+
+        var refusal = definition is { NotNull: true, Default: null }
+            ? new RowsThatRefuse(
+                "23502",
+                $"{table} has rows, and they have no value for {Renderer.Quote(change.Column)}.",
+                $"SELECT * FROM {table};"
+            )
+            : null;
+
+        yield return new ChangeSql(
+            $"ALTER TABLE {table} ADD COLUMN {Renderer.ColumnDefinition(definition, tableKey: null)}",
+            source,
+            refusal
+        );
+
+        if (change.ExistingRows is not null)
+        {
+            var alterColumn = $"ALTER TABLE {table} ALTER COLUMN {Renderer.Quote(change.Column)}";
+
+            yield return One(
+                change.Definition.Default is { } standing
+                    ? $"{alterColumn} SET DEFAULT {Renderer.DefaultExpression(standing)}"
+                    : $"{alterColumn} DROP DEFAULT",
+                source
+            );
+        }
+    }
+
+    // Two types may be one of PostgreSQL, as 'Byte' and 'Short', and then nothing runs.
+    private static IEnumerable<ChangeSql> Retype(
+        string alterColumn,
+        ChangeColumnType change,
+        StatementSource source
+    )
+    {
+        var type = Renderer.TypeName(change.To);
+
+        return type == Renderer.TypeName(change.From)
+            ? []
+            : [One($"{alterColumn} TYPE {type}", source)];
+    }
+
+    private static IEnumerable<ChangeSql> Require(RequireColumn change, StatementSource source)
+    {
+        var table = Renderer.QualifyTable(change.Table);
+        var column = Renderer.Quote(change.Column);
+
+        if (change.ExistingRows is { } value)
+        {
+            yield return One(
+                $"UPDATE {table} SET {column} = {Renderer.DefaultExpression(value)} WHERE {column} IS NULL",
+                source
+            );
+        }
+
+        yield return new ChangeSql(
+            $"ALTER TABLE {table} ALTER COLUMN {column} SET NOT NULL",
+            source,
+            new RowsThatRefuse(
+                "23502",
+                $"{table} has rows with no {column}.",
+                $"SELECT * FROM {table} WHERE {column} IS NULL;"
+            )
+        );
+    }
+
+    // One statement at a time, each as written: a driver sends one, and PostgreSQL takes no more of one that it binds.
+    private static IEnumerable<ChangeSql> AsWritten(RunSql change, StatementSource source) =>
+        change
+            .StatementsFor(SqlDialects.PostgreSql)
+            .Select(x => new ChangeSql(x, source, IsAsWritten: true));
+}

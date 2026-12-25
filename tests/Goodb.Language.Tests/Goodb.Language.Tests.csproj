@@ -12,6 +12,11 @@
     <PackageReference Include="TUnit" />
   </ItemGroup>
 
+  <!-- Read by the scanner tests, and by tooling/grammar/validate-grammar.sh. -->
+  <ItemGroup>
+    <None Include="Migrations/sql-block-cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Nothing but the library: the tests hold that it reads GoodbQL without Roslyn. -->
   <ItemGroup>
     <ProjectReference Include="../../src/Goodb.Language/Goodb.Language.csproj" />

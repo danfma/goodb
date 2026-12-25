@@ -193,9 +193,9 @@ internal sealed partial class MigrationParser
             return new UndecidedFill(_tokens.LocationOf(first));
         }
 
-        if (AnnotationReader.StartsNow(_tokens))
+        if (AnnotationReader.StartsCall(_tokens))
         {
-            return Given(AnnotationReader.ReadNow(_tokens, null), first);
+            return Given(AnnotationReader.ReadCall(_tokens, null), first);
         }
 
         if (!StartsLiteral())

@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -23,11 +24,11 @@ internal static class AnnotationArguments
     private static string? CommaFault(Annotation annotation) =>
         annotation.EndsInComma ? "a ',' has an argument after it" : null;
 
-    // The reader writes the one function, 'std::now()', as a value of the kind '::'.
+    // The reader writes a call, of which there is only std::now(), as a value of the kind '::'.
     private static string? FunctionFault(AnnotationDefinition definition, Annotation annotation) =>
         definition.Name != AnnotationCatalog.Default
         && annotation.Arguments.Any(x => x.Kind == TokenKind.DoubleColon)
-            ? "std::now() belongs to '@default' alone"
+            ? $"{NativeFunction.Now.Call} belongs to '@default' alone"
             : null;
 
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)

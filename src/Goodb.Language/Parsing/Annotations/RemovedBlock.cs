@@ -13,9 +13,29 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
     /// </summary>
     public IEnumerable<ConstraintModel> Constraints() =>
         Statements
-            .Select(x => x.Constraint)
+            .Select(x => x.AsAnnotation)
             .OfType<ConstraintModel>()
             .Where(x => ConstraintShape.Expected(x) is null);
+
+    /// <summary>
+    /// The block with no annotation written for what <paramref name="member"/> does not take. What it declares stays,
+    /// to be judged as if the new form had been written.
+    /// </summary>
+    public RemovedBlock HeldTo(PropertyModel member, ConstraintAcceptance takes) =>
+        new([
+            .. Statements.Select(x =>
+                x.Refusal is null
+                && !IsKeyOfTheEntity(x)
+                && x.AsAnnotation is { } constraint
+                && !takes(constraint, member)
+                    ? x.Refused($"as the type '{member.DslType}' does not take '@{x.Name}' so")
+                    : x
+            ),
+        ]);
+
+    /// <summary>The block with no annotation written for what the entity does not take.</summary>
+    public RemovedBlock HeldTo(System.Func<ConstraintModel, bool> takes) =>
+        new([.. Statements.Select(x => x.HeldTo(takes))]);
 
     /// <summary>The statements that belong to the entity: a key with <c>on (…)</c>.</summary>
     public IReadOnlyList<RemovedStatement> OfTheEntity() => [.. Statements.Where(IsKeyOfTheEntity)];

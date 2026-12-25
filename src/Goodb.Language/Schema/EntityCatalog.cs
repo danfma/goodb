@@ -49,8 +49,7 @@ internal sealed class EntityCatalog
         System.StringComparer.Ordinal
     );
 
-    private readonly Dictionary<(string Module, string Name), CatalogEntity> _abstractEntities =
-        new();
+    private readonly Dictionary<(string Module, string Name), CatalogEntity> _templates = new();
 
     /// <summary>The catalog as the units of <paramref name="unitNamespace"/> see it.</summary>
     public EntityCatalog(
@@ -65,7 +64,7 @@ internal sealed class EntityCatalog
 
         var homonyms = new HashSet<string>(
             declarations
-                .Where(x => !x.Entity.IsAbstract)
+                .Where(x => !x.Entity.IsTemplate)
                 .GroupBy(x => x.Entity.Name, System.StringComparer.Ordinal)
                 .Where(x => x.Select(d => d.Schema.ModuleName).Distinct().Count() > 1)
                 .Select(x => x.Key),
@@ -92,6 +91,12 @@ internal sealed class EntityCatalog
         }
     }
 
+    /// <summary>
+    /// Whether what was asked for is an entity that lacks members for a broken alias: what would be found wrong with a
+    /// unit that reaches it follows from the alias (035).
+    /// </summary>
+    public bool ReachedLackingEntity { get; private set; }
+
     /// <summary>The entity <paramref name="name"/> means in <paramref name="module"/>, if it means exactly one.</summary>
     public CatalogEntity? Find(string name, string module)
     {
@@ -100,14 +105,19 @@ internal sealed class EntityCatalog
             return null;
         }
 
-        return byModule.TryGetValue(module, out var own) ? own
+        var found =
+            byModule.TryGetValue(module, out var own) ? own
             : byModule.Count == 1 ? byModule.Values.First()
             : null;
+
+        ReachedLackingEntity |= found is { Model.LacksMembers: true };
+
+        return found;
     }
 
     /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>
-        _abstractEntities.TryGetValue((owner.Module, reference.TargetEntity), out var template)
+        _templates.TryGetValue((owner.Module, reference.TargetEntity), out var template)
             ? template
             : Find(reference.TargetEntity, owner.Module);
 
@@ -115,6 +125,15 @@ internal sealed class EntityCatalog
     public DiagnosticInfo Unresolved(string unitName, string filePath, string name)
     {
         var location = new LocationInfo(filePath, default, default);
+
+        if (!_entities.ContainsKey(name) && IsTrait(name))
+        {
+            return new DiagnosticInfo(
+                DiagnosticDescriptors.TraitAsType,
+                location,
+                new EquatableArray<string>([$"Unit '{unitName}' cannot use", name])
+            );
+        }
 
         return _entities.TryGetValue(name, out var byModule)
             ? new DiagnosticInfo(
@@ -128,6 +147,9 @@ internal sealed class EntityCatalog
                 new EquatableArray<string>([unitName, name])
             );
     }
+
+    private bool IsTrait(string name) =>
+        _templates.Values.Any(x => x.Model.Kind == EntityKind.Trait && x.Model.Name == name);
 
     private void Add(
         SchemaModel schema,
@@ -143,9 +165,9 @@ internal sealed class EntityCatalog
             clrName
         );
 
-        if (entity.IsAbstract)
+        if (entity.IsTemplate)
         {
-            _abstractEntities[(schema.ModuleName, entity.Name)] = catalogued;
+            _templates[(schema.ModuleName, entity.Name)] = catalogued;
 
             return;
         }

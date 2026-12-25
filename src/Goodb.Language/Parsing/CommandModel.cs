@@ -144,9 +144,6 @@ internal enum CommandValueKind
     /// <summary>A numeric literal.</summary>
     NumberLiteral,
 
-    /// <summary>A native function call (e.g. <c>std::now()</c>).</summary>
-    NativeCall,
-
     /// <summary>A reference to a <c>with</c>-bound name (003 FR-021); in a ref/FK context it is the target PK.</summary>
     WithRef,
 
@@ -154,9 +151,9 @@ internal enum CommandValueKind
     Computed,
 }
 
-/// <summary>An assigned value: a parameter reference, a literal, or a native call (FR-008).</summary>
+/// <summary>An assigned value: a parameter reference, a literal, a binding, or an expression (FR-008).</summary>
 /// <param name="Kind">The value kind.</param>
-/// <param name="Text">Parameter name / literal text / native function name (e.g. <c>now</c>).</param>
+/// <param name="Text">Parameter name / literal text / binding name; empty for a computed value.</param>
 /// <param name="Location">Where a parameter, a binding or a literal is written.</param>
 /// <param name="Tree">The expression of a computed value.</param>
 internal sealed record CommandValue(

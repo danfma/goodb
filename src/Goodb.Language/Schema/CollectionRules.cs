@@ -16,7 +16,7 @@ internal static class CollectionRules
     public static IEnumerable<DiagnosticInfo> Problems(IReadOnlyList<EntityModel> entities)
     {
         var elements = entities
-            .Where(x => !x.IsAbstract)
+            .Where(x => !x.IsTemplate)
             .GroupBy(x => x.Name, System.StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.First(), System.StringComparer.Ordinal);
 
@@ -157,7 +157,9 @@ internal static class CollectionRules
 
         var type = GoodbType.From(member.DslType);
 
-        return type.CanOrderList ? null : $"'{name}' is a {type.Name}, which has no order here";
+        return type.CanOrderList
+            ? null
+            : $"'{name}' is a {member.TypeName}, which has no order here";
     }
 
     private static string MissingMemberProblem(string name, EntityModel element) =>
@@ -228,7 +230,7 @@ internal static class CollectionRules
 
         return member.DslType == keyType
             ? null
-            : $"'{name}' is a {member.DslType}, and the keys are {keyType}";
+            : $"'{name}' is a {member.TypeName}, and the keys are {keyType}";
     }
 
     // Two elements of one owner cannot have one key when a unique set of the element is made of the key, the reference
