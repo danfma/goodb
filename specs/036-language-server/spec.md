@@ -59,7 +59,7 @@ The shape of the entry:
 ```csharp
 CheckedProject ProjectCheck.Run(
     IReadOnlyList<ProjectFile> files,
-    GeneratorConfig settings,
+    ProjectSettings settings,
     CancellationToken cancellationToken = default
 )
 

@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Migrations;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Reporting;
 using Goodb.SourceGeneration.Schema;
@@ -68,7 +69,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         "build_property.GoodbNamingConvention",
                         out var naming
                     );
-                    return new GeneratorConfig(
+                    return new ProjectSettings(
                         rootNamespace,
                         projectDir,
                         NamingConventions.Parse(naming),
@@ -419,7 +420,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     private static JudgedMutations OfWholeFile(JudgedMutations judged) =>
         judged.ReachesLackingEntity ? JudgedMutations.Nothing : judged;
 
-    private static SchemaSourceFile SourceOf(DslFile file, GeneratorConfig config) =>
+    private static SchemaSourceFile SourceOf(DslFile file, ProjectSettings config) =>
         new(config.PathInProject(file.Path), file.Text, NamingConventions.Written(config.Naming));
 
     // Each file counts for both kinds of units, whether it has them or not: a name counted and not used costs a hash in
@@ -427,7 +428,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     private static EquatableArray<string> SharedStems(
         IEnumerable<UnitDeclarations> files,
         IEnumerable<DeclaredEntities> entities,
-        GeneratorConfig config
+        ProjectSettings config
     )
     {
         var units = files.SelectMany(file =>

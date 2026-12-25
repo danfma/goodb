@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Reporting;
 using Microsoft.CodeAnalysis;
@@ -18,7 +19,7 @@ internal static class MigrationChecks
 {
     public static void Register(
         IncrementalGeneratorInitializationContext context,
-        IncrementalValueProvider<GeneratorConfig> config
+        IncrementalValueProvider<ProjectSettings> config
     )
     {
         var naming = config.Select(static (x, _) => x.Naming);

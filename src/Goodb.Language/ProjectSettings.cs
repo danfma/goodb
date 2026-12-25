@@ -5,12 +5,15 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration;
 
-/// <summary>Equatable build configuration projected from analyzer config options (FR-046/FR-053).</summary>
+/// <summary>
+/// What a project says of itself to whatever reads its files: in a build, the analyzer config options (FR-046/FR-053).
+/// Equatable, so that the generator stays incremental.
+/// </summary>
 /// <param name="RootNamespace">The consuming project's root namespace, if known.</param>
 /// <param name="ProjectDir">The consuming project's directory, if known.</param>
 /// <param name="Naming">The project-level database naming convention (default snake_case).</param>
 /// <param name="Links">The files that have a <c>Link</c>.</param>
-internal readonly record struct GeneratorConfig(
+internal readonly record struct ProjectSettings(
     string? RootNamespace,
     string? ProjectDir,
     NamingConvention Naming,

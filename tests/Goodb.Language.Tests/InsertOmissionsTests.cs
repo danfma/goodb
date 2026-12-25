@@ -69,7 +69,7 @@ public sealed class InsertOmissionsTests
         var file = ProjectCheck
             .Run(
                 [new ProjectFile("schema/shop.goql", Text)],
-                new GeneratorConfig("", "", NamingConvention.SnakeCase, default)
+                new ProjectSettings("", "", NamingConvention.SnakeCase, default)
             )
             .Files[0];
 

@@ -35,7 +35,7 @@ public sealed class ProjectCheckCancellationTests
         """
     );
 
-    private static readonly GeneratorConfig Settings = new(
+    private static readonly ProjectSettings Settings = new(
         "",
         "",
         NamingConvention.SnakeCase,

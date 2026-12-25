@@ -54,7 +54,7 @@ internal static class ProjectCheck
     /// <exception cref="System.OperationCanceledException">The token was cancelled.</exception>
     public static CheckedProject Run(
         IReadOnlyList<ProjectFile> given,
-        GeneratorConfig settings,
+        ProjectSettings settings,
         CancellationToken cancellationToken = default
     )
     {
@@ -96,7 +96,7 @@ internal static class ProjectCheck
 
     private static List<ParsedFile> Read(
         IEnumerable<ProjectFile> given,
-        GeneratorConfig settings,
+        ProjectSettings settings,
         CancellationToken cancellationToken
     )
     {
@@ -138,7 +138,7 @@ internal static class ProjectCheck
     private static IEnumerable<DiagnosticInfo> ProblemsOfNames(
         IEnumerable<ParsedFile> files,
         IEnumerable<SchemaModel> declared,
-        GeneratorConfig settings
+        ProjectSettings settings
     ) =>
         NamespaceUnits
             .Of(
@@ -151,7 +151,7 @@ internal static class ProjectCheck
     private static IEnumerable<DiagnosticInfo> ProblemsOfUnits(
         ParsedFile file,
         IReadOnlyList<SchemaModel> declared,
-        GeneratorConfig settings,
+        ProjectSettings settings,
         CancellationToken cancellationToken
     )
     {
@@ -160,20 +160,10 @@ internal static class ProjectCheck
         return
         [
             .. QueryJudge
-                .Judge(
-                    QueryFile.Of(file.Path, file.Units),
-                    declared,
-                    settings,
-                    cancellationToken
-                )
+                .Judge(QueryFile.Of(file.Path, file.Units), declared, settings, cancellationToken)
                 .Diagnostics,
             .. MutationJudge
-                .Judge(
-                    CommandFile.Of(file.Path, file.Units),
-                    declared,
-                    settings,
-                    cancellationToken
-                )
+                .Judge(CommandFile.Of(file.Path, file.Units), declared, settings, cancellationToken)
                 .Diagnostics,
         ];
     }
