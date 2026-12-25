@@ -4,7 +4,7 @@ Syntax highlighting and basic language support for GoodbQL (`.goql` files) and i
 
 ## Features
 
-- Syntax highlighting for GoodbQL schema (`.goql`) and query/mutation (`.goql`) files
+- Syntax highlighting for GoodbQL schemas, queries and mutations (`.goql`)
 - Bracket matching and auto-closing
 - Comment toggling
 - Automatic activation — no configuration required
@@ -29,7 +29,7 @@ ends and what a file means.
 ## Installation
 
 1. Install the **GoodbQL** extension from the VS Code Marketplace.
-2. Open any `.goql` or `.goql` file — highlighting works immediately.
+2. Open any `.goql` or `.goqm` file — highlighting works immediately.
 
 ## Development
 
@@ -38,7 +38,7 @@ To work on the extension locally:
 1. Clone the Goodb repository
 2. Open the `tooling/vscode-goodbql/` folder in VS Code
 3. Run the "Extension: Debug" command (F5) to launch an Extension Development Host
-4. Open a `.goql` or `.goql` file to test
+4. Open a `.goql` or `.goqm` file to test
 
 ## Grammar
 

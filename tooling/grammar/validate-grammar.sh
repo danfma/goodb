@@ -101,7 +101,8 @@ if command -v tree-sitter >/dev/null 2>&1; then
   [ "$sources" -gt 0 ] || fail "no .goql file was found in the repository"
 
   # Large-file edge case: synthesize ~2000 entities and confirm it parses.
-  big="$(mktemp -t goodbql-big-XXXX).goql"
+  big_folder="$(mktemp -d)"
+  big="$big_folder/big.goql"
   {
     echo "module big;"
     for i in $(seq 1 2000); do
@@ -110,8 +111,8 @@ if command -v tree-sitter >/dev/null 2>&1; then
   } > "$big"
   ( cd goodbql-tree-sitter && tree-sitter parse "$big" >/dev/null 2>&1 ) \
     && echo "  ✓ parsed large generated file (2000 entities) without errors" \
-    || { rm -f "$big"; fail "parse errors in large generated file"; }
-  rm -f "$big"
+    || { rm -rf "$big_folder"; fail "parse errors in large generated file"; }
+  rm -rf "$big_folder"
 
   # Highlight query must stay valid against the grammar.
   ( cd goodbql-tree-sitter && tree-sitter query src/highlights.scm \
