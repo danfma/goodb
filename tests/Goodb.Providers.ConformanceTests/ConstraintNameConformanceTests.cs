@@ -56,6 +56,7 @@ public sealed class ConstraintNameConformanceTests
 
         await Assert.That(captured.Migration!.IsDestructive).IsFalse();
         await Assert.That(result.Refusal).IsNull();
+
         // The same constraints, by their object ids, under the new names.
         await Assert
             .That(Ids(await database.QueryAsync(Constraints), "member_code_key", "member_code_min"))

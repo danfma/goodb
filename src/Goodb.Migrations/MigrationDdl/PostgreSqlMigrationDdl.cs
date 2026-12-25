@@ -35,15 +35,6 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
         );
     }
 
-    private static string When(string test, string table, string constraint, string statement) =>
-        $"DO $goodb$ BEGIN IF {test} (SELECT 1 FROM pg_constraint WHERE conname = "
-        + Literal(constraint)
-        + " AND conrelid = "
-        + Literal(table)
-        + "::regclass) THEN "
-        + statement
-        + "; END IF; END $goodb$";
-
     protected override string RenderRegexConstraint(ConstraintSnapshot constraint) =>
         "CONSTRAINT "
         + Quote(constraint.Name)
@@ -52,6 +43,15 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
         + " ~ "
         + Literal(constraint.CheckSql ?? string.Empty)
         + ")";
+
+    private static string When(string test, string table, string constraint, string statement) =>
+        $"DO $goodb$ BEGIN IF {test} (SELECT 1 FROM pg_constraint WHERE conname = "
+        + Literal(constraint)
+        + " AND conrelid = "
+        + Literal(table)
+        + "::regclass) THEN "
+        + statement
+        + "; END IF; END $goodb$";
 
     private static string Literal(string text) => "'" + text.Replace("'", "''") + "'";
 }
