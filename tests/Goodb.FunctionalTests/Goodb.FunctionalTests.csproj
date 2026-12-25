@@ -25,8 +25,4 @@
     />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Domain/ folder → generated namespace Goodb.FunctionalTests.Domain.<Module> -->
-    <AdditionalFiles Include="Domain/*.goql" />
-  </ItemGroup>
 </Project>
