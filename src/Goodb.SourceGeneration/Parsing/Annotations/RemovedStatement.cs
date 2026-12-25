@@ -37,6 +37,7 @@ internal sealed record RemovedStatement(
         }
 
         var name = tokens.Advance();
+
         var (arguments, expression, expressionText) = ReadParenthesized(
             tokens,
             isCheck: isConstraint && name.Text == "check"

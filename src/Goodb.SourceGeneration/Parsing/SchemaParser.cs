@@ -151,6 +151,7 @@ internal sealed class SchemaParser
             _tokens.Error(
                 $"unexpected '{TokenStream.Describe(_tokens.Current)}'; expected 'entity', 'abstract', or 'scalar'"
             );
+
             _tokens.Advance();
         }
     }
@@ -163,6 +164,7 @@ internal sealed class SchemaParser
     private void SkipUnitDeclaration()
     {
         var depth = 0;
+
         while (!_tokens.IsAtEnd)
         {
             if (_tokens.Current.Kind == TokenKind.LeftBrace)
@@ -221,6 +223,7 @@ internal sealed class SchemaParser
         _tokens.Expect(TokenKind.RightBrace, "'}' to close the entity body");
 
         var flattened = Flatten(name, nameToken, extends, members);
+
         var model = new EntityModel(
             name,
             new EquatableArray<PropertyModel>([.. flattened.Properties]),
@@ -231,6 +234,7 @@ internal sealed class SchemaParser
             Constraints: new EquatableArray<ConstraintModel>([.. flattened.Constraints]),
             SchemaOverride: declared.Schema ?? schema ?? _moduleSchema
         );
+
         _entitiesByName[name] = model;
 
         return model;
@@ -313,6 +317,7 @@ internal sealed class SchemaParser
                 _tokens.Error(
                     $"unexpected '{TokenStream.Describe(_tokens.Current)}' in entity body"
                 );
+
                 _tokens.Advance();
                 _tokens.SkipStatement();
             }
@@ -685,6 +690,7 @@ internal sealed class SchemaParser
 
         var member =
             $"'{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))}{declaration}'";
+
         var moved = string.Join(" ", block.OfTheEntity().Select(x => x.NewText));
         var text = moved.Length == 0 ? member : $"{member} and '{moved}' before 'entity {entity}'";
 
@@ -780,6 +786,7 @@ internal sealed class SchemaParser
                 _tokens.Error(
                     $"unexpected '{TokenStream.Describe(_tokens.Current)}'; a member ends in ';'"
                 );
+
                 _tokens.Advance();
                 _tokens.SkipStatement();
             }
