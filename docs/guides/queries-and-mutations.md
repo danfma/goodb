@@ -127,6 +127,10 @@ that is stored or returned is rounded, only when it is longer, to the 28 signifi
 functions the provider registers on every connection (`goodb_decimal_*`), so SQL run by another tool on the same file does not have them.
 
 A whole number compared with a `Decimal` is compared exactly, as in C#: `a.n == @x` with `@x = 1.0000000000000000001` is false for `n = 1`.
+A whole number compared with a `Float` or a `Double` is converted to it first, as in C#: `a.n == @x` with a `Float` `@x = 16777216` is
+true for `n = 16777217`. SQLite has no single precision, so the provider registers the function `goodb_single` for it; a `check` that
+compares an `Int` or a `Long` column with a `Float` uses it, and another tool writing to such a table needs it too.
+
 On SQLite, an equality or `in` with an integer column still uses the column's index; `<`, `<=`, `>`, `>=` between an integer column and a
 `Decimal` do not.
 

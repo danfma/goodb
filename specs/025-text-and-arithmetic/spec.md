@@ -51,6 +51,9 @@ fixed at build time, one text per dialect.
   `_mul`, `_div`, `_mod`, `_neg`, `_fit`), because its own operators would use floating point.
 - **FR-003a**: A `Decimal` MUST NOT be compared with a `Float` or a `Double`, between members, parameters or the elements of a list: it is
   a build error, as in C# and as their arithmetic is. A literal is not affected, because it takes the type of the other side.
+- **FR-003b**: A whole number compared with a `Float` or a `Double` is converted to it first, as in C#, on both databases: a `Long` past
+  2^53 equals the `Double` it rounds to, and an `Int` past 2^24 the `Float` it rounds to. The same holds for lists, choices and `check`. A
+  comparison that converts an integer column does not use the column's index.
 - **FR-007b**: A whole number compared with a `Decimal` MUST be compared exactly, as C# does after converting it, on both databases and
   wherever a comparison is written: members, parameters, literals, lists, `min`, `max`, `check`, `update` and `delete`. SQLite would turn
   a `Decimal` into floating point beside an integer column, so the generated SQL makes the whole number a text there. An equality with a

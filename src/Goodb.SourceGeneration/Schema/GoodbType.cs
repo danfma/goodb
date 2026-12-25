@@ -110,6 +110,21 @@ internal readonly record struct GoodbType
             : wider;
     }
 
+    /// <summary>
+    /// Whether a database has to be told how to compare a whole number of this type as a <paramref name="type"/>, to
+    /// answer as C# does: always as a <c>Decimal</c>, and otherwise when <paramref name="type"/> cannot hold every
+    /// value of this one.
+    /// </summary>
+    public bool NeedsConversionToCompareAs(GoodbType type) =>
+        IsInteger
+        && type.Name switch
+        {
+            "Decimal" => true,
+            "Float" => Name is "Int" or "Long",
+            "Double" => Name == "Long",
+            _ => false,
+        };
+
     /// <summary>Whether C# converts a value of this type to <paramref name="target"/> without a cast.</summary>
     public bool ConvertsTo(GoodbType target) =>
         this == target

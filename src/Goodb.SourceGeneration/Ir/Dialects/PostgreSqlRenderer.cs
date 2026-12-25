@@ -61,6 +61,13 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>
         "CAST(" + sql + " AS " + TypeName(to) + ")";
 
+    // PostgreSQL compares a whole number with a numeric exactly and converts a bigint to double precision as C# does,
+    // but it compares an integer with a real in double precision.
+    protected override string RenderComparedWhole(string sql, ComparedWholeExpr whole) =>
+        whole.To.Name == "Float" || (whole.IsComputed && whole.To == GoodbType.Decimal)
+            ? RenderCast(sql, whole.From, whole.To)
+            : sql;
+
     // PostgreSQL chooses the scale of a quotient by the size of its operands. A dividend with more places than any
     // pair of decimals needs makes it exact enough to be rounded once to the places of the language.
     protected override string RenderArithmetic(
@@ -118,7 +125,13 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     )
     {
         var cast = ParameterCast(elementType);
-        var list = cast.Length == 0 ? placeholder : placeholder + cast + "[]";
+        var bound = cast.Length == 0 ? placeholder : placeholder + cast + "[]";
+
+        // The values of the list are converted as a single one would be.
+        var list =
+            type.Name == "Float" && elementType.NeedsConversionToCompareAs(type)
+                ? "CAST(" + bound + " AS " + TypeName(type) + "[])"
+                : bound;
 
         return operand + (negated ? " <> ALL(" : " = ANY(") + list + ")";
     }

@@ -301,3 +301,126 @@ mutation add_quota(@id: Int, @used: Int, @allowed: Decimal, @floor: Int, @ceilin
     q.level = @level
   }
 }
+
+# Whole numbers compared with real numbers, which C# converts them to first.
+entity Gauge {
+  id: Int { constraint primary; }
+  n: Int;
+  l: Long;
+  f: Float;
+  g: Double;
+}
+
+mutation add_gauge(@id: Int, @n: Int, @l: Long, @f: Float, @g: Double) {
+  insert Gauge x {
+    x.id = @id
+    x.n = @n
+    x.l = @l
+    x.f = @f
+    x.g = @g
+  }
+}
+
+query gauges_long_is(@x: Double) {
+  from x in Gauge
+  where x.l == @x
+  order by x.id
+  select x
+}
+
+query gauges_double_is(@x: Long) {
+  from x in Gauge
+  where x.g == @x
+  order by x.id
+  select x
+}
+
+query gauges_long_is_double() {
+  from x in Gauge
+  where x.l == x.g
+  order by x.id
+  select x
+}
+
+query gauges_int_is_float() {
+  from x in Gauge
+  where x.n == x.f
+  order by x.id
+  select x
+}
+
+query gauges_int_is(@x: Float) {
+  from x in Gauge
+  where x.n == @x
+  order by x.id
+  select x
+}
+
+query gauges_float_is(@x: Int) {
+  from x in Gauge
+  where x.f == @x
+  order by x.id
+  select x
+}
+
+query gauges_long_is_float(@x: Float) {
+  from x in Gauge
+  where x.l == @x
+  order by x.id
+  select x
+}
+
+query gauges_long_in(@values: List<Double>) {
+  from x in Gauge
+  where x.l in @values
+  order by x.id
+  select x
+}
+
+query gauges_int_in(@values: List<Float>) {
+  from x in Gauge
+  where x.n in @values
+  order by x.id
+  select x
+}
+
+query gauges_float_in(@values: List<Int>) {
+  from x in Gauge
+  where x.f in @values
+  order by x.id
+  select x
+}
+
+query gauges_double_in(@values: List<Long>) {
+  from x in Gauge
+  where x.g in @values
+  order by x.id
+  select x
+}
+
+query gauges_chosen_is(@x: Float) {
+  from x in Gauge
+  where (x.id > 0 ? x.n : x.f) == @x
+  order by x.id
+  select x
+}
+
+entity Bound {
+  id: Int { constraint primary; }
+  n: Int;
+  f: Float;
+  l: Long;
+  g: Double;
+
+  constraint check (n == f && l == g);
+}
+
+mutation add_bound(@id: Int, @n: Int, @f: Float, @l: Long, @g: Double) {
+  insert Bound b {
+    b.id = @id
+    b.n = @n
+    b.f = @f
+    b.l = @l
+    b.g = @g
+  }
+}
