@@ -556,7 +556,8 @@ and ends in a hash). The column has the type of the key. So a write that refers 
 that does not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`). `on delete`
 cannot be chosen.
 
-A reference to an entity without a key has no foreign key.
+A reference holds the key of its target, so a single reference to an entity without a key is a build error (`ORM166`): mark a
+member of the target with `@primary`, or declare a value member instead. A reference to an abstract entity is an error too (`ORM096`).
 
 - **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the index.
   Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Create it

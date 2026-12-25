@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReferenceKeyTests
 {
     [Test]
-    public async Task Reference_to_an_entity_without_a_key_still_emits_its_mutation()
+    public async Task Reference_to_an_entity_without_a_key_does_not_take_the_generator_down()
     {
         var result = Run(
             """
@@ -21,11 +21,7 @@ public sealed class ReferenceKeyTests
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(result.Diagnostics).IsEmpty();
-
-        await Assert
-            .That(string.Concat(result.GeneratedTrees.Select(x => x.ToString())))
-            .Contains("INSERT INTO \"app\".\"owner\"");
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM166"]);
     }
 
     [Test]

@@ -70,7 +70,7 @@ internal static class SchemaValidator
         );
         diagnostics.AddRange(ReferencesToAbstract(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
-        diagnostics.AddRange(ReferencesToCompositeKeys(entities));
+        diagnostics.AddRange(ReferencesWithoutOneColumnKey(entities));
 
         return diagnostics;
     }
@@ -121,27 +121,46 @@ internal static class SchemaValidator
             .Distinct();
     }
 
-    // A reference is one column, which cannot hold a key of several members. One that is inherited is reported once,
-    // where it is declared.
-    private static IEnumerable<DiagnosticInfo> ReferencesToCompositeKeys(
+    // A reference is one column, which holds a key of one member: it cannot hold several, and there is nothing to hold
+    // without any. One that is inherited is reported once, where it is declared.
+    private static IEnumerable<DiagnosticInfo> ReferencesWithoutOneColumnKey(
         IReadOnlyList<EntityModel> entities
     ) =>
         entities
             .SelectMany(EntityColumns.ToOne)
-            .Select(x => (Reference: x, Target: CompositeKeyTarget(x, entities)))
-            .Where(x => x.Target is not null)
-            .Select(x => HeldByNoColumn(x.Reference, x.Target!))
+            .SelectMany(x => Unholdable(x, entities))
             .Distinct();
 
-    private static EntityModel? CompositeKeyTarget(
+    // An abstract target is refused for that (ORM096), and a missing one for that (ORM002).
+    private static IEnumerable<DiagnosticInfo> Unholdable(
         ReferenceModel reference,
         IReadOnlyList<EntityModel> entities
-    ) =>
-        entities.FirstOrDefault(x =>
-            !x.IsAbstract
-            && x.Name == reference.TargetEntity
-            && EntityColumns.KeyMemberNames(x).Count > 1
+    )
+    {
+        var target = entities.FirstOrDefault(x =>
+            !x.IsAbstract && x.Name == reference.TargetEntity
         );
+
+        if (target is null)
+        {
+            yield break;
+        }
+
+        var keys = EntityColumns.KeyMemberNames(target).Count;
+
+        if (keys > 1)
+        {
+            yield return HeldByNoColumn(reference, target);
+        }
+        else if (keys == 0)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.KeylessReference,
+                reference.TargetLocation,
+                new EquatableArray<string>([reference.Name, target.Name])
+            );
+        }
+    }
 
     private static DiagnosticInfo HeldByNoColumn(ReferenceModel reference, EntityModel target)
     {
