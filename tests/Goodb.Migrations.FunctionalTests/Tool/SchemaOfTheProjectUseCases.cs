@@ -248,9 +248,6 @@ public sealed class SchemaOfTheProjectUseCases
               <packageSources>
                 <add key="local" value="feed" />
               </packageSources>
-              <config>
-                <add key="globalPackagesFolder" value="packages" />
-              </config>
             </configuration>
             """
         );
@@ -267,7 +264,14 @@ public sealed class SchemaOfTheProjectUseCases
             )
         );
 
-        var created = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
+        // Its own packages folder, or the package of an earlier run would stand in for this one. By the variable, which
+        // wins over nuget.config where the machine sets it.
+        var created = await ProcessRun.StartAsync(
+            "dotnet",
+            solution.PathOf("App"),
+            [Repository.ToolAssembly, "migration", "create", "--name", "init"],
+            new Dictionary<string, string?> { ["NUGET_PACKAGES"] = solution.PathOf("packages") }
+        );
 
         await Assert.That(created.ExitCode).IsEqualTo(0).Because(created.Transcript);
 
