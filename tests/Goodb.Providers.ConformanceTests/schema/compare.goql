@@ -322,3 +322,13 @@ query json_by_json_text(x: JsonText) {
 mutation raise_by_long(limit: Long, value: Int) {
   update Sample s where s.int_v <= limit set { s.int_v = value }
 }
+
+# A sum and an average of single precision keep their fractions on both databases (026).
+query float_aggregates(id: Int) {
+  from s in Sample
+  where s.id == id
+  select {
+    total = (from o in Sample where o.id > 0 select o.float_v).Sum(),
+    mean = (from o in Sample where o.id > 0 select o.float_v).Average()
+  }
+}
