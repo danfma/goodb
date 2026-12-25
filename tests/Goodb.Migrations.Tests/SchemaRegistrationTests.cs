@@ -23,6 +23,7 @@ public sealed class SchemaRegistrationTests
         await Assert.That(oneWay.Schemas).IsEquivalentTo(BothSchemas);
         await Assert.That(Tables(oneWay)).IsEquivalentTo(EveryTable);
         await Assert.That(SchemaDiffer.Diff(oneWay, other).IsEmpty).IsTrue();
+
         await Assert
             .That(string.Join(",", Tables(other)))
             .IsEqualTo(string.Join(",", Tables(oneWay)));

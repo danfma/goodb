@@ -181,6 +181,14 @@ internal static class MigrationCommands
                 ? DefaultMigrationsDir
                 : ExistingMigrations(migrationsDir);
 
+        // Before the first migration that is so; from the wrong folder it is a mistake that this says.
+        if (!Directory.Exists(migrations))
+        {
+            await Console.Error.WriteLineAsync(
+                $"There is no folder of migrations '{Path.GetFullPath(migrations)}': no migration was compared."
+            );
+        }
+
         // Comparing the last migration with itself finds no drift: diffing against an empty model would instead report
         // every table as dropped.
         var current = readsSchema
@@ -232,7 +240,9 @@ internal static class MigrationCommands
                 $"Unknown provider '{provider}'. Use 'postgres' or 'sqlite'."
             ),
         };
+
         var chain = MigrationChain.Load(ExistingMigrations(migrationsDir));
+
         var target =
             (
                 migration is null
@@ -246,7 +256,7 @@ internal static class MigrationCommands
     }
 
     private static async Task<SchemaSnapshot> SchemaAsync(ProjectRequest request) =>
-        ProjectSchema.Read(await BuiltProject.OfAsync(request));
+        ProjectSchema.Read(await ProjectBuild.OfAsync(request));
 
     // A folder that is not there holds no migration, which would pass for a database that is up to date.
     private static string ExistingMigrations(string? migrationsDir)

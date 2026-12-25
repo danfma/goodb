@@ -45,10 +45,12 @@ internal static class DotnetCli
         using var process = Start(start);
         var output = new StringBuilder();
         var error = new StringBuilder();
+
         var drained = Task.WhenAll(
             DrainAsync(process.StandardOutput, output),
             DrainAsync(process.StandardError, error)
         );
+
         await process.WaitForExitAsync();
         await Task.WhenAny(drained, Task.Delay(DrainLimit));
 

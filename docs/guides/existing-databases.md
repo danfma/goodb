@@ -110,7 +110,8 @@ goodb migration create --name init
 goodb migration baseline --connection "Host=…;Database=…"
 ```
 
-The same from your own code, where the generated schema is registered:
+The same from your own code, where the generated schema is registered. `Current` holds only the assemblies whose module
+initializer has run, so a schema in a library that your code has not used yet is missing from it; the tool runs them all:
 
 ```csharp
 MigrationRunner.Create(SchemaSnapshotRegistry.Current!, "migrations", "init");

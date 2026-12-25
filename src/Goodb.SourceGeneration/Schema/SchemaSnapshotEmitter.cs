@@ -54,6 +54,7 @@ internal static class SchemaSnapshotEmitter
         sb.AppendLine();
         sb.AppendLine("namespace Goodb.Generated;");
         sb.AppendLine();
+        // The migration tool looks for this name to tell the assemblies that hold a schema.
         sb.AppendLine("internal static class __GoodbSchemaSnapshot");
         sb.AppendLine("{");
         sb.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");

@@ -15,7 +15,7 @@ string[] commands =
     "migration dry-run",
 ];
 
-if (!CommandWords.Name(args, commands))
+if (!CommandWords.Recognizes(args, commands))
 {
     await Console.Error.WriteLineAsync(
         $"Unknown command '{string.Join(' ', args)}'. The commands are: {string.Join(", ", commands)}. See --help."

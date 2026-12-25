@@ -26,15 +26,16 @@ internal static class ProjectSchema
         try
         {
             var project = context.LoadFromAssemblyPath(built.AssemblyPath);
-            var libraries = built
-                .ProjectReferences.Where(x =>
+
+            var holders = built
+                .Dependencies.Where(x =>
                     Path.GetFileNameWithoutExtension(x) != ProjectLoadContext.Shared.Name
                 )
                 .Select(context.LoadFromAssemblyPath)
-                .Where(x => x.GetType(SnapshotType) is not null)
+                .Where(HoldsSchema)
                 .ToList();
 
-            foreach (var assembly in libraries.Prepend(project))
+            foreach (var assembly in holders.Prepend(project))
             {
                 RequireSameAbstractions(assembly);
                 RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
@@ -42,8 +43,8 @@ internal static class ProjectSchema
 
             return SchemaSnapshotRegistry.Current
                 ?? throw new CommandFailedException(
-                    $"'{built.Project.Name}' has no Goodb schema: neither it nor a project it refers to declares an "
-                        + "entity in a .goql file that the Goodb generator reads."
+                    $"'{built.Project.Name}' has no Goodb schema: neither it nor a project or package it refers to declares "
+                        + "an entity in a .goql file that the Goodb generator reads."
                 );
         }
         catch (Exception exception) when (exception is not CommandFailedException)
@@ -54,6 +55,12 @@ internal static class ProjectSchema
             );
         }
     }
+
+    // Of a project or of a package. Looking for the type in an assembly that does not refer to Goodb could fail on
+    // what it does refer to.
+    private static bool HoldsSchema(Assembly assembly) =>
+        assembly.GetReferencedAssemblies().Any(x => x.Name == ProjectLoadContext.Shared.Name)
+        && assembly.GetType(SnapshotType) is not null;
 
     private static void RequireSameAbstractions(Assembly assembly)
     {

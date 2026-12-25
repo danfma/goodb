@@ -153,9 +153,9 @@ entry point. Module initializers that you wrote run too.
 
 ### Schemas In Libraries
 
-The schema of the project and of every project it refers to, directly or not, add up to one schema, so entities may be in a
-library. Each table has to be declared by one assembly. A schema that comes in a NuGet package is not read, and neither is
-that of a project referenced with `Private="false"`, which the build does not copy.
+The schema of the project and of every project and package it refers to, directly or not, add up to one schema, so entities
+may be in a library. Each table has to be declared by one assembly. The schema of a project referenced with
+`Private="false"`, which the build does not copy, is not read.
 
 ### Where The Migrations Are
 
@@ -181,6 +181,9 @@ migrations that is not there, a database that cannot be reached, a refused `appl
 | `has no Goodb schema` | Run it for the project that has the `.goql` files, or one that refers to it |
 | `was built against Goodb.Abstractions …` | Install the tool from the same sources as the project |
 | `which the tool cannot load` | The project targets a newer .NET than the tool runs on, or not .NET at all |
+
+The check of `Goodb.Abstractions` compares assembly versions. Builds of the sources that give the same version are not told
+apart, so install the tool again when you update the sources.
 
 ## Limits
 

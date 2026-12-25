@@ -17,7 +17,8 @@ public static class SchemaSnapshotRegistry
 
     /// <summary>
     /// The snapshot of every registered schema, or <see langword="null"/> if no generated schema is loaded. Its order
-    /// does not depend on the order the assemblies loaded in.
+    /// does not depend on the order the assemblies loaded in. It holds the assemblies whose module initializer has run,
+    /// which a library that nothing has used yet has not.
     /// </summary>
     /// <exception cref="InvalidOperationException">Two registrations declare the same table.</exception>
     public static SchemaSnapshot? Current

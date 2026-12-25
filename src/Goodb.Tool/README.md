@@ -48,7 +48,7 @@ As `dotnet ef` reads a model:
 1. The project is `--project`, or the one `.csproj` of the current folder.
 2. `dotnet build` runs, unless `--no-build`. `dotnet msbuild` then tells the path of the assembly and of what it refers to.
 3. The assembly is loaded in an `AssemblyLoadContext` of its own, which shares `Goodb.Abstractions` with the tool, and the
-   module initializers of the project, and of the projects it refers to that hold a schema, run. They register their
+   module initializers of the project, and of the projects and packages it refers to that hold a schema, run. They register their
    snapshots in `SchemaSnapshotRegistry`, which adds them up. The entry point never runs.
 
 The tool is not published as AOT, so it may use reflection here. The generated code does not.
