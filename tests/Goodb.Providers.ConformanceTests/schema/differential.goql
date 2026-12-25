@@ -132,3 +132,50 @@ mutation delete_picked(@x: String) {
   delete Ticketing c
   where (c.price > 0 ? c.code : c.code) == @x
 }
+
+# Computed values beyond what a decimal holds, in magnitude or in digits.
+entity Magnitude {
+  id: Int { constraint primary; }
+  d: Decimal;
+  e: Decimal;
+}
+
+mutation add_magnitude(@id: Int, @d: Decimal, @e: Decimal) {
+  insert Magnitude m {
+    m.id = @id
+    m.d = @d
+    m.e = @e
+  }
+}
+
+query tenfold_negative() {
+  from m in Magnitude
+  where m.d * 10 < 0
+  order by m.id
+  select m
+}
+
+query tenfold_below() {
+  from m in Magnitude
+  where m.d * 10 < m.e * 100
+  order by m.id
+  select m
+}
+
+query in_tenfold_order() {
+  from m in Magnitude
+  order by m.d * 10, m.id
+  select m
+}
+
+# Both sides have 56 digits, and they differ in the last one.
+query squares_apart() {
+  from m in Magnitude
+  where m.d * m.d < m.e * m.e
+  order by m.id
+  select m
+}
+
+mutation delete_tenfold_negative() {
+  delete Magnitude m where m.d * 10 < 0
+}

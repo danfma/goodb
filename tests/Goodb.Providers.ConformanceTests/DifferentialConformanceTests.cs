@@ -73,6 +73,39 @@ public sealed class DifferentialConformanceTests
         await Assert.That(await session.DeletePicked("nine")).IsEqualTo(1);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_computed_decimal_orders_by_value_at_any_size(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddMagnitude(1, -decimal.MaxValue, 1m);
+        await session.AddMagnitude(2, decimal.MaxValue, 70000000000000000000000000000m);
+        await session.AddMagnitude(3, 8000000000000000000000000000m, 1m);
+
+        await Assert.That(await Ids(session.TenfoldNegative())).IsEqualTo("1");
+        await Assert.That(await Ids(session.TenfoldBelow())).IsEqualTo("1 2");
+        await Assert.That(await Ids(session.InTenfoldOrder())).IsEqualTo("1 3 2");
+        await Assert.That(await session.DeleteTenfoldNegative()).IsEqualTo(1);
+
+        await session.AddMagnitude(
+            4,
+            0.1000000000000000000000000001m,
+            0.1000000000000000000000000002m
+        );
+        await session.AddMagnitude(
+            5,
+            0.1000000000000000000000000002m,
+            0.1000000000000000000000000001m
+        );
+
+        await Assert.That(await Ids(session.SquaresApart())).IsEqualTo("4");
+    }
+
+    private static async Task<string> Ids(IAsyncEnumerable<Magnitude> magnitudes) =>
+        string.Join(" ", (await magnitudes.ToListAsync()).Select(x => x.Id));
+
     private static async Task<string> Ids(IAsyncEnumerable<Ticketing> codes) =>
         string.Join(" ", (await codes.ToListAsync()).Select(x => x.Id));
 
