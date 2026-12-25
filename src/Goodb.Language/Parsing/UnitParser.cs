@@ -2104,7 +2104,7 @@ internal sealed partial class UnitParser
             return ParseShapeBlock(depth: 1) is { } nodes
                 ? whole with
                 {
-                    Shape = new SelectShape(alias, new EquatableArray<ShapeNode>([.. nodes])),
+                    Shape = new SelectShape(new EquatableArray<ShapeNode>([.. nodes])),
                 }
                 : null;
         }

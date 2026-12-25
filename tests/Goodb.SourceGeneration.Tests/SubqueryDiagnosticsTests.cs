@@ -90,9 +90,6 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
-    [Skip("026: a computed key of a distinct result is not taken for the selected value it is")]
-    // The key is compared with what is selected as SQL: each constant is a parameter of its own, each query in
-    // parentheses has aliases of its own, and a computed Decimal is wrapped where it is selected.
     [Arguments("order by a.words * 2 select distinct { v = a.words * 2 }")]
     [Arguments("order by a.price * a.words select distinct { v = a.price * a.words }")]
     [Arguments("order by a.editor.name ?? \"x\" select distinct { v = a.editor.name ?? \"x\" }")]
@@ -102,6 +99,27 @@ public sealed class SubqueryDiagnosticsTests
         await Assert
             .That(UnitRun.Diagnostics($"query q() {{ from a in Article {clauses} }}"))
             .IsEmpty();
+    }
+
+    // The key that chose the page breaks the ties of the new order where it is selected (FR-003).
+    [Test]
+    [Arguments("a.words * 2")]
+    [Arguments("a.words * x")]
+    [Arguments("a.price * a.words")]
+    [Arguments("a.tags.Count()")]
+    public async Task A_computed_key_of_an_earlier_page_stays_a_key_of_the_distinct_result(
+        string key
+    )
+    {
+        var generated = UnitRun.Generated(
+            $"query q(x: Int) {{ from a in Article order by {key} take 4 order by a.title select distinct {{ a.title, v = {key} }} }}"
+        );
+
+        var last = generated.LastIndexOf("ORDER BY ", System.StringComparison.Ordinal);
+        var keys = generated[last..].Split('\n')[0];
+
+        await Assert.That(keys).Contains("\"title\"");
+        await Assert.That(keys).Contains(",");
     }
 
     [Test]

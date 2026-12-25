@@ -84,7 +84,7 @@ public sealed class PredicateDiagnosticsTests
         await Assert
             .That(generated)
             .Contains(
-                "WHERE (\"title\" = $1 OR \"done\") AND NOT (\"words\" < $2) AND (\"done\" OR \"words\" > $3)"
+                "WHERE (\"title\" = $1 OR \"done\") AND NOT (\"words\" < $2) AND (\"done\" OR \"words\" > $2)"
             );
     }
 

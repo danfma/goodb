@@ -528,9 +528,9 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             [.. elementColumns.Expressions.Select(x => new ExpressionItem(x))]
         )
         {
-            Joins = elementJoins,
+            Joins = [.. elementJoins],
             Where = [belongsToOwner],
-            OrderBy = order,
+            OrderBy = [.. order],
             IsOrderTotal = order.Count > 0,
         };
 

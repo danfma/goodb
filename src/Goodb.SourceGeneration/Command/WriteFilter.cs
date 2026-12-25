@@ -56,7 +56,7 @@ internal static class WriteFilter
 
         if (related.Count > 0)
         {
-            own.Add(new ExistsExpr(scope.Joins, related));
+            own.Add(new ExistsExpr([.. scope.Joins], [.. related]));
         }
 
         return own;

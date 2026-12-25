@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -10,6 +11,7 @@ namespace Goodb.SourceGeneration.Parsing;
 /// <see cref="System.Collections.Immutable.ImmutableArray{T}"/>, equality compares contents, not the
 /// underlying reference.
 /// </summary>
+[CollectionBuilder(typeof(EquatableArray), nameof(EquatableArray.Of))]
 internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IReadOnlyList<T>
     where T : IEquatable<T>
 {
@@ -72,4 +74,11 @@ internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IRea
 
     public static bool operator !=(EquatableArray<T> left, EquatableArray<T> right) =>
         !left.Equals(right);
+}
+
+/// <summary>Builds an <see cref="EquatableArray{T}"/> from a collection expression.</summary>
+internal static class EquatableArray
+{
+    public static EquatableArray<T> Of<T>(ReadOnlySpan<T> items)
+        where T : IEquatable<T> => new(items.ToArray());
 }

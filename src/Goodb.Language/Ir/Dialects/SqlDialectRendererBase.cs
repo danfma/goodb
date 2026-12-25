@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir.Dialects;
@@ -466,7 +467,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     // Unconditional conditions come first, so that what follows them knows its keyword.
-    private void ComposeWhere(SqlComposer composer, IReadOnlyList<SqlExpr> where, bool numbered)
+    private void ComposeWhere(SqlComposer composer, EquatableArray<SqlExpr> where, bool numbered)
     {
         var always = where.Where(x => x is not ConditionalExpr).ToList();
 

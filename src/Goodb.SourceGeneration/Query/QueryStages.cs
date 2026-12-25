@@ -80,9 +80,9 @@ internal sealed class QueryStages
 
             var part = new SelectBlock(from, [])
             {
-                Joins = Join(stage.Steps, stage.FilterJoins, stage.OrderJoins),
-                Where = stage.Where,
-                OrderBy = keys,
+                Joins = [.. Join(stage.Steps, stage.FilterJoins, stage.OrderJoins)],
+                Where = [.. stage.Where],
+                OrderBy = [.. keys],
                 Take = stage.Take,
                 Skip = stage.Skip,
             };
@@ -92,21 +92,9 @@ internal sealed class QueryStages
 
         var order = Order(Current, keys);
 
-        // Equal rows of a distinct result are one, so only what it selects can order it. A key that chose an earlier
-        // page and is not selected says nothing of the result where it has keys of its own.
         if (selection.Distinct)
         {
-            if (Current.OrderBy.Count > 0)
-            {
-                var selected = selection
-                    .Items.OfType<ExpressionItem>()
-                    .Select(x => x.Expr)
-                    .ToList();
-
-                order.RemoveAll(x => !Current.OrderBy.Contains(x) && !selected.Contains(x.Expr));
-            }
-
-            order.RemoveAll(x => SourceOrder.Any(source => ReferenceEquals(source, x)));
+            order = OrderOfDistinct(order, selection);
         }
 
         if (Current.IsPaged && selection.ReadsChildren && !selection.Distinct)
@@ -114,11 +102,14 @@ internal sealed class QueryStages
             return Paged(from, alias!, selection, rows, order);
         }
 
-        var block = new SelectBlock(from, selection.Items)
+        var block = new SelectBlock(from, [.. selection.Items])
         {
-            Joins = Join(Current.Steps, selection.Joins, Current.FilterJoins, Current.OrderJoins),
-            Where = Current.Where,
-            OrderBy = order,
+            Joins =
+            [
+                .. Join(Current.Steps, selection.Joins, Current.FilterJoins, Current.OrderJoins),
+            ],
+            Where = [.. Current.Where],
+            OrderBy = [.. order],
             Take = Current.Take,
             Skip = Current.Skip,
             Distinct = selection.Distinct,
@@ -128,6 +119,32 @@ internal sealed class QueryStages
 
         return Over(rows, block, alias);
     }
+
+    // Equal rows of a distinct result are one, so only what it selects can order it. A key that chose an earlier page
+    // and is not selected says nothing of the result where it has keys of its own.
+    private List<SqlOrderExpr> OrderOfDistinct(List<SqlOrderExpr> order, Selection selection)
+    {
+        var selected = SelectedValues(selection.Items);
+        var hasOwnKeys = Current.OrderBy.Count > 0;
+
+        return
+        [
+            .. order
+                .Where(x => !SourceOrder.Any(source => ReferenceEquals(source, x)))
+                .Select(x =>
+                    (Key: x, Value: selected.FirstOrDefault(value => IsKey(value, x.Expr)))
+                )
+                .Where(x => x.Value is not null || !hasOwnKeys || Current.OrderBy.Contains(x.Key))
+                .Select(x => x.Value is null ? x.Key : x.Key with { Expr = x.Value }),
+        ];
+    }
+
+    // A computed Decimal is selected as it fits the type of C#, and the key has to be written as it is selected.
+    private static bool IsKey(SqlExpr selected, SqlExpr key) =>
+        selected == key || (selected is FitExpr fitted && fitted.Operand == key);
+
+    private static List<SqlExpr> SelectedValues(IReadOnlyList<SqlSelectItem> items) =>
+        [.. items.OfType<ExpressionItem>().Select(x => x.Expr)];
 
     // The page is chosen before the collections are read (016 FR-021), by a block with the joins that its
     // conditions and keys need. The block around it sorts again, so it needs those of the keys too.
@@ -141,24 +158,27 @@ internal sealed class QueryStages
     {
         var late = ResultOnly(Current, order);
 
-        var page = new SelectBlock(from, selection.RootItems)
+        var page = new SelectBlock(from, [.. selection.RootItems])
         {
-            Joins = Join(
-                Current.Steps.Where(x => !late.Contains(x)),
-                Current.FilterJoins,
-                Current.OrderJoins
-            ),
-            Where = Current.Where,
-            OrderBy = order,
+            Joins =
+            [
+                .. Join(
+                    Current.Steps.Where(x => !late.Contains(x)),
+                    Current.FilterJoins,
+                    Current.OrderJoins
+                ),
+            ],
+            Where = [.. Current.Where],
+            OrderBy = [.. order],
             Take = Current.Take,
             Skip = Current.Skip,
         };
 
-        var outer = new SelectBlock(from, selection.Items)
+        var outer = new SelectBlock(from, [.. selection.Items])
         {
             // Last, as a late value can read the joins before it.
-            Joins = Join(selection.Joins, Current.OrderJoins, late),
-            OrderBy = order,
+            Joins = [.. Join(selection.Joins, Current.OrderJoins, late)],
+            OrderBy = [.. order],
         };
 
         return BlockSealer.Seal(Over(rows, page, alias), outer, alias);
@@ -223,7 +243,7 @@ internal sealed class QueryStages
     /// </summary>
     public static bool OrdersByWhatIsNotSelected(SelectBlock block)
     {
-        var selected = block.Items.OfType<ExpressionItem>().Select(x => x.Expr).ToList();
+        var selected = SelectedValues(block.Items);
 
         return block.Distinct && block.OrderBy.Any(x => !selected.Contains(x.Expr));
     }

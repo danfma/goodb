@@ -30,15 +30,15 @@ public sealed class CollectionLetCostTests
         await Assert.That(generated).DoesNotContain("__writer.Write(2,");
     }
 
-    // Written apart, two constants are two parameters, as they always were.
     [Test]
-    public async Task Two_constants_that_say_the_same_are_two_parameters()
+    public async Task Two_constants_that_say_the_same_are_one_parameter()
     {
         var generated = UnitRun.Generated(
             "query q() { from a in Article where a.title != \"x\" && a.title != \"x\" select a }"
         );
 
-        await Assert.That(generated).Contains("__writer.Write(2, \"x\")");
+        await Assert.That(generated).Contains("__writer.Write(1, \"x\")");
+        await Assert.That(generated).DoesNotContain("__writer.Write(2,");
     }
 
     // Four times the names allocate far less than the sixteen times that a copy of all of them for each would.

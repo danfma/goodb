@@ -19,9 +19,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 {
     private readonly List<SqlBind> _binds = [];
 
-    // The number of the parameter of each constant. A collection named by 'let' is translated again at each use, and
-    // its constants are bound the first time.
-    private readonly Dictionary<(LiteralExpression Literal, GoodbType Type), int> _constants = [];
+    // The number of the parameter of each value. Uses of the same value share it, so that equal expressions are the
+    // same SQL: a database takes a key of a distinct result only when it is written as what is selected.
+    private readonly Dictionary<(string Value, GoodbType Type, bool IsList), int> _numbers = [];
 
     private VisibleNames _names = VisibleNames.Of(
         new RowSymbol(unit.Alias, unit.Alias, unit.Root, IsRoot: true)
@@ -75,9 +75,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     {
         _binds.RemoveRange(count, _binds.Count - count);
 
-        foreach (var constant in _constants.Where(x => x.Value > count).ToList())
+        foreach (var forgotten in _numbers.Where(x => x.Value > count).ToList())
         {
-            _constants.Remove(constant.Key);
+            _numbers.Remove(forgotten.Key);
         }
     }
 
@@ -640,25 +640,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         };
     }
 
-    // A constant under a condition that can be left out is bound at each use: its parameter may not be there for
-    // another.
-    public override Operand Literal(LiteralExpression literal, GoodbType type)
-    {
-        if (Guards.Count > 0)
-        {
-            return Bind(CSharpLiteral(literal.Text, type), type);
-        }
-
-        if (_constants.TryGetValue((literal, type), out var number))
-        {
-            return new Operand(new ParamExpr(number, type), type);
-        }
-
-        var bound = Bind(CSharpLiteral(literal.Text, type), type);
-        _constants.Add((literal, type), _binds.Count);
-
-        return bound;
-    }
+    public override Operand Literal(LiteralExpression literal, GoodbType type) =>
+        Bind(CSharpLiteral(literal.Text, type), type);
 
     // A text that is no Uuid, date, time or document is told the form of one.
     public override void Refused(
@@ -743,11 +726,25 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return _binds.Count;
     }
 
-    private Operand Bind(string value, GoodbType type, bool isList = false)
+    private Operand Bind(string value, GoodbType type, bool isList = false) =>
+        new(new ParamExpr(Number(value, type, isList), type), type);
+
+    // A value under a condition that can be left out is bound at each use: its parameter may not be there for another.
+    private int Number(string value, GoodbType type, bool isList)
     {
+        if (Guards.Count == 0 && _numbers.TryGetValue((value, type, isList), out var number))
+        {
+            return number;
+        }
+
         _binds.Add(new SqlBind(ValueConversion.Bind(type, value), Guards, isList));
 
-        return new Operand(new ParamExpr(_binds.Count, type), type);
+        if (Guards.Count == 0)
+        {
+            _numbers.Add((value, type, isList), _binds.Count);
+        }
+
+        return _binds.Count;
     }
 
     private static DiagnosticDescriptor? FormRefusal(GoodbType? expected) =>

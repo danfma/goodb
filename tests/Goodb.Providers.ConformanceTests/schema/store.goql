@@ -834,3 +834,36 @@ query first_orders_by_owner() {
   order by o.customer.id
   select distinct { o.id, owner = o.customer.id }
 }
+
+# A computed key of a distinct result is the value it selects: a constant, a parameter, a Decimal and a collection.
+query distinct_scaled_quantities(factor: Int) {
+  from o in Order
+  order by o.quantity * factor descending
+  select distinct { scaled = o.quantity * factor }
+}
+
+query distinct_order_values() {
+  from o in Order
+  order by o.total * o.quantity
+  select distinct { value = o.total * o.quantity }
+}
+
+query distinct_order_codes() {
+  from o in Order
+  order by o.code ?? "-"
+  select distinct { code = o.code ?? "-" }
+}
+
+query distinct_order_counts() {
+  from c in Customer
+  order by c.orders.Count(o => o.quantity > 1) descending
+  select distinct { count = c.orders.Count(o => o.quantity > 1) }
+}
+
+query largest_quantities_by_owner(factor: Int) {
+  from o in Order
+  order by o.quantity * factor descending
+  take 4
+  order by o.customer.id
+  select distinct { owner = o.customer.id, scaled = o.quantity * factor }
+}

@@ -29,6 +29,32 @@ public sealed class LetConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task A_distinct_result_is_ordered_by_a_value_it_computes(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var scaled = await session.DistinctScaledQuantities(2).ToListAsync();
+        var values = await session.DistinctOrderValues().ToListAsync();
+        var codes = await session.DistinctOrderCodes().ToListAsync();
+        var counts = await session.DistinctOrderCounts().ToListAsync();
+        var largest = await session.LargestQuantitiesByOwner(2).ToListAsync();
+
+        await Assert.That(string.Join(",", scaled.Select(x => x.Scaled))).IsEqualTo("10,8,6,4,2");
+        await Assert
+            .That(values.Select(x => x.Value).SequenceEqual([0.50m, 0.90m, 10.10m, 40.40m, 400m]))
+            .IsTrue();
+        await Assert.That(string.Join(",", codes.Select(x => x.Code))).IsEqualTo("-,A,B,Z");
+        await Assert.That(string.Join(",", counts.Select(x => x.Count))).IsEqualTo("3,1,0");
+        await Assert
+            .That(string.Join(",", largest.Select(x => $"{x.Owner}:{x.Scaled}")))
+            .IsEqualTo("1:10,1:6,1:4,2:8");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_value_is_used_in_every_later_clause(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
@@ -38,13 +64,25 @@ public sealed class LetConformanceTests
         var rows = await session.PricedOrders(factor: 2m, least: 1m).ToListAsync();
 
         await Assert
-            .That(string.Join(";", rows.Select(x => $"{x.Id}:{x.Gross:0.##}:{x.Again:0.##}")))
+            .That(
+                string.Join(
+                    ";",
+                    rows.Select(x =>
+                        FormattableString.Invariant($"{x.Id}:{x.Gross:0.##}:{x.Again:0.##}")
+                    )
+                )
+            )
             .IsEqualTo("4:200:400;2:40.4:80.8;1:20.2:40.4");
 
         var page = await session.PricedPage(factor: 3m, take: 2).ToListAsync();
 
         await Assert
-            .That(string.Join(";", page.Select(x => $"{x.Id}:{x.Gross:0.##}")))
+            .That(
+                string.Join(
+                    ";",
+                    page.Select(x => FormattableString.Invariant($"{x.Id}:{x.Gross:0.##}"))
+                )
+            )
             .IsEqualTo("4:300;2:60.6");
     }
 
@@ -84,7 +122,14 @@ public sealed class LetConformanceTests
 
             await Assert
                 .That(
-                    string.Join(";", rows.Select(x => $"{x.Id}:{x.Count}:{x.Total:0.##}:{x.Again}"))
+                    string.Join(
+                        ";",
+                        rows.Select(x =>
+                            FormattableString.Invariant(
+                                $"{x.Id}:{x.Count}:{x.Total:0.##}:{x.Again}"
+                            )
+                        )
+                    )
                 )
                 .IsEqualTo("1:2:10.4:2");
         }

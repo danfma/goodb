@@ -25,9 +25,9 @@ public sealed class QueryInParenthesesConformanceTests
                 string.Join(
                     "|",
                     rows.Select(x =>
-                        $"{x.Name} recent={string.Join(",", x.Recent.Select(o => $"{o.Id}@{o.Day.Month}:{o.Total:0.##}"))}"
+                        $"{x.Name} recent={string.Join(",", x.Recent.Select(o => FormattableString.Invariant($"{o.Id}@{o.Day.Month}:{o.Total:0.##}")))}"
                         + $" codes={string.Join(",", x.Codes)}"
-                        + $" costs={string.Join(",", x.Costs.Select(o => $"{o.Id}:{o.Cost:0.##}:{o.Owner}"))}"
+                        + $" costs={string.Join(",", x.Costs.Select(o => FormattableString.Invariant($"{o.Id}:{o.Cost:0.##}:{o.Owner}")))}"
                     )
                 )
             )
@@ -54,7 +54,7 @@ public sealed class QueryInParenthesesConformanceTests
                 string.Join(
                     "|",
                     rows.Select(x =>
-                        $"{x.Name} {string.Join(",", x.Big.Select(t => $"{t:0.##}"))}"
+                        $"{x.Name} {string.Join(",", x.Big.Select(t => FormattableString.Invariant($"{t:0.##}")))}"
                         + $" {x.Same.Count}"
                         + $" {string.Join(",", x.First.Select(o => $"{o.Id}:{o.Code}:{o.Customer.Name}"))}"
                     )
@@ -80,7 +80,7 @@ public sealed class QueryInParenthesesConformanceTests
                     "|",
                     rows.Select(x =>
                         $"{x.Id} {string.Join(",", x.Codes)}"
-                        + $" {string.Join(",", x.All.Select(t => $"{t:0.##}"))}"
+                        + $" {string.Join(",", x.All.Select(t => FormattableString.Invariant($"{t:0.##}")))}"
                         + $" {string.Join(",", x.Peers.Order())}"
                     )
                 )

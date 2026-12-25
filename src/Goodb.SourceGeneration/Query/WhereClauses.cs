@@ -46,7 +46,7 @@ internal static class WhereClauses
             if (condition is not null)
             {
                 conditions.Add(
-                    guards.Count > 0 ? new ConditionalExpr(condition, guards) : condition
+                    guards.Count > 0 ? new ConditionalExpr(condition, [.. guards]) : condition
                 );
             }
         }

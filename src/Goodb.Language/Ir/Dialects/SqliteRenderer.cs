@@ -401,11 +401,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             )
             .ToList();
 
-        var step = new SelectBlock(block.From, []) { Joins = inStep, Where = applied };
+        var step = new SelectBlock(block.From, []) { Joins = [.. inStep], Where = [.. applied] };
 
         var root = block.From.Alias!;
 
-        var around = block with { Joins = after, Where = [.. block.Where.Except(applied)] };
+        var around = block with { Joins = [.. after], Where = [.. block.Where.Except(applied)] };
 
         var lowered = BlockSealer.Seal(
             step,

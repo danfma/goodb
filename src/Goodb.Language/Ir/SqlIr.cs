@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Ir;
@@ -259,12 +260,12 @@ internal sealed record LogicalExpr(LogicalOperator Operator, SqlExpr Left, SqlEx
 internal sealed record NotExpr(SqlExpr Operand) : SqlExpr;
 
 /// <summary>A condition of <c>WHERE</c> that applies only when every parameter in <paramref name="Guards"/> was supplied.</summary>
-internal sealed record ConditionalExpr(SqlExpr Condition, IReadOnlyList<string> Guards) : SqlExpr;
+internal sealed record ConditionalExpr(SqlExpr Condition, EquatableArray<string> Guards) : SqlExpr;
 
 /// <summary><c>IN</c> over values fixed by the unit; an empty list matches nothing.</summary>
 internal sealed record InExpr(
     SqlExpr Operand,
-    IReadOnlyList<SqlExpr> Items,
+    EquatableArray<SqlExpr> Items,
     bool Negated,
     GoodbType Type
 ) : SqlExpr;
@@ -277,8 +278,8 @@ internal sealed record InListExpr(SqlExpr Operand, ParamExpr List, bool Negated,
 /// Whether the joined sources, which are correlated with the row of the enclosing statement, meet every condition.
 /// </summary>
 internal sealed record ExistsExpr(
-    IReadOnlyList<SqlJoinClause> Joins,
-    IReadOnlyList<SqlExpr> Conditions
+    EquatableArray<SqlJoinClause> Joins,
+    EquatableArray<SqlExpr> Conditions
 ) : SqlExpr;
 
 /// <summary>Parentheses the author wrote.</summary>
@@ -373,7 +374,7 @@ internal sealed record SqlJoin(TableSource Target, JoinKind Kind, SqlExpr On) : 
 internal sealed record ComputeJoin(string Alias, string Name, SqlExpr Value) : SqlJoinClause
 {
     /// <summary>The conditions written before the value, which is computed only for the rows they keep.</summary>
-    public IReadOnlyList<SqlExpr> After { get; init; } = [];
+    public EquatableArray<SqlExpr> After { get; init; } = [];
 }
 
 /// <summary>What a SELECT returns, in ordinal order.</summary>
@@ -402,7 +403,7 @@ internal sealed record SqlOrderExpr(SqlExpr Expr, bool Descending, GoodbType Typ
 /// <param name="Alias">The name the collection has in the statement around it.</param>
 internal sealed record CollectionItem(SelectBlock Rows, string Alias) : SqlSelectItem
 {
-    public IReadOnlyList<SqlExpr> Columns { get; } =
+    public EquatableArray<SqlExpr> Columns { get; } =
     [.. Rows.Items.Select(x => ((ExpressionItem)x).Expr)];
 }
 
@@ -410,14 +411,14 @@ internal sealed record CollectionItem(SelectBlock Rows, string Alias) : SqlSelec
 /// A SELECT, and a source of rows for another one: a <c>FROM</c>, joins, items, a conjunctive WHERE, ORDER BY and a
 /// page. Every query is one of these, and so is what a query in parentheses reads.
 /// </summary>
-internal sealed record SelectBlock(RowSource From, IReadOnlyList<SqlSelectItem> Items)
+internal sealed record SelectBlock(RowSource From, EquatableArray<SqlSelectItem> Items)
     : SqlStatement
 {
-    public IReadOnlyList<SqlJoinClause> Joins { get; init; } = [];
+    public EquatableArray<SqlJoinClause> Joins { get; init; } = [];
 
-    public IReadOnlyList<SqlExpr> Where { get; init; } = [];
+    public EquatableArray<SqlExpr> Where { get; init; } = [];
 
-    public IReadOnlyList<SqlOrderExpr> OrderBy { get; init; } = [];
+    public EquatableArray<SqlOrderExpr> OrderBy { get; init; } = [];
 
     public SqlLimit? Take { get; init; }
 
@@ -464,4 +465,4 @@ internal sealed record AggregateExpr(
 internal sealed record NotTrueExpr(SqlExpr Condition) : SqlExpr;
 
 /// <summary>The place of a row in the order of its block, which a collection is aggregated by.</summary>
-internal sealed record RowNumberExpr(IReadOnlyList<SqlOrderExpr> OrderBy) : SqlExpr;
+internal sealed record RowNumberExpr(EquatableArray<SqlOrderExpr> OrderBy) : SqlExpr;

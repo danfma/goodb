@@ -197,9 +197,8 @@ internal sealed record SelectedMember(string Name, LocationInfo? Location);
 /// A root-object select shape: <c>select alias { node, ref: { … } }</c> (009 US1). The result type is a
 /// generated nested immutable record matching the shape.
 /// </summary>
-/// <param name="RootAlias">The shaped root alias (the <c>a</c> in <c>select a { … }</c>).</param>
 /// <param name="Nodes">The shape members, in source order.</param>
-internal sealed record SelectShape(string RootAlias, EquatableArray<ShapeNode> Nodes);
+internal sealed record SelectShape(EquatableArray<ShapeNode> Nodes);
 
 /// <summary>
 /// One member of a shape: a scalar field (<see cref="IsRef"/> false), the shape of a reference or of a collection

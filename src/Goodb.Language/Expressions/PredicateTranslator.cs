@@ -455,7 +455,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             return null;
         }
 
-        var sql = new InExpr(operand.Sql, items, membership.Negated, operand.Type);
+        var sql = new InExpr(operand.Sql, [.. items], membership.Negated, operand.Type);
 
         return new Operand(sql, GoodbType.Bool) { CanBeNull = operand.CanBeNull };
     }
