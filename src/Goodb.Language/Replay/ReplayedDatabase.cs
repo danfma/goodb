@@ -22,7 +22,8 @@ internal sealed class ReplayedDatabase
         StringComparer.Ordinal
     );
 
-    private readonly ReferrerIndex _referrers = new();
+    private readonly ReferenceBindings _references = new();
+    private readonly TableIndex _tables = new();
     private readonly KeptRecords _kept = new();
     private readonly HashSet<ReplayedEntity> _changed = [];
 
@@ -38,8 +39,17 @@ internal sealed class ReplayedDatabase
 
     public IReadOnlyList<ReplayedModule> Modules => _modules;
 
+    /// <summary>Which entity each reference means.</summary>
+    public ReferenceBindings References => _references;
+
     /// <summary>What the qualified name of an entity that no longer has it was last through.</summary>
     public Dictionary<QualifiedEntityName, Trace> Gone { get; } = [];
+
+    public ReplayedEntity? Find(QualifiedEntityName name) =>
+        Module(name.Module) is { } module
+        && module.Entities.TryGetValue(name.Entity, out var entity)
+            ? entity
+            : null;
 
     public ReplayedModule? Module(string name) =>
         _modulesByName.TryGetValue(name, out var module) ? module : null;
@@ -114,8 +124,9 @@ internal sealed class ReplayedDatabase
     {
         var entity = new ReplayedEntity(++_order, module, model) { Touched = touch };
         module.Entities.Add(model.Name, entity);
-        module.Put(entity.Id, model);
-        _referrers.Add(entity);
+        Place(entity);
+        _references.Follow(entity);
+        _references.Arrived(entity);
         _changed.Add(entity);
 
         return entity;
@@ -123,10 +134,9 @@ internal sealed class ReplayedDatabase
 
     public void Replace(ReplayedEntity entity, EntityModel model, Touch touch)
     {
-        _referrers.Remove(entity);
         entity.Model = model;
         entity.Touched = touch;
-        _referrers.Add(entity);
+        _references.Follow(entity);
         Place(entity);
         _changed.Add(entity);
     }
@@ -136,11 +146,9 @@ internal sealed class ReplayedDatabase
     {
         var old = entity.QualifiedName;
         var oldModule = entity.Module;
-        var oldName = entity.Name;
-        var referrers = Referrers(oldModule, oldName);
+        var referrers = _references.Of(entity);
 
-        _referrers.Remove(entity);
-        oldModule.Entities.Remove(oldName);
+        oldModule.Entities.Remove(entity.Name);
 
         if (oldModule != module)
         {
@@ -151,29 +159,28 @@ internal sealed class ReplayedDatabase
         entity.Model = entity.Model with { Name = name };
         entity.Touched = touch;
         module.Entities.Add(name, entity);
-        _referrers.Add(entity);
+
+        // Those that mean it are written with its new name, before anything reads them by it.
+        foreach (var referrer in referrers.GroupBy(x => x.Owner))
+        {
+            var owner = referrer.Key;
+            var members = new HashSet<string>(referrer.Select(x => x.Member));
+            owner.Model = Retargeted(owner.Model, members, name);
+            Place(owner);
+            _changed.Add(owner);
+        }
+
         Place(entity);
+        _references.Follow(entity);
+        _references.Arrived(entity);
         _changed.Add(entity);
-
-        if (name != oldName)
-        {
-            foreach (var referrer in referrers)
-            {
-                Replace(referrer, Retargeted(referrer.Model, oldName, name), referrer.Touched);
-            }
-        }
-        else
-        {
-            _changed.UnionWith(referrers);
-        }
-
         _kept.Relocate(entity);
         Retarget(old, new KeptTarget(entity.QualifiedName, name));
     }
 
-    /// <summary>The entities that have a reference to that name in that module.</summary>
-    public IReadOnlyList<ReplayedEntity> Referrers(ReplayedModule module, string name) =>
-        _referrers.Of(module, name);
+    /// <summary>The entities that have a reference that means that one.</summary>
+    public IEnumerable<ReplayedEntity> Referrers(ReplayedEntity target) =>
+        _references.Of(target).Select(x => x.Owner).Distinct();
 
     public void Keep(ReplayedEntity entity, List<KeptColumn> references, string since, Touch touch)
     {
@@ -182,7 +189,7 @@ internal sealed class ReplayedDatabase
         entity.Touched = touch;
         Place(entity);
         _changed.Add(entity);
-        _changed.UnionWith(Referrers(entity.Module, entity.Name));
+        _changed.UnionWith(Referrers(entity));
     }
 
     public void Restore(ReplayedEntity entity, Touch touch)
@@ -196,9 +203,10 @@ internal sealed class ReplayedDatabase
 
     public void Drop(ReplayedEntity entity)
     {
-        var referrers = Referrers(entity.Module, entity.Name);
+        var referrers = Referrers(entity).ToList();
 
-        _referrers.Remove(entity);
+        _references.ReleaseAll(entity);
+        _tables.Remove(entity);
         _kept.Drop(entity);
         entity.Module.Entities.Remove(entity.Name);
         entity.Module.Take(entity.Id);
@@ -229,6 +237,7 @@ internal sealed class ReplayedDatabase
         _changed.Add(entity);
     }
 
+    /// <summary>Records a kept column that changed, of a member or of a reference of a kept entity.</summary>
     public void ChangeColumn(ReplayedEntity entity, KeptColumn column, Touch touch)
     {
         _kept.Change(entity, column);
@@ -247,9 +256,20 @@ internal sealed class ReplayedDatabase
     public void DropKeptReference(ReplayedEntity entity, string member) =>
         _kept.RemoveReference(entity, member);
 
-    /// <summary>The kept entity whose table is <paramref name="table"/> on either database, other than that one.</summary>
-    public ReplayedEntity? KeptHolding(TableRef table, ReplayedEntity? other = null) =>
-        _kept.Holding(table, other);
+    /// <summary>A kept entity whose table is <paramref name="table"/> on either database.</summary>
+    public ReplayedEntity? KeptHolding(TableRef table) =>
+        _tables.Holding(table).FirstOrDefault(x => x.IsKept);
+
+    /// <summary>
+    /// Another entity in the table of that one, where one of the two is kept. Two live ones may share a table between
+    /// two statements, as they exchange theirs; a kept table is one that nothing else is in at any point.
+    /// </summary>
+    public ReplayedEntity? SharingAKeptTable(ReplayedEntity entity) =>
+        _tables
+            .Sharing(entity)
+            .Where(x => entity.IsKept || x.IsKept)
+            .OrderBy(x => x.Id)
+            .FirstOrDefault();
 
     public TableRef TableOf(ReplayedEntity entity) => TableOf(entity.Module, entity.Model);
 
@@ -276,12 +296,14 @@ internal sealed class ReplayedDatabase
         );
     }
 
-    // Puts the entity where its state says: among the live ones of its module, or among the kept.
+    // Puts the entity where its state says: in its table, and among the live ones of its module or among the kept.
     private void Place(ReplayedEntity entity)
     {
+        _tables.Set(entity, TableOf(entity));
+
         if (entity.IsKept)
         {
-            _kept.Place(entity, TableOf(entity));
+            _kept.Place(entity);
         }
         else
         {
@@ -289,18 +311,13 @@ internal sealed class ReplayedDatabase
         }
     }
 
-    // The declarations of the live entities stay as they are, so only the kept ones are placed again.
     private void MovingTables(ReplayedModule module, Touch touch, Action change)
     {
         change();
 
-        foreach (var entity in module.Entities.Values.Where(x => x.IsKept).OrderBy(x => x.Id))
+        foreach (var entity in module.Entities.Values.OrderBy(x => x.Id))
         {
             Place(entity);
-        }
-
-        foreach (var entity in module.Entities.Values)
-        {
             entity.Touched = touch;
             _changed.Add(entity);
         }
@@ -309,12 +326,12 @@ internal sealed class ReplayedDatabase
     private void Retarget(QualifiedEntityName from, KeptTarget to) =>
         _kept.Retarget(new Dictionary<QualifiedEntityName, KeptTarget> { [from] = to });
 
-    private static EntityModel Retargeted(EntityModel model, string from, string to) =>
+    private static EntityModel Retargeted(EntityModel model, HashSet<string> members, string to) =>
         model with
         {
             References = new EquatableArray<ReferenceModel>([
                 .. model.References.Select(x =>
-                    x.TargetEntity == from ? x with { TargetEntity = to } : x
+                    members.Contains(x.Name) ? x with { TargetEntity = to } : x
                 ),
             ]),
         };

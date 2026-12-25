@@ -164,29 +164,14 @@ internal static class ModuleStatements
         ChangeStatement statement
     )
     {
-        var database = migration.Database;
-
-        if (!database.HasKept)
+        if (!migration.Database.HasKept)
         {
             return false;
         }
 
-        var clash = module
-            .Entities.Values.Where(x => !x.IsKept)
-            .OrderBy(x => x.Id)
-            .Select(x => (Entity: x, Kept: database.KeptHolding(database.TableOf(x), x)))
-            .FirstOrDefault(x => x.Kept is not null);
-
-        if (clash.Kept is null)
-        {
-            return false;
-        }
-
-        migration.Refuse(
-            statement.Location,
-            $"'{clash.Entity.Name}' would have the table of the kept entity '{clash.Kept.Name}'."
-        );
-
-        return true;
+        return module
+            .Entities.Values.OrderBy(x => x.Id)
+            .ToList()
+            .Any(x => EntityStatements.RefuseKeptTable(migration, x, statement.Location));
     }
 }

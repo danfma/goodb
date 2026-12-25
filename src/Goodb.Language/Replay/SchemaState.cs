@@ -36,7 +36,7 @@ internal sealed record KeptModule(string Name, string? Schema, string Since);
 /// <param name="Default">The <c>@default</c> that stays on the column, or none.</param>
 /// <param name="IsConcurrency">Whether it was a <c>@concurrency</c> member, whose column keeps a default of 0.</param>
 /// <param name="Target">What a reference referred to; none for a member that held a value.</param>
-/// <param name="Unique">The name of the <c>unique</c> over it alone, when one stays.</param>
+/// <param name="Uniques">The names of the <c>unique</c> constraints over it alone, which stay.</param>
 /// <param name="Since">The migration that kept it.</param>
 internal sealed record KeptColumn(
     string Module,
@@ -47,7 +47,7 @@ internal sealed record KeptColumn(
     MemberDefault? Default,
     bool IsConcurrency,
     KeptTarget? Target,
-    string? Unique,
+    EquatableArray<string> Uniques,
     string Since
 );
 

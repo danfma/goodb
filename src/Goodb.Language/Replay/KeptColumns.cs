@@ -37,7 +37,7 @@ internal static class KeptColumns
             property.Default,
             property.IsConcurrency,
             Target: null,
-            UniqueOverAlone(entity, name, convention),
+            UniquesOverAlone(entity, name, convention),
             migration.Label
         );
     }
@@ -81,26 +81,22 @@ internal static class KeptColumns
             Default: null,
             IsConcurrency: false,
             new KeptTarget(target.QualifiedName, target.Name),
-            UniqueOverAlone(entity, reference.Name, convention),
+            UniquesOverAlone(entity, reference.Name, convention),
             migration.Label
         );
     }
 
-    // The name of the 'unique' over the member alone, which stays with its column.
-    private static string? UniqueOverAlone(
+    // The names of each 'unique' over the member alone, which stay with its column.
+    private static EquatableArray<string> UniquesOverAlone(
         ReplayedEntity entity,
         string member,
         NamingConvention convention
-    )
-    {
-        var found = entity
-            .Model.Constrained()
-            .FirstOrDefault(x =>
-                MemberDeclarations.IsUniqueOverAlone(x.Constraint, x.Owner, member)
-            );
-
-        return found.Constraint is null
-            ? null
-            : entity.Model.NameOf(found.Constraint, found.Owner, convention);
-    }
+    ) =>
+        new([
+            .. entity
+                .Model.Constrained()
+                .Where(x => MemberDeclarations.IsUniqueOverAlone(x.Constraint, x.Owner, member))
+                .Select(x => entity.Model.NameOf(x.Constraint, x.Owner, convention))
+                .Distinct(System.StringComparer.Ordinal),
+        ]);
 }

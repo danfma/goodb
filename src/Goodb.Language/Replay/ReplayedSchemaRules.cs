@@ -27,7 +27,7 @@ internal sealed class ReplayedSchemaRules
     /// <summary>Applies the rules, once every statement of <paramref name="migration"/> has been applied.</summary>
     public void Check(ReplayedMigration migration)
     {
-        var changed = TakeAffected(migration);
+        var changed = TakeAffected();
 
         var live = changed
             .Where(x => !x.IsKept && !x.IsDropped)
@@ -57,10 +57,9 @@ internal sealed class ReplayedSchemaRules
     }
 
     // What changed, and those that refer to what became something else to them.
-    private List<ReplayedEntity> TakeAffected(ReplayedMigration migration)
+    private List<ReplayedEntity> TakeAffected()
     {
         var changed = new HashSet<ReplayedEntity>(_database.TakeChanged());
-        changed.UnionWith(migration.Bindings.Keys.Select(x => x.Owner));
 
         foreach (var entity in changed.ToList())
         {
@@ -69,7 +68,7 @@ internal sealed class ReplayedSchemaRules
             if (!_asTargets.TryGetValue(entity, out var before) || before != asTarget)
             {
                 _asTargets[entity] = asTarget;
-                changed.UnionWith(_database.Referrers(entity.Module, entity.Name));
+                changed.UnionWith(_database.Referrers(entity));
             }
         }
 
@@ -103,13 +102,19 @@ internal sealed class ReplayedSchemaRules
             foreach (var reference in EntityColumns.ToOne(entity.Model))
             {
                 var target = migration.Reached(entity, reference, out var problem);
+                entity.Module.Entities.TryGetValue(reference.TargetEntity, out var named);
 
-                if (target is null)
+                if (target is null || target.Module != entity.Module)
                 {
                     // Told at the last statement that had a part in it: the one that moved or replaced the target.
-                    migration.Bindings.TryGetValue((entity, reference.Name), out var bound);
-                    entity.Module.Entities.TryGetValue(reference.TargetEntity, out var named);
-                    migration.Refuse(Latest(entity, bound, named), problem);
+                    migration.Refuse(
+                        Latest(entity, target, named),
+                        target is null ? problem
+                            : named is null ? ReplayedMigration.NotInModule(entity, reference)
+                            : $"{entity.Name}.{reference.Name} referred to {target.QualifiedName}, and its name "
+                                + $"now means another entity of module '{entity.Module.Name}'; drop or keep the "
+                                + "member first."
+                    );
                 }
                 else if (target.IsKept)
                 {
@@ -123,40 +128,57 @@ internal sealed class ReplayedSchemaRules
         }
     }
 
-    // The rules of one schema file, over the entity and as much of each target as they read.
+    // The rules of one schema file, over the entity and as much of each target as they read. What is wrong is told at
+    // the last statement that touched the entity, or a target that the rule is about, when that one came later.
     private void CheckDeclaration(ReplayedMigration migration, ReplayedEntity entity)
     {
-        var targets = Targets(entity);
+        var targets = Targets(entity).Where(x => x != entity).ToList();
+        var stubs = targets.Select(x => KeyOnly(x.Model)).ToList();
+        var problems = Problems(entity, stubs);
 
-        var stubs = targets.Where(x => x != entity).Select(x => KeyOnly(x.Model)).ToList();
-
-        var problems = SchemaValidator
-            .Validate([entity.Model, .. stubs], _database.Convention, [])
-            .Except(SchemaValidator.Validate(stubs, _database.Convention, []))
-            .Concat(ColumnNameRules.Problems([entity.Model], _database.Convention));
-
-        var location = targets
-            .Append(entity)
-            .OrderByDescending(x => x.Touched.Sequence)
-            .First()
-            .Touched.Location;
-
-        foreach (var problem in problems.ToList())
+        if (problems.Count == 0)
         {
-            migration.Report(problem with { Location = location });
+            return;
+        }
+
+        // With a target of which nothing can be said: what stays is about the entity alone.
+        var sound = stubs.Select(WithAPlainKey).ToList();
+        var own = Problems(entity, sound);
+
+        foreach (var problem in problems)
+        {
+            var about = IsAmong(problem, own)
+                ? []
+                : targets
+                    .Where(
+                        (_, i) =>
+                            IsAmong(
+                                problem,
+                                Problems(entity, [.. sound.Select((x, j) => i == j ? stubs[i] : x)])
+                            )
+                    )
+                    .ToList();
+
+            migration.Report(problem with { Location = Latest([entity, .. about]) });
         }
     }
 
-    private static void CheckReferenceFills(ReplayedMigration migration)
+    private List<DiagnosticInfo> Problems(ReplayedEntity entity, List<EntityModel> targets) =>
+        SchemaValidator
+            .Validate([entity.Model, .. targets], _database.Convention, [])
+            .Except(SchemaValidator.Validate(targets, _database.Convention, []))
+            .Concat(ColumnNameRules.FindSystemColumns(entity.Model, _database.Convention))
+            .Concat(ColumnNameRules.FindColumnCollisions(entity.Model, _database.Convention))
+            .ToList();
+
+    private void CheckReferenceFills(ReplayedMigration migration)
     {
         foreach (var fill in migration.ReferenceFills.OrderBy(x => x.Value.Location.TextSpan.Start))
         {
             var (owner, member) = fill.Key;
-            var reference = owner.Model.References.FirstOrDefault(x => x.Name == member);
 
             if (
-                reference is not null
-                && owner.Module.Entities.TryGetValue(reference.TargetEntity, out var target)
+                _database.References.TargetOf(owner, member) is { } target
                 && EntityColumns.SingleKey(target.Model) is { } key
                 && ExistingRowFills.ProblemOf(owner.Name, key with { Name = member }, fill.Value)
                     is { } problem
@@ -166,6 +188,26 @@ internal sealed class ReplayedSchemaRules
             }
         }
     }
+
+    private static bool IsAmong(DiagnosticInfo problem, List<DiagnosticInfo> others) =>
+        others.Any(x => x.Descriptor == problem.Descriptor && Equals(x.Location, problem.Location));
+
+    private static EntityModel WithAPlainKey(EntityModel target) =>
+        target with
+        {
+            Properties = new EquatableArray<PropertyModel>([
+                new PropertyModel(
+                    "id",
+                    "Int",
+                    "int",
+                    IsNullable: false,
+                    IsPrimary: true,
+                    IsConcurrency: false
+                ),
+            ]),
+            References = new EquatableArray<ReferenceModel>([]),
+            Constraints = new EquatableArray<ConstraintModel>([]),
+        };
 
     // Takes again the tables and the names of what changed, those that are kept first: a new one that takes a name of
     // theirs is then the one reported.
@@ -183,7 +225,11 @@ internal sealed class ReplayedSchemaRules
 
         foreach (var entity in changed.Where(x => !x.IsDropped))
         {
-            Reserve(entity);
+            // A kept name may have come to where another thing, that did not change, already has it.
+            foreach (var problem in Reserve(entity))
+            {
+                migration.Report(problem with { Location = entity.Touched.Location });
+            }
         }
 
         foreach (var entity in live)
@@ -216,17 +262,20 @@ internal sealed class ReplayedSchemaRules
 
     // The names that stay taken though no statement would create them: those of a kept table, and the 'unique' that
     // stays over a kept column.
-    private void Reserve(ReplayedEntity entity)
+    private List<DiagnosticInfo> Reserve(ReplayedEntity entity)
     {
         var table = _database.TableOf(entity);
 
+        var problems = new List<DiagnosticInfo>();
+
+        void Take(string name, bool isIndex, string description) =>
+            problems.AddRange(_names.Reserve(entity.Id, table, name, isIndex, description));
+
         foreach (var column in _database.ColumnsOf(entity))
         {
-            if (column.Unique is { } unique)
+            foreach (var unique in column.Uniques)
             {
-                _names.Reserve(
-                    entity.Id,
-                    table,
+                Take(
                     unique,
                     isIndex: true,
                     $"the 'unique' of '{entity.Name}' that stays over the kept column '{column.Column}'"
@@ -236,49 +285,44 @@ internal sealed class ReplayedSchemaRules
 
         if (!entity.IsKept)
         {
-            return;
+            return problems;
         }
 
         var description = $"a constraint of the kept '{entity.Name}'";
 
-        _names.Reserve(
-            entity.Id,
-            table,
-            table.Name,
-            isIndex: true,
-            $"the table of the kept '{entity.Name}'"
-        );
+        Take(table.Name, isIndex: true, $"the table of the kept '{entity.Name}'");
 
-        if (entity.Model.Properties.Any(x => x.IsPrimary))
+        // A key declared as a constraint of the entity has the name that the loop below finds.
+        if (
+            entity.Model.Properties.Any(x => x.IsPrimary)
+            && !entity.Model.Constrained().Any(x => x.Constraint.Kind == ConstraintKind.Primary)
+        )
         {
-            _names.Reserve(
-                entity.Id,
-                table,
-                ConstraintNames.OfColumnKey(table.Name),
-                isIndex: true,
-                description
-            );
+            Take(ConstraintNames.OfColumnKey(table.Name), isIndex: true, description);
         }
 
         foreach (var (constraint, owner) in entity.Model.Constrained())
         {
-            if (constraint.Kind is ConstraintKind.Unique or ConstraintKind.Primary)
+            var isIndex = constraint.Kind is ConstraintKind.Unique or ConstraintKind.Primary;
+
+            if (
+                isIndex
+                || constraint.Kind == ConstraintKind.Check
+                || constraint.SqlName is not null
+            )
             {
                 var name = entity.Model.NameOf(constraint, owner, _database.Convention);
-                _names.Reserve(entity.Id, table, name, isIndex: true, description);
-            }
-            else if (constraint.Kind == ConstraintKind.Check || constraint.SqlName is not null)
-            {
-                var name = entity.Model.NameOf(constraint, owner, _database.Convention);
-                _names.Reserve(entity.Id, table, name, isIndex: false, description);
+                Take(name, isIndex, description);
             }
         }
+
+        return problems;
     }
 
     // ORM013 for two live entities that are one table on either database.
     private DiagnosticInfo? Sharing(ReplayedEntity entity, Ir.TableRef table)
     {
-        var other = _tables.Holding(table, entity);
+        var other = _tables.Holding(table, entity).FirstOrDefault();
 
         return other is null
             ? null
@@ -287,12 +331,12 @@ internal sealed class ReplayedSchemaRules
                 .FirstOrDefault();
     }
 
-    private static List<ReplayedEntity> Targets(ReplayedEntity entity) =>
+    // Those that the entity means, which CheckReferences has found to be in its module.
+    private List<ReplayedEntity> Targets(ReplayedEntity entity) =>
         EntityColumns
             .ToOne(entity.Model)
-            .Select(x => x.TargetEntity)
+            .Select(x => _database.References.TargetOf(entity, x.Name)!)
             .Distinct()
-            .Select(x => entity.Module.Entities[x])
             .ToList();
 
     private static SchemaModel Alone(ReplayedEntity entity) =>
