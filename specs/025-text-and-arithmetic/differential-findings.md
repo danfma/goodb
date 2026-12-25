@@ -304,6 +304,32 @@ as a number.
 
 ## Open questions (no sentence of a spec or guide settles them)
 
+**Text order follows the collation of each database** (the most serious of these: it also changes what a `delete`
+removes).
+
+```goql
+entity A { id: Int { constraint primary; } s: String; c: Char; }
+
+query ord() { from a in A order by a.s, a.id select a }
+query lt(@x: String) { from a in A where a.s < @x order by a.id select a }
+query page() { from a in A order by a.s take 2 select a }
+mutation del(@x: String) { delete A a where a.s < @x }
+```
+
+Data, ids 1 to 6: `"b"`, `"B"`, `"a"`, `"_x"`, `"é"`, `"f"`; PostgreSQL 16 on Debian (glibc), database collation
+`en_US.utf8`.
+
+| Unit | PostgreSQL | SQLite |
+| --- | --- | --- |
+| `ord` | 3,1,2,5,6,4 | 2,4,3,1,6,5 |
+| `lt("b")` | 3 | 2,3,4 |
+| `page` | 3,1 | 2,4 |
+| `del("b")` | 1 row | 3 rows |
+
+SQLite orders by bytes. No spec promises a text order, and the Limits of 025 name the collation only for case rules.
+The tests cannot see it: they run `postgres:16-alpine`, whose `en_US.utf8` orders like bytes. Either promise one order
+(`COLLATE "C"` on PostgreSQL) or document the difference.
+
 - `Int` compared with `Float`: `16777217 == 16777216f` is false on both databases, while C# converts the `int` to `float`
   and answers true.
 - `i.flag = i.n in []` with an optional `n` is refused (`ORM065`: "this value can be null"), although the guide says `in []`
