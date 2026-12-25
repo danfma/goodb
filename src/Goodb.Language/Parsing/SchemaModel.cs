@@ -192,7 +192,7 @@ internal sealed record ReferenceModel(
     public CollectionOrder? Order { get; init; }
 
     /// <summary>The <c>@key</c> of a <c>Map</c>; null without one.</summary>
-    public MapKey? Key { get; init; }
+    public CollectionKey? Key { get; init; }
 
     /// <summary>Whether the <c>@order_by</c> or the <c>@key</c> it needs was written and refused.</summary>
     public bool IsAnnotationRefused { get; init; }
@@ -208,7 +208,7 @@ internal sealed record CollectionOrder(EquatableArray<OrderMember> Members, Loca
 /// <param name="Descending">Whether <c>desc</c> follows it.</param>
 internal sealed record OrderMember(string Name, bool Descending);
 
-/// <summary>The key of a <c>Map</c>.</summary>
+/// <summary>The key of a collection.</summary>
 /// <param name="Member">The member of the element.</param>
 /// <param name="Location">Where the annotation stands.</param>
-internal sealed record MapKey(string Member, LocationInfo Location);
+internal sealed record CollectionKey(string Member, LocationInfo Location);

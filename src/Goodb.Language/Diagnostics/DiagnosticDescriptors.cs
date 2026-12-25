@@ -1057,6 +1057,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>An option that a collection does not take, or a value an option does not take (034 FR-002).</summary>
+    public static readonly DiagnosticDescriptor InvalidCollectionOption = new(
+        id: "ORM300",
+        title: "Invalid option of a collection",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A reference targets an entity whose primary key has several members.</summary>
     public static readonly DiagnosticDescriptor CompositeKeyReference = new(
         id: "ORM165",

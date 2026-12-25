@@ -17,5 +17,5 @@ internal sealed record DeclaredAnnotations(
     bool IsGenerated = false,
     MemberDefault? Default = null,
     CollectionOrder? Order = null,
-    MapKey? Key = null
+    CollectionKey? Key = null
 );

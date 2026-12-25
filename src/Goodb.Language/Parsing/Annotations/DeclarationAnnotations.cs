@@ -49,7 +49,7 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with
                 {
-                    Key = new MapKey(positional[0].Value, annotation.Location),
+                    Key = new CollectionKey(positional[0].Value, annotation.Location),
                 };
             }
             else if (definition.Name == AnnotationCatalog.Column)

@@ -2,6 +2,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Collections;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -569,6 +570,16 @@ internal sealed class SchemaParser
 
         var name = nameToken.Text;
 
+        if (_tokens.Current.Kind == TokenKind.LeftParen)
+        {
+            var location = _tokens.LocationOf(_tokens.Current);
+
+            if (CollectionOptionsReader.Read(_tokens) is not null)
+            {
+                CollectionOptions.Refuse(_tokens, location, name);
+            }
+        }
+
         var block = EndMember(
             entity,
             name,
@@ -753,6 +764,8 @@ internal sealed class SchemaParser
             new AnnotationTarget(DeclarationKind.Collection, name, entity) { Collection = kind }
         );
 
+        var options = ReadOptions(kind, name);
+
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
             var location = _tokens.LocationOf(_tokens.Current);
@@ -776,14 +789,42 @@ internal sealed class SchemaParser
                 NameLocation: _tokens.LocationOf(nameToken)
             )
             {
-                Order = declared.Order,
-                Key = declared.Key,
+                Order = options.Order ?? declared.Order,
+                Key = options.Key ?? declared.Key,
                 IsAnnotationRefused =
-                    declared.Order is null
-                    && declared.Key is null
-                    && annotations.Any(x => AnnotationCatalog.Find(x.Name)?.Collection == kind),
+                    options.IsRefused
+                    || (
+                        declared.Order is null
+                        && declared.Key is null
+                        && annotations.Any(x => AnnotationCatalog.Find(x.Name)?.Collection == kind)
+                    ),
             }
         );
+    }
+
+    // What stands in parentheses after the type of a collection, if anything does.
+    private DeclaredOptions ReadOptions(ReferenceKind kind, string member)
+    {
+        if (_tokens.Current.Kind != TokenKind.LeftParen)
+        {
+            return new DeclaredOptions();
+        }
+
+        var location = _tokens.LocationOf(_tokens.Current);
+
+        if (CollectionOptionsReader.Read(_tokens) is not { } options)
+        {
+            return new DeclaredOptions(IsRefused: true);
+        }
+
+        if (options.Count == 0)
+        {
+            CollectionOptions.RefuseNone(_tokens, location, kind);
+
+            return new DeclaredOptions(IsRefused: true);
+        }
+
+        return CollectionOptions.Read(_tokens, options, kind, member);
     }
 
     private RemovedBlock ReadRemovedBlock()
