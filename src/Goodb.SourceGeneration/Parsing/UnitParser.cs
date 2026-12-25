@@ -584,6 +584,13 @@ internal sealed class UnitParser
 
             var bindingName = Current.Text;
             RefuseReservedName(Current);
+
+            RefuseRepeatedName(
+                Current,
+                isParameter: parameters.Any(x => x.Name == bindingName),
+                isBinding: _bindingNames.Contains(bindingName)
+            );
+
             _pos++;
             if (
                 !Expect(TokenKind.Equals, "'=' after the with-binding name")
@@ -765,6 +772,22 @@ internal sealed class UnitParser
         }
     }
 
+    // Parameters and bindings are all declared in the scope of the generated method, where a name means one thing.
+    private void RefuseRepeatedName(Token name, bool isParameter, bool isBinding)
+    {
+        var first =
+            isParameter ? "a parameter"
+            : isBinding ? "a binding"
+            : null;
+
+        if (first is not null)
+        {
+            _diagnostics.Add(
+                Located(DiagnosticDescriptors.RepeatedUnitName, name, name.Text, first)
+            );
+        }
+    }
+
     private List<QueryParameter> ParseParameters()
     {
         var parameters = new List<QueryParameter>();
@@ -778,6 +801,13 @@ internal sealed class UnitParser
 
             var paramName = Current.Text;
             RefuseReservedName(Current);
+
+            RefuseRepeatedName(
+                Current,
+                isParameter: parameters.Any(x => x.Name == paramName),
+                isBinding: false
+            );
+
             _pos++;
             Expect(TokenKind.Colon, "':' between the parameter name and its type");
 
