@@ -50,7 +50,32 @@ public sealed class ConstantOverflowTests
     }
 
     [Test]
+    [Arguments("price >= -(-2147483647 - 1)", "Int")]
+    [Arguments("d < -(-2147483647 - 1)", "Int")]
+    [Arguments("n > -(-2147483648)", "Int")]
+    [Arguments("n > - -2147483648", "Int")]
+    [Arguments("big > -(-9223372036854775808)", "Long")]
+    [Arguments("n > -(2000000000) * 2", "Int")]
+    public async Task A_check_refuses_a_sign_that_overflows(string check, string type)
+    {
+        var diagnostics = Check(check);
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM132 ");
+        await Assert.That(diagnostics[0]).Contains($"beyond the range of {type}");
+    }
+
+    [Test]
+    [Arguments("big > -(-2147483648)")]
+    [Arguments("n > -(2147483647)")]
+    public async Task A_check_keeps_a_sign_that_fits_its_type(string check)
+    {
+        await Assert.That(Check(check)).IsEmpty();
+    }
+
+    [Test]
     [Arguments("query q() { from e in Row where e.n > 2000000000 * 2 select e }")]
+    [Arguments("query q() { from e in Row where e.n > -(-2147483647 - 1) select e }")]
     [Arguments("mutation m() { update Row r where r.n > 2000000000 * 2 set { r.n = 1 } }")]
     [Arguments("mutation m() { delete Row r where r.n > 2000000000 * 2 }")]
     [Arguments("mutation m() { update Row r where r.id == 1 set { r.n = 2000000000 * 2 } }")]

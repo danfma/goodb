@@ -209,10 +209,22 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             return null;
         }
 
-        return new Operand(new NegateExpr(Widened(operand, type), type), type)
+        var negated = new Operand(new NegateExpr(Widened(operand, type), type), type)
         {
             CanBeNull = operand.CanBeNull,
         };
+
+        if (!type.IsInteger || operand.Constant is not { } constant)
+        {
+            return negated;
+        }
+
+        return WholeConstant.Negated(constant, type) is { } value
+            ? negated with
+            {
+                Constant = value,
+            }
+            : Overflow($"-({Written(constant)})", type, negation.Location);
     }
 
     /// <summary><c>&amp;</c> or <c>|</c> of two whole numbers.</summary>

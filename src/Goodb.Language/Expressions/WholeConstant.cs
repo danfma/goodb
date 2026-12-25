@@ -33,6 +33,9 @@ internal static class WholeConstant
             _ => Within(left % right, type),
         };
 
+    /// <summary>The number with the other sign, or null when that leaves <paramref name="type"/>.</summary>
+    public static decimal? Negated(decimal value, GoodbType type) => Within(-value, type);
+
     /// <summary><c>&amp;</c> or <c>|</c> of two whole numbers, which stays in the wider of their types.</summary>
     public static decimal Combined(BitOperator operation, decimal left, decimal right) =>
         operation == BitOperator.And ? (long)left & (long)right : (long)left | (long)right;
@@ -55,7 +58,7 @@ internal static class WholeConstant
                 return Value(x.Inner);
             case NegationExpression x:
                 return Value(x.Operand) is { } negated
-                    ? Typed(Within(-negated.Value, negated.Type), negated.Type)
+                    ? Typed(Negated(negated.Value, negated.Type), negated.Type)
                     : null;
             case PrefixExpression x:
                 return Value(x.Operand) is { } prefixed
