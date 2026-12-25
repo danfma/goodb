@@ -275,7 +275,9 @@ public sealed class NestingLimitTests
         await Assert
             .That(
                 result
-                    .GeneratedTrees.Where(x => !x.FilePath.EndsWith("__GoodbSchemaSnapshot.g.cs", StringComparison.Ordinal))
+                    .GeneratedTrees.Where(x =>
+                        !x.FilePath.EndsWith("__GoodbSchemaSnapshot.g.cs", StringComparison.Ordinal)
+                    )
                     .Any(x => x.ToString().Contains("a.a.a."))
             )
             .IsFalse();

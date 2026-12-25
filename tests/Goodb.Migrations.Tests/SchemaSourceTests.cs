@@ -9,8 +9,16 @@ namespace Goodb.Migrations.Tests;
 /// <summary>The text of the schema files that a snapshot carries (specs/031).</summary>
 public sealed class SchemaSourceTests
 {
-    private static readonly SchemaSource Planner = new("schema/app.goql", "module planner;", "snake_case");
-    private static readonly SchemaSource Agenda = new("schema/app.goql", "module agenda;", "verbatim");
+    private static readonly SchemaSource Planner = new(
+        "schema/app.goql",
+        "module planner;",
+        "snake_case"
+    );
+    private static readonly SchemaSource Agenda = new(
+        "schema/app.goql",
+        "module agenda;",
+        "verbatim"
+    );
     private static readonly SchemaSource Shared = new("a.goql", "module shared;", "snake_case");
 
     private static readonly string[] Expected =

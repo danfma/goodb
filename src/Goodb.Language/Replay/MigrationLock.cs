@@ -38,13 +38,7 @@ internal sealed record MigrationLock(
     private const string Magic = "goodb-migrations";
     private const string Naming = "naming=";
 
-    private static readonly string[] ConflictMarkers =
-    [
-        "<<<<<<<",
-        "|||||||",
-        "=======",
-        ">>>>>>>",
-    ];
+    private static readonly string[] ConflictMarkers = ["<<<<<<<", "|||||||", "=======", ">>>>>>>"];
 
     public static MigrationLock Read(string path, string text)
     {
@@ -207,7 +201,12 @@ internal sealed record MigrationLock(
         );
 
     private static MigrationLock Unreadable(string path, LocationInfo location, string why) =>
-        new(path, default, default, new EquatableArray<DiagnosticInfo>([CannotRead(location, why)]));
+        new(
+            path,
+            default,
+            default,
+            new EquatableArray<DiagnosticInfo>([CannotRead(location, why)])
+        );
 
     private static DiagnosticInfo CannotRead(LocationInfo location, string why) =>
         new(
@@ -220,12 +219,10 @@ internal sealed record MigrationLock(
         new(
             DiagnosticDescriptors.NewerMigrationLanguage,
             location,
-            new EquatableArray<string>(
-                [
-                    version.ToString(CultureInfo.InvariantCulture),
-                    Version.ToString(CultureInfo.InvariantCulture),
-                ]
-            )
+            new EquatableArray<string>([
+                version.ToString(CultureInfo.InvariantCulture),
+                Version.ToString(CultureInfo.InvariantCulture),
+            ])
         );
 
     private sealed record Line(string Text, int Number, LocationInfo Location);

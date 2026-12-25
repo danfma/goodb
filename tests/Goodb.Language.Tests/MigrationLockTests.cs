@@ -47,8 +47,16 @@ public sealed class MigrationLockTests
     [Arguments("\n", 1, "the first line has to be 'goodb-migrations 1 naming=…'")]
     [Arguments($"{Shop}\n", 1, "the first line has to be 'goodb-migrations 1 naming=…'")]
     [Arguments($"\n{Header}\n", 1, "the first line has to be 'goodb-migrations 1 naming=…'")]
-    [Arguments("goodb-migrations 1 naming=camelCase\n", 1, "the first line has to be 'goodb-migrations 1 naming=…'")]
-    [Arguments("goodb-migrations 0 naming=snake_case\n", 1, "the first line has to be 'goodb-migrations 1 naming=…'")]
+    [Arguments(
+        "goodb-migrations 1 naming=camelCase\n",
+        1,
+        "the first line has to be 'goodb-migrations 1 naming=…'"
+    )]
+    [Arguments(
+        "goodb-migrations 0 naming=snake_case\n",
+        1,
+        "the first line has to be 'goodb-migrations 1 naming=…'"
+    )]
     [Arguments($"{Header}\n\n{Shop}\n", 2, "an empty line")]
     [Arguments($"{Header}\n{Shop}\n{Shop}\n", 3, "'create_shop' is listed twice")]
     [Arguments($"{Header}\n{Shop} \n", 2, "a line is 'name sha256:… 1'")]
@@ -57,7 +65,11 @@ public sealed class MigrationLockTests
     [Arguments($"{Header}\n0001_create_shop.goqm {Hash} 1\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop {Hash}\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop {Hash} 0\n", 2, "a line is 'name sha256:… 1'")]
-    [Arguments($"{Header}\n{Shop}\n<<<<<<< HEAD\n{Email}\n=======\n{Email}\n>>>>>>> main\n", 3, "a Git conflict is left in it")]
+    [Arguments(
+        $"{Header}\n{Shop}\n<<<<<<< HEAD\n{Email}\n=======\n{Email}\n>>>>>>> main\n",
+        3,
+        "a Git conflict is left in it"
+    )]
     [Arguments($"<<<<<<< HEAD\n{Header}\n", 1, "a Git conflict is left in it")]
     public async Task Refuses_what_it_cannot_read_at_its_line(string text, int line, string why)
     {

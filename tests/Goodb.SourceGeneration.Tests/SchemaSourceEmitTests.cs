@@ -16,7 +16,8 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>The snapshot carries the text of the schema files (specs/031, piece E), read from the compiled code.</summary>
 public sealed class SchemaSourceEmitTests
 {
-    private const string Schema = "module app;\nentity User { @primary id: Uuid; email: String; }\n";
+    private const string Schema =
+        "module app;\nentity User { @primary id: Uuid; email: String; }\n";
 
     [Test]
     public async Task The_snapshot_gives_back_the_text_of_each_file_whatever_it_holds()
@@ -36,7 +37,8 @@ public sealed class SchemaSourceEmitTests
         await Assert.That(sources.Select(x => x.Path)).IsEquivalentTo(Both);
         await Assert.That(sources[0].Text == units).IsTrue();
         await Assert.That(sources[1].Text == odd).IsTrue();
-        await Assert.That(sources.Select(x => x.NamingConvention).Distinct().Single())
+        await Assert
+            .That(sources.Select(x => x.NamingConvention).Distinct().Single())
             .IsEqualTo("snake_case");
     }
 
@@ -46,7 +48,10 @@ public sealed class SchemaSourceEmitTests
     public async Task The_convention_of_the_project_goes_with_each_file()
     {
         var sources = SourcesOf(
-            new Dictionary<string, string> { ["build_property.GoodbNamingConvention"] = "Verbatim" },
+            new Dictionary<string, string>
+            {
+                ["build_property.GoodbNamingConvention"] = "Verbatim",
+            },
             new TestAdditionalText("schema/app.goql", Schema)
         );
 
@@ -87,7 +92,10 @@ public sealed class SchemaSourceEmitTests
     [Arguments("C:\\Users\\ana\\App\\schema\\app.goql")]
     public async Task A_rooted_path_without_a_project_folder_is_left_out(string path)
     {
-        var sources = SourcesOf(new Dictionary<string, string>(), new TestAdditionalText(path, Schema));
+        var sources = SourcesOf(
+            new Dictionary<string, string>(),
+            new TestAdditionalText(path, Schema)
+        );
 
         await Assert.That(sources.Single().Path).IsEqualTo("app.goql");
     }
@@ -130,7 +138,10 @@ public sealed class SchemaSourceEmitTests
     ) => SnapshotOf(options, files).Sources;
 
     // Compiles the snapshot and runs what builds it, as the module initializer of an application does.
-    private static SchemaSnapshot SnapshotOf(TestOptionsProvider options, params AdditionalText[] files)
+    private static SchemaSnapshot SnapshotOf(
+        TestOptionsProvider options,
+        params AdditionalText[] files
+    )
     {
         var generated = GeneratorTestHarness
             .CreateDriver(options, files)
@@ -142,7 +153,12 @@ public sealed class SchemaSourceEmitTests
 
         var compilation = CSharpCompilation.Create(
             "Snapshot" + System.Guid.NewGuid().ToString("N"),
-            [CSharpSyntaxTree.ParseText(generated, new CSharpParseOptions(LanguageVersion.Preview))],
+            [
+                CSharpSyntaxTree.ParseText(
+                    generated,
+                    new CSharpParseOptions(LanguageVersion.Preview)
+                ),
+            ],
             ((string)System.AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
                 .Split(Path.PathSeparator)
                 .Select(x => MetadataReference.CreateFromFile(x)),
