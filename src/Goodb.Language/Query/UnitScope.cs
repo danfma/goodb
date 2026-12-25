@@ -622,14 +622,12 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     private Operand Bound(QueryParameter declared)
     {
         // An optional value type is only read under its 'when', where it has a value.
-        var isNullableValue =
-            declared.IsOptional
-            && !declared.IsList
-            && declared.ClrType is not ("string" or "byte[]");
+        var type = GoodbType.From(declared.DslType);
+        var isNullableValue = declared.IsOptional && !declared.IsList && !type.IsHeldByReference;
 
         return Bind(
             new ParameterInput(declared.Name, ReadsValue: isNullableValue),
-            GoodbType.From(declared.DslType),
+            type,
             declared.IsList
         ) with
         {

@@ -26,8 +26,8 @@ internal sealed record TranslatedCommand(
 /// <summary>Builds the statement of a command that passed its rules.</summary>
 internal static class CommandStatements
 {
-    // The statement of one command under a result shape (null shape on update/delete ⇒ affected-count, no
-    // RETURNING).
+    // The statement of one command under a result shape, which an insert always has: the planner infers it where none
+    // is written. An update or a delete without one counts the rows affected and has no RETURNING.
     public static SqlStatement Of(
         CommandModel cmd,
         CatalogEntity root,
@@ -41,10 +41,6 @@ internal static class CommandStatements
 
         if (cmd.Kind == CommandKind.Insert)
         {
-            var insertShape =
-                shape
-                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
-
             var written = translated
                 .Assignments.Concat(SchemaFill.OfInsert(translated.Omitted, convention))
                 .Concat(translated.Positions)
@@ -54,7 +50,7 @@ internal static class CommandStatements
                 table,
                 written.Select(x => x.Column).ToList(),
                 written.Select(x => x.Value).ToList(),
-                ReturningColumns(insertShape, entity, convention),
+                ReturningColumns(shape!, entity, convention),
                 Resolution(cmd, entity, convention, translated)
             )
             {
