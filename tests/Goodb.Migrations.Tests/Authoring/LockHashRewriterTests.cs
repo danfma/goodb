@@ -1,0 +1,108 @@
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using Goodb.Migrations.Authoring;
+using Goodb.Migrations.Authoring.Files;
+using Goodb.SourceGeneration.Migrations.Files;
+
+namespace Goodb.Migrations.Tests.Authoring;
+
+public class LockHashRewriterTests
+{
+    private static readonly string Stale = "sha256:" + new string('0', 64);
+
+    [Test]
+    public async Task The_stale_hashes_are_rewritten_and_nothing_else()
+    {
+        using var directory = new TemporaryDirectory();
+        directory.Put("0001_one.goqm", "create module m;\n");
+        directory.Put("0002_two.goqm", "module m;\n# later\n");
+        var kept = HashOf("create module m;\n");
+
+        // A mark, the line ends of Windows and empty lines at the end, all of which stay.
+        var before =
+            "\uFEFFgoodb-migrations 1 naming=verbatim\r\n"
+            + $"one {kept} 1\r\ntwo {Stale} 1\r\n\r\n";
+
+        File.WriteAllBytes(
+            Path.Combine(directory.Migrations, "migrations.lock"),
+            Encoding.UTF8.GetBytes(before)
+        );
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Written).IsNotNull();
+
+        var after = Encoding.UTF8.GetString(
+            File.ReadAllBytes(Path.Combine(directory.Migrations, "migrations.lock"))
+        );
+
+        await Assert.That(after).IsEqualTo(before.Replace(Stale, HashOf("module m;\n# later\n")));
+    }
+
+    [Test]
+    public async Task A_lock_that_is_up_to_date_is_not_written()
+    {
+        using var directory = new TemporaryDirectory();
+        directory.Put("0001_one.goqm", "create module m;\n");
+
+        directory.Put(
+            "migrations.lock",
+            $"goodb-migrations 1 naming=snake_case\none {HashOf("create module m;\n")} 1\n"
+        );
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Written).IsNull();
+        await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("goodb-migrations 1 naming=snake_case\n")]
+    [Arguments("goodb-migrations 1 naming=snake_case\nother STALE 1\n")]
+    [Arguments("goodb-migrations 1 naming=snake_case\none STALE 1\nmore STALE 1\n")]
+    public async Task A_lock_that_names_other_files_is_ORM234_and_left(string lines)
+    {
+        using var directory = new TemporaryDirectory();
+        var text = lines.Replace("STALE", Stale);
+        directory.Put("0001_one.goqm", "create module m;\n");
+        directory.Put("migrations.lock", text);
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM234");
+        await Assert.That(directory.Text("migrations.lock")).IsEqualTo(text);
+    }
+
+    [Test]
+    public async Task A_missing_lock_is_ORM234_and_none_is_made()
+    {
+        using var directory = new TemporaryDirectory();
+        directory.Put("0001_one.goqm", "create module m;\n");
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM234");
+        await Assert.That(directory.Names).IsEquivalentTo(["0001_one.goqm"]);
+    }
+
+    [Test]
+    public async Task A_line_of_a_newer_language_is_left()
+    {
+        using var directory = new TemporaryDirectory();
+        var text = $"goodb-migrations 1 naming=snake_case\none {Stale} 2\n";
+        directory.Put("0001_one.goqm", "create module m;\n");
+        directory.Put("migrations.lock", text);
+
+        var result = Rewrite(directory);
+
+        await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM248");
+        await Assert.That(directory.Text("migrations.lock")).IsEqualTo(text);
+    }
+
+    private static AuthoringResult Rewrite(TemporaryDirectory directory) =>
+        new LockHashRewriter(new MigrationDirectory(directory.Migrations)).Rewrite();
+
+    private static string HashOf(string text) => MigrationHash.Of(text).Value;
+}
