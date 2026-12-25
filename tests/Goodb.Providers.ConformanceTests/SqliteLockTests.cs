@@ -1,0 +1,447 @@
+using System.Diagnostics;
+using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
+using Goodb.Providers.ConformanceTests.Schema.Catalog;
+using Microsoft.Data.Sqlite;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>Writes against a SQLite file that another session holds a lock on.</summary>
+public sealed class SqliteLockTests
+{
+    private const int Busy = 5;
+
+    private static readonly TimeSpan Held = TimeSpan.FromSeconds(1);
+
+    public enum Write
+    {
+        UpdateCounted,
+        UpdateReturning,
+        Insert,
+    }
+
+    [Test]
+    [Arguments(Write.UpdateCounted)]
+    [Arguments(Write.UpdateReturning)]
+    [Arguments(Write.Insert)]
+    public async Task Write_waits_for_a_session_that_is_reading(Write write)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id, Guid.NewGuid());
+        var reading = await database.HoldReadLockAsync();
+        await using var writer = await database.Factory.OpenSessionAsync();
+
+        var started = Stopwatch.StartNew();
+        var writing = Task.Run(() => RunAsync(writer, write, id));
+        await Task.Delay(Held);
+        await reading.DisposeAsync();
+        await writing;
+
+        await Assert.That(started.Elapsed).IsGreaterThanOrEqualTo(Held);
+    }
+
+    [Test]
+    [Arguments(Write.UpdateCounted)]
+    [Arguments(Write.UpdateReturning)]
+    [Arguments(Write.Insert)]
+    public async Task Eight_sessions_write_one_row_two_hundred_times_each(Write write)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+
+        var writers = Enumerable
+            .Range(0, 8)
+            .Select(_ => Task.Run(() => WriteRepeatedlyAsync(database, write, id, times: 200)));
+
+        await Task.WhenAll(writers);
+    }
+
+    [Test]
+    [Arguments(Write.UpdateCounted)]
+    [Arguments(Write.UpdateReturning)]
+    [Arguments(Write.Insert)]
+    public async Task Wait_ends_at_the_default_timeout_and_nothing_is_written(Write write)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=2");
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id, Guid.NewGuid());
+        await using var writer = await database.Factory.OpenSessionAsync();
+
+        await using (await database.HoldReadLockAsync())
+        {
+            var started = Stopwatch.StartNew();
+
+            await Assert.That(await BusyCodeOf(() => RunAsync(writer, write, id))).IsEqualTo(Busy);
+            await Assert
+                .That(started.Elapsed)
+                .IsBetween(TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(6));
+        }
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
+        await AssertNoLockIsLeftAsync(database, writer);
+    }
+
+    [Test]
+    [Arguments(Write.UpdateCounted)]
+    [Arguments(Write.UpdateReturning)]
+    [Arguments(Write.Insert)]
+    public async Task Cancelled_token_ends_the_wait_and_nothing_is_written(Write write)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id, Guid.NewGuid());
+        await using var writer = await database.Factory.OpenSessionAsync();
+
+        await using (await database.HoldReadLockAsync())
+        {
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            var started = Stopwatch.StartNew();
+
+            await Assert
+                .That(async () =>
+                    await Task.Run(() => RunAsync(writer, write, id, cancellation.Token))
+                )
+                .Throws<OperationCanceledException>();
+            await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
+        }
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
+        await AssertNoLockIsLeftAsync(database, writer);
+    }
+
+    [Test]
+    public async Task Enumeration_of_a_write_that_cannot_commit_gives_no_row()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=1");
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await database.SeedAsync(first, second);
+        await using var session = await database.DataSource.OpenAsync();
+        var given = new List<int>();
+
+        await using (await database.HoldReadLockAsync())
+        {
+            var enumeration = async () =>
+            {
+                await foreach (
+                    var quantity in session.QueryAsync(
+                        RestockAll,
+                        static row => row.GetValue<int>(0)
+                    )
+                )
+                {
+                    given.Add(quantity);
+                    break;
+                }
+
+                return given.Count;
+            };
+
+            await Assert.That(await BusyCodeOf(enumeration)).IsEqualTo(Busy);
+        }
+
+        await Assert.That(given).IsEmpty();
+        await Assert.That(await database.QuantityOfAsync(first)).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Leaving_the_enumeration_of_a_write_early_keeps_the_whole_write()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await database.SeedAsync(first, second);
+        await using var session = await database.DataSource.OpenAsync();
+
+        await foreach (var _ in session.QueryAsync(RestockAll, static row => row.GetValue<int>(0)))
+        {
+            // Committed by the time the first row is given.
+            await Assert.That(await database.QuantityOfAsync(second)).IsEqualTo(7);
+            break;
+        }
+
+        await Assert.That(await database.QuantityOfAsync(first)).IsEqualTo(7);
+    }
+
+    [Test]
+    [Arguments(Write.UpdateCounted)]
+    [Arguments(Write.UpdateReturning)]
+    public async Task Session_writes_while_it_enumerates_its_own_query(Write write)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await database.SeedAsync(first, second);
+        await using var session = await database.Factory.OpenSessionAsync();
+        var read = 0;
+
+        await foreach (var widget in session.WidgetsByName("seeded"))
+        {
+            await RunAsync(session, write, widget.Id);
+            read++;
+        }
+
+        await Assert.That(read).IsEqualTo(2);
+        await Assert.That(await database.QuantityOfAsync(second)).IsEqualTo(7);
+    }
+
+    [Test]
+    public async Task Failed_write_leaves_no_lock_and_the_session_usable()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=2");
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id, Guid.NewGuid());
+        await using var session = await database.Factory.OpenSessionAsync();
+
+        await foreach (var _ in session.WidgetsByName("seeded"))
+        {
+            await Assert
+                .That(async () => await session.CreateWidget(id, "duplicate", 1))
+                .Throws<SqliteException>();
+        }
+
+        await AssertNoLockIsLeftAsync(database, session);
+    }
+
+    [Test]
+    public async Task Second_transaction_waits_for_the_first_and_reads_what_it_wrote()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        await using var first = await database.Factory.OpenSessionAsync();
+        await using var second = await database.Factory.OpenSessionAsync();
+
+        await using var holding = await first.BeginTransactionAsync();
+        var waiting = Task.Run(() => IncrementAsync(second, id));
+        await Task.Delay(Held);
+
+        // BEGIN is immediate: the second transaction has not begun, so it has read nothing that could go stale.
+        await Assert.That(waiting.IsCompleted).IsFalse();
+
+        await IncrementWithinAsync(first, id);
+        await holding.CommitAsync();
+        await waiting;
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(3);
+    }
+
+    [Test]
+    public async Task Begin_ends_at_the_default_timeout()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=2");
+        await using var first = await database.Factory.OpenSessionAsync();
+        await using var second = await database.Factory.OpenSessionAsync();
+
+        await using (await first.BeginTransactionAsync())
+        {
+            var started = Stopwatch.StartNew();
+            var begin = async () => await second.BeginTransactionAsync();
+
+            await Assert.That(await BusyCodeOf(begin)).IsEqualTo(Busy);
+            await Assert
+                .That(started.Elapsed)
+                .IsBetween(TimeSpan.FromSeconds(1.9), TimeSpan.FromSeconds(6));
+        }
+
+        await AssertNoLockIsLeftAsync(database, second);
+    }
+
+    [Test]
+    public async Task Cancelled_token_ends_the_wait_to_begin()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        await using var first = await database.Factory.OpenSessionAsync();
+        await using var second = await database.Factory.OpenSessionAsync();
+
+        await using (await first.BeginTransactionAsync())
+        {
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            var started = Stopwatch.StartNew();
+
+            await Assert
+                .That(async () =>
+                    await Task.Run(async () =>
+                        await second.BeginTransactionAsync(cancellation.Token)
+                    )
+                )
+                .Throws<OperationCanceledException>();
+            await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(5));
+        }
+
+        await AssertNoLockIsLeftAsync(database, second);
+    }
+
+    [Test]
+    public async Task Commit_waits_for_a_session_that_is_reading()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id, Guid.NewGuid());
+        var reading = await database.HoldReadLockAsync();
+        await using var session = await database.Factory.OpenSessionAsync();
+        await using var transaction = await session.BeginTransactionAsync();
+        await session.RestockWidget(id, 7);
+
+        var committing = Task.Run(async () => await transaction.CommitAsync());
+        await Task.Delay(Held);
+        await reading.DisposeAsync();
+        await committing;
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(7);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Commit_that_gives_up_is_an_error_and_keeps_nothing(bool cancelled)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync(
+            cancelled ? "" : "Default Timeout=2"
+        );
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id, Guid.NewGuid());
+        await using var session = await database.Factory.OpenSessionAsync();
+        using var cancellation = new CancellationTokenSource();
+
+        await using (await database.HoldReadLockAsync())
+        {
+            await using var transaction = await session.BeginTransactionAsync();
+            await session.RestockWidget(id, 7);
+
+            if (cancelled)
+            {
+                cancellation.CancelAfter(TimeSpan.FromMilliseconds(500));
+            }
+
+            var started = Stopwatch.StartNew();
+            var commit = async () =>
+                await Task.Run(async () => await transaction.CommitAsync(cancellation.Token));
+
+            if (cancelled)
+            {
+                await Assert.That(commit).Throws<OperationCanceledException>();
+            }
+            else
+            {
+                await Assert.That(commit).Throws<SqliteException>();
+            }
+
+            await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(6));
+        }
+
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
+        await AssertNoLockIsLeftAsync(database, session);
+    }
+
+    // What the guide warns of: a transaction begun by another tool is deferred unless it says otherwise.
+    [Test]
+    public async Task Two_deferred_transactions_that_read_and_then_write_cannot_both_go_on()
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=1");
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        await using var first = new SqliteConnection(database.ConnectionString);
+        await using var second = new SqliteConnection(database.ConnectionString);
+        await first.OpenAsync();
+        await second.OpenAsync();
+        await using var firstTransaction = first.BeginTransaction(deferred: true);
+        await using var secondTransaction = second.BeginTransaction(deferred: true);
+        const string read = "SELECT quantity FROM \"catalog.widget\"";
+        const string write = "UPDATE \"catalog.widget\" SET quantity = 2";
+        await ExecuteAsync(first, firstTransaction, read);
+        await ExecuteAsync(second, secondTransaction, read);
+        await ExecuteAsync(first, firstTransaction, write);
+
+        await Assert
+            .That(await BusyCodeOf(() => ExecuteAsync(second, secondTransaction, write)))
+            .IsEqualTo(Busy);
+    }
+
+    private static async Task<int> ExecuteAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string sql
+    )
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+
+        return await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task IncrementAsync(ISession session, Guid id)
+    {
+        await using var transaction = await session.BeginTransactionAsync();
+        await IncrementWithinAsync(session, id);
+        await transaction.CommitAsync();
+    }
+
+    private static async Task IncrementWithinAsync(ISession session, Guid id)
+    {
+        var widget = await session.GetAsync<Widget>(id);
+        await session.SetWidgetQuantity(id, widget!.Quantity + 1);
+    }
+
+    private static PreparedStatement RestockAll =>
+        new("UPDATE \"catalog.widget\" SET quantity = 7 RETURNING quantity");
+
+    private static async Task<int> RunAsync(
+        ISession session,
+        Write write,
+        Guid id,
+        CancellationToken cancellationToken = default
+    )
+    {
+        switch (write)
+        {
+            case Write.UpdateCounted:
+                return await session.SetWidgetQuantity(id, 7, cancellationToken);
+            case Write.UpdateReturning:
+                return await session.RestockWidget(id, 7, cancellationToken);
+            default:
+                await session.CreateWidget(Guid.NewGuid(), "new", 1, cancellationToken);
+                return 1;
+        }
+    }
+
+    private static async Task WriteRepeatedlyAsync(
+        SqliteFileDatabase database,
+        Write write,
+        Guid id,
+        int times
+    )
+    {
+        await using var session = await database.Factory.OpenSessionAsync();
+
+        for (var time = 0; time < times; time++)
+        {
+            await RunAsync(session, write, id);
+        }
+    }
+
+    // Both the session that failed and another one can write at once.
+    private static async Task AssertNoLockIsLeftAsync(SqliteFileDatabase database, ISession failed)
+    {
+        await using var other = await database.Factory.OpenSessionAsync();
+
+        await other.CreateWidget(Guid.NewGuid(), "after", 1);
+        await failed.CreateWidget(Guid.NewGuid(), "after", 1);
+    }
+
+    private static async Task<int> BusyCodeOf<TResult>(Func<Task<TResult>> call)
+    {
+        try
+        {
+            await call();
+            return 0;
+        }
+        catch (SqliteException exception)
+        {
+            return exception.SqliteErrorCode;
+        }
+    }
+}
