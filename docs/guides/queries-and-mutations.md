@@ -155,6 +155,11 @@ functions the provider registers on every connection (`goodb_decimal_*`), so SQL
 | Integer or real divided by zero | The statement fails. | NULL: a `where` drops the row, a required column refuses it, an optional one stores it, and a required selected value fails to read. |
 | `Decimal` divided by zero | The statement fails. | The statement fails. |
 | `Float` | Single precision. | Double precision: the last digits can differ. |
+| Writing a `Float` or `Double` NaN | Stored. | The call throws. |
+| Writing text with a NUL character | The call throws. | Stored. |
+| Writing text with an unpaired surrogate | The call throws. | Stored with U+FFFD in its place, without an error. |
+| `-0.0` in a `Float` or `Double` | Read back as written. | Read back as `0.0`. |
+| Scale of a `Decimal` | Kept: `1.50` is read back as `1.50`. | Not kept: `1.50` is read back as `1.5`, and `100` as `100.0`. The values are equal. |
 
 ## Text
 
