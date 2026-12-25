@@ -185,6 +185,7 @@ entity Ledger {
   @primary id: Long;
   order: List<LedgerLine>(order: [group desc, position], owner: ledger);
   key: Map<String, LedgerLine>(key: code, owner: ledger);
+  index: List<LedgerLine>(index: position, start: -1, owner: ledger);
 }
 
 @unique(ledger, code)
