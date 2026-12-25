@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Language — `List` has an order and `Map` a key (030, breaking)
+
+- `List<T>` takes `@order_by(member, …)`, `desc` after a member, and comes back in that order, ended by the key of the
+  element. A `List` without it is a build error (`ORM175`): add `@order_by`, or write `Set<T>`, which is what it did.
+- `Map<K, V>` takes `@key(member)`, unique in its owner, and is an `IReadOnlyDictionary<K, …>` in a result instead of an
+  `IReadOnlyList<…>`. A `Map` without `@key` is a build error (`ORM177`). The `@unique` it needs is a migration.
+- `Bag<T>` behaves as `Set<T>`.
+
+### Grammar — `@order_by` (030)
+
+- Tree-sitter: an `argument` may be a `member` followed by `desc`. TextMate, VS Code and the Zed queries highlight it.
+
 ### Language — values that the schema fills (029)
 
 - `@generated` on a `Short`, `Int` or `Long` member that alone is the primary key: the database fills it at the insert.
