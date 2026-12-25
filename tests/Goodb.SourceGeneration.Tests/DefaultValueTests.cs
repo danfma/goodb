@@ -216,4 +216,31 @@ public sealed class DefaultValueTests
         await Assert.That(generated).Matches("DEFAULT 'c\n *d'");
         await Assert.That(Filled.CompileErrors(schema, string.Empty)).IsEmpty();
     }
+
+    // A document is written as a text, in 'JsonText' as in 'Json'.
+    [Test]
+    [Arguments("@default(123) x: Json;")]
+    [Arguments("@default(123) x: JsonText;")]
+    [Arguments("@default(true) x: JsonText;")]
+    [Arguments("@default(null) x: JsonText;")]
+    public async Task A_document_takes_only_a_text_in_quotes(string member)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ @primary id: Int; {member} }}"
+        );
+
+        await Assert.That(diagnostics.Single()).StartsWith("ORM058 ");
+    }
+
+    [Test]
+    [Arguments("@default(\"123\") x: JsonText;")]
+    [Arguments("@default(\"null\") x: JsonText;")]
+    public async Task A_document_in_quotes_is_a_default(string member)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ @primary id: Int; {member} }}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
 }
