@@ -364,19 +364,10 @@ internal static class Lexer
                     Advance();
                 }
 
-                var kind = IsWellFormed(text.Substring(start, i - start))
-                    ? TokenKind.Number
-                    : TokenKind.MalformedNumber;
-
-                if (
-                    kind == TokenKind.Number
-                    && ExponentLength(text, i) is var exponent
-                    && exponent > 0
-                )
-                {
-                    Advance(exponent);
-                    kind = TokenKind.ExponentNumber;
-                }
+                var digits = text.Substring(start, i - start);
+                var exponentLength = IsWellFormed(digits) ? ExponentLength(text, i) : 0;
+                var kind = NumberKind(digits, exponentLength);
+                Advance(exponentLength);
 
                 var numLen = i - start;
                 var number = text.Substring(start, numLen);
@@ -437,6 +428,16 @@ internal static class Lexer
 
         tokens.Add(new Token(TokenKind.EndOfFile, string.Empty, i, 0, line, column));
         return tokens;
+    }
+
+    private static TokenKind NumberKind(string digits, int exponentLength)
+    {
+        if (!IsWellFormed(digits))
+        {
+            return TokenKind.MalformedNumber;
+        }
+
+        return exponentLength > 0 ? TokenKind.ExponentNumber : TokenKind.Number;
     }
 
     // How long the exponent that starts at `start` is: an e, a sign or none, and one digit at least. 0 when there is

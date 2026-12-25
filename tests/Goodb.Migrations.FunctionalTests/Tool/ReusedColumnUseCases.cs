@@ -34,9 +34,11 @@ public sealed class ReusedColumnUseCases
         var swapped = await solution.GoodbAsync("App", "migration", "create", "--name", "swap");
 
         await Assert.That(swapped.ExitCode).IsNotEqualTo(0).Because(swapped.Transcript);
+
         await Assert
             .That(swapped.Error)
             .Contains("'article.first_person' held member 'writer' and now holds member 'editor'");
+
         await Assert
             .That(swapped.Error)
             .Contains("'article.second_person' held member 'editor' and now holds member 'writer'");
