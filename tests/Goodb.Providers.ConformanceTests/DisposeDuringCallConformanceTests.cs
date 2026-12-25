@@ -181,8 +181,11 @@ public sealed class DisposeDuringCallConformanceTests
         await Assert.That(await ((Task<int>)running).WaitAsync(Patience)).IsEqualTo(1);
         await AssertTakesNoCallAsync(session);
 
-        // With the transaction gone, ending it does nothing, as on a session that never began one.
-        await session.CommitAsync();
+        // The transaction was rolled back with the session: a commit says so, and a rollback has nothing left to do.
+        await Assert
+            .That(async () => await session.CommitAsync())
+            .Throws<ObjectDisposedException>();
+
         await session.RollbackAsync();
         await AssertQuantityAsync(scene, 1);
     }

@@ -52,6 +52,9 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
     {
         if (_transaction is not { } transaction)
         {
+            // A commit that ends without an error says that something was kept.
+            _running.ThrowIfDisposed();
+
             return;
         }
 

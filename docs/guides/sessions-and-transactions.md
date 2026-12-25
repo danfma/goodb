@@ -96,16 +96,17 @@ open another session for work that runs at the same time.
 - Disposing a SQLite session waits for what is using the connection: an attempt of a wait, the first step of a statement
   (all the rows, for a write outside a transaction), so the thread that disposes may block that long. It does not wait for
   the further rows of a query that is still being enumerated: end the enumeration first. Parameter binders and row
-  materializers can run while the session holds the connection: they must not wait for another thread that disposes or rolls
-  back that same session.
+  materializers can run while the session holds the connection: they must not wait for another thread that disposes,
+  commits or rolls back that same session.
 
 ## Disposing While A Call Runs
 
 A caller that stops waiting for a call (`Task.WaitAsync` with a time limit, `Task.WhenAny`) and leaves its `await using`
 disposes a session that is still busy. The session is disposed at once and takes no further statement, but the call itself
-may go on. Once the transaction is gone with the session, a `CommitAsync` or `RollbackAsync` of the session's provider
-(`IDbSession`) does nothing: its success does not say that anything was kept. The transaction of an `ISession` refuses
-them as already completed.
+may go on. After that, a `CommitAsync` of the session's provider (`IDbSession`) throws `ObjectDisposedException`: that call
+committed nothing. The transaction was rolled back, unless an earlier `CommitAsync` had ended or still runs, whose own
+result says what was kept. A `RollbackAsync` has nothing to do; PostgreSQL refuses it, with the same exception, while the
+abandoned call still runs. The transaction of an `ISession` refuses both as already completed.
 
 - **PostgreSQL**: disposing neither throws nor waits, and cancels nothing. The running call keeps the connection and
   gives it back to the pool when it ends. So a pool can be short of one connection for as long as that call takes: up to

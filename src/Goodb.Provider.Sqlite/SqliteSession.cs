@@ -53,6 +53,9 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
             // A begin or a write that has not ended leaves nothing to commit yet: this is a second call.
             ThrowIfExclusiveCallRunning();
 
+            // A commit that ends without an error says that something was kept.
+            _connection.ThrowIfClosed();
+
             return;
         }
 
@@ -201,7 +204,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     {
         if (Interlocked.CompareExchange(ref _exclusiveCallRunning, 1, 0) != 0)
         {
-            throw ExclusiveCallRunning();
+            throw SecondCall();
         }
     }
 
@@ -211,7 +214,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     {
         if (Volatile.Read(ref _exclusiveCallRunning) != 0)
         {
-            throw ExclusiveCallRunning();
+            throw SecondCall();
         }
     }
 
@@ -321,11 +324,14 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         }
     }
 
-    private static InvalidOperationException ExclusiveCallRunning() =>
-        new(
-            "The session is in the middle of a call that writes, begins or commits. A session runs one call at a "
-                + "time; open another session for a second one."
-        );
+    // The call that runs may be one that was waiting when the session was disposed and has not heard of it yet.
+    private InvalidOperationException SecondCall() =>
+        _connection.IsClosed
+            ? new ObjectDisposedException(nameof(SqliteSession))
+            : new InvalidOperationException(
+                "The session is in the middle of a call that writes, begins or commits. A session runs one call at a "
+                    + "time; open another session for a second one."
+            );
 
     // The writes the generator renders start with their verb. SQL written by hand that starts otherwise, with a
     // comment or WITH, is left to the driver.

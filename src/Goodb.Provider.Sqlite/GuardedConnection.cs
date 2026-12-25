@@ -28,6 +28,9 @@ internal readonly struct GuardedConnection
     /// <summary>The <c>Default Timeout</c> of the connection string, in seconds.</summary>
     public int DefaultTimeout => _connection.DefaultTimeout;
 
+    /// <summary>Whether it is closed, asked without waiting for what is using it.</summary>
+    public bool IsClosed => !IsOpen;
+
     /// <summary>Whether it is open and SQLite has no transaction on it. A closed one answers no.</summary>
     public bool IsOpenWithoutTransaction
     {
@@ -59,6 +62,9 @@ internal readonly struct GuardedConnection
 
         return scope;
     }
+
+    /// <exception cref="ObjectDisposedException">The connection is closed.</exception>
+    public void ThrowIfClosed() => Hold().Dispose();
 
     /// <summary>Makes one attempt at a SQL statement that has no parameter and gives no row.</summary>
     public void Run(string sql)

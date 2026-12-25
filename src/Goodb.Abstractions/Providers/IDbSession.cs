@@ -10,8 +10,9 @@ namespace Goodb.Abstractions.Providers;
 /// <para>
 /// Disposing is taken at any time, also while a call has not ended, as that of a caller who stopped waiting. The session
 /// takes no further statement, and the provider closes its connection no later than when the running call ends. Whether
-/// a commit that waits goes on or is given up depends on the provider; its result says which. A commit or a rollback that
-/// finds the transaction gone with the session does nothing, so its success says nothing about what was kept.
+/// a commit that waits goes on or is given up depends on the provider; its result says which. A commit called
+/// after the disposal throws. A rollback called then has nothing left to do, and a provider may refuse it while the
+/// abandoned call still runs.
 /// </para>
 /// </remarks>
 public interface IDbSession : IAsyncDisposable
@@ -44,6 +45,10 @@ public interface IDbSession : IAsyncDisposable
     /// Another commit of this transaction still waits; the transaction stays with that one. Or a rollback gave this
     /// commit up while it waited.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The session was disposed, and this call committed nothing. The transaction was rolled back, unless a commit called
+    /// before the disposal had ended or still runs: the result of that one says what was kept.
+    /// </exception>
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Rolls back the active transaction, if any, and ends it.</summary>
@@ -54,6 +59,9 @@ public interface IDbSession : IAsyncDisposable
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>
+    /// <exception cref="ObjectDisposedException">
+    /// The session was disposed, and a call of it that has not ended keeps the transaction until it does.
+    /// </exception>
     ValueTask RollbackAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Executes a query and streams materialized rows without boxing.</summary>

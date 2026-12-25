@@ -137,7 +137,11 @@ public sealed class SqliteConcurrentCallTests
 
         await Assert.That(async () => await session.BeginAsync()).Throws<ObjectDisposedException>();
 
-        await Assert.That(async () => await session.CommitAsync()).ThrowsNothing();
+        await Assert
+            .That(async () => await session.CommitAsync())
+            .Throws<ObjectDisposedException>();
+
+        await Assert.That(async () => await session.RollbackAsync()).ThrowsNothing();
     }
 
     // The connection is not safe for two threads. A dispose lands somewhere else in the wait each time: none of

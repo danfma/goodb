@@ -18,11 +18,12 @@ namespace Goodb.Abstractions.Sessions;
 /// A session runs one call at a time: finish a call, an <c>await foreach</c> included, before the next one, and
 /// open another session for work that runs at the same time. A provider may refuse a second call. The exception is
 /// a rollback, which gives up a commit that waits, where the provider takes it (see
-/// <see cref="ISessionTransaction.RollbackAsync"/>); disposing the session does too, where the provider takes that.
+/// <see cref="ISessionTransaction.RollbackAsync"/>).
 /// </para>
 /// <para>
 /// A session can be disposed while a call of it has not ended, as when a caller stops waiting for it. It takes no
-/// further statement, and the call may go on: its connection is closed no later than when it ends.
+/// further statement, and the call may go on: its connection is closed no later than when it ends. Whether a commit
+/// that waits goes on or is given up depends on the provider; its result says which.
 /// </para>
 /// </remarks>
 public interface ISession : IAsyncDisposable

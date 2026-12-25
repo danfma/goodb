@@ -49,6 +49,15 @@ public sealed class SqliteDisposeDuringCallTests
             await session.DisposeAsync().AsTask().WaitAsync(Patience);
             await session.DisposeAsync().AsTask().WaitAsync(Patience);
 
+            // The call that waits has not heard of the disposal yet, and is not what the next one has to be told.
+            await Assert
+                .That(async () => await session.CommitAsync())
+                .Throws<ObjectDisposedException>();
+
+            await Assert
+                .That(async () => await session.BeginAsync())
+                .Throws<ObjectDisposedException>();
+
             await Assert
                 .That(async () => await call.WaitAsync(Patience))
                 .Throws<ObjectDisposedException>();
@@ -119,6 +128,11 @@ public sealed class SqliteDisposeDuringCallTests
         // It ends, with the row or with an error: the reader was closed under it.
         await Task.WhenAny(reading, Task.Delay(Patience));
         await Assert.That(reading.IsCompleted).IsTrue();
+
+        await Assert
+            .That(reading.Exception?.InnerException is null or ObjectDisposedException)
+            .IsTrue();
+
         await rows.DisposeAsync();
         await AssertNoLockIsLeftAsync(database);
     }
