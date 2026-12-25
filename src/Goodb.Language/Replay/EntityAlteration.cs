@@ -174,6 +174,11 @@ internal sealed class EntityAlteration
             return false;
         }
 
+        if (RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location))
+        {
+            return false;
+        }
+
         // A name that an entity of the module has is read anew; without one, the member means what it did.
         if (
             change.Member.Parsed is ReferenceMember { Reference: var written }
@@ -268,7 +273,49 @@ internal sealed class EntityAlteration
             return true;
         }
 
-        return RefuseKeptColumn(column, name, location);
+        return RefuseKeptColumn(column, name, location)
+            || RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location);
+    }
+
+    // Outside 'declare', a column takes a type that holds every value it has (031, "Members"). A reference to an entity
+    // that is not there yet, or that has no key of one member, has no type to hold to.
+    private bool RefuseNarrowing(string name, string? from, string? to, LocationInfo location)
+    {
+        if (_migration.IsDeclared || from is null || to is null || TypeWidening.Allows(from, to))
+        {
+            return false;
+        }
+
+        Refuse(
+            location,
+            $"{_entity.Name}.{name} does not widen from {from} to {to}; write it with 'declare'."
+        );
+
+        return true;
+    }
+
+    // The type of the column that a member of the entity has now: of a reference, that of the key it refers to.
+    private string? TypeOfColumn(string name) =>
+        Database.References.TargetOf(_entity, name) is { } target
+            ? EntityColumns.SingleKey(target.Model)?.DslType
+            : TypeOfColumn(Model, name);
+
+    // And of a member as it is written, which means the entity of the name it has.
+    private string? TypeOfColumn(EntityModel model, string name)
+    {
+        if (model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
+        {
+            return property.DslType;
+        }
+
+        var written = model.References.FirstOrDefault(x => x.Name == name)?.TargetEntity;
+
+        var target =
+            written is not null && _entity.Module.Entities.TryGetValue(written, out var named)
+                ? named
+                : Database.References.TargetOf(_entity, name);
+
+        return target is null ? null : EntityColumns.SingleKey(target.Model)?.DslType;
     }
 
     private bool Rename(RenameMember change)

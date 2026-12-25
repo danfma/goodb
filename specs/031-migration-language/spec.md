@@ -325,7 +325,7 @@ alter entity Customer {
 | --- | --- |
 | `@column` | `RENAME COLUMN`, with the constraints whose names derive from it |
 | Widening type: `Byte` → `Short` → `Int` → `Long`; `Float` → `Double`; `Char` → `String`; `Int`, `Long` → `Decimal` | `ALTER COLUMN TYPE` |
-| Any other type | Error `ORM243`: write it with `declare` |
+| Any other type, of a member or of the key that a reference takes its type from | Error `ORM236`, at the statement: write it with `declare`. `restore` of a kept column holds to the same |
 | Required → optional | `DROP NOT NULL` |
 | Optional → required | Fill the `NULL`s with `= value` if written, then `SET NOT NULL` |
 | Constraints | Dropped and added; one that differs only in its name is [renamed](#constraint-names) |
