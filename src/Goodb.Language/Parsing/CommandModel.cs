@@ -66,6 +66,17 @@ internal sealed record CommandModel(
     /// <summary>Every assignment the statement makes: the command's own and those of <c>on conflict</c>.</summary>
     public IEnumerable<Assignment> WrittenValues =>
         Conflict is null ? Assignments : Assignments.Concat(Conflict.Assignments);
+
+    /// <summary>
+    /// Whether the command may write nothing and so return no row: an insert that ignores a conflict, or an update or a
+    /// delete whose condition matches none.
+    /// </summary>
+    public bool MayReturnNoRow =>
+        Kind == CommandKind.Insert ? Conflict is { IsIgnore: true } : Returning is not null;
+
+    /// <summary>The name of the record a <c>returning</c> list is read into.</summary>
+    public string ResultTypeName =>
+        GroupName.ResultTypeName(Group, Emit.Naming.ToPascalCase(Name));
 }
 
 /// <summary>A <c>with name = (command)</c> binding: the bound command runs as its own SQL statement and its

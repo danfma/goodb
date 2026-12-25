@@ -290,25 +290,19 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     queryFile.ModuleName
                 );
 
-                var entities = new EntityCatalog(allSchemas, generatorConfig, @namespace);
+                var judged = QueryJudge.Judge(queryFile, allSchemas, generatorConfig);
 
-                var (source, diagnostics) = QueryEmitter.Emit(
-                    @namespace,
-                    queryFile,
-                    entities,
-                    generatorConfig.Naming
-                );
-
-                // The alias is reported where it is declared, and nothing that follows from it is (035).
-                if (entities.ReachedLackingEntity)
-                {
-                    return;
-                }
-
-                foreach (var diagnostic in diagnostics)
+                foreach (var diagnostic in judged.Diagnostics)
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
+
+                var source = QueryEmitter.Emit(
+                    @namespace,
+                    queryFile.ModuleName,
+                    judged.Queries,
+                    generatorConfig.Naming
+                );
 
                 if (source is not null)
                 {
@@ -384,25 +378,18 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     commandFile.ModuleName
                 );
 
-                var entities = new EntityCatalog(allSchemas, generatorConfig, @namespace);
+                var judged = MutationJudge.Judge(commandFile, allSchemas, generatorConfig);
 
-                var (source, diagnostics) = CommandEmitter.Emit(
-                    @namespace,
-                    commandFile,
-                    entities,
-                    generatorConfig.Naming
-                );
-
-                // The alias is reported where it is declared, and nothing that follows from it is (035).
-                if (entities.ReachedLackingEntity)
-                {
-                    return;
-                }
-
-                foreach (var diagnostic in diagnostics)
+                foreach (var diagnostic in judged.Diagnostics)
                 {
                     productionContext.ReportDiagnostic(diagnostic.ToDiagnostic());
                 }
+
+                var source = CommandEmitter.Emit(
+                    @namespace,
+                    commandFile.ModuleName,
+                    judged.Mutations
+                );
 
                 if (source is not null)
                 {
