@@ -66,7 +66,7 @@ in implementation. All hashed content is canonical (stable order, no time/machin
 
 - **MigrationRecord** (extends the existing port type)
   - `Id: string` · `Name: string` · `Hash: string` (the applied migration's ContentHash) · `AppliedAt`
-- **History table** (`dormant_migration_history`, created `IF NOT EXISTS` on first use): one row per
+- **History table** (`goodb_migration_history`, created `IF NOT EXISTS` on first use): one row per
   applied migration — `id`, `name`, `content_hash`, `applied_at`.
 - **Divergence** (apply/status): an applied `id` not present in the local chain, an applied row whose
   `content_hash` ≠ the local migration's `ContentHash` (edited-after-apply), or the DB containing
