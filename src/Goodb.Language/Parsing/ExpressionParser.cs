@@ -24,7 +24,10 @@ internal sealed class ExpressionParser(
     List<DiagnosticInfo> diagnostics,
     System.Func<string, string> decodeText,
     ICollection<string> parameterNames,
-    bool inCheck
+    bool inCheck,
+    System.Func<int, int, (QueryBlockModel? Query, int Position)>? parseSubquery = null,
+    NamesInScope? names = null,
+    int nesting = 0
 )
 {
     // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
@@ -32,12 +35,14 @@ internal sealed class ExpressionParser(
 
     // A chain such as 'a && b && c' is one level of the tree per link. SQLite refuses a tree deeper than 1000, and what
     // is written around an expression adds levels of its own.
-    private const int MaxHeight = 512;
+    public const int MaxHeight = 512;
 
     /// <summary>The members after the alias in a path such as <c>a.writer.name</c>, each of which is a join.</summary>
     public const int MaxPathMembers = 32;
 
-    private int _nesting;
+    // A query in parentheses is read by the parser of units, which starts another of these: what nests is counted
+    // from the parser around it.
+    private int _nesting = nesting;
 
     /// <summary>The index of the first token after what was parsed.</summary>
     public int Position { get; private set; } = position;
@@ -513,7 +518,10 @@ internal sealed class ExpressionParser(
         !inCheck
         && (
             IsCallOfPath(value)
-            || (Current.Kind == TokenKind.Dot && Next.Kind == TokenKind.Identifier)
+            || (
+                Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
+                && Next.Kind == TokenKind.Identifier
+            )
         );
 
     // The '(' after 'a.title.Trim', whose last name is the method.
@@ -530,7 +538,7 @@ internal sealed class ExpressionParser(
             return ParseCall(Receiver(path), path.Segments[path.Segments.Count - 1]);
         }
 
-        Position++; // '.'
+        Position++; // '.' or '?.'
         var member = new NameSegment(Current.Text, Take());
 
         return Current.Kind == TokenKind.LeftParen
@@ -554,7 +562,7 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightParen)
         {
-            var argument = Nested(ParseChoice);
+            var argument = Nested(StartsLambda() ? ParseLambda : ParseChoice);
 
             if (argument is null)
             {
@@ -581,6 +589,40 @@ internal sealed class ExpressionParser(
             new EquatableArray<Expression>([.. arguments]),
             method.Location
         );
+    }
+
+    private bool StartsLambda() =>
+        Current.Kind == TokenKind.Identifier && Next.Kind == TokenKind.FatArrow;
+
+    private Expression? ParseLambda()
+    {
+        var name = Current;
+        var taken = parameterNames.Contains(name.Text)
+            ? "a parameter of the unit has it"
+            : names?.TakenBecause(name.Text);
+
+        if (taken is not null)
+        {
+            return Report(DiagnosticDescriptors.UnusableName, name, name.Text, taken);
+        }
+
+        var location = Take();
+        Position++; // '=>'
+
+        if (Current.Kind == TokenKind.LeftBrace)
+        {
+            return Fail(
+                Current,
+                "a lambda returns a value; to shape elements, write a query in parentheses"
+            );
+        }
+
+        var mark = names?.Mark ?? 0;
+        names?.Introduce(name.Text, NameOrigin.Lambda);
+        var body = ParseChoice();
+        names?.ForgetSince(mark);
+
+        return body is null ? null : new LambdaExpression(name.Text, body, location);
     }
 
     private Expression? ParsePrimary()
@@ -626,6 +668,12 @@ internal sealed class ExpressionParser(
     {
         var open = Current;
         Position++;
+
+        if (StartsQuery())
+        {
+            return Nested(() => ParseQueryInParentheses(open));
+        }
+
         var inner = Nested(ParseWhole);
 
         if (inner is null)
@@ -642,6 +690,45 @@ internal sealed class ExpressionParser(
         Position++;
 
         return new GroupedExpression(inner, TokenLocation.Between(filePath, open, close));
+    }
+
+    // 'from x in' can only open a query: two names in a row are no expression.
+    // A parameter may be called 'from', so '(from in list)' and '(from not in list)' compare it.
+    private bool StartsQuery() =>
+        !inCheck
+        && IsWord("from")
+        && Next is { Kind: TokenKind.Identifier, Text: not ("in" or "not") }
+        && Position + 2 < tokens.Count
+        && tokens[Position + 2] is { Kind: TokenKind.Identifier, Text: "in" };
+
+    private Expression? ParseQueryInParentheses(Token open)
+    {
+        if (parseSubquery is null)
+        {
+            return Report(
+                DiagnosticDescriptors.UnsupportedForm,
+                Current,
+                "a query in parentheses is only written in a 'query'"
+            );
+        }
+
+        var (query, position) = parseSubquery(Position, _nesting);
+        Position = position;
+
+        if (query is null)
+        {
+            return null;
+        }
+
+        if (Current.Kind != TokenKind.RightParen)
+        {
+            return Fail(Current, $"expected ')' but found '{Describe(Current)}'");
+        }
+
+        var close = Current;
+        Position++;
+
+        return new SubqueryExpression(query, TokenLocation.Between(filePath, open, close));
     }
 
     // 'std::now()', which has no argument.
@@ -725,7 +812,7 @@ internal sealed class ExpressionParser(
             }
         }
 
-        if (Next.Kind != TokenKind.Dot)
+        if (Next.Kind is not (TokenKind.Dot or TokenKind.QuestionDot))
         {
             switch (first.Text)
             {
@@ -747,8 +834,9 @@ internal sealed class ExpressionParser(
         var segments = new List<NameSegment> { new(first.Text, Take()) };
         var last = first;
 
-        while (Current.Kind == TokenKind.Dot)
+        while (Current.Kind == TokenKind.Dot || (!inCheck && Current.Kind == TokenKind.QuestionDot))
         {
+            var isConditional = Current.Kind == TokenKind.QuestionDot;
             Position++;
 
             if (Current.Kind != TokenKind.Identifier)
@@ -757,7 +845,7 @@ internal sealed class ExpressionParser(
             }
 
             last = Current;
-            segments.Add(new NameSegment(last.Text, Take()));
+            segments.Add(new NameSegment(last.Text, Take(), isConditional));
 
             // The first segment is the alias, and a name before '(' is that of a method.
             var methods = Current.Kind == TokenKind.LeftParen ? 1 : 0;
@@ -838,13 +926,13 @@ internal sealed class ExpressionParser(
     private Expression? Removed(string message) =>
         Report(DiagnosticDescriptors.RemovedSyntax, Current, message);
 
-    private Expression? Report(DiagnosticDescriptor descriptor, Token at, string message)
+    private Expression? Report(DiagnosticDescriptor descriptor, Token at, params string[] arguments)
     {
         diagnostics.Add(
             new DiagnosticInfo(
                 descriptor,
                 TokenLocation.Of(filePath, at),
-                new EquatableArray<string>([message])
+                new EquatableArray<string>(arguments)
             )
         );
 

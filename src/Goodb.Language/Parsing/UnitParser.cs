@@ -49,8 +49,18 @@ internal sealed partial class UnitParser
     // The aliases of the commands bound so far, each with its command as written.
     private readonly Dictionary<string, string> _boundAliases = new(System.StringComparer.Ordinal);
 
+    // The names of the blocks being read: a select list is told apart by them, and none is introduced twice.
+    private readonly NamesInScope _names = new();
+
     private string? _declaringBinding;
     private int _pos;
+
+    // Only a query reads queries in parentheses.
+    private bool _inQuery;
+    private int _parentheses;
+
+    // The levels of expressions around the query in parentheses being read.
+    private int _nesting;
 
     private UnitParser(string filePath, string source, List<Token> tokens)
     {
@@ -543,81 +553,185 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (!ExpectKeyword("from") || ParseSource() is not var (alias, entity))
+        _names.Clear();
+        _inQuery = true;
+        var block = ParseBlock(isNested: false);
+        _inQuery = false;
+
+        if (block is null)
         {
             return null;
         }
 
-        var body = new QueryBody();
+        Expect(TokenKind.RightBrace, "'}' to close the query");
 
-        while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
+        if (block.Value.HasSelect is false)
         {
-            if (!ParseQueryClause(alias, body))
+            Error($"query '{name}' is missing a 'select' clause");
+        }
+
+        // What a name or a page nests is measured here, before anything recurses over it.
+        if (QueryLimits.Of(block.Value.Model, nameLocation) is var (location, message))
+        {
+            _diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.SyntaxError,
+                    location,
+                    new EquatableArray<string>([message])
+                )
+            );
+
+            return null;
+        }
+
+        return new QueryModel(
+            name,
+            new EquatableArray<QueryParameter>([.. parameters]),
+            block.Value.Model,
+            NameLocation: nameLocation
+        );
+    }
+
+    // block := 'from' source clause* select ; a query in parentheses ends at ')'.
+    private (QueryBlockModel Model, bool HasSelect)? ParseBlock(bool isNested)
+    {
+        if (!ExpectKeyword("from") || ParseSource(isNested) is not var (alias, source, location))
+        {
+            return null;
+        }
+
+        var mark = _names.Mark;
+        var body = new BlockBody();
+        _names.Introduce(alias, NameOrigin.Row);
+
+        while (
+            Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile)
+            && !(isNested && Current.Kind == TokenKind.RightParen)
+        )
+        {
+            if (!ParseQueryClause(alias, body, isNested))
             {
                 return null;
             }
         }
 
-        Expect(TokenKind.RightBrace, "'}' to close the query");
+        _names.ForgetSince(mark);
 
-        if (!body.HasSelect)
+        var model = new QueryBlockModel(
+            alias,
+            string.Join(".", source.Select(x => x.Text)),
+            new EquatableArray<NameSegment>([.. source]),
+            new EquatableArray<QueryClause>([.. body.Clauses]),
+            body.Select ?? new SelectModel(new EquatableArray<SelectedMember>([])),
+            location
+        );
+
+        return (model, body.Select is not null);
+    }
+
+    // Reads the query that starts at 'position', for the expression it is part of.
+    private (QueryBlockModel? Query, int Position) ParseSubquery(int position, int nesting)
+    {
+        _pos = position;
+
+        // Each level is read by the parser, the planner and the renderers in turn, so fewer are taken than of
+        // other parentheses.
+        if (_parentheses == QueryLimits.MaxQueryNesting)
         {
-            Error($"query '{name}' is missing a 'select' clause");
+            Error($"queries in parentheses nest at most {QueryLimits.MaxQueryNesting} deep");
+
+            return (null, _pos);
         }
 
-        return new QueryModel(
-            name,
-            entity,
-            alias,
-            new EquatableArray<QueryParameter>([.. parameters]),
-            new EquatableArray<SelectedMember>([.. body.Projection]),
-            new EquatableArray<WhereClause>([.. body.Filters]),
-            new EquatableArray<OrderTerm>([.. body.OrderBy]),
-            Skip: body.Skip,
-            Take: body.Take,
-            Shape: body.Shape,
-            Composition: body.Composition,
-            IntoType: body.IntoType,
-            NameLocation: nameLocation
-        );
+        var around = _nesting;
+        _nesting = nesting;
+        _parentheses++;
+        var block = ParseBlock(isNested: true);
+        _parentheses--;
+        _nesting = around;
+
+        if (block is { HasSelect: false })
+        {
+            Error("a query in parentheses ends with a 'select'");
+            return (null, _pos);
+        }
+
+        return (block?.Model, _pos);
     }
 
     // Reads the next clause into 'body'. Returns false after reporting why the query cannot be read further.
-    private bool ParseQueryClause(string alias, QueryBody body)
+    private bool ParseQueryClause(string alias, BlockBody body, bool isNested)
     {
         if (IsKeyword("where"))
         {
-            CheckClauseOrder("where", body.HasOrder || body.HasSelect || body.HasPage);
+            StartClause("where", body);
             _pos++;
-            return ParseWherePredicate(body.Filters);
+            var filters = new List<WhereClause>();
+
+            if (!ParseWherePredicate(filters))
+            {
+                return false;
+            }
+
+            body.Clauses.AddRange(filters);
+            return true;
+        }
+
+        if (IsKeyword("let"))
+        {
+            CheckClauseOrder("let", body.Select is not null);
+            return ParseLet(body);
+        }
+
+        if (IsKeyword("join") || (IsKeyword("left") && Peek().Text == "join"))
+        {
+            StartClause("join", body);
+            return ParseJoin(body);
         }
 
         if (IsOrderBy())
         {
-            CheckClauseOrder("order by", body.HasSelect || body.HasPage);
-            body.HasOrder = true;
+            StartClause("order by", body);
             _pos++;
-            ParseOrderBy(body.OrderBy);
+            var terms = new List<OrderTerm>();
+            ParseOrderBy(terms);
+            body.Clauses.Add(new OrderClause(new EquatableArray<OrderTerm>([.. terms])));
             return true;
         }
 
         if (IsKeyword("skip"))
         {
-            CheckClauseOrder("skip", body.HasSelect || body.HasPage);
-            body.Skip = ParsePageBound();
-            return body.Skip is not null;
+            CheckClauseOrder("skip", body.Select is not null || body.HasSkip || body.HasTake);
+            body.HasSkip = true;
+
+            if (ParsePageBound() is not { } skip)
+            {
+                return false;
+            }
+
+            body.Clauses.Add(new SkipClause(skip));
+            return true;
         }
 
         if (IsKeyword("take"))
         {
-            CheckClauseOrder("take", body.HasSelect || body.Take is not null);
-            body.Take = ParsePageBound();
-            return body.Take is not null;
+            CheckClauseOrder("take", body.Select is not null || body.HasTake);
+            body.HasTake = true;
+
+            if (ParsePageBound() is not { } take)
+            {
+                return false;
+            }
+
+            body.Clauses.Add(new TakeClause(take));
+            return true;
         }
 
         if (IsKeyword("select"))
         {
-            return ParseSelectClause(alias, body);
+            CheckClauseOrder("select", body.Select is not null);
+            body.Select = ParseSelectClause(alias, isNested);
+            return body.Select is not null;
         }
 
         if (Current.Kind == TokenKind.Semicolon)
@@ -626,49 +740,190 @@ internal sealed partial class UnitParser
             return true;
         }
 
+        if (UnsupportedClause() is { } unsupported)
+        {
+            NotYetSupported(unsupported);
+            return false;
+        }
+
         if (!DetectRemovedClause())
         {
             ErrorWhereClauseMayStart(
-                $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'order by', 'skip', 'take', or 'select'"
+                $"unexpected '{Describe(Current)}' in the query body; expected 'where', 'let', 'join', 'order by', 'skip', 'take', or 'select'"
             );
         }
 
         return false;
     }
 
+    private string? UnsupportedClause() =>
+        Current.Text switch
+        {
+            "group" => "'group' is not supported yet",
+            "window" => "'window' is not supported yet",
+            "traverse" => "'traverse' is not supported yet",
+            "from" => "a second 'from' is not supported; write 'join' or a query in parentheses",
+            _ => null,
+        };
+
+    // A clause that filters or orders the rows of a page starts another one.
+    private void StartClause(string clause, BlockBody body)
+    {
+        CheckClauseOrder(clause, body.Select is not null);
+        body.HasSkip = false;
+        body.HasTake = false;
+    }
+
     private void CheckClauseOrder(string clause, bool isLate)
     {
         if (isLate)
         {
-            ClauseOrder(clause, "from → where → order by → skip → take → select");
+            ClauseOrder(clause, "from → where, let, join, order by → skip → take → select");
         }
     }
 
-    private bool ParseSelectClause(string alias, QueryBody body)
+    // let := 'let' name '=' expression
+    private bool ParseLet(BlockBody body)
     {
-        body.HasSelect = true;
+        _pos++; // 'let'
+
+        if (Current.Kind != TokenKind.Identifier)
+        {
+            Error($"expected a name after 'let' but found '{Describe(Current)}'");
+            return false;
+        }
+
+        var name = Current;
+        RefuseReservedName(name);
+        CheckNewName(name);
         _pos++;
 
-        if (!ParseSelect(alias, body.Projection, out var shape, out var composition))
+        if (!Expect(TokenKind.Equals, "'=' after the name of a 'let'"))
         {
             return false;
         }
 
-        body.Shape = shape;
-        body.Composition = composition;
-
-        // 009 US3: optional `into <Type>` binds the result to a user-owned record type.
-        if (!ConsumeKeyword("into"))
+        if (ParseExpression() is not { } value)
         {
-            return true;
+            return false;
         }
 
-        body.IntoType = ParseTypeName();
-        return body.IntoType is not null;
+        body.Clauses.Add(new LetClause(name.Text, value, LocationOf(name)));
+        _names.Introduce(name.Text, NameOrigin.Let);
+
+        return true;
     }
 
-    // source := alias 'in' Entity (FR-024)
-    private (string Alias, string Entity)? ParseSource()
+    // join := ['left'] 'join' alias 'in' Entity 'on' expression
+    private bool ParseJoin(BlockBody body)
+    {
+        var isLeft = IsKeyword("left");
+        _pos += isLeft ? 2 : 1;
+
+        if (
+            Current.Kind != TokenKind.Identifier
+            || Peek() is not { Kind: TokenKind.Identifier, Text: "in" }
+        )
+        {
+            Error($"expected 'alias in Entity' after 'join' but found '{Describe(Current)}'");
+            return false;
+        }
+
+        var alias = Current;
+        RefuseReservedName(alias);
+        CheckNewName(alias);
+        _pos += 2;
+
+        if (Current.Kind != TokenKind.Identifier || Peek().Kind == TokenKind.Dot)
+        {
+            NotYetSupported(
+                "'join' takes an entity; a collection or a list as a source is not supported yet"
+            );
+            return false;
+        }
+
+        var entity = Current.Text;
+        _pos++;
+
+        if (!ExpectKeyword("on"))
+        {
+            return false;
+        }
+
+        var first = Current;
+        _names.Introduce(alias.Text, NameOrigin.Row);
+
+        if (ParseExpression() is not { } condition)
+        {
+            return false;
+        }
+
+        body.Clauses.Add(
+            new JoinClause(
+                alias.Text,
+                entity,
+                isLeft,
+                condition,
+                TextBetween(first, _tokens[_pos - 1]),
+                LocationOf(alias)
+            )
+        );
+
+        return true;
+    }
+
+    // A name that a clause introduces shares the scope of the parameters.
+    private void CheckNewName(Token token)
+    {
+        if (ReservedName(token.Text) is { } reason)
+        {
+            ReportName(token, token.Text, reason);
+        }
+        else if (_parameterNames.Contains(token.Text))
+        {
+            ReportName(token, token.Text, "a parameter of the unit has it");
+        }
+        else if (_names.TakenBecause(token.Text) is { } taken)
+        {
+            ReportName(token, token.Text, taken);
+        }
+    }
+
+    // select := 'distinct'? (alias | alias shape | '{' … '}' | value)  ('into' Type)?
+    private SelectModel? ParseSelectClause(string alias, bool isNested)
+    {
+        _pos++;
+
+        var isDistinct =
+            IsKeyword("distinct")
+            && alias != "distinct"
+            && Peek().Kind is TokenKind.Identifier or TokenKind.LeftBrace;
+
+        if (isDistinct)
+        {
+            _pos++;
+        }
+
+        if (ParseSelect(alias, isNested) is not { } select)
+        {
+            return null;
+        }
+
+        select = select with { Distinct = isDistinct };
+
+        // 009 US3: optional `into <Type>` binds the result to a user-owned record type.
+        if (isNested || !ConsumeKeyword("into"))
+        {
+            return select;
+        }
+
+        return ParseTypeName() is { } type ? select with { IntoType = type } : null;
+    }
+
+    // source := alias 'in' Entity (FR-024); in parentheses, also a collection, as 'c.orders'
+    private (string Alias, List<NameSegment> Source, LocationInfo Location)? ParseSource(
+        bool isNested
+    )
     {
         if (Current.Kind != TokenKind.Identifier)
         {
@@ -692,11 +947,45 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var entity = Current.Text;
-        _pos++;
-        CheckAlias(aliasToken, $"from {alias} in {entity}");
+        if (
+            !isNested
+            && (
+                Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot
+                || _parameterNames.Contains(Current.Text)
+            )
+        )
+        {
+            NotYetSupported(
+                "a query reads an entity; a list parameter or a collection as its source is not supported yet"
+            );
 
-        return (alias, entity);
+            return null;
+        }
+
+        var source = new List<NameSegment> { new(Current.Text, LocationOf(Current)) };
+        _pos++;
+
+        // The collection of a row that a 'left join' may not have found is written with '?.' (026 FR-041).
+        while (
+            isNested
+            && Current.Kind is TokenKind.Dot or TokenKind.QuestionDot
+            && Peek().Kind == TokenKind.Identifier
+        )
+        {
+            var isConditional = Current.Kind == TokenKind.QuestionDot;
+            _pos++;
+            source.Add(new NameSegment(Current.Text, LocationOf(Current), isConditional));
+            _pos++;
+        }
+
+        CheckAlias(aliasToken, $"from {alias} in {source[0].Text}");
+
+        if (_names.TakenBecause(alias) is { } taken)
+        {
+            ReportName(aliasToken, alias, taken);
+        }
+
+        return (alias, source, LocationOf(aliasToken));
     }
 
     private void ReportSourceWithoutIn()
@@ -1412,6 +1701,12 @@ internal sealed partial class UnitParser
 
     private bool ParseGuards(List<ParameterExpression> guards)
     {
+        if (_parentheses > 0)
+        {
+            NotYetSupported("'when' is not written inside parentheses yet");
+            return false;
+        }
+
         do
         {
             if (!StartsName())
@@ -1627,23 +1922,18 @@ internal sealed partial class UnitParser
         }
     }
 
-    // select := alias  |  alias '{' shape-node* '}'  |  '{' member (','? member)* '}'
+    // select := alias  |  alias '{' shape-node* '}'  |  '{' member (','? member)* '}'  |  value, in parentheses
     // (the middle form is the 009 root-object shape; commas optional; newline-separated)
-    private bool ParseSelect(
-        string alias,
-        List<SelectedMember> projection,
-        out SelectShape? shape,
-        out FreeComposition? composition
-    )
+    private SelectModel? ParseSelect(string alias, bool isNested)
     {
-        shape = null;
-        composition = null;
+        var whole = new SelectModel(new EquatableArray<SelectedMember>([]));
 
         // 009 US1: root-object shape — `select alias { … }` (alias immediately before a brace).
         if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.LeftBrace)
         {
             var selectedAlias = Current.Text;
             _pos++; // alias
+
             if (selectedAlias != alias)
             {
                 _diagnostics.Add(
@@ -1654,93 +1944,37 @@ internal sealed partial class UnitParser
                         string.Empty
                     )
                 );
-                return false;
+
+                return null;
             }
 
-            var nodes = ParseShapeBlock(depth: 1);
-            if (nodes is null)
-            {
-                return false;
-            }
-
-            shape = new SelectShape(alias, new EquatableArray<ShapeNode>([.. nodes]));
-            return true;
+            return ParseShapeBlock(depth: 1) is { } nodes
+                ? whole with
+                {
+                    Shape = new SelectShape(alias, new EquatableArray<ShapeNode>([.. nodes])),
+                }
+                : null;
         }
 
         if (Current.Kind == TokenKind.LeftBrace)
         {
-            // 009 US2: free composition — `{ name = path, … }` (named members; an '=' after the first
-            // member name distinguishes it from a flat `{ alias.field … }` projection).
-            if (
-                _pos + 2 < _tokens.Count
-                && _tokens[_pos + 1].Kind == TokenKind.Identifier
-                && _tokens[_pos + 2].Kind == TokenKind.Equals
-            )
+            return IsComposition(alias) ? ParseComposition() : ParseProjection(alias);
+        }
+
+        if (isNested)
+        {
+            if (ParseExpression() is not { } value)
             {
-                _pos++; // '{'
-                var members = new List<CompositionMember>();
-                while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
-                {
-                    if (Current.Kind != TokenKind.Identifier)
-                    {
-                        Error(
-                            $"expected a composition member name but found '{Describe(Current)}'"
-                        );
-                        return false;
-                    }
-
-                    var name = Current.Text;
-                    var location = LocationOf(Current);
-                    _pos++;
-                    if (!Expect(TokenKind.Equals, "'=' after the composition member name"))
-                    {
-                        return false;
-                    }
-
-                    var value = ParseExpression();
-
-                    if (value is null)
-                    {
-                        return false;
-                    }
-
-                    members.Add(new CompositionMember(name, value, location));
-
-                    if (Current.Kind == TokenKind.Comma)
-                    {
-                        _pos++;
-                    }
-                }
-
-                if (!Expect(TokenKind.RightBrace, "'}' to close the composition"))
-                {
-                    return false;
-                }
-
-                composition = new FreeComposition(
-                    new EquatableArray<CompositionMember>([.. members])
-                );
-                return true;
+                return null;
             }
 
-            _pos++; // '{'
-            while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
-            {
-                var member = ParseSelectedMember(alias);
-                if (member is null)
+            return
+                value is NameExpression { Segments.Count: 1 } name && name.Segments[0].Text == alias
+                ? whole
+                : whole with
                 {
-                    return false;
-                }
-
-                projection.Add(member);
-
-                if (Current.Kind == TokenKind.Comma)
-                {
-                    _pos++;
-                }
-            }
-
-            return Expect(TokenKind.RightBrace, "'}' to close the projection");
+                    Value = value,
+                };
         }
 
         // `select alias` → full entity.
@@ -1748,19 +1982,161 @@ internal sealed partial class UnitParser
         {
             var selected = Current.Text;
             _pos++;
+
             if (selected != alias)
             {
                 ReportNotTheRow(_tokens[_pos - 1], alias);
-                return false;
+                return null;
             }
 
-            return true;
+            return whole;
         }
 
         Error(
             $"expected an alias or a '{{ … }}' projection after 'select' but found '{Describe(Current)}'"
         );
+
+        return null;
+    }
+
+    // A list of members of the row alone is a projection; anything else composes a result of named values.
+    private bool IsComposition(string alias)
+    {
+        var depth = 0;
+
+        for (var i = _pos; _tokens[i].Kind != TokenKind.EndOfFile; i++)
+        {
+            var token = _tokens[i];
+
+            switch (token.Kind)
+            {
+                case TokenKind.LeftBrace or TokenKind.LeftParen:
+                    depth++;
+                    break;
+                case TokenKind.RightBrace or TokenKind.RightParen when --depth == 0:
+                    return false;
+                case TokenKind.Equals or TokenKind.QuestionDot when depth == 1:
+                    return true;
+                case TokenKind.Identifier when depth == 1 && StartsMember(i):
+                    var next = _tokens[i + 1].Kind;
+
+                    if (next != TokenKind.Dot && _names.IsLet(token.Text))
+                    {
+                        return true;
+                    }
+
+                    if (next == TokenKind.Dot && token.Text != alias && _names.IsRow(token.Text))
+                    {
+                        return true;
+                    }
+
+                    if (
+                        next == TokenKind.Dot
+                        && _tokens[System.Math.Min(i + 3, _tokens.Count - 1)].Kind == TokenKind.Dot
+                    )
+                    {
+                        return true;
+                    }
+
+                    break;
+            }
+        }
+
         return false;
+    }
+
+    private bool StartsMember(int index) => _tokens[index - 1].Kind != TokenKind.Dot;
+
+    // composition := '{' (name '=' value | path) (',' …)* '}' ; a path is named by its last part, as in C#.
+    private SelectModel? ParseComposition()
+    {
+        _pos++; // '{'
+        var members = new List<CompositionMember>();
+
+        while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
+        {
+            if (Current.Kind != TokenKind.Identifier)
+            {
+                Error($"expected a composition member name but found '{Describe(Current)}'");
+                return null;
+            }
+
+            var isNamed = Peek().Kind == TokenKind.Equals;
+            var name = Current.Text;
+            var location = LocationOf(Current);
+            var start = Current;
+
+            if (isNamed)
+            {
+                _pos += 2;
+            }
+
+            if (ParseExpression() is not { } value)
+            {
+                return null;
+            }
+
+            if (!isNamed)
+            {
+                if (value is not NameExpression path)
+                {
+                    _diagnostics.Add(
+                        Located(
+                            DiagnosticDescriptors.SyntaxError,
+                            start,
+                            "a computed member is named, as in 'total = …'"
+                        )
+                    );
+
+                    return null;
+                }
+
+                name = path.Segments[path.Segments.Count - 1].Text;
+                location = path.Segments[path.Segments.Count - 1].Location;
+            }
+
+            members.Add(new CompositionMember(name, value, location));
+
+            if (Current.Kind == TokenKind.Comma)
+            {
+                _pos++;
+            }
+        }
+
+        if (!Expect(TokenKind.RightBrace, "'}' to close the composition"))
+        {
+            return null;
+        }
+
+        return new SelectModel(
+            new EquatableArray<SelectedMember>([]),
+            Composition: new FreeComposition(new EquatableArray<CompositionMember>([.. members]))
+        );
+    }
+
+    private SelectModel? ParseProjection(string alias)
+    {
+        _pos++; // '{'
+        var projection = new List<SelectedMember>();
+
+        while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
+        {
+            if (ParseSelectedMember(alias) is not { } member)
+            {
+                return null;
+            }
+
+            projection.Add(member);
+
+            if (Current.Kind == TokenKind.Comma)
+            {
+                _pos++;
+            }
+        }
+
+        return Expect(TokenKind.RightBrace, "'}' to close the projection")
+            ? new SelectModel(new EquatableArray<SelectedMember>([.. projection]))
+            : null;
     }
 
     // A name alone where the row is expected may be a member without its alias.
@@ -1805,7 +2181,19 @@ internal sealed partial class UnitParser
             var location = LocationOf(Current);
             _pos++;
 
-            if (Current.Kind == TokenKind.Colon)
+            if (_inQuery && Current.Kind == TokenKind.Equals)
+            {
+                _pos++;
+
+                if (ParseExpression() is not { } value)
+                {
+                    return null;
+                }
+
+                var none = new EquatableArray<ShapeNode>([]);
+                nodes.Add(new ShapeNode(name, false, none, location, value));
+            }
+            else if (Current.Kind == TokenKind.Colon)
             {
                 _pos++; // ':'
                 var children = ParseShapeBlock(depth + 1);
@@ -1984,7 +2372,10 @@ internal sealed partial class UnitParser
             _diagnostics,
             DecodeText,
             _parameterNames,
-            inCheck: false
+            inCheck: false,
+            _inQuery ? ParseSubquery : null,
+            _inQuery ? _names : null,
+            _nesting
         );
 
         var expression = parser.Parse();
@@ -2186,6 +2577,9 @@ internal sealed partial class UnitParser
             )
         );
 
+    private void NotYetSupported(string message) =>
+        _diagnostics.Add(Located(DiagnosticDescriptors.UnsupportedForm, Current, message));
+
     private void Removed(string message) =>
         _diagnostics.Add(
             new DiagnosticInfo(
@@ -2223,29 +2617,16 @@ internal sealed partial class UnitParser
     private static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
 
-    /// <summary>The clauses of a query as they are read.</summary>
-    private sealed class QueryBody
+    /// <summary>The clauses of a block as they are read.</summary>
+    private sealed class BlockBody
     {
-        public List<WhereClause> Filters { get; } = [];
+        public List<QueryClause> Clauses { get; } = [];
 
-        public List<OrderTerm> OrderBy { get; } = [];
+        public SelectModel? Select { get; set; }
 
-        public List<SelectedMember> Projection { get; } = [];
+        // Whether the page that is open has its 'skip' or its 'take'.
+        public bool HasSkip { get; set; }
 
-        public SelectShape? Shape { get; set; }
-
-        public FreeComposition? Composition { get; set; }
-
-        public string? IntoType { get; set; }
-
-        public PageBound? Skip { get; set; }
-
-        public PageBound? Take { get; set; }
-
-        public bool HasOrder { get; set; }
-
-        public bool HasSelect { get; set; }
-
-        public bool HasPage => Skip is not null || Take is not null;
+        public bool HasTake { get; set; }
     }
 }

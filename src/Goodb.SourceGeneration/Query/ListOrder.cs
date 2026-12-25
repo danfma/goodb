@@ -18,11 +18,13 @@ internal sealed class ListOrder(
     EntityCatalog entities
 )
 {
-    /// <summary>
-    /// The order <paramref name="list"/> declares, ended by the key of the element so that no two elements compare as
-    /// equal. <see cref="CollectionRules.CanBeRead"/> has to hold.
-    /// </summary>
-    public IReadOnlyList<SqlOrderExpr> Of(ReferenceModel list)
+    /// <summary>The order the elements of a collection have of their own: that of a <c>List</c>, and no other.</summary>
+    /// <remarks><see cref="CollectionRules.CanBeRead"/> has to hold.</remarks>
+    public IReadOnlyList<SqlOrderExpr> OwnOrder(ReferenceModel collection) =>
+        collection.Kind == ReferenceKind.List ? Declared(collection) : [];
+
+    // Ended by the key of the element, so that no two elements compare as equal.
+    private IReadOnlyList<SqlOrderExpr> Declared(ReferenceModel list)
     {
         var members = list.Order!.Members;
 

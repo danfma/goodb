@@ -16,7 +16,7 @@ internal static class RowConditions
     {
         foreach (var condition in Required(clause.Condition))
         {
-            if (!ReadsMember(condition, scope.Unit.Alias))
+            if (!scope.ReadsAnyRow(condition))
             {
                 scope.Report(
                     DiagnosticDescriptors.ConditionWithoutMember,
@@ -33,9 +33,6 @@ internal static class RowConditions
     // Parentheses around conditions joined by '&&' do not make one condition of them.
     private static IEnumerable<Expression> Required(Expression condition) =>
         condition.Unwrapped.Conjuncts().SelectMany(x => x is GroupedExpression ? Required(x) : [x]);
-
-    private static bool ReadsMember(Expression condition, string alias) =>
-        condition.DescendantsAndSelf().OfType<NameExpression>().Any(x => x.ReadsMemberOf(alias));
 
     // The condition with the alias where a name is also that of a member; otherwise the alias before the key.
     private static string Suggestion(Expression condition, UnitContext unit) =>

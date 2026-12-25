@@ -548,6 +548,50 @@ create module shop;
 create entity Product { @primary id: Int; name: String; stock: Int; }
 create entity Review { @primary id: Int; product: Product; stars: Int; }
 
+create module store;
+
+create entity Customer {
+  @primary id: Int;
+  name: String;
+  limit: Decimal;
+  rank: Int?;
+}
+create entity Order {
+  @primary id: Int;
+  customer: Customer;
+  total: Decimal;
+  quantity: Int;
+  day: Date;
+  code: String?;
+  weight: Double?;
+}
+create entity Product {
+  @primary id: Int;
+  code: String;
+  price: Decimal;
+}
+create @primary(room, hour)
+entity Slot {
+  room: Int;
+  hour: Int;
+  label: String;
+}
+create entity Zone {
+  @primary id: Int;
+  code: String;
+  top: Decimal;
+}
+create entity Account {
+  @primary id: Int;
+  zone: Zone;
+}
+create entity Ticket {
+  @primary id: Int;
+  account: Account;
+  total: Decimal;
+  quantity: Int;
+}
+
 create module tally;
 
 create entity Tally {

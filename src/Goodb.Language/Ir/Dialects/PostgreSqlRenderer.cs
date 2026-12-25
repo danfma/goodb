@@ -179,31 +179,111 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     }
 
     // One typed array per column, taken from a lateral subquery that carries the collection's alias.
-    protected override IReadOnlyList<string> RenderCollection(CollectionItem collection) =>
-        [.. collection.Columns.Select((_, i) => Quote(collection.Alias) + "." + ArrayName(i))];
+    protected override IReadOnlyList<string> RenderCollection(
+        CollectionItem collection,
+        bool numbered
+    ) => [.. collection.Columns.Select((_, i) => Quote(collection.Alias) + "." + ElementName(i))];
 
     // PostgreSQL evaluates a lateral subquery before LIMIT, so a paged statement chooses its page in a derived
     // table first (016 FR-021).
-    protected override void AppendCollections(StringBuilder sb, IReadOnlyList<SqlSelectItem> items)
+    protected override void AppendCollections(
+        StringBuilder sb,
+        IReadOnlyList<SqlSelectItem> items,
+        bool numbered
+    )
     {
         foreach (var collection in items.OfType<CollectionItem>())
         {
+            var elements = ElementRows(collection);
+
             // The same terms in every aggregate keep the arrays aligned.
-            var order = OrderByClause(collection.Rows.OrderBy, numbered: true);
+            var order = elements is { } rows
+                ? OrderByClause(rows.Order, numbered)
+                : OrderByClause(collection.Rows.OrderBy, numbered);
 
             var arrays = collection.Columns.Select(
-                (x, i) => "array_agg(" + RenderExpr(x) + order + ") AS " + ArrayName(i)
+                (x, i) =>
+                    "array_agg("
+                    + (elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)))
+                    + order
+                    + ") AS "
+                    + ElementName(i)
             );
 
             sb.Append(" CROSS JOIN LATERAL (SELECT ").Append(string.Join(", ", arrays));
-            AppendSource(sb, collection.Rows);
-            AppendWhere(sb, collection.Rows.Where);
+
+            if (elements is { } derived)
+            {
+                sb.Append(" FROM (")
+                    .Append(RenderBlock(derived.Rows, numbered))
+                    .Append(") \"__rows\"");
+            }
+            else
+            {
+                AppendSource(sb, collection.Rows, numbered);
+                AppendWhere(sb, collection.Rows.Where, numbered);
+            }
+
             sb.Append(") ").Append(Quote(collection.Alias));
         }
     }
 
-    private static string ArrayName(int index) =>
-        "c" + index.ToString(CultureInfo.InvariantCulture);
+    // OFFSET 0 keeps the subquery from being flattened, which would compute the value once for each use.
+    protected override string RenderCompute(ComputeJoin compute, string value) =>
+        " CROSS JOIN LATERAL (SELECT "
+        + value
+        + " AS "
+        + Quote(compute.Name)
+        + " OFFSET 0) "
+        + Quote(compute.Alias);
+
+    // A sum and a count are wider here than in C#, so they are made its type, which fails where C# overflows.
+    protected override string RenderAggregate(AggregateExpr aggregate, string value) =>
+        aggregate.Function switch
+        {
+            AggregateFunction.Count => "CAST(count(*) AS integer)",
+            AggregateFunction.Min => "min(" + value + ")",
+            AggregateFunction.Max => "max(" + value + ")",
+            AggregateFunction.Sum => Sum(aggregate, value),
+            _ => Average(aggregate, value),
+        };
+
+    // C# adds up single precision in double precision.
+    private string Sum(AggregateExpr aggregate, string value)
+    {
+        var sum = "COALESCE(sum(" + Widened(aggregate.ValueType, value) + "), 0)";
+
+        return aggregate.Type.Name is "Int" or "Long" or "Float"
+            ? "CAST(" + sum + " AS " + TypeName(aggregate.Type) + ")"
+            : sum;
+    }
+
+    // The sum over the count, both NULL-skipping, which is NULL for no value: nothing is divided by zero.
+    private static string Average(AggregateExpr aggregate, string value)
+    {
+        var count = "count(" + value + ")";
+
+        if (aggregate.Type == GoodbType.Decimal)
+        {
+            return "round((sum("
+                + value
+                + ") + "
+                + ExactZero
+                + ") / "
+                + count
+                + ", "
+                + QuotientScale
+                + ")";
+        }
+
+        var average =
+            "CAST(sum(" + Widened(aggregate.ValueType, value) + ") AS double precision) / " + count;
+
+        return aggregate.Type.Name == "Float" ? "CAST(" + average + " AS real)" : average;
+    }
+
+    private static string Widened(GoodbType type, string value) =>
+        type.Name == "Float" ? "CAST(" + value + " AS double precision)" : value;
 
     protected override string NativeFunc(string func) =>
         func switch

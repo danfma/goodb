@@ -13,11 +13,13 @@ namespace Goodb.SourceGeneration.Ir;
 /// <param name="Guards">The parameters; empty for a piece that is always there.</param>
 /// <param name="Otherwise">What replaces the text.</param>
 /// <param name="ConditionKeyword">Whether 'WHERE' or 'AND' precedes it, depending on what was included before.</param>
+/// <param name="StartsConditions">Whether it is the first such piece of its 'WHERE', of which a statement may have several.</param>
 internal sealed record SqlFragment(
     string Text,
     IReadOnlyList<string> Guards,
     string Otherwise = "",
-    bool ConditionKeyword = false
+    bool ConditionKeyword = false,
+    bool StartsConditions = false
 );
 
 /// <summary>Collects the fragments of one statement, in textual order.</summary>

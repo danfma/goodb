@@ -1,0 +1,219 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Ir;
+
+namespace Goodb.SourceGeneration.Query;
+
+/// <summary>The clauses that apply before one page: what a clause after it applies to is that page.</summary>
+internal sealed class Stage
+{
+    /// <summary>The joins of <c>join</c> and <c>let</c>, with what they need, in the order they are read.</summary>
+    public List<SqlJoinClause> Steps { get; } = [];
+
+    public List<SqlExpr> Where { get; } = [];
+
+    public List<SqlJoin> FilterJoins { get; set; } = [];
+
+    public List<SqlOrderExpr> OrderBy { get; } = [];
+
+    public List<SqlJoin> OrderJoins { get; set; } = [];
+
+    public SqlLimit? Take { get; set; }
+
+    public SqlLimit? Skip { get; set; }
+
+    /// <summary>Whether a <c>join</c> may give a row of the source more than once.</summary>
+    public bool MayRepeatRows { get; set; }
+
+    public bool IsPaged => Take is not null || Skip is not null;
+}
+
+/// <summary>What a block returns.</summary>
+/// <param name="Items">The select list.</param>
+/// <param name="Joins">The joins the select list needs.</param>
+/// <param name="RootItems">The columns of the row, which a page is chosen with.</param>
+internal sealed record Selection(
+    IReadOnlyList<SqlSelectItem> Items,
+    IReadOnlyList<SqlJoin> Joins,
+    IReadOnlyList<SqlSelectItem> RootItems
+)
+{
+    public bool Distinct { get; init; }
+
+    /// <summary>Whether it reads collections or queries, which are read for the rows of the page only.</summary>
+    public bool ReadsChildren { get; init; }
+}
+
+/// <summary>Puts the stages of a query together as blocks, each the source of the next one (026).</summary>
+internal sealed class QueryStages
+{
+    private readonly List<Stage> _closed = [];
+
+    public Stage Current { get; private set; } = new();
+
+    /// <summary>
+    /// The order the source has of its own, which leaves no two rows equal: that of a <c>List</c> (030). The keys of
+    /// every stage go before it.
+    /// </summary>
+    public IReadOnlyList<SqlOrderExpr> SourceOrder { get; set; } = [];
+
+    public IEnumerable<Stage> All => _closed.Append(Current);
+
+    /// <summary>Makes what was read so far the source of what follows.</summary>
+    public void Close()
+    {
+        _closed.Add(Current);
+        Current = new Stage();
+    }
+
+    /// <param name="from">The source of the rows.</param>
+    /// <param name="alias">The alias of the row, or null in a statement that writes none.</param>
+    /// <param name="selection">What is returned.</param>
+    public SelectBlock Assemble(RowSource from, string? alias, Selection selection)
+    {
+        SelectBlock? rows = null;
+        List<SqlOrderExpr> keys = [.. SourceOrder];
+
+        foreach (var stage in _closed)
+        {
+            keys = Order(stage, keys);
+
+            var part = new SelectBlock(from, [])
+            {
+                Joins = Join(stage.Steps, stage.FilterJoins, stage.OrderJoins),
+                Where = stage.Where,
+                OrderBy = keys,
+                Take = stage.Take,
+                Skip = stage.Skip,
+            };
+
+            rows = Over(rows, part, alias);
+        }
+
+        var order = Order(Current, keys);
+
+        // Equal rows of a distinct result are one, so only what it selects can order it.
+        if (selection.Distinct)
+        {
+            order.RemoveAll(x => SourceOrder.Any(source => ReferenceEquals(source, x)));
+        }
+
+        if (Current.IsPaged && selection.ReadsChildren && !selection.Distinct)
+        {
+            return Paged(from, alias!, selection, rows, order);
+        }
+
+        var block = new SelectBlock(from, selection.Items)
+        {
+            Joins = Join(Current.Steps, selection.Joins, Current.FilterJoins, Current.OrderJoins),
+            Where = Current.Where,
+            OrderBy = order,
+            Take = Current.Take,
+            Skip = Current.Skip,
+            Distinct = selection.Distinct,
+            // A row that a join gives twice has one place in the order of the source and two among the rows.
+            IsOrderTotal = SourceOrder.Count > 0 && !All.Any(x => x.MayRepeatRows),
+        };
+
+        return Over(rows, block, alias);
+    }
+
+    // The page is chosen before the collections are read (016 FR-021), by a block with the joins that its
+    // conditions and keys need. The block around it sorts again, so it needs those of the keys too.
+    private SelectBlock Paged(
+        RowSource from,
+        string alias,
+        Selection selection,
+        SelectBlock? rows,
+        List<SqlOrderExpr> order
+    )
+    {
+        var late = ResultOnly(Current, order);
+
+        var page = new SelectBlock(from, selection.RootItems)
+        {
+            Joins = Join(
+                Current.Steps.Where(x => !late.Contains(x)),
+                Current.FilterJoins,
+                Current.OrderJoins
+            ),
+            Where = Current.Where,
+            OrderBy = order,
+            Take = Current.Take,
+            Skip = Current.Skip,
+        };
+
+        var outer = new SelectBlock(from, selection.Items)
+        {
+            // Last, as a late value can read the joins before it.
+            Joins = Join(selection.Joins, Current.OrderJoins, late),
+            OrderBy = order,
+        };
+
+        return BlockSealer.Seal(Over(rows, page, alias), outer, alias);
+    }
+
+    // The values that only the result reads: no condition, key or join of the page depends on them.
+    private static List<SqlJoinClause> ResultOnly(Stage stage, IReadOnlyList<SqlOrderExpr> order)
+    {
+        var needed = new HashSet<string>(
+            stage
+                .Where.Concat(order.Select(x => x.Expr))
+                .Concat(stage.Steps.OfType<SqlJoin>().Select(x => x.On))
+                .SelectMany(SqlRewriter.Reads)
+        );
+
+        var late = new List<SqlJoinClause>();
+
+        foreach (var compute in stage.Steps.OfType<ComputeJoin>().Reverse())
+        {
+            if (needed.Contains(compute.Alias))
+            {
+                needed.UnionWith(SqlRewriter.Reads(compute.Value));
+            }
+            else
+            {
+                late.Insert(0, compute);
+            }
+        }
+
+        return late;
+    }
+
+    private static SelectBlock Over(SelectBlock? rows, SelectBlock block, string? alias) =>
+        rows is null ? block : BlockSealer.Seal(rows, block, alias!);
+
+    // The keys of this stage, then those that ordered the rows it starts from.
+    private static List<SqlOrderExpr> Order(Stage stage, IReadOnlyList<SqlOrderExpr> earlier) =>
+        [.. stage.OrderBy, .. earlier.Where(x => stage.OrderBy.All(k => !Equals(k.Expr, x.Expr)))];
+
+    // Each path is joined once, under its alias.
+    private static List<SqlJoinClause> Join(params IEnumerable<SqlJoinClause>[] groups)
+    {
+        var joins = new List<SqlJoinClause>();
+        var aliases = new HashSet<string>();
+
+        foreach (var join in groups.SelectMany(x => x))
+        {
+            var alias = join is SqlJoin table ? table.Target.Alias! : ((ComputeJoin)join).Alias;
+
+            if (aliases.Add(alias))
+            {
+                joins.Add(join);
+            }
+        }
+
+        return joins;
+    }
+
+    /// <summary>
+    /// Whether equal rows of a block can be told apart by nothing that orders them: rows that are equal are one, so
+    /// what orders them has to be a part of them.
+    /// </summary>
+    public static bool OrdersByWhatIsNotSelected(SelectBlock block)
+    {
+        var selected = block.Items.OfType<ExpressionItem>().Select(x => x.Expr).ToList();
+
+        return block.Distinct && block.OrderBy.Any(x => !selected.Contains(x.Expr));
+    }
+}
