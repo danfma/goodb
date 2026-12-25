@@ -48,6 +48,26 @@ public sealed class CompositeKeyReferenceTests
         await Assert.That(diagnostic.Location.GetLineSpan().StartLinePosition.Line).IsEqualTo(2);
     }
 
+    // The key of a junction table is made of references, each held by a value of the type of the key it refers to.
+    [Test]
+    [Arguments("@primary(a, b) entity J { a: A; b: A; }", "'j_a: Int; j_b: Int;'")]
+    [Arguments("@primary(a, n) entity J { a: A; n: String; }", "'j_a: Int; j_n: String;'")]
+    public async Task The_advice_for_a_key_of_references_names_every_part(
+        string junction,
+        string advice
+    )
+    {
+        var result = Run(
+            $"entity A {{ @primary id: Int; }}\n{junction}\nentity U {{ @primary id: Int; j: J; }}"
+        );
+
+        var diagnostic = result.Diagnostics.Single();
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM165");
+
+        await Assert.That(diagnostic.GetMessage(CultureInfo.InvariantCulture)).Contains(advice);
+    }
+
     [Test]
     public async Task A_reference_that_is_inherited_is_reported_once()
     {

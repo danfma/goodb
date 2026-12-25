@@ -146,13 +146,13 @@ internal static class SchemaValidator
             yield break;
         }
 
-        var keys = EntityColumns.KeyMemberNames(target).Count;
+        var key = EntityColumns.KeyMemberNames(target);
 
-        if (keys > 1)
+        if (key.Count > 1)
         {
-            yield return HeldByNoColumn(reference, target);
+            yield return HeldByNoColumn(reference, target, key, entities);
         }
-        else if (keys == 0)
+        else if (key.Count == 0)
         {
             yield return new DiagnosticInfo(
                 DiagnosticDescriptors.KeylessReference,
@@ -162,12 +162,23 @@ internal static class SchemaValidator
         }
     }
 
-    private static DiagnosticInfo HeldByNoColumn(ReferenceModel reference, EntityModel target)
+    private static DiagnosticInfo HeldByNoColumn(
+        ReferenceModel reference,
+        EntityModel target,
+        IReadOnlyList<string> key,
+        IReadOnlyList<EntityModel> entities
+    )
     {
-        var key = EntityColumns.KeyMemberNames(target);
         var optional = reference.IsRequired ? string.Empty : "?";
 
-        var values = key.Select(name => target.Properties.FirstOrDefault(x => x.Name == name))
+        // A part of the key can be a reference, held by a value of the type of the key it refers to.
+        var members = EntityColumns.ConstraintMembers(
+            target,
+            EntityColumns.KeyTypes(entities),
+            NamingConvention.Verbatim
+        );
+
+        var values = key.Select(name => members.FirstOrDefault(x => x.Name == name))
             .Where(x => x is not null)
             .Select(x => $"{reference.Name}_{x!.Name}: {x.DslType}{optional};");
 
