@@ -48,11 +48,21 @@ internal static class SqlBlockScanner
             );
         }
 
-        var wrong = postgres.Problem is null ? sqlite : postgres;
-
-        return wrong with
+        return Both(postgres, sqlite) with
         {
             StatementCount = System.Math.Max(postgres.StatementCount, sqlite.StatementCount),
         };
     }
+
+    // What one database alone finds wrong is told as its own: the other reads something else there.
+    private static SqlBlockEnd Both(SqlBlockEnd postgres, SqlBlockEnd sqlite) =>
+        (postgres.Problem, sqlite.Problem) switch
+        {
+            (null, { } problem) => sqlite with { Problem = OnlyIn("sqlite", problem) },
+            ({ } problem, null) => postgres with { Problem = OnlyIn("postgres", problem) },
+            _ => postgres,
+        };
+
+    private static string OnlyIn(string dialect, string problem) =>
+        $"as {dialect} reads this block, {problem} Write sql(postgres) and sql(sqlite).";
 }

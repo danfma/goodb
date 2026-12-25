@@ -47,6 +47,20 @@ public sealed class SqlBlockScannerTests
         await Assert.That(end.CloseBrace).IsEqualTo(body.Length + 1);
     }
 
+    // '$$' is no quote for SQLite, so 'END' starts a statement there: the author looks for one that PostgreSQL has not.
+    [Test]
+    public async Task Names_the_database_that_alone_finds_a_mistake()
+    {
+        var end = Find("DO $$ BEGIN PERFORM 1; END $$;", Both);
+
+        await Assert
+            .That(end.Problem)
+            .IsEqualTo(
+                "as sqlite reads this block, 'END' is not allowed in a 'sql' block: the migration runs in a transaction of "
+                    + "its own. Write sql(postgres) and sql(sqlite)."
+            );
+    }
+
     // The same texts for a database that does not read them so end earlier, or not at all.
     [Test]
     [Arguments("SELECT E'\\'}';", 2)]
@@ -193,6 +207,7 @@ public sealed class SqlBlockScannerTests
     [Arguments("CREATE OR REPLACE FUNCTION f() RETURNS void BEGIN ATOMIC END; SELECT 1", 1, 2)]
     [Arguments("CREATE TABLE begin_t (\"begin\" int); SELECT 1", 3, 2)]
     [Arguments("SELECT CASE WHEN 1 THEN 2 END; SELECT commit, begin FROM t", 3, 2)]
+    [Arguments("CREATE VIEW v AS SELECT begin atomic FROM t; SELECT 1", 3, 2)]
     public async Task Counts_the_statements(string body, int dialects, int statements)
     {
         var end = Find(body, (SqlDialects)dialects);

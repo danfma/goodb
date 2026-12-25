@@ -43,6 +43,15 @@ internal static class SqlBlockHeader
 
             keyword--;
         }
+        else
+        {
+            // 'sql postgres {' and 'sql(postgres {' are missing a parenthesis, and their body is SQL all the same.
+            while (keyword >= 0 && IsUnclosedList(tokens[keyword]))
+            {
+                named |= Named(tokens[keyword].Text) ?? 0;
+                keyword--;
+            }
+        }
 
         if (keyword < 0 || tokens[keyword] is not { Kind: TokenKind.Identifier, Text: Keyword })
         {
@@ -61,6 +70,10 @@ internal static class SqlBlockHeader
     private static bool PrecedesName(Token token) =>
         token.Kind == TokenKind.Dot
         || token is { Kind: TokenKind.Identifier, Text: "entity" or "module" };
+
+    private static bool IsUnclosedList(Token token) =>
+        token.Kind is TokenKind.LeftParen or TokenKind.Comma
+        || (token.Kind == TokenKind.Identifier && Named(token.Text) is not null);
 
     private static bool IsInsideList(TokenKind kind) =>
         kind

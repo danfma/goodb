@@ -67,6 +67,8 @@ public sealed class MigrationDiagnosticTests
     [Arguments("sql(sqlite, sqlite) { }", "ORM230(1,13)")]
     [Arguments("sql(sqlite postgres) { }", "ORM230(1,12)")]
     [Arguments("sql SELECT 1;", "ORM230(1,5)")]
+    [Arguments("sql postgres { SELECT '}' }", "ORM230(1,5)")]
+    [Arguments("sql(postgres { SELECT '}' }", "ORM230(1,14)")]
     [Arguments("module app;\nwithout transaction;", "ORM230(2,1)")]
     [Arguments("without foreign keys;", "ORM230(1,9)")]
     [Arguments("-- not a comment\n", "ORM230(1,1)")]

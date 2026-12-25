@@ -27,6 +27,7 @@ internal sealed class SqlStatements
     private bool _isOpen;
     private int _parentheses;
     private bool _isTrigger;
+    private bool _isRoutine;
     private bool _followsBegin;
     private bool _isInBody;
     private bool _startsInBody;
@@ -91,11 +92,14 @@ internal sealed class SqlStatements
         // CREATE [TEMP | TEMPORARY] TRIGGER
         _isTrigger |= _wordCount <= 3 && Is(word, "TRIGGER");
 
+        // CREATE [OR REPLACE] FUNCTION | PROCEDURE
+        _isRoutine |= _wordCount is 2 or 4 && (Is(word, "FUNCTION") || Is(word, "PROCEDURE"));
+
         if (!afterDot && Is(word, "BEGIN"))
         {
             if (_isPostgres)
             {
-                _followsBegin = true;
+                _followsBegin = _isRoutine;
             }
             else if (_isTrigger)
             {
@@ -134,6 +138,7 @@ internal sealed class SqlStatements
         _first = null;
         _wordCount = 0;
         _isTrigger = false;
+        _isRoutine = false;
         Count++;
     }
 
