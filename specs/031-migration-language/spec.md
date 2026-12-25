@@ -177,7 +177,8 @@ reading the compiled project is what finds schemas that come in packages (Q14).
 ### Comments
 
 `#` and `//` start a comment that ends with the line, in migrations **and in schemas and units** (`//` is new in GoodbQL).
-`--` is not one: it would collide with the two minus signs of `a - -b`. There is no block comment. Inside a `sql` body
+`/* … */` is a comment too: it does not nest, it may span lines, and one that is not closed is an error. A line ends
+where it ends for C#. `--` is not a comment: it would collide with the two minus signs of `a - -b`. Inside a `sql` body
 the rules of the database hold instead.
 
 ### Grammar
