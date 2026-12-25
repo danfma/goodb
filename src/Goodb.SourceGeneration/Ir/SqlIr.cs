@@ -51,8 +51,19 @@ internal sealed record InsertStatement(
     TableRef Table,
     IReadOnlyList<string> Columns,
     IReadOnlyList<SqlValue> Values,
-    IReadOnlyList<string>? Returning = null
+    IReadOnlyList<string>? Returning = null,
+    ConflictResolution? OnConflict = null
 ) : SqlStatement;
+
+/// <summary>What an INSERT does when a row with the key of <paramref name="Key"/> exists (023).</summary>
+/// <param name="Key">The columns of the primary key or of one unique constraint.</param>
+/// <param name="Update">The change to the existing row; null leaves it as it is (<c>DO NOTHING</c>).</param>
+internal sealed record ConflictResolution(IReadOnlyList<string> Key, ConflictUpdate? Update);
+
+/// <summary>The <c>DO UPDATE</c> of an INSERT.</summary>
+/// <param name="RowAlias">The name the existing row has in the assignments.</param>
+/// <param name="Assignments">What is written to it.</param>
+internal sealed record ConflictUpdate(string RowAlias, IReadOnlyList<SqlAssignment> Assignments);
 
 /// <summary>A SELECT with an optional WHERE / ORDER BY / LIMIT / OFFSET.</summary>
 internal sealed record SelectStatement(

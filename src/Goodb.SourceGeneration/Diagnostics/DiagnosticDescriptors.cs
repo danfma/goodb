@@ -577,6 +577,56 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>An <c>on conflict</c> names members that are no key (023 FR-002).</summary>
+    public static readonly DiagnosticDescriptor ConflictTargetIsNotAKey = new(
+        id: "ORM090",
+        title: "Conflict target that is not a key",
+        messageFormat: "Mutation '{0}': 'on conflict ({1})' is not a key of '{2}', which has {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An <c>update</c> block assigns a member of its conflict key (023 FR-006).</summary>
+    public static readonly DiagnosticDescriptor ConflictKeyAssigned = new(
+        id: "ORM091",
+        title: "Conflict key assigned on conflict",
+        messageFormat: "Mutation '{0}' assigns '{1}', a member of the conflict key, in the 'update' block",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A <c>with</c> binding holds an insert that may insert nothing (023 FR-008).</summary>
+    public static readonly DiagnosticDescriptor IgnoreInBinding = new(
+        id: "ORM092",
+        title: "Ignore in a binding",
+        messageFormat: "Mutation '{0}': the binding '{1}' cannot use 'on conflict … ignore', because its value may be missing",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Something written like an upsert that is not supported (023 FR-010).</summary>
+    public static readonly DiagnosticDescriptor UnsupportedUpsert = new(
+        id: "ORM093",
+        title: "Upsert form not supported",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A row with a <c>concurrency</c> member is updated on conflict (023 FR-009).</summary>
+    public static readonly DiagnosticDescriptor ConflictUpdateOfVersionedEntity = new(
+        id: "ORM094",
+        title: "Update on conflict of a versioned entity",
+        messageFormat: "Mutation '{0}' cannot update '{1}' on conflict, because '{2}' is a concurrency member and an upsert cannot compare it; write an 'update' whose 'where' does, or use 'ignore'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>An insert or update assigns nothing.</summary>
     public static readonly DiagnosticDescriptor NothingAssigned = new(
         id: "ORM059",

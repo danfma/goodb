@@ -63,6 +63,18 @@ internal static class CommandEmitter
                     continue;
                 }
 
+                if (binding.Command.Conflict is { IsIgnore: true } ignore)
+                {
+                    diagnostics.Add(
+                        new DiagnosticInfo(
+                            DiagnosticDescriptors.IgnoreInBinding,
+                            ignore.Location,
+                            new EquatableArray<string>([command.Name, binding.Name])
+                        )
+                    );
+                    bindingsOk = false;
+                }
+
                 // The binding's name means nothing outside the mutation, so the diagnostics name the mutation.
                 var bound = binding.Command with
                 {
@@ -186,7 +198,11 @@ internal static class CommandEmitter
                 .ToList();
 
             var where = WriteFilter.Translate(command.Filters, scope, terminal.Parameters);
-            statements.Add(command, new Translated(assignments, where, scope.Binds));
+
+            // Bound after the values of the insert, which the statement writes first.
+            var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
+
+            statements.Add(command, new Translated(assignments, onConflict, where, scope.Binds));
 
             if (name is not null)
             {
@@ -195,6 +211,35 @@ internal static class CommandEmitter
         }
 
         return ErrorCount(diagnostics) == errorsBefore ? statements : null;
+    }
+
+    // What 'on conflict … update' writes; empty without one.
+    private static List<SqlAssignment> TranslateConflictUpdate(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        UnitScope scope
+    )
+    {
+        if (command.Conflict is not { IsIgnore: false } conflict)
+        {
+            return [];
+        }
+
+        // A column alone could be the stored row's or the one the insert proposed.
+        scope.QualifiesRoot = true;
+
+        var translator = new AssignmentTranslator(
+            root,
+            command.Alias,
+            entities,
+            convention,
+            scope,
+            hasStoredRow: true
+        );
+
+        return conflict.Assignments.Select(translator.Translate).OfType<SqlAssignment>().ToList();
     }
 
     private static int ErrorCount(List<DiagnosticInfo> diagnostics) =>
@@ -212,6 +257,69 @@ internal static class CommandEmitter
             : null;
 
     private static bool Validate(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        string filePath,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var entity = root.Model;
+        var columns = new HashSet<string>(
+            entity.Properties.Select(p => p.Name),
+            System.StringComparer.Ordinal
+        );
+        var ok = ValidateValues(command, root, entities, filePath, diagnostics);
+
+        if (command.Conflict is { } conflict)
+        {
+            var problems = new ConflictClauseValidator(command, conflict, root).Problems();
+            diagnostics.AddRange(problems);
+
+            // The values of the 'update' block are assigned as those of an 'update' are.
+            var update = command with
+            {
+                Assignments = conflict.Assignments,
+            };
+
+            ok &=
+                problems.Count == 0
+                && ValidateValues(update, root, entities, filePath, diagnostics);
+        }
+
+        var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
+        diagnostics.AddRange(incomplete);
+
+        if (incomplete.Count > 0)
+        {
+            ok = false;
+        }
+
+        if (command.Returning is { } returning)
+        {
+            foreach (var member in returning.Members)
+            {
+                if (!columns.Contains(member))
+                {
+                    diagnostics.Add(
+                        Diag(
+                            DiagnosticDescriptors.UnknownQueryColumn,
+                            filePath,
+                            command.Name,
+                            member,
+                            entity.Name
+                        )
+                    );
+                    ok = false;
+                }
+            }
+        }
+
+        return ok;
+    }
+
+    // Each value on its own: the member it goes to, the parameter it comes from and their types.
+    private static bool ValidateValues(
         CommandModel command,
         CatalogEntity root,
         EntityCatalog entities,
@@ -306,34 +414,6 @@ internal static class CommandEmitter
         if (!new AssignedValueValidator(command, root, entities, filePath, diagnostics).Validate())
         {
             ok = false;
-        }
-
-        var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
-        diagnostics.AddRange(incomplete);
-
-        if (incomplete.Count > 0)
-        {
-            ok = false;
-        }
-
-        if (command.Returning is { } returning)
-        {
-            foreach (var member in returning.Members)
-            {
-                if (!columns.Contains(member))
-                {
-                    diagnostics.Add(
-                        Diag(
-                            DiagnosticDescriptors.UnknownQueryColumn,
-                            filePath,
-                            command.Name,
-                            member,
-                            entity.Name
-                        )
-                    );
-                    ok = false;
-                }
-            }
         }
 
         return ok;
@@ -452,7 +532,8 @@ internal static class CommandEmitter
                 table,
                 translated.Assignments.Select(x => x.Column).ToList(),
                 translated.Assignments.Select(x => x.Value).ToList(),
-                ReturningColumns(insertShape, entity, convention)
+                ReturningColumns(insertShape, entity, convention),
+                Resolution(cmd, entity, convention, translated)
             );
         }
 
@@ -471,6 +552,39 @@ internal static class CommandEmitter
             : new DeleteStatement(table, translated.Where, returning, rowAlias);
     }
 
+    private static ConflictResolution? Resolution(
+        CommandModel command,
+        EntityModel entity,
+        NamingConvention convention,
+        Translated translated
+    )
+    {
+        if (command.Conflict is not { } conflict)
+        {
+            return null;
+        }
+
+        var key = conflict.Key.Select(x => KeyColumn(x, entity, convention)).ToList();
+
+        var update = conflict.IsIgnore
+            ? null
+            : new ConflictUpdate(command.Alias, translated.OnConflict);
+
+        return new ConflictResolution(key, update);
+    }
+
+    private static string KeyColumn(string name, EntityModel entity, NamingConvention convention) =>
+        entity.Properties.FirstOrDefault(x => x.Name == name) is { } property
+            ? Col(property.Name, property.NameOverride, convention)
+            : EntityColumns.ForeignKeyColumn(
+                EntityColumns.ToOne(entity).First(x => x.Name == name),
+                convention
+            );
+
+    // Whether the insert may write nothing and so return no row.
+    private static bool MayReturnNoRow(CommandModel command) =>
+        command.Conflict is { IsIgnore: true };
+
     // Emits, inside an already-open method, one command as a uniquely-named PreparedStatement + its execution,
     // to a local (`with` binding or the terminal result). FR-022 sequence step.
     private static void EmitCommandStep(
@@ -482,11 +596,26 @@ internal static class CommandEmitter
         string? materializer,
         bool isCount,
         string local,
-        string session
+        string session,
+        bool mayReturnNoRow = false
     )
     {
         var stmtVar = "__statement" + suffix;
         PreparedStatementWriter.Write(w, stmtVar, statement, binds, session);
+
+        if (mayReturnNoRow)
+        {
+            var queryVar = "__query" + suffix;
+            w.Line(
+                $"var {queryVar} = new {Abs}.Querying.CompiledQuery<{clr}>({stmtVar}, {materializer});"
+            );
+            w.Line($"var {Naming.Identifier(local)} = default({clr}?);");
+            w.Open(FirstRow(session, queryVar));
+            w.Line($"{Naming.Identifier(local)} = __row;");
+            w.Line("break;");
+            w.Close();
+            return;
+        }
 
         string call;
 
@@ -546,7 +675,12 @@ internal static class CommandEmitter
             projection = proj;
         }
 
-        var w = OpenMethod(terminal, $"global::System.Threading.Tasks.ValueTask<{terminalClr}>");
+        var optional = MayReturnNoRow(terminal) ? "?" : string.Empty;
+
+        var w = OpenMethod(
+            terminal,
+            $"global::System.Threading.Tasks.ValueTask<{terminalClr}{optional}>"
+        );
         EmitDateTimeGuards(w, terminal);
 
         w.Line(
@@ -631,7 +765,8 @@ internal static class CommandEmitter
             terminalMat,
             terminalIsCount,
             "__result",
-            Receiver(terminal)
+            Receiver(terminal),
+            MayReturnNoRow(terminal)
         );
 
         w.Line("await __transaction.CommitAsync(cancellationToken).ConfigureAwait(false);");
@@ -709,88 +844,42 @@ internal static class CommandEmitter
         out string? projection
     )
     {
-        var entity = root.Model;
-        projection = null;
+        var (clr, materializer, record) = ShapeResult(shape, root, ResultTypeName(command));
+        projection = record;
 
-        if (shape.Kind == ReturningKind.Scalar)
-        {
-            var property = entity.Properties.First(x => x.Name == shape.Members[0]);
-            var clr = property.IsNullable ? property.ClrType + "?" : property.ClrType;
+        var mayReturnNoRow = MayReturnNoRow(command);
+        var optional = mayReturnNoRow ? "?" : string.Empty;
 
-            var value = ValueConversion.Read(
-                property.DslType,
-                $"reader.GetValue<{property.ClrType}>(0)"
-            );
-
-            var read = property.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
-            var ws = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}>");
-            EmitStatement(ws, statement, binds, Receiver(command));
-
-            ws.Line(
-                    $"var __command = new {Abs}.Querying.CompiledCommand<{clr}>(__statement, static reader => {read});"
-                )
-                .Line(
-                    $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
-                )
-                .Close();
-
-            return ws.ToString().TrimEnd('\n');
-        }
-
-        if (shape.Kind == ReturningKind.Projection)
-        {
-            var resultType = ResultTypeName(command);
-            var members = shape.Members.ToArray();
-            var recordFields = members.Select(m =>
-            {
-                var prop = entity.Properties.First(x => x.Name == m);
-                var clr = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
-                return $"{clr} {Naming.ToPascalCase(m)}";
-            });
-            projection = $"public sealed record {resultType}({string.Join(", ", recordFields)});";
-
-            var args = members.Select(
-                (m, i) =>
-                {
-                    var prop = entity.Properties.First(x => x.Name == m);
-
-                    var read = ValueConversion.Read(
-                        prop.DslType,
-                        $"reader.GetValue<{prop.ClrType}>({i})"
-                    );
-
-                    return prop.IsNullable ? $"reader.IsNull({i}) ? null : {read}" : read;
-                }
-            );
-
-            var wp = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{resultType}>");
-            EmitStatement(wp, statement, binds, Receiver(command));
-
-            wp.Line(
-                    $"var __command = new {Abs}.Querying.CompiledCommand<{resultType}>(__statement, static reader => new {resultType}({string.Join(", ", args)}));"
-                )
-                .Line(
-                    $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
-                )
-                .Close();
-
-            return wp.ToString().TrimEnd('\n');
-        }
-
-        // Entity (default) → the full immutable entity via its generated ctor.
-        var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{root.ClrName}>");
+        var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}{optional}>");
         EmitStatement(w, statement, binds, Receiver(command));
 
-        w.Line(
-                $"var __command = new {Abs}.Querying.CompiledCommand<{root.ClrName}>(__statement, static reader => new {root.ClrName}(reader));"
-            )
-            .Line(
-                $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
-            )
-            .Close();
+        if (mayReturnNoRow)
+        {
+            w.Line(
+                $"var __query = new {Abs}.Querying.CompiledQuery<{clr}>(__statement, {materializer});"
+            );
+            w.Open(FirstRow(Receiver(command), "__query"));
+            w.Line("return __row;");
+            w.Close();
+            w.Line().Line("return null;").Close();
+        }
+        else
+        {
+            w.Line(
+                    $"var __command = new {Abs}.Querying.CompiledCommand<{clr}>(__statement, {materializer});"
+                )
+                .Line(
+                    $"return await {Receiver(command)}.ExecuteCommandAsync(__command, cancellationToken).ConfigureAwait(false);"
+                )
+                .Close();
+        }
 
         return w.ToString().TrimEnd('\n');
     }
+
+    // Called as a static method: the extension form needs a using that the consumer may not have.
+    private static string FirstRow(string session, string query) =>
+        $"await foreach (var __row in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({session}.QueryAsync({query}, cancellationToken), false))";
 
     private static string Receiver(CommandModel command) =>
         Naming.SessionReceiver(
@@ -833,12 +922,12 @@ internal static class CommandEmitter
     // What a command binds from the caller: assigned values, and the parameters of its conditions.
     private static IEnumerable<string> BoundParameters(CommandModel command) =>
         command
-            .Assignments.Where(x => x.Value.Kind == CommandValueKind.Parameter)
+            .WrittenValues.Where(x => x.Value.Kind == CommandValueKind.Parameter)
             .Select(x => x.Value.Text)
             .Concat(
                 command
                     .Filters.Select(x => x.Condition)
-                    .Concat(command.Assignments.Select(x => x.Value.Tree).OfType<Expression>())
+                    .Concat(command.WrittenValues.Select(x => x.Value.Tree).OfType<Expression>())
                     .SelectMany(x => x.DescendantsAndSelf())
                     .OfType<ParameterExpression>()
                     .Select(x => x.Name)
@@ -915,6 +1004,7 @@ internal static class CommandEmitter
     /// <summary>What a command writes and filters by, with the values it binds.</summary>
     private sealed record Translated(
         IReadOnlyList<SqlAssignment> Assignments,
+        IReadOnlyList<SqlAssignment> OnConflict,
         IReadOnlyList<SqlExpr> Where,
         IReadOnlyList<SqlBind> Binds
     );

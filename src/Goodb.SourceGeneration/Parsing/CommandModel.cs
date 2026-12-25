@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 
@@ -44,6 +46,7 @@ internal enum CommandKind
 /// <param name="Bindings">Preceding <c>with name = (command)</c> bindings (003 FR-021/FR-022); this model is
 /// the terminal command. Empty for a plain single-command mutation.</param>
 /// <param name="Group">The 022 group that holds the mutation, or null.</param>
+/// <param name="Conflict">The <c>on conflict</c> of an insert, or null.</param>
 internal sealed record CommandModel(
     string Name,
     CommandKind Kind,
@@ -54,8 +57,14 @@ internal sealed record CommandModel(
     EquatableArray<WhereClause> Filters = default,
     ReturningShape? Returning = null,
     EquatableArray<WithBinding> Bindings = default,
-    GroupName? Group = null
-);
+    GroupName? Group = null,
+    ConflictClause? Conflict = null
+)
+{
+    /// <summary>Every assignment the statement makes: the command's own and those of <c>on conflict</c>.</summary>
+    public IEnumerable<Assignment> WrittenValues =>
+        Conflict is null ? Assignments : Assignments.Concat(Conflict.Assignments);
+}
 
 /// <summary>A <c>with name = (command)</c> binding: the bound command runs as its own SQL statement and its
 /// result (default: the inserted PK) becomes a C# local referable downstream (003 FR-021/FR-022).</summary>

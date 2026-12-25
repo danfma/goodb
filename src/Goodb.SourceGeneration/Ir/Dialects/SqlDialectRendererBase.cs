@@ -126,15 +126,39 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         var columns = string.Join(", ", insert.Columns.Select(Quote));
         var values = string.Join(", ", insert.Values.Select(RenderValue));
-        var sql =
-            $"INSERT INTO {QualifyTable(insert.Table.Schema, insert.Table.Name)} ({columns}) VALUES ({values})";
-        if (insert.Returning is { Count: > 0 })
+        var sql = new StringBuilder();
+
+        sql.Append("INSERT INTO ").Append(QualifyTable(insert.Table.Schema, insert.Table.Name));
+        AppendAlias(sql, insert.OnConflict?.Update?.RowAlias);
+        sql.Append(" (").Append(columns).Append(") VALUES (").Append(values).Append(')');
+
+        if (insert.OnConflict is { } conflict)
         {
-            sql += " RETURNING " + string.Join(", ", insert.Returning.Select(Quote));
+            AppendConflict(sql, conflict);
         }
 
-        return sql;
+        AppendReturning(sql, insert.Returning);
+
+        return sql.ToString();
     }
+
+    private void AppendConflict(StringBuilder sb, ConflictResolution conflict)
+    {
+        sb.Append(" ON CONFLICT (")
+            .Append(string.Join(", ", conflict.Key.Select(Quote)))
+            .Append(')');
+
+        if (conflict.Update is not { } update)
+        {
+            sb.Append(" DO NOTHING");
+            return;
+        }
+
+        sb.Append(" DO UPDATE SET ").Append(RenderAssignments(update.Assignments));
+    }
+
+    private string RenderAssignments(IReadOnlyList<SqlAssignment> assignments) =>
+        string.Join(", ", assignments.Select(x => Quote(x.Column) + " = " + RenderValue(x.Value)));
 
     private string RenderCreateTable(CreateTableStatement createTable)
     {
@@ -617,12 +641,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         sb.Append("UPDATE ").Append(QualifyTable(update.Table.Schema, update.Table.Name));
         AppendAlias(sb, update.Alias);
         sb.Append(" SET ");
-        sb.Append(
-            string.Join(
-                ", ",
-                update.Assignments.Select(a => Quote(a.Column) + " = " + RenderValue(a.Value))
-            )
-        );
+        sb.Append(RenderAssignments(update.Assignments));
         AppendWhere(sb, update.Where);
         AppendReturning(sb, update.Returning);
         return sb.ToString();

@@ -30,7 +30,7 @@ internal readonly record struct UnitParseResult(
 /// produce a located migration diagnostic (ORM020) instead of a generic parse error. Produces the existing
 /// <see cref="QueryModel"/> / <see cref="CommandModel"/> shapes so the 002 emitters need only small tweaks.
 /// </summary>
-internal sealed class UnitParser
+internal sealed partial class UnitParser
 {
     private readonly string _filePath;
     private readonly string _source;
@@ -475,6 +475,8 @@ internal sealed class UnitParser
             return null;
         }
 
+        _bodyStart = _pos - 1;
+
         // 003 (FR-021/FR-022): zero or more `with name = ( command )` bindings, then the terminal command.
         // Each binding runs as its own statement; its result is referable downstream by name (WithRef value).
         var bindings = new List<WithBinding>();
@@ -555,6 +557,12 @@ internal sealed class UnitParser
     private CommandModel? ParseCommandCore(string name, List<QueryParameter> parameters)
     {
         CommandKind kind;
+        if (IsKeyword("for"))
+        {
+            Unsupported("inserting many rows is not supported; an insert writes one row");
+            return null;
+        }
+
         if (IsKeyword("insert"))
         {
             kind = CommandKind.Insert;
@@ -592,9 +600,32 @@ internal sealed class UnitParser
         var assignments = new List<Assignment>();
         var filters = new List<WhereClause>();
 
+        ConflictClause? conflict = null;
+
         if (kind == CommandKind.Insert)
         {
+            // Before the block, '{' opens the block itself.
+            if (Current.Kind != TokenKind.LeftBrace && RefuseManyRows())
+            {
+                return null;
+            }
+
             ParseAssignmentBlock(alias, assignments);
+
+            if (RefuseManyRows())
+            {
+                return null;
+            }
+
+            if (IsOnConflict())
+            {
+                conflict = ParseConflict(alias);
+
+                if (conflict is null)
+                {
+                    return null;
+                }
+            }
         }
         else
         {
@@ -624,14 +655,32 @@ internal sealed class UnitParser
             }
         }
 
+        if (conflict is null && IsOnConflict())
+        {
+            Unsupported("'on conflict' follows only an 'insert'");
+            return null;
+        }
+
         // Optional `returning` clause shapes the result (FR-017).
         ReturningShape? returning = null;
         if (IsKeyword("returning"))
         {
             _pos++;
+
+            if (conflict is not null && RefusePreviousRowReturned(alias))
+            {
+                return null;
+            }
+
             returning = ParseReturning(alias);
             if (returning is null)
             {
+                return null;
+            }
+
+            if (IsOnConflict())
+            {
+                Unsupported("'on conflict' comes before 'returning'");
                 return null;
             }
         }
@@ -644,7 +693,8 @@ internal sealed class UnitParser
             new EquatableArray<QueryParameter>([.. parameters]),
             new EquatableArray<Assignment>([.. assignments]),
             new EquatableArray<WhereClause>([.. filters]),
-            returning
+            returning,
+            Conflict: conflict
         );
     }
 

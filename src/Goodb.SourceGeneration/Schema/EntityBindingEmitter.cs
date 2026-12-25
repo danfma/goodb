@@ -120,6 +120,11 @@ internal static class EntityBindingEmitter
             colByMember[p.Name] = Col(p, convention);
         }
 
+        foreach (var reference in EntityColumns.ToOne(entity))
+        {
+            colByMember[reference.Name] = EntityColumns.ForeignKeyColumn(reference, convention);
+        }
+
         foreach (var property in entity.Properties)
         {
             if (property.Constraints.Count == 0)

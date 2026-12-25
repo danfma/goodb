@@ -60,3 +60,8 @@ ORM066  | GoodbQL | Warning  | Case changed for ASCII letters only on SQLite
 ORM067  | GoodbQL | Warning  | Page without an order
 ORM068  | GoodbQL | Error    | Negative page bound
 ORM069  | GoodbQL | Error    | Invalid when
+ORM090  | GoodbQL | Error    | Conflict target that is not a key
+ORM091  | GoodbQL | Error    | Conflict key assigned on conflict
+ORM092  | GoodbQL | Error    | Ignore in a binding
+ORM093  | GoodbQL | Error    | Upsert form not supported
+ORM094  | GoodbQL | Error    | Update on conflict of a versioned entity

@@ -112,6 +112,16 @@ internal static class SchemaValidator
             {
                 var member = entity.Properties.FirstOrDefault(x => x.Name == target);
 
+                // A unique constraint may name a single reference: it is on the foreign key (023).
+                if (
+                    member is null
+                    && c.Kind == ConstraintKind.Unique
+                    && EntityColumns.ToOne(entity).Any(x => x.Name == target)
+                )
+                {
+                    continue;
+                }
+
                 if (member is null)
                 {
                     diagnostics.Add(
