@@ -335,6 +335,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             {
                 context.Report(
                     DiagnosticDescriptors.UnknownQueryColumn,
+                    field.Location,
                     field.Name,
                     rows.Entity.Model.Name
                 );

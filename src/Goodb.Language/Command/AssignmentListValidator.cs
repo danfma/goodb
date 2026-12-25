@@ -24,11 +24,12 @@ internal static class AssignmentListValidator
             return [];
         }
 
+        // The command of a 'with' binding has no name of its own: its entity stands for it.
+        var named = command.NameLocation ?? command.RootLocation!;
+
         if (command.Assignments.Count == 0)
         {
             var block = command.Kind == CommandKind.Insert ? "insert" : "set";
-
-            var named = command.NameLocation ?? command.RootLocation!;
 
             return [Report(DiagnosticDescriptors.NothingAssigned, named, command.Name, block)];
         }
@@ -56,12 +57,7 @@ internal static class AssignmentListValidator
                         System.StringComparer.Ordinal
                     )
                     .Select(x =>
-                        Report(
-                            DiagnosticDescriptors.MissingRequiredMember,
-                            command.RootLocation!,
-                            entity.Name,
-                            x
-                        )
+                        Report(DiagnosticDescriptors.MissingRequiredMember, named, entity.Name, x)
                     )
                 : [];
 
