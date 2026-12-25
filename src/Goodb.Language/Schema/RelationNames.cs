@@ -41,10 +41,17 @@ internal sealed class RelationNames
     {
         var scope = isIndex ? RelationScope.TableAndSchema : RelationScope.Table;
 
-        var definition = $"reserved {table.Schema}.{table.Name} {name} {coverage}";
-
-        return [.. Take(new Relation(owner, name, definition, description, scope, null, table))];
+        return Reserve(owner, table, name, scope, coverage, description);
     }
+
+    /// <summary>
+    /// Takes the name of a table that is not created, which its constraints may have, as with one that is.
+    /// </summary>
+    public IReadOnlyList<DiagnosticInfo> ReserveTable(
+        int owner,
+        TableRef table,
+        string description
+    ) => Reserve(owner, table, table.Name, RelationScope.Schema, NameCoverage.Table, description);
 
     /// <summary>Gives back what <paramref name="owner"/> has taken.</summary>
     public void Remove(int owner)
@@ -65,6 +72,20 @@ internal sealed class RelationNames
         }
 
         _byOwner.Remove(owner);
+    }
+
+    private List<DiagnosticInfo> Reserve(
+        int owner,
+        TableRef table,
+        string name,
+        RelationScope scope,
+        NameCoverage coverage,
+        string description
+    )
+    {
+        var definition = $"reserved {table.Schema}.{table.Name} {name} {coverage}";
+
+        return [.. Take(new Relation(owner, name, definition, description, scope, null, table))];
     }
 
     private IEnumerable<DiagnosticInfo> Take(Relation relation)

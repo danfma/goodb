@@ -54,6 +54,7 @@ internal static class Agreement
                         ",",
                         member.KeptUniques.Order(StringComparer.Ordinal)
                     );
+
                     yield return $"kept column {of}.{member.Name} {member.KeptColumn}{target} [{uniques}]";
                 }
                 else

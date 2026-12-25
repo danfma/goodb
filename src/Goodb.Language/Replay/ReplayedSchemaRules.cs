@@ -275,11 +275,8 @@ internal sealed class ReplayedSchemaRules
 
         var description = $"a constraint of the kept '{entity.Name}'";
 
-        Take(
-            table.Name,
-            isIndex: true,
-            NameCoverage.Table,
-            $"the table of the kept '{entity.Name}'"
+        problems.AddRange(
+            _names.ReserveTable(entity.Id, table, $"the table of the kept '{entity.Name}'")
         );
 
         // A key declared as a constraint of the entity has the name that the loop below finds.

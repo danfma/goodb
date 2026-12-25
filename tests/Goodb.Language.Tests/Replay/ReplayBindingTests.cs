@@ -328,4 +328,39 @@ public sealed class ReplayBindingTests
 
         await Assert.That(said).StartsWith("ORM032 0001(");
     }
+
+    [Test]
+    [Arguments("alter entity E { add @column(\"xmin\") k: K?; keep k; }")]
+    [Arguments("alter entity E { add @column(\"xmin\") k: K?; }\nkeep entity E;")]
+    public async Task A_kept_reference_is_held_to_the_rules_of_a_schema(string migration)
+    {
+        var said = Replayed.Said(TwoColumns, "create entity K { @primary id: Int; }\n" + migration);
+
+        await Assert.That(said).StartsWith("ORM116 0002(");
+    }
+
+    [Test]
+    public async Task A_member_with_a_check_that_names_another_can_be_kept()
+    {
+        var said = Replayed.Said(
+            "create module m;\ncreate entity O { @primary id: Int; a: Int?; @check(b > a, name: \"k\") b: Int?; }",
+            "alter entity O { keep b; }"
+        );
+
+        await Assert.That(said).IsEqualTo("");
+    }
+
+    [Test]
+    [Arguments(
+        "create module m;\ncreate @check(id > 0, name: \"o\") entity O { @primary id: Int; }"
+    )]
+    [Arguments(
+        "create module m;\ncreate entity O { @primary id: Int; @check(n > 0, name: \"o\") n: Int?; }"
+    )]
+    public async Task A_check_named_as_its_table_can_be_kept_with_it(string start)
+    {
+        var said = Replayed.Said(start, "keep entity O;");
+
+        await Assert.That(said).IsEqualTo("");
+    }
 }
