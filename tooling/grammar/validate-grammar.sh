@@ -71,6 +71,37 @@ for fx in fixtures/edge-cases.goql fixtures/migration.goqm fixtures/without-tran
   [ -f "$fx" ] && echo "✓ fixture present: $fx" || fail "missing fixture: $fx"
 done
 
+# Where the body of a 'sql' block ends is decided twice: by the scanner of the compiler and by scanner.c. Their cases are
+# listed once, beside the tests of the compiler, and the corpus of this grammar is made from that list.
+if command -v jq >/dev/null 2>&1; then
+  cases="$REPO_ROOT/tests/Goodb.Language.Tests/Migrations/sql-block-cases.json"
+  corpus=goodbql-migration-tree-sitter/test/corpus/sql_block_cases.txt
+  generated="$(mktemp)"
+
+  # A body that does not end at the '}' written after it leaves an error behind, and so does one that is not closed.
+  jq -r '
+    to_entries[] | .key as $i | .value
+    | (if .databases == "both" then "sql" else "sql(\(.databases))" end) as $sql
+    | (.result == "closes" or .result == "databases-differ") as $ends
+    | (if .databases == "both" then "" else " (dialect)" end) as $dialect
+    | "==================\nCase \($i + 1): \(.result), \(.databases)\n"
+      + (if $ends then "" else ":error\n" end)
+      + "==================\n\n\($sql) {\(.body)}\ntodo;\n\n---\n\n"
+      + (if $ends then "(source_file (sql_block\($dialect) body: (sql_body)) (todo_statement))\n" else "" end)
+  ' "$cases" > "$generated" || { rm -f "$generated"; fail "the cases of 'sql' blocks are not valid: $cases"; }
+
+  if ! cmp -s "$generated" "$corpus"; then
+    cp "$generated" "$corpus"
+    rm -f "$generated"
+    fail "$corpus was out of date: it is generated again, commit it"
+  fi
+
+  rm -f "$generated"
+  echo "✓ the corpus of 'sql' blocks is that of the list of cases"
+else
+  echo "• jq not found — skipping the check of the cases of 'sql' blocks"
+fi
+
 # 4. If the tree-sitter CLI is available, generate the parser and parse fixtures + a very
 #    large generated file (large-file edge case) with NO parse errors.
 if command -v tree-sitter >/dev/null 2>&1; then
@@ -129,7 +160,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
     || { rm -f "$committed"; fail "goodbql-migration-tree-sitter/src/parser.c was out of date: it is generated again, commit it"; }
   rm -f "$committed"
 
-  # The corpus holds the cases of the compiler's scanner of 'sql' blocks; the highlight tests, what is highlighted
+  # The corpus holds where 'sql' blocks end and what a migration is read as; the highlight tests, what is highlighted
   # again after a mistake and which words are names.
   ( cd goodbql-migration-tree-sitter && tree-sitter test >/dev/null 2>&1 ) \
     && echo "  ✓ migration corpus and highlight tests passed" \

@@ -15,8 +15,11 @@ This directory contains the canonical grammars for GoodbQL.
 The grammar follows the parser of the compiler (`MigrationParser`), which is what decides.
 
 The end of a `sql` block is found by `goodbql-migration-tree-sitter/src/scanner.c`, which is the compiler's `SqlReading`
-written in C: **a change in the one is a change in the other**. Its cases are in `test/corpus/sql_blocks.txt`, taken from
-the tests of the compiler's scanner. A block for both databases that they would end at different places is read to the
+written in C: **a change in the one is a change in the other**. Where a body ends is listed once, in
+`tests/Goodb.Language.Tests/Migrations/sql-block-cases.json`: `validate-grammar.sh` makes
+`test/corpus/sql_block_cases.txt` from it (with `jq`), so a case is added to the list and never to that file. The tests
+of the compiler's scanner are to read the same list; until they do, a case is added to them too. What is in front of a
+block, and the comments around it, are in `test/corpus/sql_blocks.txt`. A block for both databases that they would end at different places is read to the
 later end, as the compiler does; it says `ORM238` there, and the editor says nothing.
 
 Where the `;` before a `sql` block is missing, the tree-sitter grammar goes on without an error, so that the body is
