@@ -1,0 +1,77 @@
+// Reads: shapes, filters, joins, 'let', queries in parentheses, aggregates, pages and groups.
+module bookshop;
+
+# A shape picks the members to read: nested ones, one member of each element, and names of its own.
+query book_page(id: Uuid) {
+  from b in Book
+  where b.id == id
+  select b {
+    title,
+    status,
+    author: { name, country },
+    chapters: { number, heading },
+    editions: language
+  }
+}
+
+# Filters that are left out when the parameter is not given, and a page.
+query search(statuses: List<String>, size: Int, text: optional String, offset: optional Int) {
+  from b in Book
+  where b.title.Contains(text) when text
+  where b.status in statuses && b.translator.id is null
+  order by b.price descending, b.title ascending
+  skip offset when offset
+  take size
+  select b { id, title, price }
+}
+
+# Joins: of a related row, and of one that may not be there.
+query ordered_books(country: String) {
+  from o in Order
+  join b in Book on b.id == o.book.id
+  left join r in Review on r.book.id == b.id
+  let stars = r?.rating ?? 0
+  where o.customer.name.StartsWith("A") && b.author.country == country
+  order by o.placed_at, stars descending
+  select distinct { title = b.title, buyer = o.customer.name, stars = stars, placed = o.placed_at }
+}
+
+# A 'let' of a collection, queries in parentheses and aggregates over them.
+query author_report(minimum: Decimal) {
+  from a in Author
+  let published = (from b in a.books where b.status == "published" select b)
+  where published.Any() && a.books.All(x => x.price >= minimum)
+  order by a.name
+  select {
+    name = a.name,
+    books = published.Count(),
+    pages = a.books.Sum(x => x.pages),
+    cheapest = a.books.Min(x => x.price),
+    dearest = a.books.Max(x => x.price),
+    average = (from b in a.books select b.price).Average(),
+    latest = (from b in a.books order by b.created_at descending take 3 select b { id, title })
+  }
+}
+
+# Free composition into a record of the application.
+query book_cards() {
+  from b in Book
+  select { title = b.title, writer = b.author.name } into Bookshop.BookCard
+}
+
+# A group of units is reached as 'session.Customers'.
+group customers {
+  query by_email(email: String) {
+    from c in Customer
+    where c.email.Trim() == email
+    select c
+  }
+
+  query spending(minimum: Decimal) {
+    from c in Customer
+    let spent = c.orders.Sum(x => x.total)
+    where spent >= minimum
+    order by spent descending
+    select { email = c.email, spent = spent, orders = c.orders.Count() }
+  }
+}

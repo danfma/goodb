@@ -1,0 +1,74 @@
+// Writes: insert, update, delete, 'on conflict', 'with' and what they return.
+module bookshop;
+
+mutation add_author(name: String, country: String) {
+  insert Author a {
+    a.name = name
+    a.country = country
+  }
+  returning a
+}
+
+mutation add_book(id: Uuid, isbn: String, title: String, pages: Int, price: Decimal, author: Long) {
+  insert Book b {
+    b.id = id
+    b.isbn = isbn
+    b.title = title
+    b.pages = pages
+    b.price = price
+    b.author = author
+  }
+  returning b
+}
+
+# Writes over what the schema fills.
+mutation import_order(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
+  insert Order o {
+    o.id = id
+    o.customer = customer
+    o.book = book
+    o.quantity = 1
+    o.total = total
+    o.placed_at = placed
+  }
+}
+
+mutation reprice(id: Uuid, percent: Decimal) {
+  update Book b
+  where b.id == id && b.status != "retired"
+  set { b.price += b.price * percent / 100 }
+  returning b.price
+}
+
+mutation register(email: String, name: String) {
+  insert Customer c {
+    c.email = email
+    c.name = name
+  }
+  on conflict (c.email) update { c.name = name }
+  returning c.id
+}
+
+mutation remember_review(id: Uuid, book: Uuid, rating: Int) {
+  insert Review r { r.id = id r.book = book r.rating = rating }
+  on conflict (r.id) ignore
+}
+
+# Two writes in one transaction: the second reads what the first returned.
+mutation order_and_retire(id: Uuid, customer: Long, book: Uuid, total: Decimal, placed: DateTime) {
+  with retired = (update Book b where b.id == book set { b.status = "retired" } returning b.id)
+  insert Order o {
+    o.id = id
+    o.customer = customer
+    o.book = retired
+    o.quantity = 1
+    o.total = total
+    o.placed_at = placed
+  }
+  returning o
+}
+
+mutation forget_reviews(book: Uuid) {
+  delete Review r
+  where r.book.id == book && r.body is null
+}

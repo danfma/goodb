@@ -16,8 +16,6 @@ Syntax highlighting and basic language support for GoodbQL (`.goql` files) and i
 The highlighting is a TextMate grammar, which reads one line at a time; the compiler is what decides where a `sql` block
 ends and what a file means.
 
-- A string `E'…'` that goes on in a further line (`E'a'` and, below it, `'\'}'`) is read there by the rules of a string
-  without escapes, so a `\'` in the further part can end the block too soon.
 - A block that names no database, or both, is read by the rules of PostgreSQL. Where SQLite would end it elsewhere, the
   compiler refuses the block (`ORM238`), and what is highlighted may end it at another `}` than the compiler reports.
 - `sql(sqlite)` is read as SQLite only when `sqlite` and the `)` or `{` after it are on the line of `sql`, with no comment

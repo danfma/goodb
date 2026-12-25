@@ -13,6 +13,15 @@
 
 - Tree-sitter: an option of a collection may be a whole number (`option_number`). TextMate and VS Code highlight it.
 
+### Grammar — colors of the TextMate grammars
+
+- The TextMate grammars, of schemas and of migrations, give entities, fields, parameters, locals of `let`, annotations and
+  methods their own scopes, listed in `docs/editor-integration.md`. Words of the language used as names stay names.
+- A text that spans lines is highlighted as one, and the body of a PostgreSQL `sql` block no longer ends inside a text
+  that an `E'…'` goes on with on a further line.
+- The Zed query of migrations highlights `in`, `is`, `not` and `null` as keywords, as that of schemas does.
+- `tooling/grammar/examples/` shows the whole language.
+
 ### Language — collections are configured in parentheses, and a `Set` is a set (034, breaking)
 
 - `@order_by(a, b desc)` and `@key(member)` are `ORM105`: write `List<T>(order: [a, b desc])` and

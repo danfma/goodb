@@ -1,0 +1,76 @@
+// The schema of a small bookshop: annotations, custom scalars, an alias, traits, an abstract entity and collections.
+@schema("bookshop")
+module bookshop;
+
+@max_length(2) @min_length(2) scalar CountryCode extending String;
+@min(0) scalar Money extending Decimal;
+
+# Another name for a type.
+alias Isbn = String;
+
+# Members that entities reuse through 'extending'. A trait has no table.
+trait Stamped { @default(std::now()) created_at: DateTime; }
+trait Versioned extending Stamped { @concurrency version: Int; }
+
+/* An abstract entity has no table either: what extends it has its members. */
+abstract entity Party {
+  @primary @generated id: Long;
+  @max_length(120) name: String;
+}
+
+@table("authors")
+entity Author extending Party {
+  country: CountryCode?;
+  books: Set<Book>(owner: author);
+}
+
+entity Customer extending Party, Stamped {
+  @unique @regex("^[^@]+@[^@]+$") email: String;
+  orders: List<Order>(order: [placed_at desc, id], owner: customer);
+}
+
+@check(pages > 0, name: "book_has_pages")
+@unique(author, title)
+entity Book extending Versioned {
+  @primary id: Uuid;
+  @unique isbn: Isbn;
+  @column("book_title") @max_length(200) title: String;
+  @default("draft") @one_of("draft", "published", "retired") status: String;
+  @range(1, 5000) pages: Int;
+  price: Money;
+  author: Author;
+  translator: Author?;
+  chapters: List<Chapter>(order: number);
+  reviews: Bag<Review>;
+  editions: Map<String, Edition>(key: language);
+}
+
+@primary(book, number)
+entity Chapter {
+  book: Book;
+  number: Int;
+  heading: String;
+}
+
+entity Review {
+  @primary id: Uuid;
+  book: Book;
+  @range(1, 5) rating: Int;
+  body: String?;
+}
+
+@unique(book, language)
+entity Edition {
+  @primary id: Uuid;
+  book: Book;
+  language: String;
+}
+
+entity Order {
+  @primary id: Uuid;
+  customer: Customer;
+  book: Book;
+  @min(1) quantity: Int;
+  total: Money;
+  placed_at: DateTime;
+}

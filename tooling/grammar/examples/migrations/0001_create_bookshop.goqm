@@ -1,0 +1,65 @@
+// The first migration: what the schema was before the shop changed its mind about some names.
+module bookshop;
+
+create @schema("bookshop") module bookshop;
+
+create @table("authors") entity Author {
+  @primary @generated id: Long;
+  @max_length(120) name: String;
+  nationality: String?;
+}
+
+create entity Customer {
+  @primary @generated id: Long;
+  @max_length(120) name: String;
+  @default(std::now()) created_at: DateTime;
+  @unique @regex("^[^@]+@[^@]+$") email: String;
+  fax: String?;
+}
+
+create @check(pages > 0, name: "book_has_pages")
+@unique(author, title)
+entity Book {
+  @default(std::now()) created_at: DateTime;
+  @concurrency version: Int;
+  @primary id: Uuid;
+  @unique isbn: String;
+  @column("book_title") @max_length(200) title: String;
+  @default("draft") @one_of("draft", "published", "retired") status: String;
+  @range(1, 5000) pages: Int;
+  @min(0) price: Decimal;
+  author: Author;
+  translator: Author?;
+  shelf: String?;
+}
+
+create @primary(book, number) entity Chapter {
+  book: Book;
+  number: Int;
+  title: String;
+}
+
+create entity Review {
+  @primary id: Uuid;
+  book: Book;
+  @range(1, 5) rating: Int;
+  body: String?;
+}
+
+create @unique(book, language)
+entity Edition {
+  @primary id: Uuid;
+  book: Book;
+  language: String;
+}
+
+create entity Purchase {
+  @primary id: Uuid;
+  customer: Customer;
+  book: Book;
+  @min(1) quantity: Int;
+  @min(0) total: Decimal;
+  placed_at: DateTime;
+}
+
+create entity Coupon { @primary id: Uuid; code: String; }
