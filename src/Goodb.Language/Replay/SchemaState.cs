@@ -55,7 +55,10 @@ internal sealed record KeptColumn(
 /// <param name="Entity">
 /// The entity as <c>module.Name</c>, under the name it has now; none once it was dropped.
 /// </param>
-internal sealed record KeptTarget(string? Entity);
+/// <param name="Name">
+/// The name of the entity without its module, which stays when it is dropped: a new one of that name is not it.
+/// </param>
+internal sealed record KeptTarget(string? Entity, string Name);
 
 /// <summary>An entity that was kept: its table stays, with no foreign key.</summary>
 /// <param name="Module">Its module.</param>

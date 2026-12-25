@@ -85,6 +85,7 @@ internal sealed class RandomMigrations(int seed)
     private string Member()
     {
         var isKey = _random.Next(12) == 0;
+
         var annotation = _random.Next(16) switch
         {
             0 => "@unique ",

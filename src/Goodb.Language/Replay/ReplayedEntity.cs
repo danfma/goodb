@@ -24,12 +24,15 @@ internal sealed class ReplayedEntity
 
     public string Name => Model.Name;
 
-    public string QualifiedName => $"{Module.Name}.{Name}";
+    public QualifiedEntityName QualifiedName => QualifiedEntityName.From(Module.Name, Name);
+
+    /// <summary>What it has while it is kept, and none while it is live.</summary>
+    public KeptState? Kept { get; set; }
 
     /// <summary>The migration that kept it, or none while it is live.</summary>
-    public string? KeptSince { get; set; }
+    public string? KeptSince => Kept?.Since;
 
-    public bool IsKept => KeptSince is not null;
+    public bool IsKept => Kept is not null;
 
     public bool IsDropped { get; set; }
 
@@ -42,15 +45,15 @@ internal sealed class ReplayedEntity
     /// <summary>Its members that are kept, each with its place in the kept columns of the database.</summary>
     public Dictionary<string, int> KeptMembers { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The columns of its references while it is kept, and its place among the kept entities.</summary>
-    public (int Order, List<KeptColumn> References)? Kept { get; set; }
-
     /// <summary>What each member was last through, for the messages of what no longer is there.</summary>
     public Dictionary<string, Trace> Traces { get; } = new(StringComparer.Ordinal);
-
-    /// <summary>The names of the dropped entities that its kept references referred to, by member.</summary>
-    public Dictionary<string, string> DroppedTargets { get; } = new(StringComparer.Ordinal);
 }
+
+/// <summary>What a kept entity has beside what it declares.</summary>
+/// <param name="Order">Its place among the kept ones.</param>
+/// <param name="Since">The migration that kept it.</param>
+/// <param name="References">The columns of its references, which only <see cref="KeptRecords"/> changes.</param>
+internal sealed record KeptState(int Order, string Since, List<KeptColumn> References);
 
 /// <summary>A statement that changed something, and its place in the order of them.</summary>
 internal sealed record Touch(LocationInfo? Location, int Sequence)

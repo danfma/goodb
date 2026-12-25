@@ -265,6 +265,57 @@ public sealed class KeepRestoreDropTests
     }
 
     [Test]
+    public async Task A_dropped_target_is_remembered_through_keeping_and_restoring_its_referrer()
+    {
+        var said = Replayed.Said(
+            Shop,
+            "alter entity Order { keep coupon; }",
+            "drop entity Coupon;",
+            "keep entity Order;",
+            "restore entity Order;",
+            "create entity Coupon { @primary id: Int; }",
+            "alter entity Order { restore coupon: Coupon?; }"
+        );
+
+        await Assert
+            .That(said)
+            .StartsWith("ORM236 0007(1,22): Order.coupon referred to a Coupon that was dropped");
+    }
+
+    [Test]
+    public async Task A_member_dropped_and_added_again_has_no_memory_of_the_target_it_lost()
+    {
+        var said = Replayed.Said(
+            Shop,
+            "alter entity Order { keep coupon; }",
+            "drop entity Coupon;",
+            "alter entity Order { drop coupon; }",
+            "create entity Coupon { @primary id: Int; }",
+            "alter entity Order { add coupon: Coupon?; }",
+            "alter entity Order { keep coupon; }",
+            "alter entity Order { restore coupon: Coupon?; }"
+        );
+
+        await Assert.That(said).IsEqualTo("");
+    }
+
+    [Test]
+    public async Task A_kept_column_names_its_target_after_it_is_dropped()
+    {
+        var state = Replayed.State(
+            Shop,
+            "alter entity Order { keep coupon; }",
+            "rename entity Coupon to Voucher;",
+            "drop entity Voucher;"
+        );
+
+        var target = state.Columns.Single().Target!;
+
+        await Assert.That(target.Name).IsEqualTo("Voucher");
+        await Assert.That(target.Entity).IsNull();
+    }
+
+    [Test]
     public async Task A_kept_entity_takes_a_drop_of_a_member_and_no_other_change()
     {
         var said = Replayed.Said(
@@ -287,6 +338,7 @@ public sealed class KeepRestoreDropTests
         );
 
         await Assert.That(state.Entities.Single().References.Single().Member).IsEqualTo("customer");
+
         await Assert
             .That(state.Entities.Single().Entity.References.Single().Name)
             .IsEqualTo("customer");

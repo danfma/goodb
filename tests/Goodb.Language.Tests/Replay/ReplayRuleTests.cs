@@ -276,9 +276,11 @@ public sealed class ReplayRuleTests
 
         await Assert.That(renamed.From.Module).IsEqualTo("shop");
         await Assert.That(renamed.To.Module).IsEqualTo("shop");
+
         await Assert
             .That(result.Steps[2].Before.Modules.Single().Entities.Single().Name)
             .IsEqualTo("Item");
+
         await Assert
             .That(result.Steps[2].After.Modules.Single().Entities.Single().Name)
             .IsEqualTo("B");
