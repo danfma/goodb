@@ -158,6 +158,44 @@ public sealed class DifferentialConformanceTests
         await Refused(() => session.AddQuota(7, 1, 2m, 2, 4, 4));
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_whole_number_is_converted_to_the_real_number_it_is_compared_with(
+        string provider
+    )
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        // Neither 2^24 + 1 as a float nor 2^53 + 1 as a double is itself.
+        const int pastFloat = 16_777_217;
+        const long pastDouble = 9_007_199_254_740_993;
+        await session.AddGauge(1, pastFloat, pastDouble, 16_777_216f, 9_007_199_254_740_992d);
+        await session.AddGauge(2, 3, 3, 3f, 3d);
+
+        await Assert.That(await Ids(session.GaugesLongIs(9_007_199_254_740_992d))).IsEqualTo("1");
+        await Assert.That(await Ids(session.GaugesDoubleIs(pastDouble))).IsEqualTo("1");
+        await Assert.That(await Ids(session.GaugesLongIsDouble())).IsEqualTo("1 2");
+        await Assert.That(await Ids(session.GaugesIntIsFloat())).IsEqualTo("1 2");
+        await Assert.That(await Ids(session.GaugesIntIs(16_777_216f))).IsEqualTo("1");
+        await Assert.That(await Ids(session.GaugesFloatIs(pastFloat))).IsEqualTo("1");
+        await Assert
+            .That(await Ids(session.GaugesLongIsFloat(9_007_199_254_740_992f)))
+            .IsEqualTo("1");
+        await Assert.That(await Ids(session.GaugesLongIn([9_007_199_254_740_992d]))).IsEqualTo("1");
+        await Assert.That(await Ids(session.GaugesIntIn([16_777_216f, 3f]))).IsEqualTo("1 2");
+        await Assert.That(await Ids(session.GaugesFloatIn([pastFloat]))).IsEqualTo("1");
+        await Assert.That(await Ids(session.GaugesDoubleIn([pastDouble]))).IsEqualTo("1");
+        await Assert.That(await Ids(session.GaugesChosenIs(16_777_216f))).IsEqualTo("1");
+
+        await session.AddBound(1, pastFloat, 16_777_216f, pastDouble, 9_007_199_254_740_992d);
+        await Refused(() => session.AddBound(2, 3, 4f, 3, 3d));
+    }
+
+    private static async Task<string> Ids(IAsyncEnumerable<Gauge> gauges) =>
+        string.Join(" ", (await gauges.ToListAsync()).Select(x => x.Id));
+
     private static async Task Refused<T>(Func<ValueTask<T>> write) =>
         await Assert.That(async () => await write()).ThrowsException();
 

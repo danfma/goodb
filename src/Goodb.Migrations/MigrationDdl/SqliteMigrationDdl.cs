@@ -31,8 +31,9 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 
     private const string LastDate = "9999-12-31";
 
-    // As the generator's SqliteRenderer: a whole number compared as a Decimal, and string literals left alone.
-    private const string WholeAsNumberPattern = @"('(?:[^']|'')*')|CAST\((""[^""]*"") AS numeric\)";
+    // As the generator's SqliteRenderer: a whole number compared as a Decimal or a Float, and string literals left alone.
+    private const string ComparedWholePattern =
+        @"('(?:[^']|'')*')|CAST\((""[^""]*"") AS (numeric|real)\)";
 
     public override DialectId Dialect => DialectId.Sqlite;
 
@@ -57,11 +58,11 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     private static string ForSqlite(string check) =>
         Regex.Replace(
             BareLiterals(check),
-            WholeAsNumberPattern,
+            ComparedWholePattern,
             x =>
-                x.Groups[1].Success
-                    ? x.Value
-                    : "CAST(" + x.Groups[2].Value + " AS TEXT) COLLATE goodb_decimal"
+                x.Groups[1].Success ? x.Value
+                : x.Groups[3].Value == "real" ? "goodb_single(" + x.Groups[2].Value + ")"
+                : "CAST(" + x.Groups[2].Value + " AS TEXT) COLLATE goodb_decimal"
         );
 
     private static string BareLiterals(string check)

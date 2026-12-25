@@ -40,9 +40,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     private const string LastDate = "9999-12-31";
 
-    // The form CheckSqlWriter gives a whole number compared as a Decimal. A string literal is matched first, so
+    // The forms CheckSqlWriter gives a whole number compared as a Decimal or a Float. A string literal is matched first, so
     // that nothing inside one is taken for it.
-    private const string WholeAsNumberPattern = @"('(?:[^']|'')*')|CAST\((""[^""]*"") AS numeric\)";
+    private const string ComparedWholePattern =
+        @"('(?:[^']|'')*')|CAST\((""[^""]*"") AS (numeric|real)\)";
 
     public static readonly SqliteRenderer Instance = new();
 
@@ -82,7 +83,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         type == GoodbType.Decimal ? "(SELECT " + comparison + ")" : comparison;
 
     // SQLite converts a text to the affinity of an INTEGER column it is compared with, which is a floating-point
-    // number. The whole number is made the text instead.
+    // number, so beside a Decimal the whole number is made the text instead. Beside a real number SQLite would compare
+    // the whole number exactly, which C# does not: it converts it first.
     protected override string RenderComparedWhole(string sql, ComparedWholeExpr whole) =>
         RenderCast(sql, whole.From, whole.To);
 
@@ -195,6 +197,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>
         to == GoodbType.Decimal ? "CAST(" + sql + " AS TEXT)"
+        // SQLite has no single precision; the provider registers this function on every connection.
+        : to.Name == "Float" && from.NeedsConversionToCompareAs(to) ? "goodb_single(" + sql + ")"
         : to.IsReal && from.IsInteger ? "CAST(" + sql + " AS REAL)"
         : sql;
 
@@ -245,7 +249,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // A list has no affinity to convert its values, so they are made what the comparison is in here.
     private string Element(GoodbType elementType, GoodbType type) =>
-        type == GoodbType.Decimal && elementType != type
+        elementType.NeedsConversionToCompareAs(type)
             ? RenderCast("value", elementType, type)
             : "value";
 
@@ -259,11 +263,11 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private static string ForSqlite(string check) =>
         Regex.Replace(
             BareLiterals(check),
-            WholeAsNumberPattern,
+            ComparedWholePattern,
             x =>
-                x.Groups[1].Success
-                    ? x.Value
-                    : "CAST(" + x.Groups[2].Value + " AS TEXT) COLLATE " + DecimalCollation
+                x.Groups[1].Success ? x.Value
+                : x.Groups[3].Value == "real" ? "goodb_single(" + x.Groups[2].Value + ")"
+                : "CAST(" + x.Groups[2].Value + " AS TEXT) COLLATE " + DecimalCollation
         );
 
     private static string BareLiterals(string check)

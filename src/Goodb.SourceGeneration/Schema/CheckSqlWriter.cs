@@ -44,13 +44,19 @@ internal static class CheckSqlWriter
         };
 
     /// <summary>
-    /// A whole number compared as <paramref name="type"/>. PostgreSQL compares it exactly either way; SQLite has to
-    /// be told, so its renderers rewrite this form.
+    /// A whole number compared as <paramref name="type"/>. The text is what PostgreSQL needs; SQLite reads
+    /// <c>double precision</c> the same way, and its renderers rewrite the other two forms.
     /// </summary>
     public static string AsNumber(string sql, GoodbType type) =>
-        type == GoodbType.Decimal
-            ? "CAST(" + sql + " AS numeric)"
-            : throw new System.NotSupportedException($"A check cannot compare as {type}.");
+        "CAST("
+        + sql
+        + type.Name switch
+        {
+            "Decimal" => " AS numeric)",
+            "Float" => " AS real)",
+            "Double" => " AS double precision)",
+            _ => throw new System.NotSupportedException($"A check cannot compare as {type}."),
+        };
 
     private static string Literal(LiteralExpr literal) =>
         literal.Kind switch

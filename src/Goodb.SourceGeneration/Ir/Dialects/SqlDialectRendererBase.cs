@@ -54,9 +54,10 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// </summary>
     protected virtual string RenderOperand(string sql, GoodbType type) => sql;
 
-    /// <summary>Writes a whole number, already written, as the database has to be given it to compare it exactly.</summary>
-    protected virtual string RenderComparedWhole(string sql, ComparedWholeExpr whole) =>
-        whole.IsComputed ? RenderCast(sql, whole.From, whole.To) : sql;
+    /// <summary>
+    /// Writes a whole number, already written, as the database has to be given it to compare it as C# does.
+    /// </summary>
+    protected abstract string RenderComparedWhole(string sql, ComparedWholeExpr whole);
 
     /// <summary>
     /// The query that returns a row when a table exists; empty for a dialect that declares foreign keys in
