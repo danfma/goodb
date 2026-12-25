@@ -42,7 +42,7 @@ internal static class ForeignKeys
 
             result.Add(
                 new ForeignKeyDef(
-                    ConstraintNames.Of($"{table}_{column}", "fkey"),
+                    NameOf(table, column),
                     column,
                     EntityTables.Of(target, schema, convention),
                     EntityColumns.ValueColumn(key, convention)
@@ -52,4 +52,20 @@ internal static class ForeignKeys
 
         return result;
     }
+
+    /// <summary>The name of the foreign key of each to-one reference of an entity, with the member.</summary>
+    public static IEnumerable<(string Name, string Member)> Named(
+        EntityModel entity,
+        NamingConvention convention
+    )
+    {
+        var table = EntityTables.NameOf(entity, convention);
+
+        return EntityColumns
+            .ToOne(entity)
+            .Select(x => (NameOf(table, EntityColumns.ForeignKeyColumn(x, convention)), x.Name));
+    }
+
+    private static string NameOf(string table, string column) =>
+        ConstraintNames.Of($"{table}_{column}", "fkey");
 }

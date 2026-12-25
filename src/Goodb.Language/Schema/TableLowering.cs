@@ -100,7 +100,7 @@ internal static class TableLowering
                                 ConstraintIrKind.Unique,
                                 [col],
                                 null,
-                                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "key")
+                                c.SqlName ?? ConstraintNames.OfMember(c.Kind, table, col)
                             )
                             {
                                 IsNameWritten = c.SqlName is not null,
@@ -114,8 +114,7 @@ internal static class TableLowering
                             c,
                             Bounds(column, (ComparisonOperator.LessOrEqual, Arg(c, 0))),
                             table,
-                            col,
-                            "max"
+                            col
                         );
 
                         break;
@@ -125,8 +124,7 @@ internal static class TableLowering
                             c,
                             Bounds(column, (ComparisonOperator.GreaterOrEqual, Arg(c, 0))),
                             table,
-                            col,
-                            "min"
+                            col
                         );
 
                         break;
@@ -136,8 +134,7 @@ internal static class TableLowering
                             c,
                             Bounds(column, (ComparisonOperator.Less, Arg(c, 0))),
                             table,
-                            col,
-                            "maxx"
+                            col
                         );
 
                         break;
@@ -147,8 +144,7 @@ internal static class TableLowering
                             c,
                             Bounds(column, (ComparisonOperator.Greater, Arg(c, 0))),
                             table,
-                            col,
-                            "minx"
+                            col
                         );
 
                         break;
@@ -158,8 +154,7 @@ internal static class TableLowering
                             c,
                             new LengthCondition(column, ComparisonOperator.LessOrEqual, Arg(c, 0)),
                             table,
-                            col,
-                            "maxlen"
+                            col
                         );
 
                         break;
@@ -173,8 +168,7 @@ internal static class TableLowering
                                 Arg(c, 0)
                             ),
                             table,
-                            col,
-                            "minlen"
+                            col
                         );
 
                         break;
@@ -184,8 +178,7 @@ internal static class TableLowering
                             c,
                             new LengthCondition(column, ComparisonOperator.Equal, Arg(c, 0)),
                             table,
-                            col,
-                            "len"
+                            col
                         );
 
                         break;
@@ -199,8 +192,7 @@ internal static class TableLowering
                                 (ComparisonOperator.LessOrEqual, Arg(c, 1))
                             ),
                             table,
-                            col,
-                            "range"
+                            col
                         );
 
                         break;
@@ -213,8 +205,7 @@ internal static class TableLowering
                                 new EquatableArray<ConstraintArg>([.. c.Args])
                             ),
                             table,
-                            col,
-                            "oneof"
+                            col
                         );
 
                         break;
@@ -226,7 +217,7 @@ internal static class TableLowering
                                 new PatternCondition(
                                     c.Args.Count > 0 ? c.Args[0].Value : string.Empty
                                 ),
-                                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "regex")
+                                c.SqlName ?? ConstraintNames.OfMember(c.Kind, table, col)
                             )
                             {
                                 IsNameWritten = c.SqlName is not null,
@@ -240,8 +231,7 @@ internal static class TableLowering
                             c,
                             CheckDefinition.Of(c, entity.Name, members, convention),
                             table,
-                            col,
-                            "check"
+                            col
                         );
 
                         break;
@@ -262,7 +252,7 @@ internal static class TableLowering
                             ec,
                             CheckDefinition.Of(ec, entity.Name, members, convention),
                             [],
-                            ConstraintNames.Of(table, "check")
+                            ConstraintNames.OfEntity(ec.Kind, table, [])
                         )
                     );
 
@@ -286,7 +276,6 @@ internal static class TableLowering
                     );
                 }
 
-                var joined = string.Join("_", cols);
                 if (ec.Kind == ConstraintKind.Unique)
                 {
                     result.Add(
@@ -294,7 +283,7 @@ internal static class TableLowering
                             ConstraintIrKind.Unique,
                             cols,
                             null,
-                            ec.SqlName ?? ConstraintNames.Of($"{table}_{joined}", "key")
+                            ec.SqlName ?? ConstraintNames.OfEntity(ec.Kind, table, cols)
                         )
                         {
                             IsNameWritten = ec.SqlName is not null,
@@ -308,7 +297,7 @@ internal static class TableLowering
                             ConstraintIrKind.PrimaryKey,
                             cols,
                             null,
-                            ec.SqlName ?? KeyName(table, cols.Count)
+                            ec.SqlName ?? ConstraintNames.OfEntity(ec.Kind, table, cols)
                         )
                         {
                             IsNameWritten = ec.SqlName is not null,
@@ -335,9 +324,8 @@ internal static class TableLowering
         ConstraintModel c,
         CheckCondition condition,
         string table,
-        string col,
-        string suffix
-    ) => result.Add(Check(c, condition, [col], ConstraintNames.Of($"{table}_{col}", suffix)));
+        string col
+    ) => result.Add(Check(c, condition, [col], ConstraintNames.OfMember(c.Kind, table, col)));
 
     // A '@check' of a member or of the entity, under the name that was written or else the derived one.
     private static ConstraintDef Check(
@@ -374,10 +362,6 @@ internal static class TableLowering
             IsGenerated = p.IsGenerated,
         };
     }
-
-    // A key of one column has the name PostgreSQL would give it on the column, wherever it is declared.
-    private static string KeyName(string table, int columns) =>
-        columns == 1 ? ConstraintNames.OfColumnKey(table) : ConstraintNames.Of(table, "pkey");
 
     private static bool IsNamedKey(ConstraintModel constraint) =>
         constraint.Kind == ConstraintKind.Primary && constraint.SqlName is not null;

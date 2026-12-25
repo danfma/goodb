@@ -14,6 +14,10 @@ internal abstract record Expression(LocationInfo Location)
     /// <summary>The expressions this one is made of.</summary>
     public virtual IEnumerable<Expression> Children => [];
 
+    /// <summary>The same expression with each of the expressions it is made of replaced by what
+    /// <paramref name="map"/> gives for it. Literals and parameters that a list holds stay as they are.</summary>
+    public virtual Expression WithChildren(System.Func<Expression, Expression> map) => this;
+
     /// <summary>Whether it reads a member of another entity, as <c>alias.reference.member</c> does.</summary>
     public bool Navigates =>
         DescendantsAndSelf().OfType<NameExpression>().Any(x => x.Segments.Count > 2);
@@ -105,6 +109,13 @@ internal sealed record LogicalExpression(
 {
     protected override string Detail => Operator.ToString();
 
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Left = map(Left),
+            Right = map(Right),
+        };
+
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
@@ -112,6 +123,12 @@ internal sealed record NotExpression(Expression Operand, LocationInfo Location)
     : Expression(Location)
 {
     protected override string Detail => string.Empty;
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Operand = map(Operand),
+        };
 
     public override IEnumerable<Expression> Children => [Operand];
 }
@@ -121,6 +138,12 @@ internal sealed record GroupedExpression(Expression Inner, LocationInfo Location
     : Expression(Location)
 {
     protected override string Detail => string.Empty;
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Inner = map(Inner),
+        };
 
     public override IEnumerable<Expression> Children => [Inner];
 }
@@ -135,6 +158,13 @@ internal sealed record ArithmeticExpression(
 {
     protected override string Detail => Operator.ToString();
 
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Left = map(Left),
+            Right = map(Right),
+        };
+
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
@@ -143,6 +173,12 @@ internal sealed record NegationExpression(Expression Operand, LocationInfo Locat
     : Expression(Location)
 {
     protected override string Detail => string.Empty;
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Operand = map(Operand),
+        };
 
     public override IEnumerable<Expression> Children => [Operand];
 }
@@ -169,6 +205,13 @@ internal sealed record BitExpression(
 {
     protected override string Detail => ArithmeticTranslator.Symbol(Operator);
 
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Left = map(Left),
+            Right = map(Right),
+        };
+
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
@@ -180,6 +223,12 @@ internal sealed record PrefixExpression(
 ) : Expression(Location)
 {
     protected override string Detail => ArithmeticTranslator.Symbol(Operator);
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Operand = map(Operand),
+        };
 
     public override IEnumerable<Expression> Children => [Operand];
 }
@@ -194,6 +243,13 @@ internal sealed record CallExpression(
 {
     protected override string Detail => Method;
 
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Receiver = map(Receiver),
+            Arguments = new EquatableArray<Expression>([.. Arguments.Select(map)]),
+        };
+
     public override IEnumerable<Expression> Children => [Receiver, .. Arguments];
 }
 
@@ -206,6 +262,12 @@ internal sealed record PropertyExpression(Expression Receiver, string Name, Loca
 {
     protected override string Detail => Name;
 
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Receiver = map(Receiver),
+        };
+
     public override IEnumerable<Expression> Children => [Receiver];
 }
 
@@ -214,6 +276,13 @@ internal sealed record LikeExpression(Expression Operand, Expression Pattern, Lo
     : Expression(Location)
 {
     protected override string Detail => string.Empty;
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Operand = map(Operand),
+            Pattern = map(Pattern),
+        };
 
     public override IEnumerable<Expression> Children => [Operand, Pattern];
 }
@@ -228,6 +297,14 @@ internal sealed record ChoiceExpression(
 {
     protected override string Detail => string.Empty;
 
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Condition = map(Condition),
+            Then = map(Then),
+            Otherwise = map(Otherwise),
+        };
+
     public override IEnumerable<Expression> Children => [Condition, Then, Otherwise];
 }
 
@@ -236,6 +313,13 @@ internal sealed record CoalesceExpression(Expression Left, Expression Right, Loc
     : Expression(Location)
 {
     protected override string Detail => string.Empty;
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Left = map(Left),
+            Right = map(Right),
+        };
 
     public override IEnumerable<Expression> Children => [Left, Right];
 }
@@ -250,6 +334,13 @@ internal sealed record ComparisonExpression(
 {
     protected override string Detail => Operator.ToString();
 
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Left = map(Left),
+            Right = map(Right),
+        };
+
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
@@ -258,6 +349,12 @@ internal sealed record NullTestExpression(Expression Operand, bool Negated, Loca
     : Expression(Location)
 {
     protected override string Detail => Negated.ToString();
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Operand = map(Operand),
+        };
 
     public override IEnumerable<Expression> Children => [Operand];
 }
@@ -275,6 +372,12 @@ internal sealed record MembershipExpression(
 ) : Expression(Location)
 {
     protected override string Detail => Negated.ToString();
+
+    public override Expression WithChildren(System.Func<Expression, Expression> map) =>
+        this with
+        {
+            Operand = map(Operand),
+        };
 
     public override IEnumerable<Expression> Children =>
         Parameter is null ? [Operand, .. Items] : [Operand, Parameter];
