@@ -162,6 +162,7 @@ internal static class GoqlTokens
                     i++;
                 }
 
+                i += ExponentLength(text, i);
                 tokens.Add(new Token(Lexeme.Number, text[start..i], start, i));
             }
             else if (IsWord(c))
@@ -182,6 +183,31 @@ internal static class GoqlTokens
         }
 
         return tokens;
+    }
+
+    // An e, a sign or none, and one digit at least, as the generator reads it. 0 when there is none.
+    private static int ExponentLength(string text, int start)
+    {
+        if (start >= text.Length || text[start] is not ('e' or 'E'))
+        {
+            return 0;
+        }
+
+        var end = start + 1;
+
+        if (end < text.Length && text[end] is '+' or '-')
+        {
+            end++;
+        }
+
+        var digits = end;
+
+        while (end < text.Length && char.IsDigit(text[end]))
+        {
+            end++;
+        }
+
+        return end > digits ? end - start : 0;
     }
 
     // A hole of an interpolated C# string stands for a word.

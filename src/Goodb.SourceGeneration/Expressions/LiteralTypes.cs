@@ -41,9 +41,9 @@ internal static class LiteralTypes
         return type.IsNumeric && Fits(text, type) ? type : null;
     }
 
-    // C# reads a whole number as an integer type and one with a fraction as a double (025 FR-004).
+    // C# reads a whole number as an integer type and one with a fraction or an exponent as a double (025 FR-004).
     public static GoodbType NaturalType(string text) =>
-        text.Contains(".") ? GoodbType.Double
+        text.IndexOfAny(['.', 'e', 'E']) >= 0 ? GoodbType.Double
         : Fits(text, GoodbType.Int) ? GoodbType.Int
         : Fits(text, GoodbType.Long) ? GoodbType.Long
         : GoodbType.Decimal;

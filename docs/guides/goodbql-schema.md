@@ -405,7 +405,8 @@ A literal of a constraint has the type of its member too. A `Date` or a `Time` b
 exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,
 `max`, `range` or their exclusive forms on a `Float` or a `Double` is a number within the range of the type.
 
-Bounds and allowed values may be negative (`@range(-5, 5)`). A numeric member takes unquoted numbers, a `String` or a `Char`
+Bounds and allowed values may be negative (`@range(-5, 5)`) and may have an exponent (`@max(1.5e-3)`), which no query or
+mutation takes. A numeric member takes unquoted numbers, a `String` or a `Char`
 quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constraint with more or fewer arguments than it
 takes, or with a length that is not a whole number, is `ORM118`. In front of an entity only `@check`, and `@unique` and
 `@primary` with the names of members, exist; any other constraint there is `ORM036`. A constraint of a member is
