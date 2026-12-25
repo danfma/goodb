@@ -43,17 +43,11 @@ internal static class ForeignKeys
 
             var column = EntityColumns.ForeignKeyColumn(reference, convention);
 
-            var targetTable = NamingConventions.Resolve(
-                target.Name,
-                target.NameOverride,
-                convention
-            );
-
             result.Add(
                 new ForeignKeyDef(
                     Name(table, column),
                     column,
-                    new TableRef(schema, targetTable),
+                    EntityTables.Of(target, schema, convention),
                     NamingConventions.Resolve(key.Name, key.NameOverride, convention)
                 )
             );

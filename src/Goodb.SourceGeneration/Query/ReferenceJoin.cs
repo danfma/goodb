@@ -24,10 +24,9 @@ internal static class ReferenceJoin
     )
     {
         var key = target.Properties.First(x => x.IsPrimary);
-        var table = NamingConventions.Resolve(target.Name, target.NameOverride, convention);
 
         return new SqlJoin(
-            new FromItem(new TableRef(schema, table), alias),
+            new FromItem(EntityTables.Of(target, schema, convention), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
             new BinaryExpr(
                 new ColumnExpr(

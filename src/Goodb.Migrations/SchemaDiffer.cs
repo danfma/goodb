@@ -28,7 +28,12 @@ public static class SchemaDiffer
 
         foreach (var x in ForeignKeys(before).Where(x => !keptForeignKeys.Contains(Identity(x))))
         {
-            ops.Add(new DropConstraintOperation(x.Table.Schema, x.Table.Name, x.Constraint.Name));
+            ops.Add(
+                new DropConstraintOperation(x.Table.Schema, x.Table.Name, x.Constraint.Name)
+                {
+                    IsNameExplicit = x.Table.IsNameExplicit,
+                }
+            );
         }
 
         // New schemas (ordered).
@@ -60,7 +65,7 @@ public static class SchemaDiffer
         // Dropped tables (destructive), stable order.
         foreach (var t in before.Tables.Where(t => !afterTables.ContainsKey(Key(t))))
         {
-            ops.Add(new DropTableOperation(t.Schema, t.Name));
+            ops.Add(new DropTableOperation(t.Schema, t.Name) { IsNameExplicit = t.IsNameExplicit });
         }
 
         return new SchemaDiff(ops, unsupported);
@@ -79,7 +84,12 @@ public static class SchemaDiffer
         // Added columns.
         foreach (var c in after.Columns.Where(c => !beforeCols.ContainsKey(c.Name)))
         {
-            ops.Add(new AddColumnOperation(after.Schema, after.Name, c));
+            ops.Add(
+                new AddColumnOperation(after.Schema, after.Name, c)
+                {
+                    IsNameExplicit = after.IsNameExplicit,
+                }
+            );
         }
 
         // Changed columns → unsupported (no safe data-preserving alter in the prototype).
@@ -99,7 +109,12 @@ public static class SchemaDiffer
         // Dropped columns (destructive).
         foreach (var c in before.Columns.Where(c => !afterCols.ContainsKey(c.Name)))
         {
-            ops.Add(new DropColumnOperation(after.Schema, after.Name, c.Name));
+            ops.Add(
+                new DropColumnOperation(after.Schema, after.Name, c.Name)
+                {
+                    IsNameExplicit = after.IsNameExplicit,
+                }
+            );
         }
 
         var beforeCons = Index(before.Constraints, c => c.Name);
@@ -108,7 +123,7 @@ public static class SchemaDiffer
         // Added constraints.
         foreach (var c in after.Constraints.Where(c => !beforeCons.ContainsKey(c.Name)))
         {
-            ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
+            ops.Add(Addition(after, c));
         }
 
         // Dropped constraints (destructive). Foreign keys are dropped before anything else.
@@ -118,7 +133,7 @@ public static class SchemaDiffer
             )
         )
         {
-            ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
+            ops.Add(Drop(after, c.Name));
         }
 
         // Changed constraints (same name, different definition) → drop + re-add.
@@ -128,10 +143,10 @@ public static class SchemaDiffer
             {
                 if (beforeCons[c.Name].References is null)
                 {
-                    ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
+                    ops.Add(Drop(after, c.Name));
                 }
 
-                ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
+                ops.Add(Addition(after, c));
             }
         }
     }
@@ -141,7 +156,7 @@ public static class SchemaDiffer
     private static bool ConstraintEquals(ConstraintSnapshot a, ConstraintSnapshot b) =>
         a.Kind == b.Kind
         && string.Equals(a.CheckSql, b.CheckSql, StringComparison.Ordinal)
-        && a.References == b.References
+        && Unmarked(a.References) == Unmarked(b.References)
         && a.Columns.SequenceEqual(b.Columns, StringComparer.Ordinal);
 
     private static IEnumerable<(TableSnapshot Table, ConstraintSnapshot Constraint)> ForeignKeys(
@@ -155,7 +170,25 @@ public static class SchemaDiffer
     // What makes a foreign key the same one: where it is, what it is called and what it connects.
     private static (string, string, ForeignKeyTarget, string) Identity(
         (TableSnapshot Table, ConstraintSnapshot Constraint) x
-    ) => (Key(x.Table), x.Constraint.Name, x.Constraint.References!, x.Constraint.Columns[0]);
+    ) =>
+        (
+            Key(x.Table),
+            x.Constraint.Name,
+            Unmarked(x.Constraint.References)!,
+            x.Constraint.Columns[0]
+        );
+
+    // Where db("…") gave the name is not part of what a foreign key connects: a snapshot from before 027 does not say.
+    private static ForeignKeyTarget? Unmarked(ForeignKeyTarget? target) =>
+        target is null ? null : target with { IsNameExplicit = false };
+
+    private static AddConstraintOperation Addition(
+        TableSnapshot table,
+        ConstraintSnapshot constraint
+    ) => new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsNameExplicit };
+
+    private static DropConstraintOperation Drop(TableSnapshot table, string constraint) =>
+        new(table.Schema, table.Name, constraint) { IsNameExplicit = table.IsNameExplicit };
 
     private static string Key(TableSnapshot t) => (t.Schema ?? "") + "." + t.Name;
 

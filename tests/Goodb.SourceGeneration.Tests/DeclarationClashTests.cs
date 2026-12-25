@@ -77,7 +77,8 @@ public sealed class DeclarationClashTests
     }
 
     [Test]
-    [Arguments("module a_b; entity C", "module a_b; entity Other db(\"c\")")]
+    [Arguments("module a_b; entity C", "module other; entity Other db(\"a_b.c\")")]
+    [Arguments("module app; entity A db(\"users\")", "module web; entity B db(\"Users\")")]
     [Arguments("module app; entity User", "module App; entity user")]
     public async Task Entities_of_one_table_name_on_SQLite_are_reported(string one, string two)
     {
@@ -97,6 +98,8 @@ public sealed class DeclarationClashTests
     [Test]
     [Arguments("module a_b; entity C", "module a; entity B_C")]
     [Arguments("module a_b; entity C", "module a; entity Other db(\"b_c\")")]
+    [Arguments("module app; entity User", "module web; entity Other db(\"user\")")]
+    [Arguments("module app; entity A db(\"users\")", "module app; entity Users")]
     [Arguments("module app; entity A db(\"é\")", "module app; entity B db(\"É\")")]
     public async Task Entities_of_two_table_names_on_SQLite_are_accepted(string one, string two)
     {

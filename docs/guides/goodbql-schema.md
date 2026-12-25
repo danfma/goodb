@@ -46,11 +46,12 @@ A module is a database schema, an entity a table and a member a column. The name
 - `annotation column("…")` in the block of a value member names its column, as written:
   `email: String { annotation column("email_address"); }`. A reference does not take it (`ORM036`).
 
-On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`.
+On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `db("…")` is the
+whole name of the table: `"recent_posts"`.
 
 ### Table Names On SQLite
 
-SQLite has no schemas, so the module is part of the name of the table, before a dot: `"app.user"`, or `"app.recent_posts"`.
+SQLite has no schemas, so without `db("…")` the module is part of the name of the table, before a dot: `"app.user"`.
 A module name holds no dot, so the first one always separates the two. SQL written by hand needs the quotes, or SQLite
 reads `app.user` as the table `user` of a database called `app`:
 
@@ -59,20 +60,26 @@ SELECT * FROM "app.user";
 ```
 
 SQLite ignores the case of ASCII letters in a name, quoted or not, so two entities whose names differ in that alone are one
-table there: a build error (`ORM013`).
+table there: a build error (`ORM013`). So are two entities of different modules with the same `db("…")` name, which
+PostgreSQL would keep apart.
 
 #### Databases Created By Earlier Versions
 
-Earlier versions named the table `{module}_{entity}`, such as `app_user`. Rename each table before the new version opens
-the database:
+Earlier versions named the table `{module}_{entity}`, such as `app_user`, with `db("…")` in the place of the entity, such
+as `app_recent_posts`. Rename each table before the new version opens the database:
 
 ```sql
 ALTER TABLE "app_user" RENAME TO "app.user";
+ALTER TABLE "app_recent_posts" RENAME TO "recent_posts";
 ```
 
 SQLite makes the foreign keys of the other tables follow the new name. Skipping this loses no data, but Goodb does not see
 it: `EnsureCreated` creates an empty `"app.user"` beside `"app_user"`, and without it every statement fails with
 `no such table`. PostgreSQL is not affected.
+
+A migration written by an earlier version does not record which names came from `db("…")`, so `dry-run --provider sqlite`
+prints it with `{module}.{entity}` for those too. Adding `db("…")` with the name an entity already had changes nothing on
+PostgreSQL and no migration is created for it: on SQLite, rename the table yourself.
 
 ## Member Syntax
 

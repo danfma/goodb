@@ -2,6 +2,7 @@ using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.A;
 using Goodb.Providers.ConformanceTests.Schema.AB;
 using Goodb.Providers.ConformanceTests.Schema.Lib;
+using Goodb.Providers.ConformanceTests.Schema.Shelf;
 using Microsoft.Data.Sqlite;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -62,12 +63,12 @@ public sealed class ExistingTableTests
         await using var harness = await ProviderHarness.CreateAsync("sqlite");
 
         var tables = await harness.RowsAsync(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'a[._]*' ORDER BY name"
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND (name GLOB 'a[._]*' OR name = 'dot.ted') ORDER BY name"
         );
 
         await Assert
             .That(tables)
-            .IsEquivalentTo(["a.b_c", "a.keeper", "a_b.c", "a_b.dot.ted", "a_b.holder"]);
+            .IsEquivalentTo(["a.b_c", "a.keeper", "a_b.c", "a_b.holder", "dot.ted"]);
     }
 
     [Test]
@@ -170,6 +171,91 @@ public sealed class ExistingTableTests
         await Assert
             .That(async () => await harness.ExecuteAsync("""CREATE TABLE "aB" (x)"""))
             .Throws<SqliteException>();
+    }
+
+    [Test]
+    [Arguments("postgres", "CREATE SCHEMA shelf;", "shelf.tbl_writers", "shelf.tbl_works")]
+    [Arguments("sqlite", "", "tbl_writers", "tbl_works")]
+    public async Task Tables_named_by_db_are_read_and_written_under_that_name(
+        string provider,
+        string setup,
+        string writers,
+        string works
+    )
+    {
+        await using var harness = await ProviderHarness.CreateEmptyAsync(provider);
+
+        await harness.ExecuteAsync(
+            $"{setup} CREATE TABLE {writers} (writer_pk integer PRIMARY KEY, full_name text NOT NULL UNIQUE); "
+                + $"CREATE TABLE {works} (id integer PRIMARY KEY, title text NOT NULL, "
+                + $"writer_id integer NOT NULL REFERENCES {writers} (writer_pk));"
+        );
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+
+        await session.AddWriter(1, "Borges");
+        await session.AddWork(1, "Fictions", 1);
+        await session.AddWork(2, "El Aleph", 1);
+        await session.AddWork(3, "To remove", 1);
+        await session.RetitleWork(1, "Ficciones");
+        await session.RemoveWork(3);
+
+        var written = (await session.Writers().ToListAsync()).Single();
+        var read = await session.WorksOf("Borges").ToListAsync();
+
+        await Assert.That(written.Name).IsEqualTo("Borges");
+
+        await Assert
+            .That(written.Works.Select(x => x.Title))
+            .IsEquivalentTo(["Ficciones", "El Aleph"]);
+
+        await Assert
+            .That(read.Select(x => $"{x.Title} by {x.Writer}"))
+            .IsEquivalentTo(["Ficciones by Borges", "El Aleph by Borges"]);
+
+        await Assert
+            .That(await harness.RowsAsync($"SELECT writer_id FROM {works} ORDER BY id"))
+            .IsEquivalentTo(["1", "1"]);
+
+        await Assert
+            .That(await Refusal(async () => await session.AddWork(4, "x", 99)))
+            .IsEqualTo("refused");
+    }
+
+    [Test]
+    public async Task Sqlite_schema_creation_names_a_table_exactly_as_db_says()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("sqlite");
+
+        await Assert
+            .That(
+                await harness.RowsAsync(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%tbl%' ORDER BY name"
+                )
+            )
+            .IsEquivalentTo(["tbl_writers", "tbl_works"]);
+
+        await Assert
+            .That(
+                await harness.RowsAsync(
+                    "SELECT \"table\" FROM pragma_foreign_key_list('tbl_works')"
+                )
+            )
+            .IsEquivalentTo(["tbl_writers"]);
+    }
+
+    [Test]
+    public async Task Postgres_keeps_a_table_named_by_db_in_the_schema_of_its_module()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+
+        await Assert
+            .That(
+                await harness.RowsAsync(
+                    "SELECT schemaname || '.' || tablename FROM pg_tables WHERE tablename LIKE 'tbl%' ORDER BY 1"
+                )
+            )
+            .IsEquivalentTo(["shelf.tbl_works", "shelf.tbl_writers"]);
     }
 
     // Insert, read, update and delete, through a reference and a collection.

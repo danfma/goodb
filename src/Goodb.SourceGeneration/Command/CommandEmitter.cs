@@ -432,7 +432,11 @@ internal static class CommandEmitter
         var schema = root.Schema;
         binds = new List<string>();
         var p = 0;
-        var table = new TableRef(schema, Col(entity.Name, entity.NameOverride, convention));
+        var table = global::Goodb.SourceGeneration.Schema.EntityTables.Of(
+            entity,
+            schema,
+            convention
+        );
 
         if (cmd.Kind == CommandKind.Insert)
         {

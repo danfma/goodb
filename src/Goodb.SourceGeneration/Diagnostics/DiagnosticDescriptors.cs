@@ -551,7 +551,7 @@ internal static class DiagnosticDescriptors
     public static readonly DiagnosticDescriptor SharedTableName = new(
         id: "ORM013",
         title: "Database name collision",
-        messageFormat: "Entities {0} are both the table '{1}' on SQLite, which names a table after its module and entity and ignores case; rename one of them",
+        messageFormat: "Entities {0} are both the table '{1}' on SQLite, which has no schemas and ignores case; rename one of them",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

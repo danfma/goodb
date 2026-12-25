@@ -24,7 +24,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
 
     protected override string RenderTableExists(TableExistsStatement exists)
     {
-        var table = QualifyTable(exists.Table.Schema, exists.Table.Name).Replace("'", "''");
+        var table = QualifyTable(exists.Table).Replace("'", "''");
 
         return "SELECT 1 WHERE to_regclass('" + table + "') IS NOT NULL";
     }

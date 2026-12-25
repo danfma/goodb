@@ -29,7 +29,15 @@ public sealed record TableSnapshot(
     string Name,
     IReadOnlyList<ColumnSnapshot> Columns,
     IReadOnlyList<ConstraintSnapshot> Constraints
-);
+)
+{
+    /// <summary>
+    /// Whether <c>db("…")</c> gave <see cref="Name"/>, which is then the whole name of the table on a dialect without
+    /// schemas. Left out of migration artifacts when not, so those written before 027 keep their content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+}
 
 /// <summary>One column in a <see cref="TableSnapshot"/>.</summary>
 /// <param name="Name">The resolved column name.</param>
@@ -85,4 +93,9 @@ public sealed record ConstraintSnapshot(
 /// <param name="Schema">The schema of the referenced table, or <see langword="null"/> when there is none.</param>
 /// <param name="Table">The referenced table.</param>
 /// <param name="Column">The referenced column.</param>
-public sealed record ForeignKeyTarget(string? Schema, string Table, string Column);
+public sealed record ForeignKeyTarget(string? Schema, string Table, string Column)
+{
+    /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+}
