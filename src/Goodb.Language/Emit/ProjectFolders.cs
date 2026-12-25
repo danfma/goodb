@@ -35,9 +35,14 @@ internal static class ProjectFolders
 
         var resolved = Resolved(whole);
 
-        if (isRelative || resolved is null || !hasProject)
+        if (isRelative)
         {
-            return isRelative ? resolved : null;
+            return resolved;
+        }
+
+        if (resolved is null || !hasProject)
+        {
+            return null;
         }
 
         // Folder by folder, so that '/a/App' does not hold '/a/AppShared'.

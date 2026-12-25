@@ -48,7 +48,7 @@ internal static class MigrationChecks
             .Select(
                 static (pair, _) =>
                     MigrationSet.Read(
-                        SecondPaths.Without(pair.Left, pair.Right, x => x.Path, x => x.Text)
+                        GivenFiles.ReadOnce(pair.Left, pair.Right, x => x.Path, x => x.Text)
                     )
             )
             .WithTrackingName(TrackingNames.CheckMigrations);

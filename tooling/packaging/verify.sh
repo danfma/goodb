@@ -315,6 +315,8 @@ build Listed --no-incremental
 replace "$work/Listed/Directory.Build.targets" '$(MSBuildProjectDirectory)' "$work/Listed.real"
 build Listed --no-incremental >"$work/second-path.log" ||
   { cat "$work/second-path.log"; fail "a file listed by its real path was read twice"; }
+# The compiler has both paths: without that the build would prove nothing.
+[[ $(times_added Listed) == 2 ]] || fail "the compiler was not given two paths of one file"
 replace "$work/Listed/Directory.Build.targets" "$work/Listed.real" '$(MSBuildProjectDirectory)'
 
 step "The files turned off"

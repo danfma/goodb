@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
@@ -33,27 +32,11 @@ internal readonly record struct GeneratorConfig(
     public bool IsInProject(string filePath) =>
         ProjectFolders.Inside(ProjectDir, filePath) is not null;
 
-    /// <summary>
-    /// Whether <paramref name="filePath"/>, from outside of the project folder, can be a second path of
-    /// <paramref name="projectFile"/>, one of its files: it ends as that one does from the project folder on, and no
-    /// <c>Link</c> puts it elsewhere. A project opened through a symbolic link has two such paths for a file that it
-    /// lists by its real one.
-    /// </summary>
-    public bool CanBeSecondPathOf(string filePath, string projectFile)
-    {
-        var path = PathInProject(projectFile);
-        var whole = filePath.Replace('\\', '/');
-        var link = LinkOf(filePath)?.Replace('\\', '/');
-
-        // The .NET SDK gives a Link with the name alone to what is listed from outside, which says nothing.
-        return whole.EndsWith("/" + path, StringComparison.Ordinal)
-            && (link is null || link == path || link == whole.Split('/').Last());
-    }
+    /// <summary>The <c>Link</c> that the project gave <paramref name="filePath"/>, if any.</summary>
+    public string? LinkOf(string filePath) => Links.FirstOrDefault(x => x.Path == filePath).Link;
 
     private IReadOnlyList<string> FoldersOf(string filePath) =>
         ProjectFolders.Of(ProjectDir, filePath, LinkOf(filePath));
-
-    private string? LinkOf(string filePath) => Links.FirstOrDefault(x => x.Path == filePath).Link;
 }
 
 /// <summary>The <c>Link</c> that the project gave a file.</summary>

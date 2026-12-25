@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Migrations;
+using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Reporting;
@@ -30,7 +31,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         );
 
         // The Link of each file that has one, which says where a file from outside of the project folder belongs.
-        var links = goqlTexts
+        var links = context
+            .AdditionalTextsProvider.Where(static text =>
+                text.Path.EndsWith(".goql", StringComparison.Ordinal)
+                || MigrationDirectoryFile.IsOne(text.Path)
+            )
             .Combine(context.AnalyzerConfigOptionsProvider)
             .Select(
                 static (pair, _) =>
@@ -72,8 +77,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             )
             .WithTrackingName(TrackingNames.Config);
 
-        // A path is read once, however often it is listed: its sources would have the same names. Only a broken build
-        // gives one path two contents, and the first of them is read. So is a file that is given by two paths.
+        // A file is read once, however often it is listed and by however many paths: its sources would have the same
+        // names.
         var files = goqlTexts
             .Select(
                 static (text, cancellationToken) =>
@@ -86,16 +91,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .Combine(config)
             .SelectMany(
                 static (pair, _) =>
-                    SecondPaths.Without(
-                        [
-                            .. pair
-                                .Left.GroupBy(x => x.Path, StringComparer.Ordinal)
-                                .Select(x => x.First()),
-                        ],
-                        pair.Right,
-                        x => x.Path,
-                        x => x.Text
-                    )
+                    GivenFiles.ReadOnce(pair.Left, pair.Right, x => x.Path, x => x.Text)
             );
 
         var declaredSchemas = files
