@@ -223,7 +223,10 @@ internal static class MigrationCommands
     private static bool IsSqlite(string connection)
     {
         // A PostgreSQL URI has no keys to read.
-        if (connection.Contains("://", StringComparison.Ordinal))
+        if (
+            connection.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+            || connection.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase)
+        )
         {
             return false;
         }
