@@ -9,6 +9,9 @@ namespace Goodb.SourceGeneration.Tests;
 // Feature 036: what is wrong with something written in a file is reported where it is written.
 public sealed class DiagnosticPositionTests
 {
+    // The unit stands on the line after the schema and a blank line.
+    private const int UnitLine = 18;
+
     private const string Schema = """
         module shop;
 
@@ -79,9 +82,6 @@ public sealed class DiagnosticPositionTests
             await Assert.That(Written(diagnostic, text)).IsEqualTo(written);
         }
     }
-
-    // The unit stands on the line after the schema and a blank line.
-    private const int UnitLine = 18;
 
     [Test]
     [Arguments(

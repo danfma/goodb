@@ -172,7 +172,6 @@ public sealed class ParityTests
         await Assert.That(generator.Except(library)).IsEmpty();
 
         // What only the library says is about a file that the generator writes no code for.
-
         await Assert
             .That(library.Except(generator).Where(x => !Reports.IsAbout(x, broken)))
             .IsEmpty();
