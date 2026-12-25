@@ -22,6 +22,7 @@ internal static class LiteralValue
             TextConstant x => SymbolDisplay.FormatLiteral(x.Text, quote: true),
             CharConstant x => SymbolDisplay.FormatLiteral(x.Value, quote: true),
             NumberConstant x => Number(x.Text, type),
+            BooleanConstant x => x.Text,
             UuidConstant x => $"new global::System.Guid(\"{x.Value:D}\")",
             InstantConstant x =>
                 $"new global::System.DateTime({x.Ticks.ToString(Invariant)}L, global::System.DateTimeKind.Utc)",

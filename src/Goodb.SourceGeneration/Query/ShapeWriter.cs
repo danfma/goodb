@@ -118,7 +118,9 @@ internal static class ShapeWriter
 
         for (var i = 0; i < reader.Columns.Count; i++)
         {
-            writer.Line($"var column{i} = rows.ReadColumn<{reader.Columns[i]}>();");
+            var (clrType, isNullable) = reader.Columns[i];
+            var readAs = isNullable ? clrType + "?" : clrType;
+            writer.Line($"var column{i} = rows.ReadColumn<{readAs}>();");
         }
 
         writer

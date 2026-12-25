@@ -82,18 +82,18 @@ internal sealed class ElementColumns : IShapeColumns
 {
     private readonly List<SqlExpr> _expressions = [];
     private readonly List<GoodbType?> _types = [];
-    private readonly List<string> _clrTypes = [];
+    private readonly List<ColumnType> _readAs = [];
 
     public IReadOnlyList<SqlExpr> Expressions => _expressions;
 
     /// <summary>The type each column is read as, in the order they were selected.</summary>
-    public IReadOnlyList<string> ClrTypes => _clrTypes;
+    public IReadOnlyList<ColumnType> Types => _readAs;
 
     public ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
     {
         var clrType = member.ClrType;
         var type = GoodbType.From(member.DslType);
-        var readAs = presence == ColumnPresence.Always ? clrType : clrType + "?";
+        var readAs = new ColumnType(clrType, presence != ColumnPresence.Always);
 
         return new ElementRead(Select(column, readAs, type), type, clrType, presence);
     }
@@ -105,7 +105,9 @@ internal sealed class ElementColumns : IShapeColumns
         var type = GoodbType.From(member.DslType);
 
         return new ElementRead(
-            selected < 0 ? Select(column, member.ClrType, type) : selected,
+            selected < 0
+                ? Select(column, new ColumnType(member.ClrType, IsNullable: false), type)
+                : selected,
             type,
             member.ClrType,
             ColumnPresence.Always
@@ -118,26 +120,26 @@ internal sealed class ElementColumns : IShapeColumns
 
     public ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull)
     {
-        var column = Select(value, canBeNull ? clrType + "?" : clrType, type);
+        var column = Select(value, new ColumnType(clrType, canBeNull), type);
         var presence = canBeNull ? ColumnPresence.Optional : ColumnPresence.Always;
 
         return new ElementRead(column, type, clrType, presence);
     }
 
     public ResultValue IsAbsent(SqlExpr key, string clrType) =>
-        new ElementIsNull(Select(key, clrType + "?"));
+        new ElementIsNull(Select(key, new ColumnType(clrType, IsNullable: true)));
 
     public ResultValue ReadCollection(CollectionItem collection, string record) =>
         throw new System.NotSupportedException(
             "A collection inside a collection must be rejected by ShapeValidator (ORM037)."
         );
 
-    private int Select(SqlExpr expression, string clrType, GoodbType? type = null)
+    private int Select(SqlExpr expression, ColumnType readAs, GoodbType? type = null)
     {
         var column = _expressions.Count;
         _expressions.Add(expression);
         _types.Add(type);
-        _clrTypes.Add(clrType);
+        _readAs.Add(readAs);
 
         return column;
     }

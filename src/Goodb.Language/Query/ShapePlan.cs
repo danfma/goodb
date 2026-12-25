@@ -96,6 +96,9 @@ internal sealed record PresentValue(ResultValue IsAbsent, ResultValue Value) : R
 /// <summary>Something a result is read with, declared beside the query.</summary>
 internal abstract record CollectionDeclaration;
 
+/// <summary>What a column of a collection is read as.</summary>
+internal readonly record struct ColumnType(string ClrType, bool IsNullable);
+
 /// <summary>Reads the collection of a result from its columns.</summary>
 /// <param name="Record">The record it is named after.</param>
 /// <param name="Type">What it returns.</param>
@@ -107,7 +110,7 @@ internal sealed record CollectionReaderPlan(
     ResultType Type,
     ResultType Element,
     ResultValue Value,
-    IReadOnlyList<string> Columns
+    IReadOnlyList<ColumnType> Columns
 ) : CollectionDeclaration
 {
     /// <summary>The key of an element of a <c>Map</c>.</summary>

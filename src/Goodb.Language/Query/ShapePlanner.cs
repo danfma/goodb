@@ -212,7 +212,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 new ListResultType(planned.Type),
                 planned.Type,
                 planned.Construct,
-                elements.ClrTypes
+                elements.Types
             );
 
             _collectionDeclarations.Add(reader);
@@ -489,8 +489,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             GoodbType.From(ownerKey.DslType)
         );
 
-        (string ClrType, ResultValue Read)? key =
-            reference.Kind == ReferenceKind.Map ? MapKey(reference, element, elementColumns) : null;
+        var key = KeyOf(reference, element, elementColumns);
 
         var comparesByKey = reference.Kind == ReferenceKind.Set && !node.IsSingleMember;
 
@@ -501,12 +500,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             _collectionDeclarations.Add(new KeyComparerPlan(TypeNameOf(elementType), members));
         }
 
-        ResultType result = reference.Kind switch
-        {
-            ReferenceKind.Map => new MapResultType(key!.Value.ClrType, elementType),
-            ReferenceKind.Set => new SetResultType(elementType),
-            _ => new ListResultType(elementType),
-        };
+        var result = ResultTypeOf(reference.Kind, elementType, key?.ClrType);
 
         var order = new ListOrder(target, source.Alias!, Convention, Entities).OwnOrder(reference);
 
@@ -524,7 +518,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         var collection = new CollectionItem(rows, source.Alias!);
 
         _collectionDeclarations.Add(
-            new CollectionReaderPlan(type, result, elementType, construct, elementColumns.ClrTypes)
+            new CollectionReaderPlan(type, result, elementType, construct, elementColumns.Types)
             {
                 Key = key?.Read,
                 ComparesByKey = comparesByKey,
@@ -533,6 +527,26 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         return (result, columns.ReadCollection(collection, type));
     }
+
+    // The type of the collection; only a map has a key type.
+    private static ResultType ResultTypeOf(
+        ReferenceKind kind,
+        ResultType element,
+        string? keyType
+    ) =>
+        kind switch
+        {
+            ReferenceKind.Map => new MapResultType(keyType!, element),
+            ReferenceKind.Set => new SetResultType(element),
+            _ => new ListResultType(element),
+        };
+
+    // Only a map has a key.
+    private (string ClrType, ResultValue Read)? KeyOf(
+        ReferenceModel reference,
+        Owner element,
+        ElementColumns columns
+    ) => reference.Kind == ReferenceKind.Map ? MapKey(reference, element, columns) : null;
 
     // The key is read before the reader is planned, since it may select one more column.
     private (string ClrType, ResultValue Read) MapKey(

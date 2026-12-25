@@ -35,8 +35,9 @@ internal abstract record ConstantInput : SqlInput
     public static ConstantInput Written(string text, GoodbType type) =>
         type.Name switch
         {
-            "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Decimal" or "Bool" =>
+            "Byte" or "Short" or "Int" or "Long" or "Float" or "Double" or "Decimal" =>
                 new NumberConstant(text),
+            "Bool" => new BooleanConstant(text),
             _ => OfText(type.Name, text),
         };
 
@@ -92,8 +93,11 @@ internal sealed record TextConstant(string Text) : ConstantInput;
 /// <summary>A <c>Char</c>.</summary>
 internal sealed record CharConstant(char Value) : ConstantInput;
 
-/// <summary>A number, or <c>true</c> or <c>false</c>, as the digits or the word of it.</summary>
+/// <summary>A number, as its digits.</summary>
 internal sealed record NumberConstant(string Text) : ConstantInput;
+
+/// <summary><c>true</c> or <c>false</c>, as that word.</summary>
+internal sealed record BooleanConstant(string Text) : ConstantInput;
 
 /// <summary>A <c>Uuid</c>.</summary>
 internal sealed record UuidConstant(Guid Value) : ConstantInput;

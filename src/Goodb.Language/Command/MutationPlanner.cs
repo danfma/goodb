@@ -1,0 +1,216 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Query;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Command;
+
+/// <summary>Plans the statements of a mutation whose commands passed their checks.</summary>
+internal static class MutationPlanner
+{
+    /// <summary>The plan, or null after reporting why a value or a filter of the mutation cannot be written.</summary>
+    public static PlannedMutation? Plan(
+        CommandModel command,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var statements = Translate(command, module, entities, convention, diagnostics);
+
+        return statements is null
+            ? null
+            : Planned(command, module, entities, convention, statements);
+    }
+
+    private static PlannedMutation Planned(
+        CommandModel terminal,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention,
+        Dictionary<CommandModel, TranslatedCommand> statements
+    )
+    {
+        PlannedCommand Step(CommandModel command, CatalogEntity root, ReturningShape? result)
+        {
+            var translated = statements[command];
+
+            return new PlannedCommand(
+                command,
+                root,
+                result,
+                CommandStatements.Of(command, root, convention, result, translated),
+                translated.Binds
+            );
+        }
+
+        var bindings = terminal
+            .Bindings.Select(x =>
+            {
+                var root = entities.Find(x.Command.RootEntity, module)!;
+
+                return new PlannedBinding(
+                    x.Name,
+                    Step(x.Command, root, BoundResult(x.Command, root))
+                );
+            })
+            .ToList();
+
+        var terminalRoot = entities.Find(terminal.RootEntity, module)!;
+
+        return new PlannedMutation(
+            bindings,
+            Step(terminal, terminalRoot, TerminalResult(terminal))
+        );
+    }
+
+    // An insert returns a row, the whole one unless another shape is written; an update or a delete returns rows only
+    // where one is, and else their count.
+    private static ReturningShape? TerminalResult(CommandModel command) =>
+        command.Kind != CommandKind.Insert
+            ? command.Returning
+            : command.Returning
+                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
+
+    // A binding's default shape is the inserted PK (a scalar), so that it can be written as a key.
+    private static ReturningShape? BoundResult(CommandModel command, CatalogEntity root)
+    {
+        if (command.Kind != CommandKind.Insert || command.Returning is not null)
+        {
+            return command.Returning;
+        }
+
+        // The check of the bindings refused one without a key.
+        var key = root.Key!;
+
+        return new ReturningShape(
+            ReturningKind.Scalar,
+            new EquatableArray<SelectedMember>([new(key.Name, key.NameLocation)])
+        );
+    }
+
+    // What each command of the unit writes and filters by, or null after reporting why the unit cannot be written:
+    // a write whose value or filter cannot be honored never runs with another one or with none.
+    private static Dictionary<CommandModel, TranslatedCommand>? Translate(
+        CommandModel terminal,
+        string module,
+        EntityCatalog entities,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var statements = new Dictionary<CommandModel, TranslatedCommand>(
+            ReferenceComparer.Instance
+        );
+        var bindings = new Dictionary<string, BindingValue?>(System.StringComparer.Ordinal);
+        var errorsBefore = ErrorCount(diagnostics);
+
+        foreach (var (name, command) in Steps(terminal))
+        {
+            var root = entities.Find(command.RootEntity, module)!;
+
+            var scope = new UnitScope(
+                new UnitContext(
+                    terminal.Name,
+                    command.Alias,
+                    root,
+                    terminal.Parameters,
+                    entities,
+                    convention
+                )
+                {
+                    Bindings = bindings,
+                    ReadsRow = command.Kind != CommandKind.Insert,
+                },
+                diagnostics
+            );
+
+            // An UPDATE numbers its assignments first.
+            var translator = new AssignmentTranslator(
+                root,
+                command.Alias,
+                entities,
+                convention,
+                scope
+            );
+
+            var assignments = command
+                .Assignments.Select(translator.Translate)
+                .OfType<SqlAssignment>()
+                .ToList();
+
+            var where = WriteFilter.Translate(command.Filters, scope, terminal.Parameters);
+
+            // Bound after the values of the insert, which the statement writes first.
+            var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
+
+            statements.Add(
+                command,
+                new TranslatedCommand(assignments, onConflict, where, scope.Binds)
+            );
+
+            if (name is not null)
+            {
+                bindings[name] = BindingType(command, root);
+            }
+        }
+
+        return ErrorCount(diagnostics) == errorsBefore ? statements : null;
+    }
+
+    // What 'on conflict … update' writes; empty without one.
+    private static List<SqlAssignment> TranslateConflictUpdate(
+        CommandModel command,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention,
+        UnitScope scope
+    )
+    {
+        if (command.Conflict is not { IsIgnore: false } conflict)
+        {
+            return [];
+        }
+
+        // A column alone could be the stored row's or the one the insert proposed.
+        scope.QualifiesRoot = true;
+
+        // The insert has no row to read; the update of its conflict reads the stored one.
+        scope.ReadsRow = true;
+
+        var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
+
+        return conflict.Assignments.Select(translator.Translate).OfType<SqlAssignment>().ToList();
+    }
+
+    private static int ErrorCount(List<DiagnosticInfo> diagnostics) =>
+        diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
+
+    private static IEnumerable<(string? Name, CommandModel Command)> Steps(CommandModel terminal) =>
+        terminal
+            .Bindings.Select(x => ((string?)x.Name, x.Command))
+            .Concat([((string?)null, terminal)]);
+
+    // The type of the value a 'with' binding holds, or null when it holds a row or a projection.
+    private static BindingValue? BindingType(CommandModel command, CatalogEntity root) =>
+        BoundValue.Of(command, root) is { } value
+            ? new BindingValue(GoodbType.From(value.DslType), value.IsNullable)
+            : null;
+
+    // A unit may bind two identical commands; each keeps its own filter.
+    private sealed class ReferenceComparer : IEqualityComparer<CommandModel>
+    {
+        public static readonly ReferenceComparer Instance = new();
+
+        public bool Equals(CommandModel? x, CommandModel? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(CommandModel obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+}

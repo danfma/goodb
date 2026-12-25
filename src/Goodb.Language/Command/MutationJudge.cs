@@ -62,7 +62,7 @@ internal static class MutationJudge
                 continue;
             }
 
-            if (!Validate(command, root, entities, file.FilePath, diagnostics))
+            if (!Validate(command, root, entities, diagnostics))
             {
                 continue;
             }
@@ -73,67 +73,23 @@ internal static class MutationJudge
                 continue;
             }
 
-            // Validate each `with` binding's command against its (possibly different) entity (FR-021/FR-022).
-            var bindingsOk = true;
-            foreach (var binding in command.Bindings)
+            if (!ValidateBindings(command, root, file.ModuleName, entities, diagnostics))
             {
-                if (entities.Find(binding.Command.RootEntity, file.ModuleName) is not { } boundRoot)
-                {
-                    diagnostics.Add(
-                        entities.Unresolved(
-                            command.Name,
-                            binding.Command.RootEntity,
-                            binding.Command.RootLocation!
-                        )
-                    );
-                    bindingsOk = false;
-                    continue;
-                }
-
-                if (binding.Command.Conflict is { IsIgnore: true } ignore)
-                {
-                    diagnostics.Add(
-                        new DiagnosticInfo(
-                            DiagnosticDescriptors.IgnoreInBinding,
-                            ignore.Location,
-                            new EquatableArray<string>([command.Name, binding.Name])
-                        )
-                    );
-                    bindingsOk = false;
-                }
-
-                // The binding's name means nothing outside the mutation, so the diagnostics name the mutation.
-                var bound = binding.Command with
-                {
-                    Name = command.Name,
-                };
-
-                if (!Validate(bound, boundRoot, entities, file.FilePath, diagnostics))
-                {
-                    bindingsOk = false;
-                }
+                continue;
             }
 
-            var bindingValues = new WithBindingValidator(
-                command.Name,
+            var plan = MutationPlanner.Plan(
+                command,
                 file.ModuleName,
                 entities,
+                convention,
                 diagnostics
             );
 
-            if (!bindingsOk || !bindingValues.Validate(command, root))
+            if (plan is not null)
             {
-                continue;
+                mutations.Add(plan);
             }
-
-            var statements = Translate(command, file.ModuleName, entities, convention, diagnostics);
-
-            if (statements is null)
-            {
-                continue;
-            }
-
-            mutations.Add(Plan(command, file.ModuleName, entities, convention, statements));
         }
 
         // The alias is reported where it is declared, and nothing that follows from it is (035).
@@ -142,185 +98,68 @@ internal static class MutationJudge
             : new JudgedMutations(mutations, diagnostics);
     }
 
-    private static PlannedMutation Plan(
-        CommandModel terminal,
+    // Each `with` binding's command against its (possibly different) entity, then what each binding holds against what
+    // it is assigned to (FR-021/FR-022).
+    private static bool ValidateBindings(
+        CommandModel command,
+        CatalogEntity root,
         string module,
         EntityCatalog entities,
-        NamingConvention convention,
-        Dictionary<CommandModel, TranslatedCommand> statements
-    )
-    {
-        PlannedCommand Step(CommandModel command, CatalogEntity root, ReturningShape? result)
-        {
-            var translated = statements[command];
-
-            return new PlannedCommand(
-                command,
-                root,
-                result,
-                CommandStatements.Of(command, root, convention, result, translated),
-                translated.Binds
-            );
-        }
-
-        var bindings = terminal
-            .Bindings.Select(x =>
-            {
-                var root = entities.Find(x.Command.RootEntity, module)!;
-
-                return new PlannedBinding(
-                    x.Name,
-                    Step(x.Command, root, BoundResult(x.Command, root))
-                );
-            })
-            .ToList();
-
-        var terminalRoot = entities.Find(terminal.RootEntity, module)!;
-
-        return new PlannedMutation(
-            bindings,
-            Step(terminal, terminalRoot, TerminalResult(terminal))
-        );
-    }
-
-    // An insert returns a row, the whole one unless another shape is written; an update or a delete returns rows only
-    // where one is, and else their count.
-    private static ReturningShape? TerminalResult(CommandModel command) =>
-        command.Kind != CommandKind.Insert
-            ? command.Returning
-            : command.Returning
-                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
-
-    // A binding's default shape is the inserted PK (a scalar), so that it can be written as a key.
-    private static ReturningShape? BoundResult(CommandModel command, CatalogEntity root)
-    {
-        if (command.Kind != CommandKind.Insert || command.Returning is not null)
-        {
-            return command.Returning;
-        }
-
-        // The check of the bindings refused one without a key.
-        var key = root.Key!;
-
-        return new ReturningShape(
-            ReturningKind.Scalar,
-            new EquatableArray<SelectedMember>([new(key.Name, key.NameLocation)])
-        );
-    }
-
-    // What each command of the unit writes and filters by, or null after reporting why the unit cannot be written:
-    // a write whose value or filter cannot be honored never runs with another one or with none.
-    private static Dictionary<CommandModel, TranslatedCommand>? Translate(
-        CommandModel terminal,
-        string module,
-        EntityCatalog entities,
-        NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     )
     {
-        var statements = new Dictionary<CommandModel, TranslatedCommand>(
-            ReferenceComparer.Instance
-        );
-        var bindings = new Dictionary<string, BindingValue?>(System.StringComparer.Ordinal);
-        var errorsBefore = ErrorCount(diagnostics);
+        var bindingsOk = true;
 
-        foreach (var (name, command) in Steps(terminal))
+        foreach (var binding in command.Bindings)
         {
-            var root = entities.Find(command.RootEntity, module)!;
-
-            var scope = new UnitScope(
-                new UnitContext(
-                    terminal.Name,
-                    command.Alias,
-                    root,
-                    terminal.Parameters,
-                    entities,
-                    convention
-                )
-                {
-                    Bindings = bindings,
-                    ReadsRow = command.Kind != CommandKind.Insert,
-                },
-                diagnostics
-            );
-
-            // An UPDATE numbers its assignments first.
-            var translator = new AssignmentTranslator(
-                root,
-                command.Alias,
-                entities,
-                convention,
-                scope
-            );
-
-            var assignments = command
-                .Assignments.Select(translator.Translate)
-                .OfType<SqlAssignment>()
-                .ToList();
-
-            var where = WriteFilter.Translate(command.Filters, scope, terminal.Parameters);
-
-            // Bound after the values of the insert, which the statement writes first.
-            var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
-
-            statements.Add(
-                command,
-                new TranslatedCommand(assignments, onConflict, where, scope.Binds)
-            );
-
-            if (name is not null)
+            if (entities.Find(binding.Command.RootEntity, module) is not { } boundRoot)
             {
-                bindings[name] = BindingType(command, root);
+                diagnostics.Add(
+                    entities.Unresolved(
+                        command.Name,
+                        binding.Command.RootEntity,
+                        binding.Command.RootLocation!
+                    )
+                );
+
+                bindingsOk = false;
+                continue;
+            }
+
+            if (binding.Command.Conflict is { IsIgnore: true } ignore)
+            {
+                diagnostics.Add(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.IgnoreInBinding,
+                        ignore.Location,
+                        new EquatableArray<string>([command.Name, binding.Name])
+                    )
+                );
+
+                bindingsOk = false;
+            }
+
+            // The binding's name means nothing outside the mutation, so the diagnostics name the mutation.
+            var bound = binding.Command with
+            {
+                Name = command.Name,
+            };
+
+            if (!Validate(bound, boundRoot, entities, diagnostics))
+            {
+                bindingsOk = false;
             }
         }
 
-        return ErrorCount(diagnostics) == errorsBefore ? statements : null;
+        var bindingValues = new WithBindingValidator(command.Name, module, entities, diagnostics);
+
+        return bindingsOk && bindingValues.Validate(command, root);
     }
-
-    // What 'on conflict … update' writes; empty without one.
-    private static List<SqlAssignment> TranslateConflictUpdate(
-        CommandModel command,
-        CatalogEntity root,
-        EntityCatalog entities,
-        NamingConvention convention,
-        UnitScope scope
-    )
-    {
-        if (command.Conflict is not { IsIgnore: false } conflict)
-        {
-            return [];
-        }
-
-        // A column alone could be the stored row's or the one the insert proposed.
-        scope.QualifiesRoot = true;
-
-        // The insert has no row to read; the update of its conflict reads the stored one.
-        scope.ReadsRow = true;
-
-        var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
-
-        return conflict.Assignments.Select(translator.Translate).OfType<SqlAssignment>().ToList();
-    }
-
-    private static int ErrorCount(List<DiagnosticInfo> diagnostics) =>
-        diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
-
-    private static IEnumerable<(string? Name, CommandModel Command)> Steps(CommandModel terminal) =>
-        terminal
-            .Bindings.Select(x => ((string?)x.Name, x.Command))
-            .Concat([((string?)null, terminal)]);
-
-    // The type of the value a 'with' binding holds, or null when it holds a row or a projection.
-    private static BindingValue? BindingType(CommandModel command, CatalogEntity root) =>
-        BoundValue.Of(command, root) is { } value
-            ? new BindingValue(GoodbType.From(value.DslType), value.IsNullable)
-            : null;
 
     private static bool Validate(
         CommandModel command,
         CatalogEntity root,
         EntityCatalog entities,
-        string filePath,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -330,7 +169,7 @@ internal static class MutationJudge
             System.StringComparer.Ordinal
         );
 
-        var ok = ValidateValues(command, root, entities, filePath, diagnostics);
+        var ok = ValidateValues(command, root, entities, diagnostics);
 
         if (command.Conflict is { } conflict)
         {
@@ -344,9 +183,7 @@ internal static class MutationJudge
             };
 
             // The values are checked only once the clause is accepted: its problems are reported first.
-            ok &=
-                problems.Count == 0
-                && ValidateValues(update, root, entities, filePath, diagnostics);
+            ok &= problems.Count == 0 && ValidateValues(update, root, entities, diagnostics);
         }
 
         var overruled = new FilledMemberValidator(command, root).Problems();
@@ -408,7 +245,6 @@ internal static class MutationJudge
         CommandModel command,
         CatalogEntity root,
         EntityCatalog entities,
-        string filePath,
         List<DiagnosticInfo> diagnostics
     )
     {
@@ -494,15 +330,4 @@ internal static class MutationJudge
         LocationInfo location,
         params string[] args
     ) => new(descriptor, location, new EquatableArray<string>(args));
-
-    // A unit may bind two identical commands; each keeps its own filter.
-    private sealed class ReferenceComparer : IEqualityComparer<CommandModel>
-    {
-        public static readonly ReferenceComparer Instance = new();
-
-        public bool Equals(CommandModel? x, CommandModel? y) => ReferenceEquals(x, y);
-
-        public int GetHashCode(CommandModel obj) =>
-            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
 }
