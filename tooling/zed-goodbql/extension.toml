@@ -17,4 +17,4 @@ repository = "https://github.com/danfma/goodb"
 path = "tooling/grammar/goodbql-tree-sitter"
 # Pinned to a pushed commit that contains tooling/grammar/goodbql-tree-sitter/src/parser.c.
 # Bump this whenever the grammar changes (regenerate parser.c, push, update SHA).
-commit = "4f08f660b11fb6a71dd9179eeb72155b6ae01f7f"
+commit = "61546966f8d74e12f2d6e43c47f8b5ce8deee87d"
