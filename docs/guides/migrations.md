@@ -186,12 +186,20 @@ with both members, and `status` shows it as drift:
   records the new members then. Until that, `status` answers `Drift` and `create` fails with the same list.
 
 Everyone who works on one `migrations` folder updates the tool together: an earlier version does not know the recorded
-members, and reports a migration that holds them as edited after creation.
+members and entities, and reports a migration that holds them as edited after creation.
+
+Tables are compared the same way. Two entities that exchange their table names, and an entity that is given the table
+of an entity that left, are listed, unless the new entity had no table before:
+
+```text
+! unsupported (handle manually): Table 'first_list' held entity 'planner.Inbox' and now holds entity 'planner.Archive', …
+```
+
+An entity renamed with the table it had (`@table("…")`) is not listed. Neither is a new name, renamed or not, that is
+given the table of an entity that left: it cannot be told from a rename.
 
 `create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
-not record the members. They are recorded by the next migration that `create` writes. It does not record the entity of a
-table either: two entities that exchange their table names are reported only where a column of the two holds members of different
-names.
+not record the members or the entities. They are recorded by the next migration that `create` writes.
 
 ## Exit Codes
 

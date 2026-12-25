@@ -113,9 +113,7 @@ internal static class SchemaSnapshotEmitter
             );
         }
 
-        sb.AppendLine(
-            "                    })" + NameMark(t.Table.IsNameExplicit) + (last ? "" : ",")
-        );
+        sb.AppendLine("                    })" + TableMarks(t) + (last ? "" : ","));
     }
 
     private static string ColumnMarks(ColumnDef column)
@@ -130,6 +128,23 @@ internal static class SchemaSnapshotEmitter
         if (column.Member is not null)
         {
             marks.Add($"Member = {Str(column.Member)}");
+        }
+
+        return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";
+    }
+
+    private static string TableMarks(CreateTableStatement table)
+    {
+        var marks = new List<string>();
+
+        if (table.Table.IsNameExplicit)
+        {
+            marks.Add("IsNameExplicit = true");
+        }
+
+        if (table.Entity is { } entity)
+        {
+            marks.Add($"Entity = {Str(entity)}");
         }
 
         return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";

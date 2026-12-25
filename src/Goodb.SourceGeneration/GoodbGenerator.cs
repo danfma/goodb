@@ -201,7 +201,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                                 schemaName,
                                 generatorConfig.Naming,
                                 schema.Entities
-                            )
+                            ) with
+                            {
+                                Entity = $"{schema.ModuleName}.{entity.Name}",
+                            }
                         );
                     }
                 }

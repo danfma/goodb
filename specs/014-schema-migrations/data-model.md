@@ -13,6 +13,8 @@ in implementation. All hashed content is canonical (stable order, no time/machin
   - `Schema: string?` · `Name: string` (resolved DB names)
   - `Columns: IReadOnlyList<ColumnSnapshot>`
   - `Constraints: IReadOnlyList<ConstraintSnapshot>`
+  - `Entity: string?` (`module.Entity`; a table that passes to an entity that had another one is an unsupported
+    change; left out when unknown)
 - **ColumnSnapshot**
   - `Name: string` · `DslType: string` (neutral DormantQL type, e.g. `String`/`Int`/`Uuid`)
   - `NotNull: bool` · `PrimaryKey: bool` · `Default: string?`
