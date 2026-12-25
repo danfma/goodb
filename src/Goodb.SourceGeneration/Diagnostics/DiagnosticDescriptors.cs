@@ -617,6 +617,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A constraint has too few or too many arguments, or one of another form than it takes.</summary>
+    public static readonly DiagnosticDescriptor ConstraintArgumentsMismatch = new(
+        id: "ORM118",
+        title: "Wrong arguments of a constraint",
+        messageFormat: "Constraint '{0}' {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>Two units outside any group have one C# name.</summary>
     public static readonly DiagnosticDescriptor DuplicateUnit = new(
         id: "ORM057",
