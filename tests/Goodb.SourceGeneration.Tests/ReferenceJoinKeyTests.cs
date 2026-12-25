@@ -47,6 +47,17 @@ public sealed class ReferenceJoinKeyTests
     }
 
     [Test]
+    [Arguments("query q() { from o in Owner order by o.target.name select o }")]
+    [Arguments("mutation m() { update Owner o where o.target.name == \"x\" set { o.id = 1 } }")]
+    [Arguments("mutation m() { delete Owner o where o.target.name == \"x\" }")]
+    public async Task An_order_or_a_write_through_a_reference_needs_a_single_column_key(string unit)
+    {
+        var diagnostics = Diagnose(SeveralColumns, unit);
+
+        await Assert.That(diagnostics).IsEquivalentTo(MissingKey);
+    }
+
+    [Test]
     public async Task A_collection_needs_a_single_column_key_of_its_owner()
     {
         var diagnostics = Diagnose(

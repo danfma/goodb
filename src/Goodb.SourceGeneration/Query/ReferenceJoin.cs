@@ -24,7 +24,7 @@ internal static class ReferenceJoin
         NamingConvention convention
     )
     {
-        // ShapeValidator and QueryEmitter refuse a join without it.
+        // ShapeValidator and NavigationPath refuse a join without it.
         var key = EntityColumns.SingleKey(target)!;
         var table = NamingConventions.Resolve(target.Name, target.NameOverride, convention);
 
