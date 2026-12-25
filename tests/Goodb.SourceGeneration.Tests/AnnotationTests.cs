@@ -385,6 +385,84 @@ public sealed class AnnotationTests
         string statement
     ) => await Refused(Entity(statement), "ORM105", "nothing");
 
+    [Test]
+    public async Task An_empty_column_name_is_refused() =>
+        await Refused(Entity("@column(\"\") a: Int;"), "ORM109", "empty");
+
+    [Test]
+    [Arguments("id: Int { constraint primary; annotation column(\"\"); }", "'@primary id: Int;'")]
+    [Arguments("id: Int db(\"\");", "'id: Int;'")]
+    public async Task An_old_empty_column_name_had_no_effect(string member, string newText) =>
+        await Refused($"entity E {{ {member} }}", "ORM105", newText);
+
+    // The expression ends where it can go on no further, and only ',' and 'name:' may follow it.
+    [Test]
+    [Arguments("@check(a <= name name: \"n\")")]
+    [Arguments("@check(a > 0 name: \"n\")")]
+    [Arguments("@check(a :: int > 0)")]
+    public async Task A_check_takes_nothing_after_its_expression_but_its_name(string annotation) =>
+        await Refused(
+            $"{annotation} entity E {{ @primary a: Int; name: Int; }}",
+            "ORM001",
+            "@check("
+        );
+
+    [Test]
+    [Arguments("@min(1 + 2)")]
+    [Arguments("@min(-(1))")]
+    [Arguments("@range(1 2)")]
+    [Arguments("@unique(name: \"a\" \"b\")")]
+    public async Task What_follows_a_badly_written_annotation_is_still_read(string annotation)
+    {
+        var diagnostics = Run(
+            $"module app;\nentity E {{ {Id} {annotation} x: Int; y: Gone; }}"
+        ).Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM001", "ORM002"]);
+    }
+
+    [Test]
+    [Arguments("@unique(a, b,) entity E { @primary a: Int; b: Int; }")]
+    [Arguments("@check(a > 0,) entity E { @primary a: Int; }")]
+    [Arguments("entity E { @primary id: Int; @one_of(1, 2,) a: Int; }")]
+    public async Task No_comma_ends_the_arguments(string declarations) =>
+        await Refused(declarations, "ORM109", "','");
+
+    [Test]
+    public async Task Empty_parentheses_may_stay()
+    {
+        var result = Run("module app;\nentity E { @primary() id: Int; @unique() a: Int; }");
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("entity E { @primary id: Int; @primary @unique }")]
+    [Arguments("@primary @unique")]
+    [Arguments("entity E { @primary id: Int; } @primary @unique abstract foo")]
+    [Arguments("entity E { @primary id: Int; } @primary @unique command c() { }")]
+    [Arguments("entity E { @primary id: Int; } group g { @primary @unique command c() { } }")]
+    public async Task Every_annotation_that_stands_before_nothing_is_said(string declarations)
+    {
+        var diagnostics = Run("module app;\n" + declarations).Diagnostics;
+
+        var dangling = diagnostics.Where(x => x.Id == "ORM108").Select(Message).ToList();
+
+        await Assert.That(dangling.Count).IsEqualTo(2);
+        await Assert.That(dangling.Any(x => x.Contains("@primary"))).IsTrue();
+        await Assert.That(dangling.Any(x => x.Contains("@unique"))).IsTrue();
+    }
+
+    [Test]
+    [Arguments("id: Int db(\"id\") garbage;")]
+    [Arguments("id: Int primary garbage;")]
+    public async Task What_follows_a_removed_modifier_is_not_swallowed(string member)
+    {
+        var diagnostics = Run($"module app;\nentity E {{ {member} }}").Diagnostics;
+
+        await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM105", "ORM001"]);
+    }
+
     private static string Entity(string member) => $"entity E {{ {Id} {member} }}";
 
     private static async Task Refused(string declarations, string id, string message)

@@ -15,6 +15,7 @@ internal sealed record AnnotationArgument(string? Name, string Value, TokenKind 
 /// <param name="Check">The expression of <c>@check</c>.</param>
 /// <param name="Text">The annotation as written.</param>
 /// <param name="Location">Where its name stands.</param>
+/// <param name="EndsInComma">Whether a <c>,</c> stands before the <c>)</c>.</param>
 /// <param name="IsMalformed">Whether its parentheses could not be read, which is then already reported.</param>
 internal sealed record Annotation(
     string Name,
@@ -22,5 +23,6 @@ internal sealed record Annotation(
     Expression? Check,
     string Text,
     LocationInfo Location,
+    bool EndsInComma,
     bool IsMalformed
 );

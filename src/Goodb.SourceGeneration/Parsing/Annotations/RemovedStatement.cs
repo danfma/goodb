@@ -53,6 +53,12 @@ internal sealed record RemovedStatement(
 
         var location = tokens.LocationOf(name);
 
+        // An empty column name has always meant no name of its own, so no annotation says the same.
+        var column =
+            !isConstraint && name.Text == AnnotationCatalog.Column
+                ? arguments.FirstOrDefault()?.Value
+                : null;
+
         return new RemovedStatement(
             name.Text,
             isConstraint && AnnotationCatalog.Find(name.Text)?.Constraint is { } kind
@@ -70,10 +76,10 @@ internal sealed record RemovedStatement(
                     location
                 )
                 : null,
-            !isConstraint && name.Text == AnnotationCatalog.Column
-                ? arguments.FirstOrDefault()?.Value
-                : null,
-            Written(name.Text, arguments, expressionText, targets, sqlName),
+            column,
+            column?.Length == 0
+                ? string.Empty
+                : Written(name.Text, arguments, expressionText, targets, sqlName),
             location
         );
     }
