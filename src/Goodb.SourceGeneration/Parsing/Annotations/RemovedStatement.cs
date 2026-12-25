@@ -38,6 +38,7 @@ internal sealed record RemovedStatement(
         }
 
         var name = tokens.Advance();
+
         if (
             ReadParenthesized(tokens, isCheck: isConstraint && name.Text == "check")
             is not var (arguments, expression, expressionText)
