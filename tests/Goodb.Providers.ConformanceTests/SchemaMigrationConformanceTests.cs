@@ -19,7 +19,7 @@ public sealed class SchemaMigrationConformanceTests
         + "AND conrelid::regclass::text <> 'goodb_migration_history' ORDER BY 1";
 
     private const string SqliteTables =
-        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'contacts_contact'";
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'contacts.contact'";
 
     [Test]
     public async Task Postgres_gets_the_constraints_of_schema_creation()

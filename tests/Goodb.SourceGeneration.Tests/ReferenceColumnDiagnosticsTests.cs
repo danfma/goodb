@@ -57,9 +57,9 @@ public sealed class ReferenceColumnDiagnosticsTests
     }
 
     [Test]
-    [Arguments("a_id: Int; a: A;", "a_id")]
+    [Arguments("key: Int { annotation column(\"a_id\"); } a: A;", "a_id")]
     [Arguments("x: Int; a: A { annotation column(\"x\"); }", "x")]
-    [Arguments("a: A { annotation column(\"x\"); } b: A { annotation column(\"x\"); }", "x")]
+    [Arguments("a: A { annotation column(\"x\"); } c: A { annotation column(\"x\"); }", "x")]
     [Arguments("a: A { annotation column(\"X\"); } x: Int;", "x")]
     [Arguments("x: Int; y: Int { annotation column(\"X\"); }", "X")]
     public async Task Two_members_of_one_column_are_reported(string members, string column)
