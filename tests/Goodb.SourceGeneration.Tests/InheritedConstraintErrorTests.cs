@@ -73,4 +73,16 @@ public sealed class InheritedConstraintErrorTests
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);
     }
+
+    // Each heir makes its own second key of the inherited one, so each has its own reason.
+    [Test]
+    public async Task Two_heirs_with_second_keys_of_their_own_are_each_told()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; @primary(v) abstract entity A { v: Int; } "
+                + "entity E extending A { @primary x: Int; } entity F extending A { @primary y: Int; }"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(2);
+    }
 }

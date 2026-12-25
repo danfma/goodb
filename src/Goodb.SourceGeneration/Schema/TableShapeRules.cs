@@ -46,16 +46,21 @@ internal static class TableShapeRules
 
         var keys = members
             .Where(x => GoodbType.From(x.DslType).CanIdentify)
-            .Select(x => x.NameLocation)
-            .Concat(declared.Select(x => (LocationInfo?)x.Location))
+            .Select(x => (Location: x.NameLocation, Members: x.Name))
+            .Concat(
+                declared.Select(x =>
+                    (Location: (LocationInfo?)x.Location, Members: string.Join(", ", x.Targets))
+                )
+            )
             .ToList();
 
         if (keys.Count > 1)
         {
+            // The keys are named: entities that inherit one of them may each add their own.
             yield return Invalid(
-                keys[1],
-                $"entity '{entity.Name}' has more than one primary key; a key of several members is written "
-                    + "@primary(a, b) in front of the entity"
+                keys[1].Location,
+                $"entity '{entity.Name}' has more than one primary key, ({keys[0].Members}) and "
+                    + $"({keys[1].Members}); a key of several members is written @primary(a, b) in front of the entity"
             );
         }
 
