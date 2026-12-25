@@ -233,13 +233,22 @@ internal sealed class ReplayedSchemaRules
         }
     }
 
-    private Ir.CreateTableStatement TableOf(ReplayedEntity entity) =>
-        TableLowering.BuildCreateTable(
+    private Ir.CreateTableStatement TableOf(ReplayedEntity entity)
+    {
+        EntityModel[] declared =
+        [
+            entity.Model,
+            .. Targets(entity).Where(x => x != entity).Select(x => x.Model),
+        ];
+
+        return TableLowering.BuildCreateTable(
             entity.Model,
             _database.SchemaOf(entity.Module),
             _database.Convention,
-            [entity.Model, .. Targets(entity).Where(x => x != entity).Select(x => x.Model)]
+            declared,
+            EntityColumns.KeyTypes(declared)
         );
+    }
 
     // The names that stay taken though no statement would create them: those of a kept table, and the 'unique' that
     // stays over a kept column.
