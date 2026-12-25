@@ -213,11 +213,6 @@ public sealed class CommentTests
         await Assert.That(start).IsEqualTo(new LinePosition(3, 35));
     }
 
-    public static IEnumerable<(string Mark, string LineBreak)> LineBreaks() =>
-        from mark in Marks
-        from lineBreak in Breaks
-        select (mark, lineBreak);
-
     [Test]
     public async Task Two_minus_signs_begin_no_comment()
     {
@@ -251,4 +246,9 @@ public sealed class CommentTests
                 .Diagnostics.Concat(UnitParser.Parse("shop.goql", text).Diagnostics)
                 .Select(x => x.Descriptor.Id)
         );
+
+    public static IEnumerable<(string Mark, string LineBreak)> LineBreaks() =>
+        from mark in Marks
+        from lineBreak in Breaks
+        select (mark, lineBreak);
 }
