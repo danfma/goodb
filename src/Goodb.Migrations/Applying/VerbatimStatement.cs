@@ -1,4 +1,5 @@
 using Goodb.Abstractions.Querying;
+using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.Migrations.Applying;
 
@@ -6,8 +7,15 @@ namespace Goodb.Migrations.Applying;
 /// A statement that PostgreSQL gets as it is written. Npgsql splits and rewrites the text of a command without a
 /// parameter, and misreads a <c>BEGIN ATOMIC</c> function; with a positional one it sends the text as it is. The
 /// parameter is not referred to, and PostgreSQL takes exactly one statement with it.
+/// <para>
+/// A statement that asks for a value with a <c>$1</c> would take that of the parameter in silence. It is sent with no
+/// parameter, so that the server refuses it; it is one statement, and no routine, so the driver does not split it.
+/// </para>
 /// </summary>
 internal static class VerbatimStatement
 {
-    public static PreparedStatement Of(string sql) => new(sql, static x => x.Write(1, 0));
+    public static PreparedStatement Of(string sql) =>
+        SqlBlockScanner.RefersToACallerParameter(sql)
+            ? new PreparedStatement(sql)
+            : new PreparedStatement(sql, static x => x.Write(1, 0));
 }
