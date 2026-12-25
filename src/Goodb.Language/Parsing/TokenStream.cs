@@ -176,6 +176,9 @@ internal sealed class TokenStream
 
     public LocationInfo LocationOf(Token token) => TokenLocation.Of(_filePath, token);
 
+    public LocationInfo LocationBetween(Token first, Token last) =>
+        TokenLocation.Between(_filePath, first, last);
+
     public void Error(string message) =>
         Report(DiagnosticDescriptors.SyntaxError, LocationOf(Current), message);
 

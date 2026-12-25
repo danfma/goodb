@@ -656,16 +656,6 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A mutation calls a function that does not exist.</summary>
-    public static readonly DiagnosticDescriptor UnknownFunction = new(
-        id: "ORM059",
-        title: "Clause the unit cannot use",
-        messageFormat: "Mutation '{0}' calls 'std::{1}', which does not exist; the only function is std::now()",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
     /// <summary>An insert or update assigns a member twice.</summary>
     public static readonly DiagnosticDescriptor DuplicateAssignment = new(
         id: "ORM028",

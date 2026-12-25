@@ -467,7 +467,7 @@ mutation archive_posts_of(email: String) {
 A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would widen the rows it changes.
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
-twice (`ORM028`), a function other than `std::now()` (`ORM059`), and an `insert` that leaves out a required member or
+twice (`ORM028`), a function other than `std::now()` (`ORM065`, wherever it is written), and an `insert` that leaves out a required member or
 reference (`ORM026`). Required means not marked `?` and not filled by the schema. The build knows only what the schema
 declares, so write there what an existing database fills: `@generated` for a key, `@default` for a value.
 

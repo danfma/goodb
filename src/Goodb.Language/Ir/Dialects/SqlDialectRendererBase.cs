@@ -153,7 +153,6 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             ParamValue p => Placeholder(p.Index)
                 + (p.DslType is { } type ? ParameterCast(type) : string.Empty),
-            NativeValue n => NativeFunc(n.Func),
             FilledValue f => RenderFilled(f.Literal),
             ComputedValue c => RenderExpr(c.Expr),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),

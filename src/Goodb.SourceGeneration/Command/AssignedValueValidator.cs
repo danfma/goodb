@@ -8,7 +8,7 @@ using Goodb.SourceGeneration.Schema;
 namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
-/// Checks that the literal, parameter or native call a mutation assigns is a value of the member's type. A
+/// Checks that the literal, parameter or function alone that a mutation assigns is a value of the member's type. A
 /// <c>with</c> binding is checked by <see cref="WithBindingValidator"/>.
 /// </summary>
 internal sealed class AssignedValueValidator(
@@ -53,7 +53,13 @@ internal sealed class AssignedValueValidator(
                 assigned
             ),
             CommandValueKind.Parameter => ParameterProblem(assignment, assigned),
-            CommandValueKind.NativeCall => NativeCallProblem(assignment, assigned),
+            // Any other computed value is for the translator to type.
+            CommandValueKind.Computed
+                when assignment.Value.Tree?.Unwrapped is FunctionExpression call => CallProblem(
+                call,
+                assignment,
+                assigned
+            ),
             _ => null,
         };
 
@@ -118,18 +124,27 @@ internal sealed class AssignedValueValidator(
             );
     }
 
-    // std::now() is the only function, and it is an instant.
-    private DiagnosticInfo? NativeCallProblem(Assignment assignment, string assigned)
+    // A call alone is checked here, so that it is reported beside what else is wrong with the command.
+    private DiagnosticInfo? CallProblem(
+        FunctionExpression call,
+        Assignment assignment,
+        string assigned
+    )
     {
-        var problem = (assignment.Value.Text, assigned) switch
+        var function = NativeFunction.Find(call.Library, call.Name);
+
+        if (function?.ConvertsWhenAssignedTo(GoodbType.From(assigned)) == true)
         {
-            (not "now", _) => Report(
-                DiagnosticDescriptors.UnknownFunction,
-                command.Name,
-                assignment.Value.Text
+            return null;
+        }
+
+        var problem = (function, assigned) switch
+        {
+            (null, _) => Report(
+                DiagnosticDescriptors.InvalidOperand,
+                NativeFunction.Unknown(call.Library, call.Name)
             ),
-            // A String takes the instant as the text each database writes it.
-            (_, "DateTime" or "String") => null,
+            // The function is std::now(), an instant, which each of these refusals says.
             (_, "LocalDateTime") => Report(
                 DiagnosticDescriptors.NowIsNotLocal,
                 command.Name,
@@ -143,7 +158,10 @@ internal sealed class AssignedValueValidator(
             ),
         };
 
-        return problem is null ? null : problem with { Location = assignment.Value.Location };
+        return problem with
+        {
+            Location = call.Location,
+        };
     }
 
     private DiagnosticInfo Report(DiagnosticDescriptor descriptor, params string[] args) =>

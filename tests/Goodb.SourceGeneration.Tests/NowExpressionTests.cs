@@ -73,7 +73,7 @@ public sealed class NowExpressionTests
     [Test]
     [Arguments("m.at = app::now()", "ORM065", "'app::now()' does not exist")]
     [Arguments("m.seen = app::today()", "ORM065", "'app::today()' does not exist")]
-    [Arguments("m.at = std::today()", "ORM059", "std::today")]
+    [Arguments("m.at = std::today()", "ORM065", "'std::today()' does not exist")]
     public async Task An_assignment_takes_no_function_of_another_library(
         string assignment,
         string id,
@@ -102,8 +102,40 @@ public sealed class NowExpressionTests
         await Assert.That(diagnostics).IsEmpty();
     }
 
+    // As it is written without them, so the statement is the same.
     [Test]
-    [Arguments("m.at = ", "std::today()", "ORM059")]
+    [Arguments("m.at = (std::now())")]
+    [Arguments("m.title = ((std::now()))")]
+    public async Task A_call_alone_is_written_without_its_parentheses(string assignment)
+    {
+        var source =
+            Schema
+            + $"\n\nmutation q() {{ update Moment m where m.id == 1 set {{ {assignment} }} }}";
+
+        var generated = GeneratedSources(source);
+
+        await Assert.That(generated).Contains("= now()");
+        await Assert.That(generated).DoesNotContain("(now())");
+    }
+
+    [Test]
+    [Arguments("m.at += std::now()", "ORM065", "std::now() is not a value to add")]
+    [Arguments("m.at -= (std::today())", "ORM065", "'std::today()' does not exist")]
+    public async Task No_call_is_added_to_a_member(string assignment, string id, string message)
+    {
+        var diagnostics = Diagnostics(
+            Schema
+                + $"\n\nmutation q() {{ update Moment m where m.id == 1 set {{ {assignment} }} }}"
+        );
+
+        await Assert.That(diagnostics.Single().Split(' ')[0]).IsEqualTo(id);
+        await Assert.That(diagnostics[0]).Contains(message);
+    }
+
+    [Test]
+    [Arguments("m.at = ", "std::today()", "ORM065")]
+    [Arguments("m.at = ", "app::now()", "ORM065")]
+    [Arguments("m.title = ", "std::today()", "ORM065")]
     [Arguments("m.wall = ", "std::now()", "ORM049")]
     [Arguments("m.day = ", "std::now()", "ORM058")]
     public async Task A_refused_call_is_pointed_at(string target, string call, string id)
@@ -120,6 +152,46 @@ public sealed class NowExpressionTests
         await Assert.That(line[span.Character..]).StartsWith(call);
     }
 
+    [Test]
+    [Arguments("@default(std::today()) at: DateTime;", "std::today()")]
+    [Arguments("@default(app::now()) at: DateTime;", "app::now()")]
+    [Arguments("@min(std::today()) at: DateTime;", "std::today()")]
+    [Arguments("@check(value < app::now()) at: DateTime;", "app::now()")]
+    public async Task An_annotation_names_the_unknown_function_and_points_at_it(
+        string member,
+        string call
+    )
+    {
+        var source = $"module app; entity E {{ @primary id: Int; {member} }}";
+
+        var diagnostic = Results(source).Single();
+        var start = diagnostic.Location.GetLineSpan().StartLinePosition.Character;
+        var end = diagnostic.Location.GetLineSpan().EndLinePosition.Character;
+
+        await Assert.That(diagnostic.Id).IsEqualTo("ORM065");
+
+        await Assert
+            .That(diagnostic.GetMessage(CultureInfo.InvariantCulture))
+            .IsEqualTo($"'{call}' does not exist; the only function is std::now()");
+
+        await Assert.That(source[start..end]).IsEqualTo(call);
+    }
+
+    [Test]
+    public async Task A_call_alone_is_refused_beside_the_members_an_insert_leaves_out()
+    {
+        var diagnostics = Diagnostics(
+            Schema + "\n\nmutation q() { insert Moment m { m.id = 1 m.at = std::today() } }"
+        );
+
+        await Assert
+            .That(diagnostics.Count(x => x.StartsWith("ORM065 ", System.StringComparison.Ordinal)))
+            .IsEqualTo(1);
+        await Assert
+            .That(diagnostics.Count(x => x.StartsWith("ORM026 ", System.StringComparison.Ordinal)))
+            .IsGreaterThan(0);
+    }
+
     // SQLite takes no clock in a constraint.
     [Test]
     public async Task A_check_does_not_read_the_clock()
@@ -130,6 +202,15 @@ public sealed class NowExpressionTests
 
         await Assert.That(diagnostics).IsNotEmpty();
     }
+
+    private static string GeneratedSources(string source) =>
+        string.Concat(
+            GeneratorTestHarness
+                .CreateDriver(new TestAdditionalText("schema/app.goql", source))
+                .RunGenerators(CSharpCompilation.Create("Tests"))
+                .GetRunResult()
+                .GeneratedTrees.Select(x => x.ToString())
+        );
 
     private static string[] Diagnostics(string source) =>
         [.. Results(source).Select(x => $"{x.Id} {x.GetMessage(CultureInfo.InvariantCulture)}")];

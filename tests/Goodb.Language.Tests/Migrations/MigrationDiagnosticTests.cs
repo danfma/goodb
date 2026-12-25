@@ -25,7 +25,7 @@ public sealed class MigrationDiagnosticTests
     [Arguments("alter entity A { add x: Int }", "ORM230(1,29)")]
     [Arguments("alter entity A { add x: Int = ; }", "ORM230(1,31)")]
     [Arguments("alter entity A { add x: Int = other; }", "ORM230(1,31)")]
-    [Arguments("alter entity A { add x: Int = std::then(); }", "ORM230(1,36)")]
+    [Arguments("alter entity A { add x: Int = std::then(); }", "ORM065(1,31)")]
     [Arguments("alter entity A { add x: Set<B>; }", "ORM230(1,25)")]
     [Arguments("alter entity A { add x: int; }", "ORM003(1,25)")]
     [Arguments("alter entity A { add x: Int { constraint primary; } }", "ORM230(1,29)")]

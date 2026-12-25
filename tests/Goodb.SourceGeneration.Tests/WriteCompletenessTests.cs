@@ -43,7 +43,7 @@ public sealed class WriteCompletenessTests
         "ORM028",
         "'owner'"
     )]
-    [Arguments("update T t where t.id == id set { t.name = std::nope() }", "ORM059", "std::nope")]
+    [Arguments("update T t where t.id == id set { t.name = std::nope() }", "ORM065", "std::nope")]
     [Arguments(
         "with n = (insert Owner o { } returning o.id) delete T t where t.id == id",
         "ORM059",
