@@ -25,7 +25,8 @@ internal sealed class EntityAlteration
 
     private ConstraintRemoval Removal => new(_migration, _entity);
 
-    public static bool Apply(ReplayedMigration migration, AlterEntity statement)
+    /// <summary>Applies the changes, telling <paramref name="log"/> of each one that fits.</summary>
+    public static bool Apply(ReplayedMigration migration, AlterEntity statement, StepLog? log)
     {
         if (migration.Entity(statement.Entity) is not { } entity)
         {
@@ -33,11 +34,24 @@ internal sealed class EntityAlteration
         }
 
         var alteration = new EntityAlteration(migration, entity);
-        var applied = alteration.Retable(statement);
+        var restates = statement.Table is not null || statement.Schema is not null;
+        var applied = !restates || alteration.Retable(statement);
+
+        if (restates && applied)
+        {
+            log?.Retabled();
+        }
 
         foreach (var change in statement.Changes)
         {
-            applied = alteration.Change(change) && applied;
+            if (alteration.Change(change))
+            {
+                log?.Changed(change);
+            }
+            else
+            {
+                applied = false;
+            }
         }
 
         return applied;
@@ -46,11 +60,6 @@ internal sealed class EntityAlteration
     // The '@table' in front of 'alter entity', which restates the one there was.
     private bool Retable(AlterEntity statement)
     {
-        if (statement.Table is null && statement.Schema is null)
-        {
-            return true;
-        }
-
         if (RefuseKept(statement.Entity.Location))
         {
             return false;

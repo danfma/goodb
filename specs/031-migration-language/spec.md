@@ -1580,8 +1580,13 @@ too, so that "everything was kept" can be compared.
 
 **Internal types**: `MigrationReplay.Run(IReadOnlyList<MigrationFile> files, NamingConvention convention)` returns
 `ReplayResult(SchemaState Final, IReadOnlyList<ReplayStep> Steps, IReadOnlyList<DiagnosticInfo> Diagnostics)`;
-`ReplayStep(MigrationFile File, ChangeStatement Statement, SchemaState Before, SchemaState After)`, which G turns into
-operations; `SchemaState(IReadOnlyList<SchemaModel> Modules, IReadOnlyList<KeptColumn> Columns, IReadOnlyList<KeptEntity> Entities, IReadOnlyList<KeptModule> KeptModules)`; `KeptModule(string Name, string? Schema, string Since)`;
+`abstract record ReplayStep(MigrationFile File, ChangeStatement Statement, SchemaState Before, SchemaState After)`, which
+G turns into operations. An `alter entity` gives one step for each thing it does, in order, each with the states around it:
+`TableStep` for its `@table`, then a `MemberStep` with its `Change` for each change of the block (the steps of one block
+share their `Statement`). Every other statement is one `StatementStep`; so is a `declare`, and `module x;` is none. A
+refused statement gives none. The state between two changes of a block need not lower: two members that exchange their
+columns share one until the second change, so what spans changes (that exchange, a `rename` with its `alter`, a `remove`
+and an `add` of one constraint) is read from the state before the first and after the last; `SchemaState(IReadOnlyList<SchemaModel> Modules, IReadOnlyList<KeptColumn> Columns, IReadOnlyList<KeptEntity> Entities, IReadOnlyList<KeptModule> KeptModules)`; `KeptModule(string Name, string? Schema, string Since)`;
 `KeptColumn` (module, entity, member, column, type, `MemberDefault?` and whether it is a `@concurrency` member, which give
 the default that stays; `KeptTarget?`; the name of the `unique` over it alone, if one stays; the migration that kept it);
 `KeptTarget(string? Entity, string Name)`, absent for a value member, its `Entity` absent once the target was dropped and its `Name`, without
