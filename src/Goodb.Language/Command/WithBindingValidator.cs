@@ -80,7 +80,13 @@ internal sealed class WithBindingValidator(
         }
 
         var reference = root.Model.References.First(x => x.Name == assignment.Column);
-        var target = entities.Target(root, reference)!;
+
+        // The schema says that there is no such entity.
+        if (entities.Target(root, reference) is not { } target)
+        {
+            return true;
+        }
+
         var optional = reference.IsRequired ? string.Empty : "?";
 
         return value.Fits(reference, target)

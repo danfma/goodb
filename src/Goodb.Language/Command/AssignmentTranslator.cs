@@ -122,7 +122,7 @@ internal sealed class AssignmentTranslator(
             x.Kind == ReferenceKind.Ref && x.Name == name
         );
 
-        var keyType = GoodbType.From(entities.Target(root, reference)!.KeyType);
+        var keyType = GoodbType.From(entities.KeyTypeOf(root, reference));
 
         return new Target(
             EntityColumns.ForeignKeyColumn(reference, convention),

@@ -131,7 +131,11 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
             return null;
         }
 
-        var clrType = ClrType(operand);
+        // The parser says that there is no such type.
+        if (ClrType(operand) is not { } clrType)
+        {
+            return null;
+        }
 
         return (
             new NamedResultType(clrType, operand.CanBeNull),
@@ -144,13 +148,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
         );
     }
 
-    private static string ClrType(Operand operand) =>
-        operand.Member?.ClrType
-        ?? (
-            TypeMap.TryMap(operand.Type, out var clrType)
-                ? clrType
-                : throw new System.InvalidOperationException($"No C# type for {operand.Type.Name}.")
-        );
+    private static string? ClrType(Operand operand) =>
+        operand.Member?.ClrType ?? (TypeMap.TryMap(operand.Type, out var clrType) ? clrType : null);
 
     // A query in parentheses, or a collection of the row by its path, as a list.
     private (ResultType Type, ResultValue Read)? Collection(

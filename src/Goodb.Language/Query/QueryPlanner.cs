@@ -225,7 +225,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         new(
             alias,
             EntityColumns.ForeignKeyColumn(reference, context.Convention),
-            GoodbType.From(context.Entities.Target(root, reference)!.KeyType)
+            GoodbType.From(context.Entities.KeyTypeOf(root, reference))
         );
 
     // Each column of a value says its type, which distinct rows are told apart as.

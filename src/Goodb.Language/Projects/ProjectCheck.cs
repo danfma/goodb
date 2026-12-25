@@ -43,68 +43,25 @@ internal static class ProjectCheck
 {
     private const string Extension = ".goql";
 
-    /// <param name="files">
+    /// <param name="given">
     /// The files of the project; those that are not <c>.goql</c> are left out, and a file given twice by two paths is
     /// read once. Migrations have rules of their own.
     /// </param>
     /// <param name="settings">What the build would say of the project: its naming convention, folder and namespace.</param>
-    public static CheckedProject Run(IReadOnlyList<ProjectFile> files, GeneratorConfig settings)
+    public static CheckedProject Run(IReadOnlyList<ProjectFile> given, GeneratorConfig settings)
     {
-        var read = GivenFiles.ReadOnce(
-            files.Where(x => x.Path.EndsWith(Extension, System.StringComparison.Ordinal)),
-            settings,
-            x => x.Path,
-            x => x.Text
-        );
-
-        // 035: an alias serves every file of its module, so the names are read from all files before any file is.
-        var names = ProjectNames.Resolve(read.Select(x => FileDeclarations.Read(x.Path, x.Text)));
-
-        var schemas = new List<SchemaModel>();
-        var units = new List<UnitParseResult>();
-
-        foreach (var file in read)
-        {
-            var module = names.Of(file.Path);
-
-            schemas.Add(
-                SchemaReader.ReadBesideUnits(file.Path, file.Text, settings.Naming, module)
-            );
-
-            units.Add(UnitParser.Parse(file.Path, file.Text, module.Module));
-        }
-
-        var diagnostics = new List<DiagnosticInfo>();
-        diagnostics.AddRange(EntityDeclarations.Clashes(schemas, settings));
-        diagnostics.AddRange(units.SelectMany(x => x.Diagnostics));
-
+        var files = Read(given, settings);
+        var schemas = files.Select(x => x.Schema).ToList();
         var declared = EntityDeclarations.FirstOfEach(schemas).ToList();
-        diagnostics.AddRange(declared.SelectMany(x => SchemaReader.ProblemsOf(x, settings.Naming)));
 
-        var paths = read.Select(x => x.Path).ToList();
-
-        diagnostics.AddRange(
-            NamespaceUnits
-                .Of(
-                    paths.Select((x, i) => UnitDeclarations.Of(x, units[i])),
-                    declared.Select(DeclaredEntities.Placed),
-                    settings
-                )
-                .SelectMany(x => x.Problems())
-        );
-
-        for (var i = 0; i < paths.Count; i++)
-        {
-            diagnostics.AddRange(
-                QueryJudge.Judge(QueryFile.Of(paths[i], units[i]), declared, settings).Diagnostics
-            );
-
-            diagnostics.AddRange(
-                MutationJudge
-                    .Judge(CommandFile.Of(paths[i], units[i]), declared, settings)
-                    .Diagnostics
-            );
-        }
+        List<DiagnosticInfo> diagnostics =
+        [
+            .. EntityDeclarations.Clashes(schemas, settings),
+            .. files.SelectMany(x => x.Units.Diagnostics),
+            .. declared.SelectMany(x => SchemaReader.ProblemsOf(x, settings.Naming)),
+            .. ProblemsOfNames(files, declared, settings),
+            .. files.SelectMany(x => ProblemsOfUnits(x, declared, settings)),
+        ];
 
         var located = diagnostics.ToLookup(
             x => x.Location?.FilePath,
@@ -112,8 +69,72 @@ internal static class ProjectCheck
         );
 
         return new CheckedProject(
-            [.. paths.Select((x, i) => new CheckedFile(x, schemas[i], units[i], [.. located[x]]))],
+            [
+                .. files.Select(x => new CheckedFile(
+                    x.Path,
+                    x.Schema,
+                    x.Units,
+                    [.. located[x.Path]]
+                )),
+            ],
             diagnostics
         );
     }
+
+    private static List<ParsedFile> Read(IEnumerable<ProjectFile> given, GeneratorConfig settings)
+    {
+        var files = GivenFiles.ReadOnce(
+            given.Where(x => x.Path.EndsWith(Extension, System.StringComparison.Ordinal)),
+            settings,
+            x => x.Path,
+            x => x.Text
+        );
+
+        // 035: an alias serves every file of its module, so the names are read from all files before any file is.
+        var names = ProjectNames.Resolve(files.Select(x => FileDeclarations.Read(x.Path, x.Text)));
+
+        return
+        [
+            .. files.Select(x =>
+            {
+                var module = names.Of(x.Path);
+
+                return new ParsedFile(
+                    x.Path,
+                    SchemaReader.ReadBesideUnits(x.Path, x.Text, settings.Naming, module),
+                    UnitParser.Parse(x.Path, x.Text, module.Module)
+                );
+            }),
+        ];
+    }
+
+    // The names that the units and the entities of a namespace give to types and methods.
+    private static IEnumerable<DiagnosticInfo> ProblemsOfNames(
+        IEnumerable<ParsedFile> files,
+        IEnumerable<SchemaModel> declared,
+        GeneratorConfig settings
+    ) =>
+        NamespaceUnits
+            .Of(
+                files.Select(x => UnitDeclarations.Of(x.Path, x.Units)),
+                declared.Select(DeclaredEntities.Placed),
+                settings
+            )
+            .SelectMany(x => x.Problems());
+
+    private static IEnumerable<DiagnosticInfo> ProblemsOfUnits(
+        ParsedFile file,
+        IReadOnlyList<SchemaModel> declared,
+        GeneratorConfig settings
+    ) =>
+        [
+            .. QueryJudge
+                .Judge(QueryFile.Of(file.Path, file.Units), declared, settings)
+                .Diagnostics,
+            .. MutationJudge
+                .Judge(CommandFile.Of(file.Path, file.Units), declared, settings)
+                .Diagnostics,
+        ];
+
+    private sealed record ParsedFile(string Path, SchemaModel Schema, UnitParseResult Units);
 }
