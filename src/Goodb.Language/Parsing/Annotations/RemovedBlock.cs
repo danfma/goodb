@@ -28,14 +28,14 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
                 && !IsKeyOfTheEntity(x)
                 && x.Constraint is { } constraint
                 && !takes(AsAnnotation(constraint), member)
-                    ? x with
-                    {
-                        NewText = string.Empty,
-                        Refusal = $"as the type '{member.DslType}' does not take '@{x.Name}' so",
-                    }
+                    ? x.Refused($"as the type '{member.DslType}' does not take '@{x.Name}' so")
                     : x
             ),
         ]);
+
+    /// <summary>The block with no annotation written for what the entity does not take.</summary>
+    public RemovedBlock HeldTo(System.Func<ConstraintModel, bool> takes) =>
+        new([.. Statements.Select(x => x.HeldTo(takes))]);
 
     /// <summary>The statements that belong to the entity: a key with <c>on (…)</c>.</summary>
     public IReadOnlyList<RemovedStatement> OfTheEntity() => [.. Statements.Where(IsKeyOfTheEntity)];
