@@ -43,6 +43,9 @@ entity Folder {
 # A Set compared by a member that is not the primary key.
 entity Shelf {
   @primary id: Int;
+  notes: Map<String, Label>(key: code);
+  texts: List<Label>(order: code);
+  marks: Bag<Label>;
   labels: Set<Label>(key: code);
   slots: Set<Slot>;
 }
@@ -53,6 +56,7 @@ entity Label {
   shelf: Shelf;
   code: String;
   text: String;
+  note: String?;
 }
 
 # A Set of elements whose key has several members, the reference to the owner among them.
@@ -97,10 +101,37 @@ mutation add_label(id: Int, shelf: Int, code: String, text: String) {
   insert Label l { l.id = id l.shelf = shelf l.code = code l.text = text }
 }
 
+mutation note_label(id: Int, note: String) {
+  update Label l
+  where l.id == id
+  set { l.note = note }
+}
+
 mutation add_slot(shelf: Int, number: Int, text: String) {
   insert Slot s { s.shelf = shelf s.number = number s.text = text }
 }
 
 query shelves() {
   from s in Shelf order by s.id select s { id, labels: { code, text }, slots: { shelf: { id }, number, text } }
+}
+
+# One member instead of an object for each element.
+query writer_titles() {
+  from p in Post order by p.id select p { id, writer: { written: id, edited: title }, editor: { written: id } }
+}
+
+query author_ids() {
+  from u in User order by u.id select u { id, written: id, edited: editor.id }
+}
+
+query shelf_values() {
+  from s in Shelf order by s.id select s { id, labels: code, slots: { shelf: { id }, number } }
+}
+
+query shelf_notes() {
+  from s in Shelf order by s.id select s { id, notes: note, texts: note, marks: note }
+}
+
+query label_shelves() {
+  from l in Label order by l.id select l { id, shelf: { notes: note, texts: note } }
 }

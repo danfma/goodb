@@ -81,6 +81,15 @@ internal sealed class ShapeValidator(
 
         if (reference.Kind == ReferenceKind.Ref)
         {
+            if (node.Member.Count > 0)
+            {
+                return ReportNotAlone(
+                    node,
+                    target.Model,
+                    "one member can stand only for the elements of a collection"
+                );
+            }
+
             return EntityColumns.SingleKey(target.Model) is null
                 ? ReportMissingKey(node, target.Model)
                 : Validate(node.Children, target, nestedType, isElement);
@@ -121,6 +130,7 @@ internal sealed class ShapeValidator(
                 target.Model.Name,
                 entity.Model.Name
             ),
+            1 when node.Member.Count > 0 => CanStandAlone(node, reference, target),
             1 => Validate(node.Children, target, nestedType, isElement: true)
                 && HasKey(node, reference, target),
             _ => Report(
@@ -152,6 +162,33 @@ internal sealed class ShapeValidator(
                 element.Model.Name
             );
     }
+
+    private bool CanStandAlone(ShapeNode node, ReferenceModel collection, CatalogEntity element)
+    {
+        if (
+            element.Model.Properties.All(x => x.Name != node.Member[0])
+            && element.Model.References.All(x => x.Name != node.Member[0])
+        )
+        {
+            return Report(
+                DiagnosticDescriptors.UnknownQueryColumn,
+                node.Member[0],
+                element.Model.Name
+            );
+        }
+
+        var refusal = SingleMemberRules.Refusal(collection, element, node.Member, entities);
+
+        return refusal is null || ReportNotAlone(node, element.Model, refusal);
+    }
+
+    private bool ReportNotAlone(ShapeNode node, EntityModel element, string why) =>
+        Report(
+            DiagnosticDescriptors.MemberThatCannotStandAlone,
+            string.Join(".", node.Member),
+            element.Name,
+            why
+        );
 
     private bool ReportUnknown(ShapeNode node, EntityModel entity) =>
         Report(DiagnosticDescriptors.UnknownQueryColumn, node.Name, entity.Name);

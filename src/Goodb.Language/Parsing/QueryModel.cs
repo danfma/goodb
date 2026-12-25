@@ -113,7 +113,14 @@ internal sealed record ShapeNode(
     bool IsRef,
     EquatableArray<ShapeNode> Children,
     LocationInfo Location
-);
+)
+{
+    /// <summary>
+    /// The one member that stands for each element of a collection, as written after <c>:</c>: a name, or the names of a
+    /// path. Empty for every other node.
+    /// </summary>
+    public EquatableArray<string> Member { get; init; }
+}
 
 /// <summary>A declared query parameter.</summary>
 /// <param name="Name">The parameter name.</param>

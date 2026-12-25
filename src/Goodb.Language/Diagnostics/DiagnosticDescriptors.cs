@@ -1097,6 +1097,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A member that cannot stand alone for the elements of a collection (034 FR-015).</summary>
+    public static readonly DiagnosticDescriptor MemberThatCannotStandAlone = new(
+        id: "ORM304",
+        title: "Member that cannot stand for the elements",
+        messageFormat: "Query '{0}' cannot take '{1}' for the elements of '{2}': {3}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A reference targets an entity whose primary key has several members.</summary>
     public static readonly DiagnosticDescriptor CompositeKeyReference = new(
         id: "ORM165",

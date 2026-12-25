@@ -33,7 +33,7 @@ internal static class ResultRecords
     // A member selected twice is reported as such, and is one record here.
     private static IEnumerable<string> Nested(string parent, EquatableArray<ShapeNode> nodes) =>
         nodes
-            .Where(x => x.IsRef)
+            .Where(x => x.IsRef && x.Member.Count == 0)
             .GroupBy(x => Naming.ToPascalCase(x.Name), System.StringComparer.Ordinal)
             .SelectMany(x =>
             {

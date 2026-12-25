@@ -117,3 +117,4 @@ ORM300  | GoodbQL | Error    | Invalid option of a collection
 ORM301  | GoodbQL | Error    | Owner that is no reference back
 ORM302  | GoodbQL | Error    | Set of an element without a key
 ORM303  | GoodbQL | Error    | Shape of a Set without its key
+ORM304  | GoodbQL | Error    | Member that cannot stand for the elements

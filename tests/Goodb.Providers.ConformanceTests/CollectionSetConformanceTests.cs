@@ -54,7 +54,7 @@ public sealed class CollectionSetConformanceTests
 
         await harness.ExecuteAsync($"CREATE TABLE {shelf} (id integer PRIMARY KEY)");
         await harness.ExecuteAsync(
-            $"CREATE TABLE {label} (id integer PRIMARY KEY, shelf_id integer NOT NULL, code text NOT NULL, text text NOT NULL)"
+            $"CREATE TABLE {label} (id integer PRIMARY KEY, shelf_id integer NOT NULL, code text NOT NULL, text text NOT NULL, note text)"
         );
         await harness.ExecuteAsync(
             $"CREATE TABLE {slot} (shelf_id integer NOT NULL, number integer NOT NULL, text text NOT NULL)"

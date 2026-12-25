@@ -21,6 +21,8 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
 
     private const string KeyedSet = "global::Goodb.Abstractions.Querying.KeyedSet";
 
+    private const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";
+
     private const string Dictionary = "global::System.Collections.Generic.Dictionary";
 
     private const string ReadOnlyDictionary =
@@ -181,7 +183,11 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         var elementColumns = new ElementColumns();
         var elementJoins = new List<SqlJoin>();
         var element = new Owner(target, source.Alias, IsRoot: false, MayBeAbsent: false);
-        var construct = Construct(type, node.Children, element, elementColumns, elementJoins);
+        // One member stands for the element itself, so that there is no record.
+        var (elementType, construct) =
+            node.Member.Count > 0
+                ? PlanMember(node.Member, element, elementColumns)
+                : (type, Construct(type, node.Children, element, elementColumns, elementJoins));
         var ownerKey = EntityColumns.SingleKey(owner.Entity.Model)!;
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model, reference).Single();
 
@@ -198,9 +204,25 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
 
         var result = reference.Kind switch
         {
-            ReferenceKind.Map => MapResult(type, construct, reference, element, elementColumns),
-            ReferenceKind.Set => SetResult(type, construct, reference, target),
-            _ => ListResult(type, construct),
+            ReferenceKind.Map => MapResult(
+                elementType,
+                construct,
+                reference,
+                element,
+                elementColumns
+            ),
+            // A member that stands alone is the key, and compares as its type does.
+            ReferenceKind.Set when node.Member.Count > 0 => SetResult(
+                elementType,
+                construct,
+                $"{EqualityComparer}<{elementType}>.Default"
+            ),
+            ReferenceKind.Set => SetResult(
+                elementType,
+                construct,
+                Comparer(elementType, reference, target)
+            ),
+            _ => ListResult(elementType, construct),
         };
 
         var collection = new CollectionItem(
@@ -253,21 +275,58 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         );
 
     // The class that compares the elements is written beside the reader that gives it to the set.
-    private CollectionResult SetResult(
-        string type,
-        string construct,
-        ReferenceModel reference,
-        CatalogEntity target
-    )
+    private string Comparer(string type, ReferenceModel reference, CatalogEntity target)
     {
-        var (declaration, comparer) = KeyComparer.Of(type, reference, target, entities);
+        var (declaration, instance) = KeyComparer.Of(type, reference, target, entities);
         _collectionReaders.Add(declaration);
 
-        return ListResult(type, construct) with
+        return instance;
+    }
+
+    private static CollectionResult SetResult(string type, string construct, string comparer) =>
+        ListResult(type, construct) with
         {
             Type = $"{ReadOnlySet}<{type}>",
             Return = $"new {KeyedSet}<{type}>(elements, {comparer})",
         };
+
+    // A value member of the element, or the key that a reference of it holds.
+    private (string Type, string Read) PlanMember(
+        EquatableArray<string> path,
+        Owner element,
+        ElementColumns columns
+    )
+    {
+        var model = element.Entity.Model;
+        var reference = model.References.FirstOrDefault(x => x.Name == path[0]);
+
+        if (reference is null)
+        {
+            var node = new ShapeNode(path[0], false, default, default!);
+
+            return PlanScalar(node, element, columns);
+        }
+
+        var target = entities.Target(element.Entity, reference)!;
+        var key = EntityColumns.SingleKey(target.Model)! with
+        {
+            IsNullable = !reference.IsRequired,
+        };
+
+        var column = new ColumnExpr(
+            element.Alias,
+            EntityColumns.ForeignKeyColumn(reference, convention),
+            GoodbType.From(key.DslType)
+        );
+
+        return (
+            key.IsNullable ? key.ClrType + "?" : key.ClrType,
+            columns.Read(
+                column,
+                key,
+                key.IsNullable ? ColumnPresence.Optional : ColumnPresence.Always
+            )
+        );
     }
 
     private static string EmitCollectionReader(

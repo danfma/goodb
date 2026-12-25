@@ -1843,6 +1843,20 @@ internal sealed partial class UnitParser
             if (Current.Kind == TokenKind.Colon)
             {
                 _pos++; // ':'
+
+                if (Current.Kind == TokenKind.Identifier)
+                {
+                    if (ParseShapeMember(name, location) is not { } alone)
+                    {
+                        return null;
+                    }
+
+                    nodes.Add(alone);
+                    SkipComma();
+
+                    continue;
+                }
+
                 var children = ParseShapeBlock(depth + 1);
                 if (children is null)
                 {
@@ -1870,6 +1884,50 @@ internal sealed partial class UnitParser
         }
 
         return Expect(TokenKind.RightBrace, "'}' to close the shape") ? nodes : null;
+    }
+
+    // shape-node := IDENT ':' IDENT ('.' IDENT)* ; one member of the elements of a collection (034).
+    private ShapeNode? ParseShapeMember(string collection, LocationInfo location)
+    {
+        var path = new List<string>();
+
+        do
+        {
+            if (Current.Kind != TokenKind.Identifier)
+            {
+                Error($"expected a member name but found '{Describe(Current)}'");
+
+                return null;
+            }
+
+            path.Add(Current.Text);
+            _pos++;
+        } while (SkipDot());
+
+        return new ShapeNode(collection, true, new EquatableArray<ShapeNode>([]), location)
+        {
+            Member = new EquatableArray<string>([.. path]),
+        };
+    }
+
+    private bool SkipDot()
+    {
+        if (Current.Kind != TokenKind.Dot)
+        {
+            return false;
+        }
+
+        _pos++;
+
+        return true;
+    }
+
+    private void SkipComma()
+    {
+        if (Current.Kind == TokenKind.Comma)
+        {
+            _pos++;
+        }
     }
 
     // returning := alias | '{' member (','? member)* '}' | alias '.' member  (mirrors select + a scalar form)
