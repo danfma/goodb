@@ -9,8 +9,13 @@ internal readonly record struct MigrationDirectoryFile(string Path, string Text)
     /// <summary>Whether the file of <paramref name="path"/> is one that <see cref="MigrationSet.Read"/> looks at.</summary>
     public static bool IsOne(string path) => IsMigration(path) || IsLock(path);
 
+    /// <summary>
+    /// A file with the former extension is one too: it is no migration that can be replayed, and what reads the
+    /// directory has to say so.
+    /// </summary>
     public static bool IsMigration(string path) =>
-        path.EndsWith(MigrationFileName.Extension, StringComparison.Ordinal);
+        path.EndsWith(MigrationFileName.Extension, StringComparison.Ordinal)
+        || path.EndsWith(MigrationFileName.FormerExtension, StringComparison.Ordinal);
 
     public static bool IsLock(string path) =>
         string.Equals(

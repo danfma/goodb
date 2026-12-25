@@ -8,6 +8,9 @@ internal readonly record struct MigrationFileName
 {
     public const string Extension = ".goml";
 
+    /// <summary>What a migration ended in before 038: a file that still does is told its new name.</summary>
+    public const string FormerExtension = ".goqm";
+
     private const int FewestDigits = 4;
 
     private MigrationFileName(int number, MigrationName name, string label)

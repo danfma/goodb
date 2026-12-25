@@ -42,6 +42,16 @@ public sealed class MigrationFileDiagnosticTests
     }
 
     [Test]
+    public async Task Reports_a_file_with_the_former_extension()
+    {
+        var diagnostics = Run([], File("0001_create.goqm", "module app;"), Listed("create"));
+
+        await Assert
+            .That(string.Join("\n", diagnostics.Select(Said)))
+            .IsEqualTo("Error ORM234 /work/App/migrations/0001_create.goqm(1,1)");
+    }
+
+    [Test]
     [Arguments("create module goodb;")]
     [Arguments("create module goodb;\nrename module goodb to app;")]
     [Arguments("create @schema(\"goodb\") module app;")]
