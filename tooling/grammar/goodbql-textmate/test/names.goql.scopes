@@ -147,3 +147,23 @@ mutation place(id: Int, order: Int, by: Decimal) {
 //^ keyword.control
 //            ^ variable.other.property
 }
+query clause_words(set: Int, from: Int) {
+  from order in Order
+//     ^ variable.other
+  where order.id == 1 && order.total > set
+//      ^ variable.other
+//            ^ variable.other.property
+//                       ^ variable.other
+//                                     ^ variable.other
+  where (set > 0 ? from : set) > 0
+//       ^ variable.other
+//                 ^ variable.other
+//                        ^ variable.other
+//               ^ keyword.operator
+//                      ^ keyword.operator
+  select { total = set > 0 ? from : set }
+//         ^ variable.other.property
+//                 ^ variable.other
+//                           ^ variable.other
+//                                  ^ variable.other
+}

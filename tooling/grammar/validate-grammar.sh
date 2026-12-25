@@ -242,6 +242,8 @@ if command -v tree-sitter >/dev/null 2>&1; then
     node "$textmate_tests/parity.mjs" || fail "the TextMate and tree-sitter grammars disagree"
     echo "  ✓ TextMate and tree-sitter grammars agree"
   fi
+elif [ -n "${CI:-}" ]; then
+  fail "the tree-sitter CLI is needed to check the grammars"
 else
   echo "• tree-sitter CLI not found — skipping parser-level fixture checks"
   echo "  (install with: npm i -g tree-sitter-cli, then re-run for full validation)"

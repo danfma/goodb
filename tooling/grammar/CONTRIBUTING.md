@@ -61,7 +61,8 @@ Current status: Not yet contributed (as of 2026).
 ## Testing
 
 `validate-grammar.sh` runs everything. It needs `jq`; `node` and `npm` for the TextMate tests, and the `tree-sitter` CLI
-for the Tree-sitter ones (`CC` names the C compiler it uses). What is missing is skipped, with a line that says so.
+for the Tree-sitter ones (`CC` names the C compiler it uses). What is missing is skipped, with a line that says so, save that
+in CI (`CI` set) nothing but `jq` may be.
 
 For full Tree-sitter testing alone, run `tree-sitter generate && tree-sitter test` inside the directory of each grammar.
 
@@ -70,8 +71,9 @@ For full Tree-sitter testing alone, run `tree-sitter generate && tree-sitter tes
 In `goodbql-textmate/test/`, after `npm ci`:
 
 - `node scopes.mjs` — the scope of a word, asserted in a comment under its line, as Tree-sitter's highlight tests do
-  (`^` for the column of the caret, `<-` for that of the comment mark). The files are `<name>.<goql|goqm>.scopes`; one
-  named as a highlight test of Tree-sitter keeps its text.
+  (`^` for the column of the caret, `<-` for that of the comment mark). The files are `<name>.<goql|goqm>.scopes`. Those
+  that read the text of a highlight test of Tree-sitter are listed in `sharedTexts` of `scopes.mjs`, which holds them to
+  it: add a new one there.
 - `node parity.mjs` — compares, for every word of every `.goql` and `.goqm` of the repository, what the TextMate grammar
   and the Tree-sitter grammar take it for. It needs the `tree-sitter` CLI. A difference that is left is listed, with its
   reason, in `differences.txt`.
