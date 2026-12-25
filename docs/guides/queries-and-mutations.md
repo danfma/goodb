@@ -91,7 +91,7 @@ letters come last. With the words `ana`, `Bruno` and `Álvaro`:
 ```goql
 query words_in_order() { from w in Word order by w.text select { w.text } }
 
-mutation remove_words_below(@bound: String) { delete Word w where w.text < @bound }
+mutation remove_words_below(bound: String) { delete Word w where w.text < bound }
 ```
 
 | | PostgreSQL (`en_US.utf8`) | SQLite |
@@ -295,7 +295,7 @@ member is null for a row without one, so a record named in `into` has to declare
 
 A composition may build a type you declare, such as a record of your application layer:
 
-```dql
+```goql
 query article_feed(id: Uuid) {
   from a in Article
   where a.id == id

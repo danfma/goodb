@@ -4,7 +4,7 @@ GoodbQL schema files use the `.goql` extension. They describe modules, entities,
 
 ## Module
 
-```dql
+```goql
 module app;
 ```
 
@@ -27,14 +27,14 @@ that extends it declares it.
 
 An `abstract entity` has no table, so no reference or collection targets one (`ORM096`).
 
-```dql
+```goql
 entity User {
-  id: uuid primary;
-  email: str;
-  created_at: datetime;
-  bio: str?;
+  id: Uuid { constraint primary; }
+  email: String;
+  created_at: DateTime;
+  bio: String?;
   posts: Set<Post>;
-  version: int concurrency;
+  version: Int { constraint concurrency; }
 }
 ```
 
@@ -112,7 +112,7 @@ table of the database has, so a table may hold its columns in any order and hold
 
 Within each of the two, the members of the bases come before the entity's own, in the order `extending` lists them.
 
-```goodbql
+```goql
 abstract entity Audited {
   created_at: DateTime;
   creator: User;
@@ -131,19 +131,35 @@ The order of the *rows*, and of the elements of a collection, is another matter:
 
 ## Member Syntax
 
-Members use:
+A member is a name, a type and, optionally, a block of constraints and annotations:
 
-```dql
-name: TypeExpr;
+```goql
+entity Account {
+  id: Uuid { constraint primary; }
+  email: String { constraint unique; constraint max_length(200); }
+  nickname: String?;
+}
 ```
 
-By default, value members are required. Add `?` to mark an optional value:
+A member is required unless `?` follows its type. A required value is `required` in C#; an optional one is nullable.
 
-```dql
-bio: str?;
-```
+## Value Types
 
-The sample schema uses scalar types such as `uuid`, `str`, `datetime`, and `int`.
+| GoodbQL | C# |
+| --- | --- |
+| `String` | `string` |
+| `Char` | `char` |
+| `Byte`, `Short`, `Int`, `Long` | `byte`, `short`, `int`, `long` |
+| `Float`, `Double` | `float`, `double` |
+| `Decimal` | `decimal` |
+| `Bool` | `bool` |
+| `Uuid` | `Guid` |
+| `DateTime`, `LocalDateTime` | `DateTime` |
+| `Date` | `DateOnly` |
+| `Time` | `TimeOnly` |
+| `Json`, `JsonText` | `string` |
+
+The names are case sensitive: `string`, `uuid` or `int` is an unknown type (`ORM003`).
 
 ## JSON
 
@@ -215,7 +231,7 @@ A text with a `T` or an offset was not written by Goodb from a `DateTime` parame
 A `LocalDateTime` is **what a clock on the wall shows**, without a zone: an appointment at 09:00 stays at 09:00, wherever it
 is read. It is a `System.DateTime` in C#.
 
-```dql
+```goql
 entity Appointment {
   id: Uuid { constraint primary; }
   starts: LocalDateTime { constraint min("2000-01-01T00:00:00"); }
@@ -290,6 +306,7 @@ member's type, so both databases receive the same thing:
 | `LocalDateTime` | `"2024-01-31T13:45:00"`, without one |
 | `Date` | `"2024-01-31"` |
 | `Time` | `"13:45:00"`, cut to the microsecond |
+| `Bool` | `true` or `false` |
 | `Json`, `JsonText` | A JSON document in quotes; a literal cannot hold `"`, so only numbers, words, arrays and `{}` |
 
 A literal of a constraint has the type of its member too. A `Date` or a `Time` bound, in `min`, `max`, `range`, their
@@ -314,24 +331,37 @@ that another tool stored in lower case is still another text.
 `std::now()` is an instant: it goes into a `DateTime`, or into a `String` as the text each database writes it. On any other
 member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
 
-A reference takes the literals of the key it points to, and a custom scalar those of its base type. `Bool` has no literal:
-pass a parameter.
+A reference takes the literals of the key it points to, and a custom scalar those of its base type.
 
 A parameter has the type of the member. The one exception is a narrower number of the same family, which loses nothing:
 `Byte`, `Short` and `Int` go into the larger integers, and `Float` into `Double`. Anything else is `ORM058`.
 
 ## Primary Keys And Concurrency
 
-```dql
-id: uuid primary;
-version: int concurrency;
+```goql
+entity Account {
+  id: Uuid { constraint primary; }
+  balance: Decimal;
+  version: Int { constraint concurrency; }
+}
 ```
 
-The primary member is the entity identity. A concurrency member participates in optimistic concurrency behavior for write paths.
+The primary member is the entity identity. A composite key is written on the entity: `constraint primary on (order, line);`.
+
+A `concurrency` member starts at 0, and an `insert` may leave it out. Goodb neither checks nor increments it on an `update`: the
+mutation says so itself, and a result of zero rows means that someone else changed the row first.
+
+```goql
+mutation set_balance(id: Uuid, version: Int, balance: Decimal) {
+  update Account a
+  where a.id == id && a.version == version
+  set { a.balance = balance a.version = a.version + 1 }
+}
+```
 
 A unique constraint over several members is written on the entity. It may name a single reference, which stands for its foreign key:
 
-```goodbql
+```goql
 entity Shelf {
   id: Int { constraint primary; }
   warehouse: Warehouse;
@@ -344,13 +374,26 @@ The primary key and each unique constraint are the keys an [upsert](queries-and-
 
 ## References
 
-A single reference is written as the target entity type:
+A single reference is written as the target entity type, with `?` when it may be missing:
 
-```dql
-author: User;
+```goql
+entity Post {
+  id: Uuid { constraint primary; }
+  author: User;
+  reviewer: User?;
+}
 ```
 
-Generated entities use explicit relationship load-state types, such as `Ref<T>`, so a relationship can be unloaded without pretending to be present.
+The generated entity holds the key of the target, not the target: `Guid AuthorId` and `Guid? ReviewerId`. To read the target,
+a query names what it needs of it, and gets it in the same round trip:
+
+```goql
+query posts_with_author() {
+  from p in Post
+  where p.author.email != ""
+  select p { id, author: { email } }
+}
+```
 
 ### Foreign Keys
 
@@ -400,38 +443,35 @@ was typed `Uuid`) is reported by `migration create` as a change to make by hand.
 
 ## Collections
 
-Relationship collections use collection type expressions:
+A collection is the other side of a reference: `posts: Set<Post>` of `User` holds the posts whose reference points to that user.
+It has no column, and the generated entity has no member for it. A query reads it by naming it in a shape:
 
-```dql
-posts: Set<Post>;
+```goql
+query users_with_posts() {
+  from u in User
+  select u { email, posts: { title } }
+}
 ```
 
-The designed relationship collection families are:
-
-- `Set<T>` for unordered unique relationships.
-- `List<T>` for ordered relationships.
-- `Bag<T>` for unordered relationships that may contain duplicates.
-- `Map<K, V>` for keyed relationships.
-
-Generated relationship members use corresponding `RefSet<T>`, `RefList<T>`, `RefBag<T>`, and `RefMap<TKey, TValue>` load-state types.
+`List<T>`, `Bag<T>` and `Map<K, V>` are accepted too, and behave today as `Set<T>` does: none keeps an order or a key.
 
 ## Current Sample
 
-```dql
+```goql
 module app;
 
 entity User {
-  id: uuid primary;
-  email: str;
-  created_at: datetime;
-  bio: str?;
+  id: Uuid { constraint primary; }
+  email: String;
+  created_at: DateTime;
+  bio: String?;
   posts: Set<Post>;
-  version: int concurrency;
+  version: Int { constraint concurrency; }
 }
 
 entity Post {
-  id: uuid primary;
-  title: str;
+  id: Uuid { constraint primary; }
+  title: String;
   author: User;
 }
 ```
