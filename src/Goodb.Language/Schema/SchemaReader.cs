@@ -33,7 +33,7 @@ internal static class SchemaReader
         NamingConvention convention
     )
     {
-        var parse = SchemaParser.Parse(filePath, text);
+        var parse = SchemaParser.Parse(filePath, text, SchemaValidator.Takes);
         var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
         diagnostics.AddRange(SchemaValidator.Validate(parse.Entities, convention));
 

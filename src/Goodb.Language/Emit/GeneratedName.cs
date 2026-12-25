@@ -56,6 +56,9 @@ internal static class GeneratedName
     public static bool CanNameType(string name) =>
         !CSharpLexicalRules.IsReservedKeyword(name) && !WordsNoTypeTakes.Contains(name);
 
+    /// <summary>Whether a member of a generated type can have the name.</summary>
+    public static bool CanNameMember(string csharpName) => Problem(csharpName) is null;
+
     /// <summary>Whether C# has such a name at all: <c>_</c> and <c>_1</c> leave none in PascalCase.</summary>
     public static bool IsIdentifier(string csharpName) =>
         CSharpLexicalRules.IsIdentifier(csharpName);

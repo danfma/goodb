@@ -50,6 +50,11 @@ internal sealed class TakenNames
         var csharp = Naming.ToPascalCase(name);
         var column = ConstraintNames.AsStored(NamingConventions.Resolve(name, null, _convention));
 
+        if (!GeneratedName.CanNameMember(csharp))
+        {
+            return "no generated type can have a member of that name";
+        }
+
         if (_csharp.TryGetValue(csharp, out var reason) || _columns.TryGetValue(column, out reason))
         {
             return reason;

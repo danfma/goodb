@@ -371,6 +371,21 @@ public sealed class CompositeKeyReferenceTests
     }
 
     [Test]
+    public async Task A_name_that_no_generated_type_takes_is_not_suggested()
+    {
+        var result = Run(
+            "@primary(type, b) entity K { type: Int; b: Int; } entity U { @primary id: Int; get: K; }"
+        );
+
+        var message = result
+            .Diagnostics.Single(x => x.Id == "ORM165")
+            .GetMessage(CultureInfo.InvariantCulture);
+
+        await Assert.That(message).Contains("such as 'get_b: Int;'");
+        await Assert.That(message).Contains("for 'get_type', since no generated type can have");
+    }
+
+    [Test]
     public async Task Two_parts_of_a_key_that_come_to_one_name_are_not_suggested_twice()
     {
         var message = MessageOfTheReference(

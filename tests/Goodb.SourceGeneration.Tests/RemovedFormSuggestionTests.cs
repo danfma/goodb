@@ -72,7 +72,7 @@ public sealed class RemovedFormSuggestionTests
 
         await Assert.That(removed).DoesNotContain($"@{name} a:");
         await Assert.That(removed).DoesNotContain($"@{name}(");
-        await Assert.That(removed).Contains($"without '{name}', whose arguments '@{name}'");
+        await Assert.That(removed).Contains($"without '{name}', as ");
     }
 
     // A '@max' without its value is what is left after the syntax error.
@@ -105,5 +105,61 @@ public sealed class RemovedFormSuggestionTests
         var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
 
         await Assert.That(removed).Contains("'@primary id: Int;'");
+    }
+
+    // A scalar is told why as a member is, and names nothing that is not there.
+    [Test]
+    [Arguments("annotation column(\"a\", \"b\");", "as '@column' does not take")]
+    [Arguments("constraint unique on (a, b) as \"\";", "cannot be empty")]
+    public async Task An_old_statement_of_a_scalar_that_is_not_taken_is_told_once(
+        string statement,
+        string reason
+    )
+    {
+        var diagnostics = Filled.Diagnostics($"module d; scalar S extending Int {{ {statement} }}");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).Contains("'scalar S extending Int;'");
+        await Assert.That(removed).Contains(reason);
+        await Assert.That(removed).DoesNotContain("without ''");
+    }
+
+    // The reason is what is wrong: '@max(5)' takes its value.
+    [Test]
+    [Arguments("a: Int { annotation max(5); }", "as 'annotation max' never said what '@max' says")]
+    [Arguments("a: Int { constraint min(0) as \"\"; }", "as a name after 'as' cannot be empty")]
+    public async Task The_reason_is_what_is_wrong(string member, string reason)
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {member} }}");
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .Contains(reason);
+    }
+
+    // The type of the member says what it takes, as the compiler would once it is written.
+    [Test]
+    [Arguments("a: Int { constraint max(\"x\"); }", "max")]
+    [Arguments("a: Int { constraint max_length(3); }", "max_length")]
+    [Arguments("a: DateTime { constraint min(\"today\"); }", "min")]
+    public async Task What_the_type_does_not_take_is_not_suggested(string member, string name)
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {member} }}");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain($"@{name}(");
+        await Assert.That(removed).Contains($"does not take '@{name}' so");
+    }
+
+    [Test]
+    public async Task What_the_base_of_a_scalar_does_not_take_is_not_suggested()
+    {
+        var diagnostics = Filled.Diagnostics(
+            "module d; scalar S extending Int { constraint max_length(3); }"
+        );
+
+        await Assert
+            .That(diagnostics.First(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .DoesNotContain("@max_length(");
     }
 }
