@@ -5,10 +5,33 @@ using Goodb.Migrations.Changes;
 
 namespace Goodb.Migrations.Applying;
 
-/// <summary>How one migration ended: applied when it has neither.</summary>
-/// <param name="Refusal">Why it was not applied.</param>
-/// <param name="Unanswered">The failure that left unsaid whether it was.</param>
-internal readonly record struct RunOutcome(MigrationRefusal? Refusal, DbException? Unanswered);
+/// <summary>A commit, or a record without a transaction, that the server did not answer.</summary>
+/// <param name="Failure">What the client got instead.</param>
+/// <param name="Ran">The statements that ran and stay, of a migration without a transaction.</param>
+internal sealed record Unanswered(DbException Failure, IReadOnlyList<ChangeSql> Ran);
+
+/// <summary>How one migration ended.</summary>
+internal readonly record struct RunOutcome
+{
+    private RunOutcome(MigrationRefusal? refusal, Unanswered? lost)
+    {
+        Refusal = refusal;
+        Lost = lost;
+    }
+
+    public static RunOutcome Applied => default;
+
+    /// <summary>Why it was not applied, or null.</summary>
+    public MigrationRefusal? Refusal { get; }
+
+    /// <summary>What left unsaid whether it was applied, or null.</summary>
+    public Unanswered? Lost { get; }
+
+    public static RunOutcome Refused(MigrationRefusal refusal) => new(refusal, null);
+
+    public static RunOutcome NotAnswered(DbException failure, IReadOnlyList<ChangeSql> ran) =>
+        new(null, new Unanswered(failure, ran));
+}
 
 /// <summary>Runs one migration on the session that holds the lock of the database, and records it.</summary>
 internal sealed class MigrationRun(
@@ -33,7 +56,7 @@ internal sealed class MigrationRun(
 
         if (refusal is not null)
         {
-            return new RunOutcome(refusal, null);
+            return RunOutcome.Refused(refusal);
         }
 
         return migration.RunsInTransaction
@@ -86,9 +109,9 @@ internal sealed class MigrationRun(
         {
             await UndoAsync().ConfigureAwait(false);
 
-            var refusal = MigrationRefusal.Failed(migration, running, failure, [], applied);
-
-            return new RunOutcome(refusal, null);
+            return RunOutcome.Refused(
+                MigrationRefusal.Failed(migration, running, failure, [], applied)
+            );
         }
         catch
         {
@@ -106,19 +129,19 @@ internal sealed class MigrationRun(
         {
             await Session.CommitAsync(CancellationToken.None).ConfigureAwait(false);
 
-            return default;
+            return RunOutcome.Applied;
         }
         catch (DbException failure) when (IsUnanswered(failure))
         {
-            return new RunOutcome(null, failure);
+            return RunOutcome.NotAnswered(failure, []);
         }
         catch (DbException failure)
         {
             await UndoAsync().ConfigureAwait(false);
 
-            var refusal = MigrationRefusal.Failed(migration, null, failure, [], applied);
-
-            return new RunOutcome(refusal, null);
+            return RunOutcome.Refused(
+                MigrationRefusal.Failed(migration, null, failure, [], applied)
+            );
         }
     }
 
@@ -142,13 +165,21 @@ internal sealed class MigrationRun(
                 await ExecuteAsync(statement, cancellationToken).ConfigureAwait(false);
                 ran.Add(statement);
                 running = null;
+
+                // Without the lock another run may be at this file, and nothing of a transaction would stop it.
+                if (!await held.IsHeldAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    return RunOutcome.Refused(
+                        MigrationRefusal.GaveUpTheLock(migration, ran, applied)
+                    );
+                }
             }
         }
         catch (DbException failure)
         {
-            var refusal = MigrationRefusal.Failed(migration, running, failure, ran, applied);
-
-            return new RunOutcome(refusal, null);
+            return RunOutcome.Refused(
+                MigrationRefusal.Failed(migration, running, failure, ran, applied)
+            );
         }
         catch (OperationCanceledException cancellation)
         {
@@ -165,19 +196,30 @@ internal sealed class MigrationRun(
         {
             // The record is written by who began the run, whatever the file set in the session.
             await held.ResetAsync(CancellationToken.None).ConfigureAwait(false);
-            await RecordAsync(CancellationToken.None).ConfigureAwait(false);
-
-            return default;
-        }
-        catch (DbException failure) when (IsUnanswered(failure))
-        {
-            return new RunOutcome(null, failure);
         }
         catch (DbException failure)
         {
-            var refusal = MigrationRefusal.Failed(migration, null, failure, ran, applied);
+            // The record was not sent, so it is known not to be there.
+            return RunOutcome.Refused(
+                MigrationRefusal.Failed(migration, null, failure, ran, applied)
+            );
+        }
 
-            return new RunOutcome(refusal, null);
+        try
+        {
+            await RecordAsync(CancellationToken.None).ConfigureAwait(false);
+
+            return RunOutcome.Applied;
+        }
+        catch (DbException failure) when (IsUnanswered(failure))
+        {
+            return RunOutcome.NotAnswered(failure, ran);
+        }
+        catch (DbException failure)
+        {
+            return RunOutcome.Refused(
+                MigrationRefusal.Failed(migration, null, failure, ran, applied)
+            );
         }
     }
 
@@ -211,8 +253,10 @@ internal sealed class MigrationRun(
         }
     }
 
-    // No answer of the server, or one that says the connection ends (08, 57P): the commit may have been written.
-    private static bool IsUnanswered(DbException failure) =>
+    /// <summary>
+    /// No answer of the server, or one that says the connection ends (08, 57P): what was sent may have been done.
+    /// </summary>
+    public static bool IsUnanswered(DbException failure) =>
         failure.SqlState is not { } state
         || state.StartsWith("08", StringComparison.Ordinal)
         || state.StartsWith("57P", StringComparison.Ordinal);

@@ -903,7 +903,8 @@ an administrator) is losing the run, and `apply` needs one connection only. Befo
 one that has run nothing: `SET SESSION AUTHORIZATION DEFAULT`, `RESET ROLE`, `RESET ALL`, `CLOSE ALL`, `UNLISTEN *`,
 `DISCARD PLANS`, `DISCARD TEMPORARY`, `DISCARD SEQUENCES` and `DEALLOCATE` of what `PREPARE` made: `DISCARD ALL` would
 give the lock up. A `sql` block may give it up itself (`pg_advisory_unlock_all`), so before each migration `apply` looks
-that it is still held, and stops with `ORM251` when it is not. An advisory lock of its own that a `sql` block takes is
+that it is still held, and stops with `ORM251` when it is not; without a transaction it looks after each statement too,
+and leaves the file there, unrecorded. An advisory lock of its own that a `sql` block takes is
 held until the run ends.
 
 In the transaction of a migration its **record goes first**, so that whoever records the same name meanwhile, a script
@@ -951,7 +952,8 @@ failure at the commit (a deferred constraint of a `sql` block) names the migrati
 **When the answer of a commit is lost** (or that of the record without a transaction), the migration may have been
 applied. `apply` looks for its record with a new connection. There: it is applied, and the run ends (with `ORM251` when
 others are pending, to be run again). Not there: `ORM251` says that **it is not known**, since the server may still be
-writing it. A commit that has begun is not cancelled.
+writing it. A commit that has begun is not cancelled. Without a transaction, the message also lists the statements that
+ran, and one whose answer was lost is said to have perhaps taken effect.
 
 The client gives each statement the time limit of its connection (`Command Timeout`, 30 seconds by default in Npgsql),
 which a large index or table needs raised.
@@ -983,7 +985,7 @@ The guard and the insert come **first**. Without the migration before it, or run
 transaction is aborted and nothing else in it takes effect, even in a tool that goes on after an error. Each block begins
 as a session of its own, as `apply` gives it, with `standard_conforming_strings` on: a role, a time zone or a temporary
 table of one migration is not there for the next. So a role that the script has to run as is one of the connection
-(`PGOPTIONS="-c role=…"`), not a `SET ROLE` before it. The script waits for the lock in a `DO` that commits between two
+(`PGOPTIONS="-c role=…"`), not a `SET ROLE` before it. It waits for the lock with `statement_timeout` off. The script waits for the lock in a `DO` that commits between two
 asks, which a tool that sends the whole file in one transaction refuses when another holds the lock.
 
 A block without a transaction also guards **its own name**, which a record that comes last cannot: run a second time with

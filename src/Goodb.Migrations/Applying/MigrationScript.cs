@@ -57,6 +57,8 @@ internal static class MigrationScript
 
         Line(script, "-- Migrations of Goodb, for PostgreSQL.");
         Line(script, ReadStringsAsStandard);
+        // The wait is one statement, which may take as long as the run that holds the lock.
+        Line(script, "SET statement_timeout = 0;");
         Line(script, DatabaseLock.WaitForIt + ";");
         Line(script, HistoryTable.RefusalOfAnOlderHistory + ";");
         Line(script, history.Creation + ";");

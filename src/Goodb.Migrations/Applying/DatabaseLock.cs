@@ -104,17 +104,30 @@ internal sealed class DatabaseLock : IAsyncDisposable
 
         try
         {
-            await ResetAsync(CancellationToken.None).ConfigureAwait(false);
+            await IgnoreBrokenAsync(ResetAsync(CancellationToken.None)).ConfigureAwait(false);
 
-            await Session.ExecuteAsync(new PreparedStatement(Release)).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is DbException or InvalidOperationException)
-        {
-            // A connection that is broken has given the lock up.
+            // Apart from the reset, which may fail on a connection that lives: the lock is given up all the same.
+            await IgnoreBrokenAsync(ReleaseAsync()).ConfigureAwait(false);
         }
         finally
         {
             await Session.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask ReleaseAsync() =>
+        await Session.ExecuteAsync(new PreparedStatement(Release)).ConfigureAwait(false);
+
+    // A connection that is broken has given the lock up.
+    private static async ValueTask IgnoreBrokenAsync(ValueTask cleaning)
+    {
+        try
+        {
+            await cleaning.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is DbException or InvalidOperationException)
+        {
+            // Nothing to clean on it.
         }
     }
 

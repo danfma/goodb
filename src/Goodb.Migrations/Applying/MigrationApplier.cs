@@ -77,7 +77,7 @@ internal sealed class MigrationApplier(
                 return new ApplyReport(applied, outcome.Refusal);
             }
 
-            if (outcome.Unanswered is { } unanswered)
+            if (outcome.Lost is { } unanswered)
             {
                 // The connection is given back first: the pool may have no other.
                 await held.DisposeAsync().ConfigureAwait(false);
@@ -94,9 +94,9 @@ internal sealed class MigrationApplier(
             onApplied?.Invoke(migration.File.Label);
 
             // Without the session of the lock the run ends here.
-            if (outcome.Unanswered is { } lost && migration != pending[^1])
+            if (outcome.Lost is { } lost && migration != pending[^1])
             {
-                var rest = MigrationRefusal.AppliedUnanswered(migration, lost);
+                var rest = MigrationRefusal.AppliedUnanswered(migration, lost.Failure);
 
                 return new ApplyReport(applied, rest);
             }

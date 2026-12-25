@@ -11,7 +11,7 @@ internal enum RecordedBy
     Marked,
 }
 
-/// <summary>One row of <c>goodb_migration_history</c> (031).</summary>
+/// <summary>One row of <c>migration_history</c> (031).</summary>
 /// <param name="Name">The name of the migration, without its number.</param>
 /// <param name="Hash">The hash of its file.</param>
 /// <param name="Position">The order in which this database got it.</param>
