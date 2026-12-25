@@ -222,6 +222,41 @@ public sealed class DeclarationClashTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM032");
     }
 
+    // 027: modules may give one database schema, where the index of a key or of a unique constraint is alone.
+    [Test]
+    [Arguments("constraint unique on (n) as one_name;")]
+    [Arguments("constraint primary on (n) as one_name;")]
+    public async Task One_index_name_in_two_modules_of_one_schema_is_reported(string constraint)
+    {
+        var result = Run(
+            new("schema/one.goql", "module app db(\"s\"); entity A { n: Int; " + constraint + " }"),
+            new("schema/two.goql", "module web db(\"s\"); entity B { n: Int; " + constraint + " }")
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM032"]);
+    }
+
+    // PostgreSQL compares the names of schemas exactly, as the generated SQL quotes them.
+    [Test]
+    [Arguments("one", "two")]
+    [Arguments("s", "S")]
+    public async Task One_index_name_in_two_schemas_of_one_file_is_accepted(
+        string first,
+        string second
+    )
+    {
+        const string body = " { n: Int; constraint unique on (n) as one_name; }";
+
+        var result = Run(
+            new TestAdditionalText(
+                "schema/one.goql",
+                $"module app; entity A db(\"{first}\", \"a\"){body} entity B db(\"{second}\", \"b\"){body}"
+            )
+        );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>
         GeneratorTestHarness
             .CreateDriver(files)

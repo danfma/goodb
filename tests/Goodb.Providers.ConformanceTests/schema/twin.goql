@@ -1,0 +1,16 @@
+# Feature 027: two tables of one file in two database schemas, whose constraints have the same names.
+module twin;
+
+entity Former db("twin_former", "tb_former") {
+  id: Int;
+  code: String;
+  constraint primary on (id) as twin_key;
+  constraint unique on (code) as twin_code;
+}
+
+entity Latter db("twin_latter", "tb_latter") {
+  id: Int;
+  code: String;
+  constraint primary on (id) as twin_key;
+  constraint unique on (code) as twin_code;
+}
