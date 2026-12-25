@@ -18,10 +18,17 @@ src/Goodb.Language/          netstandard2.0, no Roslyn
 src/Goodb.SourceGeneration/  compiles the same sources as Goodb.Language; maps diagnostics and locations to Roslyn
 src/Goodb.Migrations/        net10.0; references Goodb.Language
   Authoring/                 replayed model vs project model -> statements (`create`), lock file, rebase
-  Execution/                 statements -> operations -> SQL, apply, script, SQLite rebuild
+  Execution/                 statements -> operations -> SQL, apply, script, SQLite rebuild (the operations move here
+                             from Abstractions)
   History/                   the history table, order check, baseline, mark
-src/Goodb.Tool/              commands only
+src/Goodb.Tool/              commands only; gains a reference to Goodb.Provider.Sqlite
 ```
+
+`CREATE TABLE`, columns and constraints are rendered **only** by `Goodb.Language/Sql`; `Execution` uses it and adds the
+`ALTER` statements. The DDL type maps and constraint rendering that `Goodb.Migrations` copies today go away.
+
+The types of `Goodb.Language` are internal, since they are also compiled into the generator, with `InternalsVisibleTo` for
+`Goodb.Migrations`, `Goodb.Tool` and the tests. No test project references both the generator's internals and the library's.
 
 ### Why a library, and why compiled into the generator
 
