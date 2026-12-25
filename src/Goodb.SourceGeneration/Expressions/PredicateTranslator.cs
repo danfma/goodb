@@ -365,7 +365,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             scope.Invalid(
                 parameter.Location,
-                $"a value of type {operand.Type} cannot be in a list of {list.Type}"
+                $"a value of type {operand.Type} cannot be in a list of {list.Type}{WithoutCast(operand.Type, list.Type)}"
             );
 
             return null;
@@ -418,8 +418,8 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? Comparison(ComparisonExpression comparison)
     {
-        // A literal takes its type from the other side, so that side is translated first.
-        var literalOnTheLeft = IsLiteral(comparison.Left) && !IsLiteral(comparison.Right);
+        // A written value takes its type from the other side, so that side is translated first.
+        var literalOnTheLeft = IsWritten(comparison.Left) && !IsWritten(comparison.Right);
         var first = literalOnTheLeft ? comparison.Right : comparison.Left;
         var second = literalOnTheLeft ? comparison.Left : comparison.Right;
 
@@ -448,7 +448,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         {
             scope.Invalid(
                 comparison.Location,
-                $"a value of type {left.Type} cannot be compared with a value of type {right.Type}"
+                $"a value of type {left.Type} cannot be compared with a value of type {right.Type}{WithoutCast(left.Type, right.Type)}"
             );
 
             return null;
@@ -509,6 +509,24 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 return LiteralTypes.OfNumber(literal.Text, expected);
         }
     }
+
+    // Two numbers that only differ in that C# asks for a cast between them.
+    private static string WithoutCast(GoodbType left, GoodbType right) =>
+        left.IsNumeric && right.IsNumeric
+            ? ", which C# does not compare without a cast"
+            : string.Empty;
+
+    // Whether every value it can have is written in the unit, so that it has none of the types of the schema.
+    private static bool IsWritten(Expression expression) =>
+        expression switch
+        {
+            LiteralExpression => true,
+            GroupedExpression x => IsWritten(x.Inner),
+            NegationExpression x => IsWritten(x.Operand),
+            ArithmeticExpression x => IsWritten(x.Left) && IsWritten(x.Right),
+            ChoiceExpression x => IsWritten(x.Then) && IsWritten(x.Otherwise),
+            _ => false,
+        };
 
     internal static bool IsLiteral(Expression expression) =>
         expression is LiteralExpression

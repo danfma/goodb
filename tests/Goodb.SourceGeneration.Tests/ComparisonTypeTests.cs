@@ -1,0 +1,55 @@
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>Which values a comparison takes together (025 FR-003a).</summary>
+public sealed class ComparisonTypeTests
+{
+    [Test]
+    [Arguments("a.price == a.rating")]
+    [Arguments("a.rating < a.price")]
+    [Arguments("a.price == @d")]
+    [Arguments("@d != a.price")]
+    [Arguments("a.price > @f")]
+    [Arguments("a.price in @list")]
+    [Arguments("a.price not in @list")]
+    [Arguments("a.rating in @decimals")]
+    [Arguments("a.price + 1 > (a.rating ?? 1)")]
+    [Arguments("(a.done ? a.rating : a.rating) == a.price")]
+    public async Task A_decimal_and_a_real_number_are_not_compared(string predicate)
+    {
+        var diagnostics = Diagnose(predicate);
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM065 ");
+    }
+
+    [Test]
+    [Arguments("a.price == 1.5")]
+    [Arguments("1.5 == a.price")]
+    [Arguments("a.price == 1.5 + 0")]
+    [Arguments("1.5 + 0 == a.price")]
+    [Arguments("-(1.5 + 1) < a.price")]
+    [Arguments("(a.done ? 0.1 : 0.5) == a.price")]
+    [Arguments("a.price == (a.done ? 0.1 : 0.5)")]
+    [Arguments("1.5 + 0 == a.rating")]
+    [Arguments("a.price in [1, 2.5]")]
+    [Arguments("a.rating in [1, 2.5]")]
+    public async Task A_written_value_takes_the_type_of_the_other_side(string predicate)
+    {
+        await Assert.That(Diagnose(predicate)).IsEmpty();
+    }
+
+    private static string[] Diagnose(string predicate) =>
+        UnitRun.Diagnostics(
+            $$"""
+            query q(@d: Double, @f: Float, @list: List<Double>, @decimals: List<Decimal>) {
+              from a in Article
+              where {{predicate}}
+              select a
+            }
+            """
+        );
+}

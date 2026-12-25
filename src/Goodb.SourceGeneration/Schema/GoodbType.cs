@@ -77,9 +77,14 @@ internal readonly record struct GoodbType
             ? other
             : this;
 
-    /// <summary>Whether a value of this type can be compared with one of <paramref name="other"/>.</summary>
+    /// <summary>
+    /// Whether a value of this type can be compared with one of <paramref name="other"/>. As in C#, a <c>Decimal</c>
+    /// is not compared with a <c>Float</c> or a <c>Double</c>.
+    /// </summary>
     public bool IsCompatibleWith(GoodbType other) =>
-        this == other || (IsNumeric && other.IsNumeric) || (IsText && other.IsText);
+        this == other
+        || (IsNumeric && other.IsNumeric && Promoted(other) is not null)
+        || (IsText && other.IsText);
 
     /// <summary>
     /// Whether one is an instant and the other a wall-clock time. Both are a <c>DateTime</c> in C#, so only the
