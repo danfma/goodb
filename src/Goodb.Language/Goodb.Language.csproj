@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The front end of GoodbQL without Roslyn: lexer, parsers, model, validation, naming and SQL renderers. These sources
-       are also compiled into Goodb.SourceGeneration, which refers to no other assembly (specs/031). -->
+       are also compiled into Goodb.SourceGeneration, which refers to no other assembly. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <!-- Becomes a package when a packed one refers to it. -->

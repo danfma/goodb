@@ -44,7 +44,7 @@ accident), and generated code needs `Goodb.Abstractions` only.
 ## The Front End of GoodbQL
 
 `Goodb.Language` reads GoodbQL: lexer, parsers, model, validation, naming, the lowering of entities to tables and the SQL
-renderers. It has no dependency, so that a program that is not a compiler can read a schema (specs/031).
+renderers. It has no dependency, so that a program that is not a compiler can read a schema.
 
 The generator does not refer to it. It **compiles the same source files** into its own assembly, because an analyzer that
 needs a second assembly fails to load where only the generator is handed over. Two rules follow:
