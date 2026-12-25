@@ -131,6 +131,7 @@ public sealed class SuffixConformanceTests
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
+
         var rows = new (int N, decimal Price)[]
         {
             (0, 0m),
