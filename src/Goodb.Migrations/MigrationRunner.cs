@@ -451,13 +451,13 @@ public static class MigrationRunner
         // No pending: check for uncaptured drift (current model vs the head's recorded snapshot).
         var head = chain.Head?.PostSnapshot ?? SchemaSnapshotRegistry.Empty;
         var drift = SchemaDiffer.Diff(head, current);
-        if (!drift.IsEmpty)
+        if (!drift.IsEmpty || drift.Unsupported.Count > 0)
         {
             return new StatusResult(
                 MigrationState.Drift,
                 Array.Empty<string>(),
                 applied.Select(a => a.Id).ToList(),
-                "Schema changed since the last migration — run 'migration create'."
+                Drift(drift)
             );
         }
 
@@ -467,6 +467,16 @@ public static class MigrationRunner
             applied.Select(a => a.Id).ToList(),
             null
         );
+    }
+
+    // What `create` would write, and what it could not.
+    private static string Drift(SchemaDiff drift)
+    {
+        var summary = drift.IsEmpty
+            ? "Schema changed since the last migration in ways no migration can express; handle manually."
+            : "Schema changed since the last migration — run 'migration create'.";
+
+        return string.Join("\n", [summary, .. drift.Unsupported.Select(x => "! " + x.Description)]);
     }
 
     private static string? DetectDivergence(
