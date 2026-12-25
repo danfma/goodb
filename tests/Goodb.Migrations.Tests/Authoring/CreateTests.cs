@@ -740,4 +740,81 @@ public class CreateTests
         await Assert.That(leaving).IsGreaterThanOrEqualTo(0);
         await Assert.That(taking).IsGreaterThan(leaving);
     }
+
+    [Test]
+    public async Task A_table_is_taken_after_the_one_that_has_it_leaves()
+    {
+        var text = Created(
+            [
+                "create module m; create @table(\"a\") entity A { @primary id: Int; } create @table(\"b\") entity B { @primary id: Int; }",
+            ],
+            "module m; @table(\"b\") entity A { @primary id: Int; } @table(\"c\") entity B { @primary id: Int; }"
+        );
+
+        var leaving = text.IndexOf("alter @table(\"c\") entity B;", StringComparison.Ordinal);
+        var taking = text.IndexOf("alter @table(\"b\") entity A;", StringComparison.Ordinal);
+
+        await Assert.That(leaving).IsGreaterThanOrEqualTo(0);
+        await Assert.That(taking).IsGreaterThan(leaving);
+    }
+
+    [Test]
+    public async Task An_entity_is_kept_before_the_one_it_refers_to()
+    {
+        var text = Created(
+            [
+                "create module m; create entity Person { @primary id: Int; } create entity Item { @primary id: Int; owner: Person; }",
+            ],
+            "module m;"
+        );
+
+        var referrer = text.IndexOf("keep entity Item;", StringComparison.Ordinal);
+        var referred = text.IndexOf("keep entity Person;", StringComparison.Ordinal);
+
+        await Assert.That(referrer).IsGreaterThanOrEqualTo(0);
+        await Assert.That(referred).IsGreaterThan(referrer);
+    }
+
+    [Test]
+    public async Task A_kept_reference_to_a_dropped_entity_is_todo()
+    {
+        var text = Created(
+            [
+                "create module m; create entity Person { @primary id: Int; } create entity Item { @primary id: Int; owner: Person?; }",
+                "module m; keep entity Item; drop entity Person;",
+            ],
+            "module m; entity Item { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("referred to a Person that was dropped");
+        await Assert.That(text).DoesNotContain("restore entity Item;");
+    }
+
+    [Test]
+    public async Task A_kept_reference_to_an_entity_that_loses_its_key_is_todo()
+    {
+        var text = Created(
+            [
+                "create module m; create entity Person { @primary id: Int; } create entity Item { @primary id: Int; owner: Person?; }",
+                "module m; keep entity Item;",
+            ],
+            "module m; entity Person { id: Int; } entity Item { @primary id: Int; }"
+        );
+
+        await Assert.That(text).Contains("which has no key of one member");
+        await Assert.That(text).DoesNotContain("restore entity Item;");
+    }
+
+    [Test]
+    public async Task A_key_that_a_blocked_entity_refers_to_waits_for_it()
+    {
+        var text = Created(
+            [
+                "create module m; create entity Person { @primary id: Int; } create entity Item { @primary id: Int; owner: Person; old: String?; }",
+            ],
+            "module m; entity Person { @primary id: Uuid; } entity Item { @primary id: Int; owner: Person; @column(\"old\") other: String?; }"
+        );
+
+        await Assert.That(text).Contains("The key of `Person` waits for `Item`");
+    }
 }

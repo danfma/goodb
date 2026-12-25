@@ -151,7 +151,7 @@ internal sealed class MigrationAuthor
     {
         if (MigrationName.From(name) is not { } valid)
         {
-            yield return RepeatedName(
+            yield return UnusableName(
                 $"'{name}' is not the name of a migration, which is of a-z, 0-9 and '_'."
             );
 
@@ -160,7 +160,7 @@ internal sealed class MigrationAuthor
 
         if (set.Files.FirstOrDefault(x => x.FileName.Name == valid) is { } taken)
         {
-            yield return RepeatedName(
+            yield return UnusableName(
                 $"{taken.FileName.Label} and {MigrationFileName.Numbered(number)}_{name} have one name. Give the new one another."
             );
         }
@@ -168,7 +168,7 @@ internal sealed class MigrationAuthor
 
     private static AuthoringResult Refused(DiagnosticInfo problem) => new([problem]);
 
-    private static DiagnosticInfo RepeatedName(string message) =>
+    private static DiagnosticInfo UnusableName(string message) =>
         new(
             DiagnosticDescriptors.UnusableMigrationName,
             Location: null,
