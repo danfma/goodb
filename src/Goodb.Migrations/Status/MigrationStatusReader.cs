@@ -1,5 +1,7 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Authoring.Comparison;
+using Goodb.Migrations.Authoring.Planning;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Replay;
@@ -93,23 +95,14 @@ internal sealed class MigrationStatusReader(
         };
     }
 
-    // Kept things are left out: they are in no schema of a project.
-    private IReadOnlyList<string> DriftOf(SchemaState final, IReadOnlyList<SchemaModel> project)
+    // The planner of 'create' itself, so that there is drift exactly when it would write something.
+    private string[] DriftOf(SchemaState final, IReadOnlyList<SchemaModel> project)
     {
-        var identities = project
-            .SelectMany(module =>
-                module.Entities.Select(entity => (module.ModuleName, EntityName: entity.Name))
-            )
-            .Select((x, i) => new EntityIdentity(x.ModuleName, x.EntityName, i))
-            .ToList();
+        var convention = directory.Convention;
 
-        var meant = new SchemaState(project, [], [], []) { Identities = identities };
-        var given = final with { Columns = [], Entities = [], KeptModules = [] };
+        var plan = MigrationPlanner.Plan(final, SchemaShape.Of(project, convention), convention);
 
-        return SchemaOutline.Differences(
-            SchemaOutline.Of(meant, directory.Convention),
-            SchemaOutline.Of(given, directory.Convention)
-        );
+        return plan.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private static IReadOnlyList<string> KeptOf(SchemaState state) =>
