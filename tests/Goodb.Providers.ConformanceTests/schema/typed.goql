@@ -125,3 +125,21 @@ mutation insert_below(id: Int, at: DateTime, wall: LocalDateTime) {
 mutation insert_checked(id: Int, at: DateTime, wall: LocalDateTime) {
   insert Horizon h { h.id = id h.checked = at h.wall_chosen = wall }
 }
+
+# Bounds of a Date and a Time.
+entity Term {
+  id: Int { constraint primary; }
+  starts: Date? { constraint min("2024-01-01"); constraint max("2030-12-31"); }
+  inside: Date? { constraint min_exclusive("2024-01-01"); constraint max_exclusive("2030-12-31"); }
+  opens: Time? { constraint range("08:00", "18:00:00.5"); }
+  day: Date? { constraint one_of("2024-01-02", "2024-01-03"); }
+  hour: Time? { constraint one_of("10:00", "11:30:00.25"); }
+  noon: Time? { constraint check (noon == "12:00"); }
+}
+
+mutation add_term_start(id: Int, value: Date) { insert Term t { t.id = id t.starts = value } }
+mutation add_term_inside(id: Int, value: Date) { insert Term t { t.id = id t.inside = value } }
+mutation add_term_opening(id: Int, value: Time) { insert Term t { t.id = id t.opens = value } }
+mutation add_term_day(id: Int, value: Date) { insert Term t { t.id = id t.day = value } }
+mutation add_term_hour(id: Int, value: Time) { insert Term t { t.id = id t.hour = value } }
+mutation add_term_noon(id: Int, value: Time) { insert Term t { t.id = id t.noon = value } }

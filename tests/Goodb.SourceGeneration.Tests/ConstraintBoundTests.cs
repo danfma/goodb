@@ -48,7 +48,46 @@ public sealed class ConstraintBoundTests
         await Assert.That(Report(type, constraint)).IsEmpty();
     }
 
-    private static List<string> Report(string type, string constraint)
+    [Test]
+    [Arguments("Date", "min(\"2024-13-01\")")]
+    [Arguments("Date", "max(5)")]
+    [Arguments("Date", "range(\"2024-01-01\", \"10:00\")")]
+    [Arguments("Date", "max_exclusive(\"2024-01-01T00:00:00\")")]
+    [Arguments("Date", "one_of(\"2024-01-01\", \"tomorrow\")")]
+    [Arguments("Date", "check (x > 5)")]
+    [Arguments("Time", "min(\"25:00\")")]
+    [Arguments("Time", "max(12)")]
+    [Arguments("Time", "range(\"08:00\", \"2024-01-01\")")]
+    [Arguments("Time", "check (x != \"noon\")")]
+    public async Task Literal_that_is_not_a_date_or_a_time_is_refused(
+        string type,
+        string constraint
+    )
+    {
+        await Assert.That(Report(type, constraint)).IsEquivalentTo(["ORM058"]);
+    }
+
+    [Test]
+    [Arguments("Date", "min(\"2024-01-31\")", "DATE '2024-01-31'")]
+    [Arguments("Date", "check (x > \"2024-01-31\")", "DATE '2024-01-31'")]
+    [Arguments("Time", "min(\"08:00\")", "TIME '08:00:00'")]
+    [Arguments("Time", "max(\"18:00:00.1234567\")", "TIME '18:00:00.123456'")]
+    [Arguments("Time", "one_of(\"08:30\")", "TIME '08:30:00'")]
+    public async Task Bound_is_written_as_a_literal_of_the_type(
+        string type,
+        string constraint,
+        string literal
+    )
+    {
+        var generated = string.Join("\n", Run(type, constraint).GeneratedTrees);
+
+        await Assert.That(generated).Contains(literal);
+    }
+
+    private static List<string> Report(string type, string constraint) =>
+        [.. Run(type, constraint).Diagnostics.Select(x => x.Id)];
+
+    private static GeneratorDriverRunResult Run(string type, string constraint)
     {
         var goql = $$"""
             module app;
@@ -59,13 +98,9 @@ public sealed class ConstraintBoundTests
             }
             """;
 
-        return
-        [
-            .. GeneratorTestHarness
-                .CreateDriver(new TestAdditionalText("schema/app.goql", goql))
-                .RunGenerators(CSharpCompilation.Create("Test"), CancellationToken.None)
-                .GetRunResult()
-                .Diagnostics.Select(x => x.Id),
-        ];
+        return GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", goql))
+            .RunGenerators(CSharpCompilation.Create("Test"), CancellationToken.None)
+            .GetRunResult();
     }
 }
