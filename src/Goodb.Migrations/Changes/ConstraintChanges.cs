@@ -14,6 +14,8 @@ internal abstract class ConstraintChange : DatabaseChange
 
     public TableRef Table { get; }
 
+    public override IEnumerable<string> Schemas => Table.Schema is { } schema ? [schema] : [];
+
     // A key is added, removed or changed by hand (031, "Members"); only its name changes here.
     protected static ConstraintDef NotAKey(ConstraintDef constraint) =>
         constraint.Kind == ConstraintIrKind.PrimaryKey

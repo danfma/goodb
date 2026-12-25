@@ -11,10 +11,10 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class MigrationScriptConformanceTests
 {
     private const string Contents =
-        "SELECT (SELECT count(*) FROM app.item), (SELECT count(*) FROM goodb_migration_history)";
+        "SELECT (SELECT count(*) FROM app.item), (SELECT count(*) FROM goodb.migration_history)";
 
     private const string History =
-        "SELECT name, hash, position, tool_version, sql FROM goodb_migration_history ORDER BY position";
+        "SELECT name, hash, position, tool_version, sql FROM goodb.migration_history ORDER BY position";
 
     [Test]
     public async Task A_script_gives_what_apply_gives_and_a_second_run_changes_nothing()
@@ -39,7 +39,7 @@ public sealed class MigrationScriptConformanceTests
         await Assert.That((await scripted.ApplyAsync([.. sequence.Migrations])).Applied).IsEmpty();
 
         await Assert
-            .That(await scripted.RowsAsync("SELECT DISTINCT how FROM goodb_migration_history"))
+            .That(await scripted.RowsAsync("SELECT DISTINCT how FROM goodb.migration_history"))
             .IsEquivalentTo(["script"]);
     }
 

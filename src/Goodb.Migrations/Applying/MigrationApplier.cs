@@ -13,11 +13,20 @@ internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefus
 
 /// <summary>
 /// Applies to a PostgreSQL database the migrations that its history does not have, in order, each in a transaction
-/// with its record (031, piece G).
+/// with its record (031, piece G). All of them run on the session that holds the lock of the database, which is made
+/// clean before each.
 /// </summary>
-internal sealed class MigrationApplier(IDataSource dataSource, string toolVersion)
+internal sealed class MigrationApplier(
+    IDataSource dataSource,
+    string toolVersion,
+    HistorySchema? historySchema = null
+)
 {
     private const string ReadStringsAsStandard = "standard_conforming_strings = on";
+
+    private const string LockGivenUp =
+        "The run no longer holds the lock of the database: a migration before it gave it up, as with "
+        + "pg_advisory_unlock_all(). Run apply again.";
 
     /// <param name="sequence">Every migration of the directory.</param>
     /// <param name="allowDestructive">Whether a migration that drops something may run.</param>
@@ -30,19 +39,25 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
         CancellationToken cancellationToken = default
     )
     {
+        var schema = historySchema ?? HistorySchema.Default;
+        var applied = new List<string>();
+        var clash = MigrationRefusal.InTheSchemaOfTheHistory(sequence.Migrations, schema);
+
+        if (clash is not null)
+        {
+            return new ApplyReport(applied, clash);
+        }
+
         await using var held = await DatabaseLock
             .TakeAsync(dataSource, cancellationToken)
             .ConfigureAwait(false);
 
-        var history = await HistoryTable
-            .OfAsync(held.Session, cancellationToken)
-            .ConfigureAwait(false);
+        var history = HistoryTable.Of(held.Session, schema);
 
         var reading = await history
             .ReadAsync(held.Session, cancellationToken)
             .ConfigureAwait(false);
 
-        var applied = new List<string>();
         var refusal = reading.Refusal ?? Disagreement(sequence, reading.Records);
 
         if (refusal is not null)
@@ -64,11 +79,28 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
                 return new ApplyReport(applied, MigrationRefusal.Destructive(migration));
             }
 
-            var failure = migration.RunsInTransaction
-                ? await RunWholeAsync(history, migration, applied, cancellationToken)
+            var failure =
+                await PrepareAsync(held, migration, applied, cancellationToken)
                     .ConfigureAwait(false)
-                : await RunOneByOneAsync(history, migration, applied, cancellationToken)
-                    .ConfigureAwait(false);
+                ?? (
+                    migration.RunsInTransaction
+                        ? await RunWholeAsync(
+                                held.Session,
+                                history,
+                                migration,
+                                applied,
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false)
+                        : await RunOneByOneAsync(
+                                held,
+                                history,
+                                migration,
+                                applied,
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false)
+                );
 
             if (failure is not null)
             {
@@ -82,19 +114,38 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
         return new ApplyReport(applied, null);
     }
 
+    // A clean session, and the lock still on it.
+    private static async ValueTask<MigrationRefusal?> PrepareAsync(
+        DatabaseLock held,
+        PreparedMigration migration,
+        IReadOnlyList<string> applied,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await held.ResetAsync(cancellationToken).ConfigureAwait(false);
+
+            return await held.IsHeldAsync(cancellationToken).ConfigureAwait(false)
+                ? null
+                : MigrationRefusal.NotApplied(migration, LockGivenUp, applied);
+        }
+        catch (DbException failure)
+        {
+            return MigrationRefusal.Failed(migration, null, failure, [], applied);
+        }
+    }
+
     // The record goes first: whoever records the same migration meanwhile, as a script, fails before it changes
     // anything.
     private async ValueTask<MigrationRefusal?> RunWholeAsync(
+        IDbSession session,
         HistoryTable history,
         PreparedMigration migration,
         IReadOnlyList<string> applied,
         CancellationToken cancellationToken
     )
     {
-        await using var session = await dataSource
-            .OpenAsync(cancellationToken)
-            .ConfigureAwait(false);
-
         var running = default(ChangeSql);
         await session.BeginAsync(cancellationToken).ConfigureAwait(false);
 
@@ -135,16 +186,14 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
     }
 
     private async ValueTask<MigrationRefusal?> RunOneByOneAsync(
+        DatabaseLock held,
         HistoryTable history,
         PreparedMigration migration,
         IReadOnlyList<string> applied,
         CancellationToken cancellationToken
     )
     {
-        await using var session = await dataSource
-            .OpenAsync(cancellationToken)
-            .ConfigureAwait(false);
-
+        var session = held.Session;
         var ran = new List<ChangeSql>();
         var running = default(ChangeSql);
 
@@ -164,6 +213,9 @@ internal sealed class MigrationApplier(IDataSource dataSource, string toolVersio
             }
 
             running = null;
+
+            // The record is written by who began the run, whatever the file set in the session.
+            await held.ResetAsync(cancellationToken).ConfigureAwait(false);
 
             await history
                 .RecordAsync(session, migration, RecordedBy.Apply, toolVersion, cancellationToken)

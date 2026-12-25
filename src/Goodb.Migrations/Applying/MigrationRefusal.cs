@@ -29,6 +29,42 @@ internal sealed record MigrationRefusal(string Code, string Message)
             string.Join(", ", migration.Drops)
         );
 
+    /// <summary>A migration that has tables in the schema of the history, or null.</summary>
+    public static MigrationRefusal? InTheSchemaOfTheHistory(
+        IEnumerable<PreparedMigration> migrations,
+        HistorySchema history
+    )
+    {
+        foreach (var migration in migrations)
+        {
+            foreach (var (schema, source) in migration.Schemas)
+            {
+                if (schema == history.Name)
+                {
+                    return Of(
+                        DiagnosticDescriptors.StatementDoesNotFit,
+                        $"{source}: {migration.File.Label} names the database schema '{schema}', which holds the "
+                            + "history of migrations. Give the history another schema, or rename the module."
+                    );
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A migration that did not begin, or did not end, for a reason that is of the run.</summary>
+    public static MigrationRefusal NotApplied(
+        PreparedMigration migration,
+        string reason,
+        IReadOnlyList<string> applied
+    ) =>
+        Of(
+            DiagnosticDescriptors.FailedMigrationStatement,
+            migration.File.Label,
+            $"{reason}\n{Before(applied)}"
+        );
+
     /// <summary>A migration that the database failed, with what a person needs to mend it.</summary>
     /// <param name="migration">The migration.</param>
     /// <param name="statement">The statement that failed; null when the failure is of none of the migration's.</param>
@@ -73,11 +109,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
             );
         }
 
-        parts.Add(
-            applied.Count == 0
-                ? "Nothing was applied before it."
-                : $"Applied before it: {string.Join(", ", applied)}."
-        );
+        parts.Add(Before(applied));
 
         var diagnostic = refusing is null
             ? DiagnosticDescriptors.FailedMigrationStatement
@@ -89,4 +121,9 @@ internal sealed record MigrationRefusal(string Code, string Message)
             Ran = migration.RunsInTransaction ? [] : ran,
         };
     }
+
+    private static string Before(IReadOnlyList<string> applied) =>
+        applied.Count == 0
+            ? "Nothing was applied before it."
+            : $"Applied before it: {string.Join(", ", applied)}.";
 }

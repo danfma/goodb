@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
@@ -95,9 +96,7 @@ internal static class MigrationChecks
             .Select(
                 static (pair, _) =>
                     pair.Right is { } written
-                        ? new EquatableArray<DiagnosticInfo>([
-                            .. MigrationReplay.Run(pair.Left, written).Diagnostics,
-                        ])
+                        ? Replayed(pair.Left, written)
                         : new EquatableArray<DiagnosticInfo>([])
             )
             .WithTrackingName(TrackingNames.ReplayMigrations);
@@ -112,5 +111,18 @@ internal static class MigrationChecks
                 }
             }
         );
+    }
+
+    private static EquatableArray<DiagnosticInfo> Replayed(
+        ImmutableArray<MigrationFile> files,
+        NamingConvention convention
+    )
+    {
+        var replay = MigrationReplay.Run(files, convention);
+
+        return new EquatableArray<DiagnosticInfo>([
+            .. replay.Diagnostics,
+            .. HistorySchemaRule.Problems(replay, convention),
+        ]);
     }
 }

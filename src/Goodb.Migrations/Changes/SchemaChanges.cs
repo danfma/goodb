@@ -11,6 +11,8 @@ internal sealed class CreateSchema : DatabaseChange
     }
 
     public string Schema { get; }
+
+    public override IEnumerable<string> Schemas => [Schema];
 }
 
 /// <summary>Drops a database schema, which the database refuses while anything is in it.</summary>
@@ -26,6 +28,8 @@ internal sealed class DropSchema : DatabaseChange
     public string Schema { get; }
 
     public override string Deletes => $"schema \"{Schema}\"";
+
+    public override IEnumerable<string> Schemas => [Schema];
 }
 
 internal sealed class RenameSchema : DatabaseChange
@@ -43,6 +47,8 @@ internal sealed class RenameSchema : DatabaseChange
     public string From { get; }
 
     public string To { get; }
+
+    public override IEnumerable<string> Schemas => [From, To];
 }
 
 file static class SchemaNames
