@@ -231,6 +231,22 @@ public sealed class SubqueryNestingLimitTests
             ? $"x.id == {from}"
             : $"({Balanced(from, (from + to) / 2)} || {Balanced((from + to) / 2, to)})";
 
+    // The length of a long text is computed once: written at each of its reads, the text would be written with it.
+    [Test]
+    public async Task The_length_of_a_long_text_read_often_is_computed_once()
+    {
+        var text = string.Join(" + ", Enumerable.Repeat("x.name", 200));
+        var reads = string.Join(" && ", Enumerable.Range(0, 200).Select(i => $"m > {i}"));
+        var result = Run(
+            "module app;\nentity A { @primary id: Int; name: String; }\n"
+                + $"query q() {{ from x in A let s = {text} let m = s.Length where {reads} select {{ x.id }} }}"
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+        await Assert.That(result.GeneratedTrees.Sum(x => x.Length)).IsLessThan(200_000);
+    }
+
     private static async Task AssertReported(string query)
     {
         var result = Run(Schema + query);
