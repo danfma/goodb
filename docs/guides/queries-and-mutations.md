@@ -584,7 +584,7 @@ name of one before it is `ORM130`. A
 unit with a parameter or binding called `cancellationToken` takes its token as `__cancellationToken`.
 
 An entity member, or a reference to one entity, keeps its column when it is renamed:
-`version: Int { annotation column("xmin_value"); }`.
+`@column("xmin_value") version: Int;`.
 
 ## Parameters Compared With Values
 

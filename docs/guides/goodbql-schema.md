@@ -30,7 +30,7 @@ An `abstract entity` has no table, so no reference or collection targets one (`O
 ```goql
 entity User {
   @primary id: Uuid;
-  email: String;
+  @unique email: String;
   created_at: DateTime;
   bio: String?;
   posts: Set<Post>;
@@ -40,37 +40,114 @@ entity User {
 
 Entity names are PascalCase. Member names are snake_case in GoodbQL and become PascalCase members in generated C#.
 
+## Annotations
+
+An annotation is `@name` or `@name(arguments)`, written **before** what it describes: `module`, `scalar`, `entity`,
+`abstract entity` or a member. A member and a scalar end in `;` and have no block.
+
+```dql
+@min(0)
+scalar Money extending Decimal;
+
+@table("tb_invoices")
+@unique(customer, number)
+@check(issued_at <= due_at, name: "invoice_dates")
+entity Invoice {
+  @primary id: Long;
+  number: Int;
+  issued_at: Date;
+  due_at: Date;
+  @column("customer_ref") customer: Customer;
+  total: Money;
+}
+
+@primary(invoice, position)
+entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
+```
+
+| Annotation | Before | Says |
+| --- | --- | --- |
+| `@primary` | a member or scalar; an entity, with members | Primary key |
+| `@concurrency` | a member or scalar | Optimistic concurrency token |
+| `@unique` | a member or scalar; an entity, with members | No two rows alike |
+| `@check(expression)` | a member, scalar or entity | A condition each row meets |
+| `@one_of(a, b, …)` | a member or scalar | One of these values |
+| `@min(n)`, `@max(n)`, `@range(min, max)` | a member or scalar | Bounds, included |
+| `@min_exclusive(n)`, `@max_exclusive(n)` | a member or scalar | Bounds, left out |
+| `@min_length(n)`, `@max_length(n)`, `@length(n)` | a member or scalar | Length of a text |
+| `@regex("…")` | a member or scalar | A pattern (PostgreSQL) |
+| `@column("…")` | a member or a to-one reference | The name of its column |
+| `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
+| `@schema("…")` | `module` | The database schema of its tables |
+
+- Over a member or a scalar, an annotation is about it and names no member. Over an entity, `@primary`, `@unique` and
+  `@check` say which members. Those names are identifiers, and each is checked (`ORM031`).
+- Every constraint takes `name: "…"`, the name of the constraint in the database. Named arguments come last.
+- Constraints and `@column` of an abstract entity are inherited, and so are the constraints of a custom scalar.
+  `@table` is not: an abstract entity has no table.
+- A composite primary key may name required references, along with other members. It has no foreign key referring to it
+  and no identity equality. A key of one reference is not supported.
+- Only `@check`, and `@unique` over an entity, may be written twice on one declaration.
+- A `query`, a `mutation` and a `group` have no annotation yet.
+
+Errors: `ORM036` an annotation where it has no meaning, `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one
+with nothing after it, `ORM109` wrong arguments.
+
+### From The Earlier Syntax
+
+Earlier versions wrote constraints and database names in three places. Those forms no longer build: each is one `ORM105`
+that shows the new text. To rewrite files (`.goql`, GoodbQL in C# strings, and Markdown code blocks), run from a
+checkout of this repository:
+
+```bash
+dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
+```
+
+It keeps comments and blank lines, and lists what it could not convert.
+
+| Earlier | Now |
+| --- | --- |
+| `id: Uuid { constraint primary; }` | `@primary id: Uuid;` |
+| `name: String { constraint unique as user_name; }` | `@unique(name: "user_name") name: String;` |
+| `age: Int { constraint range(min = 0, max = 130); }` | `@range(0, 130) age: Int;` |
+| `email: String { annotation column("mail"); }` | `@column("mail") email: String;` |
+| `scalar Code extending String { constraint max_length(3); }` | `@max_length(3) scalar Code extending String;` |
+| `entity E { … constraint unique on (a, b); }` | `@unique(a, b) entity E { … }` |
+| `entity E { … constraint check (a < b) as ordered; }` | `@check(a < b, name: "ordered") entity E { … }` |
+| `entity E db("legacy", "tb_e") { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
+| `module sales db("public");` | `@schema("public") module sales;` |
+
 ## Database Names
 
 A module is a database schema, an entity a table and a member a column. The names are the `snake_case` of the GoodbQL ones
 (see [naming](naming-and-generated-code.md)).
 
-- `db("…")` after the name of an entity names its table, as written: `entity RecentPost db("recent_posts") { … }`.
-- `annotation column("…")` in the block of a member names its column, as written:
-  `email: String { annotation column("email_address"); }`, or on a single reference
-  `writer: User { annotation column("author_ref"); }`, where no `_id` is added. Without it the column of a reference is
-  `<reference>_id`. The C# member is `WriterId` either way. A collection has no column, so the annotation there is a build
+- `@table("…")` before an entity names its table, as written: `@table("recent_posts") entity RecentPost { … }`.
+- `@column("…")` before a member names its column, as written:
+  `@column("email_address") email: String;`, or on a single reference
+  `@column("author_ref") writer: User;`, where no `_id` is added. Without it the column of a reference is
+  `<reference>_id`. The C# member is `WriterId` either way. A collection has no column, so an annotation there is a build
   error (`ORM036`), and so are two members that come to one column (`ORM013`), ignoring the case of ASCII letters as SQLite
   does.
 
 Changing the name of a column that a migration already recorded is, to `migration create`, one column dropped and another
 added, which loses the values of the column: `apply` refuses it without `--allow-destructive`.
 
-A `constraint unique on (…)` or `check (…)` of an entity names a reference by its member name, such as
-`constraint unique on (writer, title);`, and it stands for its column, whatever that is called.
+A `@unique(…)` or `@check(…)` of an entity names a reference by its member name, such as
+`@unique(writer, title)`, and it stands for its column, whatever that is called.
 
-On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `db("…")` is the
+On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `@table("…")` is the
 whole name of the table: `"recent_posts"`.
 
-The schema can be named as well, as written: `module sales db("public");` for the tables of the module, and
-`entity Customer db("legacy", "tb_customers")`, schema first, for one table. The C# namespace still comes from the module
+The schema can be named as well, as written: `@schema("public") module sales;` for the tables of the module, and
+`@table("tb_customers", schema: "legacy")` for one table. The C# namespace still comes from the module
 name. See [existing databases](existing-databases.md#schemas). To `migration create`, a table that changes schema is one
 table dropped and another created.
 
 ### Table Names On SQLite
 
-SQLite has no schemas, so without `db("…")` the schema of the module is part of the name of the table, before a dot:
-`"app.user"`. A module name holds no dot, so the first one always separates the two, unless `db("…")` gave the module a
+SQLite has no schemas, so without `@table("…")` the schema of the module is part of the name of the table, before a dot:
+`"app.user"`. A module name holds no dot, so the first one always separates the two, unless `@schema("…")` gave the module a
 schema with a dot in it. SQL written by hand needs the quotes, or SQLite
 reads `app.user` as the table `user` of a database called `app`:
 
@@ -79,12 +156,12 @@ SELECT * FROM "app.user";
 ```
 
 SQLite ignores the case of ASCII letters in a name, quoted or not, so two entities whose names differ in that alone are one
-table there: a build error (`ORM013`). So are two entities of different modules with the same `db("…")` name, which
+table there: a build error (`ORM013`). So are two entities of different modules with the same `@table("…")` name, which
 PostgreSQL would keep apart.
 
 #### Databases Created By Earlier Versions
 
-Earlier versions named the table `{module}_{entity}`, such as `app_user`, with `db("…")` in the place of the entity, such
+Earlier versions named the table `{module}_{entity}`, such as `app_user`, with the `@table("…")` name in the place of the entity, such
 as `app_recent_posts`. Rename each table before the new version opens the database:
 
 ```sql
@@ -96,8 +173,8 @@ SQLite makes the foreign keys of the other tables follow the new name. Skipping 
 it: `EnsureCreated` creates an empty `"app.user"` beside `"app_user"`, and without it every statement fails with
 `no such table`. PostgreSQL is not affected.
 
-A migration written by an earlier version does not record which names came from `db("…")`, so `dry-run --provider sqlite`
-prints it with `{module}.{entity}` for those too. Adding `db("…")` with the name an entity already had changes nothing on
+A migration written by an earlier version does not record which names came from `@table("…")`, so `dry-run --provider sqlite`
+prints it with `{module}.{entity}` for those too. Adding `@table("…")` with the name an entity already had changes nothing on
 PostgreSQL and no migration is created for it: on SQLite, rename the table yourself.
 
 ## Column Order
@@ -108,7 +185,7 @@ table of the database has, so a table may hold its columns in any order and hold
 
 1. the value members, in the order of declaration;
 2. then one column for each single reference, in the order of declaration (`<reference>_id`, or what
-   `annotation column("…")` says). A collection has none.
+   `@column("…")` says). A collection has none.
 
 Within each of the two, the members of the bases come before the entity's own, in the order `extending` lists them.
 
@@ -179,7 +256,7 @@ same document with its keys in another order is different.
 
 ## Check Constraints
 
-`constraint check (…)` takes the same [predicates](queries-and-mutations.md#predicates) as `where`, over the members of the entity,
+`@check(…)` takes the same [predicates](queries-and-mutations.md#predicates) as `where`, over the members of the entity,
 with no parameters. Unlike `where`, it accepts a text literal for a date, time or UUID, which the database reads. A single `=` is not
 accepted.
 
@@ -335,7 +412,7 @@ A comparison in a `check` follows the same rule: a member is compared with a lit
 | --- | --- |
 | `ORM030` | A concurrency token that is not a number, a `String` or a `Char`: its column starts at `0` |
 | `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two of a module, such as two `check`s on one member or two entity `check`s without `as` |
-| `ORM036` | More than one primary key (several members are one key with `constraint primary on (a, b)`), an optional member in a key, a member twice in `on (…)`, or a line break in a database name |
+| `ORM036` | More than one primary key (several members are one key with `@primary(a, b)`), an optional member in a key, a member named twice, or a line break in a database name |
 | `ORM013` | An entity declared twice in a module, or two entities that would be one table |
 | `ORM131` | Two entities of a module whose names differ in case alone, even with two table names |
 | `ORM133` | An entity with no value and no reference to one entity |
@@ -368,7 +445,7 @@ entity Account {
 }
 ```
 
-The primary member is the entity identity. A composite key is written on the entity: `constraint primary on (order, line);`.
+The primary member is the entity identity. A composite key is written on the entity: `@primary(order, line)`.
 
 A `concurrency` member starts at 0, and an `insert` may leave it out. Goodb neither checks nor increments it on an `update`: the
 mutation says so itself, and a result of zero rows, or `null` with `returning`, means that someone else changed the row first.
@@ -456,7 +533,7 @@ WHERE child."writer_id" IS NOT NULL AND parent."id" IS NULL;
 Correct each row (point it to a row that exists, set it to `NULL` if the reference is optional, or delete it) and apply again.
 The constraint is added while PostgreSQL holds a lock that stops writes to both tables until every row is checked.
 
-A column whose type was not the type of the key it refers to (a reference to a key declared with `constraint primary on (…)`
+A column whose type was not the type of the key it refers to (a reference to a key declared with `@primary(…)`
 was typed `Uuid`) is reported by `migration create` as a change to make by hand. Change it before applying the migration.
 
 **SQLite** cannot add a constraint to a table that exists, and `dry-run` reports it as unsupported. To get the foreign keys,
@@ -498,4 +575,4 @@ entity Post {
 }
 ```
 
-This is copied from `samples/Goodb.Sample.Quickstart/schema/app.goql`.
+These are the entities of `samples/Goodb.Sample.Quickstart/schema/app.goql`.
