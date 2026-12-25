@@ -1,0 +1,71 @@
+# Statements name their columns: a table created by hand may hold them in another order, and hold more.
+module ordered;
+
+entity Maker {
+  id: Int { constraint primary; }
+  name: String;
+}
+
+entity Piece {
+  id: Int { constraint primary; }
+  title: String;
+  note: String?;
+  code: String { constraint unique; }
+  pages: Int;
+  maker: Maker;
+  editor: Maker?;
+  marks: Set<Mark>;
+}
+
+entity Mark {
+  id: Int { constraint primary; }
+  label: String;
+  piece: Piece;
+}
+
+mutation add_maker(@id: Int, @name: String) { insert Maker m { m.id = @id m.name = @name } }
+
+mutation add_mark(@id: Int, @label: String, @piece: Int) {
+  insert Mark m { m.id = @id m.label = @label m.piece = @piece }
+}
+
+mutation add_piece(@id: Int, @title: String, @code: String, @pages: Int, @maker: Int, @editor: Int) {
+  insert Piece p {
+    p.id = @id p.title = @title p.code = @code p.pages = @pages p.maker = @maker p.editor = @editor
+  }
+  returning p
+}
+
+mutation add_piece_quietly(@id: Int, @title: String, @code: String, @pages: Int, @maker: Int) {
+  insert Piece p { p.id = @id p.title = @title p.code = @code p.pages = @pages p.maker = @maker }
+}
+
+mutation retitle_piece(@id: Int, @title: String) {
+  update Piece p
+  where p.id == @id
+  set { p.title = @title p.note = "retitled" }
+  returning p
+}
+
+mutation remove_piece(@id: Int) { delete Piece p where p.id == @id returning p }
+
+mutation put_piece(@id: Int, @title: String, @code: String, @pages: Int, @maker: Int) {
+  insert Piece p { p.id = @id p.title = @title p.code = @code p.pages = @pages p.maker = @maker }
+  on conflict (p.code) update { p.title = @title }
+  returning p
+}
+
+mutation keep_piece(@id: Int, @title: String, @code: String, @pages: Int, @maker: Int) {
+  insert Piece p { p.id = @id p.title = @title p.code = @code p.pages = @pages p.maker = @maker }
+  on conflict (p.code) ignore
+  returning p
+}
+
+query all_pieces() { from p in Piece order by p.id ascending select p }
+
+query first_pieces(@n: Int) {
+  from p in Piece
+  order by p.pages descending, p.editor.name ascending
+  take @n
+  select p { id, title, note, code, pages, maker: { id, name }, editor: { id, name }, marks: { label } }
+}
