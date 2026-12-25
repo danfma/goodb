@@ -71,6 +71,11 @@ public sealed class AnnotationConverterTests
         "entity E { n: Int { constraint one_of(-1e1, 2E2); } r: Double { constraint max(2.5e-3); } }",
         "entity E { @one_of(-1e1, 2E2) n: Int; @max(2.5e-3) r: Double; }"
     )]
+    // A mark of comment inside a text is no comment: what holds it stays on the line of its entity.
+    [Arguments(
+        "entity E { u: String; constraint check (u != \"http://a#b\"); }",
+        "@check(u != \"http://a#b\") entity E { u: String; }"
+    )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
         var (exitCode, converted) = Convert("schema.goql", old);

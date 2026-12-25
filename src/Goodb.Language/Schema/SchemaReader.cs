@@ -5,7 +5,11 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
 
-/// <summary>The schema of one GoodbQL file: parsed, then validated.</summary>
+/// <summary>
+/// The schema of one GoodbQL file: parsed, then held to the rules of one file. A schema that is valid here may still be
+/// refused by the rules of the tables (<see cref="ColumnNameRules"/>) and of several files together
+/// (<see cref="EntityDeclarations"/>, <see cref="RelationNameRules"/>).
+/// </summary>
 internal static class SchemaReader
 {
     public static SchemaModel Read(string filePath, string text, NamingConvention convention)

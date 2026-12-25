@@ -35,20 +35,11 @@ public sealed class CSharpLexicalRulesTests
     public async Task Keeps_the_words_roslyn_keeps()
     {
         var reserved = SyntaxFacts.GetReservedKeywordKinds().Select(SyntaxFacts.GetText).ToList();
-        var words = reserved.Concat(
-            SyntaxFacts.GetContextualKeywordKinds().Select(SyntaxFacts.GetText)
-        );
-
-        var different = words
-            .Append("_")
-            .Append("Order")
-            .Where(x =>
-                CSharpLexicalRules.IsReservedKeyword(x)
-                != (SyntaxFacts.GetKeywordKind(x) != SyntaxKind.None)
-            );
+        var ours = CSharpLexicalRules.ReservedKeywords;
 
         await Assert.That(reserved).IsNotEmpty();
-        await Assert.That(string.Join(",", different)).IsEmpty();
+        await Assert.That(string.Join(",", ours.Except(reserved))).IsEmpty();
+        await Assert.That(string.Join(",", reserved.Except(ours))).IsEmpty();
     }
 
     [Test]

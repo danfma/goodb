@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Emit;
 /// </summary>
 internal static class CSharpLexicalRules
 {
-    private static readonly HashSet<string> ReservedKeywords = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
     {
         "__arglist",
         "__makeref",
@@ -95,7 +95,9 @@ internal static class CSharpLexicalRules
         "while",
     };
 
-    public static bool IsReservedKeyword(string name) => ReservedKeywords.Contains(name);
+    public static IReadOnlyCollection<string> ReservedKeywords => Keywords;
+
+    public static bool IsReservedKeyword(string name) => Keywords.Contains(name);
 
     public static bool IsNewLine(char c) => c is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029';
 
