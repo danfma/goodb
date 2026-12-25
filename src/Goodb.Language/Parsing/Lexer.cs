@@ -75,12 +75,20 @@ internal readonly record struct Token(
 
 /// <summary>
 /// Hand-written GoodbQL lexer. Recognizes identifiers, punctuation (<c>: ; { } -> ?</c>), skips
-/// whitespace and <c>#</c> line comments, and tracks positions for located diagnostics (research §5).
+/// whitespace and comments (<c>#</c> and <c>//</c> to the end of the line, <c>/* */</c>), and tracks positions for located
+/// diagnostics (research §5).
 /// </summary>
 internal static class Lexer
 {
-    public static List<Token> Tokenize(string text)
+    public static List<Token> Tokenize(string text) => Tokenize(text, out _);
+
+    /// <param name="text">The text of a GoodbQL file.</param>
+    /// <param name="unclosedComment">
+    /// The <c>/*</c> of a comment that is not closed, which takes the rest of the text; otherwise <see langword="null"/>.
+    /// </param>
+    public static List<Token> Tokenize(string text, out Token? unclosedComment)
     {
+        unclosedComment = null;
         var tokens = new List<Token>();
         var i = 0;
         var line = 0;
@@ -128,6 +136,28 @@ internal static class Lexer
             var startLine = line;
             var startColumn = column;
             var start = i;
+
+            // It does not nest, and it may span lines.
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                var close = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+
+                if (close < 0)
+                {
+                    unclosedComment = new Token(
+                        TokenKind.Unknown,
+                        "/*",
+                        start,
+                        2,
+                        startLine,
+                        startColumn
+                    );
+                }
+
+                Advance((close < 0 ? text.Length : close + 2) - i);
+
+                continue;
+            }
 
             switch (c)
             {

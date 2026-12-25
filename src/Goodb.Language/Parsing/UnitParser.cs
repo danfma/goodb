@@ -63,7 +63,14 @@ internal sealed partial class UnitParser
 
     public static UnitParseResult Parse(string filePath, string text)
     {
-        var parser = new UnitParser(filePath, text, Lexer.Tokenize(text));
+        var tokens = Lexer.Tokenize(text, out var unclosedComment);
+        var parser = new UnitParser(filePath, text, tokens);
+
+        if (unclosedComment is { } opening)
+        {
+            parser.ReportUnclosedComment(opening);
+        }
+
         return parser.ParseFile();
     }
 
@@ -150,6 +157,16 @@ internal sealed partial class UnitParser
 
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
     }
+
+    // Said here for the whole file, as a malformed number is: the schema side reads the same text.
+    private void ReportUnclosedComment(Token opening) =>
+        _diagnostics.Add(
+            Located(
+                DiagnosticDescriptors.SyntaxError,
+                opening,
+                "this comment is not closed; end it with '*/'"
+            )
+        );
 
     // Said here for the whole file, whatever declares the number: the schema side reads the same text.
     private void ReportMalformedNumbers() =>
