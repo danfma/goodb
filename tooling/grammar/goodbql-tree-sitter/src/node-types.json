@@ -73,7 +73,18 @@
   {
     "type": "assignment",
     "named": true,
-    "fields": {},
+    "fields": {
+      "modifier": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": true,
@@ -114,6 +125,11 @@
   },
   {
     "type": "boolean_literal",
+    "named": true,
+    "fields": {}
+  },
+  {
+    "type": "builtin_call",
     "named": true,
     "fields": {}
   },
@@ -237,6 +253,10 @@
         },
         {
           "type": "boolean_literal",
+          "named": true
+        },
+        {
+          "type": "builtin_call",
           "named": true
         },
         {
@@ -1387,6 +1407,10 @@
   },
   {
     "type": "skip",
+    "named": false
+  },
+  {
+    "type": "std::now",
     "named": false
   },
   {

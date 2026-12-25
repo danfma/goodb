@@ -112,3 +112,68 @@ abstract entity Dated {
       (identifier)
       (type_expression
         (primitive_type)))))
+
+==================
+The default of a member (029)
+==================
+
+entity Order {
+  @default(std::now()) created_at: DateTime;
+}
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (builtin_call)))))
+      (identifier)
+      (type_expression
+        (primitive_type)))))
+
+==================
+Overwrite is a word in front of an assignment, and a name everywhere else (029)
+==================
+
+mutation import_order(overwrite: Bool) {
+  insert Order o {
+    overwrite o.id = 1
+    overwrite.id = overwrite
+  }
+}
+
+---
+
+(source_file
+  (mutation_definition
+    (identifier)
+    (parameter_list
+      (parameter
+        (identifier)
+        (type_expression
+          (primitive_type))))
+    (mutation_statement
+      (insert_statement
+        (identifier)
+        (identifier)
+        (assignment
+          (identifier)
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (number_literal)))
+        (assignment
+          (member_expression
+            (expression
+              (identifier))
+            (identifier))
+          (expression
+            (identifier)))))))

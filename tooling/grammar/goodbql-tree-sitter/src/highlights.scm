@@ -42,6 +42,10 @@
   "ignore"
 ] @keyword
 
+; 029: written over what the schema fills
+((assignment modifier: (identifier) @keyword)
+  (#eq? @keyword "overwrite"))
+
 ; Annotations (028): `@unique`, `@max_length(…)`, `@column(…)`, …
 (annotation "@" @attribute)
 (annotation name: (identifier) @attribute)
@@ -58,6 +62,9 @@
 
 ; Text methods
 (call_expression function: (member_expression (identifier) @function .))
+
+; The standard library
+(builtin_call "std::now" @function.builtin)
 
 ; Literals
 (string_literal) @string
