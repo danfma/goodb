@@ -224,6 +224,8 @@ apart, so install the tool again when you update the sources.
 
 ## Limits
 
+- A migration written before this version keeps the text of its checks. Where one compares a computed whole number, as
+  `price >= count + 1` over a `Decimal` does, the SQLite script of `dry-run` still compares it in floating point.
 - `apply` and `baseline` are for PostgreSQL; `dry-run` also renders SQLite.
 - There are no down migrations.
 - Changes that cannot be generated, such as the type of a member, are listed by `create`. When there is nothing else to

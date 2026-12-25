@@ -11,23 +11,20 @@ namespace Goodb.SourceGeneration.Schema;
 /// Writes a check as the text that has been in databases and migrations since 012: one space between every token,
 /// authored parentheses kept, and the sign of a number apart. Changing it would change the definition of an
 /// unchanged schema (016 SC-004). The exceptions are a unary <c>+</c>, which is not written, and a type that
-/// <see cref="CheckArithmetic"/> says a database needs.
+/// <see cref="PostgreSqlArithmetic"/> says a database needs.
 /// </summary>
 /// <remarks>
-/// The text is neutral: PostgreSQL runs it and the SQLite renderers rewrite the few forms they read otherwise. They
-/// can only rewrite a conversion of a column or a literal, so a check that converts a computed whole number also has
-/// the text that the SQLite dialect writes from the tree.
+/// The text is neutral: PostgreSQL runs it and the SQLite renderers rewrite the few forms they read otherwise. How a
+/// whole number compared as another type is written is given by the caller.
 /// </remarks>
 internal sealed class CheckSqlWriter
 {
-    private readonly CheckArithmetic _arithmetic;
+    private readonly PostgreSqlArithmetic _arithmetic;
 
     private readonly Func<string, ComparedWholeExpr, string> _comparedWhole;
 
-    private bool _convertsComputedWhole;
-
     private CheckSqlWriter(
-        CheckArithmetic arithmetic,
+        PostgreSqlArithmetic arithmetic,
         Func<string, ComparedWholeExpr, string> comparedWhole
     )
     {
@@ -35,21 +32,11 @@ internal sealed class CheckSqlWriter
         _comparedWhole = comparedWhole;
     }
 
-    public static CheckText Write(SqlExpr condition, IReadOnlyDictionary<string, GoodbType> columns)
-    {
-        var arithmetic = new CheckArithmetic(columns);
-        var neutral = new CheckSqlWriter(arithmetic, (sql, whole) => AsNumber(sql, whole.To));
-        var sql = neutral.Text(condition);
-
-        if (!neutral._convertsComputedWhole)
-        {
-            return new CheckText(sql, null);
-        }
-
-        var sqlite = new CheckSqlWriter(arithmetic, SqliteRenderer.Instance.DefinedWhole);
-
-        return new CheckText(sql, sqlite.Text(condition));
-    }
+    public static string Write(
+        SqlExpr condition,
+        IReadOnlyDictionary<string, GoodbType> columns,
+        Func<string, ComparedWholeExpr, string> comparedWhole
+    ) => new CheckSqlWriter(new PostgreSqlArithmetic(columns), comparedWhole).Text(condition);
 
     private string Text(SqlExpr expression) =>
         expression switch
@@ -111,25 +98,11 @@ internal sealed class CheckSqlWriter
 
     private static string Stated(GoodbType? type, string sql) =>
         type is { } stated
-            ? "CAST("
-                + sql
-                + stated.Name switch
-                {
-                    "Int" => " AS integer)",
-                    "Long" => " AS bigint)",
-                    _ => " AS double precision)",
-                }
+            ? "CAST(" + sql + " AS " + PostgreSqlRenderer.Instance.TypeName(stated.Name) + ")"
             : sql;
 
-    private string ComparedWhole(ComparedWholeExpr whole)
-    {
-        // A Double is written the same way for both, so SQLite reads it as it is.
-        _convertsComputedWhole |=
-            whole.To.Name != "Double"
-            && Unwrapped(whole.Operand) is not (ColumnExpr or LiteralExpr);
-
-        return _comparedWhole(Text(whole.Operand), whole);
-    }
+    private string ComparedWhole(ComparedWholeExpr whole) =>
+        _comparedWhole(Text(whole.Operand), whole);
 
     /// <summary>
     /// A whole number compared as <paramref name="type"/>. The text is what PostgreSQL needs; SQLite reads
@@ -177,7 +150,7 @@ internal sealed class CheckSqlWriter
             && literals.Cast<LiteralExpr>().Any(x => DecimalLiteral.Sql(x.Text) != x.Text);
     }
 
-    private static SqlExpr Unwrapped(SqlExpr expression) =>
+    public static SqlExpr Unwrapped(SqlExpr expression) =>
         expression is GroupExpr group ? Unwrapped(group.Inner) : expression;
 
     // Quoted, so that SQLite does not read the digits as a double first. A whole number converted to a Decimal is
@@ -197,8 +170,3 @@ internal sealed class CheckSqlWriter
                 : literal.Text,
         };
 }
-
-/// <summary>The text of a check.</summary>
-/// <param name="Sql">The neutral definition.</param>
-/// <param name="SqliteSql">What SQLite runs instead, where rewriting <paramref name="Sql"/> cannot give it.</param>
-internal sealed record CheckText(string Sql, string? SqliteSql);

@@ -23,6 +23,8 @@ in implementation. All hashed content is canonical (stable order, no time/machin
 - **ConstraintSnapshot**
   - `Kind: { PrimaryKey, Unique, Check, ForeignKey, Regex }` · `Name: string` (deterministic/pinned)
   - `Columns: IReadOnlyList<string>` (for PK/unique/multi-member) · `CheckSql: string?` (neutral; the pattern of a `Regex`)
+  - `SqliteCheckSql: string?` (the one dialect-specific value: the SQLite form of a check that its renderer cannot rewrite
+    from `CheckSql`; SQLite is the only other dialect, so it is a property and not a set of variants)
 
 > Mirrors the generator's `ColumnDef`/`ConstraintDef` shape so emission is a direct projection of the
 > resolved `SchemaModel`. Hashable to a stable `contentHash`.

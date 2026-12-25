@@ -2,16 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Goodb.SourceGeneration.Expressions;
-using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.SourceGeneration.Schema;
+namespace Goodb.SourceGeneration.Ir.Dialects;
 
 /// <summary>
 /// Says which type a check has to write for an operation that PostgreSQL would otherwise compute in another one than
 /// C#: <c>smallint</c> or <c>integer</c> where the result can leave it, and an exact <c>numeric</c> for a
 /// <c>Double</c>. A definition holds its literals as written, so nothing else gives them a type.
 /// </summary>
-internal sealed class CheckArithmetic(IReadOnlyDictionary<string, GoodbType> columns)
+internal sealed class PostgreSqlArithmetic(IReadOnlyDictionary<string, GoodbType> columns)
 {
     /// <summary>The type to write for an operand, or <see langword="null"/> where the text needs none.</summary>
     public GoodbType? StatedType(ArithmeticExpr arithmetic)
@@ -22,11 +22,12 @@ internal sealed class CheckArithmetic(IReadOnlyDictionary<string, GoodbType> col
     }
 
     /// <inheritdoc cref="StatedType(ArithmeticExpr)"/>
+    // The sign of a number is the same before and after it is converted, so only a whole number needs a word.
     public GoodbType? StatedType(NegateExpr negation)
     {
         var (natural, range) = Natural(negation);
 
-        return Stated(natural, range, negation.Type);
+        return negation.Type.IsInteger ? Stated(natural, range, negation.Type) : null;
     }
 
     private static GoodbType? Stated(PostgreSqlNumber natural, Range range, GoodbType type)
@@ -83,9 +84,13 @@ internal sealed class CheckArithmetic(IReadOnlyDictionary<string, GoodbType> col
             case ArithmeticExpr x:
                 return After(Natural(x), x.Type);
             case NegateExpr x:
-                return After(Natural(x), x.Type);
+                var negated = Natural(x);
+
+                return x.Type.IsInteger ? After(negated, x.Type) : negated;
             default:
-                return (PostgreSqlNumber.Numeric, default);
+                throw new NotSupportedException(
+                    $"A check cannot compute with {expression.GetType().Name}."
+                );
         }
     }
 

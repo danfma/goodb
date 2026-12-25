@@ -124,9 +124,10 @@ public sealed record ConstraintSnapshot(
     public ForeignKeyTarget? References { get; init; }
 
     /// <summary>
-    /// What SQLite runs for a <see cref="ConstraintSnapshotKind.Check"/>, where rewriting <see cref="CheckSql"/>
-    /// cannot give it; otherwise <see langword="null"/>, and then left out of migration artifacts. Two constraints
-    /// are the same whatever it says.
+    /// What SQLite reads in place of <see cref="CheckSql"/>, where rewriting that cannot give it; otherwise
+    /// <see langword="null"/>, and then left out of migration artifacts. It is not final SQL: the SQLite renderer
+    /// rewrites its date and time literals as it does those of <see cref="CheckSql"/>. Two constraints are the same
+    /// whatever it says.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SqliteCheckSql { get; init; }
