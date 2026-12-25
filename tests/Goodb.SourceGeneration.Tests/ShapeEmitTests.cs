@@ -162,7 +162,7 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "static reader => new ArticleTagsResult(reader.GetValue<string>(0), ReadArticleTagsResultTags(reader.GetCollection(1)))"
+                "static reader => new ArticleTagsResult(reader.GetValue<string>(0), __ReadArticleTagsResultTags(reader.GetCollection(1)))"
             );
         await Assert.That(generated).Contains("var column1 = rows.ReadColumn<int>();");
         await Assert
@@ -189,7 +189,7 @@ public sealed class ShapeEmitTests
         await Assert
             .That(generated)
             .Contains(
-                "new ArticleTagsResult(ReadArticleTagsResultTags(reader.GetCollection(0)), reader.GetValue<string>(2))"
+                "new ArticleTagsResult(__ReadArticleTagsResultTags(reader.GetCollection(0)), reader.GetValue<string>(2))"
             );
     }
 

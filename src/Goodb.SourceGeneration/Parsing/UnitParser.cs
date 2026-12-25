@@ -538,6 +538,7 @@ internal sealed class UnitParser
             }
 
             var bindingName = Current.Text;
+            RefuseReservedName(Current);
             _pos++;
             if (
                 !Expect(TokenKind.Equals, "'=' after the with-binding name")
@@ -710,6 +711,15 @@ internal sealed class UnitParser
                 or "and"
                 or "or";
 
+    // The generated method declares its own names with this prefix, in the scope of these.
+    private void RefuseReservedName(Token name)
+    {
+        if (name.Text.StartsWith(MethodScope.ReservedPrefix, System.StringComparison.Ordinal))
+        {
+            _diagnostics.Add(Located(DiagnosticDescriptors.ReservedPrefixName, name, name.Text));
+        }
+    }
+
     private List<QueryParameter> ParseParameters()
     {
         var parameters = new List<QueryParameter>();
@@ -722,6 +732,7 @@ internal sealed class UnitParser
             }
 
             var paramName = Current.Text;
+            RefuseReservedName(Current);
             _pos++;
             Expect(TokenKind.Colon, "':' between the parameter name and its type");
 

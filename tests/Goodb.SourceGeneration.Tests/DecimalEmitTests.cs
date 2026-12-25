@@ -17,9 +17,9 @@ public sealed class DecimalEmitTests
         """;
 
     [Test]
-    [Arguments("1.50", "writer.Write(2, 1.50m);")]
-    [Arguments("7", "writer.Write(2, 7m);")]
-    [Arguments("\"-2.5\"", "writer.Write(2, -2.5m);")]
+    [Arguments("1.50", "__writer.Write(2, 1.50m);")]
+    [Arguments("7", "__writer.Write(2, 7m);")]
+    [Arguments("\"-2.5\"", "__writer.Write(2, -2.5m);")]
     public async Task Literal_is_bound_as_a_decimal(string literal, string bind)
     {
         var result = Run(
@@ -51,12 +51,12 @@ public sealed class DecimalEmitTests
 
         var generated = Generated(result);
 
-        await Assert.That(generated).Contains("var collateDecimal =");
+        await Assert.That(generated).Contains("var __collateDecimal =");
         await Assert.That(generated).Contains(" COLLATE goodb_decimal");
 
         await Assert
             .That(generated)
-            .Contains("sql.Append(\" ORDER BY \\\"price\\\"\" + collateDecimal + \" ASC\");");
+            .Contains("__sql.Append(\" ORDER BY \\\"price\\\"\" + __collateDecimal + \" ASC\");");
     }
 
     private static string Generated(GeneratorDriverRunResult result) =>

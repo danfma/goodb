@@ -57,3 +57,4 @@ ORM096  | GoodbQL | Error    | Reference to an abstract entity
 ORM098  | GoodbQL | Error    | Relationship over an entity without a single-column key
 ORM115  | GoodbQL | Error    | Name that C# cannot take
 ORM116  | GoodbQL | Error    | Column named like a system column of PostgreSQL
+ORM117  | GoodbQL | Error    | Name reserved for generated code

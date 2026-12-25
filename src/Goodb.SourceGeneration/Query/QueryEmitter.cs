@@ -490,7 +490,9 @@ internal static class QueryEmitter
             query
                 .Parameters.OrderBy(p => p.IsOptional)
                 .Select(p =>
-                    p.IsOptional ? $"{p.ClrType}? {p.Name} = default" : $"{p.ClrType} {p.Name}"
+                    p.IsOptional
+                        ? $"{p.ClrType}? {MethodScope.Identifier(p.Name)} = default"
+                        : $"{p.ClrType} {MethodScope.Identifier(p.Name)}"
                 )
         );
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
@@ -503,9 +505,11 @@ internal static class QueryEmitter
         // Fragment selection reads one table; validation rejects it with a relational query (ORM040).
         var dynamic = query.OptionalFilters.Any();
 
+        var cancellationToken = MethodScope.CancellationToken(query.Parameters.Select(x => x.Name));
+
         // Inside the extension block the receiver is implicit — no `this` parameter.
         var writer = new SourceWriter().Open(
-            $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
+            $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken {cancellationToken} = default)"
         );
 
         if (dynamic)
@@ -526,9 +530,11 @@ internal static class QueryEmitter
 
         writer
             .Line(
-                $"var query = new {Abs}.Querying.CompiledQuery<{resultType}>(statement, {materializer});"
+                $"var {MethodScope.Query} = new {Abs}.Querying.CompiledQuery<{resultType}>({MethodScope.Statement}, {materializer});"
             )
-            .Line($"return {UnitWriter.SessionName}.QueryAsync(query, cancellationToken);")
+            .Line(
+                $"return {UnitWriter.SessionName}.QueryAsync({MethodScope.Query}, {cancellationToken});"
+            )
             .Close();
 
         return writer.ToString().TrimEnd('\n');
@@ -566,15 +572,19 @@ internal static class QueryEmitter
             select = BuildSelect(query, entity, schema, convention, parameterOrder);
         }
 
-        writer.Line($"var statement = new {Abs}.Querying.PreparedStatement(");
+        writer.Line($"var {MethodScope.Statement} = new {Abs}.Querying.PreparedStatement(");
         DialectSwitch.WriteStatementArg(writer, "    ", DialectSource, select, ",");
-        writer.Line("    writer =>").Line("    {");
+        writer.Line($"    {MethodScope.Writer} =>").Line("    {");
 
         for (var i = 0; i < parameterOrder.Count; i++)
         {
             var name = parameterOrder[i];
-            var value = ValueConversion.Bind(ParameterType(name, query), name);
-            writer.Line($"        writer.Write({i + 1}, {value});");
+            var value = ValueConversion.Bind(
+                ParameterType(name, query),
+                MethodScope.Identifier(name)
+            );
+
+            writer.Line($"        {MethodScope.Writer}.Write({i + 1}, {value});");
         }
 
         writer.Line("    });");
@@ -600,7 +610,7 @@ internal static class QueryEmitter
         // The static seed (SELECT cols FROM table) varies by dialect (table qualification); the dynamic WHERE
         // fragments below append per-dialect placeholders via the Ph local (fragment selection, FR-031 — NOT
         // SQL compilation). Column quoting is identical across v1 dialects, so fragments use build-time literals.
-        writer.Line("var sql = new global::System.Text.StringBuilder(");
+        writer.Line($"var {MethodScope.Sql} = new global::System.Text.StringBuilder(");
         DialectSwitch.WriteSwitchArg(
             writer,
             "    ",
@@ -613,8 +623,10 @@ internal static class QueryEmitter
             ");"
         );
         writer
-            .Line("int p = 0;")
-            .Line("var conds = new global::System.Collections.Generic.List<string>();");
+            .Line($"int {MethodScope.Position} = 0;")
+            .Line(
+                $"var {MethodScope.Conditions} = new global::System.Collections.Generic.List<string>();"
+            );
         EmitPlaceholderLocal(writer);
 
         var typesWithCast = query
@@ -669,21 +681,23 @@ internal static class QueryEmitter
                 : column;
 
             var fragment =
-                $"{collated} {OperatorSql(filter.Op)} \" + Ph(++p)"
+                $"{collated} {OperatorSql(filter.Op)} \" + {MethodScope.Placeholder}(++{MethodScope.Position})"
                 + (NeedsCast(dslType) ? " + " + CastVariable(dslType) : string.Empty);
 
             if (optionalNames.Contains(filter.ParameterName))
             {
-                writer.Line($"if ({filter.ParameterName} != null) {{ conds.Add({fragment}); }}");
+                writer.Line(
+                    $"if ({MethodScope.Identifier(filter.ParameterName)} != null) {{ {MethodScope.Conditions}.Add({fragment}); }}"
+                );
             }
             else
             {
-                writer.Line($"conds.Add({fragment});");
+                writer.Line($"{MethodScope.Conditions}.Add({fragment});");
             }
         }
 
         writer.Line(
-            "if (conds.Count > 0) { sql.Append(\" WHERE \").Append(string.Join(\" AND \", conds)); }"
+            $"if ({MethodScope.Conditions}.Count > 0) {{ {MethodScope.Sql}.Append(\" WHERE \").Append(string.Join(\" AND \", {MethodScope.Conditions})); }}"
         );
 
         if (query.OrderBy.Count > 0)
@@ -700,16 +714,18 @@ internal static class QueryEmitter
                 return collated + (t.Descending ? " DESC" : " ASC");
             });
 
-            writer.Line($"sql.Append(\" ORDER BY {string.Join(", ", terms)}\");");
+            writer.Line($"{MethodScope.Sql}.Append(\" ORDER BY {string.Join(", ", terms)}\");");
         }
 
         EmitDynamicLimit(writer, "LIMIT", query.Limit);
         EmitDynamicLimit(writer, "OFFSET", query.Offset);
 
         writer
-            .Line($"var statement = new {Abs}.Querying.PreparedStatement(sql.ToString(), writer =>")
+            .Line(
+                $"var {MethodScope.Statement} = new {Abs}.Querying.PreparedStatement({MethodScope.Sql}.ToString(), {MethodScope.Writer} =>"
+            )
             .Line("{")
-            .Line("    int i = 0;");
+            .Line($"    int {MethodScope.Index} = 0;");
 
         foreach (var filter in query.Filters)
         {
@@ -717,12 +733,12 @@ internal static class QueryEmitter
             if (optionalNames.Contains(filter.ParameterName))
             {
                 writer.Line(
-                    $"    if ({filter.ParameterName} != null) {{ writer.Write(++i, {value}); }}"
+                    $"    if ({MethodScope.Identifier(filter.ParameterName)} != null) {{ {MethodScope.Writer}.Write(++{MethodScope.Index}, {value}); }}"
                 );
             }
             else
             {
-                writer.Line($"    writer.Write(++i, {value});");
+                writer.Line($"    {MethodScope.Writer}.Write(++{MethodScope.Index}, {value});");
             }
         }
 
@@ -737,18 +753,20 @@ internal static class QueryEmitter
     private static bool NeedsCast(string dslType) =>
         DialectRenderers.All.Any(x => x.ParameterCast(dslType).Length > 0);
 
-    private static string CastVariable(string dslType) => "castTo" + dslType;
+    private static string CastVariable(string dslType) => "__castTo" + dslType;
 
     private static bool NeedsCollation(string dslType) =>
         DialectRenderers.All.Any(x => x.Collation(dslType).Length > 0);
 
-    private static string CollationVariable(string dslType) => "collate" + dslType;
+    private static string CollationVariable(string dslType) => "__collate" + dslType;
 
     // The runtime positional-placeholder builder for the dynamic path: one arm per registered dialect
     // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `Ph(++p)`.
     private static void EmitPlaceholderLocal(SourceWriter writer)
     {
-        writer.Line($"string Ph(int n) => {UnitWriter.SessionName}.Dialect switch");
+        writer.Line(
+            $"string {MethodScope.Placeholder}(int n) => {UnitWriter.SessionName}.Dialect switch"
+        );
         writer.Line("{");
         foreach (var renderer in Ir.Dialects.DialectRenderers.All)
         {
@@ -773,12 +791,14 @@ internal static class QueryEmitter
         // Optional LIMIT/OFFSET parameters are a later slice; here they are literals or required params.
         if (limit.IsParameter)
         {
-            writer.Line($"sql.Append(\" {keyword} \").Append(Ph(++p));");
+            writer.Line(
+                $"{MethodScope.Sql}.Append(\" {keyword} \").Append({MethodScope.Placeholder}(++{MethodScope.Position}));"
+            );
         }
         else
         {
             writer.Line(
-                $"sql.Append(\" {keyword} {limit.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture)}\");"
+                $"{MethodScope.Sql}.Append(\" {keyword} {limit.Literal.ToString(System.Globalization.CultureInfo.InvariantCulture)}\");"
             );
         }
     }
@@ -791,7 +811,9 @@ internal static class QueryEmitter
     {
         if (limit is { IsParameter: true })
         {
-            writer.Line($"    writer.Write(++i, {BindExpression(limit.ParameterName, query)});");
+            writer.Line(
+                $"    {MethodScope.Writer}.Write(++{MethodScope.Index}, {BindExpression(limit.ParameterName, query)});"
+            );
         }
     }
 
@@ -803,8 +825,8 @@ internal static class QueryEmitter
 
         var value =
             parameter is { IsOptional: true } && IsValueType(parameter.ClrType)
-                ? parameterName + ".Value"
-                : parameterName;
+                ? MethodScope.Identifier(parameterName) + ".Value"
+                : MethodScope.Identifier(parameterName);
 
         return ValueConversion.Bind(ParameterType(parameterName, query), value);
     }

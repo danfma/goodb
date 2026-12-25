@@ -530,6 +530,7 @@ internal static class CommandEmitter
     // to a local (`with` binding or the terminal result). FR-022 sequence step.
     private static void EmitCommandStep(
         SourceWriter w,
+        string cancellationToken,
         string suffix,
         SqlStatement statement,
         List<string> binds,
@@ -539,23 +540,23 @@ internal static class CommandEmitter
         string local
     )
     {
-        var stmtVar = "statement" + suffix;
+        var stmtVar = MethodScope.Statement + suffix;
         WriteStatement(w, stmtVar, statement, binds);
 
         string call;
         if (isCount)
         {
             call =
-                $"await {UnitWriter.SessionName}.ExecuteWriteAsync({stmtVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {UnitWriter.SessionName}.ExecuteWriteAsync({stmtVar}, {cancellationToken}).ConfigureAwait(false)";
         }
         else
         {
-            var cmdVar = "command" + suffix;
+            var cmdVar = MethodScope.Command + suffix;
             w.Line(
                 $"var {cmdVar} = new {Abs}.Querying.CompiledCommand<{clr}>({stmtVar}, {materializer});"
             );
             call =
-                $"await {UnitWriter.SessionName}.ExecuteCommandAsync({cmdVar}, cancellationToken).ConfigureAwait(false)";
+                $"await {UnitWriter.SessionName}.ExecuteCommandAsync({cmdVar}, {cancellationToken}).ConfigureAwait(false)";
         }
 
         w.Line($"var {local} = {call};");
@@ -597,11 +598,12 @@ internal static class CommandEmitter
             projection = proj;
         }
 
+        var cancellationToken = CancellationTokenName(terminal);
         var w = OpenMethod(terminal, $"global::System.Threading.Tasks.ValueTask<{terminalClr}>");
         EmitDateTimeGuards(w, terminal);
 
         w.Line(
-            $"var __transaction = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync(cancellationToken).ConfigureAwait(false);"
+            $"var __transaction = await {UnitWriter.SessionName}.JoinOrBeginTransactionAsync({cancellationToken}).ConfigureAwait(false);"
         );
 
         // Called as a static method: the extension form needs a using that the consumer may not have.
@@ -654,13 +656,14 @@ internal static class CommandEmitter
 
             EmitCommandStep(
                 w,
+                cancellationToken,
                 "_" + binding.Name,
                 bstmt,
                 bbinds,
                 bclr,
                 bmat,
                 bIsCount,
-                binding.Name
+                MethodScope.Identifier(binding.Name)
             );
         }
 
@@ -674,6 +677,7 @@ internal static class CommandEmitter
         );
         EmitCommandStep(
             w,
+            cancellationToken,
             string.Empty,
             tstmt,
             tbinds,
@@ -682,7 +686,7 @@ internal static class CommandEmitter
             terminalIsCount,
             "__result"
         );
-        w.Line("await __transaction.CommitAsync(cancellationToken).ConfigureAwait(false);");
+        w.Line($"await __transaction.CommitAsync({cancellationToken}).ConfigureAwait(false);");
         w.Line("return __result;");
 
         w.Close();
@@ -811,10 +815,10 @@ internal static class CommandEmitter
             var ws = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}>");
             EmitStatement(ws, statement, binds);
             ws.Line(
-                    $"var command = new {Abs}.Querying.CompiledCommand<{clr}>(statement, static reader => {read});"
+                    $"var {MethodScope.Command} = new {Abs}.Querying.CompiledCommand<{clr}>({MethodScope.Statement}, static reader => {read});"
                 )
                 .Line(
-                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync({MethodScope.Command}, {CancellationTokenName(command)}).ConfigureAwait(false);"
                 )
                 .Close();
             return ws.ToString().TrimEnd('\n');
@@ -849,10 +853,10 @@ internal static class CommandEmitter
             var wp = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{resultType}>");
             EmitStatement(wp, statement, binds);
             wp.Line(
-                    $"var command = new {Abs}.Querying.CompiledCommand<{resultType}>(statement, static reader => new {resultType}({string.Join(", ", args)}));"
+                    $"var {MethodScope.Command} = new {Abs}.Querying.CompiledCommand<{resultType}>({MethodScope.Statement}, static reader => new {resultType}({string.Join(", ", args)}));"
                 )
                 .Line(
-                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                    $"return await {UnitWriter.SessionName}.ExecuteCommandAsync({MethodScope.Command}, {CancellationTokenName(command)}).ConfigureAwait(false);"
                 )
                 .Close();
             return wp.ToString().TrimEnd('\n');
@@ -862,10 +866,10 @@ internal static class CommandEmitter
         var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{root.ClrName}>");
         EmitStatement(w, statement, binds);
         w.Line(
-                $"var command = new {Abs}.Querying.CompiledCommand<{root.ClrName}>(statement, static reader => new {root.ClrName}(reader));"
+                $"var {MethodScope.Command} = new {Abs}.Querying.CompiledCommand<{root.ClrName}>({MethodScope.Statement}, static reader => new {root.ClrName}(reader));"
             )
             .Line(
-                $"return await {UnitWriter.SessionName}.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);"
+                $"return await {UnitWriter.SessionName}.ExecuteCommandAsync({MethodScope.Command}, {CancellationTokenName(command)}).ConfigureAwait(false);"
             )
             .Close();
         return w.ToString().TrimEnd('\n');
@@ -923,12 +927,16 @@ internal static class CommandEmitter
             case CommandValueKind.Parameter:
             case CommandValueKind.WithRef:
                 p++;
-                binds.Add($"writer.Write({p}, {ValueConversion.Bind(valueType, value.Text)});");
+                binds.Add(
+                    $"{MethodScope.Writer}.Write({p}, {ValueConversion.Bind(valueType, MethodScope.Identifier(value.Text))});"
+                );
                 return new ParamValue(p, dslType);
             case CommandValueKind.StringLiteral:
             case CommandValueKind.NumberLiteral:
                 p++;
-                binds.Add($"writer.Write({p}, {LiteralValue.ToCSharp(valueType, value)});");
+                binds.Add(
+                    $"{MethodScope.Writer}.Write({p}, {LiteralValue.ToCSharp(valueType, value)});"
+                );
                 return new ParamValue(p, dslType);
             default: // NativeCall
                 return new NativeValue(value.Text);
@@ -952,9 +960,12 @@ internal static class CommandEmitter
 
         foreach (var parameter in terminal.Parameters.Where(x => bound.Contains(x.Name)))
         {
-            if (ValueConversion.Guard(parameter.DslType, parameter.Name) is { } guard)
+            var identifier = MethodScope.Identifier(parameter.Name);
+
+            // The guard is a call, so it is a statement of its own; a discard would assign a parameter named `_`.
+            if (ValueConversion.Guard(parameter.DslType, identifier) is { } guard)
             {
-                w.Line($"_ = {guard};");
+                w.Line($"{guard};");
             }
         }
     }
@@ -982,8 +993,12 @@ internal static class CommandEmitter
                 )
             );
 
-            var value = ValueConversion.Bind(property.DslType, filter.ParameterName);
-            binds.Add($"writer.Write({p}, {value});");
+            var value = ValueConversion.Bind(
+                property.DslType,
+                MethodScope.Identifier(filter.ParameterName)
+            );
+
+            binds.Add($"{MethodScope.Writer}.Write({p}, {value});");
         }
 
         return where;
@@ -992,19 +1007,28 @@ internal static class CommandEmitter
     private static string ResultTypeName(CommandModel command) =>
         GroupName.ResultTypeName(command.Group, Naming.ToPascalCase(command.Name));
 
+    private static string CancellationTokenName(CommandModel command) =>
+        MethodScope.CancellationToken(
+            command.Parameters.Select(x => x.Name).Concat(command.Bindings.Select(x => x.Name))
+        );
+
     private static SourceWriter OpenMethod(CommandModel command, string returnType)
     {
         // 003: the authored snake_case unit name becomes a PascalCase C# method.
         var methodName = Naming.ToPascalCase(command.Name);
-        var declared = string.Join(", ", command.Parameters.Select(x => $"{x.ClrType} {x.Name}"));
+        var declared = string.Join(
+            ", ",
+            command.Parameters.Select(x => $"{x.ClrType} {MethodScope.Identifier(x.Name)}")
+        );
+
         var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
         return new SourceWriter().Open(
-            $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken cancellationToken = default)"
+            $"public async {returnType} {methodName}({parameterList}global::System.Threading.CancellationToken {CancellationTokenName(command)} = default)"
         );
     }
 
     private static void EmitStatement(SourceWriter w, SqlStatement statement, List<string> binds) =>
-        WriteStatement(w, "statement", statement, binds);
+        WriteStatement(w, MethodScope.Statement, statement, binds);
 
     // Emits `var {stmtVar} = new PreparedStatement(<dialect switch>, writer => { binds });`.
     private static void WriteStatement(
@@ -1016,7 +1040,7 @@ internal static class CommandEmitter
     {
         w.Line($"var {stmtVar} = new {Abs}.Querying.PreparedStatement(");
         DialectSwitch.WriteStatementArg(w, "    ", DialectSource, statement, ",");
-        w.Line("    writer =>").Line("    {");
+        w.Line($"    {MethodScope.Writer} =>").Line("    {");
         foreach (var bind in binds)
         {
             w.Line("        " + bind);
@@ -1035,7 +1059,7 @@ internal static class CommandEmitter
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
         EmitStatement(w, statement, binds);
         w.Line(
-                $"return await {UnitWriter.SessionName}.ExecuteWriteAsync(statement, cancellationToken).ConfigureAwait(false);"
+                $"return await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {CancellationTokenName(command)}).ConfigureAwait(false);"
             )
             .Close();
         return w.ToString().TrimEnd('\n');

@@ -8,7 +8,7 @@ public readonly partial struct ProductsGroup
 {
     public async global::System.Threading.Tasks.ValueTask<int> Rename(int id, string name, global::System.Threading.CancellationToken cancellationToken = default)
     {
-        var statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
+        var __statement = new global::Goodb.Abstractions.Querying.PreparedStatement(
             __session.Dialect switch
             {
                 global::Goodb.Abstractions.Providers.DialectId.PostgreSql =>
@@ -21,12 +21,12 @@ public readonly partial struct ProductsGroup
                     """,
                 _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
             },
-            writer =>
+            __writer =>
             {
-                writer.Write(1, name);
-                writer.Write(2, id);
+                __writer.Write(1, name);
+                __writer.Write(2, id);
             });
-        return await __session.ExecuteWriteAsync(statement, cancellationToken).ConfigureAwait(false);
+        return await __session.ExecuteWriteAsync(__statement, cancellationToken).ConfigureAwait(false);
     }
 }
 

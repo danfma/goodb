@@ -607,6 +607,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A parameter or binding starts as the names of the generated code do.</summary>
+    public static readonly DiagnosticDescriptor ReservedPrefixName = new(
+        id: "ORM117",
+        title: "Name reserved for generated code",
+        messageFormat: "'{0}' starts with two underscores, which the generated code keeps for its own names; give it another name",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>Two units outside any group have one C# name.</summary>
     public static readonly DiagnosticDescriptor DuplicateUnit = new(
         id: "ORM057",

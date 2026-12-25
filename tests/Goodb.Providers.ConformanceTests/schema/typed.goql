@@ -180,3 +180,37 @@ mutation add_dawn_above(id: Int, at: DateTime) { insert Dawn d { d.id = id d.abo
 mutation add_dawn_wall_above(id: Int, wall: LocalDateTime) { insert Dawn d { d.id = id d.wall_above = wall } }
 mutation add_dawn_day_above(id: Int, day: Date) { insert Dawn d { d.id = id d.day_above = day } }
 mutation add_dawn_day_below(id: Int, day: Date) { insert Dawn d { d.id = id d.day_below = day } }
+
+mutation insert_named_like_locals(writer: Uuid, statement: String, command: Int, query: Long) {
+  insert Sample s {
+    s.id = writer
+    s.text = statement
+    s.letter = "l"
+    s.tiny = 1
+    s.small = 1
+    s.whole = command
+    s.big = query
+    s.single = 1
+    s.wide = 1
+    s.price = 1
+    s.code = writer
+    s.at = "2024-01-01T10:00:00Z"
+    s.wall = "2024-01-01T10:00:00"
+    s.day = "2024-01-02"
+    s.hour = "10:00:00"
+    s.doc = "1"
+    s.raw = "1"
+  }
+}
+
+query named_like_locals(sql: optional String, i: optional Int, p: optional Long, cancellationToken: optional Uuid) {
+  from Sample s
+  where s.text == sql && s.whole == i && s.big == p && s.code == cancellationToken
+  select s
+}
+
+mutation update_named_like_keywords(default: Uuid, class: String) {
+  update Sample s where s.id == default set {
+    s.text = class
+  }
+}
