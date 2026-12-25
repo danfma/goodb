@@ -33,6 +33,9 @@ internal readonly record struct UnitParseResult(
 /// </summary>
 internal sealed partial class UnitParser
 {
+    // Each level of a shape is a few frames of the stack, and a type and a join of the generated code.
+    private const int MaxNesting = 32;
+
     private readonly string _filePath;
     private readonly string _source;
     private readonly List<Token> _tokens;
@@ -1536,6 +1539,15 @@ internal sealed partial class UnitParser
             return null;
         }
 
+        if (segments.Count > ExpressionParser.MaxPathMembers)
+        {
+            Error(
+                $"a member path has at most {ExpressionParser.MaxPathMembers} members after the alias"
+            );
+
+            return null;
+        }
+
         return segments;
     }
 
@@ -1663,7 +1675,7 @@ internal sealed partial class UnitParser
                 return false;
             }
 
-            var nodes = ParseShapeBlock();
+            var nodes = ParseShapeBlock(depth: 1);
             if (nodes is null)
             {
                 return false;
@@ -1782,8 +1794,15 @@ internal sealed partial class UnitParser
 
     // shape-block := '{' shape-node (','? shape-node)* '}' ; shape-node := IDENT | IDENT ':' shape-block
     // (009 US1; bare field/reference names — resolved against the node's entity by the validator/emitter).
-    private List<ShapeNode>? ParseShapeBlock()
+    private List<ShapeNode>? ParseShapeBlock(int depth)
     {
+        if (depth > MaxNesting)
+        {
+            Error($"a shape is nested at most {MaxNesting} deep");
+
+            return null;
+        }
+
         if (!Expect(TokenKind.LeftBrace, "'{' to open the shape"))
         {
             return null;
@@ -1807,7 +1826,7 @@ internal sealed partial class UnitParser
             if (Current.Kind == TokenKind.Colon)
             {
                 _pos++; // ':'
-                var children = ParseShapeBlock();
+                var children = ParseShapeBlock(depth + 1);
                 if (children is null)
                 {
                     return null;

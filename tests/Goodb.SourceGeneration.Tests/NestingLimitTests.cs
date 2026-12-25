@@ -1,0 +1,203 @@
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>
+/// The generator recurses over what is nested, and a stack overflow takes the compiler down, so what an expression,
+/// a shape and a member path nest is limited. The generator runs here on a thread with a small stack, which a missing
+/// limit overflows.
+/// </summary>
+public sealed class NestingLimitTests
+{
+    private const int Huge = 100_000;
+
+    // The stack a secondary thread has on Windows.
+    private const int SmallStack = 1024 * 1024;
+
+    private const string Schema =
+        "module app;\nentity A { @primary id: Int; next: A?; s: String; }\n";
+
+    /// <summary>Each form of nesting, by what opens it, what is inside it and what closes it.</summary>
+    public static IEnumerable<(string Open, string Core, string Close)> Nestings() =>
+        [
+            ("(", "x.id == 1", ")"),
+            ("!(", "x.id == 1", ")"),
+            ("-", "x.id > 0", ""),
+            ("- (", "1", ")"),
+            ("x.id > 0 ? true : ", "true", ""),
+            ("x.s ?? ", "x.s", ""),
+            ("x.s.Contains(", "x.s", ")"),
+        ];
+
+    public static IEnumerable<(string Link, string Term)> Chains() =>
+        [
+            (" && ", "x.id == 1"),
+            (" || ", "x.id == 1"),
+            (" + ", "x.id"),
+            (" * ", "x.id"),
+            (".Trim()", ""),
+        ];
+
+    /// <summary>Every place where a unit reads an expression, with a hole for it.</summary>
+    public static IEnumerable<string> Places() =>
+        [
+            "query q() { from x in A where # select x }",
+            "query q() { from x in A select { v = # } }",
+            "query q() { from x in A order by # select x }",
+            "mutation m() { update A x where x.id == 1 set { x.id = # } }",
+            "mutation m() { insert A x { x.id = 1, x.s = # } }",
+        ];
+
+    [Test]
+    [MethodDataSource(nameof(Nestings))]
+    public async Task A_condition_nested_a_hundred_thousand_deep_is_reported(
+        string open,
+        string core,
+        string close
+    )
+    {
+        var expression = Repeated(open, Huge) + core + Repeated(close, Huge);
+
+        var result = Run($"{Schema}query q() {{ from x in A where {expression} select x }}");
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+        await Assert
+            .That(result.Diagnostics[0].Location.GetLineSpan().StartLinePosition.Line)
+            .IsEqualTo(2);
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Places))]
+    public async Task An_expression_nested_too_deeply_is_reported_wherever_it_is_read(string place)
+    {
+        var expression = Repeated("(", Huge) + "1" + Repeated(")", Huge);
+
+        var result = Run(Schema + place.Replace("#", expression));
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+    }
+
+    [Test]
+    [Arguments("@check(#) entity B { @primary id: Int; }")]
+    [Arguments("entity B { @primary id: Int; @check(#) n: Int; }")]
+    [Arguments("@check(#) scalar C extending Int;")]
+    public async Task A_check_nested_too_deeply_is_reported(string declaration)
+    {
+        var expression = Repeated("(", Huge) + "id > 0" + Repeated(")", Huge);
+
+        var result = Run("module app;\n" + declaration.Replace("#", expression));
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+    }
+
+    [Test]
+    [MethodDataSource(nameof(Chains))]
+    public async Task A_chain_a_hundred_thousand_long_is_reported(string link, string term)
+    {
+        var first = term.Length == 0 ? "x.s" : term;
+        var expression = first + Repeated(link + term, Huge);
+        var condition = link is " && " or " || " ? expression : expression + " != x.s";
+
+        var result = Run($"{Schema}query q() {{ from x in A where {condition} select x }}");
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+    }
+
+    [Test]
+    [Arguments(" && ", "x.id == 1", "")]
+    [Arguments(" || ", "x.id == 1", "")]
+    [Arguments(" + ", "x.id", " > 0")]
+    public async Task A_chain_of_five_hundred_terms_builds(string link, string term, string test)
+    {
+        var expression = string.Join(link, Enumerable.Repeat(term, 500)) + test;
+
+        var result = Run($"{Schema}query q() {{ from x in A where {expression} select x }}");
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_check_with_a_chain_of_five_hundred_terms_builds()
+    {
+        var expression = string.Join(" && ", Enumerable.Repeat("id > 0", 500));
+
+        var result = Run($"module app;\n@check({expression}) entity B {{ @primary id: Int; }}");
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task Parentheses_within_the_limit_build()
+    {
+        var expression = Repeated("(", 128) + "x.id == 1" + Repeated(")", 128);
+
+        var result = Run($"{Schema}query q() {{ from x in A where {expression} select x }}");
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_shape_nested_too_deeply_is_reported()
+    {
+        var result = Run(
+            Schema
+                + "query q() { from x in A select x "
+                + Repeated("{ next: ", Huge)
+                + "{ id }"
+                + Repeated("}", Huge)
+                + " }"
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+    }
+
+    [Test]
+    public async Task A_member_path_too_long_is_reported()
+    {
+        var result = Run(
+            Schema
+                + "query q(n: Int) { from x in A where x."
+                + Repeated("next.", Huge)
+                + "id == n select x }"
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).Contains("ORM001");
+    }
+
+    private static string Repeated(string text, int count) =>
+        string.Concat(Enumerable.Repeat(text, count));
+
+    private static GeneratorDriverRunResult Run(string source)
+    {
+        var driver = GeneratorTestHarness.CreateDriver(
+            new TestAdditionalText("schema/app.goql", source)
+        );
+
+        var compilation = CSharpCompilation.Create("Tests");
+        GeneratorDriverRunResult? result = null;
+
+        var thread = new Thread(
+            () => result = driver.RunGenerators(compilation).GetRunResult(),
+            SmallStack
+        );
+
+        thread.Start();
+        thread.Join();
+
+        return result!;
+    }
+}
