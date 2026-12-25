@@ -23,7 +23,8 @@ internal static class ReferenceJoin
         NamingConvention convention
     )
     {
-        var key = target.Properties.First(x => x.IsPrimary);
+        // ShapeValidator and QueryEmitter refuse a join without it.
+        var key = EntityColumns.SingleKey(target)!;
         var table = NamingConventions.Resolve(target.Name, target.NameOverride, convention);
 
         return new SqlJoin(

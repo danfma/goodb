@@ -586,6 +586,16 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A unit follows a reference to, or a collection of, an entity without a key of one column.</summary>
+    public static readonly DiagnosticDescriptor JoinWithoutSingleKey = new(
+        id: "ORM098",
+        title: "Relationship over an entity without a single-column key",
+        messageFormat: "'{0}' reads through '{1}', which needs '{2}' to have a primary key of one column",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

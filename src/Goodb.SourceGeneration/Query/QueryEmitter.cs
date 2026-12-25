@@ -141,6 +141,27 @@ internal static class QueryEmitter
             }
         }
 
+        // Following a reference joins the target on its key.
+        bool Joinable(CatalogEntity target, string reference)
+        {
+            if (EntityColumns.SingleKey(target.Model) is not null)
+            {
+                return true;
+            }
+
+            diagnostics.Add(
+                Diag(
+                    DiagnosticDescriptors.JoinWithoutSingleKey,
+                    filePath,
+                    query.Name,
+                    reference,
+                    target.Model.Name
+                )
+            );
+
+            return false;
+        }
+
         foreach (var field in query.ProjectionFields)
         {
             Column(field);
@@ -201,6 +222,13 @@ internal static class QueryEmitter
                                 cur.Model.Name
                             )
                         );
+                        navOk = false;
+                        ok = false;
+                        break;
+                    }
+
+                    if (!Joinable(target, refName))
+                    {
                         navOk = false;
                         ok = false;
                         break;
@@ -323,6 +351,13 @@ internal static class QueryEmitter
                                 cur.Model.Name
                             )
                         );
+                        ok = false;
+                        navOk = false;
+                        break;
+                    }
+
+                    if (!Joinable(target, member.Path[i]))
+                    {
                         ok = false;
                         navOk = false;
                         break;

@@ -68,7 +68,7 @@ internal sealed record BoundValue(
         return new BoundValue(
             member.DslType,
             member.IsNullable,
-            member.IsPrimary ? root : null,
+            member.Name == root.Key?.Name || member.IsPrimary ? root : null,
             IsRowCount: false
         );
     }

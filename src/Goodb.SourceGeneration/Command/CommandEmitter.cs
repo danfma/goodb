@@ -601,7 +601,8 @@ internal static class CommandEmitter
             }
             else
             {
-                var pk = bentry.Model.Properties.First(x => x.IsPrimary);
+                // The check of the bindings refused one without a key.
+                var pk = bentry.Key!;
 
                 bshape = new ReturningShape(
                     ReturningKind.Scalar,

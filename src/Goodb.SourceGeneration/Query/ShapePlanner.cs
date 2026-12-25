@@ -147,7 +147,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             return (type, Construct(type, node.Children, child, columns, joins));
         }
 
-        var key = target.Model.Properties.First(x => x.IsPrimary);
+        var key = EntityColumns.SingleKey(target.Model)!;
         var isAbsent = columns.IsAbsent(ColumnOf(child, key), key.ClrType);
         var construct = Construct(type, node.Children, child, columns, joins);
 
@@ -167,7 +167,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         var elementJoins = new List<SqlJoin>();
         var element = new Owner(target, source.Alias, IsRoot: false, MayBeAbsent: false);
         var construct = Construct(type, node.Children, element, elementColumns, elementJoins);
-        var ownerKey = owner.Entity.Model.Properties.First(x => x.IsPrimary);
+        var ownerKey = EntityColumns.SingleKey(owner.Entity.Model)!;
         var backlink = Backlinks.Of(target.Model, owner.Entity.Model).Single();
 
         var belongsToOwner = new BinaryExpr(
