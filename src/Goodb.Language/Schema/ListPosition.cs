@@ -23,13 +23,16 @@ internal sealed record ListPosition(string Member, ReferenceModel Owner, long St
     {
         var tables = entities.Where(x => !x.IsAbstract).ToList();
 
-        return from owner in tables
+        var lists =
+            from owner in tables
             from list in owner.References
             where list.Index is not null
             from element in tables
             where element.Name == list.TargetEntity
             where PositionMember.CanKeep(list.Index!.Member, element)
             select (owner, list, element);
+
+        return lists;
     }
 
     /// <summary>
