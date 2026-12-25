@@ -158,6 +158,22 @@ public sealed class SubqueryNestingLimitTests
         await AssertReported($"query q() {{ from x in A select {{ n = {value} }} }}");
     }
 
+    // A value read once is written where it is read, so the name a lambda gives to it writes all of it again.
+    [Test]
+    public async Task A_value_written_where_it_is_read_counts_at_each_use_of_its_name()
+    {
+        var value = "x.id";
+
+        for (var i = 1; i <= 5; i++)
+        {
+            var uses = string.Join(" + ", Enumerable.Repeat($"q{i}", 30));
+            value =
+                $"(from b{i} in x.all let u{i} = {value} + b{i}.id select u{i}).Sum(q{i} => {uses})";
+        }
+
+        await AssertReported($"query q() {{ from x in A select {{ n = {value} }} }}");
+    }
+
     // The keys of an order are written again in every page that follows it.
     [Test]
     public async Task A_key_that_each_page_of_each_level_writes_again_is_reported()

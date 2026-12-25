@@ -111,6 +111,20 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
+    // Parentheses around a path leave it a path: a column, which is read and not computed.
+    public async Task A_path_in_parentheses_read_twice_stays_a_path()
+    {
+        var declarations = "entity Document { @primary id: Int; doc: Json; }\n";
+        var query =
+            "query q(p: String) { from d in Document let a = ((d.doc)) where a == p && a != p select d }";
+
+        await Assert.That(UnitRun.Diagnostics(declarations + query)).IsEmpty();
+        await Assert
+            .That(UnitRun.Generated(declarations + query))
+            .DoesNotContain("AS MATERIALIZED");
+    }
+
+    [Test]
     // A named collection is read with the names it was named among, so none that comes later.
     [Arguments(
         "from a in Article let mine = (from t in a.tags where t.label == k select t.label) let k = \"x\" "

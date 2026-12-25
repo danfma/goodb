@@ -56,13 +56,16 @@ The planner keeps a `let` inline when it is read once or is trivial (a column, a
   SELECT … FROM "__step0" …`, sealing the inner part. Conditions that do not read the value stay inside, so the order of the clauses
   holds.
 
+Another name of a value that is written where it is read, itself read twice, is computed too (FR-039); of a column, a
+parameter or a constant it is not.
+
 A collection `let` is a definition and is inlined at each use.
 
 ### Collections and aggregates
 
-- A collection with no order, page, `distinct` or computed element keeps the SQL of 018.
-- The order of a `List` (030) is total, so it is stated inside each aggregate, also after the keys of a query. A `join` can give
-  an element twice, which makes the order no longer total.
+- A collection with no order, page, `distinct` or computed element keeps the SQL of 018. So does a `List` (030), also after
+  the keys of a query: its order is total and is stated inside each aggregate. A `join` can give an element twice, which makes
+  the order no longer total, and the next rule applies.
 - Otherwise the elements come from a derived table (`SELECT <values>, row_number() OVER (ORDER BY …) AS "__n" … ORDER BY … LIMIT …`)
   and every `array_agg` / `json_group_array` is `ORDER BY "__n"`, a unique key, so the columns stay aligned.
 - An aggregate is a block with one item. When its selector reads no column of the inner rows, the values are computed in a derived

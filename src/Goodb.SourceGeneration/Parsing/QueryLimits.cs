@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Query;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -45,6 +46,7 @@ internal sealed class QueryLimits
         var keys = 0;
         var pages = 0;
         var isPaged = false;
+        var uses = LetUses.Of([.. block.Clauses], block.Select.Expressions);
 
         foreach (var clause in block.Clauses)
         {
@@ -79,7 +81,7 @@ internal sealed class QueryLimits
 
                 if (clause is LetClause let)
                 {
-                    Name(let, extent, names);
+                    Name(let, extent, uses[let], names);
                 }
 
                 keys = clause is OrderClause ? Extent.Sum(keys, extent.Parts) : keys;
@@ -87,24 +89,22 @@ internal sealed class QueryLimits
             }
         }
 
-        Extent? selected = null;
+        var results = block
+            .Select.Expressions.Select(x => (Written: x, Extent: Read(x, names)))
+            .ToList();
 
-        foreach (var expression in block.Select.Expressions)
-        {
-            var extent = Read(expression, names);
-            selected = ReferenceEquals(expression, block.Select.Value) ? extent : selected;
-            total = total.Beside(extent);
-        }
-
+        total = results.Aggregate(total, (all, x) => all.Beside(x.Extent));
         CheckParts(total, at);
 
         return total with
         {
-            Selected = selected,
+            Selected = results
+                .FirstOrDefault(x => ReferenceEquals(x.Written, block.Select.Value))
+                .Extent,
         };
     }
 
-    private void Name(LetClause let, Extent value, Dictionary<string, Extent> names)
+    private void Name(LetClause let, Extent value, int uses, Dictionary<string, Extent> names)
     {
         var chain = value.Chain + 1;
 
@@ -116,13 +116,22 @@ internal sealed class QueryLimits
             );
         }
 
-        // A collection is read again wherever it is used; a value is one column or is written once.
-        names[let.Name] = let.NamesCollection
-            ? value with
+        if (let.NamesCollection && !value.IsValue)
+        {
+            // A collection is read again wherever it is used.
+            names[let.Name] = value with
             {
                 Chain = chain,
-            }
-            : new Extent(value.Height, chain, Queries: 0, Parts: 1);
+            };
+
+            return;
+        }
+
+        // A value read once is written where it is read, and so again at each use of a name a lambda gives to it; one
+        // read twice is computed once, and is then one column.
+        var parts = uses < 2 ? value.Parts : 1;
+
+        names[let.Name] = new Extent(value.Height, chain, Queries: 0, parts, IsValue: true);
     }
 
     private Extent Read(Expression expression, Dictionary<string, Extent> names)
@@ -186,6 +195,7 @@ internal sealed class QueryLimits
                 return inner.Within(queries: 0) with
                 {
                     Selected = inner.Selected,
+                    IsValue = inner.IsValue,
                 };
 
             case CallExpression call when CollectionMethods.Contains(call.Method):
@@ -199,29 +209,34 @@ internal sealed class QueryLimits
     private Extent Aggregate(CallExpression call, Dictionary<string, Extent> names)
     {
         var receiver = Measure(call.Receiver, names);
-        var parts = receiver;
-
-        // The parameter of a lambda over a query that selects one value is that value, written at each use.
-        if (call.Arguments.Count == 1 && call.Arguments[0] is LambdaExpression lambda)
-        {
-            var inside = receiver.Selected is null
-                ? names
-                : new Dictionary<string, Extent>(names, StringComparer.Ordinal)
-                {
-                    [lambda.Parameter] = receiver.Selected,
-                };
-
-            parts = parts.Beside(Measure(lambda.Body, inside));
-        }
-        else
-        {
-            parts = parts.Beside(Parts(call.Arguments, names));
-        }
+        var parts = receiver.Beside(Arguments(call, receiver.Selected, names));
 
         // An aggregate of a query in parentheses reads the one collection that the query is.
         var isOfQuery = call.Receiver.Unwrapped is SubqueryExpression;
 
         return parts.Within(queries: isOfQuery ? 0 : 1);
+    }
+
+    // The parameter of a lambda over a query that selects one value is that value, written at each use.
+    private Extent Arguments(
+        CallExpression call,
+        Extent? selected,
+        Dictionary<string, Extent> names
+    )
+    {
+        if (call.Arguments.Count != 1 || call.Arguments[0] is not LambdaExpression lambda)
+        {
+            return Parts(call.Arguments, names);
+        }
+
+        var inside = selected is null
+            ? names
+            : new Dictionary<string, Extent>(names, StringComparer.Ordinal)
+            {
+                [lambda.Parameter] = selected,
+            };
+
+        return Measure(lambda.Body, inside);
     }
 
     private Extent Parts(IEnumerable<Expression> expressions, Dictionary<string, Extent> names) =>
@@ -235,14 +250,16 @@ internal sealed class QueryLimits
 
     /// <summary>
     /// How far a part of a query goes: down, through names, through queries and in all, and, of a query that selects
-    /// one value, how far that value goes.
+    /// one value, how far that value goes. <paramref name="IsValue"/> is set on the name of a value, so that another
+    /// name of it is not taken for one of a collection.
     /// </summary>
     private sealed record Extent(
         int Height,
         int Chain,
         int Queries,
         int Parts,
-        Extent? Selected = null
+        Extent? Selected = null,
+        bool IsValue = false
     )
     {
         public static readonly Extent None = new(0, 0, 0, 0);

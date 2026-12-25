@@ -32,7 +32,8 @@ internal sealed class QueryPlanner(PlanningContext context)
     public PlannedQuery? Plan()
     {
         var errorsBefore = context.Errors;
-        context.IsUnreadable |= !CheckResult();
+        var isResultReadable = CheckResult();
+        context.IsUnreadable |= !isResultReadable;
 
         var scope = new UnitScope(
             new UnitContext(
@@ -66,7 +67,7 @@ internal sealed class QueryPlanner(PlanningContext context)
         planner.Read(clauses.Take(last + 1));
 
         var children = collections.Count;
-        var shape = context.IsUnreadable ? null : Records(scope);
+        var shape = isResultReadable ? Records(scope) : null;
         var readsChildren = collections.Count > children || ComputesChildren(stages);
 
         planner.Read(clauses.Skip(last + 1));
