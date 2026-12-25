@@ -30,6 +30,7 @@ public sealed class ProviderHarnessTests
                 await using var connection = new NpgsqlConnection(
                     connectionString + ";Pooling=false;Timeout=5"
                 );
+
                 await connection.OpenAsync();
             })
             .Throws<NpgsqlException>();
