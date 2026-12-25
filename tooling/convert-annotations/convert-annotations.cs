@@ -130,7 +130,7 @@ internal static class GoqlTokens
 
             if (c == '#' || (c == '/' && i + 1 < text.Length && text[i + 1] == '/'))
             {
-                while (i < text.Length && text[i] is not ('\n' or '\r'))
+                while (i < text.Length && !IsLineEnd(text[i]))
                 {
                     i++;
                 }
@@ -191,6 +191,9 @@ internal static class GoqlTokens
 
         return tokens;
     }
+
+    // Where C# ends a line, as the generator ends a comment.
+    private static bool IsLineEnd(char c) => c is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029';
 
     // An e, a sign or none, and one digit at least, as the generator reads it. 0 when there is none.
     private static int ExponentLength(string text, int start)

@@ -114,6 +114,19 @@ public sealed class AnnotationConverterTests
         "entity E { u: String; constraint check (u != \"/*\"); }",
         "@check(u != \"/*\") entity E { u: String; }"
     )]
+    // A line comment ends where C# ends a line.
+    [Arguments(
+        "# one\u2028entity E { a: Int { constraint max(1); } }",
+        "# one\u2028entity E { @max(1) a: Int; }"
+    )]
+    [Arguments(
+        "// one\u0085entity E { a: Int { constraint max(1); } }",
+        "// one\u0085entity E { @max(1) a: Int; }"
+    )]
+    [Arguments(
+        "# one\rentity E { a: Int { constraint max(1); } }",
+        "# one\rentity E { @max(1) a: Int; }"
+    )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
         var (exitCode, converted) = Convert("schema.goql", old);
