@@ -1769,4 +1769,5 @@ table of [What `create` writes](#what-create-writes) leaves open, as built:
   does not list (`ORM234`): delete that file and run `create` again.
 - **`--empty`** writes `module x;` with the first module that the migrations give, and an empty file when there is none yet.
 - **`migration lock`** replaces the stale hashes in their lines and keeps every other byte. A lock that is missing, or that
-  names other files than the directory, is `ORM234` and is left as it is: it adds no line and makes no lock.
+  names other files than the directory, is `ORM234` and is left as it is: it adds no line and makes no lock. For a lock
+  that is missing the message says to restore the file from version control.

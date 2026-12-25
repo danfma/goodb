@@ -158,7 +158,7 @@ internal sealed record MigrationSet(
         diagnostics.Add(
             Mismatch(
                 StartOf(migrations[0].Path),
-                $"There is no {MigrationLock.FileName} beside the migrations. Run 'goodb migration lock'."
+                $"There is no {MigrationLock.FileName} beside the migrations. Restore the file from version control."
             )
         );
     }
