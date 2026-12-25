@@ -34,7 +34,8 @@ internal sealed record CatalogEntity(
 /// <summary>
 /// The entities of every module. A name means the entity of the module that uses it; only when that module has
 /// none does it mean the one other entity of that name. An abstract entity has no table, so no unit means it by a
-/// name; it only types the key of a reference of its own module.
+/// name. A reference to one is refused (ORM096); it is still resolved here, so that the units of that file are read
+/// as written instead of as referring to a namesake.
 /// </summary>
 internal sealed class EntityCatalog
 {

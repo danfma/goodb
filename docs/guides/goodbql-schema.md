@@ -15,6 +15,7 @@ A module maps to a database schema and contributes to the generated namespace. W
 Two modules may declare entities of the same name. A name then means the entity of the module that uses it:
 
 - A query, a mutation and each of its `with` bindings read the entity of their file's `module`.
+- A file declares its module first (`ORM095`).
 - A reference points to the entity of its own module. A reference reaches only entities declared in the same file (`ORM002`).
 - A unit whose module has no entity of that name gets the entity of the one module that declares it. When several do, the build
   fails (`ORM043`) and names them: write the unit in the module whose entity it means.
@@ -24,6 +25,8 @@ Two modules may declare entities of the same name. A name then means the entity 
 A module declares an entity once, over all its files (`ORM013`); an `abstract entity` is the exception, since every file
 that extends it declares it. SQLite has no schemas, so there a table is named `{module}_{entity}`: two entities that come
 to the same name, such as `C` of module `a_b` and `B_C` of module `a`, are `ORM013` too.
+
+An `abstract entity` has no table, so no reference or collection targets one (`ORM096`).
 
 ```dql
 entity User {

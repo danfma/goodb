@@ -53,26 +53,6 @@ public sealed class AbstractEntityResolutionTests
         await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM010"]);
     }
 
-    [Test]
-    public async Task Reference_to_an_abstract_entity_still_takes_a_key()
-    {
-        var result = Run(
-            """
-            module app;
-            abstract entity Party { id: Int { constraint primary; } }
-            entity Deal { id: Int { constraint primary; } party: Party; }
-            mutation q(id: Int) { insert Deal d { d.id = id d.party = id } }
-            """,
-            Concrete
-        );
-
-        await Assert.That(result.Diagnostics).IsEmpty();
-
-        await Assert
-            .That(result.GeneratedTrees.Any(x => x.ToString().Contains("AppCommands")))
-            .IsTrue();
-    }
-
     private static GeneratorDriverRunResult Run(params string[] files) =>
         GeneratorTestHarness
             .CreateDriver([
