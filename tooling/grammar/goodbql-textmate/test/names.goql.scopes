@@ -162,6 +162,7 @@ query clause_words(set: Int, from: Int) {
 //               ^ keyword.operator
 //                      ^ keyword.operator
   select { total = set > 0 ? from : set }
+//                         ^ keyword.operator
 //         ^ variable.other.property
 //                 ^ variable.other
 //                           ^ variable.other

@@ -76,6 +76,12 @@ mutation order_and_retire(id: Uuid, customer: Long, book: Uuid, total: Decimal, 
   returning o
 }
 
+# The position of the illustration is the next one of its book.
+mutation illustrate(id: Uuid, book: Uuid, caption: String) {
+  insert Illustration i { i.id = id i.book = book i.caption = caption }
+  returning i.position
+}
+
 mutation forget_reviews(book: Uuid) {
   delete Review r
   where r.book.id == book && r.body is null

@@ -3,6 +3,13 @@ module bookshop;
 
 restore entity Coupon;
 
+create entity Illustration {
+  @primary id: Uuid;
+  book: Book;
+  position: Int;
+  caption: String;
+}
+
 alter entity Customer {
   restore fax: String?;
 }

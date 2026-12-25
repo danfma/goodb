@@ -75,3 +75,10 @@ entity Order {
 }
 
 create entity Coupon { @primary id: Uuid; @unique code: String; }
+
+create entity Illustration {
+  @primary id: Uuid;
+  book: Book;
+  position: Int;
+  caption: String;
+}

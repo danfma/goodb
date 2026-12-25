@@ -44,6 +44,8 @@ entity Book extending Versioned {
   chapters: List<Chapter>(order: number);
   reviews: Bag<Review>;
   editions: Map<String, Edition>(key: language);
+  # 'index' keeps the position of each element: an insert that leaves it out computes the next one, from 'start'.
+  illustrations: List<Illustration>(index: position, start: 1);
 }
 
 @primary(book, number)
@@ -76,6 +78,13 @@ entity Edition {
   announced: LocalDateTime?;
   details: Json?;
   source: JsonText?;
+}
+
+entity Illustration {
+  @primary id: Uuid;
+  book: Book;
+  position: Int;
+  caption: String;
 }
 
 @unique(customer, placed_at)

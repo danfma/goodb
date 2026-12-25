@@ -509,6 +509,11 @@
           "include": "#clauses"
         }
       ],
+      "beginCaptures": {
+        "0": {
+          "name": "keyword.operator.goodbql"
+        }
+      },
       "endCaptures": {
         "1": {
           "name": "keyword.operator.goodbql"
