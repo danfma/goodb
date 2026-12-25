@@ -45,6 +45,17 @@ public sealed class OperandWrittenOnceTests
         await Assert.That(await GeneratedLength(expression)).IsLessThan(Bound);
     }
 
+    // A side without a condition cannot nest another comparison, so the rows are still narrowed by the index.
+    [Test]
+    public async Task A_decimal_made_of_a_length_still_narrows_the_whole_column()
+    {
+        var generated = UnitRun.Generated(
+            "query q() { from a in Article where a.words == a.title.Length * a.price select a }"
+        );
+
+        await Assert.That(generated).Contains("AS INTEGER)");
+    }
+
     private static string Nested(string innermost, Func<string, string> level)
     {
         var expression = $"a.title.EndsWith({innermost})";

@@ -23,11 +23,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        var goqlTexts = context.AdditionalTextsProvider.Where(static text =>
+            text.Path.EndsWith(".goql", StringComparison.Ordinal)
+        );
+
         // The Link of each file that has one, which says where a file from outside of the project folder belongs.
-        var links = context
-            .AdditionalTextsProvider.Where(static text =>
-                text.Path.EndsWith(".goql", StringComparison.Ordinal)
-            )
+        var links = goqlTexts
             .Combine(context.AnalyzerConfigOptionsProvider)
             .Select(
                 static (pair, _) =>
@@ -46,6 +47,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 static (pair, _) =>
                 {
                     var (provider, linked) = pair;
+
                     provider.GlobalOptions.TryGetValue(
                         "build_property.RootNamespace",
                         out var rootNamespace
@@ -70,10 +72,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // A path is read once, however often it is listed: its sources would have the same names. Only a broken build
         // gives one path two contents, and the first of them is read.
-        var files = context
-            .AdditionalTextsProvider.Where(static text =>
-                text.Path.EndsWith(".goql", StringComparison.Ordinal)
-            )
+        var files = goqlTexts
             .Select(
                 static (text, cancellationToken) =>
                     new DslFile(
@@ -496,36 +495,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 /// <param name="Path">The file path.</param>
 /// <param name="Text">The file contents.</param>
 internal readonly record struct DslFile(string Path, string Text);
-
-/// <summary>Equatable build configuration projected from analyzer config options (FR-046/FR-053).</summary>
-/// <param name="RootNamespace">The consuming project's root namespace, if known.</param>
-/// <param name="ProjectDir">The consuming project's directory, if known.</param>
-/// <param name="Naming">The project-level database naming convention (default snake_case).</param>
-/// <param name="Links">The files that have a <c>Link</c>.</param>
-internal readonly record struct GeneratorConfig(
-    string? RootNamespace,
-    string? ProjectDir,
-    NamingConvention Naming,
-    EquatableArray<FileLink> Links
-)
-{
-    /// <summary>The namespace of what <paramref name="filePath"/> declares in <paramref name="moduleName"/>.</summary>
-    public string NamespaceOf(string filePath, string moduleName)
-    {
-        var link = Links.FirstOrDefault(x => x.Path == filePath).Link;
-
-        return Emit.Naming.ComputeNamespace(
-            RootNamespace,
-            ProjectFolders.Of(ProjectDir, filePath, link),
-            moduleName
-        );
-    }
-}
-
-/// <summary>The <c>Link</c> that the project gave a file.</summary>
-/// <param name="Path">The file path.</param>
-/// <param name="Link">Where the file belongs in the project.</param>
-internal readonly record struct FileLink(string Path, string Link);
 
 /// <summary>Stable pipeline step names used by cacheability tests (research §8).</summary>
 internal static class TrackingNames

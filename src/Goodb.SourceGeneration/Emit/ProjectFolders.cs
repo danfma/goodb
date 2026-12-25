@@ -12,26 +12,30 @@ internal static class ProjectFolders
 {
     public static IReadOnlyList<string> Of(string? projectDir, string filePath, string? link)
     {
-        // Without a project folder, or for a path relative to it, the path says where the file is in the project.
+        // A relative path says by itself where the file is in the project.
         var whole = Folders(filePath);
-        var isInProject = !IsRooted(filePath);
+        var isRelative = !IsRooted(filePath);
+        var hasProject = !string.IsNullOrEmpty(projectDir);
 
-        if (string.IsNullOrEmpty(projectDir))
+        if (isRelative && !hasProject)
         {
             return whole;
         }
 
         if (Resolved(whole) is { } folders)
         {
-            if (isInProject)
+            if (isRelative)
             {
                 return folders;
             }
 
             // Folder by folder, so that '/a/App' does not hold '/a/AppShared'.
-            var project = Resolved(Segments(projectDir!)) ?? [];
+            var project = hasProject ? Resolved(Segments(projectDir!)) : null;
 
-            if (folders.Take(project.Count).SequenceEqual(project, StringComparer.Ordinal))
+            if (
+                project is not null
+                && folders.Take(project.Count).SequenceEqual(project, StringComparer.Ordinal)
+            )
             {
                 return [.. folders.Skip(project.Count)];
             }

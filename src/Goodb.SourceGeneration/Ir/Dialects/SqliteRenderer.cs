@@ -143,6 +143,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
             NegateExpr negation => IsFlat(negation.Operand),
             ArithmeticExpr sum => IsFlat(sum.Left) && IsFlat(sum.Right),
             CoalesceExpr coalesce => IsFlat(coalesce.Value) && IsFlat(coalesce.Fallback),
+            TextFunctionExpr { Function: TextFunction.Length } length => IsFlat(length.Text),
             _ => false,
         };
 

@@ -27,7 +27,7 @@ internal static class ProjectSchema
 
         try
         {
-            RequireSameRelease(built);
+            AbstractionsCompatibility.RequireSameRelease(built);
 
             var project = context.LoadFromAssemblyPath(built.AssemblyPath);
 
@@ -42,7 +42,7 @@ internal static class ProjectSchema
 
             foreach (var assembly in holders.Prepend(project))
             {
-                RequireSameAbstractions(assembly);
+                AbstractionsCompatibility.RequireSameNumbers(assembly);
                 RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
             }
 
@@ -85,55 +85,4 @@ internal static class ProjectSchema
             .AssemblyReferences.Select(x => metadata.GetAssemblyReference(x).Name)
             .Any(x => metadata.GetString(x) == ProjectLoadContext.Shared.Name);
     }
-
-    // The copy the project would run with: two previews of one version have the same numbers in their assemblies.
-    private static void RequireSameRelease(BuiltProject built)
-    {
-        var copy = built.Dependencies.FirstOrDefault(x =>
-            Path.GetFileNameWithoutExtension(x) == ProjectLoadContext.Shared.Name
-        );
-
-        if (copy is null)
-        {
-            return;
-        }
-
-        var other = ReleaseVersion.OfFile(copy);
-        var own = ReleaseVersion.Of(typeof(SchemaSnapshotRegistry).Assembly);
-
-        if (other != own)
-        {
-            throw OtherVersion(built.Project.Name, other.ToString(), own.ToString());
-        }
-    }
-
-    // An assembly may have been built against other numbers than the copy it runs with.
-    private static void RequireSameAbstractions(Assembly assembly)
-    {
-        var other = assembly
-            .GetReferencedAssemblies()
-            .FirstOrDefault(x =>
-                x.Name == ProjectLoadContext.Shared.Name
-                && x.Version != ProjectLoadContext.Shared.Version
-            );
-
-        if (other is not null)
-        {
-            throw OtherVersion(
-                assembly.GetName().Name!,
-                $"{other.Version}",
-                $"{ProjectLoadContext.Shared.Version}"
-            );
-        }
-    }
-
-    private static CommandFailedException OtherVersion(
-        string builtName,
-        string other,
-        string own
-    ) =>
-        new(
-            $"'{builtName}' was built against Goodb.Abstractions {other}, and this tool has {own}. "
-                + "Use a tool and packages of the same version."
-        );
 }

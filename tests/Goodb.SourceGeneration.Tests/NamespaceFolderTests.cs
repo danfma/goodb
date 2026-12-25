@@ -58,6 +58,20 @@ public sealed class NamespaceFolderTests
         await Assert.That(namespaces).IsEquivalentTo([expected]);
     }
 
+    // The .NET SDK always says where the project is; without it a full path does not tell which folders are its own.
+    [Test]
+    [Arguments(null, "Root.App")]
+    [Arguments("Shared/app.goql", "Root.Shared.App")]
+    public async Task A_full_path_without_a_project_folder_gives_no_folder_of_the_machine(
+        string? link,
+        string expected
+    )
+    {
+        var namespaces = NamespacesOf(string.Empty, ("/home/someone/app.goql", link));
+
+        await Assert.That(namespaces).IsEquivalentTo([expected]);
+    }
+
     [Test]
     public async Task A_link_does_not_move_a_file_of_the_project()
     {

@@ -25,6 +25,8 @@ internal readonly record struct ReleaseVersion
     public static ReleaseVersion OfFile(string path) =>
         From(FileVersionInfo.GetVersionInfo(path).ProductVersion);
 
+    public static implicit operator string(ReleaseVersion self) => self.Value;
+
     public override string ToString() => Value;
 
     private static ReleaseVersion From(string? informationalVersion)
