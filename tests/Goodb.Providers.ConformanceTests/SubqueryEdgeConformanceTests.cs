@@ -463,12 +463,7 @@ public sealed class SubqueryAliasConformanceTests
         var counted = await session.CountOfAPageInsideBesideACollection().ToListAsync();
 
         await Assert
-            .That(
-                string.Join(
-                    "|",
-                    counted.Select(x => $"{x.Id} {x.N} {string.Join(",", x.All)}")
-                )
-            )
+            .That(string.Join("|", counted.Select(x => $"{x.Id} {x.N} {string.Join(",", x.All)}")))
             .IsEqualTo("1 1 1,2,3|2 1 4,5|3 0 ");
     }
 
@@ -487,9 +482,7 @@ public sealed class SubqueryAliasConformanceTests
             .That(
                 string.Join(
                     "|",
-                    selected.Select(x =>
-                        $"{x.Id} {x.A} {x.B} {x.Code} {string.Join(",", x.All)}"
-                    )
+                    selected.Select(x => $"{x.Id} {x.A} {x.B} {x.Code} {string.Join(",", x.All)}")
                 )
             )
             .IsEqualTo("1 n! n! n 1,2,3|2 s! s! s 4,5|3 n! n! n ");
