@@ -38,6 +38,44 @@ public sealed class DifferentialConformanceTests
             .IsEqualTo("1:True 2:False");
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_text_compares_as_text_around_a_decimal_comparison(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        string[] codes = ["1.0", "1.00", "10", "9", "-x"];
+
+        for (var i = 0; i < codes.Length; i++)
+        {
+            await session.AddCode(i + 1, 1m, codes[i]);
+        }
+
+        await Assert.That(await Ids(session.CodesPicked("1"))).IsEqualTo("");
+        await Assert.That(await Ids(session.CodesInPickedOrder())).IsEqualTo("5 1 2 3 4");
+        await Assert.That(await Ids(session.CodesPickedOnTheRight("1"))).IsEqualTo("");
+        await Assert.That(await Ids(session.CodesPickedInLiterals())).IsEqualTo("4");
+        await Assert.That(await Ids(session.CodesPickedIn(["1", "10"]))).IsEqualTo("3");
+        await Assert.That(await Ids(session.CodesPickedByListedPrice("1"))).IsEqualTo("");
+        await Assert.That(await Ids(session.CodesJoined("1"))).IsEqualTo("");
+        await Assert.That(await Ids(session.CodesPricedAndNamed("9"))).IsEqualTo("1 2 3 4 5");
+
+        var flags = await session.CodeFlags("1.0").ToListAsync();
+
+        await Assert
+            .That(string.Join(" ", flags.Select(x => $"{x.Id}:{x.Same}:{x.Cheap}")))
+            .IsEqualTo("1:True:True 2:False:True 3:False:True 4:False:True 5:False:True");
+
+        await Assert.That(await session.RenamePicked("1", "gone")).IsEqualTo(0);
+        await Assert.That(await session.RenamePicked("9", "nine")).IsEqualTo(1);
+        await Assert.That(await session.DeletePicked("1")).IsEqualTo(0);
+        await Assert.That(await session.DeletePicked("nine")).IsEqualTo(1);
+    }
+
+    private static async Task<string> Ids(IAsyncEnumerable<Ticketing> codes) =>
+        string.Join(" ", (await codes.ToListAsync()).Select(x => x.Id));
+
     private static async Task<string> Ids(IAsyncEnumerable<Phrase> phrases) =>
         string.Join(" ", (await phrases.ToListAsync()).Select(x => x.Id));
 }
