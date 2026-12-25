@@ -10,26 +10,18 @@ namespace Goodb.SourceGeneration.Tests;
 public sealed class ReferenceKeyTests
 {
     [Test]
-    [Arguments("entity Target { name: String; }")]
-    [Arguments("@primary(a, b) entity Target { a: Int; b: Int; }")]
-    public async Task Reference_to_an_entity_without_a_single_key_still_emits_its_mutation(
-        string target
-    )
+    public async Task Reference_to_an_entity_without_a_key_does_not_take_the_generator_down()
     {
         var result = Run(
-            $$"""
-            {{target}}
+            """
+            entity Target { name: String; }
             entity Owner { @primary id: Int; target: Target; }
             mutation link(id: Int, target: Uuid) { insert Owner o { o.id = id o.target = target } }
             """
         );
 
         await Assert.That(result.Results[0].Exception).IsNull();
-        await Assert.That(result.Diagnostics).IsEmpty();
-
-        await Assert
-            .That(string.Concat(result.GeneratedTrees.Select(x => x.ToString())))
-            .Contains("INSERT INTO \"app\".\"owner\"");
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM166"]);
     }
 
     [Test]

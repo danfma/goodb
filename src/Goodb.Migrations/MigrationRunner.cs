@@ -258,7 +258,7 @@ public static class MigrationRunner
 
             if (recorded.Any(x => x.Id == migration.Id))
             {
-                await db.RollbackAsync(ct).ConfigureAwait(false);
+                await db.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
 
                 return (false, DetectDivergence(chain, recorded));
             }
@@ -280,7 +280,7 @@ public static class MigrationRunner
                         && statement.ForeignKey is { } foreignKey
                     )
                 {
-                    await db.RollbackAsync(ct).ConfigureAwait(false);
+                    await db.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
 
                     return (false, Orphans(migration, foreignKey, exception.Message));
                 }
@@ -292,7 +292,8 @@ public static class MigrationRunner
         }
         catch
         {
-            await db.RollbackAsync(ct).ConfigureAwait(false);
+            // Not with the token of the call, which may be what stopped it.
+            await db.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
 

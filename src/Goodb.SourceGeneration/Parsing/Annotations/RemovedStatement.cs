@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="Name">The name of the constraint or annotation.</param>
 /// <param name="Constraint">What a <c>constraint</c> declares, or <see langword="null"/>.</param>
 /// <param name="Column">The column that <c>annotation column("…")</c> named.</param>
-/// <param name="NewText">The annotation that says the same.</param>
+/// <param name="NewText">The annotation that says the same, or empty when there is nothing to write.</param>
 /// <param name="Location">Where the name stands.</param>
 internal sealed record RemovedStatement(
     string Name,
@@ -20,6 +20,9 @@ internal sealed record RemovedStatement(
     Diagnostics.LocationInfo Location
 )
 {
+    /// <summary>Whether no annotation has the name, so that none says what this said.</summary>
+    public bool HasNoAnnotation => AnnotationCatalog.Find(Name) is null;
+
     /// <summary>Whether the next tokens are such a statement, and not a member called <c>constraint</c>.</summary>
     public static bool StartsAt(TokenStream tokens) =>
         (tokens.IsKeyword("constraint") || tokens.IsKeyword("annotation"))
@@ -77,7 +80,7 @@ internal sealed record RemovedStatement(
                 )
                 : null,
             column,
-            column?.Length == 0
+            column?.Length == 0 || AnnotationCatalog.Find(name.Text) is null
                 ? string.Empty
                 : Written(name.Text, arguments, expressionText, targets, sqlName),
             location

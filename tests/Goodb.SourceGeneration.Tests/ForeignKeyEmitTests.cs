@@ -34,12 +34,8 @@ public sealed class ForeignKeyEmitTests
     }
 
     [Test]
-    [Arguments("entity Target { name: String; }")]
-    [Arguments("@primary(a, b) entity Target { a: Int; b: Int; }")]
     [Arguments("abstract entity Target { @primary id: Int; }")]
-    public async Task Reference_without_a_table_and_a_single_column_key_is_no_foreign_key(
-        string target
-    )
+    public async Task Reference_to_an_abstract_entity_is_no_foreign_key(string target)
     {
         var generated = Generate(
             $$"""

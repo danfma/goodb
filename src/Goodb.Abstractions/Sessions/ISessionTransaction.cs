@@ -27,6 +27,7 @@ public interface ISessionTransaction : IAsyncDisposable
     /// <returns>A task that completes when committed.</returns>
     /// <exception cref="InvalidOperationException">
     /// The transaction has already completed, a call inside it failed, or a rollback gave up the commit while it waited.
+    /// Or another commit of it still waits: the transaction has not ended then, and that commit ends it.
     /// </exception>
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 
@@ -34,7 +35,9 @@ public interface ISessionTransaction : IAsyncDisposable
     /// <remarks>
     /// Made while <see cref="CommitAsync"/> waits for a lock, it gives that commit up: the commit then fails. The
     /// commit may already have won, and its result says which of the two happened. Not every provider takes this
-    /// second call: one that refuses it throws the exception of its driver, and the commit goes on.
+    /// second call: one that refuses it throws the exception of its driver, and the commit goes on. The transaction
+    /// then stays active until that commit ends it, whether it succeeds or fails, also when the refused rollback is that of
+    /// disposing the transaction: await the commit before going on.
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>

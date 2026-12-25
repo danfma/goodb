@@ -14,6 +14,7 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(444234163298)";
 
     private NpgsqlTransaction? _transaction;
+    private volatile CommitProgress _commit;
 
     public DialectId Dialect => DialectId.PostgreSql;
 
@@ -38,13 +39,22 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
             return;
         }
 
+        // Refused here: the finally of a second commit would drop the transaction of the first.
+        if (
+            Interlocked.CompareExchange(ref _commit, CommitProgress.Running, CommitProgress.None)
+            != CommitProgress.None
+        )
+        {
+            throw new InvalidOperationException("The transaction is already being committed.");
+        }
+
         try
         {
             await _transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            await EndTransactionAsync().ConfigureAwait(false);
+            await LeaveCommitAsync().ConfigureAwait(false);
         }
     }
 
@@ -55,14 +65,22 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
             return;
         }
 
+        // The driver refuses a rollback while a commit waits. That commit goes on, so the transaction is still the
+        // one of this session: dropping it would not undo it. Asked before the call, for the commit may end before the
+        // filter below runs.
+        var commitIsWaiting = _commit != CommitProgress.None;
+
         try
         {
             await _transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
         }
-        finally
+        catch when (!commitIsWaiting)
         {
             await EndTransactionAsync().ConfigureAwait(false);
+            throw;
         }
+
+        await EndTransactionAsync().ConfigureAwait(false);
     }
 
     public async ValueTask<int> ExecuteAsync(
@@ -94,6 +112,19 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
 
     public async ValueTask DisposeAsync()
     {
+        // The driver refuses to close a connection while a commit waits on it, and never gives it back to the pool
+        // then: that commit closes it when it ends.
+        if (
+            Interlocked.CompareExchange(
+                ref _commit,
+                CommitProgress.RunningForADisposedSession,
+                CommitProgress.Running
+            ) != CommitProgress.None
+        )
+        {
+            return;
+        }
+
         try
         {
             await EndTransactionAsync().ConfigureAwait(false);
@@ -101,6 +132,23 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         finally
         {
             await connection.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask LeaveCommitAsync()
+    {
+        try
+        {
+            await EndTransactionAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            var progress = Interlocked.Exchange(ref _commit, CommitProgress.None);
+
+            if (progress == CommitProgress.RunningForADisposedSession)
+            {
+                await connection.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 
@@ -124,5 +172,12 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         command.Transaction = _transaction;
         statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
         return command;
+    }
+
+    private enum CommitProgress
+    {
+        None,
+        Running,
+        RunningForADisposedSession,
     }
 }

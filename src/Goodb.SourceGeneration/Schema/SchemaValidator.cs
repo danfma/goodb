@@ -53,9 +53,7 @@ internal static class SchemaValidator
             ValidateConstraints(entity, members, diagnostics);
         }
 
-        diagnostics.AddRange(
-            entities.Where(x => !x.IsAbstract).SelectMany(FilledMemberRules.Problems)
-        );
+        diagnostics.AddRange(FilledMemberRules.Problems(entities));
         diagnostics.AddRange(entities.Where(x => !x.IsAbstract).SelectMany(UnusableTypeName));
 
         diagnostics.AddRange(
@@ -70,6 +68,7 @@ internal static class SchemaValidator
         );
         diagnostics.AddRange(ReferencesToAbstract(entities));
         diagnostics.AddRange(CollectionRules.Problems(entities));
+        diagnostics.AddRange(ReferencesWithoutOneColumnKey(entities));
 
         return diagnostics;
     }
@@ -118,6 +117,79 @@ internal static class SchemaValidator
                 new EquatableArray<string>([x.Name, x.TargetEntity])
             ))
             .Distinct();
+    }
+
+    // A reference is one column, which holds a key of one member: it cannot hold several, and there is nothing to hold
+    // without any. One that is inherited is reported once, where it is declared.
+    private static IEnumerable<DiagnosticInfo> ReferencesWithoutOneColumnKey(
+        IReadOnlyList<EntityModel> entities
+    ) =>
+        entities
+            .SelectMany(EntityColumns.ToOne)
+            .SelectMany(x => Unholdable(x, entities))
+            .Distinct();
+
+    // An abstract target is refused for that (ORM096), and a missing one for that (ORM002).
+    private static IEnumerable<DiagnosticInfo> Unholdable(
+        ReferenceModel reference,
+        IReadOnlyList<EntityModel> entities
+    )
+    {
+        var target = entities.FirstOrDefault(x =>
+            !x.IsAbstract && x.Name == reference.TargetEntity
+        );
+
+        if (target is null)
+        {
+            yield break;
+        }
+
+        var key = EntityColumns.KeyMemberNames(target);
+
+        if (key.Count > 1)
+        {
+            yield return HeldByNoColumn(reference, target, key, entities);
+        }
+        else if (key.Count == 0)
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.KeylessReference,
+                reference.TargetLocation,
+                new EquatableArray<string>([reference.Name, target.Name])
+            );
+        }
+    }
+
+    private static DiagnosticInfo HeldByNoColumn(
+        ReferenceModel reference,
+        EntityModel target,
+        IReadOnlyList<string> key,
+        IReadOnlyList<EntityModel> entities
+    )
+    {
+        var optional = reference.IsRequired ? string.Empty : "?";
+
+        // A part of the key can be a reference, held by a value of the type of the key it refers to.
+        var members = EntityColumns.ConstraintMembers(
+            target,
+            EntityColumns.KeyTypes(entities),
+            NamingConvention.Verbatim
+        );
+
+        var values = key.Select(name => members.FirstOrDefault(x => x.Name == name))
+            .Where(x => x is not null)
+            .Select(x => $"{reference.Name}_{x!.Name}: {x.DslType}{optional};");
+
+        return new DiagnosticInfo(
+            DiagnosticDescriptors.CompositeKeyReference,
+            reference.TargetLocation,
+            new EquatableArray<string>([
+                reference.Name,
+                target.Name,
+                string.Join(", ", key),
+                string.Join(" ", values),
+            ])
+        );
     }
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).

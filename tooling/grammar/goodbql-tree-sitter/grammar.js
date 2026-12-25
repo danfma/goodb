@@ -36,9 +36,10 @@ module.exports = grammar({
     // `@name` or `@name(arguments)`, in front of what it describes.
     _annotations: $ => repeat1($.annotation),
 
+    // The name is glued to its '@', as the compiler reads it.
     annotation: $ => seq(
       '@',
-      field('name', $.identifier),
+      field('name', alias(token.immediate(/[a-zA-Z_][a-zA-Z0-9_]*/), $.identifier)),
       optional($.argument_list),
     ),
 

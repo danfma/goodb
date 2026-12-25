@@ -130,6 +130,16 @@ The generated method declares the parameters in the order of the unit, so every 
 From the tightest to the loosest: `.member` and `.Method()`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and
 `like`, which do not chain); `&&`; `||`; `??`; `c ? a : b`. Parentheses group.
 
+How far an expression goes is limited, so that the compiler and both databases can run it, in `where`, `select`, assignments,
+`order by` and `check` alike (`ORM001`):
+
+- parentheses, `!`, signs, `??`, `?:` and the arguments of a method nest at most 128 deep;
+- a chain such as `a && b && c`, `a + b + c` or `a.Trim().Trim()` makes an expression at most 512 levels deep, so about 500
+  operations in a row. A longer list of values is written `x in [...]` or passed as a list parameter.
+
+The limits are those of one expression. Repeated `where` clauses are joined by `AND` and not counted together, and SQLite
+refuses a statement whose conditions are more than 1000 levels deep.
+
 | Form | Meaning |
 | --- | --- |
 | `==` `!=` `<` `<=` `>` `>=` | Comparison of members, parameters and literals of compatible types. |
@@ -289,6 +299,8 @@ The result is a tree of immutable records: `Writer` is a nested record, nullable
 `IReadOnlyList`, empty when there are no elements. Every value reads exactly as it does through the entity.
 
 - The elements of a collection come in no particular order.
+- A shape is nested at most 32 deep, and a member path such as `a.writer.name` has at most 32 members after the alias
+  (`ORM001`).
 - An element can select references at any depth, but not another collection (`ORM037`).
 - The collection's entity needs one reference back to the owner, such as `Tag.article`: without any (`ORM038`) or with several
   (`ORM039`), its elements cannot be told.

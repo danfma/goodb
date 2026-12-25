@@ -89,13 +89,25 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 - Every constraint takes `name: "…"`, the name of the constraint in the database. Named arguments come last.
 - Constraints and `@column` of an abstract entity are inherited, and so are the constraints of a custom scalar.
   `@table` is not: an abstract entity has no table.
-- A composite primary key may name required references, along with other members. It has no foreign key referring to it
-  and no identity equality. A key of one reference is not supported.
+- A composite primary key may name required references, along with other members. No single reference can refer to it
+  (`ORM165`), and it has no identity equality. A key of one reference is not supported.
 - Only `@check`, and `@unique` over an entity, may be written twice on one declaration.
 - A `query`, a `mutation` and a `group` have no annotation yet.
 
 Errors: `ORM036` an annotation where it has no meaning, `ORM106` an unknown one, `ORM107` a repeated one, `ORM108` one
 with nothing after it, `ORM109` wrong arguments.
+
+### Texts In An Annotation
+
+A text in a schema goes to the database as it is written. The only escape is `\"`: a backslash followed by anything else
+is a backslash and that character, so `@default("a\nb")` holds the four characters `a`, `\`, `n`, `b`. A unit is
+different and reads `\"`, `\\`, `\n`, `\r` and `\t` ([queries and mutations](queries-and-mutations.md)).
+
+A schema does not decode them because its texts are the definition of the database. `@regex` and `@check` carry patterns
+whose backslashes mean something to the database, one rule holds for every text of a schema, so that a `@check` and a
+`@default` say the same value with the same text, and decoding would silently change the columns and constraints of an
+existing database. To put a line break in a value, write it as a line break inside the quotes. A line that ends in
+`CR LF` puts both characters in the value.
 
 ### From The Earlier Syntax
 
@@ -418,7 +430,8 @@ about that member alone, so `@unique(a, b)` or `@primary(a, b)` there is `ORM036
 
 A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
 `ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number (but not a `Decimal` with a `Float` or a `Double`), and
-`String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`.
+`String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`. A `check` nests and chains only as far as
+any [expression](queries-and-mutations.md#predicates) does.
 
 ## Tables The Build Refuses
 
@@ -555,7 +568,8 @@ and ends in a hash). The column has the type of the key. So a write that refers 
 that does not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`). `on delete`
 cannot be chosen.
 
-A reference to an entity with a composite key, to one without a key, or to an abstract entity has no foreign key.
+A reference holds the key of its target, so a single reference to an entity without a key is a build error (`ORM166`): mark a
+member of the target with `@primary`, or declare a value member instead. A reference to an abstract entity is an error too (`ORM096`).
 
 - **No index on PostgreSQL.** PostgreSQL does not index the referencing column by itself, and Goodb does not create the index.
   Without it, a filter by the reference, a collection read, and the delete of a referenced row scan the table. Create it
@@ -592,6 +606,33 @@ was typed `Uuid`) is reported by `migration create` as a change to make by hand.
 **SQLite** cannot add a constraint to a table that exists, and `dry-run` reports it as unsupported. To get the foreign keys,
 [rebuild the table](https://www.sqlite.org/lang_altertable.html#otheralter); the same query, with `"app.article"` and
 `"app.author"`, finds the rows that would break them.
+
+### A Composite Key Cannot Be Referred To
+
+A reference is one column, so it cannot hold a primary key of several members: a single reference to such an entity is a build
+error (`ORM165`). Declare the members of the key as value members instead:
+
+```dql
+@primary(row, column)
+entity Slot {
+  row: Int;
+  column: Int;
+}
+
+@unique(slot_row, slot_column)
+entity Reservation {
+  @primary id: Uuid;
+  slot_row: Int;
+  slot_column: Int;
+}
+```
+
+A navigation cannot use those members yet, and the database does not check that they name a row that exists. A collection
+is read through the reference of its elements, so an entity with a composite key has no collection of its own either. It can be
+the element of a collection of an entity with a key of one column.
+
+Earlier versions built such a reference as a `uuid` column that could never hold the key. In a database that has that
+column, replacing the reference with the value members is, to `migration create`, one column dropped and others added.
 
 ## Collections
 

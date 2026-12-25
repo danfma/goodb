@@ -38,6 +38,35 @@ public sealed class ConstraintMigrationConformanceTests
         await Assert.That(await database.QueryAsync(ColumnNames)).IsEquivalentTo(OnlyId);
     }
 
+    [Test]
+    public async Task A_check_that_changes_its_expression_is_replaced()
+    {
+        await using var database = await MigratedDatabase.CreateAsync();
+        database.Capture(Checked("\"age\" < 100"));
+        await database.ApplyAsync();
+
+        database.Capture(Checked("\"age\" < 10"));
+        var result = await database.ApplyAsync(allowDestructive: true);
+
+        await Assert.That(result.Refusal).IsNull();
+
+        await Assert
+            .That(
+                await database.QueryAsync(
+                    "SELECT conname || ': ' || pg_get_constraintdef(oid) FROM pg_constraint "
+                        + "WHERE conrelid = 'app.member'::regclass AND contype = 'c' ORDER BY 1"
+                )
+            )
+            .IsEquivalentTo(["age_limit: CHECK ((age < 10))", "age_positive: CHECK ((age >= 0))"]);
+    }
+
+    private static SchemaSnapshot Checked(string limit) =>
+        Members(
+            [Id, Code, Age],
+            new(ConstraintSnapshotKind.Check, "age_positive", [], "\"age\" >= 0"),
+            new(ConstraintSnapshotKind.Check, "age_limit", [], limit)
+        );
+
     private static SchemaSnapshot Members(
         IReadOnlyList<ColumnSnapshot> columns,
         params ConstraintSnapshot[] constraints

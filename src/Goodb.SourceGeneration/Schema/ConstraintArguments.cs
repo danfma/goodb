@@ -118,7 +118,6 @@ internal static class ConstraintArguments
                 GoodbType.From(dslType)
             ),
             "Char" => text.Length == 1,
-            "JsonText" => JsonDocumentText.IsValid(text),
             _ => true,
         };
 
@@ -139,7 +138,7 @@ internal static class ConstraintArguments
                 && RealLiteral.IsInRange(argument.Value, dslType),
             "String" or "Char" => argument.IsString,
             "Bool" => !argument.IsString && argument.Value is "true" or "false",
-            "Json" => argument.IsString && JsonDocumentText.IsValid(argument.Value),
+            "Json" or "JsonText" => argument.IsString && JsonDocumentText.IsValid(argument.Value),
             _ => true,
         };
 
@@ -148,7 +147,7 @@ internal static class ConstraintArguments
         {
             "String" or "Char" => "write it in quotes",
             "Bool" => "write true or false",
-            "Json" => "write a JSON document in quotes",
+            "Json" or "JsonText" => "write a JSON document in quotes",
             "Uuid" => "write a Uuid in quotes",
             "Date" => "write \"yyyy-MM-dd\"",
             "Time" => "write \"HH:mm:ss\"",

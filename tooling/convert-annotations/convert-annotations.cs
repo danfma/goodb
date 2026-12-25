@@ -527,7 +527,7 @@ internal sealed class NewAnnotations(string text, Findings findings)
     {
         if (!statement.IsConstraint)
         {
-            return statement.Arguments is [var (_, column), ..] && column.Kind == Lexeme.Text
+            return statement.Arguments is [var (_, column)] && column.Kind == Lexeme.Text
                 ? Column(statement, column)
                 : Refuse(statement, "takes one text");
         }
@@ -575,6 +575,15 @@ internal sealed class NewAnnotations(string text, Findings findings)
     private List<string>? Values(Statement statement)
     {
         var arguments = statement.Arguments;
+
+        // Where a value is missing, what stands there instead would be written as one.
+        if (arguments.Any(x => x.Value.Kind == Lexeme.Punctuation))
+        {
+            Refuse(statement, "has an argument that is no value");
+
+            return null;
+        }
+
         var byPlace = arguments.All(x => x.Name is null);
 
         string[] bounds = statement.Name switch
@@ -904,7 +913,7 @@ internal sealed class GoqlDocument
                     $"'{_code[i].Value}: {_code[i + 2].Value} {{}}' outside an entity: if it is a member, end it in ';'"
                 );
             }
-            else if (_old.StartsAt(i))
+            else if (_old.StartsAt(i) && (_old.Read(i) is not null || HasArgumentsOrEnd(i)))
             {
                 // Its entity is not in this text, so there is nowhere to move it to.
                 _findings.Leave(
@@ -1174,6 +1183,10 @@ internal sealed class GoqlDocument
         return _code.Is(open, "{")
             && (_old.StartsAt(open + 1) || (_code.Is(open + 1, "}") && _code.IsInEntityBody(name)));
     }
+
+    // What tells an old form that cannot be read, such as one without its ';', from the words of a sentence.
+    private bool HasArgumentsOrEnd(int keyword) =>
+        _code.Is(keyword + 2, "(") || _code.Is(keyword + 2, ";");
 
     // Not converted, as other things are written so; said, as a member in a fragment is written so too.
     private bool IsEmptyBlockOfValueType(int name)

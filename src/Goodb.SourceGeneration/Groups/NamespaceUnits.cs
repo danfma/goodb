@@ -69,7 +69,7 @@ internal sealed record NamespaceUnits(
                         (file, unit) => new PlacedUnit(unit, file.FilePath)
                     ),
                 ],
-                // One declared twice is ORM013.
+                // One declared twice is ORM013, and two modules that give one namespace an entity each are ORM131.
                 entities[x.Key]
                     .GroupBy(e => e.Name, System.StringComparer.Ordinal)
                     .ToDictionary(

@@ -13,6 +13,10 @@ namespace Goodb.SourceGeneration.Parsing;
 /// caller reads next. A <c>check</c> has no calls, <c>like</c>, <c>??</c> or <c>?:</c>, so <paramref name="inCheck"/>
 /// says so. It alone has <c>&amp; |</c>, which bind between comparison and <c>+ -</c> as in both databases, and
 /// the prefixes <c>~</c> and <c>+</c>.
+/// <para>
+/// What reads an expression afterwards recurses over its tree, and a stack overflow takes the compiler down, so here
+/// how deep an expression nests and how long its chains are is limited, for every place that reads one.
+/// </para>
 /// </summary>
 internal sealed class ExpressionParser(
     string filePath,
@@ -24,6 +28,18 @@ internal sealed class ExpressionParser(
     bool inCheck
 )
 {
+    // Parentheses, signs, '?:', '??' and the arguments of a method: each level takes a dozen frames of the stack.
+    private const int MaxNesting = 128;
+
+    // A chain such as 'a && b && c' is one level of the tree per link. SQLite refuses a tree deeper than 1000, and what
+    // is written around an expression adds levels of its own.
+    private const int MaxHeight = 512;
+
+    /// <summary>The members after the alias in a path such as <c>a.writer.name</c>, each of which is a join.</summary>
+    public const int MaxPathMembers = 32;
+
+    private int _nesting;
+
     /// <summary>The index of the first token after what was parsed.</summary>
     public int Position { get; private set; } = position;
 
@@ -32,7 +48,21 @@ internal sealed class ExpressionParser(
     private Token Next => tokens[System.Math.Min(Position + 1, tokens.Count - 1)];
 
     /// <summary>Returns the expression, or <see langword="null"/> after reporting why there is none.</summary>
-    public Expression? Parse() => inCheck ? ParseOr() : ParseChoice();
+    public Expression? Parse()
+    {
+        var expression = ParseWhole();
+
+        // What is written around a chain adds levels to it that no link counts.
+        return expression is null || expression.Height() <= MaxHeight ? expression : TooHigh();
+    }
+
+    private Expression? ParseWhole() => inCheck ? ParseOr() : ParseChoice();
+
+    private Expression? TooHigh() =>
+        Fail(
+            Current,
+            $"the chain of operations is too long: an expression is at most {MaxHeight} levels deep"
+        );
 
     private Expression? ParseChoice()
     {
@@ -44,7 +74,7 @@ internal sealed class ExpressionParser(
         }
 
         var location = Take();
-        var then = ParseChoice();
+        var then = Nested(ParseChoice);
 
         if (then is null)
         {
@@ -60,7 +90,7 @@ internal sealed class ExpressionParser(
         }
 
         Position++;
-        var otherwise = ParseChoice();
+        var otherwise = Nested(ParseChoice);
 
         return otherwise is null
             ? null
@@ -77,7 +107,7 @@ internal sealed class ExpressionParser(
         }
 
         var location = Take();
-        var right = ParseCoalesce();
+        var right = Nested(ParseCoalesce);
 
         return right is null ? null : new CoalesceExpression(left, right, location);
     }
@@ -86,6 +116,8 @@ internal sealed class ExpressionParser(
     {
         var left = ParseAnd();
 
+        var chain = 0;
+
         while (left is not null && Current.Kind == TokenKind.PipePipe)
         {
             var location = Take();
@@ -93,7 +125,7 @@ internal sealed class ExpressionParser(
 
             left = right is null
                 ? null
-                : new LogicalExpression(LogicalOperator.Or, left, right, location);
+                : Link(new LogicalExpression(LogicalOperator.Or, left, right, location), ref chain);
         }
 
         return left;
@@ -103,6 +135,8 @@ internal sealed class ExpressionParser(
     {
         var left = ParseComparison();
 
+        var chain = 0;
+
         while (left is not null && Current.Kind == TokenKind.AmpAmp)
         {
             var location = Take();
@@ -110,7 +144,10 @@ internal sealed class ExpressionParser(
 
             left = right is null
                 ? null
-                : new LogicalExpression(LogicalOperator.And, left, right, location);
+                : Link(
+                    new LogicalExpression(LogicalOperator.And, left, right, location),
+                    ref chain
+                );
         }
 
         return left;
@@ -356,13 +393,17 @@ internal sealed class ExpressionParser(
     {
         var left = ParseAdditive();
 
+        var chain = 0;
+
         while (inCheck && left is not null && Current.Kind is TokenKind.Amp or TokenKind.Pipe)
         {
             var operation = Current.Kind == TokenKind.Amp ? BitOperator.And : BitOperator.Or;
             var location = Take();
             var right = ParseAdditive();
 
-            left = right is null ? null : new BitExpression(left, operation, right, location);
+            left = right is null
+                ? null
+                : Link(new BitExpression(left, operation, right, location), ref chain);
         }
 
         return left;
@@ -372,6 +413,8 @@ internal sealed class ExpressionParser(
     {
         var left = ParseMultiplicative();
 
+        var chain = 0;
+
         while (left is not null && AdditiveAt(Current) is { } operation)
         {
             var location = Take();
@@ -379,7 +422,7 @@ internal sealed class ExpressionParser(
 
             left = right is null
                 ? null
-                : new ArithmeticExpression(left, operation, right, location);
+                : Link(new ArithmeticExpression(left, operation, right, location), ref chain);
         }
 
         return left;
@@ -389,6 +432,8 @@ internal sealed class ExpressionParser(
     {
         var left = ParseUnary();
 
+        var chain = 0;
+
         while (left is not null && MultiplicativeAt(Current) is { } operation)
         {
             var location = Take();
@@ -396,7 +441,7 @@ internal sealed class ExpressionParser(
 
             left = right is null
                 ? null
-                : new ArithmeticExpression(left, operation, right, location);
+                : Link(new ArithmeticExpression(left, operation, right, location), ref chain);
         }
 
         return left;
@@ -411,7 +456,7 @@ internal sealed class ExpressionParser(
                 Current.Kind == TokenKind.Tilde ? PrefixOperator.Complement : PrefixOperator.Plus;
 
             var location = Take();
-            var prefixed = ParseUnary();
+            var prefixed = Nested(ParseUnary);
 
             return prefixed is null ? null : new PrefixExpression(operation, prefixed, location);
         }
@@ -419,7 +464,7 @@ internal sealed class ExpressionParser(
         if (Current.Kind == TokenKind.Minus && !Next.IsNumber)
         {
             var location = Take();
-            var negated = ParseUnary();
+            var negated = Nested(ParseUnary);
 
             return negated is null ? null : new NegationExpression(negated, location);
         }
@@ -453,33 +498,44 @@ internal sealed class ExpressionParser(
     private Expression? ParsePostfix()
     {
         var value = ParsePrimary();
+        var chain = 0;
 
-        while (!inCheck && value is not null)
+        while (value is not null && ContinuesPostfix(value))
         {
-            if (
-                Current.Kind == TokenKind.LeftParen
-                && value is NameExpression { Segments.Count: > 1 } name
-            )
-            {
-                value = ParseCall(Receiver(name), name.Segments[name.Segments.Count - 1]);
-            }
-            else if (Current.Kind == TokenKind.Dot && Next.Kind == TokenKind.Identifier)
-            {
-                Position++;
-                var member = new NameSegment(Current.Text, Take());
-
-                value =
-                    Current.Kind == TokenKind.LeftParen
-                        ? ParseCall(value, member)
-                        : new PropertyExpression(value, member.Text, member.Location);
-            }
-            else
-            {
-                break;
-            }
+            var next = ParsePostfixLink(value);
+            value = next is null ? null : Link(next, ref chain);
         }
 
         return value;
+    }
+
+    private bool ContinuesPostfix(Expression value) =>
+        !inCheck
+        && (
+            IsCallOfPath(value)
+            || (Current.Kind == TokenKind.Dot && Next.Kind == TokenKind.Identifier)
+        );
+
+    // The '(' after 'a.title.Trim', whose last name is the method.
+    private bool IsCallOfPath(Expression value) =>
+        Current.Kind == TokenKind.LeftParen && value is NameExpression { Segments.Count: > 1 };
+
+    // One call or property of 'value'.
+    private Expression? ParsePostfixLink(Expression value)
+    {
+        if (IsCallOfPath(value))
+        {
+            var path = (NameExpression)value;
+
+            return ParseCall(Receiver(path), path.Segments[path.Segments.Count - 1]);
+        }
+
+        Position++; // '.'
+        var member = new NameSegment(Current.Text, Take());
+
+        return Current.Kind == TokenKind.LeftParen
+            ? ParseCall(value, member)
+            : new PropertyExpression(value, member.Text, member.Location);
     }
 
     // What a method is called on: the path before its name.
@@ -498,7 +554,7 @@ internal sealed class ExpressionParser(
 
         while (Current.Kind != TokenKind.RightParen)
         {
-            var argument = ParseChoice();
+            var argument = Nested(ParseChoice);
 
             if (argument is null)
             {
@@ -570,7 +626,7 @@ internal sealed class ExpressionParser(
     {
         var open = Current;
         Position++;
-        var inner = Parse();
+        var inner = Nested(ParseWhole);
 
         if (inner is null)
         {
@@ -625,12 +681,49 @@ internal sealed class ExpressionParser(
 
             last = Current;
             segments.Add(new NameSegment(last.Text, Take()));
+
+            // The first segment is the alias.
+            if (segments.Count > MaxPathMembers + 1)
+            {
+                return Fail(
+                    last,
+                    $"a member path has at most {MaxPathMembers} members after the alias"
+                );
+            }
         }
 
         return new NameExpression(
             new EquatableArray<NameSegment>([.. segments]),
             TokenLocation.Between(filePath, first, last)
         );
+    }
+
+    // What is nested too deeply is left unread.
+    private Expression? Nested(System.Func<Expression?> parse)
+    {
+        if (_nesting == MaxNesting)
+        {
+            return Fail(Current, $"an expression nests at most {MaxNesting} deep");
+        }
+
+        _nesting++;
+        var expression = parse();
+        _nesting--;
+
+        return expression;
+    }
+
+    // 'chain' is how deep the tree of the chain read so far is. Its first link measures what it starts from, and every
+    // later one what it adds.
+    private Expression? Link(Expression link, ref int chain)
+    {
+        var children = link.Children.ToList();
+        var added = children.Skip(1).Select(x => x.Height()).DefaultIfEmpty(0).Max();
+        var start = chain == 0 ? children[0].Height() : chain;
+
+        chain = System.Math.Max(start, added) + 1;
+
+        return chain <= MaxHeight ? link : TooHigh();
     }
 
     // Whether the word can only be a name: not a path, and not a value of the language.

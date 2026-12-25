@@ -354,6 +354,11 @@ internal sealed class SchemaParser
     // Where the annotation that replaces a statement of an entity is written.
     private static string NewPlaceOf(string entity, string keyword, RemovedStatement removed)
     {
+        if (removed.HasNoAnnotation)
+        {
+            return $"nothing, as no annotation says '{removed.Name}'";
+        }
+
         if (keyword == "annotation")
         {
             return "nothing, as it had no effect on an entity";
@@ -717,7 +722,7 @@ internal sealed class SchemaParser
         var staying = new RemovedBlock([.. block.Statements.Except(refused)]);
         var text = $"'{Joined(annotations, staying)}scalar {name} extending {baseType};'";
 
-        return Without(text, refused, "a scalar");
+        return WithoutTheUnsaid(Without(text, refused, "a scalar"), block);
     }
 
     private static string Without(
@@ -728,6 +733,16 @@ internal sealed class SchemaParser
         refused.Count == 0
             ? text
             : $"{text}, without '{string.Join(" ", refused.Select(x => x.NewText))}', which {declaration} does not take";
+
+    // What no annotation says is not suggested, and is named so that nobody looks for it in the text to write.
+    private static string WithoutTheUnsaid(string text, RemovedBlock block)
+    {
+        var unsaid = block.Statements.Where(x => x.HasNoAnnotation).Select(x => x.Name).ToList();
+
+        return unsaid.Count == 0
+            ? text
+            : $"{text}, without '{string.Join(" ", unsaid)}', which no annotation says";
+    }
 
     // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
     // reference cannot take.
@@ -748,7 +763,7 @@ internal sealed class SchemaParser
         var moved = string.Join(" ", block.OfTheEntity().Select(x => x.NewText));
         var text = moved.Length == 0 ? member : $"{member} and '{moved}' before 'entity {entity}'";
 
-        return Without(text, refused, "a reference");
+        return WithoutTheUnsaid(Without(text, refused, "a reference"), block);
     }
 
     private void ParseCollectionReference(
@@ -874,9 +889,10 @@ internal sealed class SchemaParser
         {
             var location = _tokens.LocationOf(_tokens.Current);
 
-            if (RemovedDatabaseName.Read(_tokens, most: 1) is { } database)
+            // Without a name, with parentheses or not, it said nothing.
+            if (_tokens.IsKeyword("db"))
             {
-                var column = database.Names.Count > 0 ? database.Names[0] : null;
+                var column = ReadRemovedColumn();
 
                 statements.Add(
                     new RemovedStatement(
@@ -908,6 +924,18 @@ internal sealed class SchemaParser
         }
 
         return new RemovedBlock(statements);
+    }
+
+    private string? ReadRemovedColumn()
+    {
+        if (RemovedDatabaseName.Read(_tokens, most: 1) is { } database)
+        {
+            return database.Names.Count > 0 ? database.Names[0] : null;
+        }
+
+        _tokens.Advance();
+
+        return null;
     }
 
     private void ReportRemoved(LocationInfo location, string removed, string newText) =>

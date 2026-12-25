@@ -55,11 +55,20 @@ Generated namespaces are derived from:
 PascalCaseEachPart(RootNamespace + schema folders + module)
 ```
 
+A folder whose name is no C# identifier still gives one, much as MSBuild does for the default root namespace of a project:
+each character an identifier cannot hold becomes `_`, and a part that would start with a digit starts with `_`. So the files
+of `my folder (x)/` are in `….MyFolder_x_.<Module>`, and those of `2024/` in `…._2024.<Module>`. A space, `_` and `-` only
+separate words, as in any name, and a dot separates two parts of the namespace. Two folders that come to one name share the
+namespace.
+
 The quickstart sample uses:
 
 ```csharp
 using Goodb.Sample.Quickstart.Schema.App;
 ```
+
+Two modules whose names come to one C# namespace, such as `app_x` and `appX` in one folder, cannot both declare an entity
+of one name (`ORM131`).
 
 ## Query Results
 
