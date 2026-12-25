@@ -46,16 +46,11 @@ internal static class AnnotationReader
     {
         var name = tokens.Advance();
         var arguments = new List<AnnotationArgument>();
-        var expression = new List<CheckToken>();
+        var hasParentheses = tokens.Accept(TokenKind.LeftParen);
+        var expression = hasParentheses && name.Text == "check" ? ReadExpression(tokens) : [];
 
-        if (tokens.Accept(TokenKind.LeftParen))
+        if (hasParentheses)
         {
-            if (name.Text == "check")
-            {
-                expression = CheckExpressionReader.Read(tokens);
-                tokens.Accept(TokenKind.Comma);
-            }
-
             ReadArguments(tokens, arguments);
             tokens.Expect(TokenKind.RightParen, $"')' to close '@{name.Text}('");
         }
@@ -67,6 +62,20 @@ internal static class AnnotationReader
             tokens.TextFrom(at),
             tokens.LocationOf(name)
         );
+    }
+
+    // `name:` at the start is the named argument of a check that has no expression.
+    private static List<CheckToken> ReadExpression(TokenStream tokens)
+    {
+        if (tokens.Current.Kind == TokenKind.Identifier && tokens.Peek.Kind == TokenKind.Colon)
+        {
+            return [];
+        }
+
+        var expression = CheckExpressionReader.Read(tokens);
+        tokens.Accept(TokenKind.Comma);
+
+        return expression;
     }
 
     private static void ReadArguments(TokenStream tokens, List<AnnotationArgument> arguments)

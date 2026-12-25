@@ -117,7 +117,7 @@ internal static class SchemaValidator
         // Entity-level: the members named (ORM031) + the references of a check.
         foreach (var c in entity.Constraints)
         {
-            foreach (var target in c.Targets)
+            foreach (var target in c.Targets.Distinct(System.StringComparer.Ordinal))
             {
                 var member = members.FirstOrDefault(x => x.Name == target);
 
@@ -166,7 +166,7 @@ internal static class SchemaValidator
         EquatableArray<string> targets
     ) =>
         entity.Properties.Any(x => x.Name == member.Name)
-        || (targets.Count > 1 && !member.IsNullable);
+        || (targets.Distinct(System.StringComparer.Ordinal).Skip(1).Any() && !member.IsNullable);
 
     // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
     private static void CheckMemberRefs(

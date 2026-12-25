@@ -10,7 +10,13 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
     public IEnumerable<ConstraintModel> Constraints() =>
         Statements.Select(x => x.Constraint).OfType<ConstraintModel>();
 
-    /// <summary>The annotation of a statement <c>on (…)</c>, which belongs to the entity and not to the member.</summary>
-    public string? OfTheEntity() =>
-        Statements.FirstOrDefault(x => x.Constraint is { Targets.Count: > 0 })?.NewText;
+    /// <summary>The statements that belong to the entity: a key with <c>on (…)</c>.</summary>
+    public IReadOnlyList<RemovedStatement> OfTheEntity() => [.. Statements.Where(IsKeyOfTheEntity)];
+
+    /// <summary>The statements that stay with the member.</summary>
+    public RemovedBlock OfTheMember() => new([.. Statements.Where(x => !IsKeyOfTheEntity(x))]);
+
+    private static bool IsKeyOfTheEntity(RemovedStatement statement) =>
+        statement.Constraint
+            is { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: > 0 };
 }

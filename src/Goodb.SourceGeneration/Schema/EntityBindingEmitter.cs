@@ -151,7 +151,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} <= {Literal(Arg(c, "max", 0), property)}",
+                            $"{qcol} <= {Literal(Arg(c, 0), property)}",
                             table,
                             col,
                             "max"
@@ -162,7 +162,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} >= {Literal(Arg(c, "min", 0), property)}",
+                            $"{qcol} >= {Literal(Arg(c, 0), property)}",
                             table,
                             col,
                             "min"
@@ -173,7 +173,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} < {Literal(Arg(c, "max", 0), property)}",
+                            $"{qcol} < {Literal(Arg(c, 0), property)}",
                             table,
                             col,
                             "maxx"
@@ -184,7 +184,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} > {Literal(Arg(c, "min", 0), property)}",
+                            $"{qcol} > {Literal(Arg(c, 0), property)}",
                             table,
                             col,
                             "minx"
@@ -192,40 +192,19 @@ internal static class EntityBindingEmitter
 
                         break;
                     case ConstraintKind.MaxLength:
-                        AddCheck(
-                            result,
-                            c,
-                            $"length({qcol}) <= {Arg(c, "value", 0)}",
-                            table,
-                            col,
-                            "maxlen"
-                        );
+                        AddCheck(result, c, $"length({qcol}) <= {Arg(c, 0)}", table, col, "maxlen");
                         break;
                     case ConstraintKind.MinLength:
-                        AddCheck(
-                            result,
-                            c,
-                            $"length({qcol}) >= {Arg(c, "value", 0)}",
-                            table,
-                            col,
-                            "minlen"
-                        );
+                        AddCheck(result, c, $"length({qcol}) >= {Arg(c, 0)}", table, col, "minlen");
                         break;
                     case ConstraintKind.Length:
-                        AddCheck(
-                            result,
-                            c,
-                            $"length({qcol}) = {Arg(c, "value", 0)}",
-                            table,
-                            col,
-                            "len"
-                        );
+                        AddCheck(result, c, $"length({qcol}) = {Arg(c, 0)}", table, col, "len");
                         break;
                     case ConstraintKind.Range:
                         AddCheck(
                             result,
                             c,
-                            $"{qcol} >= {Literal(Arg(c, "min", 0), property)} AND {qcol} <= {Literal(Arg(c, "max", 1), property)}",
+                            $"{qcol} >= {Literal(Arg(c, 0), property)} AND {qcol} <= {Literal(Arg(c, 1), property)}",
                             table,
                             col,
                             "range"
@@ -438,33 +417,9 @@ internal static class EntityBindingEmitter
             )
         );
 
-    // Resolves a constraint argument by named key, then by positional index; "" when absent.
-    private static string Arg(ConstraintModel c, string name, int positional)
-    {
-        var pos = 0;
-        foreach (var a in c.Args)
-        {
-            if (a.Name == name)
-            {
-                return a.Value;
-            }
-        }
-
-        foreach (var a in c.Args)
-        {
-            if (a.Name is null)
-            {
-                if (pos == positional)
-                {
-                    return a.Value;
-                }
-
-                pos++;
-            }
-        }
-
-        return "0";
-    }
+    // The argument of a constraint at a place; "0" when absent.
+    private static string Arg(ConstraintModel c, int place) =>
+        c.Args.Count > place ? c.Args[place].Value : "0";
 
     // A value column; the optimistic-concurrency token (012) defaults to 0 (incremented on update).
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)

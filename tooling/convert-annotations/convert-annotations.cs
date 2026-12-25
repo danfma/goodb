@@ -177,286 +177,27 @@ internal sealed record Statement(
     int End
 );
 
-/// <summary>Finds the old forms of one GoodbQL text and says what replaces them.</summary>
-internal sealed class GoqlDocument
+/// <summary>The tokens of one GoodbQL text: the comments apart from the code.</summary>
+internal sealed class GoqlCode
 {
-    private readonly string _text;
     private readonly List<Token> _tokens;
     private readonly List<Token> _code;
-    private readonly List<Note> _notes;
-    private readonly List<Edit> _edits = [];
-    private readonly bool _inline;
 
-    private GoqlDocument(string text, bool inline, List<Note> notes)
+    public GoqlCode(string text)
     {
-        _text = text;
         _tokens = GoqlTokens.Of(text);
         _code = [.. _tokens.Where(x => x.Kind != Lexeme.Comment)];
-        _notes = notes;
-        _inline = inline || !text.Contains('\n');
     }
 
-    /// <summary>
-    /// The edits that turn <paramref name="text"/> into the new forms. With <paramref name="inline"/>, the annotations
-    /// of an entity go on its line, as a C# string of one line wants them.
-    /// </summary>
-    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
-    {
-        var document = new GoqlDocument(text, inline, notes);
-        document.Scan();
+    public int Count => _code.Count;
 
-        return document._edits;
-    }
+    public Token this[int i] => _code[i];
 
-    private void Scan()
-    {
-        var converted = new HashSet<int>();
+    public bool Is(int i, string value) => i >= 0 && i < _code.Count && _code[i].Is(value);
 
-        for (var i = 0; i < _code.Count; i++)
-        {
-            if (converted.Contains(i))
-            {
-                continue;
-            }
+    public bool Word(int i) => i >= 0 && i < _code.Count && _code[i].Kind == Lexeme.Word;
 
-            if (_code[i].Is("module") && Word(i + 1) && Is(i + 2, "db") && Is(i + 3, "("))
-            {
-                ConvertModule(i);
-            }
-            else if (_code[i].Is("scalar") && Word(i + 1) && Is(i + 2, "extending") && Word(i + 3))
-            {
-                ConvertScalar(i, converted);
-            }
-            else if (_code[i].Is("entity") && Word(i + 1) && !Is(i + 1, "extending"))
-            {
-                ConvertEntity(i, converted);
-            }
-            else if (StartsMember(i))
-            {
-                ConvertMember(i, converted);
-            }
-            else if (StartsStatement(i))
-            {
-                // Its entity is not in this text, so there is nowhere to move it to.
-                Leave(
-                    _code[i],
-                    $"'{_code[i].Value} …' without its entity: move it by hand in front of the entity"
-                );
-            }
-        }
-    }
-
-    private void ConvertModule(int module)
-    {
-        var (names, close) = DatabaseNames(module + 2);
-
-        if (close < 0)
-        {
-            Leave(_code[module], "db(…) is not closed");
-
-            return;
-        }
-
-        if (names is not [{ Length: > 0 } schema])
-        {
-            Leave(_code[module], "db(…) after 'module' takes one name, and was an error otherwise");
-
-            return;
-        }
-
-        _edits.Add(new Edit(_code[module + 1].End, _code[close].End, string.Empty));
-        Before(module, [$"@schema(\"{schema}\")"], separateLine: !_inline);
-    }
-
-    private void ConvertScalar(int scalar, HashSet<int> converted)
-    {
-        var open = scalar + 4;
-
-        if (!Is(open, "{"))
-        {
-            return;
-        }
-
-        var (statements, close) = Block(open);
-
-        if (close < 0)
-        {
-            Leave(_code[scalar], "the block of the scalar holds more than constraints");
-
-            return;
-        }
-
-        var annotations = new List<string>();
-
-        foreach (var statement in statements)
-        {
-            if (!statement.IsConstraint)
-            {
-                Note(
-                    statement.Start,
-                    $"'annotation {statement.Name}' of a scalar had no effect and was dropped"
-                );
-            }
-            else if (Annotation(statement) is { } annotation)
-            {
-                annotations.Add(annotation);
-            }
-            else
-            {
-                return;
-            }
-        }
-
-        var comments = Comments(_code[open].Start, _code[close].End);
-        _edits.Add(new Edit(_code[scalar + 3].End, _code[close].End, ";"));
-        var multiline = !_inline && _text[_code[open].Start.._code[close].End].Contains('\n');
-        Before(
-            scalar,
-            [.. comments, .. annotations],
-            separateLine: multiline || comments.Count > 0
-        );
-        Skip(converted, open, close);
-    }
-
-    private void ConvertEntity(int entity, HashSet<int> converted)
-    {
-        var name = _code[entity + 1].Value;
-        var first = entity > 0 && Is(entity - 1, "abstract") ? entity - 1 : entity;
-        var cursor = entity + 2;
-
-        while (
-            cursor < _code.Count
-            && (
-                Is(cursor, "extending")
-                || Is(cursor, ",")
-                || Is(cursor - 1, "extending")
-                || Is(cursor - 1, ",")
-            )
-        )
-        {
-            cursor++;
-        }
-
-        var annotations = new List<string>();
-
-        if (Is(cursor, "db") && Is(cursor + 1, "("))
-        {
-            var (names, close) = DatabaseNames(cursor);
-
-            if (close < 0 || names is not ([_] or [{ Length: > 0 }, { Length: > 0 }]))
-            {
-                Leave(
-                    _code[cursor],
-                    "db(…) after an entity takes a table, or a schema and a table, and was an error otherwise"
-                );
-
-                return;
-            }
-
-            _edits.Add(new Edit(_code[cursor - 1].End, _code[close].End, string.Empty));
-            var table = TableAnnotation(names);
-
-            if (first != entity && table is not null)
-            {
-                Note(
-                    _code[cursor].Start,
-                    $"db(…) of abstract entity '{name}' had no effect and was dropped"
-                );
-            }
-            else if (table is not null)
-            {
-                annotations.Add(table);
-            }
-
-            cursor = close + 1;
-        }
-
-        // A header alone, as a C# string may hold it, has no body to take statements out of.
-        if (Is(cursor, "{"))
-        {
-            annotations.AddRange(MoveStatements(cursor, converted));
-        }
-
-        if (annotations.Count > 0)
-        {
-            Before(first, annotations, separateLine: !_inline);
-        }
-    }
-
-    // Takes the statements out of the body of an entity, and returns what goes in front of it.
-    private List<string> MoveStatements(int open, HashSet<int> converted)
-    {
-        var annotations = new List<string>();
-        var depth = 0;
-
-        for (var i = open; i < _code.Count; i++)
-        {
-            depth +=
-                Is(i, "{") ? 1
-                : Is(i, "}") ? -1
-                : 0;
-
-            if (depth == 0)
-            {
-                break;
-            }
-
-            if (depth != 1 || !StartsStatement(i) || Is(i - 1, ":"))
-            {
-                continue;
-            }
-
-            if (ReadStatement(i) is not var (statement, next))
-            {
-                Leave(_code[i], $"'{_code[i].Value} …' could not be read");
-
-                continue;
-            }
-
-            Skip(converted, i, next - 1);
-            i = next - 1;
-
-            var movable =
-                statement.IsConstraint
-                && (
-                    statement.Name == "check"
-                    || (statement.Name is "primary" or "unique" && statement.Targets.Count > 0)
-                );
-
-            if (!movable)
-            {
-                Leave(
-                    statement.Start,
-                    $"'{(statement.IsConstraint ? "constraint" : "annotation")} {statement.Name}' of an entity had no effect: remove it, or put it before its member"
-                );
-
-                continue;
-            }
-
-            if (Annotation(statement, targets: statement.Name != "check") is { } annotation)
-            {
-                var comments = Remove(statement.Start, statement.End, out var trailing);
-                annotations.AddRange(comments);
-                annotations.Add(trailing is null ? annotation : $"{annotation} {trailing}");
-            }
-        }
-
-        return annotations;
-    }
-
-    private bool StartsMember(int name)
-    {
-        if (!Word(name) || !Is(name + 1, ":") || !Word(name + 2))
-        {
-            return false;
-        }
-
-        var open = EndOfType(name + 2);
-
-        return Is(open, "{") && (Is(open + 1, "}") || StartsStatement(open + 1));
-    }
-
-    private int EndOfType(int type)
+    public int EndOfType(int type)
     {
         var cursor = type + 1;
 
@@ -473,139 +214,243 @@ internal sealed class GoqlDocument
         return Is(cursor, "?") ? cursor + 1 : cursor;
     }
 
-    private void ConvertMember(int name, HashSet<int> converted)
+    /// <summary>Whether the innermost brace open at <paramref name="i"/> is that of an entity.</summary>
+    public bool IsInEntityBody(int i)
     {
-        var open = EndOfType(name + 2);
-        var (statements, close) = Block(open);
+        var depth = 0;
 
-        if (close < 0)
+        for (var open = i - 1; open >= 0; open--)
         {
-            Leave(
-                _code[name],
-                $"the block of '{_code[name].Value}' holds more than constraints and annotations"
-            );
+            depth +=
+                Is(open, "}") ? 1
+                : Is(open, "{") ? -1
+                : 0;
 
-            return;
-        }
-
-        Skip(converted, open, close);
-
-        if (Is(name + 3, "<") && statements.Count > 0)
-        {
-            Leave(
-                _code[name],
-                $"collection '{_code[name].Value}' takes no constraint or annotation: remove them"
-            );
-
-            return;
-        }
-
-        if (statements.Any(x => x.Targets.Count > 0))
-        {
-            Leave(
-                _code[name],
-                $"'{_code[name].Value}' has a constraint 'on (…)', which was ignored over a member: move it in front of the entity"
-            );
-
-            return;
-        }
-
-        var lines = new List<(int At, string Text, bool IsComment)>();
-
-        foreach (var statement in statements)
-        {
-            if (!statement.IsConstraint && statement.Name != "column")
+            if (depth < 0)
             {
-                Leave(statement.Start, $"unknown annotation '{statement.Name}'");
+                return IsEntityHeader(open);
+            }
+        }
 
-                return;
+        return false;
+    }
+
+    public bool DeclaresEntity(string name) =>
+        Enumerable.Range(0, _code.Count).Any(i => Is(i, "entity") && Is(i + 1, name));
+
+    public List<string> Comments(int start, int end) =>
+        [
+            .. _tokens
+                .Where(x => x.Kind == Lexeme.Comment && x.Start >= start && x.Start < end)
+                .Select(x => x.Value),
+        ];
+
+    public IEnumerable<Token> CommentsBetween(int start, int end) =>
+        _tokens.Where(x => x.Kind == Lexeme.Comment && x.Start > start && x.Start < end);
+
+    /// <summary>The comment that comes next after <paramref name="end"/>, if a comment is what comes next.</summary>
+    public Token? CommentAfter(int end) =>
+        _tokens.FirstOrDefault(x => x.Start >= end) is { Kind: Lexeme.Comment } comment
+            ? comment
+            : null;
+
+    // Walks back over the header that a `{` closes: names, commas and the `db(…)` of before.
+    private bool IsEntityHeader(int open)
+    {
+        for (var i = open - 1; i >= 0; i--)
+        {
+            if (Is(i, "entity"))
+            {
+                return true;
             }
 
-            if (Annotation(statement) is not { } annotation)
+            if (Is(i, "{") || Is(i, "}") || Is(i, ";") || Is(i, ":"))
             {
-                return;
+                return false;
             }
-
-            lines.Add((statement.Start, annotation, false));
         }
 
-        foreach (
-            var comment in _tokens.Where(x =>
-                x.Kind == Lexeme.Comment
-                && x.Start > _code[name].Start
-                && x.Start < _code[close].End
-            )
+        return false;
+    }
+}
+
+/// <summary>Reads the forms that annotations replaced.</summary>
+internal sealed class OldStatements(string text, GoqlCode code)
+{
+    public bool StartsAt(int i) =>
+        (code.Is(i, "constraint") || code.Is(i, "annotation")) && code.Word(i + 1);
+
+    /// <summary>The statements of <c>{ … }</c>, and where its <c>}</c> is, or -1 when it holds anything else.</summary>
+    public (List<Statement> Statements, int Close) Block(int open)
+    {
+        var statements = new List<Statement>();
+        var cursor = open + 1;
+
+        while (cursor < code.Count && !code.Is(cursor, "}"))
+        {
+            if (!StartsAt(cursor) || Read(cursor) is not var (statement, next))
+            {
+                return (statements, -1);
+            }
+
+            statements.Add(statement);
+            cursor = next;
+        }
+
+        return (statements, cursor < code.Count ? cursor : -1);
+    }
+
+    public (Statement Statement, int Next)? Read(int start)
+    {
+        var isConstraint = code.Is(start, "constraint");
+        var name = code[start + 1].Value;
+
+        if (
+            ReadParenthesized(start + 2, isCheck: isConstraint && name == "check")
+            is not var (arguments, expression, afterArguments)
         )
         {
-            lines.Add((comment.Start, comment.Value, true));
+            return null;
         }
 
-        lines.Sort((a, b) => a.At.CompareTo(b.At));
+        var (targets, afterTargets) = ReadTargets(afterArguments);
+        var sqlName =
+            code.Is(afterTargets, "as") && afterTargets + 1 < code.Count
+                ? code[afterTargets + 1].Value
+                : null;
+        var end = sqlName is null ? afterTargets : afterTargets + 2;
 
-        var declaration = _text[_code[name].Start.._code[open - 1].End] + ";";
-        var block = _text[_code[name].Start.._code[close].End];
-        var hasComments = lines.Any(x => x.IsComment);
-        var end = _code[close].End;
-
-        // A `;` after the block was tolerated nowhere, but costs nothing to take.
-        if (Is(close + 1, ";"))
-        {
-            end = _code[close + 1].End;
-        }
-
-        _edits.Add(
-            new Edit(
-                _code[name].Start,
-                end,
-                Member(
-                    _code[name].Start,
-                    declaration,
-                    lines,
-                    multiline: block.Contains('\n') || hasComments
-                )
+        return code.Is(end, ";")
+            ? (
+                new Statement(
+                    isConstraint,
+                    name,
+                    arguments,
+                    expression,
+                    targets,
+                    sqlName,
+                    code[start].Start,
+                    code[end].End
+                ),
+                end + 1
             )
-        );
+            : null;
     }
 
-    private string Member(
-        int at,
-        string declaration,
-        List<(int At, string Text, bool IsComment)> lines,
-        bool multiline
-    )
+    /// <summary>The names of <c>db(…)</c>, and where its <c>)</c> is, or -1 when it is not closed.</summary>
+    public (List<string> Names, int Close) DatabaseNames(int db)
     {
-        if (lines.Count == 0)
+        var names = new List<string>();
+
+        for (var i = db + 2; i < code.Count; i++)
         {
-            return declaration;
-        }
-
-        if (!multiline)
-        {
-            return string.Join(" ", lines.Select(x => x.Text)) + " " + declaration;
-        }
-
-        var lineStart = LineStart(at);
-        var startsLine = string.IsNullOrWhiteSpace(_text[lineStart..at]);
-        var indent = startsLine ? _text[lineStart..at] : IndentOf(lineStart);
-        var written = new StringBuilder(startsLine ? string.Empty : NewLine() + indent);
-
-        for (var i = 0; i < lines.Count; i++)
-        {
-            // A comment that trailed a statement stays on its line.
-            var trails = i > 0 && lines[i].IsComment && SameLine(lines[i - 1].At, lines[i].At);
-
-            if (i > 0)
+            if (code.Is(i, ")"))
             {
-                written.Append(trails ? " " : NewLine() + indent);
+                return (names, i);
             }
 
-            written.Append(lines[i].Text);
+            if (code[i].Kind == Lexeme.Text)
+            {
+                names.Add(code[i].Value);
+            }
+            else if (!code.Is(i, ","))
+            {
+                break;
+            }
         }
 
-        return written.Append(NewLine()).Append(indent).Append(declaration).ToString();
+        return (names, -1);
     }
 
-    private string? Annotation(Statement statement, bool targets = false)
+    private (
+        List<(string? Name, Token Value)> Arguments,
+        string Expression,
+        int Next
+    )? ReadParenthesized(int open, bool isCheck)
+    {
+        if (!code.Is(open, "("))
+        {
+            return ([], string.Empty, open);
+        }
+
+        var first = open + 1;
+        var next = first;
+
+        for (var depth = 1; depth > 0; next++)
+        {
+            if (next >= code.Count)
+            {
+                return null;
+            }
+
+            depth +=
+                code.Is(next, "(") ? 1
+                : code.Is(next, ")") ? -1
+                : 0;
+        }
+
+        if (!isCheck)
+        {
+            return (Arguments(first, next - 1), string.Empty, next);
+        }
+
+        var expression =
+            next - 1 > first ? text[code[first].Start..code[next - 2].End] : string.Empty;
+
+        return ([], expression, next);
+    }
+
+    private List<(string? Name, Token Value)> Arguments(int first, int close)
+    {
+        var arguments = new List<(string?, Token)>();
+
+        for (var i = first; i < close; i++)
+        {
+            var name = code.Is(i + 1, "=") ? code[i].Value : null;
+            i += name is null ? 0 : 2;
+            arguments.Add((name, code[i]));
+            i += code.Is(i + 1, ",") ? 1 : 0;
+        }
+
+        return arguments;
+    }
+
+    private (List<string> Targets, int Next) ReadTargets(int on)
+    {
+        var targets = new List<string>();
+
+        if (!code.Is(on, "on") || !code.Is(on + 1, "("))
+        {
+            return (targets, on);
+        }
+
+        var cursor = on + 2;
+
+        for (; cursor < code.Count && !code.Is(cursor, ")"); cursor++)
+        {
+            if (!code.Is(cursor, ","))
+            {
+                targets.Add(code[cursor].Value);
+            }
+        }
+
+        return (targets, cursor + 1);
+    }
+}
+
+/// <summary>What is said about a text while it is converted.</summary>
+internal sealed class Findings(string text, List<Note> notes)
+{
+    public void Leave(int at, string why) => Note(at, "left as it was: " + why);
+
+    public void Note(int at, string message) =>
+        notes.Add(new Note(1 + text.AsSpan(0, at).Count('\n'), message));
+}
+
+/// <summary>The annotation that generates what an old form did, or null, with the reason noted.</summary>
+internal sealed class NewAnnotations(string text, Findings findings)
+{
+    public string? Of(Statement statement, bool targets = false)
     {
         if (!statement.IsConstraint)
         {
@@ -624,6 +469,14 @@ internal sealed class GoqlDocument
         return values is null ? null : Call(statement.Name, values, statement.SqlName);
     }
 
+    public static string? Table(List<string> names) =>
+        names switch
+        {
+            [{ Length: > 0 } table] => $"@table(\"{table}\")",
+            [var schema, var table] => $"@table(\"{table}\", schema: \"{schema}\")",
+            _ => null,
+        };
+
     private static string Call(string name, List<string> values, string? sqlName)
     {
         List<string> arguments = sqlName is null ? values : [.. values, $"name: \"{sqlName}\""];
@@ -635,7 +488,7 @@ internal sealed class GoqlDocument
     // their places. A missing bound was 0.
     private List<string>? Values(Statement statement)
     {
-        string[] names = statement.Name switch
+        string[] bounds = statement.Name switch
         {
             "min" or "min_exclusive" => ["min"],
             "max" or "max_exclusive" => ["max"],
@@ -644,63 +497,67 @@ internal sealed class GoqlDocument
             _ => [],
         };
 
-        if (names.Length == 0)
+        return bounds.Length == 0 ? Listed(statement) : Bounds(statement, bounds);
+    }
+
+    private List<string>? Listed(Statement statement)
+    {
+        var all = statement.Arguments.Select(x => Source(x.Value)).ToList();
+
+        switch (statement.Name)
         {
-            var all = statement.Arguments.Select(x => Source(x.Value)).ToList();
+            case "primary" or "unique" or "concurrency":
+                if (all.Count > 0)
+                {
+                    findings.Note(
+                        statement.Start,
+                        $"the arguments of '{statement.Name}' had no effect and were dropped"
+                    );
+                }
 
-            switch (statement.Name)
-            {
-                case "primary" or "unique" or "concurrency":
-                    if (all.Count > 0)
-                    {
-                        Note(
-                            statement.Start,
-                            $"the arguments of '{statement.Name}' had no effect and were dropped"
-                        );
-                    }
+                return [];
+            case "one_of" when all.Count > 0:
+                return all;
+            case "regex":
+                return [all.Count > 0 ? all[0] : "\"\""];
+            default:
+                Refuse(statement, "cannot be converted");
 
-                    return [];
-                case "one_of" when all.Count > 0:
-                    return all;
-                case "regex":
-                    return [all.Count > 0 ? all[0] : "\"\""];
-                default:
-                    Refuse(statement, "cannot be converted");
-
-                    return null;
-            }
+                return null;
         }
+    }
 
-        var unnamed = new Queue<Token>(
-            statement.Arguments.Where(x => x.Name is null).Select(x => x.Value)
-        );
-        var positional = unnamed.ToList();
-
-        if (statement.Arguments.Any(x => x.Name is not null && !names.Contains(x.Name)))
+    private List<string>? Bounds(Statement statement, string[] bounds)
+    {
+        if (statement.Arguments.Any(x => x.Name is not null && !bounds.Contains(x.Name)))
         {
             Refuse(statement, "has an argument name that was not read");
 
             return null;
         }
 
+        var unnamed = statement.Arguments.Where(x => x.Name is null).Select(x => x.Value).ToList();
         var values = new List<string>();
 
-        for (var i = 0; i < names.Length; i++)
+        for (var i = 0; i < bounds.Length; i++)
         {
-            var named = statement.Arguments.FirstOrDefault(x => x.Name == names[i]).Value;
-            var value = named ?? (i < positional.Count ? positional[i] : null);
+            var named = statement.Arguments.FirstOrDefault(x => x.Name == bounds[i]).Value;
+            var value = named ?? (i < unnamed.Count ? unnamed[i] : null);
 
             if (value is null)
             {
-                Note(statement.Start, $"'{statement.Name}' had no value, which was read as 0");
+                findings.Note(
+                    statement.Start,
+                    $"'{statement.Name}' had no value, which was read as 0"
+                );
             }
 
             values.Add(value is null ? "0" : Source(value));
         }
 
-        if (statement.Arguments.Count > names.Length)
+        if (statement.Arguments.Count > bounds.Length)
         {
-            Note(
+            findings.Note(
                 statement.Start,
                 $"the extra arguments of '{statement.Name}' had no effect and were dropped"
             );
@@ -711,269 +568,174 @@ internal sealed class GoqlDocument
 
     private string? Refuse(Statement statement, string why)
     {
-        Leave(statement.Start, $"'{statement.Name}' {why}");
+        findings.Leave(statement.Start, $"'{statement.Name}' {why}");
 
         return null;
     }
 
-    private string Source(Token token) => _text[token.Start..token.End];
+    private string Source(Token token) => text[token.Start..token.End];
+}
 
-    private static string? TableAnnotation(List<string> names) =>
-        names switch
-        {
-            [{ Length: > 0 } table] => $"@table(\"{table}\")",
-            [var schema, var table] => $"@table(\"{table}\", schema: \"{schema}\")",
-            _ => null,
-        };
+/// <summary>Edits of one text that keep its layout and its comments.</summary>
+internal sealed class SourceEditor(string text, GoqlCode code)
+{
+    private readonly List<Edit> _edits = [];
 
-    private (List<string> Names, int Close) DatabaseNames(int db)
-    {
-        var names = new List<string>();
+    public List<Edit> Edits => _edits;
 
-        for (var i = db + 2; i < _code.Count; i++)
-        {
-            if (Is(i, ")"))
-            {
-                return (names, i);
-            }
+    public void Replace(int start, int end, string replacement) =>
+        _edits.Add(new Edit(start, end, replacement));
 
-            if (_code[i].Kind == Lexeme.Text)
-            {
-                names.Add(_code[i].Value);
-            }
-            else if (!Is(i, ","))
-            {
-                break;
-            }
-        }
-
-        return (names, -1);
-    }
-
-    // The statements of `{ … }`, and where its `}` is, or -1 when it holds anything else.
-    private (List<Statement> Statements, int Close) Block(int open)
-    {
-        var statements = new List<Statement>();
-        var cursor = open + 1;
-
-        while (cursor < _code.Count && !Is(cursor, "}"))
-        {
-            if (!StartsStatement(cursor) || ReadStatement(cursor) is not var (statement, next))
-            {
-                return (statements, -1);
-            }
-
-            statements.Add(statement);
-            cursor = next;
-        }
-
-        return (statements, cursor < _code.Count ? cursor : -1);
-    }
-
-    private bool StartsStatement(int i) =>
-        (Is(i, "constraint") || Is(i, "annotation")) && Word(i + 1);
-
-    private (Statement Statement, int Next)? ReadStatement(int start)
-    {
-        var isConstraint = Is(start, "constraint");
-        var name = _code[start + 1].Value;
-        var arguments = new List<(string?, Token)>();
-        var targets = new List<string>();
-        var expression = string.Empty;
-        string? sqlName = null;
-        var cursor = start + 2;
-
-        if (Is(cursor, "("))
-        {
-            var depth = 1;
-            var first = ++cursor;
-
-            while (cursor < _code.Count && depth > 0)
-            {
-                depth +=
-                    Is(cursor, "(") ? 1
-                    : Is(cursor, ")") ? -1
-                    : 0;
-                cursor++;
-            }
-
-            if (depth > 0)
-            {
-                return null;
-            }
-
-            if (isConstraint && name == "check")
-            {
-                expression =
-                    cursor - 1 > first
-                        ? _text[_code[first].Start.._code[cursor - 2].End]
-                        : string.Empty;
-            }
-            else
-            {
-                for (var i = first; i < cursor - 1; i++)
-                {
-                    var argument = Is(i + 1, "=") ? _code[i].Value : null;
-                    i += argument is null ? 0 : 2;
-                    arguments.Add((argument, _code[i]));
-                    i += Is(i + 1, ",") ? 1 : 0;
-                }
-            }
-        }
-
-        if (Is(cursor, "on") && Is(cursor + 1, "("))
-        {
-            for (cursor += 2; cursor < _code.Count && !Is(cursor, ")"); cursor++)
-            {
-                if (!Is(cursor, ","))
-                {
-                    targets.Add(_code[cursor].Value);
-                }
-            }
-
-            cursor++;
-        }
-
-        if (Is(cursor, "as") && cursor + 1 < _code.Count)
-        {
-            sqlName = _code[cursor + 1].Value;
-            cursor += 2;
-        }
-
-        return Is(cursor, ";")
-            ? (
-                new Statement(
-                    isConstraint,
-                    name,
-                    arguments,
-                    expression,
-                    targets,
-                    sqlName,
-                    _code[start].Start,
-                    _code[cursor].End
-                ),
-                cursor + 1
-            )
-            : null;
-    }
-
-    // Takes a statement of an entity out, with the comments that are about it, which are returned.
-    private List<string> Remove(int start, int end, out string? trailing)
+    /// <summary>Takes a statement of an entity out, with the comments that are about it, which are returned.</summary>
+    public List<string> Remove(int start, int end, out string? trailing)
     {
         var lineStart = LineStart(start);
         var lineEnd = LineEnd(end);
-        var after = _tokens.FirstOrDefault(x => x.Start >= end);
-        var comment =
-            after is { Kind: Lexeme.Comment } && SameLine(end, after.Start) ? after : null;
+        var after = code.CommentAfter(end);
+        var comment = after is not null && SameLine(end, after.Start) ? after : null;
         trailing = comment?.Value;
-        var comments = new List<string>();
+        var inside = code.Comments(start, end);
         var alone =
-            string.IsNullOrWhiteSpace(_text[lineStart..start])
-            && string.IsNullOrWhiteSpace(_text[(comment?.End ?? end)..lineEnd]);
+            string.IsNullOrWhiteSpace(text[lineStart..start])
+            && string.IsNullOrWhiteSpace(text[(comment?.End ?? end)..lineEnd]);
 
         if (!alone)
         {
-            var from = start;
-            var to = comment?.End ?? end;
+            RemoveWithinLine(start, comment?.End ?? end);
 
-            while (to < _text.Length && _text[to] is ' ' or '\t')
-            {
-                to++;
-            }
-
-            // At the end of a line, the blanks before it are the ones left over.
-            if (to == _text.Length || _text[to] is '\r' or '\n')
-            {
-                while (from > 0 && _text[from - 1] is ' ' or '\t')
-                {
-                    from--;
-                }
-            }
-
-            _edits.Add(new Edit(from, to, string.Empty));
-
-            return comments;
+            return inside;
         }
+
+        var above = new List<string>();
 
         // Comment lines right above, with no blank line between, say something about it.
         while (lineStart > 0)
         {
             var previous = LineStart(lineStart - 1);
-            var line = _text[previous..lineStart].Trim();
+            var line = text[previous..lineStart].Trim();
 
             if (!line.StartsWith('#'))
             {
                 break;
             }
 
-            comments.Insert(0, line);
+            above.Insert(0, line);
             lineStart = previous;
         }
 
-        var next = lineEnd < _text.Length ? _text.IndexOf('\n', lineEnd) + 1 : _text.Length;
+        RemoveLines(lineStart, lineEnd);
+
+        return [.. above, .. inside];
+    }
+
+    /// <summary>Puts annotations in front of the declaration that starts at <paramref name="at"/>.</summary>
+    public void Before(int at, List<string> annotations, bool separateLine)
+    {
+        var lineStart = LineStart(at);
+        var startsLine = string.IsNullOrWhiteSpace(text[lineStart..at]);
+        var hasComments = annotations.Any(x => x.Contains('#'));
+
+        if ((separateLine && startsLine) || hasComments)
+        {
+            var indent = startsLine ? text[lineStart..at] : IndentOf(lineStart);
+            var lead = startsLine ? string.Empty : NewLine() + indent;
+            Replace(at, at, lead + string.Concat(annotations.Select(x => x + NewLine() + indent)));
+        }
+        else
+        {
+            Replace(at, at, string.Concat(annotations.Select(x => x + " ")));
+        }
+    }
+
+    /// <summary>A member written with its annotations and comments, over as many lines as it had.</summary>
+    public string Member(
+        int at,
+        string declaration,
+        List<(int At, string Text, bool IsComment)> lines,
+        bool multiline
+    )
+    {
+        if (lines.Count == 0)
+        {
+            return declaration;
+        }
+
+        if (!multiline)
+        {
+            return string.Join(" ", lines.Select(x => x.Text)) + " " + declaration;
+        }
+
+        var lineStart = LineStart(at);
+        var startsLine = string.IsNullOrWhiteSpace(text[lineStart..at]);
+        var indent = startsLine ? text[lineStart..at] : IndentOf(lineStart);
+        var written = new StringBuilder(startsLine ? string.Empty : NewLine() + indent);
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            // A comment that trailed a statement stays on its line.
+            var trails = i > 0 && lines[i].IsComment && SameLine(lines[i - 1].At, lines[i].At);
+
+            if (i > 0)
+            {
+                written.Append(trails ? " " : NewLine() + indent);
+            }
+
+            written.Append(lines[i].Text);
+        }
+
+        return written.Append(NewLine()).Append(indent).Append(declaration).ToString();
+    }
+
+    private void RemoveWithinLine(int from, int to)
+    {
+        while (to < text.Length && text[to] is ' ' or '\t')
+        {
+            to++;
+        }
+
+        // At the end of a line, the blanks before it are the ones left over.
+        if (to == text.Length || text[to] is '\r' or '\n')
+        {
+            while (from > 0 && text[from - 1] is ' ' or '\t')
+            {
+                from--;
+            }
+        }
+
+        Replace(from, to, string.Empty);
+    }
+
+    private void RemoveLines(int lineStart, int lineEnd)
+    {
+        var next = lineEnd < text.Length ? text.IndexOf('\n', lineEnd) + 1 : text.Length;
 
         // The blank line that set it apart from the members would be left before the closing brace.
-        if (_text[next..].TrimStart().StartsWith('}'))
+        if (text[next..].TrimStart().StartsWith('}'))
         {
             while (
                 lineStart > 0
-                && string.IsNullOrWhiteSpace(_text[LineStart(lineStart - 1)..lineStart])
-                && !Overlaps(LineStart(lineStart - 1))
+                && string.IsNullOrWhiteSpace(text[LineStart(lineStart - 1)..lineStart])
+                && !IsEdited(LineStart(lineStart - 1))
             )
             {
                 lineStart = LineStart(lineStart - 1);
             }
         }
 
-        _edits.Add(new Edit(lineStart, next, string.Empty));
-
-        return comments;
+        Replace(lineStart, next, string.Empty);
     }
 
-    private bool Overlaps(int position) => _edits.Any(x => x.Start <= position && position < x.End);
-
-    // Puts annotations in front of the declaration that starts at a token.
-    private void Before(int declaration, List<string> annotations, bool separateLine)
-    {
-        var at = _code[declaration].Start;
-        var lineStart = LineStart(at);
-        var startsLine = string.IsNullOrWhiteSpace(_text[lineStart..at]);
-        var hasComments = annotations.Any(x => x.Contains('#'));
-
-        if ((separateLine && startsLine) || hasComments)
-        {
-            var indent = startsLine ? _text[lineStart..at] : IndentOf(lineStart);
-            var lead = startsLine ? string.Empty : NewLine() + indent;
-            _edits.Add(
-                new Edit(
-                    at,
-                    at,
-                    lead + string.Concat(annotations.Select(x => x + NewLine() + indent))
-                )
-            );
-        }
-        else
-        {
-            _edits.Add(new Edit(at, at, string.Concat(annotations.Select(x => x + " "))));
-        }
-    }
-
-    private List<string> Comments(int start, int end) =>
-        [
-            .. _tokens
-                .Where(x => x.Kind == Lexeme.Comment && x.Start >= start && x.Start < end)
-                .Select(x => x.Value),
-        ];
+    private bool IsEdited(int position) => _edits.Any(x => x.Start <= position && position < x.End);
 
     private int LineStart(int position) =>
-        position == 0 ? 0 : _text.LastIndexOf('\n', position - 1) + 1;
+        position == 0 ? 0 : text.LastIndexOf('\n', position - 1) + 1;
 
     private int LineEnd(int position)
     {
-        var end = _text.IndexOf('\n', position);
+        var end = text.IndexOf('\n', position);
 
-        return end < 0 ? _text.Length
-            : end > position && _text[end - 1] == '\r' ? end - 1
+        return end < 0 ? text.Length
+            : end > position && text[end - 1] == '\r' ? end - 1
             : end;
     }
 
@@ -981,36 +743,442 @@ internal sealed class GoqlDocument
     {
         var end = lineStart;
 
-        while (end < _text.Length && _text[end] is ' ' or '\t')
+        while (end < text.Length && text[end] is ' ' or '\t')
         {
             end++;
         }
 
-        return _text[lineStart..end];
+        return text[lineStart..end];
     }
 
-    private string NewLine() => _text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+    private string NewLine() => text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 
-    private bool SameLine(int from, int to) => !_text[from..to].Contains('\n');
+    private bool SameLine(int from, int to) => !text[from..to].Contains('\n');
+}
 
-    private static void Skip(HashSet<int> converted, int first, int last)
+/// <summary>Finds the old forms of one GoodbQL text and says what replaces them.</summary>
+internal sealed class GoqlDocument
+{
+    private readonly string _text;
+    private readonly GoqlCode _code;
+    private readonly OldStatements _old;
+    private readonly Findings _findings;
+    private readonly NewAnnotations _annotations;
+    private readonly SourceEditor _editor;
+    private readonly HashSet<int> _converted = [];
+    private readonly bool _inline;
+
+    private GoqlDocument(string text, bool inline, List<Note> notes)
     {
-        for (var i = first; i <= last; i++)
+        _text = text;
+        _inline = inline || !text.Contains('\n');
+        _code = new GoqlCode(text);
+        _old = new OldStatements(text, _code);
+        _findings = new Findings(text, notes);
+        _annotations = new NewAnnotations(text, _findings);
+        _editor = new SourceEditor(text, _code);
+    }
+
+    /// <summary>
+    /// The edits that turn <paramref name="text"/> into the new forms. With <paramref name="inline"/>, the annotations
+    /// of an entity go on its line, as a C# string of one line wants them.
+    /// </summary>
+    public static List<Edit> Edits(string text, bool inline, List<Note> notes)
+    {
+        var document = new GoqlDocument(text, inline, notes);
+        document.Scan();
+
+        return document._editor.Edits;
+    }
+
+    private void Scan()
+    {
+        for (var i = 0; i < _code.Count; i++)
         {
-            converted.Add(i);
+            if (_converted.Contains(i))
+            {
+                continue;
+            }
+
+            if (
+                _code.Is(i, "module")
+                && _code.Word(i + 1)
+                && _code.Is(i + 2, "db")
+                && _code.Is(i + 3, "(")
+            )
+            {
+                ConvertModule(i);
+            }
+            else if (
+                _code.Is(i, "scalar")
+                && _code.Word(i + 1)
+                && _code.Is(i + 2, "extending")
+                && _code.Word(i + 3)
+            )
+            {
+                ConvertScalar(i);
+            }
+            else if (_code.Is(i, "entity") && _code.Word(i + 1) && !_code.Is(i + 1, "extending"))
+            {
+                ConvertEntity(i);
+            }
+            else if (StartsMember(i))
+            {
+                ConvertMember(i);
+            }
+            else if (_old.StartsAt(i))
+            {
+                // Its entity is not in this text, so there is nowhere to move it to.
+                _findings.Leave(
+                    _code[i].Start,
+                    $"'{_code[i].Value} …' without its entity: move it by hand in front of the entity"
+                );
+            }
         }
     }
 
-    private bool Is(int i, string value) => i >= 0 && i < _code.Count && _code[i].Is(value);
+    private void ConvertModule(int module)
+    {
+        var (names, close) = _old.DatabaseNames(module + 2);
 
-    private bool Word(int i) => i >= 0 && i < _code.Count && _code[i].Kind == Lexeme.Word;
+        if (close < 0)
+        {
+            _findings.Leave(_code[module].Start, "db(…) is not closed");
 
-    private void Leave(Token at, string why) => Leave(at.Start, why);
+            return;
+        }
 
-    private void Leave(int at, string why) => Note(at, "left as it was: " + why);
+        if (names is not [{ Length: > 0 } schema])
+        {
+            _findings.Leave(
+                _code[module].Start,
+                "db(…) after 'module' takes one name, and was an error otherwise"
+            );
 
-    private void Note(int at, string message) =>
-        _notes.Add(new Note(1 + _text.AsSpan(0, at).Count('\n'), message));
+            return;
+        }
+
+        _editor.Replace(_code[module + 1].End, _code[close].End, string.Empty);
+        _editor.Before(_code[module].Start, [$"@schema(\"{schema}\")"], separateLine: !_inline);
+    }
+
+    private void ConvertScalar(int scalar)
+    {
+        var open = scalar + 4;
+
+        if (!_code.Is(open, "{"))
+        {
+            return;
+        }
+
+        var (statements, close) = _old.Block(open);
+
+        if (close < 0)
+        {
+            _findings.Leave(
+                _code[scalar].Start,
+                "the block of the scalar holds more than constraints"
+            );
+
+            return;
+        }
+
+        var annotations = new List<string>();
+
+        foreach (var statement in statements)
+        {
+            if (!statement.IsConstraint)
+            {
+                _findings.Note(
+                    statement.Start,
+                    $"'annotation {statement.Name}' of a scalar had no effect and was dropped"
+                );
+            }
+            else if (_annotations.Of(statement) is { } annotation)
+            {
+                annotations.Add(annotation);
+            }
+            else
+            {
+                return;
+            }
+        }
+
+        var comments = _code.Comments(_code[open].Start, _code[close].End);
+        _editor.Replace(_code[scalar + 3].End, _code[close].End, ";");
+        var multiline = !_inline && _text[_code[open].Start.._code[close].End].Contains('\n');
+        _editor.Before(
+            _code[scalar].Start,
+            [.. comments, .. annotations],
+            separateLine: multiline || comments.Count > 0
+        );
+        Skip(open, close);
+    }
+
+    private void ConvertEntity(int entity)
+    {
+        var first = entity > 0 && _code.Is(entity - 1, "abstract") ? entity - 1 : entity;
+        var cursor = entity + 2;
+
+        while (
+            cursor < _code.Count
+            && (
+                _code.Is(cursor, "extending")
+                || _code.Is(cursor, ",")
+                || _code.Is(cursor - 1, "extending")
+                || _code.Is(cursor - 1, ",")
+            )
+        )
+        {
+            cursor++;
+        }
+
+        var annotations = new List<string>();
+
+        if (_code.Is(cursor, "db") && _code.Is(cursor + 1, "("))
+        {
+            if (
+                ConvertEntityTable(cursor, _code[entity + 1].Value, first != entity)
+                is not var (table, next)
+            )
+            {
+                return;
+            }
+
+            if (table is not null)
+            {
+                annotations.Add(table);
+            }
+
+            cursor = next;
+        }
+
+        // A header alone, as a C# string may hold it, has no body to take statements out of.
+        if (_code.Is(cursor, "{"))
+        {
+            annotations.AddRange(MoveStatements(cursor));
+        }
+
+        if (annotations.Count > 0)
+        {
+            _editor.Before(_code[first].Start, annotations, separateLine: !_inline);
+        }
+    }
+
+    // Takes out the `db(…)` of an entity: the '@table' that replaces it, if any, and where the header goes on.
+    private (string? Table, int Next)? ConvertEntityTable(int db, string entity, bool isAbstract)
+    {
+        var (names, close) = _old.DatabaseNames(db);
+
+        if (close < 0 || names is not ([_] or [{ Length: > 0 }, { Length: > 0 }]))
+        {
+            _findings.Leave(
+                _code[db].Start,
+                "db(…) after an entity takes a table, or a schema and a table, and was an error otherwise"
+            );
+
+            return null;
+        }
+
+        _editor.Replace(_code[db - 1].End, _code[close].End, string.Empty);
+        var table = NewAnnotations.Table(names);
+
+        if (isAbstract && table is not null)
+        {
+            _findings.Note(
+                _code[db].Start,
+                $"db(…) of abstract entity '{entity}' had no effect and was dropped"
+            );
+
+            return (null, close + 1);
+        }
+
+        return (table, close + 1);
+    }
+
+    // Takes the statements out of the body of an entity, and returns what goes in front of it.
+    private List<string> MoveStatements(int open)
+    {
+        var annotations = new List<string>();
+        var depth = 0;
+
+        for (var i = open; i < _code.Count; i++)
+        {
+            depth +=
+                _code.Is(i, "{") ? 1
+                : _code.Is(i, "}") ? -1
+                : 0;
+
+            if (depth == 0)
+            {
+                break;
+            }
+
+            if (depth != 1 || !_old.StartsAt(i) || _code.Is(i - 1, ":"))
+            {
+                continue;
+            }
+
+            if (_old.Read(i) is not var (statement, next))
+            {
+                _findings.Leave(_code[i].Start, $"'{_code[i].Value} …' could not be read");
+
+                continue;
+            }
+
+            Skip(i, next - 1);
+            i = next - 1;
+            Move(statement, annotations);
+        }
+
+        return annotations;
+    }
+
+    private void Move(Statement statement, List<string> annotations)
+    {
+        var movable =
+            statement.IsConstraint
+            && (
+                statement.Name == "check"
+                || (statement.Name is "primary" or "unique" && statement.Targets.Count > 0)
+            );
+
+        if (!movable)
+        {
+            _findings.Leave(
+                statement.Start,
+                $"'{(statement.IsConstraint ? "constraint" : "annotation")} {statement.Name}' of an entity had no effect: remove it, or put it before its member"
+            );
+
+            return;
+        }
+
+        if (_annotations.Of(statement, targets: statement.Name != "check") is { } annotation)
+        {
+            var comments = _editor.Remove(statement.Start, statement.End, out var trailing);
+            annotations.AddRange(comments);
+            annotations.Add(trailing is null ? annotation : $"{annotation} {trailing}");
+        }
+    }
+
+    // `name: Type {` is how other things are written too: an empty block is a member's only inside an entity.
+    private bool StartsMember(int name)
+    {
+        if (!_code.Word(name) || !_code.Is(name + 1, ":") || !_code.Word(name + 2))
+        {
+            return false;
+        }
+
+        var open = _code.EndOfType(name + 2);
+
+        return _code.Is(open, "{")
+            && (_old.StartsAt(open + 1) || (_code.Is(open + 1, "}") && _code.IsInEntityBody(name)));
+    }
+
+    private void ConvertMember(int name)
+    {
+        var open = _code.EndOfType(name + 2);
+        var (statements, close) = _old.Block(open);
+
+        if (close < 0)
+        {
+            _findings.Leave(
+                _code[name].Start,
+                $"the block of '{_code[name].Value}' holds more than constraints and annotations"
+            );
+
+            return;
+        }
+
+        Skip(open, close);
+
+        if (WhyLeft(name, statements) is { } why)
+        {
+            _findings.Leave(_code[name].Start, why);
+
+            return;
+        }
+
+        var lines = new List<(int At, string Text, bool IsComment)>();
+
+        foreach (var statement in statements)
+        {
+            if (!statement.IsConstraint && statement.Name != "column")
+            {
+                _findings.Leave(statement.Start, $"unknown annotation '{statement.Name}'");
+
+                return;
+            }
+
+            if (_annotations.Of(statement) is not { } annotation)
+            {
+                return;
+            }
+
+            lines.Add((statement.Start, annotation, false));
+        }
+
+        lines.AddRange(
+            _code
+                .CommentsBetween(_code[name].Start, _code[close].End)
+                .Select(x => (x.Start, x.Value, true))
+        );
+        lines.Sort((a, b) => a.At.CompareTo(b.At));
+        WriteMember(name, open, close, lines);
+    }
+
+    // Why a block of a member that reads as one cannot be converted.
+    private string? WhyLeft(int name, List<Statement> statements)
+    {
+        var member = _code[name].Value;
+
+        if (_code.Is(name + 3, "<") && statements.Count > 0)
+        {
+            return $"collection '{member}' takes no constraint or annotation: remove them";
+        }
+
+        if (_code.DeclaresEntity(_code[name + 2].Value) && statements.Any(x => x.IsConstraint))
+        {
+            return $"reference '{member}' takes no constraint: remove them";
+        }
+
+        return statements.Any(x => x.Targets.Count > 0)
+            ? $"'{member}' has a constraint 'on (…)', which was ignored over a member: move it in front of the entity"
+            : null;
+    }
+
+    private void WriteMember(
+        int name,
+        int open,
+        int close,
+        List<(int At, string Text, bool IsComment)> lines
+    )
+    {
+        var declaration = _text[_code[name].Start.._code[open - 1].End] + ";";
+        var block = _text[_code[name].Start.._code[close].End];
+
+        // A `;` after the block was tolerated nowhere, but costs nothing to take.
+        var end = _code.Is(close + 1, ";") ? _code[close + 1].End : _code[close].End;
+
+        _editor.Replace(
+            _code[name].Start,
+            end,
+            _editor.Member(
+                _code[name].Start,
+                declaration,
+                lines,
+                multiline: block.Contains('\n') || lines.Any(x => x.IsComment)
+            )
+        );
+    }
+
+    private void Skip(int first, int last)
+    {
+        for (var i = first; i <= last; i++)
+        {
+            _converted.Add(i);
+        }
+    }
 }
 
 internal static class GoqlFile

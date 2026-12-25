@@ -62,9 +62,15 @@ internal sealed class UnitParser
         var queries = new List<QueryModel>();
         var commands = new List<CommandModel>();
 
+        var start = _pos;
         SkipAnnotations();
 
-        if (IsKeyword("module"))
+        // Without a module, what stands there belongs to the first declaration, and is read again with it.
+        if (!IsKeyword("module"))
+        {
+            _pos = start;
+        }
+        else
         {
             _pos++;
 
@@ -110,7 +116,8 @@ internal sealed class UnitParser
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
     }
 
-    // Returns those that were there; the SchemaParser reports what is wrong with how they are written.
+    // Returns those that were there. What is wrong with how they are written is not reported here: the SchemaParser
+    // reports it, except inside a group, whose body it skips.
     private List<Annotation> SkipAnnotations()
     {
         var tokens = new TokenStream(_filePath, _tokens, _pos, []);

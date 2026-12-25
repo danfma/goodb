@@ -40,10 +40,9 @@ internal enum ConstraintKind
 }
 
 /// <summary>One argument of a constraint.</summary>
-/// <param name="Name">Argument name for a named arg (<c>min = 1</c>); <see langword="null"/> when positional.</param>
 /// <param name="Value">The literal value as written (string content without quotes, or number/bool text).</param>
 /// <param name="IsString">Whether the value came from a string literal (so SQL rendering quotes it).</param>
-internal sealed record ConstraintArg(string? Name, string Value, bool IsString = false);
+internal sealed record ConstraintArg(string Value, bool IsString = false);
 
 /// <summary>The lexical role of a token captured from a <c>@check</c> expression.</summary>
 internal enum CheckTokenKind

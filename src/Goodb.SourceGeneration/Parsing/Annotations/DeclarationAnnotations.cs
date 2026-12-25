@@ -125,7 +125,7 @@ internal static class DeclarationAnnotations
         var arguments = namesMembers
             ? []
             : positional
-                .Select(x => new ConstraintArg(null, x.Value, x.Kind == TokenKind.String))
+                .Select(x => new ConstraintArg(x.Value, x.Kind == TokenKind.String))
                 .ToArray();
 
         return new ConstraintModel(

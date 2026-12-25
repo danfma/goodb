@@ -37,25 +37,10 @@ internal sealed record RemovedStatement(
         }
 
         var name = tokens.Advance();
-        var arguments = new List<AnnotationArgument>();
-        var expression = new List<CheckToken>();
-        var expressionText = string.Empty;
-
-        if (tokens.Accept(TokenKind.LeftParen))
-        {
-            if (isConstraint && name.Text == "check")
-            {
-                var first = tokens.Current;
-                expression = CheckExpressionReader.Read(tokens);
-                expressionText = tokens.TextFrom(first);
-            }
-            else
-            {
-                ReadArguments(tokens, arguments);
-            }
-
-            tokens.Expect(TokenKind.RightParen, "')'");
-        }
+        var (arguments, expression, expressionText) = ReadParenthesized(
+            tokens,
+            isCheck: isConstraint && name.Text == "check"
+        );
 
         var targets = ReadTargets(tokens);
         var sqlName = ReadSqlName(tokens);
@@ -69,12 +54,10 @@ internal sealed record RemovedStatement(
                 ? new ConstraintModel(
                     kind,
                     new EquatableArray<ConstraintArg>([
-                        .. Positional(name.Text, arguments)
-                            .Select(x => new ConstraintArg(
-                                null,
-                                x.Value,
-                                x.Kind == TokenKind.String
-                            )),
+                        .. arguments.Select(x => new ConstraintArg(
+                            x.Value,
+                            x.Kind == TokenKind.String
+                        )),
                     ]),
                     new EquatableArray<string>([.. targets]),
                     new EquatableArray<CheckToken>([.. expression]),
@@ -99,14 +82,9 @@ internal sealed record RemovedStatement(
     )
     {
         var written =
-            name == "check"
-                ? [expression]
-                : (name is "primary" or "unique" ? targets : [])
-                    .Concat(
-                        Positional(name, arguments)
-                            .Select(x => x.Kind == TokenKind.String ? $"\"{x.Value}\"" : x.Value)
-                    )
-                    .ToList();
+            name == "check" ? [expression]
+            : name is "primary" or "unique" ? [.. targets]
+            : ValuesAsRead(name, arguments).ToList();
 
         if (sqlName is not null)
         {
@@ -116,11 +94,68 @@ internal sealed record RemovedStatement(
         return written.Count == 0 ? $"@{name}" : $"@{name}({string.Join(", ", written)})";
     }
 
-    // The old arguments could be named; `range` took `min` and `max` in either order.
-    private static IEnumerable<AnnotationArgument> Positional(
-        string name,
-        List<AnnotationArgument> arguments
-    ) => name == "range" ? arguments.OrderBy(x => x.Name == "max" ? 1 : 0) : arguments;
+    // The values that generated what the old form did, as the converter writes them: a named argument was read by its
+    // name, the others by their places, and a missing bound was 0.
+    private static IEnumerable<string> ValuesAsRead(string name, List<AnnotationArgument> arguments)
+    {
+        string[] bounds = name switch
+        {
+            "min" or "min_exclusive" => ["min"],
+            "max" or "max_exclusive" => ["max"],
+            "max_length" or "min_length" or "length" => ["value"],
+            "range" => ["min", "max"],
+            _ => [],
+        };
+
+        if (bounds.Length == 0)
+        {
+            return name == "regex" && arguments.Count == 0 ? ["\"\""] : arguments.Select(Source);
+        }
+
+        var unnamed = arguments.Where(x => x.Name is null).ToList();
+
+        return bounds.Select(
+            (bound, place) =>
+                (
+                    arguments.FirstOrDefault(x => x.Name == bound)
+                    ?? unnamed.ElementAtOrDefault(place)
+                )
+                    is { } argument
+                    ? Source(argument)
+                    : "0"
+        );
+    }
+
+    private static string Source(AnnotationArgument argument) =>
+        argument.Kind == TokenKind.String ? $"\"{argument.Value}\"" : argument.Value;
+
+    // What stands between the parentheses: the expression of a check, or the arguments of anything else.
+    private static (
+        List<AnnotationArgument> Arguments,
+        List<CheckToken> Expression,
+        string ExpressionText
+    ) ReadParenthesized(TokenStream tokens, bool isCheck)
+    {
+        var arguments = new List<AnnotationArgument>();
+
+        if (!tokens.Accept(TokenKind.LeftParen))
+        {
+            return (arguments, [], string.Empty);
+        }
+
+        var first = tokens.Current;
+        var expression = isCheck ? CheckExpressionReader.Read(tokens) : [];
+        var expressionText = isCheck ? tokens.TextFrom(first) : string.Empty;
+
+        if (!isCheck)
+        {
+            ReadArguments(tokens, arguments);
+        }
+
+        tokens.Expect(TokenKind.RightParen, "')'");
+
+        return (arguments, expression, expressionText);
+    }
 
     private static void ReadArguments(TokenStream tokens, List<AnnotationArgument> arguments)
     {

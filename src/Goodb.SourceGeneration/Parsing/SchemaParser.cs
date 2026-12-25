@@ -201,11 +201,13 @@ internal sealed class SchemaParser
         var name = nameToken.Text;
         var extends = ParseExtends();
         var kind = isAbstract ? DeclarationKind.AbstractEntity : DeclarationKind.Entity;
+
         var declared = DeclarationAnnotations.Read(
             _tokens,
             annotations,
             new AnnotationTarget(kind, name)
         );
+
         var (table, schema) = ParseRemovedTable(name);
 
         if (!_tokens.Expect(TokenKind.LeftBrace, "'{' to open the entity body"))
@@ -271,6 +273,7 @@ internal sealed class SchemaParser
 
         var table = removed.Names.Count > 0 ? removed.Names[removed.Names.Count - 1] : null;
         var schema = removed.Names.Count > 1 ? removed.Names[0] : null;
+
         var newText = (table, schema) switch
         {
             (null, _) => $"'entity {entity}'",
@@ -341,6 +344,14 @@ internal sealed class SchemaParser
         if (keyword == "annotation")
         {
             return "nothing, as it had no effect on an entity";
+        }
+
+        if (
+            removed.Constraint is
+            { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: 0 }
+        )
+        {
+            return $"nothing, as '{removed.Name}' without 'on (…)' had no effect on an entity";
         }
 
         var isOfOneMember =
@@ -466,6 +477,7 @@ internal sealed class SchemaParser
         var baseToken = _tokens.Advance();
         var baseType = baseToken.Text;
         var target = new AnnotationTarget(DeclarationKind.Scalar, name);
+
         var constraints = DeclarationAnnotations
             .Read(_tokens, annotations, target)
             .Constraints.ToList();
@@ -546,9 +558,11 @@ internal sealed class SchemaParser
         var typeToken = _tokens.Advance();
         var typeName = typeToken.Text;
         var isNullable = _tokens.Accept(TokenKind.Question);
-        var block = EndMember(entity, name, _tokens.TextFrom(typeToken), annotations);
         var scalar = _scalars.TryGetValue(typeName, out var found) ? found : null;
         var valueType = scalar?.BaseDslType ?? typeName;
+        var isReference = !TypeMap.TryMap(valueType, out _) && !char.IsLower(typeName[0]);
+
+        var block = EndMember(entity, name, _tokens.TextFrom(typeToken), annotations, isReference);
 
         // Known value type → property; lowercase unknown → likely a mistyped value type (ORM003);
         // PascalCase → single reference (validated against the entity set → ORM002 if undefined).
@@ -620,7 +634,8 @@ internal sealed class SchemaParser
         string entity,
         string name,
         string type,
-        IReadOnlyList<Annotation> annotations
+        IReadOnlyList<Annotation> annotations,
+        bool isReference
     )
     {
         var location = _tokens.LocationOf(_tokens.Current);
@@ -628,14 +643,12 @@ internal sealed class SchemaParser
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
             var block = ReadRemovedBlock();
-            var moved = block.OfTheEntity();
+            var declaration = $"{name}: {type};";
 
             ReportRemoved(
                 location,
                 "{ … }",
-                moved is null
-                    ? $"'{Joined(annotations, block)}{name}: {type};'"
-                    : $"'{moved}' before 'entity {entity}'"
+                NewMemberText(entity, declaration, annotations, block, isReference)
             );
 
             return block;
@@ -654,6 +667,28 @@ internal sealed class SchemaParser
         _tokens.Expect(TokenKind.Semicolon, "';' after the member");
 
         return new RemovedBlock([]);
+    }
+
+    // The new text of a member that had a block: what stays with it, what moves to the entity, and what a
+    // reference cannot take.
+    private static string NewMemberText(
+        string entity,
+        string declaration,
+        IReadOnlyList<Annotation> annotations,
+        RemovedBlock block,
+        bool isReference
+    )
+    {
+        var staying = block.OfTheMember().Statements;
+        var refused = staying.Where(x => isReference && x.Constraint is not null).ToList();
+        var member =
+            $"'{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))}{declaration}'";
+        var moved = string.Join(" ", block.OfTheEntity().Select(x => x.NewText));
+        var text = moved.Length == 0 ? member : $"{member} and '{moved}' before 'entity {entity}'";
+
+        return refused.Count == 0
+            ? text
+            : $"{text}, without '{string.Join(" ", refused.Select(x => x.NewText))}', which a reference does not take";
     }
 
     private void ParseCollectionReference(
@@ -767,6 +802,7 @@ internal sealed class SchemaParser
             if (RemovedDatabaseName.Read(_tokens, most: 1) is { } database)
             {
                 var column = database.Names.Count > 0 ? database.Names[0] : null;
+
                 statements.Add(
                     new RemovedStatement(
                         AnnotationCatalog.Column,
@@ -782,6 +818,7 @@ internal sealed class SchemaParser
 
             var modifier = _tokens.Advance().Text;
             var kind = AnnotationCatalog.Find(modifier)?.Constraint;
+
             statements.Add(
                 new RemovedStatement(
                     modifier,
