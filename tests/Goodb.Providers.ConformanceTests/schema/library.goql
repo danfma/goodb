@@ -284,3 +284,113 @@ mutation shout_edited_by(name: String) {
   where b.editor.name.StartsWith(name) && b.title.Length > 0
   set { b.title += "!" }
 }
+
+# The values of an assignment list have no separator: each kind of value ends one here, before another assignment,
+# before the closing brace and before 'returning', on one line and on several.
+mutation shelve_on_one_line(id: Int, title: String, count: Int, writer: Int, big: Bool) {
+  with a = (insert Author x { x.name = title.Trim() x.id = writer })
+  insert Book b { b.id = id b.title = title b.author = a b.editor = writer b.subtitle = title.ToUpper() b.extra = count - 1 b.price = count * 2 b.pages = big ? count * 10 : count b.initial = "x" }
+}
+
+mutation shelve_on_lines(id: Int, title: String, fallback: String, count: Int, writer: Int) {
+  with a = (insert Author x {
+    x.id = writer
+    x.name = fallback ?? title
+  }
+  returning x.id)
+  insert Book b {
+    b.id = id
+    b.title = title
+    b.initial = "x"
+    b.author = a
+    b.editor = a
+    b.subtitle = fallback ?? title
+    b.extra = count
+    b.price = count
+    b.pages = count + 1
+  }
+  returning b.pages
+}
+
+mutation revise_on_one_line(id: Int, title: String, pages: Int, writer: Int) {
+  update Book b
+  where b.id == id
+  set { b.author = writer b.pages = pages + b.pages b.subtitle = title.Trim() b.extra = pages > 1 ? pages : 0 b.title = title }
+  returning b.pages
+}
+
+mutation revise_on_lines(id: Int, title: String, count: Int, writer: Int) {
+  with a = (insert Author x { x.id = writer x.name = title + "!" })
+  update Book b
+  where b.id == id
+  set {
+    b.editor = a
+    b.extra = b.extra ?? count
+    b.price = b.price * count
+    b.subtitle = b.subtitle ?? title
+    b.pages = -count
+  }
+}
+
+# A name alone is the parameter; the member is read through its alias.
+mutation set_pages(id: Int, pages: Int) {
+  update Book b where b.id == id set { b.pages = pages } returning b.pages
+}
+
+mutation add_pages(id: Int, pages: Int) {
+  update Book b where b.id == id set { b.pages = b.pages + pages } returning b.pages
+}
+
+mutation gain_pages(id: Int, pages: Int) {
+  update Book b where b.id == id set { b.pages += pages } returning b.pages
+}
+
+# Words of the language name parameters.
+mutation reorder_book(order: Int, by: Int, from: Int) {
+  update Book b
+  where b.id == order
+  set { b.extra = from b.pages = b.pages + by }
+  returning b.pages
+}
+
+query books_from(from: Int, skip: Int, take: Int, order: optional Int) {
+  from b in Book
+  where b.pages >= from
+  where b.id != order when order
+  order by b.id
+  skip skip take take
+  select b
+}
+
+# Written with its alias, each condition names the rows that a forgotten alias would have widened to all of them.
+mutation drop_book(id: Int) {
+  delete Book b where b.id == id
+}
+
+mutation drop_other_books(id: Int) {
+  delete Book b where !(b.id == id)
+}
+
+mutation drop_books(ids: List<Int>) {
+  delete Book b where b.id in ids
+}
+
+mutation blank_book(id: Int) {
+  update Book b where b.id == id set { b.pages = 0 }
+}
+
+mutation blank_and_drop(id: Int, other: Int) {
+  with taken = (update Book b where b.id == id set { b.pages = 0 })
+  delete Book b where b.id == other && b.pages > taken - taken
+}
+
+mutation drop_all_or_one(all: Bool, id: Int) {
+  delete Book b where all || b.id == id
+}
+
+query books_named(id: optional Int) {
+  from b in Book
+  where b.id == id when id
+  order by b.id
+  select b
+}
