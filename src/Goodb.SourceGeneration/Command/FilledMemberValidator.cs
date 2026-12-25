@@ -97,11 +97,15 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
         }
     }
 
+    // Null for a member that a command may assign, a '@default' one included.
     private static string? Filler(PropertyModel member) =>
-        member.IsGenerated ? "the database fills it at the insert"
-        : member.IsConcurrency
-            ? "Goodb writes 0 at the insert and adds 1 in every update; a condition may compare it"
-        : null;
+        member.Fill switch
+        {
+            MemberFill.Database => "the database fills it at the insert",
+            MemberFill.Version =>
+                "Goodb writes 0 at the insert and adds 1 in every update; a condition may compare it",
+            _ => null,
+        };
 
     private DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,

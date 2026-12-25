@@ -57,6 +57,15 @@ public sealed class GeneratedColumnMigrationTests
             );
     }
 
+    // A key that a constraint of the table names is no key of the column, and SQLite cannot add it either.
+    [Test]
+    public async Task Sqlite_adds_no_generated_column_to_a_table_that_exists()
+    {
+        var operation = new AddColumnOperation("shop", "order", Key with { PrimaryKey = false });
+
+        await Assert.That(Render(DialectId.Sqlite, operation)).IsNull();
+    }
+
     [Test]
     [Arguments(true)]
     [Arguments(false)]

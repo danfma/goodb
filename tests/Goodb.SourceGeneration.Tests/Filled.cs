@@ -5,10 +5,11 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Runs the generator on a schema and its units, for the tests of what the schema fills.</summary>
 internal static class Filled
 {
+    // CS8785, a warning, says that the generator threw and wrote nothing.
     public static string[] Diagnostics(string schema, string units = "") =>
         [
             .. Run(schema, units)
-                .Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error)
+                .Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error || x.Id == "CS8785")
                 .Select(x =>
                     $"{x.Id} {x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}"
                 ),

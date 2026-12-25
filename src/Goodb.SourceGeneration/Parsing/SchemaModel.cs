@@ -1,5 +1,6 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -130,6 +131,13 @@ internal sealed record PropertyModel(
 
     /// <summary>The value of <c>@default</c>, or null without one.</summary>
     public MemberDefault? Default { get; init; }
+
+    /// <summary>Who writes the member when a command does not.</summary>
+    public MemberFill Fill =>
+        IsGenerated ? MemberFill.Database
+        : IsConcurrency ? MemberFill.Version
+        : Default is not null ? MemberFill.Default
+        : MemberFill.None;
 }
 
 /// <summary>The value of a <c>@default</c> as written.</summary>

@@ -94,6 +94,18 @@ public sealed class FilledDocumentationTests
     }
 
     [Test]
+    public async Task A_member_filled_by_two_commands_is_named_once()
+    {
+        var documentation = Documentation(
+            "mutation put() { with a = (update Order o where o.id == 1 set { o.total = 2 } returning o.id) update Order p where p.id == a set { p.total = 3 } }"
+        );
+
+        await Assert
+            .That(documentation)
+            .IsEqualTo("/// <summary><c>Order.version</c> is incremented.</summary>");
+    }
+
+    [Test]
     [Arguments("mutation m() { insert Plain p { p.id = 1 p.name = \"a\" } }")]
     [Arguments("mutation m() { delete Order o where o.id == 1 }")]
     [Arguments("mutation m() { update Plain p where p.id == 1 set { p.name = \"a\" } }")]
