@@ -98,7 +98,10 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
     }
 
     private static string? Filler(PropertyModel member) =>
-        member.IsGenerated ? "the database fills it at the insert" : null;
+        member.IsGenerated ? "the database fills it at the insert"
+        : member.IsConcurrency
+            ? "Goodb writes 0 at the insert and adds 1 in every update; a condition may compare it"
+        : null;
 
     private DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,

@@ -67,16 +67,6 @@ internal sealed class ConflictClauseValidator(
 
     private IEnumerable<DiagnosticInfo> Updated()
     {
-        if (_entity.Properties.FirstOrDefault(x => x.IsConcurrency) is { } version)
-        {
-            yield return Report(
-                DiagnosticDescriptors.ConflictUpdateOfVersionedEntity,
-                command.Name,
-                _entity.Name,
-                version.Name
-            );
-        }
-
         if (conflict.Assignments.Count == 0)
         {
             yield return Report(DiagnosticDescriptors.NothingAssigned, command.Name, "update");

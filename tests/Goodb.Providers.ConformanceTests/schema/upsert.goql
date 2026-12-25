@@ -185,6 +185,36 @@ mutation create_document(id: Int, body: String) {
   on conflict (d.id) ignore
 }
 
+mutation save_document(id: Int, body: String) {
+  insert Document d {
+    d.id = id
+    d.body = body
+  }
+  on conflict (d.id) update { d.body = body }
+  returning d.version
+}
+
+mutation edit_document(id: Int, version: Int, body: String) {
+  update Document d
+  where d.id == id && d.version == version
+  set { d.body = body }
+  returning d.version
+}
+
+mutation touch_documents(body: String) {
+  update Document d
+  where d.id > 0
+  set { d.body = body }
+}
+
+mutation import_document(id: Int, body: String, version: Int) {
+  insert Document d {
+    d.id = id
+    d.body = body
+    overwrite d.version = version
+  }
+}
+
 query document(id: Int) {
   from d in Document
   where d.id == id

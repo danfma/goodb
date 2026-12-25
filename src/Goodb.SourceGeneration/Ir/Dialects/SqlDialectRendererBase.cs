@@ -156,6 +156,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ParamValue p => Placeholder(p.Index)
                 + (p.DslType is { } type ? ParameterCast(type) : string.Empty),
             NativeValue n => NativeFunc(n.Func),
+            FilledValue f => f.Literal,
             ComputedValue c => RenderExpr(c.Expr),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
@@ -593,6 +594,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         {
             ColumnExpr { Alias: null } c => Quote(c.Column),
             ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
+            OneExpr o => RenderOne(o.Type),
             ParamExpr p => (numbered ? Placeholder(p.Index) : Marked(p.Index))
                 + ParameterCast(p.Type),
             ComparisonExpr c => RenderComparison(c, numbered),
@@ -637,6 +639,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 $"Unknown expression: {expr.GetType().Name}"
             ),
         };
+
+    /// <summary>Writes the number one as an operand of <paramref name="type"/>.</summary>
+    protected virtual string RenderOne(GoodbType type) => "1";
 
     /// <summary>Writes arithmetic over operands already written.</summary>
     protected virtual string RenderArithmetic(

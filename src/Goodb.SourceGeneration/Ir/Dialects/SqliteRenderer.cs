@@ -160,6 +160,9 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private string Narrowed(ColumnExpr column, string match, string exact) =>
         "(" + RenderExpr(column) + match + " AND " + exact + ")";
 
+    // A Decimal is a text, which its functions take.
+    protected override string RenderOne(GoodbType type) => type == GoodbType.Decimal ? "'1'" : "1";
+
     // SQLite's own operators compute a text as a floating-point number, so a Decimal is computed by functions that
     // the provider registers on every connection.
     protected override string RenderArithmetic(

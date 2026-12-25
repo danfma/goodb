@@ -20,11 +20,11 @@ b", "c")
   s: String;
   b: Bool;
   day: Date;
-  @concurrency version: Char;
+  version: Char;
 }
 
 mutation add_guarded(id: Int, n: Int, s: String, b: Bool) {
-  insert Guarded g { g.id = id g.n = n g.m = 1 g.big = 2 g.d = 100.0 g.price = 1.5 g.s = s g.b = b g.day = "2024-01-02" }
+  insert Guarded g { g.id = id g.n = n g.m = 1 g.big = 2 g.d = 100.0 g.price = 1.5 g.s = s g.b = b g.day = "2024-01-02" g.version = "0" }
 }
 
 query guarded_ids() { from g in Guarded order by g.id ascending select g }

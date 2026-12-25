@@ -549,10 +549,14 @@ internal static class CommandEmitter
             var insertShape =
                 shape
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
+            var written = translated
+                .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
+                .ToList();
+
             return new InsertStatement(
                 table,
-                translated.Assignments.Select(x => x.Column).ToList(),
-                translated.Assignments.Select(x => x.Value).ToList(),
+                written.Select(x => x.Column).ToList(),
+                written.Select(x => x.Value).ToList(),
                 ReturningColumns(insertShape, entity, convention),
                 Resolution(cmd, entity, convention, translated)
             )
@@ -571,7 +575,10 @@ internal static class CommandEmitter
         return cmd.Kind == CommandKind.Update
             ? new UpdateStatement(
                 table,
-                translated.Assignments,
+                [
+                    .. translated.Assignments,
+                    .. SchemaFill.OfUpdate(entity, convention, rowAlias: null),
+                ],
                 translated.Where,
                 returning,
                 rowAlias
@@ -595,7 +602,13 @@ internal static class CommandEmitter
 
         var update = conflict.IsIgnore
             ? null
-            : new ConflictUpdate(command.Alias, translated.OnConflict);
+            : new ConflictUpdate(
+                command.Alias,
+                [
+                    .. translated.OnConflict,
+                    .. SchemaFill.OfUpdate(entity, convention, command.Alias),
+                ]
+            );
 
         return new ConflictResolution(key, update);
     }

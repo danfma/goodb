@@ -47,6 +47,11 @@ internal abstract record SqlValue;
 /// </summary>
 internal sealed record ParamValue(int Index, GoodbType? DslType) : SqlValue;
 
+/// <summary>
+/// A value that the schema fills in (029), written in the text of the statement as the column definition writes it.
+/// </summary>
+internal sealed record FilledValue(string Literal) : SqlValue;
+
 /// <summary>A value the database computes (025).</summary>
 internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
 
@@ -224,6 +229,9 @@ internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 
 /// <summary>A date and time without a zone written in a <c>check</c> definition.</summary>
 internal sealed record WallClockExpr(long Ticks) : SqlExpr;
+
+/// <summary>The number one, as a value of <paramref name="Type"/>.</summary>
+internal sealed record OneExpr(GoodbType Type) : SqlExpr;
 
 /// <summary>A date written in a check.</summary>
 internal sealed record DateExpr(System.DateTime Date) : SqlExpr;

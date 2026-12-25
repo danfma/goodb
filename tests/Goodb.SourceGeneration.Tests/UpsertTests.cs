@@ -184,17 +184,6 @@ public sealed class UpsertTests
     }
 
     [Test]
-    public async Task Update_of_an_entity_with_a_concurrency_member_is_refused()
-    {
-        var diagnostics = Run(
-            "mutation m(id: Int, body: String) { insert Page p { p.id = id p.body = body } on conflict (p.id) update { p.body = body } }"
-        );
-
-        await Assert.That(diagnostics.Select(x => x.Split(' ')[0])).IsEquivalentTo(["ORM094"]);
-        await Assert.That(diagnostics[0]).Contains("'version'");
-    }
-
-    [Test]
     public async Task The_statement_is_one_insert_with_the_stored_row_on_the_right_side()
     {
         var generated = Generated(

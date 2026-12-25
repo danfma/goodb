@@ -23,7 +23,6 @@ mutation create_item_with_note(id: Uuid, name: String, noteId: Uuid, text: Strin
     x.name = name
     x.quantity = 1
     x.tags = "{}"
-    x.version = 0
   })
   insert Note n {
     n.id = noteId
@@ -33,13 +32,12 @@ mutation create_item_with_note(id: Uuid, name: String, noteId: Uuid, text: Strin
   returning n.id
 }
 
-mutation create_item(id: Uuid, name: String, quantity: Int, tags: Json, version: Int) {
+mutation create_item(id: Uuid, name: String, quantity: Int, tags: Json) {
   insert Item i {
     i.id = id
     i.name = name
     i.quantity = quantity
     i.tags = tags
-    i.version = version
   }
 }
 
