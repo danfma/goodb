@@ -267,7 +267,8 @@ public sealed class UpsertTests
         string advice
     )
     {
-        var unit = $"mutation m({Parameters}) {{ {InsertItem} on conflict (i.id) update {{ {assignments} }} }}";
+        var unit =
+            $"mutation m({Parameters}) {{ {InsertItem} on conflict (i.id) update {{ {assignments} }} }}";
 
         var diagnostics = Run(unit);
 

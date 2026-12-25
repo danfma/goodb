@@ -458,3 +458,83 @@ query phrases_keyed_by_nothing_alone() {
   order by ((p.id in []))
   select p
 }
+
+# The same findings in the update of 'on conflict', which writes what 'set' writes. Each unit inserts its row on the
+# first call and changes the stored one on the next.
+entity Probe {
+  id: Int { constraint primary; }
+  n: Int;
+  d: Decimal;
+  text: String;
+  mark: Char;
+  hits: Int;
+}
+
+mutation add_probe(id: Int, n: Int, d: Decimal, text: String, mark: Char) {
+  insert Probe p {
+    p.id = id
+    p.n = n
+    p.d = d
+    p.text = text
+    p.mark = mark
+    p.hits = 0
+  }
+}
+
+# D1: a whole number beside a Decimal.
+mutation probe_exact(id: Int, x: Decimal) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = p.n == x ? 1 : 2 }
+  returning p.hits
+}
+
+# D3: a whole number beside a real number.
+mutation probe_converted(id: Int, x: Float) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = p.n == x ? 1 : 2 }
+  returning p.hits
+}
+
+# D4: SQLite writes the operands of EndsWith, and of a narrowed comparison, twice.
+mutation probe_bound_twice(id: Int, whole: String, x: Decimal, otherwise: Int) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update {
+    p.hits = whole.EndsWith(p.text) && p.n == x ? 1 : otherwise
+  }
+  returning p.hits
+}
+
+# D5: a literal with a fraction alone is a Double.
+mutation probe_literals(id: Int) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = 0.1 + 0.2 > 0.3 ? 1 : 2 }
+  returning p.hits
+}
+
+# D6: a computed Decimal beyond what a decimal holds.
+mutation probe_beyond(id: Int) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = p.d * 10 < 0 ? 1 : 2 }
+  returning p.hits
+}
+
+# D7: the text of a concatenation beside a Char.
+mutation probe_joined(id: Int, x: Char) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = x == "ab" + p.text || x < "x" + x + p.text ? 1 : 2 }
+  returning p.hits
+}
+
+# D8: an empty list test is a constant.
+mutation probe_nothing(id: Int) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = p.text in [] ? 1 : p.text not in [] ? 2 : 3 }
+  returning p.hits
+}
+
+# D9: the collation of a Decimal comparison stays inside it.
+mutation probe_picked(id: Int, x: String) {
+  insert Probe p { p.id = id p.n = 0 p.d = 0 p.text = "" p.mark = "a" p.hits = 0 }
+  on conflict (p.id) update { p.hits = (p.d > 0 ? p.text : p.text) == x ? 1 : 2 }
+  returning p.hits
+}
