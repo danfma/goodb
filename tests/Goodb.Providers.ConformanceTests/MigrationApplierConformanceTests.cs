@@ -410,7 +410,7 @@ public sealed class MigrationApplierConformanceTests
 
         await using var holder = new NpgsqlConnection(database.ConnectionString + ";Pooling=false");
         await holder.OpenAsync();
-        await using var holding = await holder.BeginAsync();
+        await using var holding = await holder.BeginTransactionAsync();
         await using var command = holder.CreateCommand();
         command.CommandText = "LOCK TABLE app.owner IN EXCLUSIVE MODE";
         await command.ExecuteNonQueryAsync();
