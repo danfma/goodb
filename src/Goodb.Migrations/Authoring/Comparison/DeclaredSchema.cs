@@ -27,12 +27,10 @@ internal sealed record DeclaredSchema(
         NamingConvention convention
     )
     {
-        List<(string Path, string Text)> ordered =
-        [
-            .. sources
-                .OrderBy(x => x.Path, System.StringComparer.Ordinal)
-                .Select(x => (x.Path, x.Text)),
-        ];
+        var ordered = sources
+            .OrderBy(x => x.Path, System.StringComparer.Ordinal)
+            .Select(x => (x.Path, x.Text))
+            .ToList();
 
         // Together: an alias of one file serves every file of its module (035).
         var files = SchemaReader.ReadAll(ordered, convention);

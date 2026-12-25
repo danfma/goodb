@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Goodb.Migrations.Authoring.Comparison;
 
 namespace Goodb.Migrations.Tests.Authoring;
 
@@ -40,16 +41,7 @@ public class CreateOverRandomSchemaTests
 
             if (!project.HasErrors && schema.Entities.Count > 0)
             {
-                string? problem;
-
-                try
-                {
-                    problem = rounds.Create(project);
-                }
-                catch (Exception exception)
-                {
-                    problem = exception.ToString();
-                }
+                var problem = ProblemOf(rounds, project);
 
                 if (problem is not null)
                 {
@@ -84,5 +76,17 @@ public class CreateOverRandomSchemaTests
         }
 
         return next;
+    }
+
+    private static string? ProblemOf(CreateRounds rounds, DeclaredSchema project)
+    {
+        try
+        {
+            return rounds.Create(project);
+        }
+        catch (Exception exception)
+        {
+            return exception.ToString();
+        }
     }
 }
