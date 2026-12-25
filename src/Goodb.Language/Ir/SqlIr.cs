@@ -332,6 +332,26 @@ internal enum CollectionOperation
     RemoveKey,
 }
 
+/// <summary>What is asked of a collection of values (037).</summary>
+internal enum CollectionQuestion
+{
+    Contains,
+    ContainsKey,
+    Count,
+}
+
+/// <summary>A question about the column of a collection of values.</summary>
+/// <param name="Question">What is asked.</param>
+/// <param name="Column">The stored collection.</param>
+/// <param name="Sought">The value or the key sought; null for <c>Count</c>.</param>
+/// <param name="Type">The type of the column.</param>
+internal sealed record CollectionQuestionExpr(
+    CollectionQuestion Question,
+    SqlExpr Column,
+    SqlExpr? Sought,
+    GoodbType Type
+) : SqlExpr;
+
 /// <summary>The column of a collection of values as a statement leaves it.</summary>
 /// <param name="Operation">What is done.</param>
 /// <param name="Column">The stored collection.</param>

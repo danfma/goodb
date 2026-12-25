@@ -133,16 +133,15 @@ internal static class ValueCollectionFunctions
         ]);
     }
 
-    // The value sought travels as a collection of one.
+    // The value sought is one of SQL, whose text is what an item of the same type is written with.
     private static long Contains(string collection, string sought, bool isDecimal)
     {
         using var stored = JsonDocument.Parse(collection);
-        using var given = JsonDocument.Parse(sought);
-        var wanted = Identities(given.RootElement, isDecimal);
+        var wanted = isDecimal ? Normalized(sought) : sought;
 
         return stored
             .RootElement.EnumerateArray()
-            .Any(x => wanted.Contains(IdentityOf(x, isDecimal)))
+            .Any(x => string.Equals(IdentityOf(x, isDecimal), wanted, StringComparison.Ordinal))
             ? 1L
             : 0L;
     }
@@ -214,16 +213,15 @@ internal static class ValueCollectionFunctions
     {
         if (isDecimal)
         {
-            return decimal.Parse(
-                    item.GetString()!,
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture
-                )
-                .ToString("G29", CultureInfo.InvariantCulture);
+            return Normalized(item.GetString()!);
         }
 
         return item.ValueKind == JsonValueKind.String ? item.GetString()! : item.GetRawText();
     }
+
+    private static string Normalized(string number) =>
+        decimal.Parse(number, NumberStyles.Float, CultureInfo.InvariantCulture)
+            .ToString("G29", CultureInfo.InvariantCulture);
 
     private static string ArrayOf(IReadOnlyList<JsonElement> items) =>
         Written(json =>

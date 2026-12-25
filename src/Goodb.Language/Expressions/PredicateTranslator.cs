@@ -60,6 +60,10 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             BitExpression x => Numbers.Bits(x),
             PrefixExpression x => Numbers.Prefix(x, expected),
             CallExpression x when IsAggregate(x) => scope.Aggregate(x),
+            CallExpression x when scope.IsValueCollection(x.Receiver) => new ValueCollectionSearch(
+                scope,
+                this
+            ).Call(x),
             CallExpression x => Texts.Call(x),
             SubqueryExpression x => scope.Subquery(x),
             LambdaExpression x => Misplaced(x),
@@ -363,6 +367,22 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     private Operand? Membership(MembershipExpression membership)
     {
+        // 'x in t', where 't' names a collection of values with 'let', is 't.Contains(x)'.
+        if (membership.Parameter is { } named && NameOfCollection(named) is { } collection)
+        {
+            var contains = new CallExpression(
+                collection,
+                "Contains",
+                new EquatableArray<Expression>([membership.Operand]),
+                membership.Location
+            );
+
+            return Translate(
+                membership.Negated ? new NotExpression(contains, membership.Location) : contains,
+                expected: null
+            );
+        }
+
         var operand = Translate(membership.Operand, expected: null);
 
         if (operand is null)
@@ -385,6 +405,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         return membership.Parameter is { } parameter
             ? InList(operand, parameter, membership.Negated)
             : InLiterals(operand, membership);
+    }
+
+    private NameExpression? NameOfCollection(ParameterExpression written)
+    {
+        var name = new NameExpression(
+            new EquatableArray<NameSegment>([new NameSegment(written.Name, written.Location)]),
+            written.Location
+        );
+
+        return scope.IsValueCollection(name) ? name : null;
     }
 
     private Operand? InList(Operand operand, ParameterExpression parameter, bool negated)
