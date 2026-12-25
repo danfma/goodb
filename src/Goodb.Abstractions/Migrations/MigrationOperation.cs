@@ -43,6 +43,10 @@ public sealed record CreateTableOperation(TableSnapshot Table) : MigrationOperat
 /// <summary>Drop a table (data loss).</summary>
 public sealed record DropTableOperation(string? Schema, string Name) : MigrationOperation
 {
+    /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+
     /// <inheritdoc />
     public override bool IsDestructive => true;
 }
@@ -51,6 +55,10 @@ public sealed record DropTableOperation(string? Schema, string Name) : Migration
 public sealed record AddColumnOperation(string? Schema, string Table, ColumnSnapshot Column)
     : MigrationOperation
 {
+    /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+
     /// <inheritdoc />
     public override bool IsDestructive => false;
 }
@@ -59,6 +67,10 @@ public sealed record AddColumnOperation(string? Schema, string Table, ColumnSnap
 public sealed record DropColumnOperation(string? Schema, string Table, string Column)
     : MigrationOperation
 {
+    /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+
     /// <inheritdoc />
     public override bool IsDestructive => true;
 }
@@ -70,6 +82,10 @@ public sealed record AddConstraintOperation(
     ConstraintSnapshot Constraint
 ) : MigrationOperation
 {
+    /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+
     /// <inheritdoc />
     public override bool IsDestructive => false;
 }
@@ -78,6 +94,10 @@ public sealed record AddConstraintOperation(
 public sealed record DropConstraintOperation(string? Schema, string Table, string ConstraintName)
     : MigrationOperation
 {
+    /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+
     /// <inheritdoc />
     public override bool IsDestructive => true;
 }
@@ -92,6 +112,10 @@ public sealed record RenameConstraintOperation(
     string NewName
 ) : MigrationOperation
 {
+    /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameExplicit { get; init; }
+
     /// <inheritdoc />
     public override bool IsDestructive => false;
 }

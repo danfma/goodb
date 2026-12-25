@@ -55,8 +55,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// <summary>Renders what a collection puts in the select list: exactly one entry per column (018).</summary>
     protected abstract IReadOnlyList<string> RenderCollection(CollectionItem collection);
 
-    public virtual string QualifyTable(string? schema, string name) =>
-        schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
+    public virtual string QualifyTable(TableRef table) =>
+        table.Schema is null ? Quote(table.Name) : Quote(table.Schema) + "." + Quote(table.Name);
 
     public string Render(SqlStatement statement) =>
         statement switch
@@ -90,8 +90,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         var columns = string.Join(", ", insert.Columns.Select(Quote));
         var values = string.Join(", ", insert.Values.Select(RenderValue));
-        var sql =
-            $"INSERT INTO {QualifyTable(insert.Table.Schema, insert.Table.Name)} ({columns}) VALUES ({values})";
+        var sql = $"INSERT INTO {QualifyTable(insert.Table)} ({columns}) VALUES ({values})";
         if (insert.Returning is { Count: > 0 })
         {
             sql += " RETURNING " + string.Join(", ", insert.Returning.Select(Quote));
@@ -145,7 +144,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         }
 
         var body = string.Join(", ", parts);
-        return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table.Schema, createTable.Table.Name)} ({body})";
+        return $"CREATE TABLE IF NOT EXISTS {QualifyTable(createTable.Table)} ({body})";
     }
 
     private string RenderAddForeignKeys(AddForeignKeysStatement add)
@@ -157,10 +156,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         var additions = add.ForeignKeys.Select(x => "ADD " + RenderForeignKey(x));
 
-        return "ALTER TABLE "
-            + QualifyTable(add.Table.Schema, add.Table.Name)
-            + " "
-            + string.Join(", ", additions);
+        return "ALTER TABLE " + QualifyTable(add.Table) + " " + string.Join(", ", additions);
     }
 
     private string RenderForeignKey(ForeignKeyDef foreignKey) =>
@@ -169,7 +165,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + " FOREIGN KEY ("
         + Quote(foreignKey.Column)
         + ") REFERENCES "
-        + QualifyTable(foreignKey.References.Schema, foreignKey.References.Name)
+        + QualifyTable(foreignKey.References)
         + " ("
         + Quote(foreignKey.ReferencedColumn)
         + ")";
@@ -206,7 +202,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     {
         var sb = new StringBuilder();
         sb.Append("SELECT ").Append(string.Join(", ", select.Columns.Select(Quote)));
-        sb.Append(" FROM ").Append(QualifyTable(select.Table.Schema, select.Table.Name));
+        sb.Append(" FROM ").Append(QualifyTable(select.Table));
         AppendWhere(sb, select.Where);
 
         if (select.OrderBy.Count > 0)
@@ -284,7 +280,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     }
 
     private string RenderFromItem(FromItem from) =>
-        QualifyTable(from.Table.Schema, from.Table.Name) + " " + Quote(from.Alias);
+        QualifyTable(from.Table) + " " + Quote(from.Alias);
 
     private IReadOnlyList<string> RenderSelectItem(SqlSelectItem item) =>
         item switch
@@ -336,7 +332,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderDelete(DeleteStatement delete)
     {
         var sb = new StringBuilder();
-        sb.Append("DELETE FROM ").Append(QualifyTable(delete.Table.Schema, delete.Table.Name));
+        sb.Append("DELETE FROM ").Append(QualifyTable(delete.Table));
         AppendWhere(sb, delete.Where);
         AppendReturning(sb, delete.Returning);
         return sb.ToString();
@@ -345,9 +341,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     private string RenderUpdate(UpdateStatement update)
     {
         var sb = new StringBuilder();
-        sb.Append("UPDATE ")
-            .Append(QualifyTable(update.Table.Schema, update.Table.Name))
-            .Append(" SET ");
+        sb.Append("UPDATE ").Append(QualifyTable(update.Table)).Append(" SET ");
         sb.Append(
             string.Join(
                 ", ",

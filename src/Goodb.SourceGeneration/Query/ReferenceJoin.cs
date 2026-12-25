@@ -25,10 +25,9 @@ internal static class ReferenceJoin
     {
         // ShapeValidator and QueryEmitter refuse a join without it.
         var key = EntityColumns.SingleKey(target)!;
-        var table = NamingConventions.Resolve(target.Name, target.NameOverride, convention);
 
         return new SqlJoin(
-            new FromItem(new TableRef(schema, table), alias),
+            new FromItem(EntityTables.Of(target, schema, convention), alias),
             mayBeAbsent ? JoinKind.Left : JoinKind.Inner,
             new BinaryExpr(
                 new ColumnExpr(

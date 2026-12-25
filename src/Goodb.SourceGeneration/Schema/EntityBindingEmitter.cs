@@ -30,7 +30,7 @@ internal static class EntityBindingEmitter
     )
     {
         var key = entity.Properties.FirstOrDefault(p => p.IsPrimary);
-        var tableRef = new TableRef(schema, Table(entity, convention));
+        var tableRef = EntityTables.Of(entity, schema, convention);
         // Full-entity read layout: value columns then the to-one `<ref>_id` FK columns (009 P-A) — the same
         // order the entity materializer ctor reads.
         var colNames = EntityColumns.SelectColumnNames(entity, convention);
@@ -77,7 +77,7 @@ internal static class EntityBindingEmitter
     )
     {
         var refPkDslTypes = EntityColumns.KeyTypes(declared);
-        var tableRef = new TableRef(schema, Table(entity, convention));
+        var tableRef = EntityTables.Of(entity, schema, convention);
         var ddlColumns = entity.Properties.Select(p => ValueColumn(p, convention)).ToList();
 
         foreach (var reference in EntityColumns.ToOne(entity))

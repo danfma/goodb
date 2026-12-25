@@ -15,7 +15,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
 
     protected override bool DeclaresForeignKeysInTable => false;
 
-    protected override string QualifyTable(string? schema, string name) =>
+    protected override string QualifyTable(string? schema, string name, bool isNameExplicit) =>
         schema is null ? Quote(name) : Quote(schema) + "." + Quote(name);
 
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
@@ -25,7 +25,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
     // name here as it did when it created the constraint.
     protected override string? RenderRenameConstraint(RenameConstraintOperation rename)
     {
-        var table = QualifyTable(rename.Schema, rename.Table);
+        var table = QualifyTable(rename.Schema, rename.Table, rename.IsNameExplicit);
 
         return When(
             "EXISTS",

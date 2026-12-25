@@ -606,7 +606,7 @@ internal static class QueryEmitter
         var colNames = query.IsProjection
             ? query.ProjectionFields.Select(f => ColByName(entity, f.Name, convention)).ToList()
             : EntityColumns.SelectColumnNames(entity, convention);
-        var tableName = NamingConventions.Resolve(entity.Name, entity.NameOverride, convention);
+        var table = EntityTables.Of(entity, schema, convention);
 
         // The static seed (SELECT cols FROM table) varies by dialect (table qualification); the dynamic WHERE
         // fragments below append per-dialect placeholders via the Ph local (fragment selection, FR-031 — NOT
@@ -620,7 +620,7 @@ internal static class QueryEmitter
                 "SELECT "
                 + string.Join(", ", colNames.Select(r.Quote))
                 + " FROM "
-                + r.QualifyTable(schema, tableName),
+                + r.QualifyTable(table),
             ");"
         );
         writer
@@ -880,10 +880,7 @@ internal static class QueryEmitter
             .ToList();
 
         return new SelectStatement(
-            new TableRef(
-                schema,
-                NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-            ),
+            EntityTables.Of(entity, schema, convention),
             columns,
             where,
             orderBy,
@@ -906,13 +903,7 @@ internal static class QueryEmitter
         var entity = root.Model;
         var schema = root.Schema;
         var rootAlias = query.Alias;
-        var rootFrom = new FromItem(
-            new TableRef(
-                schema,
-                NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-            ),
-            rootAlias
-        );
+        var rootFrom = new FromItem(EntityTables.Of(entity, schema, convention), rootAlias);
 
         var joins = new List<SqlJoin>();
         var where = BuildFilters(query, root, convention, entities, joins, parameterOrder);
@@ -959,13 +950,7 @@ internal static class QueryEmitter
         var entity = root.Model;
         var schema = root.Schema;
         var rootAlias = query.Alias;
-        var rootFrom = new FromItem(
-            new TableRef(
-                schema,
-                NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-            ),
-            rootAlias
-        );
+        var rootFrom = new FromItem(EntityTables.Of(entity, schema, convention), rootAlias);
 
         var joins = shape.Joins.ToList();
         var where = BuildFilters(query, root, convention, entities, joins, parameterOrder);
@@ -1005,13 +990,7 @@ internal static class QueryEmitter
         var entity = root.Model;
         var schema = root.Schema;
         var rootAlias = query.Alias;
-        var rootFrom = new FromItem(
-            new TableRef(
-                schema,
-                NamingConventions.Resolve(entity.Name, entity.NameOverride, convention)
-            ),
-            rootAlias
-        );
+        var rootFrom = new FromItem(EntityTables.Of(entity, schema, convention), rootAlias);
 
         var joins = new List<SqlJoin>();
 
