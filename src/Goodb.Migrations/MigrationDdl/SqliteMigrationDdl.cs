@@ -89,6 +89,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
             AddConstraintOperation => null,
             DropConstraintOperation => null,
             DropColumnOperation => null,
+            AddColumnOperation { Column.PrimaryKey: true } => null,
             _ => base.Render(operation),
         };
 }
