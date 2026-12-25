@@ -82,6 +82,7 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
             or WallClockExpr
             or DateExpr
             or TimeExpr
+            or NowExpr
             or OneExpr => expr,
             _ => throw new NotSupportedException($"Unknown expression: {expr.GetType().Name}"),
         };

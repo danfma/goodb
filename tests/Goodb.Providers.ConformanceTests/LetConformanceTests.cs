@@ -33,6 +33,27 @@ public sealed class LetConformanceTests
     [Test]
     [Arguments("postgres")]
     [Arguments("sqlite")]
+    public async Task The_clock_of_the_database_is_named_and_aggregated(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+        var before = DateTimeOffset.UtcNow.AddMinutes(-5);
+
+        var rows = await session.OrdersBeforeNow().ToListAsync();
+
+        await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("1,2,3,4,5");
+        await Assert.That(rows.All(x => x.First == x.Again && x.First > before)).IsTrue();
+
+        var latest = await session.LatestClockOfOrders().ToListAsync();
+
+        await Assert.That(string.Join(",", latest.Select(x => x.Id))).IsEqualTo("1,1,1,1,2");
+        await Assert.That(latest.All(x => x.Latest > before)).IsTrue();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
     public async Task A_value_is_made_of_earlier_ones(string provider)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

@@ -70,6 +70,24 @@ mutation add_product(id: Int, code: String, price: Decimal) {
 
 # let
 
+query orders_before_now() {
+  from o in Order
+  let now = std::now()
+  where o.day < "2100-01-01" && (o.id > 100 || now > "2000-01-01T00:00:00Z")
+  order by o.id
+  select { o.id, first = now, again = now }
+}
+
+query latest_clock_of_orders() {
+  from c in Customer
+  join o in Order on o.customer.id == c.id && std::now() > "2000-01-01T00:00:00Z"
+  order by c.id, o.id
+  select {
+    c.id,
+    latest = (from x in c.orders select std::now()).Max()
+  }
+}
+
 query priced_orders(factor: Decimal, least: Decimal) {
   from o in Order
   let gross = o.total * factor

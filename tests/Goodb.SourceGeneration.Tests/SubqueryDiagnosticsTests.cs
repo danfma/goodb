@@ -261,4 +261,31 @@ public sealed class SubqueryDiagnosticsTests
 
         await Assert.That(written.Count).IsEqualTo(1);
     }
+
+    // std::now() is an expression like any other, also where the planners rewrite what reads it.
+    [Test]
+    [Arguments("from a in Article let n = std::now() where a.created < n select { x = n, y = n }")]
+    [Arguments("from a in Article select { n = (from t in a.tags select std::now()).Max() }")]
+    [Arguments("from a in Article join t in Tag on t.article.id == a.id && a.created < std::now() select a")]
+    public async Task The_clock_of_the_database_is_read_through_names_and_collections(string body)
+    {
+        var diagnostics = UnitRun.Diagnostics($"query q() {{ {body} }}");
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    // A constant leaves its type no less when a 'let' or a query in parentheses holds it (ORM065).
+    [Test]
+    [Arguments("from a in Article let big = 2000000000 select { n = big + big }")]
+    [Arguments("from a in Article let big = 2000000000 let twice = big * 2 select { n = twice }")]
+    [Arguments("from a in Article select { n = (from t in a.tags select 2000000000 + 2000000000) }")]
+    [Arguments("from a in Article select { n = (from t in a.tags select 2000000000).Any(v => v + v > 0) }")]
+    [Arguments("from a in Article let zero = 1 - 1 select { n = a.words / zero }")]
+    public async Task A_named_constant_is_held_to_its_type(string body)
+    {
+        var diagnostics = UnitRun.Diagnostics($"query q() {{ {body} }}");
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM065");
+    }
 }
