@@ -43,7 +43,7 @@ Two things were tried with throwaway probes (not committed):
 - **The generator references a separate library.** A consumer that references only the generator project got
   `CS8784: Could not load file or assembly`. Every `ProjectReference` consumer would need a second analyzer reference.
 
-So: one set of sources, in its own project, **also compiled into the generator** (`<Compile Include="..\Goodb.Language\**">`).
+So: one set of sources, in its own project, **also compiled into the generator** (`<Compile Include="..\Goodb.Language\**\*.cs" Exclude="..\Goodb.Language\bin\**;..\Goodb.Language\obj\**">`).
 The tool references `Goodb.Language` and never the generator. Roslyn stays at the edge: today the parsers use `TextSpan`,
 `LinePositionSpan` and `DiagnosticDescriptor`, and `LiteralValue` and the snapshot emitter use `SymbolDisplay`. The library
 gets its own position and diagnostic types; C# emission stays in the generator.
