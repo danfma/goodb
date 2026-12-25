@@ -9,7 +9,9 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class FilledMemberRules
 {
     public static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
-        entity.Properties.SelectMany(x => Generated(entity, x).Concat(Version(entity, x)));
+        entity.Properties.SelectMany(x =>
+            Generated(entity, x).Concat(Version(entity, x)).Concat(Default(entity, x))
+        );
 
     // SQLite fills no column but the whole key of one integer column.
     private static IEnumerable<DiagnosticInfo> Generated(EntityModel entity, PropertyModel member)
@@ -61,6 +63,32 @@ internal static class FilledMemberRules
                 member,
                 problem
             );
+        }
+    }
+
+    // A key, a number that the database makes and a version each have a value of their own.
+    private static IEnumerable<DiagnosticInfo> Default(EntityModel entity, PropertyModel member)
+    {
+        if (member.Default is not { } value)
+        {
+            yield break;
+        }
+
+        var problem =
+            member.IsGenerated ? "the database fills it"
+            : member.IsConcurrency ? "it starts at 0 and Goodb counts it"
+            : IsPartOfKey(entity, member) ? "a key has no default"
+            : value.IsNow && member.DslType != "DateTime"
+                ? $"std::now() is a 'DateTime', and this is a '{member.DslType}'"
+            : null;
+
+        if (problem is not null)
+        {
+            yield return Report(DiagnosticDescriptors.InvalidDefault, entity, member, problem);
+        }
+        else if (!value.IsNow && ConstraintArguments.DefaultProblem(member, value) is { } wrong)
+        {
+            yield return wrong;
         }
     }
 

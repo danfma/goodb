@@ -92,6 +92,12 @@ internal static class AnnotationArguments
             return annotation.Arguments.Count == 0 ? null : "it takes no argument";
         }
 
+        // Whether the value is one of the member is for the schema validator to say.
+        if (definition.Name == AnnotationCatalog.Default)
+        {
+            return positional.Count == 1 ? null : "it takes one value";
+        }
+
         if (positional.Count > 1 || (definition.IsArgumentRequired && positional.Count == 0))
         {
             return definition.IsArgumentRequired

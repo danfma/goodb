@@ -61,7 +61,9 @@ internal static class AssignmentListValidator
     // The members and references whose column is NOT NULL and that nothing else fills.
     private static IEnumerable<string> Required(EntityModel entity) =>
         entity
-            .Properties.Where(x => !x.IsNullable && !x.IsConcurrency && !x.IsGenerated)
+            .Properties.Where(x =>
+                !x.IsNullable && !x.IsConcurrency && !x.IsGenerated && x.Default is null
+            )
             .Select(x => x.Name)
             .Concat(EntityColumns.ToOne(entity).Where(x => x.IsRequired).Select(x => x.Name));
 

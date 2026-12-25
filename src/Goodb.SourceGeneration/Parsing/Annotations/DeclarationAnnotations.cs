@@ -33,6 +33,10 @@ internal static class DeclarationAnnotations
             {
                 declared = declared with { IsGenerated = true };
             }
+            else if (definition.Name == AnnotationCatalog.Default)
+            {
+                declared = declared with { Default = DefaultOf(positional[0], annotation) };
+            }
             else if (definition.Name == AnnotationCatalog.Column)
             {
                 declared = declared with { Column = TextLiteral.DecodeSchema(positional[0].Value) };
@@ -151,6 +155,14 @@ internal static class DeclarationAnnotations
             annotation.Location
         );
     }
+
+    private static MemberDefault DefaultOf(AnnotationArgument argument, Annotation annotation) =>
+        new(
+            TextLiteral.DecodeSchema(argument.Value),
+            argument.Kind == TokenKind.String,
+            argument.Kind == TokenKind.DoubleColon,
+            annotation.Location
+        );
 
     private static string? Named(Annotation annotation, string name) =>
         annotation.Arguments.FirstOrDefault(x => x.Name == name)?.Value;

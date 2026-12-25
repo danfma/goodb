@@ -156,7 +156,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ParamValue p => Placeholder(p.Index)
                 + (p.DslType is { } type ? ParameterCast(type) : string.Empty),
             NativeValue n => NativeFunc(n.Func),
-            FilledValue f => f.Literal,
+            FilledValue f => RenderFilled(f.Literal),
             ComputedValue c => RenderExpr(c.Expr),
             _ => throw new System.NotSupportedException($"Unknown value: {value.GetType().Name}"),
         };
@@ -227,7 +227,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
             if (!string.IsNullOrEmpty(c.Default))
             {
-                col += " DEFAULT " + c.Default;
+                col += " DEFAULT " + RenderColumnDefault(c.Default!);
             }
 
             parts.Add(col);
@@ -639,6 +639,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 $"Unknown expression: {expr.GetType().Name}"
             ),
         };
+
+    /// <summary>Writes a value that the schema fills in, given as PostgreSQL reads it.</summary>
+    protected virtual string RenderFilled(string literal) => literal;
+
+    /// <summary>Writes it where it is the default of a column.</summary>
+    protected virtual string RenderColumnDefault(string literal) => RenderFilled(literal);
 
     /// <summary>Writes the number one as an operand of <paramref name="type"/>.</summary>
     protected virtual string RenderOne(GoodbType type) => "1";

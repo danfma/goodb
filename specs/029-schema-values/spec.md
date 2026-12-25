@@ -83,7 +83,7 @@ Every value is fixed in the SQL at build time. There is no hook and no code behi
 - **FR-011**: Assigning it is `ORM158`. The condition on the version stays in the `where`; none is added and none is demanded.
 - **FR-012**: It goes before a required member of a number type that is not part of the key. `String` and `Char` are `ORM030`
   (they were accepted, and cannot take `+ 1`). An optional member (`NULL + 1` stays `NULL`, so the row would silently lose its
-  protection), a member of the key and a member with `@default` are `ORM157`.
+  protection) and a member of the key are `ORM157`; `@default` on a `@concurrency` member is `ORM156`.
 - **Breaking**: a command that assigns a version no longer builds. Delete the assignment; in an import that keeps versions,
   write `overwrite`.
 

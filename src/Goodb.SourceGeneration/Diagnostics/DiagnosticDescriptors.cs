@@ -937,6 +937,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary><c>@default</c> over a member that cannot have that default (029 FR-013).</summary>
+    public static readonly DiagnosticDescriptor InvalidDefault = new(
+        id: "ORM156",
+        title: "Member that cannot take that default",
+        messageFormat: "'@default' cannot go on '{0}.{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary><c>@concurrency</c> over a member that no update would change (029 FR-012).</summary>
     public static readonly DiagnosticDescriptor InvalidConcurrencyMember = new(
         id: "ORM157",
