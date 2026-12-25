@@ -11,9 +11,16 @@ namespace Goodb.SourceGeneration.Replay;
 /// <summary>One line of the lock.</summary>
 /// <param name="Name">The name of the migration, without its number.</param>
 /// <param name="Hash">The hash its file had when the line was written.</param>
+/// <param name="LanguageVersion">The version of the language its file was written in.</param>
 /// <param name="Line">The line of the lock, from one.</param>
 /// <param name="Location">Where the line is.</param>
-internal sealed record LockEntry(string Name, string Hash, int Line, LocationInfo Location);
+internal sealed record LockEntry(
+    MigrationName Name,
+    MigrationHash Hash,
+    int LanguageVersion,
+    int Line,
+    LocationInfo Location
+);
 
 /// <summary>
 /// <c>migrations.lock</c> as it reads (specs/031): a header and one line per migration, in order. One that has
@@ -32,13 +39,18 @@ internal sealed record MigrationLock(
 {
     public const string FileName = "migrations.lock";
 
-    // The version of the lock and of the language of a migration that this reads.
-    private const int Version = 1;
+    // The versions that this reads: of the lock itself, and of the language of a migration.
+    private const int LockVersion = 1;
+    private const int LanguageVersion = 1;
 
     private const string Magic = "goodb-migrations";
     private const string Naming = "naming=";
 
     private static readonly string[] ConflictMarkers = ["<<<<<<<", "|||||||", "=======", ">>>>>>>"];
+
+    /// <summary>Where a line added after the last one would be.</summary>
+    public LocationInfo End =>
+        At(Path, Entries.Count == 0 ? 1 : Entries[Entries.Count - 1].Line, 0, 0);
 
     public static MigrationLock Read(string path, string text)
     {
@@ -57,13 +69,17 @@ internal sealed record MigrationLock(
         var header = lines.Count > 0 ? lines[0] : new Line(string.Empty, 1, At(path, 0, 0, 0));
         var fields = header.Text.Split(' ');
 
-        if (fields.Length > 1 && fields[0] == Magic && NewerVersion(fields[1]) is { } newer)
+        if (
+            fields.Length > 1
+            && fields[0] == Magic
+            && NewerThan(LockVersion, fields[1]) is { } newer
+        )
         {
             return new MigrationLock(
                 path,
                 default,
                 default,
-                new EquatableArray<DiagnosticInfo>([Newer(header.Location, newer)])
+                new EquatableArray<DiagnosticInfo>([Newer(header.Location, newer, LockVersion)])
             );
         }
 
@@ -72,13 +88,13 @@ internal sealed record MigrationLock(
             return Unreadable(
                 path,
                 header.Location,
-                $"the first line has to be '{Magic} {Version} {Naming}…', with snake_case or verbatim"
+                $"the first line has to be '{Magic} {LockVersion} {Naming}…', with snake_case or verbatim"
             );
         }
 
         var entries = new List<LockEntry>();
         var diagnostics = new List<DiagnosticInfo>();
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<MigrationName>();
 
         foreach (var line in lines.Skip(1))
         {
@@ -88,23 +104,26 @@ internal sealed record MigrationLock(
             {
                 diagnostics.Add(CannotRead(line.Location, "an empty line"));
             }
-            else if (parts.Length > 1 && NewerVersion(parts[parts.Length - 1]) is { } version)
+            else if (
+                parts.Length > 1
+                && NewerThan(LanguageVersion, parts[parts.Length - 1]) is { } version
+            )
             {
-                diagnostics.Add(Newer(line.Location, version));
+                diagnostics.Add(Newer(line.Location, version, LanguageVersion));
             }
-            else if (!IsEntry(parts))
+            else if (EntryOf(parts, line) is not { } entry)
             {
                 diagnostics.Add(
-                    CannotRead(line.Location, $"a line is 'name {MigrationHash.Prefix}… {Version}'")
+                    CannotRead(line.Location, $"a line is 'name sha256:… {LanguageVersion}'")
                 );
             }
-            else if (!names.Add(parts[0]))
+            else if (!names.Add(entry.Name))
             {
-                diagnostics.Add(CannotRead(line.Location, $"'{parts[0]}' is listed twice"));
+                diagnostics.Add(CannotRead(line.Location, $"'{entry.Name}' is listed twice"));
             }
             else
             {
-                entries.Add(new LockEntry(parts[0], parts[1], line.Number, line.Location));
+                entries.Add(entry);
             }
         }
 
@@ -116,28 +135,18 @@ internal sealed record MigrationLock(
         );
     }
 
-    /// <summary>Where a line added after the last one would be.</summary>
-    public LocationInfo End =>
-        At(Path, Entries.Count == 0 ? 1 : Entries[Entries.Count - 1].Line, 0, 0);
+    // The entry that the fields of a line write, or null.
+    private static LockEntry? EntryOf(string[] fields, Line line) =>
+        fields.Length == 3
+        && MigrationName.From(fields[0]) is { } name
+        && MigrationHash.From(fields[1]) is { } hash
+        && fields[2] == LanguageVersion.ToString(CultureInfo.InvariantCulture)
+            ? new LockEntry(name, hash, LanguageVersion, line.Number, line.Location)
+            : null;
 
-    public static bool IsMigrationName(string name) =>
-        name.Length > 0 && name.All(x => x is >= 'a' and <= 'z' or >= '0' and <= '9' or '_');
-
-    private static bool IsEntry(string[] parts) =>
-        parts.Length == 3
-        && IsMigrationName(parts[0])
-        && IsHash(parts[1])
-        && parts[2] == Version.ToString(CultureInfo.InvariantCulture);
-
-    private static bool IsHash(string text) =>
-        text.Length == MigrationHash.Prefix.Length + MigrationHash.Digits
-        && text.StartsWith(MigrationHash.Prefix, StringComparison.Ordinal)
-        && text.Skip(MigrationHash.Prefix.Length)
-            .All(x => x is >= '0' and <= '9' or >= 'a' and <= 'f');
-
-    private static int? NewerVersion(string field) =>
+    private static int? NewerThan(int known, string field) =>
         int.TryParse(field, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
-        && version > Version
+        && version > known
             ? version
             : null;
 
@@ -146,18 +155,14 @@ internal sealed record MigrationLock(
         if (
             fields.Length != 3
             || fields[0] != Magic
-            || fields[1] != Version.ToString(CultureInfo.InvariantCulture)
+            || fields[1] != LockVersion.ToString(CultureInfo.InvariantCulture)
+            || !fields[2].StartsWith(Naming, StringComparison.Ordinal)
         )
         {
             return null;
         }
 
-        return fields[2] switch
-        {
-            Naming + "snake_case" => NamingConvention.SnakeCase,
-            Naming + "verbatim" => NamingConvention.Verbatim,
-            _ => null,
-        };
+        return NamingConventions.FromWritten(fields[2].Substring(Naming.Length));
     }
 
     private static bool IsConflictMarker(Line line) =>
@@ -182,6 +187,7 @@ internal sealed record MigrationLock(
                     At(path, lines.Count, start, length)
                 )
             );
+
             start = end + 1;
         }
 
@@ -215,13 +221,13 @@ internal sealed record MigrationLock(
             new EquatableArray<string>([$"{FileName} cannot be read: {why}."])
         );
 
-    private static DiagnosticInfo Newer(LocationInfo location, int version) =>
+    private static DiagnosticInfo Newer(LocationInfo location, int needed, int known) =>
         new(
             DiagnosticDescriptors.NewerMigrationLanguage,
             location,
             new EquatableArray<string>([
-                version.ToString(CultureInfo.InvariantCulture),
-                Version.ToString(CultureInfo.InvariantCulture),
+                needed.ToString(CultureInfo.InvariantCulture),
+                known.ToString(CultureInfo.InvariantCulture),
             ])
         );
 

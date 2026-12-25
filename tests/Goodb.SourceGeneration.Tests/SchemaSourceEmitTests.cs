@@ -19,6 +19,8 @@ public sealed class SchemaSourceEmitTests
     private const string Schema =
         "module app;\nentity User { @primary id: Uuid; email: String; }\n";
 
+    private static readonly string[] Both = ["schema/b.goql", "schema/odd.goql"];
+
     [Test]
     public async Task The_snapshot_gives_back_the_text_of_each_file_whatever_it_holds()
     {
@@ -41,8 +43,6 @@ public sealed class SchemaSourceEmitTests
             .That(sources.Select(x => x.NamingConvention).Distinct().Single())
             .IsEqualTo("snake_case");
     }
-
-    private static readonly string[] Both = ["schema/b.goql", "schema/odd.goql"];
 
     [Test]
     public async Task The_convention_of_the_project_goes_with_each_file()
@@ -164,6 +164,7 @@ public sealed class SchemaSourceEmitTests
                 .Select(x => MetadataReference.CreateFromFile(x)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
+
         using var assembly = new MemoryStream();
         var emitted = compilation.Emit(assembly);
 

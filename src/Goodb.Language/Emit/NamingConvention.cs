@@ -28,6 +28,21 @@ internal static class NamingConventions
         };
 
     /// <summary>
+    /// How a convention is written where it is kept: in <c>migrations.lock</c> and in the schema sources of a snapshot.
+    /// </summary>
+    public static string Written(NamingConvention convention) =>
+        convention == NamingConvention.Verbatim ? "verbatim" : "snake_case";
+
+    /// <summary>The convention that <paramref name="written"/> is, or null: unlike <see cref="Parse"/>, no default.</summary>
+    public static NamingConvention? FromWritten(string written) =>
+        written switch
+        {
+            "snake_case" => NamingConvention.SnakeCase,
+            "verbatim" => NamingConvention.Verbatim,
+            _ => null,
+        };
+
+    /// <summary>
     /// Resolves a database name: the explicit <paramref name="nameOverride"/> if present, else the convention followed
     /// by <paramref name="suffix"/>.
     /// </summary>

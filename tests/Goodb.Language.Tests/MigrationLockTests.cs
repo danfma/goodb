@@ -11,8 +11,10 @@ namespace Goodb.Language.Tests;
 public sealed class MigrationLockTests
 {
     private const string Header = "goodb-migrations 1 naming=snake_case";
+
     private const string Hash =
         "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
     private const string Shop = $"create_shop {Hash} 1";
     private const string Email = $"add_email {Hash} 1";
 

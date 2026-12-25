@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -12,6 +13,32 @@ public sealed class CreateRunnerTests
 {
     private static string TempDir() =>
         Path.Combine(Path.GetTempPath(), "goodb_run_" + System.Guid.NewGuid().ToString("N"));
+
+    // A project with schema files and no table registers a snapshot (031), which is not an order to drop everything.
+    [Test]
+    public async Task A_schema_of_files_without_a_table_writes_no_migration()
+    {
+        var dir = TempDir();
+
+        try
+        {
+            MigrationRunner.Create(Fixtures.TodoV1(), dir, "init");
+            var tableless = SchemaSnapshotRegistry.Empty with
+            {
+                Sources = [new SchemaSource("schema/app.goql", "module todo;", "snake_case")],
+            };
+
+            var result = MigrationRunner.Create(tableless, dir, "gone");
+
+            await Assert.That(result.Created).IsFalse();
+            await Assert.That(result.Refusal).Contains("declare no table");
+            await Assert.That(MigrationChain.Load(dir).Migrations.Count).IsEqualTo(1);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 
     [Test]
     public async Task Create_then_no_op_then_chained_second()

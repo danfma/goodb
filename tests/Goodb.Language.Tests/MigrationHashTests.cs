@@ -17,7 +17,7 @@ public sealed class MigrationHashTests
     [Arguments("abc", "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")]
     public async Task Is_the_sha_256_of_the_text(string text, string hash)
     {
-        await Assert.That(MigrationHash.Of(text)).IsEqualTo(hash);
+        await Assert.That(MigrationHash.Of(text).Value).IsEqualTo(hash);
     }
 
     [Test]

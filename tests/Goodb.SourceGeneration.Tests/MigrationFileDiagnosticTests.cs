@@ -15,6 +15,8 @@ public sealed class MigrationFileDiagnosticTests
     private const string Schema = "module app;\nentity User { @primary id: Uuid; }\n";
     private const string Folder = "/work/App/migrations/";
 
+    private static readonly string[] MissingLock = ["ORM234"];
+
     [Test]
     public async Task Reports_what_the_files_show_with_their_places()
     {
@@ -80,8 +82,6 @@ public sealed class MigrationFileDiagnosticTests
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(MissingLock);
     }
 
-    private static readonly string[] MissingLock = ["ORM234"];
-
     [Test]
     [Arguments("false")]
     [Arguments("False")]
@@ -142,6 +142,7 @@ public sealed class MigrationFileDiagnosticTests
             .TrackedOutputSteps.SelectMany(x => x.Value)
             .SelectMany(x => x.Outputs)
             .Select(x => x.Reason);
+
         var steps = driver.GetRunResult().Results[0].TrackedSteps;
 
         await Assert

@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Migrations;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Reporting;
@@ -385,11 +386,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
     }
 
     private static SchemaSourceFile SourceOf(DslFile file, GeneratorConfig config) =>
-        new(
-            config.PathInProject(file.Path),
-            file.Text,
-            config.Naming == NamingConvention.Verbatim ? "verbatim" : "snake_case"
-        );
+        new(config.PathInProject(file.Path), file.Text, NamingConventions.Written(config.Naming));
 
     // Each file counts for both kinds of units, whether it has them or not: a name counted and not used costs a hash in
     // another name, and one used and not counted costs every generated file.
