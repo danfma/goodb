@@ -825,3 +825,12 @@ query owners_of_the_first_orders() {
   order by o.customer.id descending
   select distinct { owner = o.customer.id }
 }
+
+# An earlier key that the result selects still breaks the ties of its own order (026 FR-003).
+query first_orders_by_owner() {
+  from o in Order
+  order by o.id descending
+  take 4
+  order by o.customer.id
+  select distinct { o.id, owner = o.customer.id }
+}

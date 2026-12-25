@@ -16,7 +16,7 @@ public sealed class FloatAggregateConformanceTests
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
         await using var session = await harness.Factory.OpenSessionAsync();
-        float[] values = [1.5f, 0.1f, 0.2f];
+        var values = new[] { 1.5f, 0.1f, 0.2f };
 
         for (var i = 0; i < values.Length; i++)
         {
