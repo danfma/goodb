@@ -31,6 +31,7 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(none.ExitCode).IsEqualTo(0).Because(none.Transcript);
         await Assert.That(none.Output).Contains("State: Drift");
         await Assert.That(none.Error).Contains("There is no folder of migrations");
@@ -49,9 +50,11 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
 
         solution.Write("App/schema/app.goql", UserSolution.TasksWithDone);
+
         var drift = await solution.GoodbAsync(
             "App",
             "migration",
@@ -59,6 +62,7 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(drift.ExitCode).IsEqualTo(0).Because(drift.Transcript);
         await Assert.That(drift.Output).Contains("State: Drift");
 
@@ -72,6 +76,7 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(pending.Output).Contains("State: Pending").Because(pending.Transcript);
         await Assert.That(pending.Output).Contains("0002");
 
@@ -82,6 +87,7 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(appliedAgain.ExitCode).IsEqualTo(0).Because(appliedAgain.Transcript);
 
         var current = await solution.GoodbAsync(
@@ -91,6 +97,7 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(current.Output).Contains("State: UpToDate").Because(current.Transcript);
         await Assert.That(current.Output).DoesNotContain("not checked");
 
@@ -113,10 +120,12 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(diverged.ExitCode).IsNotEqualTo(0).Because(diverged.Transcript);
         await Assert.That(diverged.Error).Contains("edited after creation");
 
         // The tool loads the program of the user; it does not run it.
+
         await Assert
             .That(Directory.GetFiles(solution.PathOf("App"), "ran", SearchOption.AllDirectories))
             .IsEmpty();
@@ -130,6 +139,7 @@ public sealed class SchemaOfTheProjectUseCases
         solution.AddProject("App", UserSolution.Tasks, references: ["Entities"]);
 
         // Nothing is built yet, and the tool is told not to build.
+
         var unbuilt = await solution.GoodbAsync(
             ".",
             "migration",
@@ -169,6 +179,7 @@ public sealed class SchemaOfTheProjectUseCases
             .IsLessThan(migration.IndexOf("\"planner\"", StringComparison.Ordinal));
 
         await using var database = await PostgresDatabase.CreateAsync();
+
         var applied = await solution.GoodbAsync(
             ".",
             "migration",
@@ -176,6 +187,7 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
 
         await Assert
@@ -190,6 +202,7 @@ public sealed class SchemaOfTheProjectUseCases
             .Because(unchanged.Transcript);
 
         // Without a project here, status says what it could not check.
+
         var partial = await solution.GoodbAsync(
             ".",
             "migration",
@@ -197,6 +210,7 @@ public sealed class SchemaOfTheProjectUseCases
             "-c",
             database.ConnectionString
         );
+
         await Assert.That(partial.ExitCode).IsEqualTo(0).Because(partial.Transcript);
         await Assert.That(partial.Output).Contains("State: UpToDate");
         await Assert.That(partial.Output).Contains("Drift: not checked");

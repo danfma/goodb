@@ -3,7 +3,7 @@ using Testcontainers.PostgreSql;
 namespace Goodb.Testing.PostgreSql;
 
 /// <summary>
-/// The one PostgreSQL container of a test assembly, which starts when first asked for: a container for each test
+/// The PostgreSQL container that the tests of an assembly share, which starts when first asked for: a container for each test
 /// left the machine without memory, and some did not answer in time. What belongs to the whole server, such as a
 /// role, is shared by the tests: give it a name that no other test uses.
 /// </summary>
@@ -16,7 +16,7 @@ public static class PostgresServer
     private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(StartAsync);
 
     /// <summary>The connection string of the default database of the server.</summary>
-    public static async Task<string> ConnectionStringAsync()
+    internal static async Task<string> ConnectionStringAsync()
     {
         var server = await Container.Value;
 
