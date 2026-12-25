@@ -76,7 +76,14 @@ internal static class EntityDeclarations
                     )
                 )
             )
-            .Where(x => x.Count() > 1)
+            // Entities of one whole name are one table without being cut, which SharingATable reports.
+            .Where(x =>
+                x.Select(d =>
+                        NamingConventions.Resolve(d.Entity.Name, d.Entity.NameOverride, convention)
+                    )
+                    .Distinct(System.StringComparer.Ordinal)
+                    .Count() > 1
+            )
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.CutTableName,
                 FileOf(x.Last().Schema),

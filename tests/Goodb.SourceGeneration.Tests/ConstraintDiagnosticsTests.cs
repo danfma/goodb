@@ -149,6 +149,16 @@ public sealed class ConstraintDiagnosticsTests
     }
 
     [Test]
+    public async Task Two_entities_of_one_written_table_name_report_one_ORM013()
+    {
+        var ids = DiagnosticIds(
+            """module d; entity UserA { id: Int { constraint primary; } } entity User_a { id: Int { constraint primary; } }"""
+        );
+
+        await Assert.That(ids.Count(x => x == "ORM013")).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task Removed_modifier_reports_ORM035()
     {
         var ids = DiagnosticIds("module d;\nentity E { id: Uuid primary; }");
