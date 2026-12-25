@@ -1,7 +1,7 @@
 # Getting Started
 
-This guide goes from installing the packages to a first query. The sections from "Build The Repository" on are for a local
-checkout, where the projects refer to each other.
+This guide goes from installing the packages to a first query. "Build The Repository" and "Use The Existing Sample" are about a
+local checkout, where the projects refer to each other.
 
 ## Prerequisites
 

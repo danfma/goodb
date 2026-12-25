@@ -117,6 +117,12 @@ query users_by_email(email: String) {
 }
 EOF
 
+# Folders that are not of the project: a broken file in one of them must not be read.
+for folder in bin obj .hidden; do
+  mkdir -p "$work/Planner/$folder"
+  echo 'this is not GoodbQL {' >"$work/Planner/$folder/stray.goql"
+done
+
 cat >"$work/Planner/Program.cs" <<'EOF'
 using Goodb.Provider.Sqlite;
 using Planner.Schema.App;
@@ -203,7 +209,8 @@ for property in EnableDefaultGoodbItems EnableDefaultItems; do
 done
 
 step "A schema in a class library, and the generator through it; names as written"
-project Ledger Library "$(package Goodb.Provider.PostgreSql)"
+# The spatial companion, so that every reference between the packages is on the way to the generator.
+project Ledger Library "$(package Goodb.Spatial.PostgreSql)"
 cat >"$work/Ledger/schema/ledger.goql" <<'EOF'
 module ledger;
 
