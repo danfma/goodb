@@ -89,6 +89,7 @@ ORM157  | GoodbQL | Error    | Member that cannot be a version
 ORM158  | GoodbQL | Error    | Assignment to a member that is filled
 ORM159  | GoodbQL | Error    | Misplaced overwrite
 ORM160  | GoodbQL | Error    | Conflict that can never happen
+ORM165  | GoodbQL | Error    | Reference to an entity with a composite key
 ORM175  | GoodbQL | Error    | List without an order
 ORM176  | GoodbQL | Error    | Member that cannot order a list
 ORM177  | GoodbQL | Error    | Map without a key
