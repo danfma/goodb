@@ -34,6 +34,8 @@ public sealed class CheckWideningEmitTests
     [Arguments("d + 0.5 > 0", "\"d\" + 0.5 > 0")]
     [Arguments("f + d > 0", "\"f\" + \"d\" > 0")]
     [Arguments("d == 0.1 + 0.2", "\"d\" = CAST(0.1 AS double precision) + 0.2")]
+    // The sign of a number is the same before and after it is converted.
+    [Arguments("d == -(0.1)", "\"d\" = - ( 0.1 )")]
     // Whole numbers stay whole, as in C#, whatever they are compared with.
     [Arguments("d == 1 / 2", "\"d\" = 1 / 2")]
     [Arguments("price >= 1 + 2", "\"price\" >= CAST(1 + 2 AS numeric)")]

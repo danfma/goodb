@@ -279,25 +279,86 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         operation == PrefixOperator.Complement ? "~" : "+";
 
     // A definition holds its literals as written, so a computation over whole numbers alone stays in whole numbers,
-    // as in C#, and is converted where it is compared. A wider whole type still says how far it has to reach.
+    // as in C#, and is converted where it is compared. A wider whole type still says how far it has to reach. One
+    // that leaves the type of its literals is not taken as whole numbers, which C# would not compile.
     private GoodbType? Hint(Expression computation, GoodbType? expected) =>
-        scope.IsDefinition && expected is { IsInteger: false } && IsWholeNumbers(computation)
+        scope.IsDefinition && expected is { IsInteger: false } && Constant(computation) is not null
             ? null
             : expected;
 
-    private static bool IsWholeNumbers(Expression expression) =>
-        expression switch
+    // The value of a computation over whole literals, or null when it is none or leaves its type on the way.
+    private static (decimal Value, GoodbType Type)? Constant(Expression expression)
+    {
+        switch (expression)
         {
-            LiteralExpression { Kind: LiteralKind.Number } x => LiteralTypes
-                .NaturalType(x.Text)
-                .IsInteger,
-            GroupedExpression x => IsWholeNumbers(x.Inner),
-            NegationExpression x => IsWholeNumbers(x.Operand),
-            PrefixExpression x => IsWholeNumbers(x.Operand),
-            BitExpression x => IsWholeNumbers(x.Left) && IsWholeNumbers(x.Right),
-            ArithmeticExpression x => IsWholeNumbers(x.Left) && IsWholeNumbers(x.Right),
-            _ => false,
+            case LiteralExpression { Kind: LiteralKind.Number } x:
+                var type = LiteralTypes.NaturalType(x.Text);
+
+                return type.IsInteger
+                    ? (decimal.Parse(x.Text, CultureInfo.InvariantCulture), type)
+                    : null;
+            case GroupedExpression x:
+                return Constant(x.Inner);
+            case NegationExpression x:
+                return Constant(x.Operand) is { } negated
+                    ? Within(-negated.Value, negated.Type)
+                    : null;
+            case PrefixExpression x:
+                return Constant(x.Operand) is { } prefixed
+                    ? Within(
+                        x.Operator == PrefixOperator.Complement
+                            ? -prefixed.Value - 1
+                            : prefixed.Value,
+                        prefixed.Type
+                    )
+                    : null;
+            case BitExpression x:
+                return Constant(x.Left) is { } first && Constant(x.Right) is { } second
+                    ? Within(
+                        x.Operator == BitOperator.And
+                            ? (long)first.Value & (long)second.Value
+                            : (long)first.Value | (long)second.Value,
+                        Wider(first.Type, second.Type)
+                    )
+                    : null;
+            case ArithmeticExpression x:
+                return Constant(x.Left) is { } left && Constant(x.Right) is { } right
+                    ? Computed(x.Operator, left.Value, right.Value, Wider(left.Type, right.Type))
+                    : null;
+            default:
+                return null;
+        }
+    }
+
+    // A division by zero is reported where it is translated, whatever stands for its value here.
+    private static (decimal, GoodbType)? Computed(
+        ArithmeticOperator operation,
+        decimal left,
+        decimal right,
+        GoodbType type
+    ) =>
+        operation switch
+        {
+            ArithmeticOperator.Add => Within(left + right, type),
+            ArithmeticOperator.Subtract => Within(left - right, type),
+            ArithmeticOperator.Multiply => Within(left * right, type),
+            _ when right == 0m => Within(0m, type),
+            ArithmeticOperator.Divide => Within(decimal.Truncate(left / right), type),
+            _ => Within(left % right, type),
         };
+
+    private static (decimal, GoodbType)? Within(decimal value, GoodbType type)
+    {
+        var fits =
+            type == GoodbType.Long
+                ? value >= long.MinValue && value <= long.MaxValue
+                : value >= int.MinValue && value <= int.MaxValue;
+
+        return fits ? (value, type) : null;
+    }
+
+    private static GoodbType Wider(GoodbType left, GoodbType right) =>
+        left == GoodbType.Long ? left : right;
 
     // SQLite computes a Decimal, which it stores as text, in floating point, and a Float in double precision.
     private static bool ComputesAlike(GoodbType type) => type.IsInteger || type == GoodbType.Double;

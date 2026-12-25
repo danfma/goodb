@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -33,7 +34,36 @@ internal static class CheckDefinition
             .GroupBy(x => EntityColumns.ValueColumn(x, convention))
             .ToDictionary(x => x.Key, x => GoodbType.From(x.First().DslType));
 
-        return CheckSqlWriter.Write(condition, columns);
+        return Texts(condition, columns);
+    }
+
+    // The SQLite renderers can only rewrite a conversion of a column or a literal, so a check that converts a computed
+    // whole number is also written as the SQLite dialect converts it. A Double is written alike for both.
+    private static CheckText Texts(
+        SqlExpr condition,
+        IReadOnlyDictionary<string, GoodbType> columns
+    )
+    {
+        var convertsComputedWhole = false;
+
+        var sql = CheckSqlWriter.Write(
+            condition,
+            columns,
+            (operand, whole) =>
+            {
+                convertsComputedWhole |=
+                    whole.To != GoodbType.Double
+                    && CheckSqlWriter.Unwrapped(whole.Operand) is not (ColumnExpr or LiteralExpr);
+
+                return CheckSqlWriter.AsNumber(operand, whole.To);
+            }
+        );
+
+        var sqlite = convertsComputedWhole
+            ? CheckSqlWriter.Write(condition, columns, SqliteRenderer.Instance.DefinedWhole)
+            : null;
+
+        return new CheckText(sql, sqlite);
     }
 
     /// <summary>
@@ -250,3 +280,8 @@ internal static class CheckDefinition
         }
     }
 }
+
+/// <summary>The text of a check.</summary>
+/// <param name="Sql">The neutral definition.</param>
+/// <param name="SqliteSql">What SQLite reads instead, where rewriting <paramref name="Sql"/> cannot give it.</param>
+internal sealed record CheckText(string Sql, string? SqliteSql);

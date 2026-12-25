@@ -27,6 +27,10 @@
   drops the field when it recomputes the hash of a newer artifact, and reports it as edited.
 - **Entities**: each table of `postSnapshot`, and of `createTable` in `operations`, says the `entity` it holds, as
   `module.Entity`. It is left out when unknown, with the same consequences as `member`.
+- **SQLite check text**: a `Check` of `postSnapshot` or of an operation may say `SqliteCheckSql`, what SQLite reads in place
+  of `CheckSql` where rewriting that cannot give it (a computed whole number compared with a `Decimal` or a `Float`). It is
+  left out when unneeded, with the same consequences as `member`. The differ does not compare it, so that it never drops
+  and adds a constraint on PostgreSQL; an artifact written before it keeps the SQLite preview it had.
 - **Hashing**: `contentHash = sha256(canonicalJson(id, name, parentHash, operations, postSnapshot))`.
   `parentHash` = the previous migration's `contentHash` (root sentinel for `0001`). `appliedAt` is NEVER
   part of the artifact or its hash (it lives only in the DB history) — preserves determinism (SC-007).
