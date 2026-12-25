@@ -216,8 +216,18 @@ internal static class SchemaValidator
             Constraints = Without(upToIt.Constraints, constraint),
         };
 
+        // Of several keys the rules name the first two, so what another one adds to them cannot be seen.
+        if (constraint.Kind == ConstraintKind.Primary && HasKey(without))
+        {
+            return false;
+        }
+
         return !OfEntity(upToIt, keyTypes).Except(OfEntity(without, keyTypes)).Any();
     }
+
+    private static bool HasKey(EntityModel entity) =>
+        entity.Properties.Any(x => x.IsPrimary)
+        || entity.Constraints.Any(x => x.Kind == ConstraintKind.Primary && x.Targets.Count > 0);
 
     private static EquatableArray<ConstraintModel> Without(
         IEnumerable<ConstraintModel> constraints,

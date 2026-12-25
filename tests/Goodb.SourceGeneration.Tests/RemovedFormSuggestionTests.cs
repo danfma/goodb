@@ -273,6 +273,18 @@ public sealed class RemovedFormSuggestionTests
         await Assert.That(removed.Count(x => x.Contains("'@primary' does not take"))).IsEqualTo(1);
     }
 
+    // The diagnostic of two keys names the first two alone, so a third adds nothing to it.
+    [Test]
+    public async Task A_third_key_is_not_suggested()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} a: Int; b: Int; "
+                + "constraint primary on (a, b); constraint primary on (id, a); }"
+        );
+
+        await Assert.That(diagnostics.Where(x => x.Contains("'@primary("))).IsEmpty();
+    }
+
     // The statement is judged by the entity that holds it, also when another has its name.
     [Test]
     public async Task A_statement_is_judged_by_its_own_entity_among_two_of_a_name()
