@@ -1,3 +1,4 @@
+using System.Linq;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -107,5 +108,67 @@ public sealed class SubqueryDiagnosticsTests
 
         await Assert.That(sql).Contains("OFFSET 0) \"$x\"");
         await Assert.That(sql).Contains("AS MATERIALIZED");
+    }
+
+    [Test]
+    // One name, one thing, in the query and in those inside it.
+    [Arguments("from a in Article select { n = a.tags.Count(a => a.label == \"x\") }", "ORM064")]
+    [Arguments("from a in Article where a.tags.Any(a => a.label == \"x\") select a", "ORM064")]
+    [Arguments("from a in Article select { n = (from a in a.tags select a.label) }", "ORM064")]
+    [Arguments("from a in Article let x = a.words + 1 let x = x * 2 select { n = x }", "ORM064")]
+    [Arguments("from a in Article let a = 1 select a", "ORM064")]
+    [Arguments("from a in Article join a in Tag on a.id == a.id select a", "ORM064")]
+    [Arguments(
+        "from a in Article let t = 1 where a.tags.Any(t => t.label == \"x\") select a",
+        "ORM064"
+    )]
+    [Arguments(
+        "from a in Article where a.tags.Any(t => a.tags.Any(t => t.label == \"x\")) select a",
+        "ORM064"
+    )]
+    // No 'when' inside parentheses.
+    [Arguments(
+        "from a in Article select { n = (from t in a.tags where t.label == p when p select t.label) }",
+        "ORM140"
+    )]
+    [Arguments(
+        "from a in Article select { n = (from t in a.tags order by t.id take top when top select t.label) }",
+        "ORM140"
+    )]
+    // '?.' on the row a collection is read from.
+    [Arguments(
+        "from a in Article left join b in Article on b.id == a.id select { n = b.tags.Count() }",
+        "ORM141"
+    )]
+    [Arguments("from a in Article select { n = a?.tags.Count() }", "ORM142")]
+    // A JsonText cannot be told apart from another one.
+    [Arguments(
+        "from a in Article select { n = (from d in Document select distinct d.text) }",
+        "ORM143"
+    )]
+    [Arguments("from d in Document select distinct { t = d.text }", "ORM143")]
+    public async Task A_name_or_a_form_is_refused(string body, string expected)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Document { @primary id: Uuid; text: JsonText; }\n"
+                + $"query q(p: optional String, top: optional Int) {{ {body} }}"
+        );
+
+        await Assert.That(diagnostics).IsNotEmpty();
+        await Assert.That(diagnostics[0]).StartsWith(expected);
+    }
+
+    [Test]
+    public async Task A_value_computed_once_is_read_again_after_a_page()
+    {
+        var sql = UnitRun.Generated(
+            "query q() { from a in Article let x = a.words * 2 where a.tags.Any(t => a.words > x) order by a.id take 3 "
+                + "select { p = x, q = (from t in a.tags where a.words > x select t.label) } }"
+        );
+
+        var postgres = sql.Split('\n').First(x => x.Contains("CROSS JOIN LATERAL (SELECT \""));
+        var written = System.Text.RegularExpressions.Regex.Matches(postgres, "\"words\" \\* ");
+
+        await Assert.That(written.Count).IsEqualTo(1);
     }
 }

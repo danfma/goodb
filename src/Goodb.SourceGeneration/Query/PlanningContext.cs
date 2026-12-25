@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis;
@@ -19,8 +20,6 @@ internal sealed class PlanningContext(
     List<DiagnosticInfo> diagnostics
 )
 {
-    private readonly HashSet<string> _aliases = [query.Alias];
-
     public QueryModel Query => query;
 
     public string FilePath => filePath;
@@ -54,15 +53,51 @@ internal sealed class PlanningContext(
 
     /// <summary>
     /// The alias in the statement of a source that the query names <paramref name="name"/>. It differs from the name
-    /// where a reference of the row, whose join is named after it, is called the same.
+    /// where a row in scope, or a reference of the row, whose join is named after it, has that alias: inside it, the
+    /// source would hide the other one. SQLite does not tell aliases apart by their case.
     /// </summary>
-    public string Alias(string name)
+    /// <param name="name">The name in the query.</param>
+    /// <param name="visible">The aliases of the rows that can be read where the source is.</param>
+    public string Alias(string name, IEnumerable<string> visible)
     {
-        var isTaken = name != query.Alias && root.Model.References.Any(x => x.Name == name);
-        var alias = isTaken ? name + "#2" : name;
-        _aliases.Add(alias);
+        var references = root.Model.References.Select(x => x.Name).Where(x => x != query.Alias);
+
+        var taken = new HashSet<string>(
+            visible.Concat(references),
+            System.StringComparer.OrdinalIgnoreCase
+        );
+
+        var alias = name;
+
+        for (var i = 2; taken.Contains(alias); i++)
+        {
+            alias = name + "#" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         return alias;
+    }
+
+    /// <summary>Reports the values that the rows of a distinct block cannot be told apart by.</summary>
+    public void CheckDistinct(SelectBlock block)
+    {
+        var comparesNone =
+            block.Distinct
+            && block
+                .Items.OfType<ExpressionItem>()
+                .Any(x => x.DistinctAs is { IsComparable: false });
+
+        if (comparesNone)
+        {
+            Report(
+                DiagnosticDescriptors.InvalidCollectionUse,
+                "rows with a 'JsonText' cannot be told apart, which 'distinct' does"
+            );
+        }
+
+        if (QueryStages.OrdersByWhatIsNotSelected(block))
+        {
+            Report(DiagnosticDescriptors.UnselectedDistinctKey);
+        }
     }
 
     /// <summary>Reports a problem that is said by the names it is about, with no place in the file.</summary>

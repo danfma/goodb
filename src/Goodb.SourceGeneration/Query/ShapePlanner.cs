@@ -22,6 +22,7 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
     private readonly List<string> _records = [];
     private readonly List<string> _collectionReaders = [];
+    private readonly List<string> _lists = [];
 
     private NamingConvention Convention => context.Convention;
 
@@ -197,14 +198,13 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
                 new Selection(elements.Items, joins, []) { Distinct = select.Distinct }
             );
 
-            if (QueryStages.OrdersByWhatIsNotSelected(block))
-            {
-                context.Report(DiagnosticDescriptors.UnselectedDistinctKey);
+            context.CheckDistinct(block);
 
-                return null;
-            }
-
-            var collection = new CollectionItem(block, context.Alias(name));
+            // The lists of a result are sources beside the rows, and beside one another.
+            var besides = scope.Aliases.Concat(_lists);
+            var list = context.Alias(name, besides);
+            _lists.Add(list);
+            var collection = new CollectionItem(block, list);
             var readerMethod = MethodScope.CollectionReaderPrefix + type;
 
             _collectionReaders.Add(

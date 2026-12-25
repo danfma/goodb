@@ -174,8 +174,10 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
     }
 
     // One typed array per column, taken from a lateral subquery that carries the collection's alias.
-    protected override IReadOnlyList<string> RenderCollection(CollectionItem collection) =>
-        [.. collection.Columns.Select((_, i) => Quote(collection.Alias) + "." + ElementName(i))];
+    protected override IReadOnlyList<string> RenderCollection(
+        CollectionItem collection,
+        bool numbered
+    ) => [.. collection.Columns.Select((_, i) => Quote(collection.Alias) + "." + ElementName(i))];
 
     // PostgreSQL evaluates a lateral subquery before LIMIT, so a paged statement chooses its page in a derived
     // table first (016 FR-021).
@@ -193,7 +195,7 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             var arrays = collection.Columns.Select(
                 (x, i) =>
                     "array_agg("
-                    + (elements is null ? RenderExpr(x) : Quote(ElementName(i)) + order)
+                    + (elements is null ? RenderExpr(x, numbered) : Quote(ElementName(i)) + order)
                     + ") AS "
                     + ElementName(i)
             );
@@ -208,8 +210,8 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             }
             else
             {
-                AppendSource(sb, collection.Rows);
-                AppendWhere(sb, collection.Rows.Where);
+                AppendSource(sb, collection.Rows, numbered);
+                AppendWhere(sb, collection.Rows.Where, numbered);
             }
 
             sb.Append(") ").Append(Quote(collection.Alias));

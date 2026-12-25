@@ -47,15 +47,15 @@ internal sealed partial class UnitParser
     // The aliases of the commands bound so far, each with its command as written.
     private readonly Dictionary<string, string> _boundAliases = new(System.StringComparer.Ordinal);
 
-    // The lets and the aliases of the blocks being read, outermost first: a select list is told apart by them.
-    private readonly List<string> _letNames = [];
-    private readonly List<string> _rowNames = [];
+    // The names of the blocks being read: a select list is told apart by them, and none is introduced twice.
+    private readonly NamesInScope _names = new();
 
     private string? _declaringBinding;
     private int _pos;
 
     // Only a query reads queries in parentheses.
     private bool _inQuery;
+    private int _parentheses;
 
     private UnitParser(string filePath, string source, List<Token> tokens)
     {
@@ -560,8 +560,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        _letNames.Clear();
-        _rowNames.Clear();
+        _names.Clear();
         _inQuery = true;
         var block = ParseBlock(isNested: false);
         _inQuery = false;
@@ -594,10 +593,9 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var lets = _letNames.Count;
-        var rows = _rowNames.Count;
+        var mark = _names.Mark;
         var body = new BlockBody();
-        _rowNames.Add(alias);
+        _names.Introduce(alias, NameOrigin.Row);
 
         while (
             Current.Kind is not (TokenKind.RightBrace or TokenKind.EndOfFile)
@@ -610,8 +608,7 @@ internal sealed partial class UnitParser
             }
         }
 
-        _letNames.RemoveRange(lets, _letNames.Count - lets);
-        _rowNames.RemoveRange(rows, _rowNames.Count - rows);
+        _names.ForgetSince(mark);
 
         var model = new QueryBlockModel(
             alias,
@@ -629,7 +626,9 @@ internal sealed partial class UnitParser
     private (QueryBlockModel? Query, int Position) ParseSubquery(int position)
     {
         _pos = position;
+        _parentheses++;
         var block = ParseBlock(isNested: true);
+        _parentheses--;
 
         if (block is { HasSelect: false })
         {
@@ -790,7 +789,7 @@ internal sealed partial class UnitParser
         }
 
         body.Clauses.Add(new LetClause(name.Text, value, LocationOf(name)));
-        _letNames.Add(name.Text);
+        _names.Introduce(name.Text, NameOrigin.Let);
 
         return true;
     }
@@ -832,7 +831,7 @@ internal sealed partial class UnitParser
         }
 
         var first = Current;
-        _rowNames.Add(alias.Text);
+        _names.Introduce(alias.Text, NameOrigin.Row);
 
         if (ParseExpression() is not { } condition)
         {
@@ -863,6 +862,10 @@ internal sealed partial class UnitParser
         else if (_parameterNames.Contains(token.Text))
         {
             ReportName(token, token.Text, "a parameter of the unit has it");
+        }
+        else if (_names.TakenBecause(token.Text) is { } taken)
+        {
+            ReportName(token, token.Text, taken);
         }
     }
 
@@ -944,6 +947,11 @@ internal sealed partial class UnitParser
         }
 
         CheckAlias(aliasToken, $"from {alias} in {source[0].Text}");
+
+        if (_names.TakenBecause(alias) is { } taken)
+        {
+            ReportName(aliasToken, alias, taken);
+        }
 
         return (alias, source, LocationOf(aliasToken));
     }
@@ -1650,6 +1658,12 @@ internal sealed partial class UnitParser
 
     private bool ParseGuards(List<ParameterExpression> guards)
     {
+        if (_parentheses > 0)
+        {
+            NotYetSupported("'when' is not written inside parentheses yet");
+            return false;
+        }
+
         do
         {
             if (!StartsName())
@@ -1954,16 +1968,12 @@ internal sealed partial class UnitParser
                 case TokenKind.Identifier when depth == 1 && StartsMember(i):
                     var next = _tokens[i + 1].Kind;
 
-                    if (next != TokenKind.Dot && _letNames.Contains(token.Text))
+                    if (next != TokenKind.Dot && _names.IsLet(token.Text))
                     {
                         return true;
                     }
 
-                    if (
-                        next == TokenKind.Dot
-                        && token.Text != alias
-                        && _rowNames.Contains(token.Text)
-                    )
+                    if (next == TokenKind.Dot && token.Text != alias && _names.IsRow(token.Text))
                     {
                         return true;
                     }
@@ -2285,7 +2295,8 @@ internal sealed partial class UnitParser
             DecodeText,
             _parameterNames,
             inCheck: false,
-            _inQuery ? ParseSubquery : null
+            _inQuery ? ParseSubquery : null,
+            _inQuery ? _names : null
         );
 
         var expression = parser.Parse();

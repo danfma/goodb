@@ -60,6 +60,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     /// <summary>The names of the rows that can be read here.</summary>
     public IEnumerable<RowSymbol> Rows => _rows.Values;
 
+    /// <summary>The aliases those rows have in the statement.</summary>
+    public IEnumerable<string> Aliases => Rows.Select(x => x.SqlAlias);
+
     protected override string Subject => unit.Name;
 
     /// <summary>Forgets the values bound after the first <paramref name="count"/>.</summary>
@@ -113,7 +116,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        if (!CheckConditionalAccess(name, row))
+        if (!CheckConditionalAccess(name.Segments, row))
         {
             return null;
         }
@@ -183,11 +186,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     }
 
     // '?.' is written exactly where the row itself may be missing: after the alias of a left join.
-    private bool CheckConditionalAccess(NameExpression name, RowSymbol row)
+    public bool CheckConditionalAccess(EquatableArray<NameSegment> segments, RowSymbol row)
     {
-        for (var i = 1; i < name.Segments.Count; i++)
+        for (var i = 1; i < segments.Count; i++)
         {
-            var segment = name.Segments[i];
+            var segment = segments[i];
             var isExpected = i == 1 && row.IsOptional;
 
             if (segment.IsConditional == isExpected)
@@ -200,7 +203,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                     ? DiagnosticDescriptors.MissingConditionalAccess
                     : DiagnosticDescriptors.NeedlessConditionalAccess,
                 segment.Location,
-                name.Segments[i - 1].Text,
+                segments[i - 1].Text,
                 segment.Text
             );
 
@@ -217,15 +220,48 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             return null;
         }
 
-        var key = EntityColumns.SingleKey(row.Entity.Model)!;
+        if (PresenceColumn(row.Entity) is not var (column, type))
+        {
+            Report(
+                DiagnosticDescriptors.InvalidCollectionUse,
+                name.Location,
+                $"'{name.Segments[0].Text}' has no required member that says whether the row is there"
+            );
 
-        return new Operand(
-            new ColumnExpr(row.SqlAlias, EntityColumns.ValueColumn(key, unit.Convention)),
-            GoodbType.From(key.DslType)
-        )
+            return null;
+        }
+
+        return new Operand(new ColumnExpr(row.SqlAlias, column), GoodbType.From(type))
         {
             CanBeNull = true,
         };
+    }
+
+    // A column that every row of the entity has a value in: its key, else any required member, of a key of several.
+    private (string Column, string Type)? PresenceColumn(CatalogEntity entity)
+    {
+        var property =
+            EntityColumns.SingleKey(entity.Model)
+            ?? entity.Model.Properties.FirstOrDefault(x => !x.IsNullable);
+
+        if (property is not null)
+        {
+            return (EntityColumns.ValueColumn(property, unit.Convention), property.DslType);
+        }
+
+        foreach (var reference in entity.Model.References)
+        {
+            if (
+                reference is { IsRequired: true, Kind: ReferenceKind.Ref }
+                && unit.Entities.Target(entity, reference) is { } target
+                && EntityColumns.SingleKey(target.Model) is { } key
+            )
+            {
+                return (EntityColumns.ForeignKeyColumn(reference, unit.Convention), key.DslType);
+            }
+        }
+
+        return null;
     }
 
     public override bool IsCollection(Expression receiver) =>

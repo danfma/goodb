@@ -170,9 +170,8 @@ internal sealed record SqlLimit(
 );
 
 // ---------------------------------------------------------------------------------------------------
-// Relational / expression IR (009 P-B). The flat single-table SelectStatement above is kept for the
-// common case (byte-identical output); the nodes below express the multi-table joins + qualified
-// columns that relationship navigation (and, later, shape selection) require. Like the rest of the IR,
+// Relational / expression IR (009 P-B, 026). A query is a SelectBlock, which may be the source of rows of
+// another one; a query over one table without an alias writes its columns bare. Like the rest of the IR,
 // names are resolved and no dialect lexical choice is baked in — the renderer spells joins, qualified
 // columns, and operators per dialect.
 // ---------------------------------------------------------------------------------------------------
@@ -342,7 +341,7 @@ internal sealed record CoalesceExpr(SqlExpr Value, SqlExpr Fallback) : SqlExpr;
 internal abstract record SqlJoinClause;
 
 /// <summary>A JOIN onto a source with an ON predicate.</summary>
-internal sealed record SqlJoin(RowSource Target, JoinKind Kind, SqlExpr On) : SqlJoinClause;
+internal sealed record SqlJoin(TableSource Target, JoinKind Kind, SqlExpr On) : SqlJoinClause;
 
 /// <summary>
 /// A value computed once for each row, which what follows reads as the column <paramref name="Name"/> of
