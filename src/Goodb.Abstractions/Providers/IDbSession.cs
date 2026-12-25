@@ -13,6 +13,15 @@ public interface IDbSession : IAsyncDisposable
     /// <returns>A task that completes when the transaction has begun.</returns>
     ValueTask BeginAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Waits for any other schema change of this database and holds off the next until the active transaction
+    /// ends. It is the first statement of a transaction that changes the schema. A database that lets one
+    /// transaction write at a time, as SQLite, needs nothing here.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the schema is this transaction's to change.</returns>
+    ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) => default;
+
     /// <summary>Commits the active transaction, if any, and ends it.</summary>
     /// <remarks>
     /// After a statement of the transaction failed, call <see cref="RollbackAsync"/> instead: a database may answer

@@ -26,6 +26,9 @@ public static class SchemaInitializer
 
         await db.BeginAsync(cancellationToken).ConfigureAwait(false);
 
+        // Neither IF NOT EXISTS nor the look for missing tables is safe against another instance doing the same.
+        await db.LockSchemaAsync(cancellationToken).ConfigureAwait(false);
+
         // One CREATE SCHEMA per distinct module schema, rendered for the session's dialect by generated code
         // (empty when the dialect has no schema concept, e.g. SQLite — 005 D5). No dialect SQL lives here.
         var seenSchemas = new HashSet<string>(System.StringComparer.Ordinal);
