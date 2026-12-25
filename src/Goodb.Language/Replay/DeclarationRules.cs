@@ -49,8 +49,9 @@ internal static class DeclarationRules
     }
 
     /// <summary>
-    /// What is wrong with a value member that is about to be kept, whose column stays with the 'unique' over it. Its
-    /// other constraints and those of the entity that name it are removed with it, and are not read.
+    /// What is wrong with a value member that is about to be kept, whose column stays with the 'unique' over it and
+    /// its default, the 0 of <c>@concurrency</c> included. Its other constraints and those of the entity that name it
+    /// are removed with it, and are not read.
     /// </summary>
     public static List<DiagnosticInfo> ProblemsOfKept(
         EntityModel entity,
@@ -61,7 +62,9 @@ internal static class DeclarationRules
         var staying = member with
         {
             Constraints = new EquatableArray<ConstraintModel>([
-                .. member.Constraints.Where(x => x.Kind == ConstraintKind.Unique),
+                .. member.Constraints.Where(x =>
+                    x.Kind is ConstraintKind.Unique or ConstraintKind.Concurrency
+                ),
             ]),
         };
 

@@ -363,4 +363,15 @@ public sealed class ReplayBindingTests
 
         await Assert.That(said).IsEqualTo("");
     }
+
+    [Test]
+    public async Task A_kept_concurrency_member_is_held_to_its_type()
+    {
+        var said = Replayed.Said(
+            TwoColumns,
+            "alter entity E { add @concurrency v: String; keep v; }"
+        );
+
+        await Assert.That(said).StartsWith("ORM030 0002(");
+    }
 }
