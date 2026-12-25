@@ -343,7 +343,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
         Bind(CSharpLiteral(literal.Text, type), type);
 
-    // A text that is no Uuid, date or time is told the form of one.
+    // A text that is no Uuid, date, time or document is told the form of one.
     public override void Refused(
         LiteralExpression literal,
         GoodbType? expected,
@@ -415,6 +415,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             "LocalDateTime" => DiagnosticDescriptors.LocalDateTimeLiteralForm,
             "Date" => DiagnosticDescriptors.DateLiteralForm,
             "Time" => DiagnosticDescriptors.TimeLiteralForm,
+            "Json" or "JsonText" => DiagnosticDescriptors.JsonLiteralForm,
             _ => null,
         };
 

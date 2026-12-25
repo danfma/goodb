@@ -462,6 +462,22 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         var firstOperand = Translate(first, expected: null);
 
+        // No text makes a comparison of a type without equality right, so that is said before any form of the text.
+        if (
+            firstOperand is { Type.IsComparable: false }
+            && second.Unwrapped is LiteralExpression { Kind: LiteralKind.Text }
+        )
+        {
+            scope.Unsupported(
+                firstOperand.Member,
+                firstOperand.Type,
+                comparison.Operator,
+                comparison.Location
+            );
+
+            return null;
+        }
+
         // Two literals each keep their own type: typing one by the other would make the order they are written matter.
         var expected = IsLiteral(first) && IsLiteral(second) ? null : firstOperand?.Type;
         var secondOperand = Translate(second, expected, firstOperand?.Member);

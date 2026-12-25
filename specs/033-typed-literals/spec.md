@@ -1,4 +1,4 @@
-# Feature 033: literals of `Uuid`, dates and times
+# Feature 033: literals of `Uuid`, dates, times and JSON
 
 ## Problem
 
@@ -19,6 +19,11 @@ expression: `where`, comparisons, `in`, `c ? a : b`, `??`, and computed values.
   (`Uuid`), `ORM271` (`DateTime`), `ORM272` (`LocalDateTime`), `ORM273` (`Date`), `ORM274` (`Time`). A value assigned
   directly keeps `ORM046`, `ORM050` and `ORM058`, and a `check` keeps its own.
 - **FR-004** The database receives what it receives for a parameter of the type.
+- **FR-005** A text taken as a `Json` or a `JsonText` is a JSON document, in every expression, in a value assigned directly
+  and in an argument of `@default` or of a constraint. A `Json` also takes no `\u0000` and no half of a surrogate pair,
+  which `jsonb` refuses; a `JsonText` keeps them. Another text is `ORM290` at the literal, with an example. A value
+  assigned directly keeps `ORM058`, and so do a `check` and the other constraints. A `JsonText` has no comparison, so a
+  text compared with one stays `ORM041` (`ORM030` in a `check`).
 
 ## Design
 
@@ -27,8 +32,11 @@ as a parameter, as number and text literals in a `where` are. The provider write
 parameter, so the forms cannot differ. This matters on SQLite, where these values are texts or numbers and another form
 compares wrongly without an error. No SQL literal is written and no renderer or provider changes.
 
+`JsonDocumentText` is the one check of a JSON document, used by the literals and by the constraint arguments. It is
+hand written, since the generator has no JSON reader, and reads any JSON value, with strings and objects: GoodbQL writes a
+quote as `\"`. It keeps what is open in a stack, so that a deeply nested text cannot overflow the compiler.
+
 ## Out of scope
 
 `std::now()` in a `where`; literals in `.goqm` data statements (031, piece L), where the value has to be written into the
-SQL; the check of a `Json` literal in a comparison, which is not made (a text that is no JSON document reaches the
-database).
+SQL; the limits a database sets on a document that is valid JSON, such as a number beyond what `jsonb` holds.

@@ -138,7 +138,8 @@ internal static class ConstraintArguments
                 && RealLiteral.IsInRange(argument.Value, dslType),
             "String" or "Char" => argument.IsString,
             "Bool" => !argument.IsString && argument.Value is "true" or "false",
-            "Json" or "JsonText" => argument.IsString && JsonDocumentText.IsValid(argument.Value),
+            "Json" or "JsonText" => argument.IsString
+                && JsonDocumentText.IsValid(argument.Value, dslType),
             _ => true,
         };
 
@@ -147,7 +148,8 @@ internal static class ConstraintArguments
         {
             "String" or "Char" => "write it in quotes",
             "Bool" => "write true or false",
-            "Json" or "JsonText" => "write a JSON document in quotes",
+            "Json" or "JsonText" =>
+                "write a JSON document in quotes, with \\\" before each quote of it, such as \"{\\\"name\\\": \\\"Ada\\\"}\"",
             "Uuid" => "write a Uuid in quotes",
             "Date" => "write \"yyyy-MM-dd\"",
             "Time" => "write \"HH:mm:ss\"",

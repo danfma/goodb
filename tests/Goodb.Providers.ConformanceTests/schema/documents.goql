@@ -1,0 +1,81 @@
+module documents;
+
+# A text that is a JSON document, compared as a parameter of the same text is.
+@check(body != "{\"banned\": true, \"why\": \"test\"}")
+entity Paper {
+  @primary id: Int;
+  body: Json;
+  spare: Json?;
+  @default("{\"kind\": \"new\"}") stamp: Json;
+}
+
+mutation add_paper(id: Int, body: Json) { insert Paper p { p.id = id p.body = body } }
+
+mutation add_spared_paper(id: Int, body: Json, spare: Json) {
+  insert Paper p { p.id = id p.body = body p.spare = spare }
+}
+
+query paper_by_id(id: Int) { from p in Paper where p.id == id select p }
+
+query papers_are(doc: Json) { from p in Paper where p.body == doc order by p.id ascending select p }
+query papers_are_not(doc: Json) { from p in Paper where p.body != doc order by p.id ascending select p }
+
+query papers_exactly() {
+  from p in Paper where p.body == "{\"a\": 1, \"b\": [true, null]}" order by p.id ascending select p
+}
+query papers_exactly_not() {
+  from p in Paper where p.body != "{\"a\": 1, \"b\": [true, null]}" order by p.id ascending select p
+}
+query papers_reordered() {
+  from p in Paper where p.body == "{\"b\": [true, null], \"a\": 1}" order by p.id ascending select p
+}
+query papers_reordered_not() {
+  from p in Paper where p.body != "{\"b\": [true, null], \"a\": 1}" order by p.id ascending select p
+}
+query papers_spaced() {
+  from p in Paper where p.body == " {  \"a\" : 1 ,\n\t\"b\" : [ true , null ] } " order by p.id ascending select p
+}
+query papers_spaced_not() {
+  from p in Paper where p.body != " {  \"a\" : 1 ,\n\t\"b\" : [ true , null ] } " order by p.id ascending select p
+}
+query papers_escaped() {
+  from p in Paper where p.body == "{\"name\": \"say \\\"hi\\\" \\u00e9\"}" order by p.id ascending select p
+}
+query papers_escaped_not() {
+  from p in Paper where p.body != "{\"name\": \"say \\\"hi\\\" \\u00e9\"}" order by p.id ascending select p
+}
+
+query papers_in() {
+  from p in Paper where p.body in ["{\"b\": [true, null], \"a\": 1}", "[1, \"two\"]"] order by p.id ascending select p
+}
+query papers_in_parameters(first: Json, second: Json) {
+  from p in Paper where p.body == first || p.body == second order by p.id ascending select p
+}
+query papers_not_in() {
+  from p in Paper where p.body not in ["{\"b\": [true, null], \"a\": 1}", "[1, \"two\"]"] order by p.id ascending select p
+}
+query papers_not_in_parameters(first: Json, second: Json) {
+  from p in Paper where p.body != first && p.body != second order by p.id ascending select p
+}
+
+query papers_spare_or() {
+  from p in Paper where (p.spare ?? "{\"b\": [true, null], \"a\": 1}") == p.body order by p.id ascending select p
+}
+query papers_spare_or_parameter(doc: Json) {
+  from p in Paper where (p.spare ?? doc) == p.body order by p.id ascending select p
+}
+
+query papers_chosen() {
+  from p in Paper where p.body == (p.id == 1 ? "{\"b\": [true, null], \"a\": 1}" : "[1, \"two\"]") order by p.id ascending select p
+}
+query papers_chosen_parameters(first: Json, second: Json) {
+  from p in Paper where p.body == (p.id == 1 ? first : second) order by p.id ascending select p
+}
+
+# Computed values of an update and of an insert.
+mutation fill_spare(id: Int) {
+  update Paper p where p.id == id set { p.spare = p.spare ?? "{\"b\": 2, \"a\": 1}" }
+}
+mutation add_computed_paper(id: Int) {
+  insert Paper p { p.id = id p.body = ("{ \"z\" : \"x\" }") }
+}

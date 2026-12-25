@@ -47,7 +47,7 @@ internal static class LiteralValue
             "LocalDateTime" => OfLocalDateTime(text),
             "Date" => OfDate(text),
             "Time" => OfTime(text),
-            "Json" or "JsonText" => JsonDocumentText.IsValid(text)
+            "Json" or "JsonText" => JsonDocumentText.IsValid(text, dslType)
                 ? SymbolDisplay.FormatLiteral(text, quote: true)
                 : null,
             _ => null,

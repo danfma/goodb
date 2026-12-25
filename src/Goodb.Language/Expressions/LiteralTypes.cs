@@ -14,16 +14,15 @@ internal static class LiteralTypes
         }
 
         var fits =
-            type.IsJson
-            || type.Name == "String"
+            type.Name == "String"
             || (type.Name == "Char" && text.Length == 1)
-            || IsMomentOrUuid(text, type);
+            || IsOfTextForm(text, type);
 
         return fits ? type : null;
     }
 
-    // A DateTime has to say which instant it is and a LocalDateTime must not.
-    private static bool IsMomentOrUuid(string text, GoodbType type) =>
+    // A DateTime has to say which instant it is and a LocalDateTime must not; a Json has to be a document.
+    private static bool IsOfTextForm(string text, GoodbType type) =>
         type.Name switch
         {
             "Uuid" => UuidLiteral.TryParse(text, out _),
@@ -31,6 +30,7 @@ internal static class LiteralTypes
             "LocalDateTime" => LocalDateTimeLiteral.TryParse(text, out _),
             "Date" => DateLiteral.TryParse(text, out _),
             "Time" => TimeLiteral.TryParse(text, out _),
+            "Json" or "JsonText" => JsonDocumentText.IsValid(text, type.Name),
             _ => false,
         };
 
