@@ -3,6 +3,7 @@ using System.Text;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Migrations.Baseline;
 using Goodb.Migrations.History;
 using Goodb.Migrations.MigrationDdl;
 
@@ -37,6 +38,16 @@ public sealed record CreateResult(
 public sealed record ApplyResult(
     IReadOnlyList<string> Applied,
     bool BlockedDestructive,
+    string? Refusal
+);
+
+/// <summary>Result of <see cref="MigrationRunner.BaselineAsync"/>.</summary>
+/// <param name="Recorded">The id of the migration recorded as applied, or <see langword="null"/> when refused.</param>
+/// <param name="ConstraintsNotFound">The constraints of the migration that the database has none of by name.</param>
+/// <param name="Refusal">Why nothing was recorded, or <see langword="null"/>.</param>
+public sealed record BaselineResult(
+    string? Recorded,
+    IReadOnlyList<string> ConstraintsNotFound,
     string? Refusal
 );
 
@@ -244,6 +255,83 @@ public static class MigrationRunner
             + $"SELECT child.* FROM {foreignKey.Table} AS child LEFT JOIN {foreignKey.ReferencedTable} AS parent "
             + $"ON {key} = {column} WHERE {column} IS NOT NULL AND {key} IS NULL;\n"
             + databaseMessage;
+    }
+
+    /// <summary>
+    /// Records the first migration as applied without running it, for a database that already has its tables (027).
+    /// Refuses, changing nothing, when the history has a migration, or when a table or a column of the migration is not
+    /// in the database. Types are not compared.
+    /// </summary>
+    public static async ValueTask<BaselineResult> BaselineAsync(
+        IDataSource dataSource,
+        string migrationsDir,
+        CancellationToken ct = default
+    )
+    {
+        var chain = MigrationChain.Load(migrationsDir);
+        var problems = chain.Validate();
+
+        if (problems.Count > 0)
+        {
+            return Refused(string.Join("\n", problems));
+        }
+
+        if (chain.Migrations.Count == 0)
+        {
+            return Refused(
+                $"There is no migration in '{migrationsDir}' — run 'migration create' first."
+            );
+        }
+
+        await using var db = await dataSource.OpenAsync(ct).ConfigureAwait(false);
+
+        if (db.Dialect != DialectId.PostgreSql)
+        {
+            return Refused(
+                $"Baseline targets PostgreSQL, as apply does; the session dialect is {db.Dialect}."
+            );
+        }
+
+        // In one transaction, so that a refusal leaves not even the history table behind.
+        await db.BeginAsync(ct).ConfigureAwait(false);
+        await MigrationHistory.EnsureTableAsync(db, ct).ConfigureAwait(false);
+        var applied = await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false);
+
+        if (applied.Count > 0)
+        {
+            await db.RollbackAsync(ct).ConfigureAwait(false);
+
+            return Refused(
+                $"The history already has migration {applied[0].Id}: a baseline is only for a database without one."
+            );
+        }
+
+        var first = chain.Migrations[0];
+
+        var missing = await PostgreSqlCatalog
+            .MissingAsync(db, first.PostSnapshot, ct)
+            .ConfigureAwait(false);
+
+        if (missing.Count > 0)
+        {
+            await db.RollbackAsync(ct).ConfigureAwait(false);
+
+            return Refused(
+                $"Migration {first.Id} '{first.Name}' was not recorded, because the database does not have:\n  "
+                    + string.Join("\n  ", missing)
+            );
+        }
+
+        var constraints = await PostgreSqlCatalog
+            .UnnamedConstraintsAsync(db, first.PostSnapshot, ct)
+            .ConfigureAwait(false);
+
+        await MigrationHistory.RecordAsync(db, first, ct).ConfigureAwait(false);
+        await db.CommitAsync(ct).ConfigureAwait(false);
+
+        return new BaselineResult(first.Id, constraints, null);
+
+        static BaselineResult Refused(string why) => new(null, Array.Empty<string>(), why);
     }
 
     /// <summary>Reports applied / pending / drift / diverged.</summary>

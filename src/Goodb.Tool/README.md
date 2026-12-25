@@ -8,6 +8,7 @@ The `goodb` command-line tool (Feature 014) — a thin front-end over the `Goodb
 ```bash
 goodb migration create   --name <name> [--migrations-dir migrations]
 goodb migration apply    [--connection <cs>] [--allow-destructive] [--migrations-dir migrations]
+goodb migration baseline [--connection <cs>] [--migrations-dir migrations]
 goodb migration status   [--connection <cs>] [--migrations-dir migrations]
 goodb migration dry-run  --provider <postgres|sqlite> [--migration <id>] [--migrations-dir migrations]
 ```
@@ -20,6 +21,9 @@ goodb migration dry-run  --provider <postgres|sqlite> [--migration <id>] [--migr
   destructive migrations require `--allow-destructive`. Connection via `--connection` or `GOODB_DB`.
   Foreign keys are added after every table and column of the migration; rows that refer to nothing make it fail without
   changing anything (see the schema guide).
+- **baseline** — records the first migration as applied without running it, for a PostgreSQL database that already has its
+  tables. Refuses when the history has a migration or a table or column is missing; lists the constraints it does not find
+  by name; does not compare types. See `docs/guides/existing-databases.md`.
 - **status** — reports `UpToDate` / `Pending` / `Drift` / `Diverged`.
 - **dry-run** — prints the SQL a migration would run for a chosen provider, **without touching a
   database** (SQLite reports operations it cannot express).
