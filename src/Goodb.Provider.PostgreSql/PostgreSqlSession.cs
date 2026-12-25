@@ -154,16 +154,24 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
                     yield return row;
 
                     owns = _running.Enter();
+
+                    // Another call runs, and it may be a rollback or a close that is at this very reader.
+                    if (!owns)
+                    {
+                        throw new InvalidOperationException(
+                            "Another call of the session is running. A session runs one call at a time."
+                        );
+                    }
                 }
             }
             finally
             {
                 // The driver reads what is left of the answer here, which a caller that stops early marks as a call
-                // too. On a session disposed between two rows the close deals with the reader, and may still be at
-                // it: two on one reader would leave the connection stuck.
+                // too. Without the mark, another call or the close deals with the reader, and may still be at it: two
+                // on one reader would leave the connection stuck.
                 owns = owns || _running.TryEnter();
 
-                if (owns || !_running.IsDisposed)
+                if (owns)
                 {
                     await reader.DisposeAsync().ConfigureAwait(false);
                 }
