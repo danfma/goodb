@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using ConstraintShape = Goodb.Migrations.Authoring.Comparison.ConstraintShape;
 
@@ -19,10 +20,17 @@ internal sealed class EntityChanges
     private readonly EntityPair _pair;
     private readonly DeclaredMembers _declared;
     private readonly SchemaShape _project;
+    private readonly NamingConvention _convention;
     private readonly BlockChanges _changes = new();
 
-    private EntityChanges(EntityPair pair, DeclaredMembers declared, SchemaShape project)
+    private EntityChanges(
+        EntityPair pair,
+        DeclaredMembers declared,
+        SchemaShape project,
+        NamingConvention convention
+    )
     {
+        _convention = convention;
         _pair = pair;
         _declared = declared;
         _project = project;
@@ -32,9 +40,14 @@ internal sealed class EntityChanges
 
     private EntityShape Target => _pair.Target;
 
-    public static BlockChanges Of(EntityPair pair, DeclaredMembers declared, SchemaShape project)
+    public static BlockChanges Of(
+        EntityPair pair,
+        DeclaredMembers declared,
+        SchemaShape project,
+        NamingConvention convention
+    )
     {
-        var changes = new EntityChanges(pair, declared, project);
+        var changes = new EntityChanges(pair, declared, project, convention);
         changes.Plan();
 
         return changes._changes;
@@ -47,7 +60,12 @@ internal sealed class EntityChanges
         var gone = _pair.Difference.GoneMembers;
         var altered = Target.Members.Where(IsAltered).ToList();
         var staged = added.Where(IsStaged).ToList();
-        var constraints = ConstraintChanges.Between(_pair, altered, [.. added, .. restored]);
+        var constraints = ConstraintChanges.Between(
+            _pair,
+            altered,
+            [.. added, .. restored],
+            _convention
+        );
 
         foreach (var member in altered)
         {
@@ -269,20 +287,22 @@ internal sealed class EntityChanges
 
     private void Keep(MemberShape member)
     {
-        _changes.Add(
-            BlockPosition.Keeping,
-            new ChangeLine(
-                $"keep {member.Name};",
-                member.IsReference
-                    ?
-                    [
-                        $"The foreign key of \"{member.Column}\" goes; the column and its data stay.",
-                    ]
-                    : null,
-                $"drop {member.Name};"
-            ),
-            _declared.Has(member.Name)
+        var line = new ChangeLine(
+            $"keep {member.Name};",
+            member.IsReference
+                ? [$"The foreign key of \"{member.Column}\" goes; the column and its data stay."]
+                : null,
+            $"drop {member.Name};"
         );
+
+        if (member.IsReference && _declared.Has(member.Name))
+        {
+            _changes.Unlink(line);
+        }
+        else
+        {
+            _changes.Add(BlockPosition.Keeping, line, _declared.Has(member.Name));
+        }
     }
 
     private void Constrain(
@@ -296,7 +316,11 @@ internal sealed class EntityChanges
             _changes.Add(
                 BlockPosition.Removal,
                 new ChangeLine($"remove {constraints.RemovalOf(constraint)};"),
+                // What a 'declare' adds under this name would go with it, were it removed afterwards.
                 _declared.Touches(constraint)
+                    || constraints.Added.Any(x =>
+                        x.DatabaseName == constraint.DatabaseName && _declared.Touches(x)
+                    )
             );
         }
 

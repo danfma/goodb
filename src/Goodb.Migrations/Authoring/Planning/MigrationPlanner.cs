@@ -16,20 +16,30 @@ internal sealed class MigrationPlanner
 {
     private readonly ReplayedSchema _replayed;
     private readonly SchemaShape _project;
+    private readonly NamingConvention _convention;
     private readonly SchemaMatch _match;
     private readonly IReadOnlyDictionary<string, List<string>> _blocked;
+    private readonly IReadOnlySet<string> _unmoved;
     private readonly KeyRedefinitions _keys;
     private readonly MigrationScript _script = new();
     private readonly DeclareBlock _declare = new();
+    private readonly HashSet<EntityPair> _declared = [];
     private readonly List<(EntityPair Pair, BlockChanges Changes)> _changed = [];
 
-    private MigrationPlanner(ReplayedSchema replayed, SchemaShape project)
+    private MigrationPlanner(
+        ReplayedSchema replayed,
+        SchemaShape project,
+        NamingConvention convention
+    )
     {
+        _convention = convention;
         _replayed = replayed;
         _project = project;
         _match = SchemaMatch.Between(replayed, project);
-        _blocked = BlockedEntities.Of(_match, replayed);
-        _keys = KeyRedefinitions.Of(_match, project);
+        var blockage = BlockedEntities.Of(_match, replayed);
+        _blocked = blockage.Reasons;
+        _unmoved = blockage.UnmovedModules;
+        _keys = KeyRedefinitions.Of(Writable, project);
     }
 
     private IEnumerable<EntityPair> Writable =>
@@ -38,20 +48,40 @@ internal sealed class MigrationPlanner
     private IEnumerable<EntityShape> Created =>
         _match.NewEntities.Where(x => !_blocked.ContainsKey(x.QualifiedName));
 
-    /// <summary>The text of the migration; empty when there is nothing to write.</summary>
-    public static string Plan(SchemaState state, SchemaShape project, NamingConvention convention)
+    public static MigrationPlan Plan(
+        SchemaState state,
+        SchemaShape project,
+        NamingConvention convention
+    )
     {
-        var planner = new MigrationPlanner(new ReplayedSchema(state, convention), project);
+        var planner = new MigrationPlanner(
+            new ReplayedSchema(state, convention),
+            project,
+            convention
+        );
         planner.WriteAll();
 
-        return planner._script.ToString();
+        return new MigrationPlan(planner._script.ToString(), planner.Unwritten());
     }
+
+    private HashSet<string> Unwritten() =>
+        [
+            .. _blocked.Keys,
+            .. _match.GoneEntities.Except(Kept()).Select(x => x.QualifiedName),
+            .. _unmoved.Select(x => x + "."),
+        ];
 
     private void WriteAll()
     {
         WriteModules();
 
-        foreach (var pair in Writable.Where(x => !x.IsRestored))
+        // A kept entity that comes back under another table frees the one it had, for one that moves or is created.
+        foreach (var pair in Writable.Where(x => x.IsRestored))
+        {
+            Restore(pair);
+        }
+
+        foreach (var pair in Retabled.InOrder(Writable.Where(x => !_declared.Contains(x))))
         {
             Retable(pair);
         }
@@ -61,14 +91,11 @@ internal sealed class MigrationPlanner
             Create(entity);
         }
 
-        foreach (var pair in Writable.Where(x => x.IsRestored))
-        {
-            Restore(pair);
-        }
-
         foreach (var pair in Writable)
         {
-            _changed.Add((pair, EntityChanges.Of(pair, _keys.DeclaredIn(pair), _project)));
+            _changed.Add(
+                (pair, EntityChanges.Of(pair, _keys.DeclaredIn(pair), _project, _convention))
+            );
         }
 
         WriteDeclare();
@@ -96,10 +123,7 @@ internal sealed class MigrationPlanner
 
         foreach (var module in _project.Modules)
         {
-            if (
-                _replayed.Live.Module(module.Name) is { } live
-                && _replayed.Moved(live, module) != live
-            )
+            if (_match.Moved.Contains(module.Name) && !_unmoved.Contains(module.Name))
             {
                 _script.Add(new ChangeLine(Moving(module)));
             }
@@ -139,26 +163,12 @@ internal sealed class MigrationPlanner
             : $"alter module {module.Name} {{ remove @schema; }}";
 
     // The name of the table is a statement of its own, before anything that derives a name from it.
-    private void Retable(EntityPair pair)
-    {
-        if (pair.Source.HasTableOf(pair.Target))
-        {
-            return;
-        }
+    private void Retable(EntityPair pair) => _script.Add(pair.Module, Retabling(pair, pair.Name));
 
-        if (DeclarationText.Table(pair.Target.Model) is { } table)
-        {
-            _script.Add(pair.Module, new ChangeLine($"alter {table} entity {pair.Name};"));
-        }
-        else
-        {
-            _script.AddBlock(
-                pair.Module,
-                $"alter entity {pair.Name}",
-                [new ChangeLine("remove @table;")]
-            );
-        }
-    }
+    private static ChangeLine Retabling(EntityPair pair, string name) =>
+        DeclarationText.Table(pair.Target.Model) is { } table
+            ? new ChangeLine($"alter {table} entity {name};")
+            : new ChangeLine($"alter entity {name} {{ remove @table; }}");
 
     private void Create(EntityShape entity)
     {
@@ -206,14 +216,22 @@ internal sealed class MigrationPlanner
 
         if (references.Any(x => !HasKeyFor(pair, x)))
         {
-            _declare.Add(pair.Module, line);
+            _declare.Add(
+                pair.Module,
+                pair.Name,
+                name => line with { Code = $"restore entity {name};" }
+            );
+            _declared.Add(pair);
+
+            if (!pair.Source.HasTableOf(pair.Target))
+            {
+                _declare.Add(pair.Module, pair.Name, name => Retabling(pair, name));
+            }
         }
         else
         {
             _script.Add(pair.Module, line);
         }
-
-        Retable(pair);
     }
 
     // A kept column takes the type of the key it comes back to by the rules of 'alter'.
@@ -228,17 +246,24 @@ internal sealed class MigrationPlanner
 
     private void WriteDeclare()
     {
-        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Declared.Count > 0))
+        // What lets go of a key comes first.
+        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Unlinked.Count > 0))
         {
-            _declare.Alter(pair.Module, pair.Name, changes.Declared);
+            _declare.Alter(pair.Module, pair.Name, changes.Unlinked);
         }
 
         foreach (var entity in Kept().Where(IsReferrerOfRedefined))
         {
             _declare.Add(
                 entity.Module,
-                new ChangeLine($"keep entity {entity.Name};", Aside: $"drop entity {entity.Name};")
+                entity.Name,
+                name => new ChangeLine($"keep entity {name};", Aside: $"drop entity {name};")
             );
+        }
+
+        foreach (var (pair, changes) in _changed.Where(x => x.Changes.Declared.Count > 0))
+        {
+            _declare.Alter(pair.Module, pair.Name, changes.Declared);
         }
 
         _declare.WriteTo(_script);

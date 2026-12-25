@@ -18,8 +18,10 @@ internal sealed class KeyRedefinitions
         _entities = entities;
     }
 
-    public static KeyRedefinitions Of(SchemaMatch match, SchemaShape project) =>
-        new(project, [.. match.Pairs.Where(IsRedefined).Select(x => x.QualifiedName)]);
+    /// <param name="writable">The entities whose changes are written now.</param>
+    /// <param name="project">The schema of the project.</param>
+    public static KeyRedefinitions Of(IEnumerable<EntityPair> writable, SchemaShape project) =>
+        new(project, [.. writable.Where(IsRedefined).Select(x => x.QualifiedName)]);
 
     /// <summary>Whether what refers to the entity depends on a <c>declare</c>.</summary>
     public bool Has(string module, string entity) => _entities.Contains($"{module}.{entity}");

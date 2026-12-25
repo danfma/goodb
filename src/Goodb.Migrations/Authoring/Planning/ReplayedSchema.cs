@@ -15,6 +15,9 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
 
     public IReadOnlyList<KeptEntity> KeptEntities => state.Entities;
 
+    /// <summary>The columns of members that were kept one by one, in every entity.</summary>
+    public IReadOnlyList<KeptColumn> KeptColumns => state.Columns;
+
     public bool IsKeptModule(string module) => state.KeptModules.Any(x => x.Name == module);
 
     /// <summary>The database schema that <c>@schema</c> gave a module, live or kept.</summary>
@@ -40,6 +43,8 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             .Select(x => x.Member)
             .ToHashSet();
 
+        var declared = Keyed(DeclaredIn(kept.Module), kept);
+
         var model = kept.Entity with
         {
             References = new EquatableArray<ReferenceModel>([
@@ -50,14 +55,44 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
             ]),
         };
 
-        IReadOnlyList<EntityModel> declared =
-        [
-            .. state.Modules.Where(x => x.ModuleName == kept.Module).SelectMany(x => x.Entities),
-            .. state.Entities.Where(x => x.Module == kept.Module).Select(x => x.Entity),
-        ];
-
         return EntityShapes.Of(model, kept.Module, moduleSchema, declared, convention);
     }
+
+    // A target that has no key of one member at this point is given that of the kept column, so that the reference is
+    // still known to be there.
+    private static IReadOnlyList<EntityModel> Keyed(
+        IReadOnlyList<EntityModel> declared,
+        KeptEntity kept
+    ) =>
+        [
+            .. declared.Select(target =>
+                EntityColumns.SingleKey(target) is null
+                && kept.References.FirstOrDefault(x => x.Target?.Name == target.Name) is { } column
+                    ? target with
+                    {
+                        Properties = new EquatableArray<PropertyModel>([
+                            new PropertyModel("id", column.Type, column.Type, false, true, false),
+                        ]),
+                        References = new EquatableArray<ReferenceModel>([]),
+                        Constraints = new EquatableArray<ConstraintModel>([]),
+                    }
+                    : target
+            ),
+        ];
+
+    /// <summary>Whether an entity of the module has a key of one member, which a reference to it needs.</summary>
+    public bool HasSingleKey(string module, string entity) => HasKey(DeclaredIn(module), entity);
+
+    private static bool HasKey(IReadOnlyList<EntityModel> declared, string entity) =>
+        declared.FirstOrDefault(x => x.Name == entity) is { } target
+        && EntityColumns.SingleKey(target) is not null;
+
+    // The live entities of the module first: a kept one of a name stays behind a live one.
+    private IReadOnlyList<EntityModel> DeclaredIn(string module) =>
+        [
+            .. state.Modules.Where(x => x.ModuleName == module).SelectMany(x => x.Entities),
+            .. state.Entities.Where(x => x.Module == module).Select(x => x.Entity),
+        ];
 
     /// <summary>A live module as it is once it has the database schema that the project gives it.</summary>
     public ModuleShape Moved(ModuleShape module, ModuleShape? project)

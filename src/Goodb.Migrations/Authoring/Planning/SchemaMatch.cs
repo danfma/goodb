@@ -10,11 +10,13 @@ namespace Goodb.Migrations.Authoring.Planning;
 /// <param name="NewEntities">Entities of the project that the migrations know nothing of.</param>
 /// <param name="GoneEntities">Live entities that the project does not have.</param>
 /// <param name="LeftBehind">Kept entities that stay kept, as they would come back.</param>
+/// <param name="Moved">The live modules that the project gives another database schema.</param>
 internal sealed record SchemaMatch(
     IReadOnlyList<EntityPair> Pairs,
     IReadOnlyList<EntityShape> NewEntities,
     IReadOnlyList<EntityShape> GoneEntities,
-    IReadOnlyList<EntityShape> LeftBehind
+    IReadOnlyList<EntityShape> LeftBehind,
+    IReadOnlySet<string> Moved
 )
 {
     /// <param name="replayed">What the migrations give.</param>
@@ -48,6 +50,13 @@ internal sealed record SchemaMatch(
             }
         }
 
+        // A module that the project declares with another database schema takes what is kept of it there too.
+        string SchemaAfter(string module) =>
+            project.Module(module) is { } declared
+            && (declared.Entities.Count > 0 || declared.Annotated is not null)
+                ? declared.DatabaseSchema
+                : replayed.SchemaOf(module);
+
         return new SchemaMatch(
             pairs,
             added,
@@ -55,8 +64,12 @@ internal sealed record SchemaMatch(
             [
                 .. replayed
                     .KeptEntities.Where(x => project.Entity(x.Module, x.Entity.Name) is null)
-                    .Select(x => replayed.ShapeOf(x, replayed.SchemaOf(x.Module))),
-            ]
+                    .Select(x => replayed.ShapeOf(x, SchemaAfter(x.Module))),
+            ],
+            replayed
+                .Live.Modules.Where(x => replayed.Moved(x, project.Module(x.Name)) != x)
+                .Select(x => x.Name)
+                .ToHashSet()
         );
     }
 }

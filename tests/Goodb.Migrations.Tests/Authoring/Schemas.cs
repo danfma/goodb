@@ -51,11 +51,13 @@ internal static class Schemas
 
         var before = migrations.ToList();
 
-        var text = MigrationPlanner.Plan(
-            Replayed([.. before]),
-            SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
-            NamingConvention.SnakeCase
-        );
+        var text = MigrationPlanner
+            .Plan(
+                Replayed([.. before]),
+                SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
+                NamingConvention.SnakeCase
+            )
+            .Text;
 
         var errors = MigrationReplay
             .Run(

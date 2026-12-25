@@ -146,7 +146,13 @@ internal static class EntityShapes
     private static EquatableArray<string> NamedBy(
         ConstraintModel constraint,
         IEnumerable<string> members
-    ) => new([.. members.Where(x => MemberDeclarations.Names(constraint, x))]);
+    ) =>
+        new([
+            // Sorted, since the order of the columns says nothing.
+            .. members
+                .Where(x => MemberDeclarations.Names(constraint, x))
+                .Order(System.StringComparer.Ordinal),
+        ]);
 
     private static string Derived(ConstraintKind kind) => $"(derived {kind})";
 

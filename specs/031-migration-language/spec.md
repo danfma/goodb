@@ -1642,3 +1642,10 @@ table of [What `create` writes](#what-create-writes) leaves open, as built:
   or is over new optional columns alone. A bound is compared when both are numbers.
 - **The rename that is suggested** is between a member gone and one added of one type and one optionality, as
   [story 1](#1-a-first-migration-and-a-second) has it: none between `notes: String?` and `phone: String`.
+- **Also blocked**, each found by the chains of random schemas: a name of a constraint that a kept table or column holds; a
+  module whose move to another database schema would put a table on a kept one; a key that something left unwritten still
+  refers to; a reference that would come back to an entity without a key.
+- **Order inside `declare`**: the references are let go of (`keep`, `keep entity`) before any key changes, since keeping one
+  reads the key of its target. Names of another module than that of the block are written `module.Name`.
+- **The check**, in the tests of `Goodb.Migrations`: over every schema of the repository, and over chains of random schemas,
+  each file replays over the ones before it, and what then differs from the schema is what the file says it leaves.

@@ -22,10 +22,17 @@ internal sealed class BlockChanges
     private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _written = [];
     private readonly List<(BlockPosition Position, ChangeLine Line, string? Member)> _declared = [];
     private readonly List<ChangeLine> _completions = [];
+    private readonly List<ChangeLine> _unlinked = [];
 
     public IReadOnlyList<ChangeLine> Written => InOrder(_written);
 
     public IReadOnlyList<ChangeLine> Declared => InOrder(_declared);
+
+    /// <summary>
+    /// The references that <c>declare</c> lets go of, which come before any change of a key: keeping one reads the key
+    /// of its target.
+    /// </summary>
+    public IReadOnlyList<ChangeLine> Unlinked => _unlinked;
 
     /// <summary>What finishes a change once a person has filled the rows that exist.</summary>
     public IReadOnlyList<ChangeLine> Completions => _completions;
@@ -56,6 +63,8 @@ internal sealed class BlockChanges
             _written[at] = (position, warned, member);
         }
     }
+
+    public void Unlink(ChangeLine line) => _unlinked.Add(line);
 
     public void Complete(ChangeLine line, bool needsFill)
     {

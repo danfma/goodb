@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Writing;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Planning;
 
@@ -12,14 +14,17 @@ namespace Goodb.Migrations.Authoring.Planning;
 internal sealed class ConstraintChanges
 {
     private readonly EntityPair _pair;
+    private readonly NamingConvention _convention;
 
     private ConstraintChanges(
         EntityPair pair,
+        NamingConvention convention,
         IReadOnlyList<ConstraintShape> removed,
         IReadOnlyList<ConstraintShape> added
     )
     {
         _pair = pair;
+        _convention = convention;
         Removed = removed;
         Added = added;
     }
@@ -67,21 +72,30 @@ internal sealed class ConstraintChanges
     /// <param name="pair">The entity.</param>
     /// <param name="altered">The members that are restated by <c>alter</c>.</param>
     /// <param name="brought">The members that are added or restored.</param>
+    /// <param name="convention">The naming convention.</param>
     public static ConstraintChanges Between(
         EntityPair pair,
         IReadOnlyList<MemberShape> altered,
-        IReadOnlyList<MemberShape> brought
+        IReadOnlyList<MemberShape> brought,
+        NamingConvention convention
     )
     {
         var (source, target) = (pair.Source, pair.Target);
         var gone = pair.Difference.GoneMembers;
 
-        // What keeping a member takes with it, and what restating one does, is not removed again.
+        bool IsGone(string member) => gone.Any(x => x.Name == member);
+
+        // What keeping a member takes with it, and what restating one does, is not removed again. A key stays until it
+        // is removed: none of its members can be kept before.
         var standing = source
             .Constraints.Where(x =>
-                !x.Members.Any(member => gone.Any(y => y.Name == member))
+                (x.Role == ConstraintRole.PrimaryKey || !x.Members.Any(IsGone))
                 && !altered.Any(member => IsTakenBy(x, source, member.Name))
-                && !(IsMarkedKey(x, source) && altered.Any(y => x.Members.Contains(y.Name)))
+                && !(
+                    IsMarkedKey(x, source)
+                    && !x.Members.Any(IsGone)
+                    && altered.Any(y => x.Members.Contains(y.Name))
+                )
             )
             .ToList();
 
@@ -107,10 +121,10 @@ internal sealed class ConstraintChanges
             )
             .ToList();
 
-        return new ConstraintChanges(pair, removed, added);
+        return new ConstraintChanges(pair, convention, removed, added);
     }
 
-    /// <summary>What <c>remove</c> names it by.</summary>
+    /// <summary>What <c>remove</c> names it by, once the table has the name that the project gives it.</summary>
     public string RemovalOf(ConstraintShape constraint)
     {
         var members = string.Join(", ", constraint.Members);
@@ -119,10 +133,32 @@ internal sealed class ConstraintChanges
         {
             ConstraintRole.PrimaryKey => $"@primary({members})",
             ConstraintRole.Unique => HasTwin(constraint)
-                ? $"@unique({members}, name: {GoodbqlText.Quoted(constraint.DatabaseName)})"
+                ? $"@unique({members}, name: {GoodbqlText.Quoted(NameOf(constraint))})"
                 : $"@unique({members})",
-            _ => $"@check(name: {GoodbqlText.Quoted(constraint.DatabaseName)})",
+            _ => $"@check(name: {GoodbqlText.Quoted(NameOf(constraint))})",
         };
+    }
+
+    // A derived name follows the table, which is renamed before the block.
+    private string NameOf(ConstraintShape constraint)
+    {
+        if (
+            constraint.Declaration is not { SqlName: null } declaration
+            || _pair.Source.HasTableOf(_pair.Target)
+        )
+        {
+            return constraint.DatabaseName;
+        }
+
+        var renamed = _pair.Source.Model with
+        {
+            NameOverride = _pair.Target.Model.NameOverride,
+            SchemaOverride = _pair.Target.Model.SchemaOverride,
+        };
+
+        var owner = renamed.Properties.FirstOrDefault(x => x.Constraints.Contains(declaration));
+
+        return renamed.NameOf(declaration, owner, _convention);
     }
 
     private bool HasTwin(ConstraintShape constraint) =>

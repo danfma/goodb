@@ -93,10 +93,12 @@ public sealed class AuthoredMigrationQueryTests
             NamingConvention.SnakeCase
         );
 
-        return MigrationPlanner.Plan(
-            replayed.Final,
-            SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
-            NamingConvention.SnakeCase
-        );
+        return MigrationPlanner
+            .Plan(
+                replayed.Final,
+                SchemaShape.Of(project.Modules, NamingConvention.SnakeCase),
+                NamingConvention.SnakeCase
+            )
+            .Text;
     }
 }
