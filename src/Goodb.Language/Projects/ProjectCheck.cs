@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Groups;
@@ -49,7 +50,13 @@ internal static class ProjectCheck
     /// read once. Migrations have rules of their own.
     /// </param>
     /// <param name="settings">What the build would say of the project: its naming convention, folder and namespace.</param>
-    public static CheckedProject Run(IReadOnlyList<ProjectFile> files, GeneratorConfig settings)
+    /// <param name="cancellationToken">Looked at between files and between units.</param>
+    /// <exception cref="System.OperationCanceledException">The token was cancelled.</exception>
+    public static CheckedProject Run(
+        IReadOnlyList<ProjectFile> files,
+        GeneratorConfig settings,
+        CancellationToken cancellationToken = default
+    )
     {
         var read = GivenFiles.ReadOnce(
             files.Where(x => x.Path.EndsWith(Extension, System.StringComparison.Ordinal)),
@@ -59,13 +66,22 @@ internal static class ProjectCheck
         );
 
         // 035: an alias serves every file of its module, so the names are read from all files before any file is.
-        var names = ProjectNames.Resolve(read.Select(x => FileDeclarations.Read(x.Path, x.Text)));
+        var names = ProjectNames.Resolve(
+            read.Select(x =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                return FileDeclarations.Read(x.Path, x.Text);
+            })
+        );
 
         var schemas = new List<SchemaModel>();
         var units = new List<UnitParseResult>();
 
         foreach (var file in read)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var module = names.Of(file.Path);
 
             schemas.Add(
@@ -80,7 +96,12 @@ internal static class ProjectCheck
         diagnostics.AddRange(units.SelectMany(x => x.Diagnostics));
 
         var declared = EntityDeclarations.FirstOfEach(schemas).ToList();
-        diagnostics.AddRange(declared.SelectMany(x => SchemaReader.ProblemsOf(x, settings.Naming)));
+
+        foreach (var schema in declared)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            diagnostics.AddRange(SchemaReader.ProblemsOf(schema, settings.Naming));
+        }
 
         var paths = read.Select(x => x.Path).ToList();
 
@@ -96,13 +117,22 @@ internal static class ProjectCheck
 
         for (var i = 0; i < paths.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             diagnostics.AddRange(
-                QueryJudge.Judge(QueryFile.Of(paths[i], units[i]), declared, settings).Diagnostics
+                QueryJudge
+                    .Judge(QueryFile.Of(paths[i], units[i]), declared, settings, cancellationToken)
+                    .Diagnostics
             );
 
             diagnostics.AddRange(
                 MutationJudge
-                    .Judge(CommandFile.Of(paths[i], units[i]), declared, settings)
+                    .Judge(
+                        CommandFile.Of(paths[i], units[i]),
+                        declared,
+                        settings,
+                        cancellationToken
+                    )
                     .Diagnostics
             );
         }

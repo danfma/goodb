@@ -44,6 +44,7 @@ everything about the files of a project. The server, completion, hover, definiti
 - **FR-005**: It gives every diagnostic of the schema and of the units, the rules across files included, and for each file
   what is known of it: its module, its schema and its units, and the diagnostics located in it. A file given twice by two
   paths is read once, as the build reads it.
+- **FR-005a**: A caller may give up: the token is looked at between files and between units.
 - **FR-006**: It reads no disk. Migrations (`.goqm`) and `migrations.lock` are not part of it: their rules are already in
   the library, behind `MigrationSet` and `MigrationReplay`.
 - **FR-007**: A file with a syntax error still has judged every unit that the parser kept. Not generating code for such a
@@ -56,7 +57,11 @@ everything about the files of a project. The server, completion, hover, definiti
 The shape of the entry:
 
 ```csharp
-CheckedProject ProjectCheck.Run(IReadOnlyList<ProjectFile> files, GeneratorConfig settings)
+CheckedProject ProjectCheck.Run(
+    IReadOnlyList<ProjectFile> files,
+    GeneratorConfig settings,
+    CancellationToken cancellationToken = default
+)
 
 record ProjectFile(string Path, string Text)
 record CheckedProject(IReadOnlyList<CheckedFile> Files, IReadOnlyList<DiagnosticInfo> Diagnostics)
