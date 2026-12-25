@@ -12,6 +12,9 @@ internal enum DeclarationKind
     Member,
     Reference,
     Collection,
+
+    /// <summary>A collection of values, which is a column (037).</summary>
+    ValueCollection,
 }
 
 /// <summary>The declaration that annotations stand before.</summary>

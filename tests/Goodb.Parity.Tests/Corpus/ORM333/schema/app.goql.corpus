@@ -1,0 +1,6 @@
+module app;
+
+entity Product {
+  @primary id: Long;
+  tags: Set<String>?;
+}

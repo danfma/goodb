@@ -109,6 +109,18 @@ internal static class DeclarationAnnotations
             return null;
         }
 
+        if (IsOfOneValue(definition) && target.Kind == DeclarationKind.ValueCollection)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.ConstraintOfOneValue,
+                annotation.Location,
+                $"'@{definition.Name}'",
+                target.Name
+            );
+
+            return null;
+        }
+
         if (AnnotationPlacement.Refusal(definition, annotation, target) is { } refusal)
         {
             tokens.Report(
@@ -152,6 +164,10 @@ internal static class DeclarationAnnotations
 
         return definition;
     }
+
+    private static bool IsOfOneValue(AnnotationDefinition definition) =>
+        definition.Constraint is not null
+        || definition.Name is AnnotationCatalog.Generated or AnnotationCatalog.Default;
 
     private static bool MayRepeat(AnnotationDefinition definition, AnnotationTarget target) =>
         definition.Constraint == ConstraintKind.Check

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -165,6 +166,9 @@ internal sealed record PropertyModel(
     /// <summary>The type as a message names it.</summary>
     public string TypeName => Alias ?? DslType;
 
+    /// <summary>Whether the member is a collection of values, which is one column (037).</summary>
+    public bool IsValueCollection => GoodbType.From(DslType).IsCollection;
+
     /// <summary>Whether the database fills the column at the insert (<c>@generated</c>).</summary>
     public bool IsGenerated { get; init; }
 
@@ -175,7 +179,7 @@ internal sealed record PropertyModel(
     public MemberFill Fill =>
         IsGenerated ? MemberFill.Database
         : IsConcurrency ? MemberFill.Version
-        : Default is not null ? MemberFill.Default
+        : Default is not null || IsValueCollection ? MemberFill.Default
         : MemberFill.None;
 }
 

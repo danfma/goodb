@@ -314,8 +314,18 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         ["JsonText"] = "json",
     };
 
-    public override string TypeName(string dslType) =>
-        SqlMap.TryGetValue(dslType, out var sql) ? sql : "text";
+    public override string TypeName(string dslType)
+    {
+        if (ValueCollectionType.Of(dslType) is { } collection)
+        {
+            return collection.IsMap ? "jsonb" : TypeName(collection.Element) + "[]";
+        }
+
+        return SqlMap.TryGetValue(dslType, out var sql) ? sql : "text";
+    }
+
+    protected override string RenderFilled(string literal) =>
+        literal == ColumnDefaults.EmptyArray ? "'{}'" : literal;
 
     private static string Like(LikePiece piece) =>
         piece.Kind switch

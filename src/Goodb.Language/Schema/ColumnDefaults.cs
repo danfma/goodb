@@ -14,6 +14,12 @@ internal static class ColumnDefaults
     /// <summary>The instant of the statement.</summary>
     public const string Now = "now()";
 
+    /// <summary>A collection of values without any, but a <c>Map</c> (037).</summary>
+    public const string EmptyArray = "empty_array()";
+
+    /// <summary>A <c>Map</c> without entries: the one literal that both databases read.</summary>
+    private const string EmptyMap = "'{}'";
+
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
     /// <summary>Null for a member that has none.</summary>
@@ -21,6 +27,8 @@ internal static class ColumnDefaults
         member.Fill switch
         {
             MemberFill.Version => "0",
+            MemberFill.Default when ValueCollectionType.Of(member.DslType) is { } collection =>
+                collection.IsMap ? EmptyMap : EmptyArray,
             MemberFill.Default when member.Default is { } value && IsAccepted(member, value) =>
                 Literal(member.DslType, value),
             _ => null,

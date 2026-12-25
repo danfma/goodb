@@ -1496,6 +1496,46 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A type that a collection of values cannot hold (037 FR-003).</summary>
+    public static readonly DiagnosticDescriptor UnusableCollectionValueType = new(
+        id: "ORM330",
+        title: "Type that a collection of values cannot hold",
+        messageFormat: "'{0}' cannot be {1} of the collection '{2}'{3}; the types it takes are {4}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A scalar with constraints in a collection of values (037 FR-004).</summary>
+    public static readonly DiagnosticDescriptor ConstrainedScalarInCollection = new(
+        id: "ORM331",
+        title: "Scalar with constraints in a collection of values",
+        messageFormat: "'{0}' of the collection '{1}' has constraints, and neither database checks the items of a column; use its base type, or keep the values as entities of their own, with the constraints on their member",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An annotation or a constraint that speaks of one value, over a collection of them (037 FR-005).</summary>
+    public static readonly DiagnosticDescriptor ConstraintOfOneValue = new(
+        id: "ORM332",
+        title: "Annotation of one value over a collection",
+        messageFormat: "{0} is about one value, and '{1}' is a collection of values",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An optional element or collection of values (037 FR-006).</summary>
+    public static readonly DiagnosticDescriptor OptionalValueCollection = new(
+        id: "ORM333",
+        title: "Optional collection of values",
+        messageFormat: "'{0}' is a collection of values, and neither it nor its items are optional yet; an empty collection is how it holds none",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

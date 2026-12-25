@@ -141,3 +141,7 @@ ORM321  | GoodbQL | Error    | Alias of itself
 ORM322  | GoodbQL | Error    | Optional type in an alias
 ORM323  | GoodbQL | Error    | Name of an alias or a trait that something else has
 ORM324  | GoodbQL | Error    | Trait used as a type
+ORM330  | GoodbQL | Error    | Type that a collection of values cannot hold
+ORM331  | GoodbQL | Error    | Scalar with constraints in a collection of values
+ORM332  | GoodbQL | Error    | Annotation of one value over a collection
+ORM333  | GoodbQL | Error    | Optional collection of values

@@ -30,6 +30,9 @@ internal static class AnnotationPlacement
             DeclarationKind.Module => $"'@{definition.Name}' does not go before 'module'",
             DeclarationKind.Collection =>
                 $"'@{definition.Name}' is not supported on collection member '{target.Name}', which has no column",
+            DeclarationKind.ValueCollection => definition.Name == AnnotationCatalog.Column
+                ? null
+                : $"'@{definition.Name}' is not supported on collection member '{target.Name}', which takes '@column'",
             DeclarationKind.Reference => definition.Name == AnnotationCatalog.Column
                 ? null
                 : $"'@{definition.Name}' is not supported on reference member '{target.Name}'",
