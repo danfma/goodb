@@ -27,7 +27,7 @@ internal static class AssignmentListValidator
         // The command of a 'with' binding has no name of its own: its entity stands for it.
         var named = command.NameLocation ?? command.RootLocation!;
 
-        if (command.Assignments.Count == 0)
+        if (command.Assignments.Count == 0 && !command.LeavesAssignmentsOut)
         {
             var block = command.Kind == CommandKind.Insert ? "insert" : "set";
 
@@ -47,7 +47,7 @@ internal static class AssignmentListValidator
             );
 
         var missing =
-            command.Kind == CommandKind.Insert
+            command.Kind == CommandKind.Insert && !command.LeavesAssignmentsOut
                 ? InsertOmissions
                     .Of(command, entity, positions)
                     .ByNobody.Select(x =>

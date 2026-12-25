@@ -47,6 +47,9 @@ internal sealed record QueryModel(
     /// <summary>Where the group that holds it is named (022).</summary>
     public LocationInfo? GroupLocation { get; init; }
 
+    /// <summary>What the parser could not take of the unit (036).</summary>
+    public UnfinishedParts Unfinished { get; init; } = UnfinishedParts.None;
+
     /// <summary>The entity being selected (the <c>from</c> subject).</summary>
     public string RootEntity => Body.Source;
 

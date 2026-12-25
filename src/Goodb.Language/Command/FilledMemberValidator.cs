@@ -73,7 +73,8 @@ internal sealed class FilledMemberValidator(CommandModel command, CatalogEntity 
     // Until the row is inserted it has no such key, so no row can have the same one.
     private IEnumerable<DiagnosticInfo> OfConflictKey()
     {
-        if (command.Conflict is not { } conflict)
+        // Where an assignment was left out, it may be the one that writes the key.
+        if (command.Conflict is not { } conflict || command.LeavesAssignmentsOut)
         {
             yield break;
         }

@@ -87,6 +87,21 @@ internal sealed record CommandModel(
     /// <summary>Where the group that holds it is named (022).</summary>
     public LocationInfo? GroupLocation { get; init; }
 
+    /// <summary>
+    /// Whether the parser left out an assignment of the <c>insert</c> or <c>set</c> block, so that
+    /// <see cref="Assignments"/> are not all that was to be written.
+    /// </summary>
+    public bool LeavesAssignmentsOut { get; init; }
+
+    /// <summary>What the parser could not take of the unit (036).</summary>
+    public UnfinishedParts Unfinished { get; init; } = UnfinishedParts.None;
+
+    /// <summary>Whether an assignment of any statement of the unit was left out.</summary>
+    public bool WritesLessThanWritten =>
+        LeavesAssignmentsOut
+        || Conflict is { LeavesAssignmentsOut: true }
+        || Bindings.Any(x => x.Command.WritesLessThanWritten);
+
     /// <summary>Every assignment the statement makes: the command's own and those of <c>on conflict</c>.</summary>
     public IEnumerable<Assignment> WrittenValues =>
         Conflict is null ? Assignments : Assignments.Concat(Conflict.Assignments);

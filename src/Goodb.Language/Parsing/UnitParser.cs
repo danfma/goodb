@@ -61,6 +61,10 @@ internal sealed partial class UnitParser
     // Set by a unit that names a broken alias, which is reported where the alias is (035).
     private bool _isAbandoned;
 
+    // What the parser could not take of the unit being read (036).
+    private bool _leavesParametersOut;
+    private CutShortEnd? _end;
+
     // Only a query reads queries in parentheses.
     private bool _inQuery;
     private int _parentheses;
@@ -414,6 +418,8 @@ internal sealed partial class UnitParser
         var reported = _diagnostics.Count;
         var (queried, written) = (queries.Count, commands.Count);
         _isAbandoned = false;
+        _leavesParametersOut = false;
+        _end = null;
 
         ParseDeclaredUnit(queries, commands, inGroup);
 
@@ -659,8 +665,13 @@ internal sealed partial class UnitParser
             new EquatableArray<QueryParameter>([.. parameters]),
             block.Value.Model,
             NameLocation: nameLocation
-        );
+        )
+        {
+            Unfinished = Unfinished(),
+        };
     }
+
+    private UnfinishedParts Unfinished() => new(_leavesParametersOut, _end);
 
     // block := 'from' source clause* select ; a query in parentheses ends at ')'.
     private (QueryBlockModel Model, bool HasSelect)? ParseBlock(bool isNested)
@@ -1269,6 +1280,7 @@ internal sealed partial class UnitParser
         {
             Bindings = new EquatableArray<WithBinding>([.. bindings]),
             NameLocation = nameLocation,
+            Unfinished = Unfinished(),
         };
     }
 
@@ -1351,11 +1363,12 @@ internal sealed partial class UnitParser
         var assignments = new List<Assignment>();
         var filters = new List<WhereClause>();
         var conflict = default(ConflictClause);
+        var isWhole = true;
 
         var isRead =
             kind == CommandKind.Insert
-                ? ParseInsertBody(alias, assignments, out conflict)
-                : ParseFilteredBody(kind, alias, assignments, filters);
+                ? ParseInsertBody(alias, assignments, out isWhole, out conflict)
+                : ParseFilteredBody(kind, alias, assignments, filters, out isWhole);
 
         if (!isRead)
         {
@@ -1406,6 +1419,7 @@ internal sealed partial class UnitParser
         {
             RootLocation = root.Location,
             RootAliasName = root.AliasName,
+            LeavesAssignmentsOut = !isWhole,
         };
     }
 
@@ -1413,10 +1427,12 @@ internal sealed partial class UnitParser
     private bool ParseInsertBody(
         string alias,
         List<Assignment> assignments,
+        out bool isWhole,
         out ConflictClause? conflict
     )
     {
         conflict = null;
+        isWhole = true;
 
         // Before the block, '{' opens the block itself.
         if (Current.Kind != TokenKind.LeftBrace && RefuseManyRows())
@@ -1424,7 +1440,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        ParseAssignmentBlock(alias, assignments);
+        isWhole = ParseAssignmentBlock(alias, assignments);
 
         if (RefuseManyRows())
         {
@@ -1446,9 +1462,12 @@ internal sealed partial class UnitParser
         CommandKind kind,
         string alias,
         List<Assignment> assignments,
-        List<WhereClause> filters
+        List<WhereClause> filters,
+        out bool isWhole
     )
     {
+        isWhole = true;
+
         if (!ExpectKeyword("where"))
         {
             return false;
@@ -1473,7 +1492,7 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        ParseAssignmentBlock(alias, assignments);
+        isWhole = ParseAssignmentBlock(alias, assignments);
 
         return true;
     }
@@ -1591,6 +1610,7 @@ internal sealed partial class UnitParser
             if (Current.Kind != TokenKind.Identifier)
             {
                 Error("expected a parameter name");
+                _leavesParametersOut = true;
                 break;
             }
 
@@ -1611,6 +1631,7 @@ internal sealed partial class UnitParser
 
             if (parameter is null)
             {
+                _leavesParametersOut = true;
                 break;
             }
 
@@ -1777,6 +1798,12 @@ internal sealed partial class UnitParser
             return false;
         }
 
+        // 'when' may go on, so no optional parameter of the clause is missing yet.
+        if (guards.Count > 0 && Current.Kind == TokenKind.EndOfFile)
+        {
+            _end = new CutShortEnd(first.Start, int.MaxValue, null);
+        }
+
         filters.Add(
             new WhereClause(condition, new EquatableArray<ParameterExpression>([.. guards]), text)
         );
@@ -1802,6 +1829,11 @@ internal sealed partial class UnitParser
         if (ConsumeKeyword("when") && !ParseGuards(guards))
         {
             return null;
+        }
+
+        if (Current.Kind == TokenKind.EndOfFile)
+        {
+            _end = new CutShortEnd(location.TextSpan.Start, int.MaxValue, null);
         }
 
         return new PageBound(
@@ -2524,12 +2556,15 @@ internal sealed partial class UnitParser
     }
 
     // '{' (member '=' value)* '}' — assignments are alias-qualified; '=' is assignment.
-    private void ParseAssignmentBlock(string alias, List<Assignment> assignments)
+    // Returns whether the list has every assignment of the block and the block was closed.
+    private bool ParseAssignmentBlock(string alias, List<Assignment> assignments)
     {
         if (!Expect(TokenKind.LeftBrace, "'{' to open the assignment block"))
         {
-            return;
+            return false;
         }
+
+        var isWhole = true;
 
         while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
         {
@@ -2539,13 +2574,13 @@ internal sealed partial class UnitParser
             if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.Assign)
             {
                 Removed("':=' assignment was removed; write 'alias.column = value'");
-                return;
+                return false;
             }
 
             var column = ParseMemberRef(alias);
             if (column is null)
             {
-                return;
+                return false;
             }
 
             var columnLocation = LocationOf(_tokens[_pos - 1]);
@@ -2553,15 +2588,17 @@ internal sealed partial class UnitParser
             if (Current.Kind == TokenKind.Assign)
             {
                 Removed("':=' assignment was removed; write 'alias.column = value'");
-                return;
+                return false;
             }
 
             if (ParseAssignmentOperator() is not var (operation, location))
             {
-                return;
+                return false;
             }
 
             var value = ParseValue();
+
+            isWhole &= value is not null;
 
             if (value is not null)
             {
@@ -2580,7 +2617,7 @@ internal sealed partial class UnitParser
             }
         }
 
-        Expect(TokenKind.RightBrace, "'}' to close the assignment block");
+        return Expect(TokenKind.RightBrace, "'}' to close the assignment block") && isWhole;
     }
 
     // The word is read by where it is: before the alias of an assignment, so a member, a parameter and an alias may
@@ -2600,6 +2637,7 @@ internal sealed partial class UnitParser
 
     private Expression? ParseExpression()
     {
+        var from = Current.Start;
         var parser = new ExpressionParser(
             _filePath,
             _tokens,
@@ -2615,6 +2653,11 @@ internal sealed partial class UnitParser
 
         var expression = parser.Parse();
         _pos = parser.Position;
+
+        if (expression is not null && Current.Kind == TokenKind.EndOfFile)
+        {
+            _end = CutShortEnd.Of(expression, from);
+        }
 
         return expression;
     }
