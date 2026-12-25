@@ -35,7 +35,8 @@ public interface ISessionTransaction : IAsyncDisposable
     /// Made while <see cref="CommitAsync"/> waits for a lock, it gives that commit up: the commit then fails. The
     /// commit may already have won, and its result says which of the two happened. Not every provider takes this
     /// second call: one that refuses it throws the exception of its driver, and the commit goes on. The transaction
-    /// then stays active until that commit ends it, whether it succeeds or fails.
+    /// then stays active until that commit ends it, whether it succeeds or fails, also when the refused rollback is that of
+    /// disposing the transaction: await the commit before going on.
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>

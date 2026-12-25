@@ -39,6 +39,12 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
             return;
         }
 
+        // Refused here: the finally of a second commit would drop the transaction of the first.
+        if (_isCommitting)
+        {
+            throw new InvalidOperationException("The transaction is already being committed.");
+        }
+
         _isCommitting = true;
 
         try

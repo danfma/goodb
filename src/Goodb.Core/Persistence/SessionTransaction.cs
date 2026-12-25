@@ -68,8 +68,9 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         }
         catch (Exception)
         {
-            // Nothing was committed either way (the server discards the transaction of a lost connection),
-            // and throwing here would replace the exception that is already leaving the caller's block.
+            // Throwing here would replace the exception that is already leaving the caller's block. Nothing was
+            // committed by this call. A commit that was not awaited and still waits goes on, and ends the
+            // transaction as it turns out.
         }
     }
 
