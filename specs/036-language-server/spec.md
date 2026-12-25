@@ -50,7 +50,8 @@ everything about the files of a project. The server, completion, hover, definiti
 - **FR-007**: A file with a syntax error still has judged every unit that the parser kept. Not generating code for such a
   file is a decision of the generator, and stays as it was: it reports the syntax errors of the file and nothing about its
   units. So for a project without syntax errors the entry and the generator give the same diagnostics, and with them the
-  entry gives at least those of the generator. There is one more difference: the entry says nothing of a unit that reaches
+  entry gives at least those of the generator. For that, a rule of names that reports at one of several units takes
+  those of whole files before those of broken ones, since the generator takes no name from a broken file. There is one more difference: the entry says nothing of a unit that reaches
   an entity that lacks members (035) and judges the others, where the generator, which writes one class for the queries of
   a file and one for its mutations, says nothing of any of them.
 
