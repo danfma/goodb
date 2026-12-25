@@ -39,7 +39,7 @@ test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnan
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
 **Feature 029 – Schema Values** (`specs/029-schema-values/spec.md`): `@generated` keys, `@default` values and counted `@concurrency`
-members; `overwrite` writes over a generated or defaulted member.
+members; `overwrite` assigns a generated key or a version in an `insert`.
 
 **Feature 028 – Annotations** (`specs/028-annotations/spec.md`): constraints and database names are annotations in front of
 what they describe (`@primary id: Uuid;`, `@unique(a, b) entity E`, `@table(…)`). The `{ constraint …; }` blocks, `db("…")`
