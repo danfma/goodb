@@ -51,7 +51,8 @@ internal static class BaselineRecorder
         }
         else
         {
-            await db.RollbackAsync(ct).ConfigureAwait(false);
+            // Not with the token of the call, which may have stopped since the refusal was reached.
+            await db.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
         return result;
