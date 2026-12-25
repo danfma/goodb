@@ -67,6 +67,21 @@ mutation insert_negative_sample() {
   }
 }
 
+# A literal of a Uuid, a Date or a Time written by an update, the Uuid in capitals and between braces.
+mutation update_literal_sample(id: Uuid) {
+  update Sample s where s.id == id set {
+    s.code = "{ABCDEF01-2222-3333-4444-555555555555}"
+    s.day = "2024-02-29"
+    s.hour = "12:00"
+  }
+}
+
+query samples_by_code(code: Uuid) {
+  from Sample s
+  where s.code == code
+  select s
+}
+
 query sample_by_id(id: Uuid) {
   from Sample s
   where s.id == id

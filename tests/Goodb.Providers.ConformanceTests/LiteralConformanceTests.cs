@@ -47,6 +47,33 @@ public sealed class LiteralConformanceTests
     }
 
     [Test]
+    public async Task Literal_of_a_Uuid_a_Date_and_a_Time_written_by_an_update_is_read_back()
+    {
+        var code = Guid.Parse("abcdef01-2222-3333-4444-555555555555");
+
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+            var inserted = await session.InsertLiteralSample();
+            var updated = await session.UpdateLiteralSample(inserted.Id);
+            var read = (await session.SamplesByCode(code).ToListAsync()).Single();
+
+            return
+            [
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{updated} {read.Code} {read.Day:O} {read.Hour:O}"
+                ),
+            ];
+        });
+
+        var expected = new[] { "1 abcdef01-2222-3333-4444-555555555555 2024-02-29 12:00:00.0000000" };
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
     public async Task Negative_and_very_large_numbers_are_stored_and_read_back()
     {
         var (postgres, sqlite) = await BothProviders.Observe(async harness =>
