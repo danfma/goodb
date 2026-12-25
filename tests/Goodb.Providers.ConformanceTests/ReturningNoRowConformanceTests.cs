@@ -189,6 +189,7 @@ public sealed class ReturningNoRowConformanceTests
     )
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);
+
         await harness.ExecuteAsync(
             provider == "postgres"
                 ? """

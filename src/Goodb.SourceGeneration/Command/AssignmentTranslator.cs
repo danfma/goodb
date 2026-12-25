@@ -194,16 +194,6 @@ internal sealed class AssignmentTranslator(
         return new SqlAssignment(target.Column, new ComputedValue(Stored(operand, target)));
     }
 
-    // Only '+=' and '-=' give a Byte member a number of a wider type, which the column of a database may then hold.
-    private static SqlExpr Stored(Operand operand, Target target)
-    {
-        var value = PredicateTranslator.Output(operand);
-
-        return target.Type == GoodbType.Byte && operand.Type != GoodbType.Byte
-            ? new ByteRangeExpr(value)
-            : value;
-    }
-
     private bool CanBeInserted(Assignment assignment)
     {
         var readsTheRow = assignment
@@ -300,6 +290,16 @@ internal sealed class AssignmentTranslator(
         }
 
         return value;
+    }
+
+    // Only '+=' and '-=' give a Byte member a number of a wider type, which the column of a database may then hold.
+    private static SqlExpr Stored(Operand operand, Target target)
+    {
+        var value = PredicateTranslator.Output(operand);
+
+        return target.Type == GoodbType.Byte && operand.Type != GoodbType.Byte
+            ? new ByteRangeExpr(value)
+            : value;
     }
 
     // The simple values of '+=' and '-=' as the expression they were written as.
