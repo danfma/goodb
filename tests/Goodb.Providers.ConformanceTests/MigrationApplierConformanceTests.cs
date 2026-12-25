@@ -95,7 +95,7 @@ public sealed class MigrationApplierConformanceTests
 
         var read = (await history.ReadAsync(session, CancellationToken.None)).Records.Single();
 
-        await Assert.That(read.Name).IsEqualTo("create");
+        await Assert.That(read.Name.Value).IsEqualTo("create");
         await Assert.That(read.How).IsEqualTo(RecordedBy.Marked);
         // Nothing ran for a migration that is only marked.
         await Assert.That(read.Sql).IsEqualTo(string.Empty);
@@ -428,6 +428,24 @@ public sealed class MigrationApplierConformanceTests
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
         await Assert.That(report.Refusal.Message).Contains("0002_insert was not applied");
+    }
+
+    // The key of the lock is written in the provider and here: an EnsureCreated and an apply must not run at once.
+    [Test]
+    public async Task Apply_waits_for_who_holds_the_lock_of_the_schema()
+    {
+        await using var database = await CreateAsync();
+        await using var holder = await database.DataSource.OpenAsync();
+        await holder.BeginTransactionAsync();
+        await holder.LockSchemaAsync();
+
+        var apply = database.ApplyAsync(Initial());
+
+        await Assert.That(await Task.WhenAny(apply, Task.Delay(1000))).IsNotEqualTo(apply);
+
+        await holder.CommitAsync();
+
+        await Assert.That((await apply).Applied.Count).IsEqualTo(1);
     }
 
     [Test]

@@ -1,4 +1,5 @@
 using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Schema;
@@ -245,12 +246,12 @@ public sealed class DatabaseChangeConformanceTests
         var table = before.Table("Item");
 
         await database.RunAsync(
-            new AddColumn(table, after.Column("Item", "filled"), "'x'"),
+            new AddColumn(table, after.Column("Item", "filled"), ColumnLiteral.From("'x'")),
             new AddColumn(table, after.Column("Item", "status")),
             // A value of their own for the rows that are there, and the default for new ones.
-            new AddColumn(table, after.Column("Item", "level"), "1"),
+            new AddColumn(table, after.Column("Item", "level"), ColumnLiteral.From("1")),
             new AddColumn(table, after.Column("Item", "note")),
-            new AddColumn(table, after.Column("Item", "other"), "'y'"),
+            new AddColumn(table, after.Column("Item", "other"), ColumnLiteral.From("'y'")),
             new AddColumn(table, after.Column("Item", "seen")),
             new AddColumn(table, after.Column("Item", "version")),
             new AddColumn(table, after.Column("Item", "code")),
@@ -321,7 +322,7 @@ public sealed class DatabaseChangeConformanceTests
             .That(await database.RowsAsync(statement.Refusal.Query))
             .IsEquivalentTo(["1|~"]);
 
-        await database.RunAsync(new RequireColumn(table, "phone", "''"));
+        await database.RunAsync(new RequireColumn(table, "phone", ColumnLiteral.From("''")));
         await database.ShouldBeAsync(required);
 
         await Assert
@@ -420,13 +421,23 @@ public sealed class DatabaseChangeConformanceTests
         var table = none.Table("Item");
 
         await database.RunAsync(
-            new ChangeColumnDefault(table, "a", null, one.Column("Item", "a").Default)
+            new ChangeColumnDefault(
+                table,
+                "a",
+                null,
+                ColumnLiteral.OrNone(one.Column("Item", "a").Default)
+            )
         );
 
         await database.ShouldBeAsync(one);
 
         await database.RunAsync(
-            new ChangeColumnDefault(table, "a", one.Column("Item", "a").Default, null)
+            new ChangeColumnDefault(
+                table,
+                "a",
+                ColumnLiteral.OrNone(one.Column("Item", "a").Default),
+                null
+            )
         );
 
         await database.ShouldBeAsync(none);
@@ -690,6 +701,43 @@ public sealed class DatabaseChangeConformanceTests
     }
 
     [Test]
+    public async Task A_name_with_a_quote_is_only_a_name()
+    {
+        var schema = LoweredSchema.Of("module app; entity Item { @primary id: Int; a: Int; }");
+
+        await using var database = await ChangedDatabase.CreateAsync(schema);
+
+        await database.RunAsync(
+            new DropConstraintByName(schema.Table("Item"), "x\", DROP COLUMN \"a")
+        );
+
+        await database.ShouldBeAsync(schema);
+    }
+
+    // Names of checks are of their table, so two of them that move between tables wait for nothing.
+    [Test]
+    public async Task Names_that_move_between_tables_are_given_in_one_pass()
+    {
+        static RenamedTable Table(string entity, string before, string after) =>
+            new(
+                LoweredSchema.Of(Checked(entity, before)).Entity(entity),
+                LoweredSchema.Of(Checked(entity, after)).Entity(entity),
+                new Dictionary<string, string>()
+            );
+
+        static string Checked(string entity, string name) =>
+            $"module app; @check(a > 0, name: \"{name}\") entity {entity} {{ @primary id: Int; a: Int; }}";
+
+        var renames = DerivedNames.Between([
+            Table("First", "a", "b"),
+            Table("Second", "b", "c"),
+            Table("Third", "c", "b"),
+        ]);
+
+        await Assert.That(renames.Count).IsEqualTo(3);
+    }
+
+    [Test]
     public async Task A_sql_block_reaches_the_server_as_it_is_written()
     {
         var schema = LoweredSchema.Of(
@@ -745,13 +793,37 @@ public sealed class DatabaseChangeConformanceTests
             () => _ = new RenameColumn(table, "a", "a"),
             () => _ = new RenameTable(table, "item"),
             () => _ = new MoveTable(table, "app"),
-            () => _ = new ChangeColumnDefault(table, "a", "1", "1"),
+            () =>
+                _ = new ChangeColumnDefault(
+                    table,
+                    "a",
+                    ColumnLiteral.From("1"),
+                    ColumnLiteral.From("1")
+                ),
             () => _ = new RenameConstraint(table, key, "item_pkey"),
             () => _ = new DropSchema("public"),
             () => _ = new RenameSchema("app", "app"),
             () => _ = new RunSql(SqlDialects.PostgreSql, "SELECT 1; COMMIT;"),
             () => _ = new RunSql(SqlDialects.PostgreSql, "SELECT 1 } "),
             () => _ = new RunSql(default, "SELECT 1"),
+            () => _ = new RunSql(SqlDialects.Sqlite, "SELECT 1; } COMMIT"),
+            () => _ = new DropConstraint(table, CheckOf("a"), othersRemain: true),
+            () =>
+                _ = new ChangeColumnDefault(
+                    table,
+                    "a",
+                    ColumnLiteral.From("1"),
+                    ColumnLiteral.From("")
+                ),
+            () => _ = new AddConstraint(table, CheckOf("a") with { Condition = null }),
+            () =>
+                _ = new AddConstraint(
+                    table,
+                    schema.Constraint("Item", "item_a_key") with
+                    {
+                        Columns = [],
+                    }
+                ),
         ];
 
         foreach (var construction in refused)
@@ -759,6 +831,13 @@ public sealed class DatabaseChangeConformanceTests
             await Assert.That(construction).Throws<ArgumentException>();
         }
     }
+
+    private static ConstraintDef CheckOf(string column) =>
+        LoweredSchema
+            .Of(
+                $"module app; @check({column} > 0, name: \"c\") entity Item {{ @primary id: Int; a: Int; }}"
+            )
+            .Constraint("Item", "c");
 
     private static CreateTable Created(LoweredSchema schema, string entity) =>
         new(schema.Entity(entity) with { ForeignKeys = null });

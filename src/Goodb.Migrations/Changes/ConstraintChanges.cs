@@ -18,7 +18,21 @@ internal abstract class ConstraintChange : DatabaseChange
     protected static ConstraintDef NotAKey(ConstraintDef constraint) =>
         constraint.Kind == ConstraintIrKind.PrimaryKey
             ? throw new ArgumentException("A change of the primary key is written by hand.")
+            : Whole(constraint);
+
+    protected static ConstraintDef Whole(ConstraintDef constraint)
+    {
+        ArgumentNullException.ThrowIfNull(constraint);
+
+        var saysNothing =
+            constraint.Kind is ConstraintIrKind.Check
+                ? constraint.Condition is null
+                : constraint.Columns.Count == 0;
+
+        return saysNothing
+            ? throw new ArgumentException($"'{constraint.Name}' holds a row to nothing.")
             : constraint;
+    }
 
     protected static string AnotherName(string current, string name)
     {
@@ -44,6 +58,11 @@ internal sealed class DropConstraint : ConstraintChange
     public DropConstraint(TableRef table, ConstraintDef constraint, bool othersRemain = false)
         : base(table)
     {
+        if (othersRemain && constraint.Kind != ConstraintIrKind.Unique)
+        {
+            throw new ArgumentException($"Only a 'unique' stands for others: '{constraint.Name}'.");
+        }
+
         Constraint = NotAKey(constraint);
         OthersRemain = othersRemain;
     }
@@ -77,7 +96,7 @@ internal sealed class RenameConstraint : ConstraintChange
     public RenameConstraint(TableRef table, ConstraintDef constraint, string name)
         : base(table)
     {
-        Constraint = constraint;
+        Constraint = Whole(constraint);
         Name = AnotherName(constraint.Name, name);
     }
 
@@ -86,17 +105,31 @@ internal sealed class RenameConstraint : ConstraintChange
     public string Name { get; }
 }
 
-internal sealed class AddForeignKey(TableRef table, ForeignKeyDef foreignKey)
-    : ConstraintChange(table)
+internal sealed class AddForeignKey : ConstraintChange
 {
-    public ForeignKeyDef ForeignKey { get; } = foreignKey;
+    public AddForeignKey(TableRef table, ForeignKeyDef foreignKey)
+        : base(table)
+    {
+        ArgumentNullException.ThrowIfNull(foreignKey);
+
+        ForeignKey = foreignKey;
+    }
+
+    public ForeignKeyDef ForeignKey { get; }
 }
 
 /// <summary>Removes a foreign key, if it is there.</summary>
-internal sealed class DropForeignKey(TableRef table, ForeignKeyDef foreignKey)
-    : ConstraintChange(table)
+internal sealed class DropForeignKey : ConstraintChange
 {
-    public ForeignKeyDef ForeignKey { get; } = foreignKey;
+    public DropForeignKey(TableRef table, ForeignKeyDef foreignKey)
+        : base(table)
+    {
+        ArgumentNullException.ThrowIfNull(foreignKey);
+
+        ForeignKey = foreignKey;
+    }
+
+    public ForeignKeyDef ForeignKey { get; }
 }
 
 internal sealed class RenameForeignKey : ConstraintChange

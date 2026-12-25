@@ -6,6 +6,10 @@ namespace Goodb.Migrations.Changes.PostgreSql;
 /// </summary>
 internal static class CatalogLookups
 {
+    /// <summary>Whether no foreign key depends on the constraint.</summary>
+    public const string IsFree =
+        "NOT EXISTS (SELECT 1 FROM pg_constraint f WHERE f.contype = 'f' AND f.conindid = k.conindid)";
+
     /// <summary>A block of PL/pgSQL, between dollar quotes that nothing in it closes.</summary>
     public static string Block(string body)
     {
@@ -31,10 +35,6 @@ internal static class CatalogLookups
         + string.Join(", ", columns.Select(Literal))
         + "]) WITH ORDINALITY AS c(name, n) JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attname = c.name "
         + "AND NOT a.attisdropped ORDER BY c.n)";
-
-    /// <summary>Whether no foreign key depends on the constraint.</summary>
-    public const string IsFree =
-        "NOT EXISTS (SELECT 1 FROM pg_constraint f WHERE f.contype = 'f' AND f.conindid = k.conindid)";
 
     /// <summary><c>EXECUTE</c> of an <c>ALTER TABLE</c> with a constraint whose name is in a variable.</summary>
     public static string Drop(string table, string variable) =>

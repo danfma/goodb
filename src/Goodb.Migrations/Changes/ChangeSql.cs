@@ -1,4 +1,4 @@
-namespace Goodb.Migrations.Changes.PostgreSql;
+namespace Goodb.Migrations.Changes;
 
 /// <summary>One statement of a migration on PostgreSQL, and what a person needs to be told when it fails.</summary>
 /// <param name="Sql">The statement, without its <c>;</c>.</param>

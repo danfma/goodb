@@ -165,5 +165,7 @@ internal static class PostgreSqlChangeSql
 
     // One statement at a time, each as written: a driver sends one, and PostgreSQL takes no more of one that it binds.
     private static IEnumerable<ChangeSql> AsWritten(RunSql change, StatementSource source) =>
-        change.PostgreSqlStatements.Select(x => new ChangeSql(x, source, IsAsWritten: true));
+        change
+            .StatementsFor(SqlDialects.PostgreSql)
+            .Select(x => new ChangeSql(x, source, IsAsWritten: true));
 }

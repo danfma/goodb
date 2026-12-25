@@ -27,7 +27,7 @@ internal abstract class ColumnChange : DatabaseChange
 /// </summary>
 internal sealed class AddColumn : ColumnChange
 {
-    public AddColumn(TableRef table, ColumnDef column, string? existingRows = null)
+    public AddColumn(TableRef table, ColumnDef column, ColumnLiteral? existingRows = null)
         : base(table, column.Name)
     {
         if (column.PrimaryKey || column.IsGenerated)
@@ -37,11 +37,6 @@ internal sealed class AddColumn : ColumnChange
             );
         }
 
-        if (existingRows is { Length: 0 })
-        {
-            throw new ArgumentException("A value for existing rows cannot be empty.");
-        }
-
         Definition = column;
         ExistingRows = existingRows;
     }
@@ -49,7 +44,7 @@ internal sealed class AddColumn : ColumnChange
     public ColumnDef Definition { get; }
 
     /// <summary>A literal as <see cref="ColumnDef.Default"/> holds one, or <see langword="null"/>.</summary>
-    public string? ExistingRows { get; }
+    public ColumnLiteral? ExistingRows { get; }
 }
 
 internal sealed class DropColumn(TableRef table, string column) : ColumnChange(table, column)
@@ -139,7 +134,12 @@ internal sealed class ChangeColumnType : ColumnChange
 /// <summary>Sets, changes or drops the default of a column.</summary>
 internal sealed class ChangeColumnDefault : ColumnChange
 {
-    public ChangeColumnDefault(TableRef table, string column, string? before, string? after)
+    public ChangeColumnDefault(
+        TableRef table,
+        string column,
+        ColumnLiteral? before,
+        ColumnLiteral? after
+    )
         : base(table, column)
     {
         if (before == after)
@@ -151,24 +151,16 @@ internal sealed class ChangeColumnDefault : ColumnChange
     }
 
     /// <summary>The new default, or <see langword="null"/> for none.</summary>
-    public string? Default { get; }
+    public ColumnLiteral? Default { get; }
 }
 
 /// <summary>Makes a column required, after filling its <c>NULL</c>s with <see cref="ExistingRows"/> if it is given.</summary>
 internal sealed class RequireColumn : ColumnChange
 {
-    public RequireColumn(TableRef table, string column, string? existingRows = null)
-        : base(table, column)
-    {
-        if (existingRows is { Length: 0 })
-        {
-            throw new ArgumentException("A value for existing rows cannot be empty.");
-        }
+    public RequireColumn(TableRef table, string column, ColumnLiteral? existingRows = null)
+        : base(table, column) => ExistingRows = existingRows;
 
-        ExistingRows = existingRows;
-    }
-
-    public string? ExistingRows { get; }
+    public ColumnLiteral? ExistingRows { get; }
 }
 
 internal sealed class MakeColumnOptional(TableRef table, string column)

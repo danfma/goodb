@@ -1416,6 +1416,9 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | L | **Second phase**: data statements, `ORM239` | E, G, I, K | — | A row written by a migration is found by a query, per type and database |
 | M | Grammars and editor support for `.goqm` | D | — | `tooling/grammar` fixtures |
 
+**Left by the half of G that needs no replay**: `status`, `baseline`, `mark`, and the check of the order of this database
+(`ORM242`, FR-008). Until the check exists, the new `apply` is reached by tests only.
+
 **For G**: a `sql` block goes to the server as it is. Npgsql splits the text of a command at each `;` before it sends it, and
 may not know the body of a `BEGIN ATOMIC` function: a test sends one.
 

@@ -3,6 +3,7 @@ using Goodb.Abstractions.Querying;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Applying;
@@ -79,7 +80,7 @@ internal sealed class HistoryTable
             .ConfigureAwait(false);
 
         return schemas[0].Length > 0
-            ? new HistoryTable(new TableRef(schemas[0].Replace("\"", "\"\""), Name))
+            ? new HistoryTable(new TableRef(schemas[0], Name))
             : throw new InvalidOperationException(
                 "The search path of the connection names no schema for the history of migrations."
             );
@@ -121,8 +122,8 @@ internal sealed class HistoryTable
                         + $"FROM {Qualified} ORDER BY \"position\", \"name\""
                 ),
                 static x => new HistoryRecord(
-                    x.GetValue<string>(0),
-                    x.GetValue<string>(1),
+                    Recorded(MigrationName.From(x.GetValue<string>(0)), x.GetValue<string>(0)),
+                    Recorded(MigrationHash.From(x.GetValue<string>(1)), x.GetValue<string>(1)),
                     x.GetValue<int>(2),
                     x.GetValue<DateTime>(3),
                     x.GetValue<string>(4),
@@ -203,6 +204,13 @@ internal sealed class HistoryTable
 
     /// <summary>As the column <c>how</c> writes it.</summary>
     public static string NameOf(RecordedBy how) => how.ToString().ToLowerInvariant();
+
+    private static TValue Recorded<TValue>(TValue? value, string written)
+        where TValue : struct =>
+        value
+        ?? throw new InvalidOperationException(
+            $"{Name} holds '{written}', which Goodb did not write."
+        );
 
     private static async ValueTask<List<TRow>> ReadAsync<TRow>(
         IDbSession session,

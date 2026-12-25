@@ -15,15 +15,20 @@ internal sealed class RunSql : DatabaseChange
         }
 
         Dialects = dialects;
+        Body = body;
 
         // Refuses what no migration can run: an unclosed block, or a statement of its own that ends a transaction.
-        PostgreSqlStatements = dialects.HasFlag(SqlDialects.PostgreSql)
-            ? SqlBlockScanner.Statements(body, SqlDialects.PostgreSql)
-            : [];
+        foreach (var dialect in new[] { SqlDialects.PostgreSql, SqlDialects.Sqlite })
+        {
+            _ = StatementsFor(dialect);
+        }
     }
 
     public SqlDialects Dialects { get; }
 
-    /// <summary>The statements that PostgreSQL runs, each as written; none for a block of another database.</summary>
-    public IReadOnlyList<string> PostgreSqlStatements { get; }
+    public string Body { get; }
+
+    /// <summary>The statements that one database runs, each as written; none for a block of another one.</summary>
+    public IReadOnlyList<string> StatementsFor(SqlDialects dialect) =>
+        Dialects.HasFlag(dialect) ? SqlBlockScanner.Statements(Body, dialect) : [];
 }

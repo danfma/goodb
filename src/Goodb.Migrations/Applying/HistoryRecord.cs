@@ -1,3 +1,5 @@
+using Goodb.SourceGeneration.Migrations.Files;
+
 namespace Goodb.Migrations.Applying;
 
 /// <summary>How a database came to record a migration.</summary>
@@ -18,8 +20,8 @@ internal enum RecordedBy
 /// <param name="How">By which command.</param>
 /// <param name="Sql">The SQL that ran, as sent; empty when nothing ran.</param>
 internal sealed record HistoryRecord(
-    string Name,
-    string Hash,
+    MigrationName Name,
+    MigrationHash Hash,
     int Position,
     DateTime AppliedAt,
     string ToolVersion,

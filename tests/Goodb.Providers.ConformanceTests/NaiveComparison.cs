@@ -1,4 +1,5 @@
 using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
@@ -66,7 +67,7 @@ internal static class NaiveComparison
             if (!old.TryGetValue(member, out var was))
             {
                 var filled = column.NotNull && column.Default is null ? fill(member) : null;
-                changes.Add(new AddColumn(table, column, filled));
+                changes.Add(new AddColumn(table, column, ColumnLiteral.OrNone(filled)));
                 continue;
             }
 
@@ -78,13 +79,20 @@ internal static class NaiveComparison
             if (was.Default != column.Default)
             {
                 changes.Add(
-                    new ChangeColumnDefault(table, column.Name, was.Default, column.Default)
+                    new ChangeColumnDefault(
+                        table,
+                        column.Name,
+                        ColumnLiteral.OrNone(was.Default),
+                        ColumnLiteral.OrNone(column.Default)
+                    )
                 );
             }
 
             if (column.NotNull && !was.NotNull)
             {
-                changes.Add(new RequireColumn(table, column.Name, fill(member)));
+                changes.Add(
+                    new RequireColumn(table, column.Name, ColumnLiteral.OrNone(fill(member)))
+                );
             }
             else if (!column.NotNull && was.NotNull)
             {

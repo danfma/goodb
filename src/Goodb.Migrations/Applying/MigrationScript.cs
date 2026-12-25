@@ -63,11 +63,6 @@ internal static class MigrationScript
         {
             var previous = index == 0 ? null : migrations[index - 1];
             Block(script, migrations[index], previous, toolVersion);
-
-            if (migrations[index].Statements.Any(x => x.IsAsWritten))
-            {
-                Line(script, Setting("search_path", $"current_setting('{Saved}')"));
-            }
         }
 
         return new ScriptReport(script.ToString(), null);
@@ -123,7 +118,23 @@ internal static class MigrationScript
             Line(script, statement.Terminated);
         }
 
-        Line(script, migration.RunsInTransaction ? "COMMIT;" : record);
+        var restoresPath = migration.Statements.Any(x => x.IsAsWritten);
+
+        if (migration.RunsInTransaction)
+        {
+            Line(script, "COMMIT;");
+        }
+
+        if (restoresPath)
+        {
+            Line(script, Setting("search_path", $"current_setting('{Saved}')"));
+        }
+
+        // Without a transaction the record is last, and goes where the history is: after the path is restored.
+        if (!migration.RunsInTransaction)
+        {
+            Line(script, record);
+        }
     }
 
     // The name is of the letters of a migration, so it stands in a literal and in a message as it is.
