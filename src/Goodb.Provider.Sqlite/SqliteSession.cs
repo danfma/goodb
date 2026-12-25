@@ -375,6 +375,8 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     // since the call came, and the statement would run on the wrong side of it.
     private void ThrowIfNotItsTurn(bool joinsTransaction)
     {
+        // A disposed session ended its transaction too, and that is what the caller has to hear.
+        ThrowIfClosed();
         ThrowIfInTransactionCall();
 
         if (joinsTransaction != _inTransaction)

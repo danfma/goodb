@@ -85,7 +85,9 @@ open another session for work that runs at the same time.
   by its token or by disposing the session. Await the call that was given up before using the session again.
 - Disposing a SQLite session waits for what is using the connection: an attempt of a wait, the first step of a statement
   (all the rows, for a write outside a transaction), so the thread that disposes may block that long. It does not wait for
-  the further rows of a query that is still being enumerated: end the enumeration first.
+  the further rows of a query that is still being enumerated: end the enumeration first. Parameter binders and row
+  materializers can run while the session holds the connection: they must not wait for another thread that disposes or rolls
+  back that same session.
 
 ## After An Error
 
