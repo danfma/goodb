@@ -5,7 +5,7 @@ using TUnit.Core;
 
 namespace Goodb.Migrations.Tests;
 
-/// <summary>Every operation over a table whose name came from <c>db("…")</c> says so.</summary>
+/// <summary>Every operation over a table whose name came from <c>@table</c> says so.</summary>
 public sealed class MarkedNameOperationTests
 {
     [Test]

@@ -452,7 +452,7 @@ public sealed class KeyMigrationConformanceTests
             ]
         );
 
-    // As above, over names that db("…") gave, one with a dot and capital letters.
+    // As above, over names that @table gave, one with a dot and capital letters.
     [Test]
     public async Task Tables_named_by_the_schema_exchange_the_names_of_their_keys()
     {

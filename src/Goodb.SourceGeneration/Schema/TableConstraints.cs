@@ -13,7 +13,7 @@ internal static class TableConstraints
 {
     /// <summary>
     /// A unique constraint over the columns of the key adds nothing: PostgreSQL keeps one constraint for both. Its name,
-    /// when one was written with <c>as</c>, is the name of a key that a column declares, as PostgreSQL has it.
+    /// when one was written with <c>name:</c>, is the name of a key that a column declares, as PostgreSQL has it.
     /// </summary>
     public static CreateTableStatement Declare(CreateTableStatement table)
     {

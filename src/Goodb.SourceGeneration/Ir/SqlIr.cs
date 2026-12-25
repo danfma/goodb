@@ -130,7 +130,7 @@ internal sealed record ConstraintDef(
     string Name
 )
 {
-    /// <summary>Whether the name was given with <c>as</c>, and so is kept as it is.</summary>
+    /// <summary>Whether the name was given with <c>name:</c>, and so is kept as it is.</summary>
     public bool IsNameWritten { get; init; }
 }
 
