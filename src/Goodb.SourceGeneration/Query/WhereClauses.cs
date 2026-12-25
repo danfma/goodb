@@ -31,9 +31,11 @@ internal static class WhereClauses
                 parameters
             );
 
-            scope.Guards = guards;
+            // A clause of a query inside another one's condition is part of that condition, and of its 'when'.
+            var around = scope.Guards;
+            scope.Guards = [.. around.Concat(guards).Distinct()];
             var condition = translator.Condition(clause.Condition);
-            scope.Guards = [];
+            scope.Guards = around;
 
             // A condition that is wrong already is reported for what is wrong with it.
             if (scope.Errors == errorsBefore)

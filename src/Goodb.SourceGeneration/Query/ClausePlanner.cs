@@ -279,9 +279,10 @@ internal sealed class ClausePlanner(
             return new SqlLimit(false, 0, bound.Literal, guards);
         }
 
+        var around = scope.Guards;
         scope.Guards = guards;
         var operand = scope.Parameter(parameter);
-        scope.Guards = [];
+        scope.Guards = around;
 
         if (operand?.Sql is not ParamExpr bind)
         {
