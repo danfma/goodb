@@ -23,7 +23,7 @@ public static class PostgresFixture
         return GoodbPostgres.CreateDataSource(cs);
     }
 
-    private static async Task<string> ConnectionStringAsync()
+    public static async Task<string> ConnectionStringAsync()
     {
         if (_connectionString is not null)
         {
@@ -47,6 +47,18 @@ public static class PostgresFixture
         }
 
         return _connectionString;
+    }
+
+    /// <summary>Creates a database in the shared container.</summary>
+    public static async Task CreateDatabaseAsync(string name)
+    {
+        await ConnectionStringAsync();
+        var result = await _container!.ExecScriptAsync($"CREATE DATABASE {name};");
+
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException(result.Stderr);
+        }
     }
 
     /// <summary>

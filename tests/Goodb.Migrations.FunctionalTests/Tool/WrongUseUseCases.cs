@@ -1,0 +1,184 @@
+namespace Goodb.Migrations.FunctionalTests.Tool;
+
+/// <summary>Every wrong use ends with an exit code that is not 0 and says why on standard error.</summary>
+[NotInParallel]
+public sealed class WrongUseUseCases
+{
+    // Nothing listens there, and no case below gets as far as connecting except the one that says so.
+    private const string Unreachable = "Host=localhost;Port=1;Username=a;Password=b;Database=c";
+
+    [Test]
+    [Arguments("bogus", "Unknown command")]
+    [Arguments("migration", "Unknown command")]
+    [Arguments("migration bogus", "Unknown command")]
+    [Arguments("--bogus", "Unknown command")]
+    [Arguments("migration create --bogus 1", "--bogus")]
+    [Arguments("migration create extra", "extra")]
+    [Arguments("migration create", "no project file")]
+    [Arguments("migration create --project nowhere", "nowhere")]
+    [Arguments("migration status --project nowhere -c x=y", "nowhere")]
+    [Arguments("migration apply", "GOODB_DB")]
+    [Arguments("migration apply -c " + Unreachable, "migrations")]
+    [Arguments("migration baseline -c " + Unreachable, "migrations")]
+    [Arguments("migration status -c " + Unreachable, "migrations")]
+    [Arguments("migration dry-run", "migrations")]
+    [Arguments("migration dry-run --migrations-dir elsewhere", "elsewhere")]
+    public async Task In_a_folder_without_project_or_migrations(string commandLine, string said)
+    {
+        using var solution = new UserSolution();
+
+        // A connection string holds no space, so each word is one argument.
+        var run = await solution.GoodbAsync(".", commandLine.Split(' '));
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains(said).Because(run.Transcript);
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("--help")]
+    [Arguments("migration --help")]
+    [Arguments("migration create --help")]
+    public async Task Asking_for_help_is_not_a_wrong_use(string commandLine)
+    {
+        using var solution = new UserSolution();
+
+        var run = await solution.GoodbAsync(
+            ".",
+            commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        );
+
+        await Assert.That(run.ExitCode).IsEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Output).Contains("Usage:");
+    }
+
+    [Test]
+    public async Task A_database_that_cannot_be_reached_and_a_file_that_cannot_be_read()
+    {
+        using var solution = new UserSolution();
+        solution.Write("migrations/0001_init.json", "{");
+
+        var unreadable = await solution.GoodbAsync(".", "migration", "dry-run");
+        await Assert.That(unreadable.ExitCode).IsNotEqualTo(0).Because(unreadable.Transcript);
+        await Assert.That(unreadable.Error).Contains("cannot be read");
+
+        File.Delete(solution.PathOf("migrations", "0001_init.json"));
+        var unreachable = await solution.GoodbAsync(".", "migration", "apply", "-c", Unreachable);
+        await Assert.That(unreachable.ExitCode).IsNotEqualTo(0).Because(unreachable.Transcript);
+        await Assert.That(unreachable.Error).Contains("Failed to connect");
+        await Assert.That(unreachable.Error).DoesNotContain("   at ");
+    }
+
+    [Test]
+    public async Task Several_projects_are_listed()
+    {
+        using var solution = new UserSolution();
+        solution.Write("First.csproj", "<Project />");
+        solution.Write("Second.csproj", "<Project />");
+
+        var run = await solution.GoodbAsync(".", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("First.csproj");
+        await Assert.That(run.Error).Contains("Second.csproj");
+    }
+
+    [Test]
+    public async Task A_build_that_fails_shows_its_errors()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks);
+        solution.Write("App/Broken.cs", "this is not C#");
+
+        var run = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsEqualTo(1).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("error CS");
+        await Assert.That(Directory.Exists(solution.PathOf("App", "migrations"))).IsFalse();
+    }
+
+    [Test]
+    public async Task A_project_without_a_Goodb_schema()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", schema: null);
+
+        var run = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("has no Goodb schema");
+    }
+
+    [Test]
+    [Arguments("net48")]
+    [Arguments("net99.0")]
+    public async Task A_framework_that_the_tool_cannot_load(string framework)
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks, framework: framework);
+
+        var run = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("cannot load");
+    }
+
+    [Test]
+    public async Task A_project_built_against_another_Goodb_Abstractions()
+    {
+        using var solution = new UserSolution();
+        var sources = Path.GetDirectoryName(Repository.Source("Goodb.Abstractions"))!;
+
+        foreach (var file in Directory.EnumerateFiles(sources, "*.cs", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(sources, file);
+
+            if (!relative.StartsWith("obj", StringComparison.Ordinal))
+            {
+                solution.Write($"Goodb.Abstractions/{relative}", await File.ReadAllTextAsync(file));
+            }
+        }
+
+        solution.Write(
+            "Goodb.Abstractions/Goodb.Abstractions.csproj",
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>enable</ImplicitUsings>
+                <Version>9.0.0</Version>
+              </PropertyGroup>
+            </Project>
+            """
+        );
+        solution.AddProject(
+            "App",
+            UserSolution.Tasks,
+            abstractions: "../Goodb.Abstractions/Goodb.Abstractions.csproj"
+        );
+
+        var run = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("Goodb.Abstractions 9.0.0.0");
+    }
+
+    [Test]
+    public async Task A_change_that_cannot_be_generated_is_not_no_change()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", UserSolution.Tasks);
+        var first = await solution.GoodbAsync("App", "migration", "create");
+        await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Transcript);
+
+        solution.Write(
+            "App/schema/app.goql",
+            UserSolution.Tasks.Replace("title: String", "title: Int", StringComparison.Ordinal)
+        );
+        var run = await solution.GoodbAsync("App", "migration", "create");
+
+        await Assert.That(run.ExitCode).IsNotEqualTo(0).Because(run.Transcript);
+        await Assert.That(run.Error).Contains("title");
+    }
+}

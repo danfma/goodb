@@ -1,25 +1,84 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Goodb.Abstractions.Migrations;
 
 /// <summary>
 /// Reflection-free registry of the current model's <see cref="SchemaSnapshot"/> (Feature 014), mirroring
-/// <c>EntityBindings</c>: the generator emits the snapshot and registers it from a
+/// <c>EntityBindings</c>: the generator emits the snapshot of an assembly and registers it from a
 /// <c>[ModuleInitializer]</c> so the migration tool reads the consumer's current schema with zero
-/// reflection. A process hosts one model, so the registry holds a single current snapshot.
+/// reflection. A process hosts one model: the snapshots of all its assemblies add up.
 /// </summary>
 public static class SchemaSnapshotRegistry
 {
-    private static SchemaSnapshot? _current;
+    private static readonly object Gate = new();
+    private static readonly List<SchemaSnapshot> Registered = [];
 
-    /// <summary>Registers the current model's snapshot (called from generated code at module init).</summary>
-    /// <param name="snapshot">The generated snapshot of the current schema.</param>
-    public static void Register(SchemaSnapshot snapshot) => _current = snapshot;
-
-    /// <summary>The current model's snapshot, or <see langword="null"/> if no generated schema is loaded.</summary>
-    public static SchemaSnapshot? Current => _current;
+    /// <summary>
+    /// The snapshot of every registered schema, or <see langword="null"/> if no generated schema is loaded. Its order
+    /// does not depend on the order the assemblies loaded in.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Two registrations declare the same table.</exception>
+    public static SchemaSnapshot? Current
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return Registered.Count == 0 ? null : Combine(Registered);
+            }
+        }
+    }
 
     /// <summary>An empty snapshot (the "before" for the very first migration / a fresh database).</summary>
     public static SchemaSnapshot Empty { get; } =
         new(SchemaVersion: 1, Schemas: new List<string>(), Tables: new List<TableSnapshot>());
+
+    /// <summary>Registers the snapshot of one assembly (called from generated code at module init).</summary>
+    /// <param name="snapshot">The generated snapshot of its schema.</param>
+    public static void Register(SchemaSnapshot snapshot)
+    {
+        lock (Gate)
+        {
+            Registered.Add(snapshot);
+        }
+    }
+
+    // In the order the generator gives the tables of one assembly, so that splitting a schema over several does not
+    // change a migration.
+    internal static SchemaSnapshot Combine(IReadOnlyList<SchemaSnapshot> snapshots)
+    {
+        if (snapshots.Count == 1)
+        {
+            return snapshots[0];
+        }
+
+        var tables = snapshots
+            .SelectMany(x => x.Tables)
+            .OrderBy(x => x.Schema ?? "", StringComparer.Ordinal)
+            .ThenBy(x => x.Name, StringComparer.Ordinal)
+            .ToList();
+
+        var twice = tables
+            .GroupBy(x => (x.Schema, x.Name))
+            .Where(x => x.Count() > 1)
+            .Select(x => x.Key.Schema is null ? x.Key.Name : $"{x.Key.Schema}.{x.Key.Name}")
+            .ToList();
+
+        if (twice.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "More than one assembly declares the table " + string.Join(", ", twice) + "."
+            );
+        }
+
+        var schemas = snapshots
+            .SelectMany(x => x.Schemas)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+        return new SchemaSnapshot(snapshots.Max(x => x.SchemaVersion), schemas, tables);
+    }
 }
