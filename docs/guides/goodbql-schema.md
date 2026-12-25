@@ -100,6 +100,35 @@ A migration written by an earlier version does not record which names came from 
 prints it with `{module}.{entity}` for those too. Adding `db("…")` with the name an entity already had changes nothing on
 PostgreSQL and no migration is created for it: on SQLite, rename the table yourself.
 
+## Column Order
+
+A statement names every column it reads or writes; none says `*`. The order is the one of the schema, whatever order the
+table of the database has, so a table may hold its columns in any order and hold columns that the schema does not declare
+(see [existing databases](existing-databases.md)). A whole entity (`select p`, `returning p`) is:
+
+1. the value members, in the order of declaration;
+2. then one column for each single reference, in the order of declaration (`<reference>_id`, or what
+   `annotation column("…")` says). A collection has none.
+
+Within each of the two, the members of the bases come before the entity's own, in the order `extending` lists them.
+
+```goodbql
+abstract entity Audited {
+  created_at: DateTime;
+  creator: User;
+}
+
+entity Post extending Audited {
+  id: Uuid { constraint primary; }
+  editor: User?;
+  title: String;
+}
+```
+
+The columns of `Post` are `created_at`, `id`, `title`, `creator_id`, `editor_id`.
+
+The order of the *rows*, and of the elements of a collection, is another matter: nothing fixes it but `order by`.
+
 ## Member Syntax
 
 Members use:

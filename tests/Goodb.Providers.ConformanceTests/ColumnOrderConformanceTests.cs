@@ -13,7 +13,13 @@ namespace Goodb.Providers.ConformanceTests;
 public sealed class ColumnOrderConformanceTests
 {
     [Test]
-    [Arguments("postgres", "CREATE SCHEMA ordered;", "ordered.maker", "ordered.piece", "ordered.mark")]
+    [Arguments(
+        "postgres",
+        "CREATE SCHEMA ordered;",
+        "ordered.maker",
+        "ordered.piece",
+        "ordered.mark"
+    )]
     [Arguments("sqlite", "", "\"ordered.maker\"", "\"ordered.piece\"", "\"ordered.mark\"")]
     public async Task Whole_entities_are_read_and_written_in_the_order_of_the_schema(
         string provider,
