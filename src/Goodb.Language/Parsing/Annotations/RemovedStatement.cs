@@ -84,7 +84,9 @@ internal sealed record RemovedStatement(
                 : null;
 
         var isSaid = column?.Length != 0 && AnnotationCatalog.Find(name.Text) is not null;
-        var refusal = isSaid ? RefusalOf(name.Text, constraint, arguments, sqlName) : null;
+        var refusal = isSaid
+            ? RefusalOf(isConstraint, name.Text, constraint, arguments, sqlName)
+            : null;
 
         return new RemovedStatement(
             name.Text,
@@ -100,6 +102,7 @@ internal sealed record RemovedStatement(
 
     // Why the compiler would refuse the annotation that says the same, or null when it takes it.
     private static string? RefusalOf(
+        bool isConstraint,
         string name,
         ConstraintModel? constraint,
         List<AnnotationArgument> arguments,
@@ -123,8 +126,10 @@ internal sealed record RemovedStatement(
             return null;
         }
 
+        var keyword = isConstraint ? "constraint" : "annotation";
+
         return constraint is null && name != AnnotationCatalog.Column
-            ? $"as 'annotation {name}' never said what '@{name}' says"
+            ? $"as '{keyword} {name}' never said what '@{name}' says"
             : $"as '@{name}' does not take what was said here";
     }
 

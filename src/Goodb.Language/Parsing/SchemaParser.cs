@@ -40,14 +40,15 @@ internal sealed class SchemaParser
     private readonly Dictionary<string, EntityModel> _entitiesByName = new(
         System.StringComparer.Ordinal
     );
-    private string? _moduleSchema;
-
-    // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
-    private bool _isLost;
 
     // Whether a member of a value type takes a constraint, for the old forms to suggest only what is taken. The rules
     // of types are those of the schema, which knows the parser and is not known by it.
     private readonly System.Func<ConstraintModel, PropertyModel, bool> _takes;
+
+    private string? _moduleSchema;
+
+    // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
+    private bool _isLost;
 
     private SchemaParser(
         string filePath,
@@ -716,7 +717,16 @@ internal sealed class SchemaParser
             var modifier = _tokens.Current.Text;
             var block = ReadRemovedModifiers();
             SkipPastEndOfModifiers();
-            ReportRemoved(location, modifier, $"'{Joined(annotations, block)}{name}: {type};'");
+
+            var newText = NewMemberText(
+                entity,
+                $"{name}: {type};",
+                annotations,
+                HeldTo(block, name, valueType),
+                isReference: valueType is null
+            );
+
+            ReportRemoved(location, modifier, newText);
 
             return block;
         }
