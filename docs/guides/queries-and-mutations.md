@@ -323,12 +323,11 @@ Only a composition takes `into`: after a `select` of an entity, of members or of
 ## Mutation
 
 ```goql
-mutation create_user(id: Uuid, email: String, created_at: DateTime, version: Int) {
+mutation create_user(id: Uuid, email: String, created_at: DateTime) {
   insert User u {
     u.id = id
     u.email = email
     u.created_at = created_at
-    u.version = version
   }
 }
 ```
@@ -367,21 +366,79 @@ A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would 
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
 twice (`ORM028`), a function other than `std::now()` (`ORM059`), and an `insert` that leaves out a required member or
-reference (`ORM026`). Required means not marked `?`; only a `concurrency` member has a default. The build knows only
-what the schema declares, so `ORM026` also applies where an existing database gives the column a default or generates
-it as an identity: such a member cannot be left out of an `insert` yet.
+reference (`ORM026`). Required means not marked `?` and not filled by the schema. The build knows only what the schema
+declares, so write there what an existing database fills: `@generated` for a key, `@default` for a value.
+
+## Values The Schema Fills
+
+```goql
+entity Order {
+  @primary @generated id: Long;
+  @default(std::now()) created_at: DateTime;
+  @default("open") status: String;
+  @concurrency version: Int;
+  total: Decimal;
+}
+```
+
+| Member | Who writes it | May a command assign it? |
+| --- | --- | --- |
+| `@generated` | The database, at the insert | Only with `overwrite`, in an `insert` |
+| `@default(value)` | Goodb, in the SQL of an `insert` that leaves it out | Yes, with a plain assignment |
+| `@concurrency` | Goodb: 0 at the insert, `+ 1` in every `update` | Only with `overwrite`, in an `insert`; it is read and compared anywhere |
+
+```goql
+mutation place_order(total: Decimal) {
+  insert Order o { o.total = total }
+  returning o
+}
+```
+
+`returning`, and a `with` binding, give what was filled. The XML documentation of the generated method names what the
+command did not write: "Filled by the database: `id`. Filled by the schema: `created_at` = now, `status` = "open",
+`version` = 0."
+
+- An `insert` assigns at least one member, also when the schema could fill all of them (`ORM059`).
+- A default stands for a member that is **left out**. An optional member that is assigned a missing value is stored as
+  missing.
+- Every `std::now()` of one statement is the same instant.
+- A plain assignment to a `@generated` or `@concurrency` member is `ORM158`.
+
+### Writing Over A Filled Value
+
+An import carries the keys and versions that the rows already have:
+
+```goql
+mutation import_order(id: Long, total: Decimal, version: Int) {
+  insert Order o {
+    overwrite o.id = id
+    overwrite o.version = version
+    o.total = total
+  }
+}
+```
+
+`overwrite` stands in an `insert`, over a `@generated` or `@concurrency` member, and nowhere else (`ORM159`).
+
+On PostgreSQL, a key that was written does **not** move the sequence of the column, so a later insert can draw the same key
+and fail with a unique violation (`23505`). After an import, move the sequence once:
+
+```sql
+SELECT setval(pg_get_serial_sequence('"app"."order"', 'id'), (SELECT max("id") FROM "app"."order"));
+```
+
+SQLite goes on from the greatest key it has seen, and needs nothing.
 
 ## Returning
 
 `returning` controls the result of a mutation:
 
 ```goql
-mutation create_user_id(id: Uuid, email: String, created_at: DateTime, version: Int) {
+mutation create_user_id(id: Uuid, email: String, created_at: DateTime) {
   insert User u {
     u.id = id
     u.email = email
     u.created_at = created_at
-    u.version = version
   }
   returning u.id
 }
@@ -432,6 +489,12 @@ the whole unit of work again. Goodb does not retry by itself.
 
 - The members after `on conflict` are the primary key or one `unique` constraint of the entity, in any order; a reference stands for
   its foreign key (`ORM090`).
+- The insert half fills what a plain `insert` fills, and takes `overwrite`. The `update` half adds 1 to the version of
+  the row that exists, takes no `overwrite` and no assignment of a `@generated` or `@concurrency` member, and keeps the
+  value of a `@default` member that it does not assign. `ignore` changes nothing.
+- A conflict on a `@generated` key that the insert does not `overwrite` can never meet a row, and is `ORM160`. On another
+  unique key it works as usual, and `returning` gives the key of the row that exists. On PostgreSQL, a row that conflicts
+  still uses a number of the sequence.
 - With `update`, the row cannot be called `excluded` (`ORM093`); the database uses that name.
 - In `update`, `=` takes what it takes in `set`, and `+=` and `-=` change the stored value. A member on the right side is the stored
   one. The block cannot assign a member of the key (`ORM091`) and cannot be empty.
@@ -443,8 +506,8 @@ the whole unit of work again. Goodb does not retry by itself.
 | `update` | What a plain `insert` returns, read from the row as stored |
 | `ignore` | The same, nullable |
 
-In a `with` binding, `update` works like `insert`, and `ignore` is a build error (`ORM092`). An entity with a `concurrency` member
-takes `ignore` only (`ORM094`). The previous row (`old`), a condition on the update and many rows are not supported (`ORM093`). See
+In a `with` binding, `update` works like `insert`, and `ignore` is a build error (`ORM092`). The previous row (`old`), a
+condition on the update and many rows are not supported (`ORM093`). See
 [the specification](../../specs/023-upsert/spec.md).
 
 ## With Value Flow
@@ -453,12 +516,11 @@ takes `ignore` only (`ORM094`). The previous row (`old`), a condition on the upd
 
 ```goql
 mutation create_user_with_post(
-  uid: Uuid, email: String, created_at: DateTime, version: Int, pid: Uuid, title: String) {
+  uid: Uuid, email: String, created_at: DateTime, pid: Uuid, title: String) {
   with u = (insert User x {
     x.id = uid
     x.email = email
     x.created_at = created_at
-    x.version = version
   })
   insert Post p {
     p.id = pid

@@ -84,8 +84,12 @@ Goodb does not read the database to check it against the schema, so these are yo
 - **Members.** Declare a member for each column you read or write. Other columns are left alone, and get on insert what the
   database gives them.
 - **`NULL`.** A column that may hold `NULL` needs a member marked `?`. Reading a `NULL` into any other member fails.
-- **Keys.** An insert assigns every member that is not optional, the key too. A key that the database generates (`serial`,
-  identity) cannot be left to it.
+- **Keys.** Mark a key that the database generates (`serial`, `GENERATED ALWAYS` or `BY DEFAULT AS IDENTITY`) with
+  `@generated`, and an insert leaves it out. Any other key is assigned by the insert. An import that writes its own keys
+  says `overwrite`, and afterwards, on PostgreSQL, moves the sequence:
+  `SELECT setval(pg_get_serial_sequence('"schema"."table"', 'id'), (SELECT max("id") FROM "schema"."table"));`.
+- **Defaults and versions.** Goodb writes a `@default` value itself, and counts a `@concurrency` member itself, so neither
+  needs anything from the table. Defaults of an existing table are not compared with the schema.
 - **Types.** Use the GoodbQL type whose column type is that of the database. The types Goodb creates are in the
   [schema guide](goodbql-schema.md); on SQLite, read [the formats](#sqlite-formats) below.
 
