@@ -23,13 +23,17 @@ public sealed class FilterParameterTypeTests
         entity A {
           @primary id: Int;
           n: Int; s: String; b: Bool; u: Uuid; day: Date; at: DateTime; data: Json;
-          price: Decimal; ratio: Double; owner: Owner;
+          price: Decimal; ratio: Double; initial: Char; owner: Owner;
         }
 
         """;
 
     [Test]
     [Arguments("query q(x: String) { from a in A where a.n == x select a }")]
+    [Arguments("query q(x: String) { from a in A where a.n == (x) select a }")]
+    [Arguments("query q(x: Char) { from a in A where a.data == x select a }")]
+    [Arguments("query q(x: Char) { from a in A where x != a.data select a }")]
+    [Arguments("query q(x: Char) { from a in A where a.data == (x) select a }")]
     [Arguments("query q(x: Double) { from a in A where a.price == x select a }")]
     [Arguments("query q(x: Float) { from a in A where a.price < x select a }")]
     [Arguments("query q(x: Decimal) { from a in A where a.ratio == x select a }")]
@@ -61,6 +65,10 @@ public sealed class FilterParameterTypeTests
     [Arguments("query q(x: Decimal) { from a in A where a.n < x select a }")]
     [Arguments("query q(x: Json) { from a in A where a.s == x select a }")]
     [Arguments("query q(x: String) { from a in A where a.data == x select a }")]
+    [Arguments("query q(x: String) { from a in A where a.data == (x) select a }")]
+    [Arguments("query q(x: String) { from a in A where ((x)) != a.data select a }")]
+    [Arguments("query q(x: Json) { from a in A where a.s == (x) select a }")]
+    [Arguments("query q(x: Json) { from a in A where a.initial == x select a }")]
     [Arguments("query q(x: Byte) { from a in A where a.owner.id >= x select a }")]
     public async Task A_parameter_that_compares_is_accepted(string unit)
     {

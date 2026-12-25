@@ -124,18 +124,34 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     private Operand? AsTextOf(Operand member, Operand value) =>
         member.Member is not null
         && IsParameter(value)
-        && value.Sql is ParamExpr bind
-        && IsTextOrDocument(member.Type)
-        && IsTextOrDocument(value.Type)
+        && BoundAs(value.Sql, member.Type) is { } bound
+        && IsBoundAsOneAnother(member.Type, value.Type)
             ? value with
             {
-                Sql = bind with { Type = member.Type },
+                Sql = bound,
                 Type = member.Type,
             }
             : null;
 
+    // The author's parentheses stay around the parameter.
+    private static SqlExpr? BoundAs(SqlExpr value, GoodbType type) =>
+        value switch
+        {
+            ParamExpr bind => bind with { Type = type },
+            GroupExpr group => BoundAs(group.Inner, type) is { } inner
+                ? new GroupExpr(inner)
+                : null,
+            _ => null,
+        };
+
     private bool IsParameter(Operand value) =>
         value.Input is { } name && unit.Parameters.Any(x => x.Name == name);
+
+    // A character is no document, so it is never bound as one.
+    private static bool IsBoundAsOneAnother(GoodbType member, GoodbType value) =>
+        IsTextOrDocument(member)
+        && IsTextOrDocument(value)
+        && !(member.IsJson && value == GoodbType.Char);
 
     private static bool IsTextOrDocument(GoodbType type) => type.IsText || type.IsJson;
 

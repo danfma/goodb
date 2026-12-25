@@ -122,6 +122,14 @@ public sealed record ConstraintSnapshot(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ForeignKeyTarget? References { get; init; }
+
+    /// <summary>
+    /// What SQLite runs for a <see cref="ConstraintSnapshotKind.Check"/>, where rewriting <see cref="CheckSql"/>
+    /// cannot give it; otherwise <see langword="null"/>, and then left out of migration artifacts. Two constraints
+    /// are the same whatever it says.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SqliteCheckSql { get; init; }
 }
 
 /// <summary>The column a foreign key refers to.</summary>

@@ -46,6 +46,9 @@ public sealed class CheckConditionTests
     [Arguments("s == t + 1")]
     [Arguments("(n > 1) == n")]
     [Arguments("n / +0 == 1")]
+    [Arguments("n / -(0) == 1")]
+    [Arguments("n % -0 == 1")]
+    [Arguments("price >= 1.5 + 2")]
     public async Task What_a_database_would_refuse_or_misread_is_refused(string check)
     {
         await Assert.That(Ids(check)).Contains("ORM132");
@@ -70,6 +73,13 @@ public sealed class CheckConditionTests
     [Arguments("+price > 0")]
     [Arguments("+1.5 > price")]
     [Arguments("price < +1.5")]
+    [Arguments("price >= 1 + 2")]
+    [Arguments("price >= -(1 + 2)")]
+    [Arguments("price >= +(1 + 2)")]
+    [Arguments("price >= ~(1 + 2)")]
+    [Arguments("price >= (1 + 2) * 3")]
+    [Arguments("1 + 2 <= price")]
+    [Arguments("price >= -(1)")]
     public async Task A_condition_both_databases_run_is_accepted(string check)
     {
         await Assert.That(Ids(check)).IsEmpty();
