@@ -76,7 +76,7 @@ compares the version. `ignore` never changes a row, so it needs no version.
 
 - A `unique` member that is optional never conflicts while it is missing, because NULL is not equal to NULL. Such a row is inserted.
 - The conflict key is one of the constraints of the schema. Unique indexes made outside it cannot be named.
-- A row cannot be called `excluded` in an upsert; the database uses that name.
+- A row cannot be called `excluded` in an upsert with `update`; the database uses that name. With `ignore` it may.
 - With a second `unique` constraint, two sessions that insert the same new row together can get a unique violation on PostgreSQL
   (FR-007 applies although the rows are equal), because `ON CONFLICT` watches the named key only. The caller runs the call again.
 - Outside the scope: the previous row, a condition on the update, many rows in one statement, and telling an insert from an update.

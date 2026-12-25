@@ -382,6 +382,7 @@ the whole unit of work again. Goodb does not retry by itself.
 
 - The members after `on conflict` are the primary key or one `unique` constraint of the entity, in any order; a reference stands for
   its foreign key (`ORM090`).
+- With `update`, the row cannot be called `excluded` (`ORM093`); the database uses that name.
 - In `update`, `=` takes what it takes in `set`, and `+=` and `-=` change the stored value. A member on the right side is the stored
   one. The block cannot assign a member of the key (`ORM091`) and cannot be empty.
 - `on conflict (…) ignore` leaves the existing row. The method then returns a nullable result, and null means that the row existed.
