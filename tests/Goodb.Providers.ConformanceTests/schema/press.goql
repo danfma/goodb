@@ -17,6 +17,8 @@ entity Post db("press_posts") {
   title: String;
   writer: Author { annotation column("author_ref"); }
   desk: Desk? { annotation column("DeskKey"); }
+  constraint unique on (writer, title);
+  constraint check (writer != desk);
 }
 
 mutation add_press_author(id: Int, name: String) { insert Author a { a.id = id a.name = name } }

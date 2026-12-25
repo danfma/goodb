@@ -53,6 +53,9 @@ A module is a database schema, an entity a table and a member a column. The name
 Changing the name of a column that a migration already recorded is, to `migration create`, one column dropped and another
 added, which loses the values of the column: `apply` refuses it without `--allow-destructive`.
 
+A `constraint unique on (…)` or `check (…)` of an entity names a reference by its member name, such as
+`constraint unique on (writer, title);`, and it stands for its column, whatever that is called.
+
 On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`. On SQLite `db("…")` is the
 whole name of the table: `"recent_posts"`.
 

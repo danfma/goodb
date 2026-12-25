@@ -95,7 +95,11 @@ internal static class EntityBindingEmitter
         return new CreateTableStatement(
             tableRef,
             ddlColumns,
-            BuildTableConstraints(entity, convention),
+            BuildTableConstraints(
+                entity,
+                EntityColumns.ConstraintMembers(entity, refPkDslTypes, convention),
+                convention
+            ),
             ForeignKeys.Of(entity, declared, schema, convention)
         );
     }
@@ -107,13 +111,14 @@ internal static class EntityBindingEmitter
     // SQLite (both quote with "), so it is dialect-neutral for the current providers.
     private static List<ConstraintDef>? BuildTableConstraints(
         EntityModel entity,
+        IReadOnlyList<PropertyModel> members,
         NamingConvention convention
     )
     {
         var result = new List<ConstraintDef>();
         var table = Table(entity, convention);
         var colByMember = new Dictionary<string, string>();
-        foreach (var p in entity.Properties)
+        foreach (var p in members)
         {
             colByMember[p.Name] = Col(p, convention);
         }
@@ -251,7 +256,7 @@ internal static class EntityBindingEmitter
                         AddCheck(
                             result,
                             c,
-                            RenderCheckSql(c.CheckTokens, entity, colByMember),
+                            RenderCheckSql(c.CheckTokens, members, colByMember),
                             table,
                             col,
                             "check"
@@ -273,7 +278,7 @@ internal static class EntityBindingEmitter
                         new ConstraintDef(
                             ConstraintIrKind.Check,
                             [],
-                            RenderCheckSql(ec.CheckTokens, entity, colByMember),
+                            RenderCheckSql(ec.CheckTokens, members, colByMember),
                             ec.SqlName ?? $"{table}_check"
                         )
                     );
@@ -337,7 +342,7 @@ internal static class EntityBindingEmitter
     // via the entity's member→column map), string literals → quoted+escaped, operators already SQL.
     private static string RenderCheckSql(
         EquatableArray<CheckToken> tokens,
-        EntityModel entity,
+        IReadOnlyList<PropertyModel> members,
         Dictionary<string, string> colByMember
     )
     {
@@ -347,7 +352,7 @@ internal static class EntityBindingEmitter
         {
             var t = tokens[i];
             var compared = CheckExpression.ComparedMember(tokens, i);
-            var member = entity.Properties.FirstOrDefault(x => x.Name == compared);
+            var member = members.FirstOrDefault(x => x.Name == compared);
 
             switch (t.Kind)
             {

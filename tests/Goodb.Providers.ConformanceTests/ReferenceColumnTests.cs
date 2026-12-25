@@ -105,6 +105,50 @@ public sealed class ReferenceColumnTests
             .IsEquivalentTo(["press_posts_DeskKey_fkey", "press_posts_author_ref_fkey"]);
     }
 
+    [Test]
+    public async Task Constraints_over_references_hold_on_their_columns()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+
+            await session.AddPressAuthor(1, "Borges");
+            await session.AddPressAuthor(5, "Bioy");
+            await session.AddDesk(5, "fiction");
+            await session.AddPost(1, "Ficciones", 1);
+
+            return
+            [
+                await Refusal(async () => await session.AddPost(2, "Ficciones", 1)),
+                await Refusal(async () => await session.AssignPost(1, 5, 5)),
+                await Refusal(async () => await session.AssignPost(1, 1, 5)),
+            ];
+        });
+
+        var expected = new[] { "refused", "refused", "accepted" };
+
+        await Assert
+            .That(postgres)
+            .IsEquivalentTo(expected, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert
+            .That(sqlite)
+            .IsEquivalentTo(expected, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    private static async Task<string> Refusal(Func<Task> write)
+    {
+        try
+        {
+            await write();
+
+            return "accepted";
+        }
+        catch (System.Data.Common.DbException)
+        {
+            return "refused";
+        }
+    }
+
     private static string TableOfPosts(ProviderHarness harness) =>
         harness.ConnectionString.Contains("Mode=Memory", StringComparison.Ordinal)
             ? "press_posts"
