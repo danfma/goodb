@@ -23,6 +23,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     {
         if (Open(collection, rowName: null) is { } opened)
         {
+            CheckSelected(opened);
             scope.Leave(opened.Outer);
         }
     }
@@ -35,7 +36,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     /// <param name="rowName">The name of a row, where the collection is a path, which declares none.</param>
     public CollectionRows? Open(Expression collection, string? rowName)
     {
-        var (written, named) = Definition(collection);
+        var (written, named) = Definition(collection, scope.Let, among: null);
         var query = written is SubqueryExpression subquery ? subquery.Query : null;
 
         var segments = written switch
@@ -48,7 +49,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var name = query?.Alias ?? rowName ?? "__element";
 
         var site = scope.Capture();
-        var taken = scope.Aliases.ToList();
         var outer = scope.Enter();
 
         // A named collection is read with the names it was named among, whatever is declared where it is used.
@@ -68,7 +68,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         }
 
         var joins = scope.Joins;
-        var alias = context.Alias(name, scope.Aliases.Concat(taken));
+        var alias = context.Alias(name, scope.Aliases);
         scope.Declare(new RowSymbol(name, alias, entity));
 
         var stages = new QueryStages();
@@ -96,28 +96,17 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     }
 
     // The path or query behind an expression, and for a 'let' of one the names it was named among.
-    private (
-        Expression,
-        (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>)?
-    ) Definition(Expression expression)
+    private static (Expression Written, VisibleNames? Among) Definition(
+        Expression expression,
+        System.Func<string, LetSymbol?> let,
+        VisibleNames? among
+    )
     {
         var written = expression.Unwrapped;
-        (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>)? names = null;
-        var let = NamedCollection(written, scope.Let);
 
-        while (let is not null)
-        {
-            written = let.Collection!.Unwrapped;
-            var around = let.Among!.Value;
-            names = around;
-
-            let = NamedCollection(
-                written,
-                x => around.Item2.TryGetValue(x, out var found) ? found : null
-            );
-        }
-
-        return (written, names);
+        return NamedCollection(written, let) is { Among: { } names } named
+            ? Definition(named.Collection!, names.Let, names)
+            : (written, among);
     }
 
     private static LetSymbol? NamedCollection(
@@ -271,16 +260,32 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     // names of the collection, and the body of the lambda among those around the call.
     private void Bind(LambdaExpression lambda, CollectionRows rows)
     {
-        var select = rows.Query?.Select;
-        LetSymbol? value = null;
+        var value = SelectedValue(lambda, rows.Query?.Select);
 
-        if (select?.Value is { } selected)
+        scope.Use(rows.Site);
+
+        if (value is not null)
         {
-            var operand = new PredicateTranslator(scope).Read(selected);
-            var held = operand is null ? null : operand with { Sql = new GroupExpr(operand.Sql) };
-            value = new LetSymbol(held, null, ReadsRow: true);
+            scope.Declare(lambda.Parameter, value);
         }
-        else if (
+        else
+        {
+            scope.Declare(new RowSymbol(lambda.Parameter, rows.Alias, rows.Entity));
+        }
+    }
+
+    // What the lambda's parameter stands for, where the rows are one value each; null where it is a row.
+    private LetSymbol? SelectedValue(LambdaExpression lambda, SelectModel? select)
+    {
+        if (select?.Value is { } value)
+        {
+            var operand = new PredicateTranslator(scope).Read(value);
+            var held = operand is null ? null : operand with { Sql = new GroupExpr(operand.Sql) };
+
+            return new LetSymbol(held, null, ReadsRow: true);
+        }
+
+        if (
             select is not null
             && (
                 select.Composition is not null
@@ -295,19 +300,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             );
         }
 
-        scope.Use(rows.Site);
-
-        // The row stays under a name no query can write, for no source inside to take its alias.
-        scope.Declare(new RowSymbol("#" + rows.Alias, rows.Alias, rows.Entity));
-
-        if (value is not null)
-        {
-            scope.Declare(lambda.Parameter, value);
-        }
-        else
-        {
-            scope.Declare(new RowSymbol(lambda.Parameter, rows.Alias, rows.Entity));
-        }
+        return null;
     }
 
     // A count and a test read nothing of what a query selects, which is checked all the same.
@@ -319,6 +312,28 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         }
 
         var select = query.Select;
+
+        foreach (var field in select.Projection)
+        {
+            if (rows.Entity.Model.Properties.All(x => x.Name != field.Name))
+            {
+                context.Report(
+                    DiagnosticDescriptors.UnknownQueryColumn,
+                    field.Name,
+                    rows.Entity.Model.Name
+                );
+            }
+        }
+
+        if (select.Shape is { } shape)
+        {
+            new ShapeValidator(
+                context.Query.Name,
+                context.FilePath,
+                context.Entities,
+                context.Diagnostics
+            ).Validate(shape.Nodes, rows.Entity, rows.Name, isElement: true);
+        }
 
         var values = select.Value is { } one
             ? [one]
