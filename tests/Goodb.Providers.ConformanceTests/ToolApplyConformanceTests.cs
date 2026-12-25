@@ -31,12 +31,14 @@ public sealed class ToolApplyConformanceTests
     {
         await using var database = await MigratedDatabase.StartAsync();
         database.Capture(Members(Id));
+
         var broken = new ConstraintSnapshot(
             ConstraintSnapshotKind.Check,
             "member_missing_check",
             [],
             "\"missing\" > 0"
         );
+
         database.Capture(new(1, ["app"], [new TableSnapshot("app", "member", [Id], [broken])]));
 
         // The command prints an exception it did not catch on its standard output.

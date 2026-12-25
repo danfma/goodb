@@ -41,6 +41,7 @@ public sealed class SameNameConformanceTests
         await using var connection = new NpgsqlConnection(harness.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
+
         command.CommandText =
             "SELECT conname FROM pg_constraint WHERE conrelid = 'twice.pass'::regclass AND contype = 'p'";
 
@@ -59,6 +60,7 @@ public sealed class SameNameConformanceTests
         await using var connection = new NpgsqlConnection(harness.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
+
         command.CommandText =
             "SELECT string_agg(conname, ',') FROM pg_constraint WHERE conrelid = 'twice.ticket'::regclass";
 
@@ -72,6 +74,7 @@ public sealed class SameNameConformanceTests
         await using var connection = new NpgsqlConnection(harness.ConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
+
         command.CommandText =
             "SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint "
             + "WHERE conrelid = 'twice.seat'::regclass";
@@ -80,13 +83,23 @@ public sealed class SameNameConformanceTests
             .That(await command.ExecuteScalarAsync())
             .IsEqualTo("seat_check,seat_check_1,seat_identity");
 
+        // The written name stays on what it was written on, and the generated one that came to it takes the number.
+        command.CommandText =
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            + "WHERE conrelid = 'twice.seat'::regclass AND conname = 'seat_check'";
+
+        await Assert.That(await command.ExecuteScalarAsync()).IsEqualTo("CHECK ((\"row\" < 9))");
+
         await using var session = await harness.Factory.OpenSessionAsync();
+
         await Assert
             .That(await Outcome(async () => await session.AddSeat(1, 0)))
             .IsEqualTo("refused");
+
         await Assert
             .That(await Outcome(async () => await session.AddSeat(2, 9)))
             .IsEqualTo("refused");
+
         await Assert
             .That(await Outcome(async () => await session.AddSeat(3, 1)))
             .IsEqualTo("accepted");

@@ -23,6 +23,7 @@ public sealed class MovedNameConformanceTests
         var result = await database.ApplyAsync(allowDestructive: true);
 
         await Assert.That(result.Refusal).IsNull();
+
         await Assert
             .That(await database.QueryAsync(Names))
             .IsEquivalentTo(["app.alpha one_of_a_kind"]);
@@ -39,6 +40,7 @@ public sealed class MovedNameConformanceTests
         var result = await database.ApplyAsync(allowDestructive: true);
 
         await Assert.That(result.Refusal).IsNull();
+
         await Assert
             .That(await database.QueryAsync(Names))
             .IsEquivalentTo(["app.beta one_of_a_kind"]);

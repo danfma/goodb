@@ -76,6 +76,7 @@ public sealed class KeyMigrationConformanceTests
 
         await Assert.That(renamed.Migration!.IsDestructive).IsFalse();
         await Assert.That(result.Refusal).IsNull();
+
         await Assert
             .That(await database.QueryAsync(Keys))
             .IsEquivalentTo([
@@ -119,9 +120,11 @@ public sealed class KeyMigrationConformanceTests
                 ]
             )
         );
+
         var result = await database.ApplyAsync(allowDestructive: true);
 
         await Assert.That(result.Refusal).IsNull();
+
         await Assert
             .That(await database.QueryAsync(Keys))
             .IsEquivalentTo(["app.member member_pkey PRIMARY KEY (code)"]);
@@ -139,6 +142,7 @@ public sealed class KeyMigrationConformanceTests
         var result = await database.ApplyAsync();
 
         await Assert.That(result.Refusal).IsNull();
+
         await Assert
             .That(await database.QueryAsync(Keys))
             .IsEquivalentTo([

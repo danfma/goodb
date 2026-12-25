@@ -298,6 +298,7 @@ internal static class EntityBindingEmitter
                             IsNameWritten = ec.SqlName is not null,
                         }
                     );
+
                     continue;
                 }
 
@@ -510,6 +511,7 @@ internal static class EntityBindingEmitter
     private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)
     {
         var defaultValue = p.IsConcurrency ? "0" : null;
+
         return new ColumnDef(
             Col(p, convention),
             p.DslType,

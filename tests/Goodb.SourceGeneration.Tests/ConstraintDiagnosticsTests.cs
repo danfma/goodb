@@ -86,6 +86,7 @@ public sealed class ConstraintDiagnosticsTests
     )
     {
         var name = new string('n', common);
+
         var ids = DiagnosticIds(
             $$"""module d; entity E { id: Int { constraint primary; } a: Int { constraint min(0) as {{name}}{{first}}; constraint max(9) as {{name}}{{second}}; } }"""
         );
@@ -111,6 +112,7 @@ public sealed class ConstraintDiagnosticsTests
     public async Task Entities_whose_tables_are_one_name_once_cut_report_ORM013()
     {
         var name = "An" + new string('a', 70);
+
         var ids = DiagnosticIds(
             $$"""module d; entity {{name}}b { id: Int { constraint primary; } } entity {{name}}c { id: Int { constraint primary; } }"""
         );
