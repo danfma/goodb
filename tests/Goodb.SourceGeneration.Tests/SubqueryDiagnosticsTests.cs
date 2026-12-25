@@ -203,6 +203,26 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
+    public async Task A_collection_of_the_optional_side_is_advised_with_its_conditional_access()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "query q() { from a in Article left join b in Article on b.id == a.id where b?.tags select a }"
+        );
+
+        await Assert.That(diagnostics[0]).StartsWith("ORM065");
+        await Assert.That(diagnostics[0]).Contains("b?.tags.Any(");
+    }
+
+    [Test]
+    public async Task A_mutation_is_not_advised_to_read_a_collection()
+    {
+        var diagnostics = UnitRun.Diagnostics("mutation m() { delete Article a where a.tags }");
+
+        await Assert.That(diagnostics[0]).StartsWith("ORM065");
+        await Assert.That(diagnostics[0]).DoesNotContain("Any(");
+    }
+
+    [Test]
     public async Task A_value_computed_once_is_read_again_after_a_page()
     {
         var sql = UnitRun.Generated(

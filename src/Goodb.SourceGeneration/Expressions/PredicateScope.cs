@@ -159,6 +159,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
             new DiagnosticInfo(descriptor, location, new EquatableArray<string>(arguments))
         );
 
+    /// <summary>Whether an expression here can aggregate a collection, which a message can then advise.</summary>
+    protected virtual bool ReadsCollections => false;
+
     /// <summary>Reports the segment at which a path of <paramref name="name"/> stops resolving.</summary>
     protected void ReportPath(NameExpression name, NavigationFailure failure, string unitName)
     {
@@ -198,15 +201,16 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
                 break;
             default:
-                var path = string.Join(
-                    ".",
-                    name.Segments.Take(failure.Segment + 2).Select(x => x.Text)
-                );
+                var written = new NameExpression(
+                    new([.. name.Segments.Take(failure.Segment + 2)]),
+                    name.Location
+                ).Path;
 
-                Invalid(
-                    segment.Location,
-                    $"'{segment.Text}' is a collection; ask about it with an aggregate, such as '{path}.Any(x => …)'"
-                );
+                var advice = ReadsCollections
+                    ? $"; ask about it with an aggregate, such as '{written}.Any(x => …)'"
+                    : ", which is not read here";
+
+                Invalid(segment.Location, $"'{segment.Text}' is a collection{advice}");
 
                 break;
         }

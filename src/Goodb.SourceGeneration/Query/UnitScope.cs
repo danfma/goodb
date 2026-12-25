@@ -330,6 +330,8 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return false;
     }
 
+    protected override bool ReadsCollections => Collections is not null;
+
     public override Operand? Aggregate(CallExpression call) =>
         Collections is null ? RefuseCollection(call) : Collections.Aggregate(call);
 
