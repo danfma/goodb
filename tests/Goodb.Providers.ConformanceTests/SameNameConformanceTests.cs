@@ -1,4 +1,5 @@
 using Goodb.Providers.ConformanceTests.Schema.Twice;
+using Npgsql;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -39,6 +40,23 @@ public sealed class SameNameConformanceTests
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task A_key_takes_the_name_its_member_gives_it()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var connection = new NpgsqlConnection(harness.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT conname FROM pg_constraint WHERE conrelid = 'twice.pass'::regclass AND contype = 'p'";
+
+        await Assert.That(await command.ExecuteScalarAsync()).IsEqualTo("pass_identity");
+
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await session.AddPass(3);
+        await Assert.That((await session.GetAsync<Pass>(3))!.Id).IsEqualTo(3);
     }
 
     private static async Task<string> Outcome(Func<Task> action)

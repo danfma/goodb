@@ -17,3 +17,10 @@ entity Booking {
 mutation add_booking(id: Int, nights: Int, guests: Int, code: Int) {
   insert Booking b { b.id = id b.nights = nights b.guests = guests b.code = code }
 }
+
+# A key that is named on its member.
+entity Pass {
+  id: Int { constraint primary as pass_identity; }
+}
+
+mutation add_pass(id: Int) { insert Pass p { p.id = id } }

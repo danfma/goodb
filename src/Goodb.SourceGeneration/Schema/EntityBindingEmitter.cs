@@ -132,6 +132,13 @@ internal static class EntityBindingEmitter
             {
                 switch (c.Kind)
                 {
+                    // A key without a name of its own is declared by its column.
+                    case ConstraintKind.Primary when c.SqlName is { } keyName:
+                        result.Add(
+                            new ConstraintDef(ConstraintIrKind.PrimaryKey, [col], null, keyName)
+                        );
+
+                        break;
                     case ConstraintKind.Unique:
                         result.Add(
                             new ConstraintDef(
@@ -479,10 +486,13 @@ internal static class EntityBindingEmitter
             Col(p, convention),
             p.DslType,
             !p.IsNullable,
-            p.IsPrimary,
+            p.IsPrimary && !p.Constraints.Any(IsNamedKey),
             defaultValue
         );
     }
+
+    private static bool IsNamedKey(ConstraintModel constraint) =>
+        constraint.Kind == ConstraintKind.Primary && constraint.SqlName is not null;
 
     private static string Col(PropertyModel property, NamingConvention convention) =>
         NamingConventions.Resolve(property.Name, property.NameOverride, convention);
