@@ -11,12 +11,18 @@ internal sealed class TokenStream
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics;
     private int _pos;
+    private Dictionary<int, int>? _closingParentheses;
 
-    public TokenStream(string filePath, string text, List<DiagnosticInfo> diagnostics)
+    public TokenStream(
+        string filePath,
+        string text,
+        List<DiagnosticInfo> diagnostics,
+        bool readsSqlBodies = false
+    )
     {
         _filePath = filePath;
         _text = text;
-        _tokens = Lexer.Tokenize(text);
+        _tokens = Lexer.Tokenize(text, readsSqlBodies);
         _diagnostics = diagnostics;
     }
 
@@ -34,6 +40,8 @@ internal sealed class TokenStream
         _diagnostics = diagnostics;
         _pos = position;
     }
+
+    public string FilePath => _filePath;
 
     public int Position => _pos;
 
@@ -128,33 +136,14 @@ internal sealed class TokenStream
     /// </summary>
     public void SkipPastClosingParenthesis(int content)
     {
-        var reached = _pos;
-        var depth = 0;
-        _pos = content;
+        _closingParentheses ??= MatchParentheses(_tokens);
 
-        while (
-            Current.Kind
-                is not (
-                    TokenKind.Semicolon
-                    or TokenKind.LeftBrace
-                    or TokenKind.RightBrace
-                    or TokenKind.EndOfFile
-                )
-        )
+        // The content starts right after its '('.
+        if (_closingParentheses.TryGetValue(content - 1, out var closing))
         {
-            var kind = Advance().Kind;
-
-            if (kind == TokenKind.LeftParen)
-            {
-                depth++;
-            }
-            else if (kind == TokenKind.RightParen && depth-- == 0)
-            {
-                return;
-            }
+            _pos = closing;
+            Advance();
         }
-
-        _pos = reached;
     }
 
     public LocationInfo LocationOf(Token token) => TokenLocation.Of(_filePath, token);
@@ -173,4 +162,32 @@ internal sealed class TokenStream
 
     public static string Describe(Token token) =>
         token.Kind == TokenKind.EndOfFile ? "end of file" : token.Text;
+
+    // Where each '(' is closed before its declaration or body ends. Read once: a file of many that never close would
+    // otherwise be read to its end for each of them.
+    private static Dictionary<int, int> MatchParentheses(List<Token> tokens)
+    {
+        var closings = new Dictionary<int, int>();
+        var open = new Stack<int>();
+
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var kind = tokens[i].Kind;
+
+            if (kind == TokenKind.LeftParen)
+            {
+                open.Push(i);
+            }
+            else if (kind == TokenKind.RightParen && open.Count > 0)
+            {
+                closings[open.Pop()] = i;
+            }
+            else if (kind is TokenKind.Semicolon or TokenKind.LeftBrace or TokenKind.RightBrace)
+            {
+                open.Clear();
+            }
+        }
+
+        return closings;
+    }
 }

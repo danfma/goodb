@@ -135,6 +135,7 @@ internal static class DeclarationAnnotations
 
     private static bool MayRepeat(AnnotationDefinition definition, AnnotationTarget target) =>
         definition.Constraint == ConstraintKind.Check
+        || (target.RepeatsConstraints && definition.Constraint is not null)
         || (definition.Constraint == ConstraintKind.Unique && target.IsEntity);
 
     private static ConstraintModel Constraint(

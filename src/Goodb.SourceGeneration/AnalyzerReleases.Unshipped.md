@@ -98,6 +98,9 @@ ORM178  | GoodbQL | Error    | Member that cannot be the key of a map
 ORM179  | GoodbQL | Error    | Map key that two elements can share
 ORM180  | GoodbQL | Error    | Type that cannot be the key of a map
 ORM181  | GoodbQL | Error    | List of an element without a primary key
+ORM230  | GoodbQL | Error    | Migration syntax error
+ORM238  | GoodbQL | Error    | Invalid sql block
+ORM247  | GoodbQL | Error    | Migration without a transaction
 ORM270  | GoodbQL | Error    | Text that is not a Uuid
 ORM271  | GoodbQL | Error    | Text that is not a DateTime
 ORM272  | GoodbQL | Error    | Text that is not a LocalDateTime
