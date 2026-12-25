@@ -25,6 +25,17 @@ internal readonly record struct MigrationFileName
     /// <summary>The name of the file without the extension, as messages write it.</summary>
     public string Label { get; }
 
+    /// <summary>The name of the file, with its extension.</summary>
+    public string FileName => Label + Extension;
+
+    /// <summary>The name of the file of the migration that has that number and that name.</summary>
+    public static MigrationFileName Of(int number, MigrationName name) =>
+        new(number, name, $"{Numbered(number)}_{name}");
+
+    /// <summary>A number as the name of a file writes it.</summary>
+    public static string Numbered(int number) =>
+        number.ToString("D" + FewestDigits, CultureInfo.InvariantCulture);
+
     /// <summary>What the file of <paramref name="path"/> is named, or null if that is not the name of a migration.</summary>
     public static MigrationFileName? From(string path)
     {
