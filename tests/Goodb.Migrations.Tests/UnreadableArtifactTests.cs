@@ -48,15 +48,18 @@ public sealed class UnreadableArtifactTests
     )
     {
         using var folder = new TempDirectory();
+
         var table = new TableSnapshot(
             "app",
             "item",
             [new ColumnSnapshot("id", "Int", true, true, null)],
             []
         );
+
         var path = MigrationRunner
             .Create(new SchemaSnapshot(1, ["app"], [table]), folder.Path, "init")
             .Path!;
+
         var json = System.IO.File.ReadAllText(path);
         await Assert.That(json).Contains(written);
         System.IO.File.WriteAllText(path, json.Replace(written, damaged, StringComparison.Ordinal));
