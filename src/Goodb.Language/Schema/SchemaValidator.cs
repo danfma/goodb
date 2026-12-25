@@ -41,22 +41,16 @@ internal static class SchemaValidator
                     );
                 }
             }
-
-            // Only the types of the members count here, so the convention of the column names does not.
-            var members = EntityColumns.ConstraintMembers(
-                entity,
-                keyTypes,
-                NamingConvention.Verbatim
-            );
-
-            ValidateConstraints(entity, members, diagnostics);
         }
 
-        diagnostics.AddRange(FilledMemberRules.Problems(entities));
+        diagnostics.AddRange(
+            InheritedProblems.ToldOnce(entities, x => ConstraintProblems(x, keyTypes))
+        );
+        diagnostics.AddRange(InheritedProblems.ToldOnce(entities, FilledMemberRules.Problems));
         diagnostics.AddRange(entities.Where(x => !x.IsAbstract).SelectMany(UnusableTypeName));
 
         diagnostics.AddRange(
-            entities.Where(x => !x.IsAbstract).SelectMany(TableShapeRules.Problems)
+            InheritedProblems.ToldOnce(entities.Where(x => !x.IsAbstract), TableShapeRules.Problems)
         );
 
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
@@ -177,12 +171,16 @@ internal static class SchemaValidator
         );
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
-    private static void ValidateConstraints(
+    private static List<DiagnosticInfo> ConstraintProblems(
         EntityModel entity,
-        IReadOnlyList<PropertyModel> members,
-        List<DiagnosticInfo> diagnostics
+        IReadOnlyDictionary<string, string> keyTypes
     )
     {
+        var diagnostics = new List<DiagnosticInfo>();
+
+        // Only the types of the members count here, so the convention of the column names does not.
+        var members = EntityColumns.ConstraintMembers(entity, keyTypes, NamingConvention.Verbatim);
+
         // Member-level: type compatibility (ORM030) + member-check member refs (ORM031).
         foreach (var p in entity.Properties)
         {
@@ -252,6 +250,8 @@ internal static class SchemaValidator
 
             CheckCondition(c, entity.Name, members, diagnostics);
         }
+
+        return diagnostics;
     }
 
     // A key of one reference would give the entity no key that another could refer to.

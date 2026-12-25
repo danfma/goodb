@@ -9,17 +9,10 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class FilledMemberRules
 {
     /// <summary>
-    /// What is wrong with the filled members of a schema. A member is judged where it is declared as well, extended or
-    /// not, and what is wrong with it is told once: at its location, not once for each entity that extends it.
+    /// What is wrong with the filled members of an entity. A member is judged where it is declared as well, extended or
+    /// not.
     /// </summary>
-    public static IEnumerable<DiagnosticInfo> Problems(IReadOnlyList<EntityModel> entities) =>
-        entities
-            .OrderByDescending(x => x.IsAbstract)
-            .SelectMany(Problems)
-            .GroupBy(x => (x.Descriptor, x.Location))
-            .Select(x => x.First());
-
-    private static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
+    public static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
         entity.Properties.SelectMany(x =>
             Generated(entity, x).Concat(Version(entity, x)).Concat(Default(entity, x))
         );
