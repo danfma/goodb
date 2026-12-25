@@ -92,10 +92,23 @@ What is compared:
 | Collections (`Set<T>`, …), abstract entities, scalars | Not compared: they have no column of their own, or are expanded |
 | Kept things | Left out of the comparison, listed by `status` |
 
-Unnamed constraints are not compared by name because derived names depend on the order of declarations (two `@check`s over an
-entity are `booking_check` and `booking_check_1`). A migration that adds them in another order than the schema declares them
-would otherwise be in drift for ever. The replayed schema remembers the name each constraint got **when it was added**, and
-later statements use it.
+Constraints that the schema does not name are not compared by name, because a derived name of a `@check` depends on the
+order of declarations (two over an entity are `booking_check` and `booking_check_1`).
+
+**In a migration, every `@check` has `name:`.** `create` writes the name the schema gives, or else derives one and writes it;
+a `@check` without one is `ORM186`. So a name never depends on the order in which a database got the migrations. Without
+this, two branches that each add an unnamed check would give `booking_check` and `booking_check_1` in file order and the
+reverse on the database of one developer, and a later removal would delete the wrong one. With it, two that take one name are
+an error of `rebase`, to be edited. The other derived names come from a table and its columns and are the same in any order.
+
+A constraint over one member is the same whether it was written on the member or on the entity (`@unique email` and
+`@unique(email)`). A `rename` rewrites everything that names the old name: the members of `@unique` and `@primary`, the
+expressions of `@check`, and the types of references to a renamed entity.
+
+**What `create` reads.** The database-level snapshot of the generated code is not enough to write a migration (it holds
+`@check` as SQL and not the target of a reference). The snapshot also carries **the text of the project's `.goql` files** and
+the naming convention, and the tool reads them with the same parser as the build. The tool builds the project with
+`-p:GoodbMigrationChecks=false`, so that a `todo` or two files with one number do not stop the commands that resolve them.
 
 **The replay does not see `sql`.** The rule:
 
@@ -119,7 +132,7 @@ statement   := "module" Name ";"                                   # scope of th
              | "alter" annotations "entity" Name ( ";" | "{" { change } "}" )
              | "rename" ("module" | "entity") Name "to" Name ";"
              | ("keep" | "restore" | "drop") ("module" | "entity") Name ";"
-             | "declare" "{" { statement } "}" "run" "{" { sql } "}"
+             | "declare" "{" { structural } "}" "run" "{" { sql | "todo" ";" } "}"
              | insert | update | delete                            # GoodbQL, literals only
              | sql
              | "todo" ";"
@@ -132,9 +145,13 @@ change      := "add" member
              | "keep" Name ";"
              | "drop" Name ";"
              | "add" annotation ";"                                 # @primary, @unique, @check of the entity
-             | "remove" annotation ";"
+             | "remove" removal ";"
              | "remove" "constraint" String ";"                     # by its name in the database
 
+removal     := "@unique" "(" Name {"," Name} ")" | "@primary" "(" Name {"," Name} ")"
+             | "@check" "(" "name" ":" String ")" | "@table" | "@schema"
+structural  := the statements that begin with create, alter, rename, keep, restore or drop
+Name        := [ module "." ] identifier
 value       := literal | "std::now()" | "todo"
 sql         := "sql" [ "(" dialect { "," dialect } ")" ] "{" text "}"
 dialect     := "postgres" | "sqlite"
@@ -142,7 +159,8 @@ dialect     := "postgres" | "sqlite"
 
 A statement that ends in `}` takes an optional `;`. Any other ends in `;`.
 
-`annotations`, `member` and `Type` are those of the schema and are read by **the same parser**. All words (`create`, `keep`,
+`annotations`, `member` and `Type` are those of the schema and are read by **the same parser** (`removal` is the
+migration's own: the schema has no removal). Collections (`Set<T>`, …) are not written in migrations: they have no column. All words (`create`, `keep`,
 `to`, …) are contextual: a member may be called `keep`.
 
 ### Entities, not tables
@@ -181,7 +199,8 @@ rename entity app.Note to sales.Note;      # an entity that changes module
 ```
 
 `alter @table("tb_customer") entity Customer;` restates the `@table` of an entity and renames the table. Its `@primary`,
-`@unique` and `@check` are changed only by `add` and `remove`.
+`@unique` and `@check` are changed only by `add` and `remove`. An `alter entity` or `alter module` **without** `@table` or
+`@schema` leaves them as they are; `remove @table;` and `remove @schema;` go back to the derived name.
 
 On SQLite, which has no schemas, each of these renames tables (`ALTER TABLE "app.note" RENAME TO "sales.note"`), and
 `@schema` alone changes nothing where the table name does not hold it.
@@ -217,8 +236,8 @@ alter entity Customer {
 }
 ```
 
-`alter` **restates the whole member**: type, optionality and every annotation. An annotation left out is removed. This is how
-a member constraint is added or removed. It is what `create` writes and what a reader sees: the member as it now is.
+`alter` **restates the whole member**: type, optionality, `@column` and every constraint over that member alone, however the
+schema wrote it. One left out is removed. This is how a member constraint is added or removed. It is what `create` writes and what a reader sees: the member as it now is.
 
 | Restated difference | What runs |
 | --- | --- |
@@ -245,7 +264,9 @@ alter entity Invoice {
 }
 ```
 
-A constraint is found by what it says, or by `name:`. `remove`, not `drop`: a constraint is a rule, not data, and removing
+`@unique` and `@primary` are found by their members, a `@check` by its name. `remove constraint "…"` means **if it is
+there**: it is for constraints that may exist in some databases only; where the model holds one of that name, it leaves the
+model too. `remove`, not `drop`: a constraint is a rule, not data, and removing
 it destroys nothing. So `drop` stays the one word that deletes, and `create` may write `remove` as a plain statement (Q3).
 
 ### References
@@ -286,19 +307,22 @@ rename entity Customer to Client;
 
 `keep` of a member:
 
-- the column, its data, its constraints and its foreign key stay;
+- the column and its data stay, and so do a `@unique` over it alone and its foreign key;
 - a required column loses `NOT NULL`, or every new insert would fail. PostgreSQL: `ALTER COLUMN … DROP NOT NULL`. SQLite:
   the same statement, which SQLite has since 3.53.0; the library used by the provider reported 3.54.0 in a probe, and ran it
   with data in the table. No rebuild is needed;
+- **every `@check` that names it, and every `@unique` over it and other members, is removed**, as part of `keep`. They are
+  rules the schema can no longer state, and they can refuse new rows: `@check(phone is not null || email is not null)` would
+  refuse every insert without an email once `phone` is no longer written. No data goes with them;
 - **when the tool cannot**: a column of the primary key cannot be nullable (PostgreSQL: `42P16`). That is a change of key,
   which `create` writes as `declare … todo`, not as `keep`. A hand-written `keep` of a key member is error `ORM186`;
-- a column that keeps a `@unique` with other members, a `@check` with a live member, or a foreign key, keeps them. `NULL`
-  passes all three, so inserts work. `create` warns in a comment when a kept constraint can still refuse something the
-  application does: a foreign key of a kept column or table **blocks the delete of the rows it refers to** (Q4).
+- the foreign key of a kept column or table **blocks the delete of the rows it refers to** (Q4); `create` says so in a
+  comment.
 
 `keep entity` leaves the table as it is. `keep module` leaves the database schema; its entities are each kept first.
 
-`restore` brings a kept thing back, with its data:
+`restore` brings a kept thing back, with its data. A required member comes back with `= value` for the rows written
+meanwhile, which hold `NULL`:
 
 ```goodbql
 restore notes: String?;       # in an entity
@@ -338,10 +362,13 @@ A required member added to a table with rows has no value for them (PostgreSQL: 
 ```goodbql
 alter entity Customer {
   add phone: String = "";                  # existing rows get "", new rows must give a value
-  add @unique code: String = todo;         # `todo`: the file does not build or apply until a person decides
+  add code: String = todo;                 # `todo`: the file does not build or apply until a person decides
   add active: Bool;                        # no value: valid; `apply` fails if the table has rows
 }
 ```
+
+One value cannot fill a `@unique` member of two rows. There `create` writes the three steps: add it optional, a `todo` for
+the statement that fills it, and `alter` to required.
 
 The value fills the rows that exist and leaves **no default** in the database: PostgreSQL adds with `DEFAULT` and drops it;
 SQLite adds the column nullable, updates and sets `NOT NULL`. A `@concurrency` member starts at 0 as today. For a value that
@@ -436,6 +463,8 @@ sql(postgres) { CREATE INDEX CONCURRENTLY customer_email_idx ON app.customer (em
 
 - It holds `sql` blocks only, **one statement in each** (`ORM197`): PostgreSQL runs several statements sent together as one
   implicit transaction.
+- The database lock is one of a session (`pg_advisory_lock`) for the whole file: the lock used elsewhere lasts as long as a
+  transaction, and two processes would otherwise run the file at once.
 - Its history row is written after the last one. If a statement fails, the earlier ones stay, and the next `apply` runs the
   file from the top, so each statement has to bear running twice. A failed `CONCURRENTLY` build leaves an invalid index,
   which `IF NOT EXISTS` would accept: hence the drop before the create.
@@ -490,12 +519,16 @@ The model must be complete for every entity a data statement touches, and at the
 | Required → optional; wider type; looser constraint | As it is | `alter x: T?;` |
 | Constraint removed | As it is | `alter` of the member, or `remove @…;` |
 | Member, entity or module gone | As it is, **as `keep`** | `keep x;` plus `// drop x;` |
-| Kept member back in the schema, same type | As it is, commented warning | `restore x: T;` |
+| Kept member back, optional, same type | As it is, commented warning | `restore x: T?;` |
+| Kept member back, required | With `= todo` | `restore x: T = todo;` |
+| Kept entity or module back | As it is, commented warning | `restore entity E;`, then `alter` for what differs |
+| Kept member back with a type that does not widen | **Cannot write** | `declare` skeleton |
 | `@column`, `@table`, `@schema` changed (same member or entity name) | As it is | `alter …` (renames in the database) |
 | `@unique`, `@check`, a narrower bound, a new required reference over a table that exists | With a warning comment | it may fail on existing rows |
 | One name gone and one added of the same type | `add` and `keep`, with a commented suggestion | `// rename mail to email;` |
 | The same, when both use **one column** (`@column`) | `todo` and a commented `rename` | `add` and `keep` of one column cannot run |
 | Required member added to an entity that exists; optional → required | With `= todo` | the value for existing rows |
+| New `@unique` required member on an entity that exists | With `todo` | add optional, fill, require |
 | Type that does not widen; key added, removed or changed | **Cannot write**: `declare` skeleton with `todo` | every statement that depends on it is **inside** the same `declare` |
 | Text of `sql`, data statements, indexes | Never | a person writes them |
 
@@ -511,6 +544,9 @@ declare {
   todo;
 }
 ```
+
+A new entity whose table is that of a kept one is `ORM186`. In a migration `CREATE TABLE` has no `IF NOT EXISTS`: a table
+that is already in a database makes it fail instead of being adopted with its data.
 
 ## Warnings and errors over existing rows
 
@@ -532,9 +568,11 @@ the identity of an old file to the lexer of the day.
 
 ```text
 goodb-migrations 1 naming=snake_case
-create_shop sha256:3f9a…
-add_email sha256:b41c…
+create_shop sha256:3f9a… 1
+add_email sha256:b41c… 1
 ```
+
+The header gives the version of the lock file; each line ends with the version of the language its file was written in.
 
 - `create` appends a line. Two branches that each append give a Git conflict there (checked with two branches, and also for
   an edit of the last line against an append). No `merge=union` for this file.
@@ -553,7 +591,7 @@ goodb migration rebase --onto main
 ```
 
 `rebase` reads the lock of `main` from Git, takes as "mine" every file it does not list, numbers those after the others,
-replays everything, and only then renames the files and writes the lock. If the replay fails it names both files and the
+replays everything (it reads no schema and builds nothing), and only then renames the files and writes the lock. If the replay fails it names both files and the
 lines, and **changes nothing**:
 
 ```text
@@ -587,8 +625,8 @@ The number is never stored: a developer who applied `0002_add_email` and then re
   renamed and what to run (`mark old --forget`, `mark new --applied`).
 - **Order.** After a rebase, this database may have `add_email` already and get `add_phone` (now before it) later. The
   replay checked file order, not this one. So `apply` first replays in **this database's order** (history by position, then
-  pending) and refuses with `ORM192` if that fails or ends in another schema than file order. Data statements that run in
-  another order than the files are reported as a warning. The remedy for a development database is to create it again.
+  pending) and refuses with `ORM192` if that fails or ends in another schema than file order. Data statements and `sql` that run in
+  another order than the files are reported as a warning, since the replay does not see what they do. The remedy for a development database is to create it again.
 
 ## Commands
 
@@ -596,7 +634,7 @@ The number is never stored: a developer who applied `0002_add_email` and then re
 | --- | --- | --- |
 | `migration create [--name n]` | Writes the next file and the lock line | Project |
 | `migration apply` | Runs what is pending | Database |
-| `migration status` | `UpToDate`, `Pending`, `Drift`, `Diverged`; lists kept | Database; project for drift |
+| `migration status [--check]` | `UpToDate`, or each of `Pending`, `Drift`, `Diverged` that holds; lists kept | Database for pending and diverged; project for drift |
 | `migration script --provider p [--from n] [--to n]` | SQL for one database | Files only |
 | `migration rebase [--onto ref]` | Renumbers after another branch | Files, Git |
 | `migration lock` | Rewrites the hashes of the lock | Files |
@@ -605,27 +643,38 @@ The number is never stored: a developer who applied `0002_add_email` and then re
 
 `dry-run` is replaced by `script`.
 
+`status` without a connection reports drift and the state of the files, which is what CI needs. It ends with 1 when
+`Diverged`, and with `--check` also when `Pending` or `Drift`.
+
 ### `script`
 
-One block per migration, with its insert into the history, for those who apply with another tool. `status` then works.
+For those who apply with another tool. `status` then works. The script creates the history table if it is not there, and has
+one block per migration:
 
 ```sql
 -- 0002_add_email  sha256:b41c…
 BEGIN;
+DO $goodb$ BEGIN IF NOT EXISTS (SELECT 1 FROM "goodb_migration_history" WHERE "name" = 'create_shop')
+  THEN RAISE EXCEPTION 'create_shop has to be applied first'; END IF; END $goodb$;
 INSERT INTO "goodb_migration_history" (…) VALUES ('add_email', 'sha256:b41c…', …, 'script', '…');
 ALTER TABLE "app"."customer" ADD COLUMN "email" text;
 COMMIT;
 ```
 
-The insert comes **first**: run twice, it violates the primary key, the transaction is aborted and nothing else in it takes
-effect. SQLite does not abort a transaction that way, so its script states that it must be run with `sqlite3 -bail`. A
-script cannot look into a database, so it cannot write a SQLite table rebuild (below).
+The guard and the insert come **first**. Without the migration before it, or run a second time, the block fails at once, the
+transaction is aborted and nothing else in it takes effect, even in a tool that goes on after an error.
+
+SQLite does not abort a transaction that way, so its script says in a header that it must be run with `sqlite3 -bail`. It also
+says when it needs the collation `goodb_decimal`, which the Goodb provider registers and the plain `sqlite3` shell does not
+have: a `Decimal` column fails there, and `-bail` stops. A migration `without transaction` is written without `BEGIN`, with
+its insert last. A script cannot look into a database, so it cannot write a SQLite table rebuild (below).
 
 ## SQLite
 
 `apply` supports SQLite in this feature. The library the provider ships has `ADD COLUMN`, `DROP COLUMN` with restrictions,
 `RENAME`, `SET`/`DROP NOT NULL` and `ADD`/`DROP CONSTRAINT` for checks. It cannot add or remove a primary key, `unique` or
-foreign key, change a type, or drop a column that one of those names.
+foreign key of an existing column, change a type, or drop a column that one of those names. A new optional reference needs
+no rebuild (`ADD COLUMN … REFERENCES`).
 
 **The tool rebuilds the table** for those, by the
 [twelve steps](https://www.sqlite.org/lang_altertable.html#otheralter): foreign keys off **before** the transaction (the
@@ -635,8 +684,9 @@ pragma does nothing inside one), new table, copy, drop, rename, `foreign_key_che
 steps by hand. *Why with care*: in a probe, dropping a referenced table with foreign keys on **deleted the rows** of a child
 with `ON DELETE CASCADE`, and `defer_foreign_keys` made the commit fail. Guards:
 
-- before rebuilding, the columns of the real table are compared with the replayed schema; a column the files do not know
-  means refuse (`ORM199`), because the rebuild would lose it;
+- before rebuilding, the real table is compared with the replayed schema: its columns with their types, defaults and
+  collations, and the constraints in its `CREATE TABLE` text. Anything the files do not know means refuse (`ORM199`),
+  because the rebuild would lose it;
 - indexes and triggers of the table are read from `sqlite_schema` and created again; one that cannot be (it names a dropped
   column), or a view over the table, means refuse (`ORM199`) and roll back;
 - foreign keys are turned on again in all cases;
@@ -658,10 +708,11 @@ foreign key depends on.
 
 ## The version of the language
 
-The header of the lock, `goodb-migrations 1`, is the version. Rules that keep it small and old files working:
+Each line of the lock ends with the version of the language of its file, 1 today. A file keeps its number for ever, and is
+read by the rules of that number. Rules that keep the language small and old files working:
 
 1. The language **only grows**. A statement or word never changes meaning and is never removed.
-2. **Derivation of names** (constraints, columns, shortening at 63 bytes, numbering) is part of the version. Golden tests
+2. **Derivation of names** (constraints, columns, shortening at 63 bytes, numbering) is part of the version of the file. Golden tests
    over a fixture directory fail when a change of the generator would give an old file other names.
 3. A tool that meets a higher number, or a statement it does not know, refuses (`ORM198`) and says to update.
 4. No variables, conditions, loops, imports or macros. Whatever needs them is `sql`.
@@ -786,10 +837,15 @@ create entity Note {
 }
 
 alter entity Customer {
-  // Is `email` the old `mail`? Then replace the next two lines with:  rename mail to email;
-  add @unique email: String = todo;
+  // Is `email` the old `mail`? Then replace this block and what follows with:  rename mail to email;
+  // One value cannot fill a unique member: fill it, then require it.
+  add @unique email: String?;
   keep mail;
 }
+
+todo;
+
+alter entity Customer { alter @unique email: String; }
 ```
 
 (`notes` is kept already, so it is not mentioned again.) Bruno edits:
@@ -847,7 +903,7 @@ CONFLICT (content): Merge conflict in migrations/migrations.lock
 ```text
 $ goodb migration rebase --onto main
 0005_add_nickname is now 0006_add_nickname.
-migrations.lock was written again. 6 migrations replay, and give the schema of the project.
+migrations.lock was written again. 6 migrations replay. Run 'goodb migration status' to compare them with the schema.
 ```
 
 On Davi's database `status` says `Pending: add_mobile`. `add_nickname` is recorded by name, so it does not run again.
@@ -861,7 +917,7 @@ Had both added `phone`, `rebase` would have stopped with `ORM186`, named the two
 | Piece today | Fate |
 | --- | --- |
 | `SchemaDiffer` | **Replaced**: it compares database snapshots and returns operations. The new comparison is between two models and returns **statements**. Its rules (order of drops, names that change hands, keys and repeated `unique`) move there and into SQL generation |
-| Neutral operations (`MigrationOperation`) | **Stay**, internal, as the step between a statement and SQL. New: alter column, rename table and column, drop schema, fill, raw SQL, data. Their JSON attributes go |
+| Neutral operations (`MigrationOperation`) | **Stay**, moved from `Abstractions` into `Goodb.Migrations` as internal types, as the step between a statement and SQL. New: alter column, rename table and column, drop schema, fill, raw SQL, data. Their JSON attributes go |
 | DDL renderers (PostgreSQL, SQLite) | **Stay**, extended; the SQLite rebuild is new. Their type maps merge with the generator's, which they copy today |
 | `MigrationRunner` | **Stays** in shape (refuse, lock, one transaction per migration, report what was applied), rewritten around names |
 | Database lock (`LockSchemaAsync`) | **Stays** |
@@ -870,7 +926,7 @@ Had both added `phone`, `rebase` would have stopped with `ORM186`, named the two
 | `MigrationArtifact`, `MigrationJson`, `MigrationChain` (parent hash, post snapshot) | **Removed**, no converter |
 | `goodb_migration_history` | New shape |
 | `IMigrationStore`, `MigrationRecord` in `Abstractions` | Removed: nothing implements the port |
-| `SchemaSnapshot` in generated code | **Stays**, and gains module, entity and member names and the naming convention, so that the compiled project can be compared with the replay |
+| `SchemaSnapshot` in generated code | **Stays**, and gains the text of the `.goql` files and the naming convention, so that the compiled project can be compared with the replay |
 
 `goodb migration create` never worked from the command line. The API `MigrationRunner.Create` did, and
 `docs/guides/existing-databases.md` tells readers to use it, so someone may hold JSON artifacts; the owner's decision is that
@@ -958,3 +1014,4 @@ database; indexes, `@default` and `@generated` in the schema language; databases
 | Q11 | A required member on an entity that exists gets `= todo` even while every table is empty in development | Accept: delete `= todo`. A value invented by the tool is worse |
 | Q12 | Data statements in a second phase, after 016 and 025 are in `main`? | Yes; `sql` serves until then |
 | Q13 | Does `create` need `--empty`, to start a hand-written migration? | Yes: it writes the number, the `module` line and the lock line |
+| Q14 | `create` reads the schema from the compiled project (which carries the `.goql` text), as `fix/tool-reads-the-schema` does, so a project whose C# no longer compiles after a schema change has to be fixed first. Read the files of the project directly instead? | Keep the compiled project: it is what finds schemas that come in packages |
