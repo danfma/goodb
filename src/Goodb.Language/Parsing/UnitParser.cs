@@ -1809,7 +1809,7 @@ internal sealed partial class UnitParser
         // 'when' may go on, so no optional parameter of the clause is missing yet.
         if (guards.Count > 0 && Current.Kind == TokenKind.EndOfFile)
         {
-            _end = new CutShortEnd(first.Start, int.MaxValue, null);
+            _end = CutShortEnd.OptionalGuardMayFollow(first.Start);
         }
 
         filters.Add(
@@ -1841,7 +1841,7 @@ internal sealed partial class UnitParser
 
         if (Current.Kind == TokenKind.EndOfFile)
         {
-            _end = new CutShortEnd(location.TextSpan.Start, int.MaxValue, null);
+            _end = CutShortEnd.OptionalGuardMayFollow(location.TextSpan.Start);
         }
 
         return new PageBound(
@@ -2646,6 +2646,7 @@ internal sealed partial class UnitParser
     private Expression? ParseExpression()
     {
         var from = Current.Start;
+
         var parser = new ExpressionParser(
             _filePath,
             _tokens,

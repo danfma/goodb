@@ -50,7 +50,14 @@ internal static class CommandStatements
                 table,
                 written.Select(x => x.Column).ToList(),
                 written.Select(x => x.Value).ToList(),
-                ReturningColumns(shape!, entity, convention),
+                ReturningColumns(
+                    shape
+                        ?? throw new System.InvalidOperationException(
+                            "An insert returns a row, so its plan has a shape."
+                        ),
+                    entity,
+                    convention
+                ),
                 Resolution(cmd, entity, convention, translated)
             )
             {

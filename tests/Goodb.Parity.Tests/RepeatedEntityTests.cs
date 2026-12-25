@@ -9,6 +9,13 @@ namespace Goodb.Parity.Tests;
 // Feature 036: an entity that two files declare is reported once, and nothing that only follows from it is.
 public sealed class RepeatedEntityTests
 {
+    private static readonly ProjectSettings Settings = new(
+        "",
+        "",
+        NamingConvention.SnakeCase,
+        default
+    );
+
     // The list is in the second file, beside an element that the first file declares too.
     private const string Shelved = """
         module app;
@@ -49,13 +56,6 @@ public sealed class RepeatedEntityTests
 
         await Assert.That(Both(files)).IsEquivalentTo(["ORM013", "ORM013"]);
     }
-
-    private static readonly ProjectSettings Settings = new(
-        "",
-        "",
-        NamingConvention.SnakeCase,
-        default
-    );
 
     [Test]
     [Arguments("entity Chapter { @primary id: Int; position: Int; }")]

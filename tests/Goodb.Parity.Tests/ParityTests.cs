@@ -204,6 +204,7 @@ public sealed class ParityTests
         await Assert
             .That(Reports.OfTheLibrary(files, settings).Select(Id))
             .IsEquivalentTo(["ORM057"]);
+
         await AssertSame(files, settings);
     }
 
@@ -238,6 +239,7 @@ public sealed class ParityTests
         await Assert
             .That(Reports.OfTheLibrary(files, settings).Count(x => Id(x) == "ORM013"))
             .IsEqualTo(sharedTables);
+
         await AssertSame(files, settings);
     }
 
@@ -268,6 +270,7 @@ public sealed class ParityTests
         await Assert
             .That(Reports.OfTheUnitsOfBrokenFiles(files, settings).Select(Id))
             .IsEquivalentTo(["ORM011"]);
+
         await AssertSame(files, settings);
     }
 

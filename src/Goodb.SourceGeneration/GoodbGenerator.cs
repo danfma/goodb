@@ -248,6 +248,12 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         MigrationChecks.Register(context, config);
 
+        // Gathered once for every file of units.
+        var entities = schemas
+            .Collect()
+            .Combine(config)
+            .Select(static (pair, _) => new ProjectEntities(pair.Left, pair.Right));
+
         // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
         var queries = namedFiles
@@ -256,10 +262,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .WithTrackingName(TrackingNames.ParseQueries);
 
         context.RegisterSourceOutput(
-            queries.Combine(schemas.Collect()).Combine(config).Combine(sharedNames),
+            queries.Combine(entities).Combine(sharedNames),
             static (productionContext, pair) =>
             {
-                var (((queryFile, allSchemas), generatorConfig), shared) = pair;
+                var ((queryFile, projectEntities), shared) = pair;
+                var generatorConfig = projectEntities.Settings;
 
                 foreach (var diagnostic in queryFile.Diagnostics)
                 {
@@ -276,9 +283,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     queryFile.ModuleName
                 );
 
-                var judged = OfWholeFile(
-                    QueryJudge.Judge(queryFile, new ProjectEntities(allSchemas, generatorConfig))
-                );
+                var judged = OfWholeFile(QueryJudge.Judge(queryFile, projectEntities));
 
                 foreach (var diagnostic in judged.Diagnostics)
                 {
@@ -364,10 +369,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .WithTrackingName(TrackingNames.ParseCommands);
 
         context.RegisterSourceOutput(
-            commands.Combine(schemas.Collect()).Combine(config).Combine(sharedNames),
+            commands.Combine(entities).Combine(sharedNames),
             static (productionContext, pair) =>
             {
-                var (((commandFile, allSchemas), generatorConfig), shared) = pair;
+                var ((commandFile, projectEntities), shared) = pair;
+                var generatorConfig = projectEntities.Settings;
 
                 foreach (var diagnostic in commandFile.Diagnostics)
                 {
@@ -384,12 +390,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     commandFile.ModuleName
                 );
 
-                var judged = OfWholeFile(
-                    MutationJudge.Judge(
-                        commandFile,
-                        new ProjectEntities(allSchemas, generatorConfig)
-                    )
-                );
+                var judged = OfWholeFile(MutationJudge.Judge(commandFile, projectEntities));
 
                 foreach (var diagnostic in judged.Diagnostics)
                 {

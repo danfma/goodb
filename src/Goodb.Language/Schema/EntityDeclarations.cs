@@ -17,8 +17,8 @@ internal static class EntityDeclarations
     /// <summary>What the declarations of every file say wrong together.</summary>
     public static IEnumerable<DiagnosticInfo> Clashes(
         IReadOnlyList<SchemaModel> schemas,
-        ProjectSettings config
-    ) => ClashesInTheDatabase(schemas, config.Naming).Concat(SharingAType(schemas, config));
+        ProjectSettings settings
+    ) => ClashesInTheDatabase(schemas, settings.Naming).Concat(SharingAType(schemas, settings));
 
     /// <summary>
     /// What the declarations of every file say wrong together of the database alone, whatever types are generated for
@@ -145,14 +145,14 @@ internal static class EntityDeclarations
     /// </summary>
     public static IEnumerable<DiagnosticInfo> SharingAType(
         IEnumerable<SchemaModel> schemas,
-        ProjectSettings config
+        ProjectSettings settings
     ) =>
         Concrete(schemas)
             .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))
             .Select(x => x.First())
             .GroupBy(x =>
                 (
-                    Namespace: config.NamespaceOf(x.Schema.FilePath, x.Schema.ModuleName),
+                    Namespace: settings.NamespaceOf(x.Schema.FilePath, x.Schema.ModuleName),
                     x.Entity.Name
                 )
             )

@@ -14,7 +14,7 @@ namespace Goodb.SourceGeneration.Units;
 /// <param name="Entity">The entity it is about, as written.</param>
 /// <param name="EntityLocation">Where that entity is named.</param>
 /// <param name="Unfinished">What the parser could not take of it.</param>
-/// <param name="IsWhole">Whether what the parser took of it is all that it writes, so that it may have a plan.</param>
+/// <param name="IsWhole">Whether what the parser took of its statements is all that they write.</param>
 internal sealed record UnitSubject(
     string Name,
     string Entity,
@@ -97,7 +97,7 @@ internal static class UnitJudging
 
             diagnostics.AddRange(found.Where(x => !subject.Unfinished.Explains(x)));
 
-            if (planned is not null && subject.IsWhole)
+            if (planned is not null && subject.IsWhole && subject.Unfinished.IsNothing)
             {
                 passed.Add(planned);
             }
