@@ -23,6 +23,9 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 {
     protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
 
+    /// <summary>Whether an expression here can aggregate a collection, which a message can then advise.</summary>
+    protected virtual bool ReadsCollections => false;
+
     /// <summary>Whether a text literal may stand for a date, a time or a UUID, which the database then parses.</summary>
     public virtual bool DatabaseParsesText => false;
 
@@ -158,9 +161,6 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         Diagnostics.Add(
             new DiagnosticInfo(descriptor, location, new EquatableArray<string>(arguments))
         );
-
-    /// <summary>Whether an expression here can aggregate a collection, which a message can then advise.</summary>
-    protected virtual bool ReadsCollections => false;
 
     /// <summary>Reports the segment at which a path of <paramref name="name"/> stops resolving.</summary>
     protected void ReportPath(NameExpression name, NavigationFailure failure, string unitName)
