@@ -14,6 +14,14 @@ internal sealed class BrokenTypeUses
 
     public void Record() => Count++;
 
+    public void RecordIfBroken(AliasMeaning meaning)
+    {
+        if (meaning is AliasMeaning.Broken)
+        {
+            Record();
+        }
+    }
+
     public void DeclareBrokenScalar(string name) => _scalars.Add(name);
 
     public void RecordIfBrokenScalar(string type)

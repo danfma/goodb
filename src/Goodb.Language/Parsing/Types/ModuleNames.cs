@@ -32,5 +32,20 @@ internal sealed record ModuleNames(
             new EquatableArray<string>([])
         );
 
-    public ModuleAlias? Find(string name) => Aliases.FirstOrDefault(x => x.Name == name);
+    /// <summary>What a written type name means among the aliases.</summary>
+    public AliasMeaning Resolve(string written) =>
+        Aliases.FirstOrDefault(x => x.Name == written) switch
+        {
+            null => new AliasMeaning.None(),
+            { Type: null } => new AliasMeaning.Broken(),
+            { Type: { IsCollection: true } collection } => new AliasMeaning.OfCollection(
+                written,
+                collection
+            ),
+            { Type: { } type, IsEntity: var isEntity } => new AliasMeaning.OfType(
+                written,
+                type.Name,
+                isEntity
+            ),
+        };
 }

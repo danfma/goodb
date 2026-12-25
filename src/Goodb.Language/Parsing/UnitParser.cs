@@ -1314,13 +1314,16 @@ internal sealed partial class UnitParser
 
         // An alias of a `List` is the `List` it names (035).
         var wholeName = Current.Text;
-        var whole = AliasedType(wholeName);
-
-        if (whole is { IsCollection: true, Kind: ReferenceKind.List })
+        if (
+            ResolveOrAbandon(wholeName) is AliasMeaning.OfCollection
+            {
+                Collection: { Kind: ReferenceKind.List } list
+            }
+        )
         {
             _pos++;
 
-            return ValueParameter(name, whole.Name, isOptional, isList: true, wholeName);
+            return ValueParameter(name, list.Name, isOptional, isList: true, wholeName);
         }
 
         var isList = Current.Text == "List" && Peek().Kind == TokenKind.LeftAngle;
@@ -1337,7 +1340,7 @@ internal sealed partial class UnitParser
         }
 
         var written = Current.Text;
-        var dslType = AliasedType(written) is { IsCollection: false } type ? type.Name : written;
+        var dslType = ResolveOrAbandon(written) is AliasMeaning.OfType type ? type.Type : written;
         _pos++;
 
         var parameter = ValueParameter(name, dslType, isOptional, isList, written);
@@ -1373,19 +1376,19 @@ internal sealed partial class UnitParser
         return new QueryParameter(name, dslType, clrType, isOptional, isList);
     }
 
-    // What a name stands for, when it is an alias. A broken one gives up the unit.
-    private TypeReference? AliasedType(string written)
+    // What a type name means. A broken alias gives up the unit.
+    private AliasMeaning ResolveOrAbandon(string written)
     {
-        var alias = _names.Find(written);
-        _isAbandoned |= alias is { Type: null };
+        var meaning = _names.Resolve(written);
+        _isAbandoned |= meaning is AliasMeaning.Broken;
 
-        return alias?.Type;
+        return meaning;
     }
 
     // The entity that a unit names, through an alias of it.
     private string EntityNamed(string written) =>
-        AliasedType(written) is { } type && _names.Find(written) is { IsEntity: true }
-            ? type.Name
+        ResolveOrAbandon(written) is AliasMeaning.OfType { IsEntity: true } alias
+            ? alias.Type
             : written;
 
     // The generated method declares the parameters as written, so what C# cannot declare is refused here.

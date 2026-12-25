@@ -238,19 +238,6 @@ internal sealed class SchemaParser
         DeclarationAnnotations.Read(_tokens, annotations, target);
     }
 
-    // The alias that a type is written with, if it is one.
-    private ModuleAlias? AliasOf(string written)
-    {
-        var alias = _names.Find(written);
-
-        if (alias is { Type: null })
-        {
-            _brokenTypes.Record();
-        }
-
-        return alias;
-    }
-
     // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' (annotation* member)* '}'
     private EntityModel? ParseEntity(IReadOnlyList<Annotation> annotations, EntityKind kind)
     {
@@ -346,15 +333,18 @@ internal sealed class SchemaParser
 
             var written = _tokens.Advance().Text;
 
+            var meaning = _names.Resolve(written);
+            _brokenTypes.RecordIfBroken(meaning);
+
             // A broken alias is no base at all; one of a collection is as unknown as its name.
-            switch (AliasOf(written))
+            switch (meaning)
             {
-                case null:
-                case { Type.IsCollection: true }:
+                case AliasMeaning.None:
+                case AliasMeaning.OfCollection:
                     extends.Add(written);
                     break;
-                case { Type: { } type }:
-                    extends.Add(type.Name);
+                case AliasMeaning.OfType alias:
+                    extends.Add(alias.Type);
                     break;
             }
         } while (_tokens.Accept(TokenKind.Comma));
@@ -487,12 +477,15 @@ internal sealed class SchemaParser
         var written = baseToken.Text;
         var brokenBefore = _brokenTypes.Count;
 
+        var meaning = _names.Resolve(written);
+        _brokenTypes.RecordIfBroken(meaning);
+
         // A broken alias leaves the scalar a value, so that what has it says nothing more.
-        var baseType = AliasOf(written) switch
+        var baseType = meaning switch
         {
-            null or { Type.IsCollection: true } => written,
-            { Type: { } type } => type.Name,
-            _ => "String",
+            AliasMeaning.OfType alias => alias.Type,
+            AliasMeaning.Broken => "String",
+            _ => written,
         };
 
         var target = new AnnotationTarget(DeclarationKind.Scalar, name);
@@ -566,19 +559,19 @@ internal sealed class SchemaParser
             return;
         }
 
-        if (
-            _tokens.Current.Kind == TokenKind.Identifier
-            && AliasOf(_tokens.Current.Text) is { } alias
-        )
+        if (_tokens.Current.Kind == TokenKind.Identifier)
         {
-            if (alias.Type is null)
+            var meaning = _names.Resolve(_tokens.Current.Text);
+            _brokenTypes.RecordIfBroken(meaning);
+
+            if (meaning is AliasMeaning.Broken)
             {
                 _tokens.SkipStatement();
 
                 return;
             }
 
-            if (alias.Type.IsCollection)
+            if (meaning is AliasMeaning.OfCollection alias)
             {
                 var aliased = _collections.ReadAliased(nameToken, alias);
                 EndCollection(entity, aliased, annotations, members);
