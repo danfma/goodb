@@ -177,6 +177,28 @@ public sealed class DeclarationClashTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // A check is a name of its table alone, in one file as in two.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task One_check_name_on_two_tables_is_accepted_wherever_they_are_declared(
+        bool inOneFile
+    )
+    {
+        const string body = """
+             { id: Int { constraint primary; } n: Int; constraint check (n > 0) as positive; }
+            """;
+
+        var result = inOneFile
+            ? Run(new TestAdditionalText("schema/one.goql", $"module app; entity A{body} entity B{body}"))
+            : Run(
+                new("schema/one.goql", "module app; entity A" + body),
+                new("schema/two.goql", "module app; entity B" + body)
+            );
+
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>
         GeneratorTestHarness
             .CreateDriver(files)

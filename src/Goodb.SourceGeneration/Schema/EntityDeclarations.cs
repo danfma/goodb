@@ -61,7 +61,7 @@ internal static class EntityDeclarations
     /// <summary>
     /// ORM013 for entities that become one table on either database. On SQLite, which has no schemas, a table is named
     /// <c>{schema}.{entity}</c> unless <c>db("…")</c> names it, and the case of ASCII letters is ignored; on
-    /// PostgreSQL it is its schema and its name.
+    /// PostgreSQL it is its schema and its name, as far as PostgreSQL keeps it.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> SharingATable(
         IEnumerable<SchemaModel> schemas,
@@ -77,7 +77,7 @@ internal static class EntityDeclarations
 
         // Those that clash on SQLite too are told once.
         var onPostgreSqlAlone = tables
-            .GroupBy(x => (x.Table.Schema, x.Table.Name))
+            .GroupBy(x => (x.Table.Schema, Name: ConstraintNames.AsStored(x.Table.Name)))
             .Where(x => x.Count() > 1)
             .Where(x => !onSqlite.Any(clash => !x.Except(clash).Any()));
 

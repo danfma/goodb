@@ -65,6 +65,27 @@ public sealed class ConstraintNameConformanceTests
     }
 
     [Test]
+    public async Task A_key_of_a_table_with_the_longest_name_is_created_and_holds()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+            await session.AddLongest(1);
+
+            return
+            [
+                await Outcome(async () => await session.AddLongest(1)),
+                await Outcome(async () => await session.AddLongest(2)),
+            ];
+        });
+
+        var expected = new[] { "refused", "accepted" };
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
     public async Task A_constraint_under_its_cut_name_is_renamed_rather_than_created_again()
     {
         await using var database = await MigratedDatabase.StartAsync();

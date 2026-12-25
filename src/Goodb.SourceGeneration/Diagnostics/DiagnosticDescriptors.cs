@@ -207,16 +207,6 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>Two constraints in the same module request the same <c>as</c> name (012 FR-005/SC-003).</summary>
-    public static readonly DiagnosticDescriptor DuplicateConstraintName = new(
-        id: "ORM032",
-        title: "Duplicate constraint name",
-        messageFormat: "Constraint name '{0}' is declared more than once",
-        category: Category,
-        defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
-
     /// <summary>A scalar type extends an unknown or non-scalar base (012 FR-007).</summary>
     public static readonly DiagnosticDescriptor UnknownScalarBase = new(
         id: "ORM033",

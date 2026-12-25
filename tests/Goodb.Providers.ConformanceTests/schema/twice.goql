@@ -17,3 +17,42 @@ entity Booking {
 mutation add_booking(id: Int, nights: Int, guests: Int, code: Int) {
   insert Booking b { b.id = id b.nights = nights b.guests = guests b.code = code }
 }
+
+# A key that is named on its member.
+entity Pass {
+  id: Int { constraint primary as pass_identity; }
+}
+
+mutation add_pass(id: Int) { insert Pass p { p.id = id } }
+
+# A unique constraint that repeats the key.
+entity Ticket {
+  id: Int { constraint primary; constraint unique; }
+}
+
+# A name written for a generated one, and a name written for a unique constraint that repeats the key.
+entity Seat {
+  id: Int { constraint primary; constraint unique as seat_identity; }
+  row: Int;
+  constraint check (row > 0);
+  constraint check (row < 9) as seat_check;
+}
+
+mutation add_seat(id: Int, row: Int) { insert Seat s { s.id = id s.row = row } }
+
+# A check is a name of its table alone.
+entity Purchase {
+  id: Int { constraint primary; }
+  amount: Int;
+  constraint check (amount > 0) as positive;
+}
+
+entity Refund {
+  id: Int { constraint primary; }
+  amount: Int;
+  constraint check (amount > 0) as positive;
+}
+
+mutation add_purchase(id: Int, amount: Int) { insert Purchase p { p.id = id p.amount = amount } }
+
+mutation add_refund(id: Int, amount: Int) { insert Refund r { r.id = id r.amount = amount } }

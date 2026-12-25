@@ -9,9 +9,10 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Schema;
 
 /// <summary>
-/// ORM032 for two things of one module that would have one name in the database: its tables, unique constraints
-/// and primary keys share the names of a schema, and the constraints of a table share theirs. A database refuses
-/// the second one, or <c>IF NOT EXISTS</c> leaves it out without a word.
+/// ORM032 for two things that would have one name in the database, whichever files declare them: every constraint
+/// counts in the names of its table, and tables, unique constraints and primary keys also share the names of their
+/// schema. A database refuses the second one, or <c>IF NOT EXISTS</c> leaves it out without a word. Names are compared
+/// as PostgreSQL keeps them and without regard to the case of letters, as SQLite does.
 /// </summary>
 internal static class RelationNameRules
 {
@@ -20,24 +21,28 @@ internal static class RelationNameRules
         NamingConvention convention
     )
     {
-        var names = EntityDeclarations
+        var relations = EntityDeclarations
             .FirstOfEach(schemas)
             .Where(x => x.IsValid)
             .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
-            .SelectMany(schema => Named(schema, convention))
-            .ToList();
+            .SelectMany(schema => Named(schema, convention));
 
         var seen = new Dictionary<string, Relation>(SqliteNameComparer.Instance);
 
-        foreach (var relation in names)
+        foreach (var relation in relations)
         {
-            if (!seen.TryGetValue(relation.Key, out var first))
+            var keys = relation.Keys().ToList();
+
+            var first = keys.Where(seen.ContainsKey)
+                .Select(x => seen[x])
+                .FirstOrDefault(x => !x.IsOneWith(relation));
+
+            foreach (var key in keys.Where(x => !seen.ContainsKey(x)))
             {
-                seen.Add(relation.Key, relation);
-                continue;
+                seen.Add(key, relation);
             }
 
-            if (first.Definition == relation.Definition || first.IsOfTheSameTableName(relation))
+            if (first is null)
             {
                 continue;
             }
@@ -75,13 +80,16 @@ internal static class RelationNameRules
     {
         var name = table.Table.Name;
         var constraints = table.TableConstraints ?? [];
+        var description = $"a constraint of '{entity.Name}'";
 
-        yield return Relation.InSchema(
+        Relation Of(string relationName, string definition, string said, RelationScope scope) =>
+            new(relationName, definition, said, scope, entity, table.Table);
+
+        yield return Of(
             name,
             $"table of {entity.Name}",
             $"the table of '{entity.Name}'",
-            entity,
-            table.Table
+            RelationScope.Schema
         );
 
         if (
@@ -89,83 +97,102 @@ internal static class RelationNameRules
             && constraints.All(x => x.Kind != ConstraintIrKind.PrimaryKey)
         )
         {
-            yield return Relation.InSchema(
-                name + "_pkey",
+            yield return Of(
+                ConstraintNames.OfColumnKey(name),
                 $"key of {entity.Name}",
                 $"the primary key of '{entity.Name}'",
-                entity,
-                table.Table
+                RelationScope.TableAndSchema
             );
         }
 
         for (var i = 0; i < constraints.Count; i++)
         {
             var constraint = constraints[i];
-            var description = $"a constraint of '{entity.Name}'";
 
-            yield return constraint.Kind switch
+            var relation = constraint.Kind switch
             {
                 // The same index twice is one index.
-                ConstraintIrKind.Unique => Relation.InSchema(
+                ConstraintIrKind.Unique => Of(
                     constraint.Name,
                     $"unique {entity.Name} {string.Join(",", constraint.Columns)}",
                     description,
-                    entity,
-                    table.Table
+                    RelationScope.TableAndSchema
                 ),
-                ConstraintIrKind.PrimaryKey => Relation.InSchema(
+                ConstraintIrKind.PrimaryKey => Of(
                     constraint.Name,
                     $"key of {entity.Name}",
                     description,
-                    entity,
-                    table.Table
+                    RelationScope.TableAndSchema
                 ),
-                _ => new Relation(
-                    table.Table.Schema
-                        + "\n"
-                        + entity.Name
-                        + "\n"
-                        + ConstraintNames.AsStored(constraint.Name),
+                _ => Of(
                     constraint.Name,
                     $"check {entity.Name} {i}",
                     description,
-                    entity.Name,
-                    name,
-                    entity.NameLocation
+                    RelationScope.Table
                 ),
             };
+
+            yield return relation with { IsWritten = constraint.IsNameWritten };
+        }
+
+        foreach (var key in table.ForeignKeys ?? [])
+        {
+            yield return Of(
+                key.Name,
+                $"foreign key {entity.Name} {key.Column}",
+                $"the foreign key of '{entity.Name}' over '{key.Column}'",
+                RelationScope.Table
+            );
         }
     }
 
+    [System.Flags]
+    private enum RelationScope
+    {
+        Table = 1,
+        Schema = 2,
+        TableAndSchema = Table | Schema,
+    }
+
     private sealed record Relation(
-        string Key,
         string Name,
         string Definition,
         string Description,
-        string Entity,
-        string Table,
-        LocationInfo? Location
+        RelationScope Scope,
+        EntityModel Entity,
+        TableRef Table
     )
     {
-        public static Relation InSchema(
-            string name,
-            string definition,
-            string description,
-            EntityModel entity,
-            TableRef table
-        ) =>
-            new(
-                table.Schema + "\n" + ConstraintNames.AsStored(name),
-                name,
-                definition,
-                description,
-                entity.Name,
-                table.Name,
-                entity.NameLocation
-            );
+        public bool IsWritten { get; init; }
 
-        // Two entities of one table name are ORM013, and so is all that follows from it.
-        public bool IsOfTheSameTableName(Relation other) =>
-            Entity != other.Entity && SqliteNameComparer.Instance.Equals(Table, other.Table);
+        public LocationInfo? Location => Entity.NameLocation;
+
+        // What the name has to be alone in.
+        public IEnumerable<string> Keys()
+        {
+            var stored = ConstraintNames.AsStored(Name);
+
+            if (Scope.HasFlag(RelationScope.Schema))
+            {
+                yield return $"{Table.Schema}\n{stored}";
+            }
+
+            if (Scope.HasFlag(RelationScope.Table))
+            {
+                yield return $"{Table.Schema}\n{ConstraintNames.AsStored(Table.Name)}\n{stored}";
+            }
+        }
+
+        // Whether the two need no report: they are one thing, or two entities are one table, which is ORM013 and so
+        // is all that follows from it. Two names written alike are always two.
+        public bool IsOneWith(Relation other) =>
+            (Definition == other.Definition && !(IsWritten && other.IsWritten))
+            || (
+                Entity.Name != other.Entity.Name
+                && SqliteNameComparer.Instance.Equals(
+                    ConstraintNames.AsStored(Table.Name),
+                    ConstraintNames.AsStored(other.Table.Name)
+                )
+            );
     }
 }

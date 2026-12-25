@@ -45,3 +45,10 @@ mutation add_revocation(id: Int, first: Int, second: Int) {
     r.approving_manager_secondary_code = second
   }
 }
+
+# A key of one column of a table with the longest name: PostgreSQL shortens the name of the table in `…_pkey`.
+entity LongestTable db("organization_membership_invitation_revocation_longest_table_abc") {
+  id: Int { constraint primary; }
+}
+
+mutation add_longest(id: Int) { insert LongestTable t { t.id = id } }
