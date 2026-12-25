@@ -5,7 +5,11 @@ namespace Goodb.Provider.PostgreSql;
 /// call runs on it, and never gives it back to the pool then: that call closes it when it ends. Each step is one
 /// atomic exchange, so a query pays no lock and no allocation for it.
 /// </summary>
-internal sealed class RunningCall
+/// <remarks>
+/// A struct, so that a session allocates nothing for it. It changes in place: its field is not to be read-only, and it
+/// is not to be copied.
+/// </remarks>
+internal struct RunningCall
 {
     private int _state;
 

@@ -13,7 +13,7 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
     // "goodb" in ASCII. Every version has to take the same key, so it must not change.
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(444234163298)";
 
-    private readonly RunningCall _running = new();
+    private RunningCall _running;
 
     private NpgsqlTransaction? _transaction;
 
