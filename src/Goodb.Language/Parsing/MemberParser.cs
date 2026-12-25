@@ -17,11 +17,11 @@ internal sealed record MemberSignature(
     Token Type,
     bool IsNullable,
     ScalarTypeModel? Scalar,
-    ModuleAlias? Alias = null
+    AliasMeaning.OfType? Alias = null
 )
 {
     /// <summary>The type the member has, whatever it is written with.</summary>
-    public string ResolvedType => Alias?.Type?.Name ?? Type.Text;
+    public string ResolvedType => Alias?.Type ?? Type.Text;
 
     public string ValueType => Scalar?.BaseDslType ?? ResolvedType;
 
@@ -108,11 +108,10 @@ internal sealed class MemberParser
 
         var type = _tokens.Advance();
         var isNullable = _tokens.Accept(TokenKind.Question);
-        var alias = _names.Find(type.Text);
+        // A broken alias and one of a collection are for who calls to tell apart, before the type is read.
+        var alias = _names.Resolve(type.Text) as AliasMeaning.OfType;
 
-        var scalar = _scalars.TryGetValue(alias?.Type?.Name ?? type.Text, out var found)
-            ? found
-            : null;
+        var scalar = _scalars.TryGetValue(alias?.Type ?? type.Text, out var found) ? found : null;
 
         return new MemberSignature(name, type, isNullable, scalar, alias);
     }
@@ -161,7 +160,7 @@ internal sealed class MemberParser
             {
                 IsGenerated = declared.IsGenerated,
                 Default = declared.Default,
-                Alias = signature.Alias?.Name,
+                Alias = signature.Alias?.Alias,
             };
 
             return new ValueMember(property);
@@ -199,7 +198,7 @@ internal sealed class MemberParser
             _tokens.LocationOf(signature.Name)
         )
         {
-            Alias = signature.Alias?.Name,
+            Alias = signature.Alias?.Alias,
         };
 
         return new ReferenceMember(reference);

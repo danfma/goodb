@@ -28,7 +28,7 @@ internal sealed class CollectionMemberReader(
             return null;
         }
 
-        var keyType = collection.Key is { } key ? TypeInside(key) : null;
+        var keyType = collection.Key is { } key ? TypeInside(key)?.Type : null;
 
         if (collection.Key is not null && keyType is null)
         {
@@ -49,20 +49,20 @@ internal sealed class CollectionMemberReader(
             collection.Element,
             collection.ToTypeReference() with
             {
-                Name = element,
+                Name = element.Type,
                 KeyType = keyType,
             },
-            names.Find(collection.Element.Text)?.Name
+            element.Alias
         );
 
         return new CollectionMember(reference, collection.First);
     }
 
-    /// <summary>The member whose type is <paramref name="alias"/>, which stands for a collection.</summary>
-    public CollectionMember ReadAliased(Token nameToken, ModuleAlias alias)
+    /// <summary>The member whose type is an alias of a collection.</summary>
+    public CollectionMember ReadAliased(Token nameToken, AliasMeaning.OfCollection alias)
     {
         var written = tokens.Advance();
-        var reference = CollectionOf(nameToken, written, alias.Type!, alias.Name);
+        var reference = CollectionOf(nameToken, written, alias.Collection, alias.Alias);
 
         return new CollectionMember(reference, written);
     }
@@ -129,18 +129,19 @@ internal sealed class CollectionMemberReader(
         };
     }
 
-    // The type of a key or of an element: a name, which a broken alias and an alias of a collection do not give.
-    private string? TypeInside(Token written)
+    // The type of a key or of an element, with the alias it is written with: a name, which a broken alias and an
+    // alias of a collection do not give.
+    private (string Type, string? Alias)? TypeInside(Token written)
     {
-        var alias = names.Find(written.Text);
+        var meaning = brokenTypes.ResolveRecording(names, written.Text);
 
-        switch (alias)
+        switch (meaning)
         {
-            case null:
-                return written.Text;
-            case { Type: { IsCollection: false } type }:
-                return type.Name;
-            case { Type: not null }:
+            case AliasMeaning.None:
+                return (written.Text, null);
+            case AliasMeaning.OfType alias:
+                return (alias.Type, alias.Alias);
+            case AliasMeaning.OfCollection:
                 tokens.Report(
                     DiagnosticDescriptors.SyntaxError,
                     tokens.LocationOf(written),
@@ -149,8 +150,6 @@ internal sealed class CollectionMemberReader(
 
                 return null;
             default:
-                brokenTypes.Record();
-
                 return null;
         }
     }

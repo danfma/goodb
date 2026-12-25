@@ -12,7 +12,18 @@ internal sealed class BrokenTypeUses
     /// <summary>How many uses there are so far.</summary>
     public int Count { get; private set; }
 
-    public void Record() => Count++;
+    /// <summary>What a written type name means, with its use recorded when it is a broken alias.</summary>
+    public AliasMeaning ResolveRecording(ModuleNames names, string written)
+    {
+        var meaning = names.Resolve(written);
+
+        if (meaning is AliasMeaning.Broken)
+        {
+            Record();
+        }
+
+        return meaning;
+    }
 
     public void DeclareBrokenScalar(string name) => _scalars.Add(name);
 
@@ -23,4 +34,6 @@ internal sealed class BrokenTypeUses
             Record();
         }
     }
+
+    private void Record() => Count++;
 }
