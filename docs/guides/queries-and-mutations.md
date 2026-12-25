@@ -585,6 +585,7 @@ unit with a parameter or binding called `cancellationToken` takes its token as `
 
 An entity member, or a reference to one entity, keeps its column when it is renamed:
 `version: Int { annotation column("xmin_value"); }`.
+`migration create` lists such a rename, see [migrations](migrations.md#a-column-that-passes-to-another-member).
 
 ## Parameters Compared With Values
 

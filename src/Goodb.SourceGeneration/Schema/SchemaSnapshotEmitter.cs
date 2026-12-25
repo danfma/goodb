@@ -89,7 +89,7 @@ internal static class SchemaSnapshotEmitter
         foreach (var c in t.Columns)
         {
             sb.AppendLine(
-                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}),"
+                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}){MemberMark(c.Member)},"
             );
         }
 
@@ -117,6 +117,9 @@ internal static class SchemaSnapshotEmitter
             "                    })" + NameMark(t.Table.IsNameExplicit) + (last ? "" : ",")
         );
     }
+
+    private static string MemberMark(string? member) =>
+        member is null ? "" : $" {{ Member = {Str(member)} }}";
 
     // Said only of a name that db("…") gave (027).
     private static string NameMark(bool isNameExplicit) =>

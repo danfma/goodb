@@ -16,6 +16,8 @@ in implementation. All hashed content is canonical (stable order, no time/machin
 - **ColumnSnapshot**
   - `Name: string` · `DslType: string` (neutral DormantQL type, e.g. `String`/`Int`/`Uuid`)
   - `NotNull: bool` · `PrimaryKey: bool` · `Default: string?`
+  - `Member: string?` (the member the column holds; a column that passes to another member is an unsupported
+    change; left out when unknown, as in migrations written before it)
 - **ConstraintSnapshot**
   - `Kind: { PrimaryKey, Unique, Check, ForeignKey, Regex }` · `Name: string` (deterministic/pinned)
   - `Columns: IReadOnlyList<string>` (for PK/unique/multi-member) · `CheckSql: string?` (neutral; the pattern of a `Regex`)

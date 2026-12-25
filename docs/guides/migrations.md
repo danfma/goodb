@@ -168,6 +168,27 @@ that holds `migrations`, or name it.
 When there is no `--project` and the current folder does not hold exactly one project, `status` still compares the files with
 the database, and says `Drift: not checked`. `UpToDate` then means that every migration of the folder is applied.
 
+## A Column That Passes To Another Member
+
+A migration changes columns, not members. When a column stays and the member that it holds is another one, no statement
+is needed, and what the rows hold is read as something else: two references that exchange their column names, or a member
+that is given the column name of a member that left. `create` lists each such column as a change that it cannot generate,
+with both members, and `status` shows it as drift:
+
+```text
+! unsupported (handle manually): Column 'article.first_person' held member 'writer' and now holds member 'editor': …
+```
+
+- If the data has to follow the members, move it with your own SQL, or undo the change of the column names.
+- A member renamed with the column it had (`annotation column("…")`) is listed too: the recorded schema cannot tell it
+  from another member that takes the column. The database needs no change.
+- As with every change that cannot be generated, a migration is created only when there is something else to write, and
+  records the new members then. Until that, `status` answers `Drift` and `create` fails with the same list.
+
+`create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
+not record the members. They are recorded by the next migration that `create` writes. It does not record the entity of a
+table either: two entities that exchange their table names are not reported.
+
 ## Exit Codes
 
 `0` when the command did what was asked, `status` with `Pending` or `Drift` too: read the `State:` line. Any other code comes

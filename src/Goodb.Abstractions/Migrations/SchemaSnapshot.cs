@@ -51,7 +51,16 @@ public sealed record ColumnSnapshot(
     bool NotNull,
     bool PrimaryKey,
     string? Default
-);
+)
+{
+    /// <summary>
+    /// The member of the entity that the column holds, a value or a to-one reference, so that a column that passes to
+    /// another member is told apart from one that did not change. <see langword="null"/> in a migration written before
+    /// it was recorded, and then left out of the artifact, which keeps its content hash.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Member { get; init; }
+}
 
 /// <summary>The kind of a table-level constraint in a snapshot.</summary>
 public enum ConstraintSnapshotKind

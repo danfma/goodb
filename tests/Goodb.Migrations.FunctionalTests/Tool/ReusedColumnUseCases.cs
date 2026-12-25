@@ -1,0 +1,48 @@
+namespace Goodb.Migrations.FunctionalTests.Tool;
+
+/// <summary>A column that passes from one member to another, through the schema the generator records.</summary>
+[NotInParallel]
+public sealed class ReusedColumnUseCases
+{
+    private static string Articles(string writer, string editor) =>
+        $$"""
+            module planner;
+
+            entity Person { id: Int { constraint primary; } }
+
+            entity Article {
+              id: Int { constraint primary; }
+              writer: Person { annotation column("{{writer}}"); }
+              editor: Person { annotation column("{{editor}}"); }
+            }
+            """;
+
+    [Test]
+    public async Task References_that_exchange_their_columns_are_not_recorded_in_silence()
+    {
+        using var solution = new UserSolution();
+        solution.AddProject("App", Articles("first_person", "second_person"));
+        var database = await ToolDatabase.CreateAsync();
+
+        var first = await solution.GoodbAsync("App", "migration", "create", "--name", "init");
+        await Assert.That(first.ExitCode).IsEqualTo(0).Because(first.Transcript);
+        var applied = await solution.GoodbAsync("App", "migration", "apply", "-c", database);
+        await Assert.That(applied.ExitCode).IsEqualTo(0).Because(applied.Transcript);
+
+        solution.Write("App/schema/app.goql", Articles("second_person", "first_person"));
+
+        var swapped = await solution.GoodbAsync("App", "migration", "create", "--name", "swap");
+
+        await Assert.That(swapped.ExitCode).IsNotEqualTo(0).Because(swapped.Transcript);
+        await Assert
+            .That(swapped.Error)
+            .Contains("'article.first_person' held member 'writer' and now holds member 'editor'");
+        await Assert
+            .That(swapped.Error)
+            .Contains("'article.second_person' held member 'editor' and now holds member 'writer'");
+
+        var status = await solution.GoodbAsync("App", "migration", "status", "-c", database);
+        await Assert.That(status.Output).Contains("State: Drift").Because(status.Transcript);
+        await Assert.That(status.Output).Contains("member 'editor'");
+    }
+}

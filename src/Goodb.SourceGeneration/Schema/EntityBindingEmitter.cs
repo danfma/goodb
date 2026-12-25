@@ -88,7 +88,8 @@ internal static class EntityBindingEmitter
                     EntityColumns.ForeignKeyColumn(reference, convention),
                     GoodbType.From(EntityColumns.ForeignKeyDslType(reference, refPkDslTypes)),
                     reference.IsRequired,
-                    false
+                    false,
+                    Member: reference.Name
                 )
             );
         }
@@ -479,7 +480,8 @@ internal static class EntityBindingEmitter
             GoodbType.From(p.DslType),
             !p.IsNullable,
             p.IsPrimary && !p.Constraints.Any(IsNamedKey),
-            defaultValue
+            defaultValue,
+            p.Name
         );
     }
 
