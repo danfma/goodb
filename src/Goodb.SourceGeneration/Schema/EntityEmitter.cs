@@ -17,7 +17,7 @@ internal static class EntityEmitter
 {
     /// <summary>Whether the class is equal by its key, so that it declares <c>Equals</c> and <c>GetHashCode</c>.</summary>
     public static bool HasIdentity(EntityModel entity) =>
-        entity.Properties.Count(x => x.IsPrimary) == 1;
+        EntityColumns.SingleKey(entity) is not null;
 
     public static string Emit(
         string @namespace,
@@ -25,10 +25,9 @@ internal static class EntityEmitter
         IReadOnlyDictionary<string, string> refPkDslTypes
     )
     {
-        var primaryKey = entity.Properties.FirstOrDefault(p => p.IsPrimary);
-        var hasSinglePrimaryKey = HasIdentity(entity);
+        var key = EntityColumns.SingleKey(entity);
 
-        var declaration = hasSinglePrimaryKey
+        var declaration = key is not null
             ? $"public partial class {entity.Name} : global::System.IEquatable<{entity.Name}>"
             : $"public partial class {entity.Name}";
 
@@ -66,9 +65,9 @@ internal static class EntityEmitter
             );
         }
 
-        if (hasSinglePrimaryKey)
+        if (key is not null)
         {
-            EmitIdentityEquality(writer, entity.Name, primaryKey!);
+            EmitIdentityEquality(writer, entity.Name, key);
         }
 
         return writer.Close().ToString();
@@ -148,7 +147,8 @@ internal static class EntityEmitter
     )
     {
         var keyName = Naming.ToPascalCase(key.Name);
-        var cmp = $"global::System.Collections.Generic.EqualityComparer<{key.ClrType}>.Default";
+        var keyType = key.IsNullable ? key.ClrType + "?" : key.ClrType;
+        var cmp = $"global::System.Collections.Generic.EqualityComparer<{keyType}>.Default";
 
         writer
             .Line()
