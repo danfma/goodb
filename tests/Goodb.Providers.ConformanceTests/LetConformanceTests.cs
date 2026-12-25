@@ -20,6 +20,10 @@ public sealed class LetConformanceTests
         var rows = await session.OwnersOfTheFirstOrders().ToListAsync();
 
         await Assert.That(string.Join(",", rows.Select(x => x.Owner))).IsEqualTo("2,1");
+
+        var tied = await session.FirstOrdersByOwner().ToListAsync();
+
+        await Assert.That(string.Join(",", tied.Select(x => x.Id))).IsEqualTo("5,3,2,4");
     }
 
     [Test]

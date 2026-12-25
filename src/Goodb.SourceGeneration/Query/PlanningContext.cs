@@ -125,7 +125,7 @@ internal sealed class PlanningContext(
         }
     }
 
-    /// <summary>Reports a problem that is said by the names it is about, with no place in the file.</summary>
+    /// <summary>Reports a problem that is said by the names it is about, with the name of the query as the place.</summary>
     public void Report(DiagnosticDescriptor descriptor, params string[] details) =>
         diagnostics.Add(
             new DiagnosticInfo(

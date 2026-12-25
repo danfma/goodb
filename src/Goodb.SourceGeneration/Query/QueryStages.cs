@@ -92,13 +92,15 @@ internal sealed class QueryStages
 
         var order = Order(Current, keys);
 
-        // Equal rows of a distinct result are one, so only what it selects can order it. The keys that chose an
-        // earlier page say nothing of the result where it has keys of its own.
+        // Equal rows of a distinct result are one, so only what it selects can order it. A key that chose an earlier
+        // page and is not selected says nothing of the result where it has keys of its own.
         if (selection.Distinct)
         {
             if (Current.OrderBy.Count > 0)
             {
-                order = [.. Current.OrderBy];
+                var selected = selection.Items.OfType<ExpressionItem>().Select(x => x.Expr).ToList();
+
+                order.RemoveAll(x => !Current.OrderBy.Contains(x) && !selected.Contains(x.Expr));
             }
 
             order.RemoveAll(x => SourceOrder.Any(source => ReferenceEquals(source, x)));
