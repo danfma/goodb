@@ -11,8 +11,8 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
-  <!-- The version of every package and of the tool. The tool refuses a project built against another version, but
-       compares the numbers of the assembly only: two previews of one version pass for the same. -->
+  <!-- The version of every package and of the tool. The tool refuses a project built against another version,
+       prerelease part included. -->
   <PropertyGroup>
     <Version>0.1.0-preview.1</Version>
   </PropertyGroup>
