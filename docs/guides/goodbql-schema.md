@@ -231,6 +231,9 @@ A constraint takes the name given with `as`. Otherwise the generator names it `{
 63 bytes of a name, so a generated name that is longer keeps its beginning and its kind, with a hash of the whole name
 between them. A name given with `as` is used as written.
 
+Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. The second one that
+says something else takes a number (`booking_check`, `booking_check_1`); one that repeats another is left out.
+
 A migration recorded before names were shortened holds the long name, and the database holds it cut. The next
 `migration create` records a rename, so the constraint is not dropped and checked again. `EnsureCreated` leaves a table
 that exists as it is, so a table it created earlier keeps the cut names until a migration renames them.
