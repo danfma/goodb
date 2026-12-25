@@ -38,8 +38,17 @@
       }
     },
     "keyword": {
-      "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|on|conflict|ignore)\\b",
-      "name": "keyword.control.goodbql"
+      "patterns": [
+        {
+          "comment": "A word only in front of an assignment (029).",
+          "match": "\\boverwrite(?=\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s*\\.)",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|not|null|into|optional|scalar|extending|abstract|on|conflict|ignore)\\b",
+          "name": "keyword.control.goodbql"
+        }
+      ]
     },
     "entity": {
       "begin": "\\bentity\\b",
@@ -120,7 +129,7 @@
           }
         },
         {
-          "match": "(==|!=|<=|>=|\\+=|-=|=|<|>)\\s*(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|into|optional)\\b",
+          "match": "(==|!=|<=|>=|\\+=|-=|=|<|>)\\s*(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|ascending|descending|skip|take|when|in|is|like|into|optional|overwrite)\\b",
           "captures": {
             "1": { "name": "keyword.operator.goodbql" },
             "2": { "name": "variable.other.goodbql" }
@@ -129,7 +138,7 @@
       ]
     },
     "method": {
-      "match": "(?<=\\.)[a-zA-Z_][a-zA-Z0-9_]*(?=\\()",
+      "match": "((?<=\\.)[a-zA-Z_][a-zA-Z0-9_]*|\\bstd::now)(?=\\()",
       "name": "entity.name.function.goodbql"
     },
     "operator": {
