@@ -10,9 +10,10 @@ using TUnit.Core;
 namespace Goodb.SourceGeneration.Tests;
 
 // 028: tooling/convert-annotations rewrites the forms that annotations replaced. Run as the program its users run.
-[NotInParallel]
 public sealed class AnnotationConverterTests
 {
+    private static readonly Lazy<string> Converter = new(Build);
+
     [Test]
     [Arguments("entity E { id: Int { constraint primary; } }", "entity E { @primary id: Int; }")]
     [Arguments(
@@ -757,7 +758,7 @@ public sealed class AnnotationConverterTests
             var file = Path.Combine(directory.FullName, name);
             File.WriteAllBytes(file, content);
 
-            var start = new ProcessStartInfo("dotnet", ["run", Script(), "--", file])
+            var start = new ProcessStartInfo("dotnet", [Converter.Value, file])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -779,6 +780,31 @@ public sealed class AnnotationConverterTests
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    // The program, built once: 'dotnet run' for each case would check and start the build of it every time.
+    private static string Build()
+    {
+        var output = Path.Combine(AppContext.BaseDirectory, "convert-annotations");
+
+        // Without the servers of the build, which would keep the output open after it.
+        var start = new ProcessStartInfo(
+            "dotnet",
+            ["build", Script(), "--output", output, "--disable-build-servers"]
+        )
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        using var process = Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var said = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        return process.ExitCode == 0
+            ? Path.Combine(output, "convert-annotations.dll")
+            : throw new InvalidOperationException(said + error.GetAwaiter().GetResult());
     }
 
     private static string Script([CallerFilePath] string here = "") =>
