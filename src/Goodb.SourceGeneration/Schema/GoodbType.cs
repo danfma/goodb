@@ -45,6 +45,12 @@ internal readonly record struct GoodbType
     /// </summary>
     public bool IsSortable => !IsJson;
 
+    /// <summary>
+    /// Whether a member of the type can order a <c>List</c> (030 FR-002): a query sorts by a <c>Bool</c>, but two
+    /// values are no order to keep a list in.
+    /// </summary>
+    public bool CanOrderList => IsSortable && Name != "Bool";
+
     public static GoodbType Byte { get; } = new("Byte");
 
     public static GoodbType Bool { get; } = new("Bool");

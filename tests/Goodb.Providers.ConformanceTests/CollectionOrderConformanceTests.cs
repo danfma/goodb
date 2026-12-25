@@ -34,6 +34,7 @@ public sealed class CollectionOrderConformanceTests
         await Assert
             .That(read.SequenceEqual(lines.OrderBy(x => x.Position).ThenBy(x => x.Id)))
             .IsTrue();
+
         await Assert.That(quote.Customer).IsEqualTo("customer 1");
     }
 
@@ -57,14 +58,17 @@ public sealed class CollectionOrderConformanceTests
             quote.Lines.Select(x => x.Id),
             lines.OrderBy(x => x.Position).ThenBy(x => x.Id)
         );
+
         await AssertIds(
             quote.ByRank.Select(x => x.Id),
             lines.OrderByDescending(x => x.Rank).ThenBy(x => x.Position).ThenBy(x => x.Id)
         );
+
         await AssertIds(
             quote.ByWeight.Select(x => x.Id),
             lines.OrderBy(x => x.Weight).ThenBy(x => x.Id)
         );
+
         await AssertIds(
             quote.ByRemark.Select(x => x.Id),
             lines.OrderByDescending(x => x.Remark, StringComparer.Ordinal).ThenBy(x => x.Id)
@@ -109,6 +113,7 @@ public sealed class CollectionOrderConformanceTests
                 quote.Lines.Select(x => x.Id),
                 lines[quote.Id].OrderBy(x => x.Position).ThenBy(x => x.Id)
             );
+
             await Assert.That(quote.Discounts["a"].Amount).IsEqualTo(quote.Id + 0.5m);
             await Assert.That(quote.Notes.Single().Text).IsEqualTo($"note {quote.Id}");
         }
@@ -130,6 +135,7 @@ public sealed class CollectionOrderConformanceTests
             line.Quote.Lines.Select(x => x.Id),
             lines.OrderBy(x => x.Position).ThenBy(x => x.Id)
         );
+
         await Assert.That(line.Quote.Discounts["spring"].Amount).IsEqualTo(1.5m);
     }
 
@@ -146,7 +152,7 @@ public sealed class CollectionOrderConformanceTests
 
         foreach (var id in new long[] { 4, 2, 5, 1, 3 })
         {
-            long? product = id == 3 ? null : 1 + id % 2;
+            var product = id == 3 ? (long?)null : 1 + id % 2;
             await session.CreateLine(id, 1, (int)(10 - id), 0, 1, "line");
 
             if (product is { } chosen)

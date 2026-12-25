@@ -822,20 +822,18 @@ internal sealed class SchemaParser
                 NameLocation: _tokens.LocationOf(nameToken)
             )
             {
-                // One that was written and refused is reported once, not as missing too.
-                Order =
-                    declared.Order
-                    ?? (
-                        IsWritten(annotations, AnnotationCatalog.OrderBy)
-                            ? new CollectionOrder(default, null)
-                            : null
-                    ),
-                Key =
-                    declared.Key
-                    ?? (
-                        IsWritten(annotations, AnnotationCatalog.Key)
-                            ? new MapKey(string.Empty, null)
-                            : null
+                Order = declared.Order,
+                Key = declared.Key,
+                IsAnnotationRefused =
+                    (
+                        kind == ReferenceKind.List
+                        && declared.Order is null
+                        && IsWritten(annotations, AnnotationCatalog.OrderBy)
+                    )
+                    || (
+                        kind == ReferenceKind.Map
+                        && declared.Key is null
+                        && IsWritten(annotations, AnnotationCatalog.Key)
                     ),
             }
         );
