@@ -88,14 +88,14 @@ public sealed class JsonLiteralConformanceTests
             .That(second.Single().Body)
             .IsEqualTo(isPostgres ? """{"z": "x"}""" : """{ "z" : "x" }""");
 
-        await Assert.That(second.Single().Stamp).IsEqualTo("""{"kind": "new"}""");
+        await Assert.That(second.Single().Stamp).IsEqualTo("""{"kind": "it's new"}""");
     }
 
     [Test]
-    [Arguments("postgres", """{ "why":"test", "banned":true }""", true)]
-    [Arguments("sqlite", """{ "why":"test", "banned":true }""", false)]
-    [Arguments("postgres", """{"banned": true, "why": "test"}""", true)]
-    [Arguments("sqlite", """{"banned": true, "why": "test"}""", true)]
+    [Arguments("postgres", """{ "why":"it's a test", "banned":true }""", true)]
+    [Arguments("sqlite", """{ "why":"it's a test", "banned":true }""", false)]
+    [Arguments("postgres", """{"banned": true, "why": "it's a test"}""", true)]
+    [Arguments("sqlite", """{"banned": true, "why": "it's a test"}""", true)]
     public async Task A_check_compares_as_a_query_does(string provider, string body, bool isRefused)
     {
         await using var harness = await ProviderHarness.CreateAsync(provider);

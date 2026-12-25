@@ -38,5 +38,5 @@ quote as `\"`. It keeps what is open in a stack, so that a deeply nested text ca
 
 ## Out of scope
 
-`std::now()` in a `where`; literals in `.goqm` data statements (031, piece L), where the value has to be written into the
-SQL; the limits a database sets on a document that is valid JSON, such as a number beyond what `jsonb` holds.
+Literals in `.goqm` data statements (031, piece L), where the value has to be written into the SQL; the limits a database
+sets on a document that is valid JSON, such as a number beyond what `jsonb` holds.
