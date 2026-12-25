@@ -785,7 +785,7 @@
           "name": "name",
           "content": {
             "type": "SYMBOL",
-            "name": "parameter_reference"
+            "name": "identifier"
           }
         },
         {
@@ -923,7 +923,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "parameter_reference"
+          "name": "identifier"
         },
         {
           "type": "REPEAT",
@@ -936,7 +936,7 @@
               },
               {
                 "type": "SYMBOL",
-                "name": "parameter_reference"
+                "name": "identifier"
               }
             ]
           }
@@ -1002,7 +1002,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "parameter_reference"
+          "name": "identifier"
         }
       ]
     },
@@ -1604,10 +1604,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "parameter_reference"
-        },
-        {
-          "type": "SYMBOL",
           "name": "parenthesized_expression"
         },
         {
@@ -2000,7 +1996,7 @@
               },
               {
                 "type": "SYMBOL",
-                "name": "parameter_reference"
+                "name": "identifier"
               }
             ]
           }
@@ -2135,10 +2131,6 @@
     "identifier": {
       "type": "PATTERN",
       "value": "[a-zA-Z_][a-zA-Z0-9_]*"
-    },
-    "parameter_reference": {
-      "type": "PATTERN",
-      "value": "@[a-zA-Z_][a-zA-Z0-9_]*"
     },
     "string_literal": {
       "type": "TOKEN",
