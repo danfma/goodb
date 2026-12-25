@@ -65,9 +65,12 @@ public sealed class AliasReviewTests
     }
 
     [Test]
-    [Arguments("alias Money = Decimal; entity B { @primary id: Int; x: Set<Money>; }", "Money")]
-    [Arguments("alias L = List<String>; entity B { @primary id: Int; x: L; }", "L")]
-    public async Task An_undefined_target_is_named_as_written_and_as_what_it_is(
+    [Arguments(
+        "alias Money = K; entity K { n: Int; } entity B { @primary id: Int; x: Money; }",
+        "Money"
+    )]
+    [Arguments("alias L = K; entity K { n: Int; } entity B { @primary id: Int; x: L?; }", "L")]
+    public async Task A_refused_target_is_named_as_written_and_as_what_it_is(
         string schema,
         string alias
     )

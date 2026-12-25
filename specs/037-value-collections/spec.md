@@ -71,7 +71,7 @@ Each on PostgreSQL and SQLite.
 - **FR-007**: `key:`, `order:`, `index:` and `owner:` are `ORM300`: they say nothing about values, and a collection of values takes
   no option. A `List` needs neither `order:` nor `index:`; its order is that of the array.
 - **FR-008**: `table:` and `from:` on a value collection, a `struct` declaration, and reading one item (`p.titles[locale]`) do not
-  exist yet (`ORM334`).
+  exist yet (`ORM140`, not supported yet).
 - **FR-009**: The column is `NOT NULL` with the empty collection as its database default, so that adding the member to a table
   with rows needs no value. An insert that leaves the member out writes an empty one.
 
@@ -129,7 +129,7 @@ Each on PostgreSQL and SQLite.
 | ORM331 | A scalar with constraints in a collection of values |
 | ORM332 | An annotation or a constraint that speaks of one value |
 | ORM333 | An optional element or collection of values |
-| ORM334 | Something of collections that does not exist yet |
+| ORM140 | (existing) What does not exist yet |
 
 ## Out of scope
 

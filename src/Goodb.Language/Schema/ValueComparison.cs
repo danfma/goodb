@@ -66,6 +66,18 @@ internal static class ValueComparison
         );
     }
 
+    private static string AdviceFor(GoodbType type)
+    {
+        if (type.IsCollection)
+        {
+            return "a collection is searched with 'Contains', 'ContainsKey' and 'Count'";
+        }
+
+        return type.Name == "Json"
+            ? "Json supports only '==' and '!='"
+            : "declare it as Json if '==' and '!=' are enough";
+    }
+
     private static DiagnosticInfo Report(
         string unitName,
         LocationInfo location,
@@ -76,14 +88,6 @@ internal static class ValueComparison
         new(
             DiagnosticDescriptors.UnsupportedComparison,
             location,
-            new EquatableArray<string>([
-                member,
-                type,
-                unitName,
-                use,
-                type.Name == "Json"
-                    ? "Json supports only '==' and '!='"
-                    : "declare it as Json if '==' and '!=' are enough",
-            ])
+            new EquatableArray<string>([member, type, unitName, use, AdviceFor(type)])
         );
 }

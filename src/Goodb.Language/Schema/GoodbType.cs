@@ -36,17 +36,22 @@ internal readonly record struct GoodbType
 
     public bool IsTemporal => Name is "DateTime" or "LocalDateTime" or "Date" or "Time";
 
-    /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>
-    public bool IsComparable => Name != "JsonText";
+    /// <summary>Whether it is a collection of values, which is one column (037).</summary>
+    public bool IsCollection => Name.EndsWith(">", System.StringComparison.Ordinal);
 
-    /// <summary>Whether values of the type can identify a row or its version. A whole document cannot.</summary>
-    public bool CanIdentify => !IsJson;
+    /// <summary>Whether values of the type have an equality, so they can be filtered or unique.</summary>
+    public bool IsComparable => Name != "JsonText" && !IsCollection;
+
+    /// <summary>
+    /// Whether values of the type can identify a row or its version. A whole document or collection cannot.
+    /// </summary>
+    public bool CanIdentify => !IsJson && !IsCollection;
 
     /// <summary>
     /// Whether values of the type have an order. PostgreSQL has one for <c>Json</c>, but it means nothing to a reader
     /// and differs from the text SQLite sorts by.
     /// </summary>
-    public bool IsSortable => !IsJson;
+    public bool IsSortable => !IsJson && !IsCollection;
 
     /// <summary>
     /// Whether a member of the type can order a <c>List</c> (030 FR-002): a query sorts by a <c>Bool</c>, but two

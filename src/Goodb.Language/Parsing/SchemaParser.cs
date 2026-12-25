@@ -61,6 +61,7 @@ internal sealed class SchemaParser
     private readonly BrokenTypeUses _brokenTypes = new();
     private readonly EntityComposition _composition;
     private readonly CollectionMemberReader _collections;
+    private readonly ValueCollectionDeclaration _values;
     private string? _moduleSchema;
     private LocationInfo? _moduleLocation;
 
@@ -79,6 +80,7 @@ internal sealed class SchemaParser
         _names = names;
         _members = new MemberParser(_tokens, _scalars, names);
         _composition = new EntityComposition(_tokens, names);
+        _values = new ValueCollectionDeclaration(_tokens, _scalars);
         _collections = new CollectionMemberReader(_tokens, names, _scalars, _brokenTypes);
         _takes = takes;
         _takesOverEntity = takesOverEntity;
@@ -183,6 +185,10 @@ internal sealed class SchemaParser
         {
             ParseAlias(annotations);
         }
+        else if (_tokens.IsKeyword("struct"))
+        {
+            RefuseStruct();
+        }
         else if (
             _tokens.IsKeyword("query")
             || _tokens.IsKeyword("mutation")
@@ -207,6 +213,18 @@ internal sealed class SchemaParser
             _tokens.Advance();
             _isLost = true;
         }
+    }
+
+    // Said once, whatever the body holds (037).
+    private void RefuseStruct()
+    {
+        _tokens.Report(
+            DiagnosticDescriptors.UnsupportedForm,
+            _tokens.LocationOf(_tokens.Current),
+            "'struct' does not exist yet; a collection holds values or entities"
+        );
+
+        SkipUnitDeclaration();
     }
 
     /// <summary>
@@ -721,6 +739,23 @@ internal sealed class SchemaParser
         var (reference, first) = member;
         var name = reference.Name;
 
+        if (_values.IsOfValues(reference))
+        {
+            EndValueCollection(entity, member, annotations, members);
+
+            return;
+        }
+
+        // A collection of entities takes no '?' inside of its type.
+        if (member.IsOptional)
+        {
+            _tokens.Report(
+                DiagnosticDescriptors.SyntaxError,
+                reference.TargetLocation,
+                "'?' is not part of the type of a collection of entities"
+            );
+        }
+
         var removed = annotations.Where(x => RemovedAnnotationNames.Is(x.Name)).ToList();
 
         DeclarationAnnotations.Read(
@@ -744,6 +779,23 @@ internal sealed class SchemaParser
         }
 
         members.References.Add(declared);
+    }
+
+    // What ends a collection of values, which is the column of a property (037).
+    private void EndValueCollection(
+        string entity,
+        CollectionMember member,
+        IReadOnlyList<Annotation> annotations,
+        EntityMembers members
+    )
+    {
+        var property = _values.Declare(member, annotations, entity);
+        _tokens.Expect(TokenKind.Semicolon, "';' after the member declaration");
+
+        if (property is not null)
+        {
+            members.Properties.Add(property);
+        }
     }
 
     private RemovedBlock ReadRemovedBlock()

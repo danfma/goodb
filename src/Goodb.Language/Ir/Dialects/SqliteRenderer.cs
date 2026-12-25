@@ -175,6 +175,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     protected override string RenderFilled(string literal) =>
         literal == ColumnDefaults.Now ? NativeFunc("now")
+        : literal == ColumnDefaults.EmptyArray ? "'[]'"
         // A text is left as it is, whatever it holds.
         : literal.StartsWith("'", System.StringComparison.Ordinal) ? literal
         : BareLiterals(literal);

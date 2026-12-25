@@ -108,6 +108,51 @@ internal static class CollectionOptions
         return (written, Declare(tokens, written, kind));
     }
 
+    /// <summary>
+    /// Reads the options written after a collection of values, which takes none (037), reporting each.
+    /// </summary>
+    public static void RefuseForValues(TokenStream tokens, ReferenceKind kind)
+    {
+        if (tokens.Current.Kind != TokenKind.LeftParen)
+        {
+            return;
+        }
+
+        var location = tokens.LocationOf(tokens.Current);
+
+        if (CollectionOptionsReader.Read(tokens) is not { } written)
+        {
+            return;
+        }
+
+        var takesNone = $"a {kind} of values takes no option";
+
+        if (written.Count == 0)
+        {
+            Report(tokens, location, $"there is no option between the parentheses; {takesNone}");
+        }
+
+        foreach (var option in written)
+        {
+            if (option.Name is "table" or "from")
+            {
+                tokens.Report(
+                    DiagnosticDescriptors.UnsupportedForm,
+                    option.Location,
+                    $"'{option.Name}' of a collection of values does not exist yet: the values are a column of their owner"
+                );
+            }
+            else
+            {
+                Report(
+                    tokens,
+                    option.Location,
+                    $"'{option.Name}' says nothing about values; {takesNone}"
+                );
+            }
+        }
+    }
+
     /// <summary>Whether <paramref name="kind"/> takes the option <paramref name="name"/>.</summary>
     public static bool Takes(ReferenceKind kind, string name) =>
         All.Any(x => x.Name == name && x.IsOf(kind));

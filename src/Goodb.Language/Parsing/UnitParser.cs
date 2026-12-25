@@ -159,7 +159,12 @@ internal sealed partial class UnitParser
                 RefuseAnnotations(annotations);
                 ParseGroup(queries, commands);
             }
-            else if (IsKeyword("entity") || IsKeyword("abstract") || IsKeyword("trait"))
+            else if (
+                IsKeyword("entity")
+                || IsKeyword("abstract")
+                || IsKeyword("trait")
+                || IsKeyword("struct")
+            )
             {
                 // Schema declarations share the unified .goql file; they are owned by the SchemaParser.
                 RecoverToUnitEnd();
