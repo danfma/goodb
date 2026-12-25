@@ -288,4 +288,32 @@ public sealed class SubqueryDiagnosticsTests
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith("ORM065");
     }
+
+    // A text named by 'let' or selected by a query in parentheses is a String: it is never taken as a JSON document
+    // unchecked.
+    [Test]
+    [Arguments("from a in Payload let j = \"{bad\" where a.body == j select a", "ORM065")]
+    [Arguments(
+        "from a in Payload where (from p in a.parts select \"{bad\").Any(v => v == a.body) select a",
+        "ORM065"
+    )]
+    [Arguments(
+        "from a in Payload where (from p in a.parts select a.body).Any(v => v == \"{bad\") select a",
+        "ORM290"
+    )]
+    [Arguments(
+        "from a in Payload where (from p in a.parts where a.body == \"{bad\" select p).Any() select a",
+        "ORM290"
+    )]
+    public async Task A_json_text_in_a_query_is_checked_or_refused(string body, string expected)
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Payload { @primary id: Uuid; body: Json; parts: Set<Part>; } "
+                + "entity Part { @primary id: Uuid; payload: Payload; }\n"
+                + $"query q() {{ {body} }}"
+        );
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith(expected);
+    }
 }
