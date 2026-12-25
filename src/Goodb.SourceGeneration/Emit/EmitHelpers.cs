@@ -98,7 +98,36 @@ internal static class Naming
         parts.AddRange(dir.Split('/', '\\'));
         parts.Add(moduleName);
 
-        return string.Join(".", parts.Where(p => p.Length > 0).Select(ToPascalCase));
+        // A dot in a folder name separates two parts, as it always has.
+        return string.Join(
+            ".",
+            parts
+                .SelectMany(x => ToPascalCase(x).Split('.'))
+                .Where(x => x.Length > 0)
+                .Select(ToIdentifier)
+        );
+    }
+
+    // As MSBuild names a folder in C#: what no identifier can hold becomes '_', and one that cannot start with its
+    // first character starts with '_'.
+    private static string ToIdentifier(string part)
+    {
+        var name = new StringBuilder(part.Length + 1);
+
+        if (!SyntaxFacts.IsIdentifierStartCharacter(part[0]))
+        {
+            name.Append('_');
+        }
+
+        foreach (var c in part)
+        {
+            name.Append(SyntaxFacts.IsIdentifierPartCharacter(c) ? c : '_');
+        }
+
+        // The start is not doubled where the first character became '_' itself.
+        return name.Length > part.Length && !SyntaxFacts.IsIdentifierPartCharacter(part[0])
+            ? name.ToString(1, name.Length - 1)
+            : name.ToString();
     }
 }
 
