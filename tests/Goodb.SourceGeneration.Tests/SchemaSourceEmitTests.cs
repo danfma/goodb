@@ -161,9 +161,7 @@ public sealed class SchemaSourceEmitTests
                     new CSharpParseOptions(LanguageVersion.Preview)
                 ),
             ],
-            ((string)System.AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-                .Split(Path.PathSeparator)
-                .Select(x => MetadataReference.CreateFromFile(x)),
+            GeneratedCodeCompilation.References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 
