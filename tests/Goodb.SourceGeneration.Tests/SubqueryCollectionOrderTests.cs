@@ -19,6 +19,8 @@ public sealed class SubqueryCollectionOrderTests
         }
 
         entity Line { @primary id: Long; order: Order; position: Int; price: Int; }
+
+        entity Tag { @primary id: Long; line: Long; name: String; }
         """;
 
     [Test]
@@ -51,6 +53,20 @@ public sealed class SubqueryCollectionOrderTests
             );
 
         await Assert.That(code).DoesNotContain("row_number");
+    }
+
+    // A join can give an element twice, and two rows that are one element have one place in the list and not in the
+    // statement, so they are numbered once for every column.
+    [Test]
+    public async Task A_query_that_joins_numbers_the_rows_of_the_list()
+    {
+        var code = Generated(
+            "query q() { from o in Order select { v = (from l in o.lines join t in Tag on t.line == l.id select { l.id, t.name }) } }"
+        );
+
+        await Assert
+            .That(code)
+            .Contains("row_number() OVER (ORDER BY \"l\".\"position\" ASC, \"l\".\"id\" ASC)");
     }
 
     private static string Generated(string query)

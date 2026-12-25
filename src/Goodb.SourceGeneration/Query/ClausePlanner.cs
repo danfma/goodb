@@ -150,8 +150,11 @@ internal sealed class ClausePlanner(
     // A value read once is written where it is read; one read twice is computed once.
     private Operand Held(LetClause clause, Operand value, int count)
     {
+        // Another name of a value that is written where it is read would write it wherever that name is read.
         var isWritten =
-            clause.Value.Unwrapped is LiteralExpression or ParameterExpression or NameExpression;
+            clause.Value.Unwrapped is LiteralExpression or ParameterExpression
+            || clause.Value.Unwrapped is NameExpression
+                && (count < 2 || value.Sql is not GroupExpr);
 
         if (isWritten)
         {
@@ -229,6 +232,7 @@ internal sealed class ClausePlanner(
         var table = EntityTables.Of(entity.Model, entity.DefaultSchema, context.Convention);
 
         stages.Current.Steps.AddRange(joins);
+        stages.Current.MayRepeatRows = true;
 
         stages.Current.Steps.Add(
             new SqlJoin(

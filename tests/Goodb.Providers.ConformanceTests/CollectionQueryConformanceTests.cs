@@ -165,6 +165,32 @@ public sealed class CollectionQueryConformanceTests
         await AssertSame(pairs.Select(x => x.TheirCount), [2, 0, 0]);
     }
 
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_join_that_repeats_the_elements_keeps_each_row_whole(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await SeedAsync(session);
+        await session.CreateProduct(1, "one");
+        await session.CreateProduct(2, "two");
+
+        var crossed = await Single(session.QuoteCrossed(1));
+
+        await AssertSame(
+            crossed.Pairs.Select(x => x.Id),
+            InOrder.SelectMany(x => new[] { x.Id, x.Id })
+        );
+
+        await AssertSame(
+            crossed.Pairs.Select(x => $"{x.Id} {x.Position} {x.Name}").Order(),
+            Lines
+                .SelectMany(x => new[] { $"{x.Id} {x.Position} one", $"{x.Id} {x.Position} two" })
+                .Order()
+        );
+    }
+
     private static async Task SeedAsync(ISession session)
     {
         await session.CreateQuote(1, "customer 1");

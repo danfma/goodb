@@ -79,14 +79,14 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         }
 
         // The elements of a List come in its order (030), which the keys of the query go before.
-        if (owned?.Reference.Kind == ReferenceKind.List)
+        if (owned is not null)
         {
             stages.SourceOrder = new ListOrder(
                 entity,
                 alias,
                 context.Convention,
                 context.Entities
-            ).Of(owned.Reference);
+            ).OwnOrder(owned.Reference);
         }
 
         if (query is not null)

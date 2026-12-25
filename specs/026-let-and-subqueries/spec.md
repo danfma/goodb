@@ -90,8 +90,11 @@ query categories_with_products() {
 ### Limits of nesting
 
 - **FR-038**: Queries in parentheses and aggregates nest at most 8 deep, in the text or through the names `let` gives; a `let`
-  is made of another at most 32 deep; clauses follow a page at most 32 times; with what it names, an expression is at most 512
-  levels deep and a query at most 4096 parts. Over a limit, the build fails (ORM001).
+  is made of another at most 32 deep; clauses follow a page at most 32 times; an expression is at most 512 levels deep with
+  the values it names; and a query has at most 65536 parts, counting each time what is written more than once: a named
+  collection, the value a lambda names, and the keys of an order in the pages after it. Over a limit, the build fails
+  (ORM001).
+- **FR-039**: Another name of a value that is written where it is read, read twice, is computed once (FR-011).
 
 ### Aggregates and `distinct`
 

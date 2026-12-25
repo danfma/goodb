@@ -113,6 +113,12 @@ internal abstract record QueryClause
 /// <summary><c>let name = value</c>.</summary>
 internal sealed record LetClause(string Name, Expression Value, LocationInfo Location) : QueryClause
 {
+    /// <summary>
+    /// Whether the value may be a collection, which is what the text alone can tell: a query in parentheses, or a
+    /// path or name, which may also be a value.
+    /// </summary>
+    public bool NamesCollection => Value.Unwrapped is SubqueryExpression or NameExpression;
+
     public override IEnumerable<Expression> Expressions => [Value];
 }
 

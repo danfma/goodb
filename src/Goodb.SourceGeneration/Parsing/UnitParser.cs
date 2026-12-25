@@ -36,12 +36,6 @@ internal sealed partial class UnitParser
     // Each level of a shape is a few frames of the stack, and a type and a join of the generated code.
     private const int MaxNesting = 32;
 
-    /// <summary>How deep queries in parentheses nest, in the text or through the names given to them.</summary>
-    public const int MaxQueryNesting = 8;
-
-    // The levels of expressions around the query in parentheses being read.
-    private int _nesting;
-
     private readonly string _filePath;
     private readonly string _source;
     private readonly List<Token> _tokens;
@@ -65,6 +59,9 @@ internal sealed partial class UnitParser
     // Only a query reads queries in parentheses.
     private bool _inQuery;
     private int _parentheses;
+
+    // The levels of expressions around the query in parentheses being read.
+    private int _nesting;
 
     private UnitParser(string filePath, string source, List<Token> tokens)
     {
@@ -652,9 +649,9 @@ internal sealed partial class UnitParser
 
         // Each level is read by the parser, the planner and the renderers in turn, so fewer are taken than of
         // other parentheses.
-        if (_parentheses == MaxQueryNesting)
+        if (_parentheses == QueryLimits.MaxQueryNesting)
         {
-            Error($"queries in parentheses nest at most {MaxQueryNesting} deep");
+            Error($"queries in parentheses nest at most {QueryLimits.MaxQueryNesting} deep");
 
             return (null, _pos);
         }
