@@ -64,10 +64,7 @@ public sealed class LiteralConformanceTests
             ];
         });
 
-        var expected = new[]
-        {
-            "-32768 -2147483648 -9223372036854775808 1E+20 -1E+41 -1.25 -1",
-        };
+        var expected = new[] { "-32768 -2147483648 -9223372036854775808 1E+20 -1E+41 -1.25 -1" };
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);
@@ -274,7 +271,9 @@ public sealed class LiteralConformanceTests
                 "day below, last: "
                     + await Outcome(() => session.AddDawnDayBelow(8, DateOnly.MaxValue)),
                 "day below, earlier: "
-                    + await Outcome(() => session.AddDawnDayBelow(9, DateOnly.MaxValue.AddDays(-1))),
+                    + await Outcome(() =>
+                        session.AddDawnDayBelow(9, DateOnly.MaxValue.AddDays(-1))
+                    ),
             ];
         });
 

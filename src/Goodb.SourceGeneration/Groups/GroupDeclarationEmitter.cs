@@ -29,7 +29,9 @@ internal static class GroupDeclarationEmitter
 
         foreach (var group in groups)
         {
-            writer.Line($"public {group.TypeName} {group.PropertyName} => new({UnitWriter.SessionName});");
+            writer.Line(
+                $"public {group.TypeName} {group.PropertyName} => new({UnitWriter.SessionName});"
+            );
         }
 
         writer.Close().Close();

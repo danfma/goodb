@@ -235,7 +235,15 @@ internal sealed class UnitParser
         if (
             token.Kind != TokenKind.Identifier
             || token.Text
-                is not ("query" or "mutation" or "command" or "group" or "entity" or "abstract" or "scalar")
+                is not (
+                    "query"
+                    or "mutation"
+                    or "command"
+                    or "group"
+                    or "entity"
+                    or "abstract"
+                    or "scalar"
+                )
         )
         {
             return false;

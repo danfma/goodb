@@ -70,8 +70,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     private static string BareText(Match timestamp) =>
         Quoted(timestamp.Groups[1].Value, FirstMicrosecond, LastMicrosecond);
 
-    private static string BareDate(Match date) =>
-        Quoted(date.Groups[1].Value, FirstDate, LastDate);
+    private static string BareDate(Match date) => Quoted(date.Groups[1].Value, FirstDate, LastDate);
 
     private static string Quoted(string text, string first, string last) =>
         text switch

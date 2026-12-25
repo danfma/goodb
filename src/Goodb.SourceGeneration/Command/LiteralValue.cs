@@ -68,8 +68,7 @@ internal static class LiteralValue
             && !float.IsInfinity(x)
                 ? x.ToString("R", Invariant) + "f"
                 : null,
-            _ => double.TryParse(text, SignedNumber, Invariant, out var x)
-            && !double.IsInfinity(x)
+            _ => double.TryParse(text, SignedNumber, Invariant, out var x) && !double.IsInfinity(x)
                 ? x.ToString("R", Invariant) + "d"
                 : null,
         };
