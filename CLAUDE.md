@@ -42,6 +42,8 @@ test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnan
 type (`order:`, `key:`, `owner:`; a name without quotes is a member), and `@order_by`/`@key` are errors (`ORM105`) that
 `tooling/convert-annotations` rewrites. A `Set<T>` is an `IReadOnlySet<T>` (`KeyedSet<T>` in the kernel) that compares by the
 key of its elements, so a shape of it selects the key; `titles: text` takes one member without a record.
+`index: member` (with `start:`) orders a `List` by that member and then by the key, and an `insert` that leaves it out
+computes the next position of the owner in its statement; nothing else maintains the positions.
 
 **Feature 029 – Schema Values** (`specs/029-schema-values/spec.md`): `@generated` keys, `@default` values and counted `@concurrency`
 members; `overwrite` assigns a generated key or a version in an `insert`.

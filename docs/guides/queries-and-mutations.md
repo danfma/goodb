@@ -507,6 +507,7 @@ entity Order {
 | `@generated` | The database, at the insert | Only with `overwrite`, in an `insert` |
 | `@default(value)` | Goodb, in the SQL of an `insert` that leaves it out | Yes, with a plain assignment |
 | `@concurrency` | Goodb: 0 at the insert, `+ 1` in every `update` | Only with `overwrite`, in an `insert`; it is read and compared anywhere |
+| [the `index` of a `List`](goodbql-schema.md#list-with-an-index) | The statement of an `insert` that leaves it out: the next position of the owner | Yes, with a plain assignment |
 
 ```goql
 mutation place_order(total: Decimal) {

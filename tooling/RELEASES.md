@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Language — `index:` keeps the position of a list (034)
+
+- `List<T>(index: member, start: n)` orders the list by that member and then by the key, instead of `order:` (`ORM310`).
+- An `insert` of the element that leaves the member out writes the highest position of its owner plus 1, or `start` (0) for
+  the first, computed by the statement. Nothing else maintains the positions.
+- New errors: `ORM310` to `ORM314`.
+
+### Grammar — `index:` and `start:` (034)
+
+- Tree-sitter: an option of a collection may be a whole number (`option_number`). TextMate and VS Code highlight it.
+
 ### Language — collections are configured in parentheses, and a `Set` is a set (034, breaking)
 
 - `@order_by(a, b desc)` and `@key(member)` are `ORM105`: write `List<T>(order: [a, b desc])` and
