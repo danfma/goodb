@@ -563,7 +563,8 @@ and drops it; SQLite adds the column nullable, updates and sets `NOT NULL`.
 A member with `@default` needs no `= value`: the default of the column fills the rows that exist, and `create` asks for
 nothing. With both, the rows that exist get the value and new rows get the default. A `@concurrency` member has a default
 of 0, so it needs none either. A `@unique` member is the exception, as above: one default cannot fill two rows. A default
-does not fill the `NULL`s of a column that exists, so optional → required still writes `= todo`.
+does not fill the `NULL`s of a column that exists, so optional → required still writes `= todo`. With `@unique`, optional →
+required and a required member restored take the three steps too.
 
 For a value that depends on the row, add the member as optional, fill it with `update` or `sql`, then `alter` it to required.
 
@@ -777,7 +778,8 @@ checked at its statement: [`drop entity`](#what-can-still-stop-a-drop-entity) wh
 | Constraint removed | As it is | `alter` of the member, or `remove @…;` |
 | Member, entity or module gone | As it is, **as `keep`**; for a reference, or an entity with references, a comment says that the foreign keys go. Members before entities, and an entity before the one it refers to | `keep x;` plus `// drop x;` |
 | Kept member back, optional, same type | As it is, commented warning | `restore x: T?;` |
-| Kept member back, required | With `= todo` | `restore x: T = todo;` |
+| Kept member back, required, no `@unique` | With `= todo` | `restore x: T = todo;` |
+| Kept member back, required and `@unique` | With `todo` | `restore` optional, fill, require |
 | Kept entity or module back | As it is, commented warning | `restore entity E;`, then `alter` for what differs |
 | Kept reference back, alone or with its entity | With the warning and [the query](#warnings-and-errors-over-existing-rows) | `restore x: T?;`, `restore entity E;` |
 | Kept member back with a type that does not widen | **Cannot write** | `declare` skeleton |
@@ -785,14 +787,14 @@ checked at its statement: [`drop entity`](#what-can-still-stop-a-drop-entity) wh
 | `@unique`, `@check`, a narrower bound | With a warning comment | it may fail on existing rows |
 | One name gone and one added of the same type | `add` and `keep`, with a commented suggestion | `// rename mail to email;` |
 | The same, when both use **one column** (`@column`) | `todo` and a commented `rename` | `add` and `keep` of one column cannot run |
-| Required member without `@default` added to an entity that exists; optional → required | With `= todo` | the value for existing rows |
+| Required member without `@default` or `@unique` added to an entity that exists; optional → required, no `@unique` | With `= todo` | the value for existing rows |
 | Required member with `@default`, or `@concurrency`, and no `@unique` or `@primary`, added to an entity that exists | As it is | `add` |
 | `@default` or `@concurrency` added, changed, removed | As it is | `alter` of the member |
 | `@generated` added or removed on a member that exists | **Cannot write**: `declare` skeleton | |
 | Only the `name:` of a constraint changed | As it is | `alter` of the member, or `remove` and `add` in one block |
 | One entity gone and one added over the same table | `todo` and a commented `rename` | `rename entity A to B;` |
 | A member over the column of another that left | `todo` | `rename`, or another column |
-| New `@unique` required member on an entity that exists | With `todo` | add optional, fill, require |
+| New `@unique` required member on an entity that exists; optional → required with `@unique` | With `todo` | add or keep it optional, fill, require |
 | Type that does not widen; key added, removed or changed | **Cannot write**: `declare` skeleton with `todo` | every statement that depends on it is **inside** the same `declare` |
 | Text of `sql`, data statements, indexes | Never | a person writes them |
 

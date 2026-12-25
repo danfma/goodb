@@ -70,12 +70,12 @@ internal sealed class EntityChanges
 
         foreach (var member in altered)
         {
-            Alter(member);
+            Alter(member, constraints);
         }
 
         foreach (var member in restored)
         {
-            Restore(member);
+            Restore(member, constraints);
         }
 
         foreach (var member in added)
@@ -122,15 +122,35 @@ internal sealed class EntityChanges
     private bool IsStaged(MemberShape member) =>
         !_declared.Has(member.Name)
         && (!member.IsNullable || member.Default is not null)
-        && Target
+        && IsUnique(member);
+
+    // The same of a column that is there, where a default fills no row that has none.
+    private bool IsStagedOverRows(MemberShape member) =>
+        !_declared.Has(member.Name) && !member.IsNullable && IsUnique(member);
+
+    private bool IsUnique(MemberShape member) =>
+        Target
             .ConstraintsOf(member.Name)
             .Any(x => x.Role is ConstraintRole.Unique or ConstraintRole.PrimaryKey);
 
-    private void Alter(MemberShape member)
+    private void Alter(MemberShape member, ConstraintChanges constraints)
     {
         var old = Source.Member(member.Name)!;
         var isDeclared = _declared.Has(member.Name);
         var isFilled = !isDeclared && old.IsNullable && !member.IsNullable;
+
+        if (isFilled && IsStagedOverRows(member))
+        {
+            _changes.Add(
+                BlockPosition.Alteration,
+                new ChangeLine($"alter {Optional(member, hasDefault: true)};"),
+                member: member.Name
+            );
+            Finish(member, constraints);
+
+            return;
+        }
+
         var text = DeclarationText.Member(Target.Model, member.Name);
 
         _changes.Add(
@@ -144,11 +164,14 @@ internal sealed class EntityChanges
         );
     }
 
-    private void Restore(MemberShape member)
+    private void Restore(MemberShape member, ConstraintChanges constraints)
     {
         var isDeclared = _declared.Has(member.Name);
-        var isFilled = !isDeclared && !member.IsNullable;
-        var text = DeclarationText.Member(Target.Model, member.Name);
+        var isStaged = IsStagedOverRows(member);
+        var isFilled = !isDeclared && !member.IsNullable && !isStaged;
+        var text = isStaged
+            ? Optional(member, hasDefault: false)
+            : DeclarationText.Member(Target.Model, member.Name);
         var kept = _pair.KeptColumn(member.Name)!;
 
         // The 'unique' that stayed on the column goes, unless the member says it again under its name.
@@ -171,6 +194,11 @@ internal sealed class EntityChanges
             isDeclared,
             member.Name
         );
+
+        if (isStaged)
+        {
+            Finish(member, constraints);
+        }
     }
 
     private IReadOnlyList<string> RestoreComments(MemberShape member)
@@ -184,11 +212,15 @@ internal sealed class EntityChanges
             );
         }
 
+        // The default stays with a kept column, so the database gave it to the rows written meanwhile.
+        var kept = _pair.KeptColumn(member.Name)!;
+        var held = kept.Default is not null || kept.IsConcurrency ? "its default" : "no value";
+
         return
         [
             member.IsNullable
                 ? "The column comes back with the data it was kept with, which may be out of date."
-                : "The column comes back with its data; rows written meanwhile hold no value.",
+                : $"The column comes back with its data; rows written meanwhile hold {held}.",
         ];
     }
 
@@ -223,19 +255,15 @@ internal sealed class EntityChanges
     // The first stage of a member that the rows are filled for before it is as the project declares it.
     private void AddOptional(MemberShape member, IReadOnlyList<string> comments)
     {
-        var optional = DeclarationText.Member(
-            Target.Model,
-            member.Name,
-            isNullable: true,
-            hasDefault: false
-        );
-
         _changes.Add(
             BlockPosition.Addition,
-            new ChangeLine($"add {optional};", comments),
+            new ChangeLine($"add {Optional(member, hasDefault: false)};", comments),
             member: member.Name
         );
     }
+
+    private string Optional(MemberShape member, bool hasDefault) =>
+        DeclarationText.Member(Target.Model, member.Name, isNullable: true, hasDefault);
 
     private void AddAsDeclared(
         MemberShape member,

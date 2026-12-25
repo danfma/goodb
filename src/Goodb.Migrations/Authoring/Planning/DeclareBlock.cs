@@ -18,11 +18,32 @@ internal sealed class DeclareBlock
     /// <param name="entity">The entity.</param>
     /// <param name="statement">The statement, given that name.</param>
     public void Add(QualifiedEntityName entity, Func<string, ChangeLine> statement) =>
-        _statements.Add(new Statement(entity, statement, []));
+        _statements.Add(new Statement(entity, name => statement(name).Lines));
 
     /// <summary>Adds an <c>alter entity</c> with those changes.</summary>
     public void Alter(QualifiedEntityName entity, IReadOnlyList<ChangeLine> changes) =>
-        _statements.Add(new Statement(entity, Head: null, changes));
+        Block(entity, name => $"alter entity {name}", changes);
+
+    /// <summary>Adds a statement over an entity that has a block.</summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="head">What stands before the block, given the name that the block reads the entity by.</param>
+    /// <param name="changes">What the block holds.</param>
+    public void Block(
+        QualifiedEntityName entity,
+        Func<string, string> head,
+        IReadOnlyList<ChangeLine> changes
+    ) =>
+        _statements.Add(
+            new Statement(
+                entity,
+                name =>
+                    changes
+                        .SelectMany(x => x.Lines)
+                        .Select(x => "  " + x)
+                        .Prepend(head(name) + " {")
+                        .Append("}")
+            )
+        );
 
     public void WriteTo(MigrationText migration)
     {
@@ -57,19 +78,11 @@ internal sealed class DeclareBlock
                 ? statement.Entity.Entity
                 : statement.Entity.ToString();
 
-        return statement.Head is { } head
-            ? head(name).Lines
-            : statement
-                .Changes.SelectMany(x => x.Lines)
-                .Select(x => "  " + x)
-                .Prepend($"alter entity {name} {{")
-                .Append("}");
+        return statement.Lines(name);
     }
 
-    // A statement of one line, or an 'alter entity' with its changes.
     private sealed record Statement(
         QualifiedEntityName Entity,
-        Func<string, ChangeLine>? Head,
-        IReadOnlyList<ChangeLine> Changes
+        Func<string, IEnumerable<string>> Lines
     );
 }
