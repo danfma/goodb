@@ -1,0 +1,100 @@
+using System.Collections.Generic;
+using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+
+namespace Goodb.SourceGeneration.Replay;
+
+/// <summary>
+/// The rules of one schema file over one replayed entity, which live entities are held to at the end of a migration,
+/// and what is kept, which is not read again, at the statement that keeps it.
+/// </summary>
+internal static class DeclarationRules
+{
+    // The key of an entity that is read for one member alone, under a name that no migration gives a member.
+    private const string UnwrittenKey = "__key";
+
+    /// <summary>What is wrong with the entity, given as much of each of its targets as the rules read.</summary>
+    public static List<DiagnosticInfo> ProblemsOf(
+        EntityModel entity,
+        IReadOnlyList<EntityModel> targets,
+        NamingConvention convention
+    ) =>
+        SchemaValidator
+            .Validate([entity, .. targets], convention)
+            .Except(SchemaValidator.Validate([.. targets], convention))
+            .Concat(ColumnNameRules.FindSystemColumns(entity, convention))
+            .Concat(ColumnNameRules.FindColumnCollisions(entity, convention))
+            .ToList();
+
+    /// <summary>What is wrong with the whole of an entity that is about to be kept.</summary>
+    public static List<DiagnosticInfo> ProblemsOfKept(
+        ReplayedDatabase database,
+        ReplayedEntity entity
+    )
+    {
+        // Two targets of one name may be in two modules by now, and a schema has one of a name.
+        var targets = entity
+            .Model.References.Select(x => database.References.TargetOf(entity, x.Name))
+            .OfType<ReplayedEntity>()
+            .Where(x => x != entity && x.Name != entity.Name)
+            .GroupBy(x => x.Name)
+            .Select(x => KeyOnly(x.First().Model))
+            .ToList();
+
+        return ProblemsOf(entity.Model, targets, database.Convention);
+    }
+
+    /// <summary>
+    /// What is wrong with a value member that is about to be kept, whose column stays as it is declared. The rules of
+    /// the entity that name it are removed with it, and are not read.
+    /// </summary>
+    public static List<DiagnosticInfo> ProblemsOfKept(
+        EntityModel entity,
+        PropertyModel member,
+        NamingConvention convention
+    )
+    {
+        var alone = entity with
+        {
+            Properties = new EquatableArray<PropertyModel>([PlainKey(UnwrittenKey), member]),
+            References = new EquatableArray<ReferenceModel>([]),
+            Constraints = new EquatableArray<ConstraintModel>([]),
+        };
+
+        return ProblemsOf(alone, [], convention);
+    }
+
+    /// <summary>What the rules of a referring entity read of its target: its name and its key.</summary>
+    public static EntityModel KeyOnly(EntityModel target)
+    {
+        var key = EntityColumns.KeyMemberNames(target);
+
+        return target with
+        {
+            Properties = new EquatableArray<PropertyModel>([
+                .. target.Properties.Where(x => key.Contains(x.Name)),
+            ]),
+            References = new EquatableArray<ReferenceModel>([
+                .. target.References.Where(x => key.Contains(x.Name)),
+            ]),
+            Constraints = new EquatableArray<ConstraintModel>([
+                .. target.Constraints.Where(x => x.Kind == ConstraintKind.Primary),
+            ]),
+        };
+    }
+
+    /// <summary>A target of which nothing can be said.</summary>
+    public static EntityModel WithAPlainKey(EntityModel target) =>
+        target with
+        {
+            Properties = new EquatableArray<PropertyModel>([PlainKey("id")]),
+            References = new EquatableArray<ReferenceModel>([]),
+            Constraints = new EquatableArray<ConstraintModel>([]),
+        };
+
+    private static PropertyModel PlainKey(string name) =>
+        new(name, "Int", "int", IsNullable: false, IsPrimary: true, IsConcurrency: false);
+}

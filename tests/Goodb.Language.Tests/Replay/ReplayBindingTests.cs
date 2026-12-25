@@ -284,4 +284,33 @@ public sealed class ReplayBindingTests
 
         await Assert.That(said).StartsWith("ORM236 0004(2,");
     }
+
+    [Test]
+    [Arguments("ORM031", "alter entity E { add @unique(id, z); }\nkeep entity E;")]
+    [Arguments("ORM116", "alter entity E { add xmin: Int?; }\nkeep entity E;")]
+    [Arguments("ORM116", "alter entity E { add xmin: Int?; keep xmin; }")]
+    public async Task What_is_kept_is_held_to_the_rules_of_a_schema(string code, string migration)
+    {
+        var said = Replayed.Said(TwoColumns, migration);
+
+        await Assert.That(said).StartsWith($"{code} 0002(");
+    }
+
+    [Test]
+    [Arguments(
+        "alter entity E { add @unique(a, name: \"x\"); add @unique(b, name: \"x\"); }\nkeep entity E;"
+    )]
+    [Arguments(
+        "alter entity E { add @unique(a, name: \"x\"); add @check(id > 0, name: \"x\"); }\nkeep entity E;"
+    )]
+    [Arguments(
+        "alter entity E { alter @unique(name: \"x\") a: String?; alter @unique(name: \"x\") b: String?; "
+            + "keep a; keep b; }"
+    )]
+    public async Task Two_kept_things_do_not_share_a_name(string migration)
+    {
+        var said = Replayed.Said(TwoColumns, migration);
+
+        await Assert.That(said).StartsWith("ORM032 0002(");
+    }
 }

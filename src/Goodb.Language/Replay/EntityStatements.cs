@@ -87,12 +87,19 @@ internal static class EntityStatements
             columns.Add(column);
         }
 
-        if (RefuseSharedColumn(migration, entity, statement.Name.Location))
+        var database = migration.Database;
+
+        if (
+            RefuseSharedColumn(migration, entity, statement.Name.Location)
+            || migration.RefuseForEach(
+                DeclarationRules.ProblemsOfKept(database, entity),
+                entity.Touched.Location!
+            )
+        )
         {
             return false;
         }
 
-        var database = migration.Database;
         database.Keep(entity, columns, migration.Label, database.Touch(statement.Location));
 
         return !RefuseKeptTable(migration, entity, statement.Name.Location);

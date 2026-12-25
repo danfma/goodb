@@ -133,8 +133,8 @@ internal sealed class ReplayedSchemaRules
     private void CheckDeclaration(ReplayedMigration migration, ReplayedEntity entity)
     {
         var targets = Targets(entity).Where(x => x != entity).ToList();
-        var stubs = targets.Select(x => KeyOnly(x.Model)).ToList();
-        var problems = Problems(entity, stubs);
+        var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model)).ToList();
+        var problems = DeclarationRules.ProblemsOf(entity.Model, stubs, _database.Convention);
 
         if (problems.Count == 0)
         {
@@ -142,8 +142,8 @@ internal sealed class ReplayedSchemaRules
         }
 
         // With a target of which nothing can be said: what stays is about the entity alone.
-        var sound = stubs.Select(WithAPlainKey).ToList();
-        var own = Problems(entity, sound);
+        var sound = stubs.Select(DeclarationRules.WithAPlainKey).ToList();
+        var own = DeclarationRules.ProblemsOf(entity.Model, sound, _database.Convention);
 
         foreach (var problem in problems)
         {
@@ -154,7 +154,11 @@ internal sealed class ReplayedSchemaRules
                         (_, i) =>
                             IsAmong(
                                 problem,
-                                Problems(entity, [.. sound.Select((x, j) => i == j ? stubs[i] : x)])
+                                DeclarationRules.ProblemsOf(
+                                    entity.Model,
+                                    [.. sound.Select((x, j) => i == j ? stubs[i] : x)],
+                                    _database.Convention
+                                )
                             )
                     )
                     .ToList();
@@ -162,14 +166,6 @@ internal sealed class ReplayedSchemaRules
             migration.Report(problem with { Location = Latest([entity, .. about]) });
         }
     }
-
-    private List<DiagnosticInfo> Problems(ReplayedEntity entity, List<EntityModel> targets) =>
-        SchemaValidator
-            .Validate([entity.Model, .. targets], _database.Convention, [])
-            .Except(SchemaValidator.Validate(targets, _database.Convention, []))
-            .Concat(ColumnNameRules.FindSystemColumns(entity.Model, _database.Convention))
-            .Concat(ColumnNameRules.FindColumnCollisions(entity.Model, _database.Convention))
-            .ToList();
 
     private void CheckReferenceFills(ReplayedMigration migration)
     {
@@ -191,23 +187,6 @@ internal sealed class ReplayedSchemaRules
 
     private static bool IsAmong(DiagnosticInfo problem, List<DiagnosticInfo> others) =>
         others.Any(x => x.Descriptor == problem.Descriptor && Equals(x.Location, problem.Location));
-
-    private static EntityModel WithAPlainKey(EntityModel target) =>
-        target with
-        {
-            Properties = new EquatableArray<PropertyModel>([
-                new PropertyModel(
-                    "id",
-                    "Int",
-                    "int",
-                    IsNullable: false,
-                    IsPrimary: true,
-                    IsConcurrency: false
-                ),
-            ]),
-            References = new EquatableArray<ReferenceModel>([]),
-            Constraints = new EquatableArray<ConstraintModel>([]),
-        };
 
     // Takes again the tables and the names of what changed, those that are kept first: a new one that takes a name of
     // theirs is then the one reported.
@@ -268,8 +247,9 @@ internal sealed class ReplayedSchemaRules
 
         var problems = new List<DiagnosticInfo>();
 
-        void Take(string name, bool isIndex, string description) =>
-            problems.AddRange(_names.Reserve(entity.Id, table, name, isIndex, description));
+        // What the name is over tells two things of one entity apart.
+        void Take(string name, bool isIndex, string over, string description) =>
+            problems.AddRange(_names.Reserve(entity.Id, table, name, isIndex, over, description));
 
         foreach (var column in _database.ColumnsOf(entity))
         {
@@ -278,6 +258,7 @@ internal sealed class ReplayedSchemaRules
                 Take(
                     unique,
                     isIndex: true,
+                    column.Column,
                     $"the 'unique' of '{entity.Name}' that stays over the kept column '{column.Column}'"
                 );
             }
@@ -290,7 +271,7 @@ internal sealed class ReplayedSchemaRules
 
         var description = $"a constraint of the kept '{entity.Name}'";
 
-        Take(table.Name, isIndex: true, $"the table of the kept '{entity.Name}'");
+        Take(table.Name, isIndex: true, "table", $"the table of the kept '{entity.Name}'");
 
         // A key declared as a constraint of the entity has the name that the loop below finds.
         if (
@@ -298,12 +279,15 @@ internal sealed class ReplayedSchemaRules
             && !entity.Model.Constrained().Any(x => x.Constraint.Kind == ConstraintKind.Primary)
         )
         {
-            Take(ConstraintNames.OfColumnKey(table.Name), isIndex: true, description);
+            Take(ConstraintNames.OfColumnKey(table.Name), isIndex: true, "key", description);
         }
+
+        var position = 0;
 
         foreach (var (constraint, owner) in entity.Model.Constrained())
         {
             var isIndex = constraint.Kind is ConstraintKind.Unique or ConstraintKind.Primary;
+            position++;
 
             if (
                 isIndex
@@ -312,12 +296,33 @@ internal sealed class ReplayedSchemaRules
             )
             {
                 var name = entity.Model.NameOf(constraint, owner, _database.Convention);
-                Take(name, isIndex, description);
+                Take(name, isIndex, OverOf(entity.Model, constraint, owner, position), description);
             }
         }
 
         return problems;
     }
+
+    // A key is the one of its table, and a 'unique' is its columns; anything else is a thing of its own.
+    private string OverOf(
+        EntityModel entity,
+        ConstraintModel constraint,
+        PropertyModel? owner,
+        int position
+    ) =>
+        constraint.Kind switch
+        {
+            ConstraintKind.Primary => "key",
+            ConstraintKind.Unique when owner is not null => EntityColumns.ValueColumn(
+                owner,
+                _database.Convention
+            ),
+            ConstraintKind.Unique => string.Join(
+                ",",
+                constraint.Targets.Select(x => entity.ColumnOf(x, _database.Convention))
+            ),
+            _ => $"#{position}",
+        };
 
     // ORM013 for two live entities that are one table on either database.
     private DiagnosticInfo? Sharing(ReplayedEntity entity, Ir.TableRef table)
@@ -347,25 +352,6 @@ internal sealed class ReplayedSchemaRules
             new EquatableArray<DiagnosticInfo>([]),
             entity.Module.Schema
         );
-
-    // What the rules of a referring entity read of its target: its name and its key.
-    private static EntityModel KeyOnly(EntityModel target)
-    {
-        var key = EntityColumns.KeyMemberNames(target);
-
-        return target with
-        {
-            Properties = new EquatableArray<PropertyModel>([
-                .. target.Properties.Where(x => key.Contains(x.Name)),
-            ]),
-            References = new EquatableArray<ReferenceModel>([
-                .. target.References.Where(x => key.Contains(x.Name)),
-            ]),
-            Constraints = new EquatableArray<ConstraintModel>([
-                .. target.Constraints.Where(x => x.Kind == ConstraintKind.Primary),
-            ]),
-        };
-    }
 
     private static LocationInfo Latest(params ReplayedEntity?[] entities) =>
         entities
