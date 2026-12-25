@@ -31,6 +31,7 @@ internal static class SchemaSourceEmitter
         var ordered = files
             .OrderBy(x => x.Path, System.StringComparer.Ordinal)
             .ThenBy(x => x.Text, System.StringComparer.Ordinal);
+
         var text = new StringBuilder();
 
         text.AppendLine();
