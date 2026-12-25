@@ -369,7 +369,7 @@ entity Appointment {
 | SQLite column | `TEXT`, in UTC | `TEXT`, as written |
 | `Kind` to write | `Utc` or `Local` | `Unspecified` |
 | `Kind` read back | `Utc` | `Unspecified` |
-| `std::now()` | Yes | No (`ORM049`) |
+| `std::now()` | Yes | No (`ORM049` assigned, `ORM048` compared) |
 | Literal | `"2024-01-31T13:45:00Z"` (`ORM046`) | `"2024-01-31T13:45:00"` (`ORM050`) |
 
 - **Writing.** A `Utc` or `Local` value throws `ArgumentException` before anything is sent, since storing it would drop its zone.
@@ -481,7 +481,8 @@ A `Uuid` literal in a constraint is checked too, and written in the form SQLite 
 a `Guid` parameter is bound as. A constraint that already had one is replaced by the next `migration create`. On SQLite, a key
 that another tool stored in lower case is still another text.
 
-`std::now()` is an instant: it goes into a `DateTime`, or into a `String` as the text each database writes it. On any other
+`std::now()` is an instant: it goes into a `DateTime`, or, assigned alone, into a `String` as the text each database writes
+it. Units also [compare and compute with it](queries-and-mutations.md#stdnow). On any other
 member, `Date` and `Time` included, it is a build error (`ORM058`; `ORM049` for a `LocalDateTime`).
 
 A reference takes the literals of the key it points to, and a custom scalar those of its base type.

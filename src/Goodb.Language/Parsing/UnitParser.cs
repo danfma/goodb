@@ -2043,19 +2043,15 @@ internal sealed partial class UnitParser
         }
     }
 
-    // value := IDENT '::' IDENT '(' ')' | expression
+    // value := expression; a function on its own is the native call the database writes.
     private CommandValue? ParseValue()
     {
-        if (Current.Kind == TokenKind.Identifier && Peek().Kind == TokenKind.DoubleColon)
-        {
-            return ParseNativeCall();
-        }
-
         var expression = ParseExpression();
 
         return expression switch
         {
             null => null,
+            FunctionExpression x => new CommandValue(CommandValueKind.NativeCall, x.Name),
             ParameterExpression x => new CommandValue(
                 CommandValueKind.Parameter,
                 x.Name,
@@ -2079,25 +2075,6 @@ internal sealed partial class UnitParser
             ),
             var x => new CommandValue(CommandValueKind.Computed, string.Empty, x.Location, x),
         };
-    }
-
-    private CommandValue? ParseNativeCall()
-    {
-        _pos++; // namespace
-        _pos++; // '::'
-
-        if (Current.Kind != TokenKind.Identifier)
-        {
-            Error("expected a native function name after '::'");
-            return null;
-        }
-
-        var function = Current.Text;
-        _pos++;
-        Expect(TokenKind.LeftParen, "'(' after the native function name");
-        Expect(TokenKind.RightParen, "')' to close the native function call");
-
-        return new CommandValue(CommandValueKind.NativeCall, function);
     }
 
     // Detects a removed 002 form appearing where a clause keyword was expected, emitting ORM020.

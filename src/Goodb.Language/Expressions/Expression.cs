@@ -303,6 +303,13 @@ internal sealed record ParameterExpression(string Name, LocationInfo Location)
     protected override string Detail => Name;
 }
 
+/// <summary>A call of a function of a library, as <c>std::now()</c>; a <c>check</c> writes none.</summary>
+internal sealed record FunctionExpression(string Library, string Name, LocationInfo Location)
+    : Expression(Location)
+{
+    protected override string Detail => Library + "::" + Name;
+}
+
 /// <summary>A literal; <paramref name="Text"/> is its value, without quotes and with escapes decoded.</summary>
 internal sealed record LiteralExpression(LiteralKind Kind, string Text, LocationInfo Location)
     : Expression(Location)

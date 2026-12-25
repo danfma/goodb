@@ -147,6 +147,7 @@ refuses a statement whose conditions are more than 1000 levels deep.
 | `x is null`, `x is not null` | Whether a value is missing. `== null` is an error. |
 | `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
 | `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
+| `std::now()` | [The instant at which the database runs the statement](#stdnow), a `DateTime`. |
 
 `where` may be repeated, and every clause applies:
 
@@ -196,6 +197,45 @@ It works in every comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`),
 `insert` and `update`. A value that an `insert` or an `update` assigns directly, not computed, is refused with the codes of the
 [schema](goodbql-schema.md): `ORM046` for a `DateTime`, `ORM050` for a `LocalDateTime`, `ORM058` for the others. Two literals
 compared with each other are texts.
+
+### `std::now()`
+
+`std::now()` is the instant by the clock of the database, compared and computed with as a `DateTime`:
+
+```goql
+query expired_sessions() {
+  from s in Session
+  where s.expires_at < std::now()
+  select s
+}
+
+mutation close_expired() {
+  update Session s
+  where s.expires_at < std::now()
+  set { s.closed_at = std::now() }
+}
+```
+
+It goes where a `DateTime` goes: `where`, a computed value such as `s.closed_at ?? std::now()`, and an assignment. An
+assignment of `std::now()` alone also takes a `String`, as [Values The Schema Fills](goodbql-schema.md#datetime) says. It
+is no `LocalDateTime` (`ORM048`), `Date` or `Time`, it takes no arithmetic, and a `@check` does not read it: SQLite takes no
+clock in a constraint. As any condition, one must read a member of the row (`ORM071`).
+
+The two databases agree within a statement and not within a transaction:
+
+| Two `std::now()` in | PostgreSQL | SQLite |
+| --- | --- | --- |
+| One statement, on every row | The same instant | The same instant |
+| Two statements of one transaction, such as the commands of a mutation with `with` | The same instant: that at which the transaction began | Each statement reads the clock again |
+| Two transactions | Each has its own | Each has its own |
+
+So on PostgreSQL, inside a long transaction, `std::now()` stays behind: a row that was written with a later time of the
+application, or committed by others since the transaction began, can be after it. SQLite's clock stops at the millisecond
+while a `DateTime` holds microseconds, so a value written less than a millisecond before can also be after `std::now()`.
+Do not rely on `==` with `std::now()`.
+
+The clock is that of the database: the machine of the server for PostgreSQL, the process itself for SQLite. The time zone
+of the session changes nothing, because a `DateTime` is an instant.
 
 ## Arithmetic
 
@@ -441,7 +481,7 @@ command did not write: "Filled by the database: `id`. Filled by the schema: `cre
 - An `insert` assigns at least one member, also when the schema could fill all of them (`ORM059`).
 - A default stands for a member that is **left out**. An optional member that is assigned a missing value is stored as
   missing.
-- Every `std::now()` of one statement is the same instant.
+- Every [`std::now()`](#stdnow) of one statement is the same instant.
 - A plain assignment to a `@generated` or `@concurrency` member is `ORM158`.
 
 ### Writing Over A Filled Value

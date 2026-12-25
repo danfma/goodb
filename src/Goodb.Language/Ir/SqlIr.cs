@@ -237,6 +237,9 @@ internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 /// <summary>A date and time without a zone written in a <c>check</c> definition.</summary>
 internal sealed record WallClockExpr(long Ticks) : SqlExpr;
 
+/// <summary>The instant of the statement, <c>std::now()</c>.</summary>
+internal sealed record NowExpr : SqlExpr;
+
 /// <summary>The number one, as a value of <paramref name="Type"/>.</summary>
 internal sealed record OneExpr(GoodbType Type) : SqlExpr;
 
