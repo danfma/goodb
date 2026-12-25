@@ -133,13 +133,9 @@ internal static class QueryEmitter
                 ? "global::" + into
                 : GroupName.ResultTypeName(query.Group, methodName);
 
-            projection = shape.Records.Count > 0 ? string.Join("\n", shape.Records) : null;
-            materializer = shape.Materializer;
-
-            helpers =
-                shape.CollectionDeclarations.Count > 0
-                    ? string.Join("\n", shape.CollectionDeclarations)
-                    : null;
+            projection = ShapeWriter.Records(shape);
+            materializer = ShapeWriter.Materializer(shape);
+            helpers = ShapeWriter.Declarations(shape);
         }
         else if (query.IsProjection)
         {

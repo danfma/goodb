@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
@@ -21,22 +20,22 @@ internal enum ColumnPresence
 }
 
 /// <summary>
-/// The columns a shape selects, each paired with the C# expression that reads it: from the current row, or from
-/// the current element of a collection.
+/// The columns a shape selects, each paired with how it is read: from the current row, or from the current element of a
+/// collection.
 /// </summary>
 internal interface IShapeColumns
 {
-    /// <summary>Selects a column and returns the expression that reads it.</summary>
-    string Read(ColumnExpr column, PropertyModel member, ColumnPresence presence);
+    /// <summary>Selects a column and returns how it is read.</summary>
+    ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence);
 
-    /// <summary>Selects a value and returns the expression that reads it.</summary>
-    string ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull);
+    /// <summary>Selects a value and returns how it is read.</summary>
+    ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull);
 
-    /// <summary>Selects a reference's key and returns the expression that tells whether the reference is absent.</summary>
-    string IsAbsent(SqlExpr key, string clrType);
+    /// <summary>Selects a reference's key and returns what tells whether the reference is absent.</summary>
+    ResultValue IsAbsent(SqlExpr key, string clrType);
 
-    /// <summary>Selects a collection and returns the expression that reads it with <paramref name="readerMethod"/>.</summary>
-    string ReadCollection(CollectionItem collection, string readerMethod);
+    /// <summary>Selects a collection and returns it as read by the reader of <paramref name="record"/>.</summary>
+    ResultValue ReadCollection(CollectionItem collection, string record);
 }
 
 /// <summary>Columns read from the row by ordinal.</summary>
@@ -47,34 +46,26 @@ internal sealed class RowColumns : IShapeColumns
 
     public IReadOnlyList<SqlSelectItem> Items => _items;
 
-    public string Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
+    public ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
     {
-        var item = new ExpressionItem(column) { DistinctAs = GoodbType.From(member.DslType) };
-        var ordinal = Select(item, width: 1);
+        var type = GoodbType.From(member.DslType);
+        var ordinal = Select(new ExpressionItem(column) { DistinctAs = type }, width: 1);
 
-        var read = ValueConversion.Read(
-            member.DslType,
-            $"reader.GetValue<{member.ClrType}>({ordinal})"
-        );
-
-        return presence == ColumnPresence.Optional
-            ? $"reader.IsNull({ordinal}) ? null : {read}"
-            : read;
+        return new RowRead(ordinal, type, member.ClrType, presence == ColumnPresence.Optional);
     }
 
-    public string ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull)
+    public ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull)
     {
         var ordinal = Select(new ExpressionItem(value) { DistinctAs = type }, width: 1);
-        var read = ValueConversion.Read(type, $"reader.GetValue<{clrType}>({ordinal})");
 
-        return canBeNull ? $"reader.IsNull({ordinal}) ? null : {read}" : read;
+        return new RowRead(ordinal, type, clrType, canBeNull);
     }
 
-    public string IsAbsent(SqlExpr key, string clrType) =>
-        $"reader.IsNull({Select(new ExpressionItem(key), width: 1)})";
+    public ResultValue IsAbsent(SqlExpr key, string clrType) =>
+        new RowIsNull(Select(new ExpressionItem(key), width: 1));
 
-    public string ReadCollection(CollectionItem collection, string readerMethod) =>
-        $"{readerMethod}(reader.GetCollection({Select(collection, collection.Columns.Count)}))";
+    public ResultValue ReadCollection(CollectionItem collection, string record) =>
+        new CollectionValue(Select(collection, collection.Columns.Count), record);
 
     private int Select(SqlSelectItem item, int width)
     {
@@ -86,46 +77,38 @@ internal sealed class RowColumns : IShapeColumns
     }
 }
 
-/// <summary>Columns of a collection: each is read whole into a local array, then indexed by element.</summary>
+/// <summary>Columns of a collection: each is read whole, then indexed by element.</summary>
 internal sealed class ElementColumns : IShapeColumns
 {
     private readonly List<SqlExpr> _expressions = [];
     private readonly List<GoodbType?> _types = [];
-    private readonly List<string> _declarations = [];
+    private readonly List<string> _clrTypes = [];
 
     public IReadOnlyList<SqlExpr> Expressions => _expressions;
 
-    /// <summary>The statements that read every column, in the order they were selected.</summary>
-    public IReadOnlyList<string> Declarations => _declarations;
+    /// <summary>The type each column is read as, in the order they were selected.</summary>
+    public IReadOnlyList<string> ClrTypes => _clrTypes;
 
-    public string Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
+    public ResultValue Read(ColumnExpr column, PropertyModel member, ColumnPresence presence)
     {
         var clrType = member.ClrType;
         var type = GoodbType.From(member.DslType);
+        var readAs = presence == ColumnPresence.Always ? clrType : clrType + "?";
 
-        if (presence == ColumnPresence.Always)
-        {
-            return ValueConversion.Read(member.DslType, Select(column, clrType, type));
-        }
-
-        var value = Select(column, clrType + "?", type);
-
-        return presence == ColumnPresence.Optional
-                ? ValueConversion.Read(member.DslType, value, isNullable: true)
-            : clrType == "string" ? value + "!"
-            : ValueConversion.Read(member.DslType, value + "!.Value");
+        return new ElementRead(Select(column, readAs, type), type, clrType, presence);
     }
 
     /// <summary>The key of a map, which is selected once though the element may show the member too.</summary>
-    public string ReadKey(ColumnExpr column, PropertyModel member)
+    public ResultValue ReadKey(ColumnExpr column, PropertyModel member)
     {
         var selected = _expressions.IndexOf(column);
+        var type = GoodbType.From(member.DslType);
 
-        return ValueConversion.Read(
-            member.DslType,
-            selected < 0
-                ? Select(column, member.ClrType, GoodbType.From(member.DslType))
-                : $"column{selected}[i]"
+        return new ElementRead(
+            selected < 0 ? Select(column, member.ClrType, type) : selected,
+            type,
+            member.ClrType,
+            ColumnPresence.Always
         );
     }
 
@@ -133,27 +116,29 @@ internal sealed class ElementColumns : IShapeColumns
     public IReadOnlyList<SqlSelectItem> Items =>
         [.. _expressions.Select((x, i) => new ExpressionItem(x) { DistinctAs = _types[i] })];
 
-    public string ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull)
+    public ResultValue ReadValue(SqlExpr value, GoodbType type, string clrType, bool canBeNull)
     {
-        var read = Select(value, canBeNull ? clrType + "?" : clrType, type);
+        var column = Select(value, canBeNull ? clrType + "?" : clrType, type);
+        var presence = canBeNull ? ColumnPresence.Optional : ColumnPresence.Always;
 
-        return ValueConversion.Read(type, read, isNullable: canBeNull);
+        return new ElementRead(column, type, clrType, presence);
     }
 
-    public string IsAbsent(SqlExpr key, string clrType) => Select(key, clrType + "?") + " is null";
+    public ResultValue IsAbsent(SqlExpr key, string clrType) =>
+        new ElementIsNull(Select(key, clrType + "?"));
 
-    public string ReadCollection(CollectionItem collection, string readerMethod) =>
+    public ResultValue ReadCollection(CollectionItem collection, string record) =>
         throw new System.NotSupportedException(
             "A collection inside a collection must be rejected by ShapeValidator (ORM037)."
         );
 
-    private string Select(SqlExpr expression, string clrType, GoodbType? type = null)
+    private int Select(SqlExpr expression, string clrType, GoodbType? type = null)
     {
-        var name = $"column{_expressions.Count}";
+        var column = _expressions.Count;
         _expressions.Add(expression);
         _types.Add(type);
-        _declarations.Add($"var {name} = rows.ReadColumn<{clrType}>();");
+        _clrTypes.Add(clrType);
 
-        return name + "[i]";
+        return column;
     }
 }
