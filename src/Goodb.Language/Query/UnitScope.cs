@@ -114,12 +114,23 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     public bool ReadsAnyRow(Expression expression) =>
         expression
             .DescendantsAndSelf()
-            .OfType<NameExpression>()
             .Any(x =>
-                _names.Rows.TryGetValue(x.Segments[0].Text, out var row)
-                    ? x.Segments.Count > 1 || row.IsOptional
-                    : _names.Lets.TryGetValue(x.Segments[0].Text, out var let) && let.ReadsRow
+                x switch
+                {
+                    NameExpression name => NamesRow(name),
+                    // The collection of 'x in name' is not a node of its own, and a 'let' can name one of a row.
+                    MembershipExpression { Parameter: { } list } => LetReadsRow(list.Name),
+                    _ => false,
+                }
             );
+
+    private bool NamesRow(NameExpression name) =>
+        _names.Rows.TryGetValue(name.Segments[0].Text, out var row)
+            ? name.Segments.Count > 1 || row.IsOptional
+            : LetReadsRow(name.Segments[0].Text);
+
+    private bool LetReadsRow(string name) =>
+        _names.Lets.TryGetValue(name, out var let) && let.ReadsRow;
 
     public override Operand? Name(NameExpression name)
     {
@@ -344,6 +355,77 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         return false;
     }
 
+    public override bool IsValueCollection(Expression receiver)
+    {
+        if (receiver.Unwrapped is not NameExpression name)
+        {
+            return false;
+        }
+
+        var first = name.Segments[0].Text;
+
+        if (name.Segments.Count == 1)
+        {
+            return Let(first)?.Value?.Type.IsCollection == true;
+        }
+
+        if (Row(first) is not { } row)
+        {
+            return false;
+        }
+
+        var owner = row.Entity;
+
+        // Every name but the last is a reference to one entity.
+        for (var i = 1; i < name.Segments.Count - 1; i++)
+        {
+            var reference = owner.Model.References.FirstOrDefault(x =>
+                x.Kind == ReferenceKind.Ref && x.Name == name.Segments[i].Text
+            );
+
+            if (reference is null || unit.Entities.Target(owner, reference) is not { } target)
+            {
+                return false;
+            }
+
+            owner = target;
+        }
+
+        var member = name.Segments[name.Segments.Count - 1].Text;
+
+        return owner.Model.Properties.Any(x => x.Name == member && x.IsValueCollection);
+    }
+
+    public override SqlExpr? MapKey(Expression key, GoodbType type)
+    {
+        if (KeyInput(key, type) is not { } input)
+        {
+            Invalid(key.Location, $"a {type.Name} key is sought by a parameter or a literal of it");
+
+            return null;
+        }
+
+        var text = GoodbType.String;
+
+        return new ParamExpr(Add(new MapKeyInput(input, type), text), text);
+    }
+
+    private SqlInput? KeyInput(Expression key, GoodbType type) =>
+        key.Unwrapped switch
+        {
+            ParameterExpression x
+                when unit.Parameters.FirstOrDefault(p => p.Name == x.Name)
+                    is { IsList: false, IsOptional: false } declared
+                    && declared.DslType == type.Name => new ParameterInput(
+                x.Name,
+                ReadsValue: false
+            ),
+            LiteralExpression x
+                when LiteralTypes.CanBeAssigned(x.Text, x.Kind == LiteralKind.Text, type)
+                    && type != GoodbType.Bool => ConstantInput.Written(x.Text, type),
+            _ => null,
+        };
+
     public override Operand? Aggregate(CallExpression call) =>
         Collections is null ? RefuseCollection(call) : Collections.Aggregate(call);
 
@@ -500,12 +582,14 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
         Declared(parameter) switch
         {
             null => null,
-            { IsList: false } declared => Refuse(
-                parameter,
-                $"'{parameter.Name}' is not a list; declare it as 'List<{declared.DslType}>'"
-            ),
+            { IsList: false } declared => Refuse(parameter, NotAList(declared)),
             var declared => Bound(declared),
         };
+
+    private static string NotAList(QueryParameter declared) =>
+        ValueCollectionType.Of(declared.DslType) is { } collection
+            ? $"'{declared.Name}' is a {collection.Name}; 'in' takes a list, as 'List<String>' is one"
+            : $"'{declared.Name}' is not a list; declare it as 'List<{declared.DslType}>'";
 
     private QueryParameter? Declared(ParameterExpression parameter)
     {

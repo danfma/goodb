@@ -82,6 +82,24 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     public override string ParameterCast(string dslType) => string.Empty;
 
+    protected override string RenderCollectionQuestion(
+        CollectionQuestionExpr question,
+        string column,
+        string sought
+    )
+    {
+        var collection = ValueCollectionType.Of(question.Type.Name)!;
+        var suffix = collection.Element == "Decimal" ? "_decimal" : string.Empty;
+
+        return question.Question switch
+        {
+            CollectionQuestion.Contains => $"goodb_contains{suffix}({column}, {sought})",
+            CollectionQuestion.ContainsKey => $"goodb_map_contains({column}, {sought})",
+            _ when collection.IsMap => $"goodb_map_count({column})",
+            _ => $"json_array_length({column})",
+        };
+    }
+
     // SQLite has no operator for these; the provider registers the functions on every connection.
     protected override string RenderCollectionChange(
         CollectionChangeExpr change,

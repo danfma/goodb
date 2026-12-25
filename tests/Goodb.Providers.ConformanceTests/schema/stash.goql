@@ -181,3 +181,62 @@ mutation count_tag(id: Long, version: Int, tag: String) {
 }
 
 query counter(id: Long) { from c in Counter where c.id == id select c }
+
+query crates_tagged(tag: String) { from c in Crate where c.tags.Contains(tag) order by c.id select c }
+
+query crates_in(tag: String) { from c in Crate where tag in c.tags order by c.id select c }
+
+query crates_not_tagged(tag: String) { from c in Crate where tag not in c.tags order by c.id select c }
+
+query crates_pinned() { from c in Crate where "pinned" in c.tags order by c.id select c }
+
+query crates_let(tag: String) {
+  from c in Crate
+  let t = c.tags
+  where tag in t && t.Contains(tag)
+  order by c.id
+  select c
+}
+
+query crates_marked(mark: Int) { from c in Crate where c.marks.Contains(mark) order by c.id select c }
+
+query crates_of_shelf_tagged(id: Long, tag: String) {
+  from s in Shelf
+  where s.id == id
+  select { id = s.id, crates = (from c in s.crates where c.tags.Contains(tag) order by c.id select c { id }) }
+}
+
+query notes_tagged(tag: String) { from n in Note where tag in n.crate.tags order by n.id select n }
+
+query crates_amount(amount: Decimal) {
+  from c in Crate where c.amounts.Contains(amount) order by c.id select c
+}
+
+query crates_at(instant: DateTime, clock: LocalDateTime, day: Date, time: Time, id: Uuid) {
+  from c in Crate
+  where c.instants.Contains(instant) && c.clocks.Contains(clock) && c.days.Contains(day) && c.times.Contains(time)
+    && c.ids.Contains(id)
+  select c
+}
+
+query crates_flagged() { from c in Crate where c.flags.Contains(true) && c.bytes.Contains(7) select c }
+
+query crates_keyed(language: String) {
+  from c in Crate where c.titles.ContainsKey(language) order by c.id select c
+}
+
+query crates_priced(amount: Int) { from c in Crate where c.prices.ContainsKey(amount) order by c.id select c }
+
+query crates_logged(at: DateTime) { from c in Crate where c.log.ContainsKey(at) order by c.id select c }
+
+query crate_sizes() {
+  from c in Crate
+  order by c.id
+  select { tags = c.tags.Count(), images = c.images.Count(), titles = c.titles.Count(), tagged = c.tags.Contains("b") }
+}
+
+query crates_with_many(minimum: Int) {
+  from c in Crate where c.tags.Count() + c.titles.Count() >= minimum order by c.id select c
+}
+
+mutation drop_tagged(tag: String) { delete Crate c where c.tags.Contains(tag) }

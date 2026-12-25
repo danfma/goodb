@@ -237,6 +237,34 @@ internal sealed class ExpressionParser(
         return ReportAfterOperand(result);
     }
 
+    private Expression? ParseMembershipOfMember(
+        Expression sought,
+        LocationInfo location,
+        bool negated
+    )
+    {
+        var start = Current;
+
+        if (ParseOperand() is not { } collection)
+        {
+            return null;
+        }
+
+        if (collection is not NameExpression)
+        {
+            return Fail(start, "'in' takes a list, or a member that is a collection of values");
+        }
+
+        var contains = new CallExpression(
+            collection,
+            "Contains",
+            new EquatableArray<Expression>([sought]),
+            location
+        );
+
+        return ReportAfterMembership(negated ? new NotExpression(contains, location) : contains);
+    }
+
     private Expression? ParseNullTest(Expression operand)
     {
         var location = Take();
@@ -280,6 +308,16 @@ internal sealed class ExpressionParser(
         if (negated)
         {
             Position++;
+        }
+
+        // 'x in row.member' asks a collection of values (037) as 'row.member.Contains(x)' does.
+        if (
+            !inCheck
+            && Current.Kind == TokenKind.Identifier
+            && Next.Kind is TokenKind.Dot or TokenKind.QuestionDot
+        )
+        {
+            return ParseMembershipOfMember(operand, location, negated);
         }
 
         // A 'check' takes no parameter; in a unit, a name alone after 'in' can only be one.

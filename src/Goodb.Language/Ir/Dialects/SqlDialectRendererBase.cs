@@ -796,6 +796,11 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             NegateExpr n => RenderNegation(n, RenderExpr(n.Operand, numbered)),
             CastExpr c => RenderCast(RenderExpr(c.Operand, numbered), c.From, c.To),
             CollectionTextExpr c => RenderCollectionText(RenderExpr(c.Operand, numbered), c.Type),
+            CollectionQuestionExpr c => RenderCollectionQuestion(
+                c,
+                RenderExpr(c.Column, numbered),
+                c.Sought is null ? string.Empty : RenderExpr(c.Sought, numbered)
+            ),
             CollectionChangeExpr c => RenderCollectionChange(
                 c,
                 RenderExpr(c.Column, numbered),
@@ -884,6 +889,13 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
     /// <summary>Writes a collection of values as one JSON text. SQLite stores it as one, so it is the column itself.</summary>
     protected virtual string RenderCollectionText(string sql, GoodbType type) => sql;
+
+    /// <summary>Writes a question about a collection of values, over operands already written.</summary>
+    protected abstract string RenderCollectionQuestion(
+        CollectionQuestionExpr question,
+        string column,
+        string sought
+    );
 
     /// <summary>Writes the column of a collection of values as a change leaves it, over operands already written.</summary>
     protected abstract string RenderCollectionChange(
