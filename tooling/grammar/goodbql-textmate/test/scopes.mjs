@@ -1,6 +1,6 @@
 // Tests that name the scope of a word, written as tree-sitter's highlight tests are: in a comment under a line,
 // '^ scope' is about the column of the caret and '<- scope' about that of the comment mark. The scope is written without
-// the suffix of the language. A file is '<name>.<goql|goqm>.scopes', so that no tool takes it for a source.
+// the suffix of the language. A file is '<name>.<goql|goml>.scopes', so that no tool takes it for a source.
 import { readdirSync, readFileSync } from 'node:fs';
 import { grammars, scopesAt, tokenize } from './textmate.mjs';
 
@@ -13,7 +13,7 @@ const assertionMark = /^\s*(#|\/\/)\s*(\^|<-|!)/;
 const sharedTexts = {
   'schema.goql.scopes': '../../goodbql-tree-sitter/test/highlight/schema.goql',
   'units.goql.scopes': '../../goodbql-tree-sitter/test/highlight/units.goql',
-  'words.goqm.scopes': '../../goodbql-migration-tree-sitter/test/highlight/words.goqm',
+  'words.goml.scopes': '../../goml-tree-sitter/test/highlight/words.goml',
 };
 
 let failures = 0;
@@ -27,7 +27,7 @@ const fail = message => {
 const files = readdirSync(new URL('.', import.meta.url)).filter(name => name.endsWith('.scopes')).sort();
 
 for (const file of files) {
-  const [, language] = file.match(/\.(goql|goqm)\.scopes$/);
+  const [, language] = file.match(/\.(goql|goml)\.scopes$/);
   const source = readFileSync(new URL(file, import.meta.url), 'utf8');
   const lines = source.split('\n');
   // The assertions are taken out before reading: inside a body of SQL a '//' opens no comment.

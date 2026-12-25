@@ -5,7 +5,7 @@ This directory contains editor integrations, grammars, and supporting tooling fo
 ## Structure
 
 - `grammar/` — The portable grammars (Tree-sitter primary + TextMate secondary), of `.goql` files and of migrations
-  (`.goqm`). Single source of truth.
+  (`.goml`). Single source of truth.
 - `zed-goodbql/` — The Zed extension.
 - `docs/` — Editor integration guides.
 

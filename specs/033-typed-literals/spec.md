@@ -41,4 +41,4 @@ quote as `\"`. It keeps what is open in a stack, so that a deeply nested text ca
 
 ## Out of scope
 
-Literals in `.goqm` data statements (031, piece L), where the value has to be written into the SQL.
+Literals in `.goml` data statements (031, piece L), where the value has to be written into the SQL.

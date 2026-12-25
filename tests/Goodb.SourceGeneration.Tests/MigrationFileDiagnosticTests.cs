@@ -23,8 +23,8 @@ public sealed class MigrationFileDiagnosticTests
     {
         var diagnostics = Run(
             [],
-            File("0001_create.goqm", "module app;"),
-            File("0003_tidy.goqm", "module app;"),
+            File("0001_create.goml", "module app;"),
+            File("0003_tidy.goml", "module app;"),
             File(
                 "migrations.lock",
                 "goodb-migrations 1 naming=snake_case\n<<<<<<< HEAD\n=======\n>>>>>>> main\n"
@@ -35,7 +35,7 @@ public sealed class MigrationFileDiagnosticTests
             .That(string.Join("\n", diagnostics.Select(Said)))
             .IsEqualTo(
                 """
-                Error ORM232 /work/App/migrations/0003_tidy.goqm(1,1)
+                Error ORM232 /work/App/migrations/0003_tidy.goml(1,1)
                 Error ORM234 /work/App/migrations/migrations.lock(2,1)
                 """
             );
@@ -50,7 +50,7 @@ public sealed class MigrationFileDiagnosticTests
     )]
     public async Task Refuses_tables_in_the_schema_of_the_history(string migration)
     {
-        var diagnostics = Run([], File("0001_create.goqm", migration), Listed("create"));
+        var diagnostics = Run([], File("0001_create.goml", migration), Listed("create"));
 
         await Assert
             .That(string.Join("\n", diagnostics.Select(x => x.ToString())))
@@ -68,7 +68,7 @@ public sealed class MigrationFileDiagnosticTests
     {
         var diagnostics = Run(
             [],
-            File("0001_create.goqm", "module app;"),
+            File("0001_create.goml", "module app;"),
             File(
                 "migrations.lock",
                 "goodb-migrations 1 naming=snake_case\ncreate sha256:"
@@ -87,7 +87,7 @@ public sealed class MigrationFileDiagnosticTests
     {
         var diagnostics = Run(
             new() { ["build_property.GoodbNamingConvention"] = "verbatim" },
-            File("0001_create.goqm", ""),
+            File("0001_create.goml", ""),
             File(
                 "migrations.lock",
                 "goodb-migrations 1 naming=snake_case\ncreate sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 1\n"
@@ -100,7 +100,7 @@ public sealed class MigrationFileDiagnosticTests
     [Test]
     public async Task A_file_listed_twice_is_one()
     {
-        var diagnostics = Run([], File("0001_create.goqm", ""), File("0001_create.goqm", ""));
+        var diagnostics = Run([], File("0001_create.goml", ""), File("0001_create.goml", ""));
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(MissingLock);
     }
@@ -113,7 +113,7 @@ public sealed class MigrationFileDiagnosticTests
     {
         var diagnostics = Run(
             new() { ["build_property.GoodbMigrationChecks"] = value },
-            File("create.goqm", ""),
+            File("create.goml", ""),
             File("migrations.lock", "nonsense")
         );
 
@@ -127,7 +127,7 @@ public sealed class MigrationFileDiagnosticTests
     {
         var diagnostics = Run(
             new() { ["build_property.GoodbMigrationChecks"] = value },
-            File("create.goqm", "")
+            File("create.goml", "")
         );
 
         await Assert.That(diagnostics).IsNotEmpty();
@@ -150,13 +150,13 @@ public sealed class MigrationFileDiagnosticTests
     [Test]
     public async Task An_edit_of_a_migration_emits_nothing_again()
     {
-        var migration = File("0001_create.goqm", "module app;");
+        var migration = File("0001_create.goml", "module app;");
         var driver = Driver(new TestAdditionalText("schema/app.goql", Schema), migration);
         var compilation = CSharpCompilation.Create("Tests");
         driver = driver.RunGenerators(compilation);
 
         driver = driver
-            .ReplaceAdditionalText(migration, File("0001_create.goqm", "module other;"))
+            .ReplaceAdditionalText(migration, File("0001_create.goml", "module other;"))
             .RunGenerators(compilation);
 
         var outputs = driver
@@ -184,7 +184,7 @@ public sealed class MigrationFileDiagnosticTests
 
         var driver = Driver(
             schema,
-            File("0001_create.goqm", ""),
+            File("0001_create.goml", ""),
             File("migrations.lock", "goodb-migrations 1 naming=snake_case\n")
         );
 
@@ -235,9 +235,9 @@ public sealed class MigrationFileDiagnosticTests
     {
         var diagnostics = Run(
             [],
-            File("0002_more.goqm", "alter entity Gone { add a: Int; }\n"),
+            File("0002_more.goml", "alter entity Gone { add a: Int; }\n"),
             File(
-                "0001_create.goqm",
+                "0001_create.goml",
                 "create module app;\ncreate entity User { @primary id: Uuid; }"
             ),
             Listed("create", "more")
@@ -245,18 +245,18 @@ public sealed class MigrationFileDiagnosticTests
 
         await Assert
             .That(Errors(diagnostics))
-            .IsEqualTo("Error ORM236 /work/App/migrations/0002_more.goqm(1,14)");
+            .IsEqualTo("Error ORM236 /work/App/migrations/0002_more.goml(1,14)");
     }
 
     [Test]
     public async Task Reports_what_is_left_to_decide_and_what_does_not_parse()
     {
-        var undecided = Run([], File("0001_create.goqm", "todo;"), Listed("create"));
-        var unread = Run([], File("0001_create.goqm", "create"), Listed("create"));
+        var undecided = Run([], File("0001_create.goml", "todo;"), Listed("create"));
+        var unread = Run([], File("0001_create.goml", "create"), Listed("create"));
 
         await Assert
             .That(Errors(undecided))
-            .IsEqualTo("Error ORM237 /work/App/migrations/0001_create.goqm(1,1)");
+            .IsEqualTo("Error ORM237 /work/App/migrations/0001_create.goml(1,1)");
 
         await Assert.That(Errors(unread)).Contains("ORM230");
     }
@@ -265,7 +265,7 @@ public sealed class MigrationFileDiagnosticTests
     [Test]
     public async Task Does_not_replay_files_that_are_out_of_order()
     {
-        var diagnostics = Run([], File("0002_create.goqm", "todo;"), Listed("create"));
+        var diagnostics = Run([], File("0002_create.goml", "todo;"), Listed("create"));
 
         await Assert.That(diagnostics.Select(x => x.Id)).DoesNotContain("ORM237");
     }
@@ -275,7 +275,7 @@ public sealed class MigrationFileDiagnosticTests
     {
         var diagnostics = Run(
             new() { ["build_property.GoodbMigrationChecks"] = "false" },
-            File("0001_create.goqm", "todo;"),
+            File("0001_create.goml", "todo;"),
             Listed("create")
         );
 
@@ -291,7 +291,7 @@ public sealed class MigrationFileDiagnosticTests
         var driver = Driver(
             new TestAdditionalText("schema/app.goql", Schema),
             units,
-            File("0001_create.goqm", "create module app;"),
+            File("0001_create.goml", "create module app;"),
             Listed("create")
         );
 
@@ -314,10 +314,10 @@ public sealed class MigrationFileDiagnosticTests
     [Test]
     public async Task An_edit_of_a_migration_parses_that_one_again()
     {
-        var second = File("0002_more.goqm", "create module other;");
+        var second = File("0002_more.goml", "create module other;");
 
         var driver = Driver(
-            File("0001_create.goqm", "create module app;"),
+            File("0001_create.goml", "create module app;"),
             second,
             Listed("create", "more")
         );
@@ -326,7 +326,7 @@ public sealed class MigrationFileDiagnosticTests
         driver = driver.RunGenerators(compilation);
 
         driver = driver
-            .ReplaceAdditionalText(second, File("0002_more.goqm", "todo;"))
+            .ReplaceAdditionalText(second, File("0002_more.goml", "todo;"))
             .RunGenerators(compilation);
 
         var result = driver.GetRunResult().Results[0];

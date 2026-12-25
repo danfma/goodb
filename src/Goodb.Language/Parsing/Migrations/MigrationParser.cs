@@ -171,7 +171,7 @@ internal sealed partial class MigrationParser
     private ChangeStatement? RefuseDataStatement()
     {
         _tokens.Error(
-            $"'{_tokens.Current.Text}' is not part of the migration language yet; write it in a 'sql {{ … }}' block"
+            $"'{_tokens.Current.Text}' is not part of the Goodb Migration Language yet; write it in a 'sql {{ … }}' block"
         );
 
         _tokens.Advance();

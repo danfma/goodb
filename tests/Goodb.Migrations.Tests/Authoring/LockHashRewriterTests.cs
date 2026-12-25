@@ -16,8 +16,8 @@ public class LockHashRewriterTests
     public async Task The_stale_hashes_are_rewritten_and_nothing_else()
     {
         using var directory = new TemporaryDirectory();
-        directory.Put("0001_one.goqm", "create module m;\n");
-        directory.Put("0002_two.goqm", "module m;\n# later\n");
+        directory.Put("0001_one.goml", "create module m;\n");
+        directory.Put("0002_two.goml", "module m;\n# later\n");
         var kept = HashOf("create module m;\n");
 
         // A mark, the line ends of Windows and empty lines at the end, all of which stay.
@@ -45,7 +45,7 @@ public class LockHashRewriterTests
     public async Task A_lock_that_is_up_to_date_is_not_written()
     {
         using var directory = new TemporaryDirectory();
-        directory.Put("0001_one.goqm", "create module m;\n");
+        directory.Put("0001_one.goml", "create module m;\n");
 
         directory.Put(
             "migrations.lock",
@@ -66,7 +66,7 @@ public class LockHashRewriterTests
     {
         using var directory = new TemporaryDirectory();
         var text = lines.Replace("STALE", Stale);
-        directory.Put("0001_one.goqm", "create module m;\n");
+        directory.Put("0001_one.goml", "create module m;\n");
         directory.Put("migrations.lock", text);
 
         var result = Rewrite(directory);
@@ -79,12 +79,12 @@ public class LockHashRewriterTests
     public async Task A_missing_lock_is_ORM234_and_none_is_made()
     {
         using var directory = new TemporaryDirectory();
-        directory.Put("0001_one.goqm", "create module m;\n");
+        directory.Put("0001_one.goml", "create module m;\n");
 
         var result = Rewrite(directory);
 
         await Assert.That(result.Diagnostics.Select(x => x.Descriptor.Id)).Contains("ORM234");
-        await Assert.That(directory.Names).IsEquivalentTo(["0001_one.goqm"]);
+        await Assert.That(directory.Names).IsEquivalentTo(["0001_one.goml"]);
     }
 
     [Test]
@@ -92,7 +92,7 @@ public class LockHashRewriterTests
     {
         using var directory = new TemporaryDirectory();
         var text = $"goodb-migrations 1 naming=snake_case\none {Stale} 2\n";
-        directory.Put("0001_one.goqm", "create module m;\n");
+        directory.Put("0001_one.goml", "create module m;\n");
         directory.Put("migrations.lock", text);
 
         var result = Rewrite(directory);

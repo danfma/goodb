@@ -114,7 +114,7 @@ Common local commands:
 
 ## Editor Support
 
-GoodbQL has dedicated editor tooling, for `.goql` files and for migrations (`.goqm`):
+GoodbQL has dedicated editor tooling, for `.goql` files and for the Goodb Migration Language (`.goml`):
 
 - **Zed**: The editor we support first, via a development extension using the shared Tree-sitter grammar.
 - **GitHub / repository viewers**: Best-effort support via `.gitattributes` language mapping (see the [Editor Integration Guide](tooling/docs/editor-integration.md)).

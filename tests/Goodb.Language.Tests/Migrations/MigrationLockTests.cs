@@ -70,7 +70,7 @@ public sealed class MigrationLockTests
     [Arguments($"{Header}\n{Shop} \n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop  {Hash} 1\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop sha256:3f9a 1\n", 2, "a line is 'name sha256:… 1'")]
-    [Arguments($"{Header}\n0001_create_shop.goqm {Hash} 1\n", 2, "a line is 'name sha256:… 1'")]
+    [Arguments($"{Header}\n0001_create_shop.goml {Hash} 1\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop {Hash}\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop {Hash} 0\n", 2, "a line is 'name sha256:… 1'")]
     [Arguments($"{Header}\ncreate_shop {Hash} 01\n", 2, "a line is 'name sha256:… 1'")]

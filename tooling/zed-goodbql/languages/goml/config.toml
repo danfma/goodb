@@ -1,7 +1,7 @@
-name = "GoodbQL Migration"
-grammar = "goodbql_migration"
+name = "Goodb Migration Language"
+grammar = "goml"
 
-path_suffixes = ["goqm"]
+path_suffixes = ["goml"]
 line_comments = ["# ", "// "]
 block_comment = ["/* ", " */"]
 

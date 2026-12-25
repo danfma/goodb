@@ -283,7 +283,7 @@ public sealed class MigrationSafetyConformanceTests
         var script = MigrationScript.Write(MigrationSequence.Of(migrations), ToolVersion);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM236");
-        await Assert.That(report.Refusal.Message).Contains("0002_clash.goqm(2)");
+        await Assert.That(report.Refusal.Message).Contains("0002_clash.goml(2)");
         await Assert.That(script.Refusal!.Code).IsEqualTo("ORM236");
         await Assert.That(report.Applied).IsEmpty();
     }

@@ -1,5 +1,5 @@
 // The TextMate grammar and the Tree-sitter grammar of each language must agree on what each word is. This compares them
-// over every .goql and .goqm file of the repository; a difference that stays is listed in differences.txt with its reason.
+// over every .goql and .goml file of the repository; a difference that stays is listed in differences.txt with its reason.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,7 @@ const repository = join(grammarRoot, '../..');
 
 const languages = {
   goql: { tree: 'goodbql-tree-sitter', extra: '' },
-  goqm: { tree: 'goodbql-migration-tree-sitter', extra: '\n(sql_body) @sql\n' },
+  goml: { tree: 'goml-tree-sitter', extra: '\n(sql_body) @sql\n' },
 };
 
 // The first scope of the token, from the innermost, that says what it is.
@@ -127,7 +127,7 @@ const agree = (tree, textmate) =>
   || (tree === 'property' && textmate === 'group');
 
 const differencesOf = (path, scratch) => {
-  const language = path.endsWith('.goqm') ? 'goqm' : 'goql';
+  const language = path.endsWith('.goml') ? 'goml' : 'goql';
   const lines = readFileSync(join(repository, path), 'utf8').split(/\r?\n/);
   const found = captures(language, join(repository, path), scratch);
   const tokens = tokenize(grammars[language], lines);
@@ -144,7 +144,7 @@ const differencesOf = (path, scratch) => {
   }));
 };
 
-const files = () => execFileSync('git', ['-C', repository, 'ls-files', '-z', '-c', '-o', '--exclude-standard', '*.goql', '*.goqm'],
+const files = () => execFileSync('git', ['-C', repository, 'ls-files', '-z', '-c', '-o', '--exclude-standard', '*.goql', '*.goml'],
   { encoding: 'utf8' })
   .split('\0')
   // The corpus of a tree-sitter grammar is not a file of the language.

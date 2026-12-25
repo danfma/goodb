@@ -24,7 +24,7 @@ internal static class Schemas
         var result = MigrationReplay.Run(
             [
                 .. migrations.Select(
-                    (text, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goqm", text)
+                    (text, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", text)
                 ),
             ],
             NamingConvention.SnakeCase
@@ -66,7 +66,7 @@ internal static class Schemas
                         .Append(text)
                         .Select(
                             (x, i) =>
-                                MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goqm", x)
+                                MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", x)
                         ),
                 ],
                 NamingConvention.SnakeCase

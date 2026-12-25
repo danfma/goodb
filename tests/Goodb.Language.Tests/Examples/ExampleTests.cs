@@ -49,7 +49,7 @@ public sealed class ExampleTests
     [Test]
     public async Task The_migrations_give_the_tables_of_the_schema()
     {
-        var migrations = Read("migrations", "*.goqm").Select(x => x.Text).ToArray();
+        var migrations = Read("migrations", "*.goml").Select(x => x.Text).ToArray();
 
         var replayed = Replayed.Run(migrations);
 
@@ -61,7 +61,7 @@ public sealed class ExampleTests
     [Test]
     public async Task The_migrations_show_every_kind_of_statement()
     {
-        var statements = Read("migrations", "*.goqm")
+        var statements = Read("migrations", "*.goml")
             .Select(x => MigrationParser.Parse(x.Path, x.Text))
             .ToList();
 

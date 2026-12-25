@@ -1,4 +1,4 @@
-# Feature Specification: The Language of Migrations
+# Feature Specification: The Goodb Migration Language
 
 **Feature Branch**: `031-migration-language`
 
@@ -37,14 +37,14 @@ At the approval (2026-12-25):
 
 ## Summary
 
-A migration is a text file, `migrations/0002_add_email.goqm`. It says what changes in **entities and members**, in the words
+A migration is a text file, `migrations/0002_add_email.goml`. It says what changes in **entities and members**, in the words
 of the schema, plus data statements and raw SQL. SQL is made from it for each database when it is applied.
 
 No snapshot is stored. Replaying the files in order gives a schema, and `goodb migration create` compares that schema with
 the one of the project. A new database starts from the same files.
 
 ```goodbql
-# migrations/0002_add_email.goqm
+# migrations/0002_add_email.goml
 module app;
 
 alter entity Customer {
@@ -74,14 +74,14 @@ Checked against `main` on 2026-12-25 (`dac9d69`, after 032). Everything this tex
 | `@default`, `@generated`, `@concurrency`, `overwrite` | 029 | Members and data statements |
 | Database names and `@schema` | 027 | Names, `baseline` |
 | The tool reads the compiled project | 014 | `create`, `status` |
-| Packages for projects outside of the repository | 032 | How `.goqm` files reach the build |
+| Packages for projects outside of the repository | 032 | How `.goml` files reach the build |
 
 A migration cannot declare what the schema cannot. A value for existing rows that the schema does not give is written in
 the migration (`= value`, see [Required members](#required-members)).
 
 ## Words
 
-- **Migration**: one `.goqm` file. Its **number** is its place in the order; its **name** and the **hash** of its content are
+- **Migration**: one `.goml` file. Its **number** is its place in the order; its **name** and the **hash** of its content are
   its identity.
 - **Replayed schema**: the schema that results from reading migrations 1..n, without a database.
 - **Kept**: something that left the model and stays in the database with its data, without
@@ -106,7 +106,7 @@ On 2026-12-25, approving the language (the numbers are those of the questions th
 | Q2 | Comments are `#` and `//`, not `--` | [Comments](#comments) |
 | Q3 | Removing a constraint is written `remove`, live | [Entity constraints](#entity-constraints) |
 | Q4 | **`keep` removes the foreign key** of a kept reference and every one of a kept entity (not what was recommended) | [Keep, restore, drop](#keep-restore-drop) |
-| Q5 | The extension is `.goqm` | [Files, numbers, lock](#files-numbers-lock) |
+| Q5 | The extension is `.goml` | [Files, numbers, lock](#files-numbers-lock) |
 | Q6 | On SQLite `apply` rebuilds a table only when nothing else works; `script` refuses a rebuild | [SQLite](#sqlite) |
 | Q7 | A stale hash in the lock is a warning | [Files, numbers, lock](#files-numbers-lock) |
 | Q8 | `--allow-destructive` stays | [Keep, restore, drop](#keep-restore-drop) |
@@ -830,7 +830,7 @@ alter entity Order {
 
 ## Files, numbers, lock
 
-`migrations/NNNN_name.goqm` (Q5): at least four digits, then a name of `a-z`, `0-9`, `_`. No header. The numbers are 1, 2, 3…
+`migrations/NNNN_name.goml` (Q5): at least four digits, then a name of `a-z`, `0-9`, `_`. No header. The numbers are 1, 2, 3…
 without a gap; a name appears once, ignoring case. Either mistake is an error of the build, `status`, `apply`, `script` and
 `create`.
 
@@ -871,7 +871,7 @@ replays everything (it reads no schema and builds nothing), and only then rename
 lines, and **changes nothing**:
 
 ```text
-ORM236 migrations/0002_add_mobile.goqm(4): Customer.phone already exists; 0002_add_phone added it at line 5.
+ORM236 migrations/0002_add_mobile.goml(4): Customer.phone already exists; 0002_add_phone added it at line 5.
 Nothing was changed. Edit one of the two files and run rebase again.
 ```
 
@@ -1157,16 +1157,16 @@ keep their number (`ORM032` for two constraints of one name).
 
 | Code | When | Build | Example |
 | --- | --- | --- | --- |
-| `ORM230` | Syntax | yes | `0003_x.goqm(2,3): expected 'add', 'alter', 'keep', … but found 'delte'.` |
+| `ORM230` | Syntax | yes | `0003_x.goml(2,3): expected 'add', 'alter', 'keep', … but found 'delte'.` |
 | `ORM231` | Two files with one number | yes | `0002_add_email and 0002_add_phone both have number 2. Run 'goodb migration rebase'.` |
 | `ORM232` | Gap | yes | `There is no migration 3: 0002_add_email is followed by 0004_tidy.` |
 | `ORM233` | Name twice | yes | `0002_add_phone and 0003_add_phone have one name. Rename the one that is not applied.` |
 | `ORM234` | Lock and directory disagree | yes | `migrations.lock does not list 0003_tidy. Run 'goodb migration rebase' or 'lock'.` |
 | `ORM235` | Stale hash (warning) | warning | `0003_tidy changed since its line was written. Run 'goodb migration lock'.` |
-| `ORM236` | Statement does not fit the schema at that point | yes | `0004_x.goqm(3): Customer has no member 'fax'; 0002_add_email dropped it at line 6.` `0005_y.goqm(2): Order.coupon still refers to Coupon; keep or drop it first.` |
-| `ORM237` | `todo` left | yes | `0005_key.goqm(7): write what this has to do, in place of 'todo'.` |
-| `ORM238` | `sql` block: no end, databases disagree, or transaction statement | yes | `0005_x.goqm(2): postgres and sqlite read this block to different ends. Write sql(postgres) and sql(sqlite).` |
-| `ORM239` | Data statement does not compile (same checks as a mutation) | yes | `0006_x.goqm(4): 'c.phone' is a String; 3 is not.` |
+| `ORM236` | Statement does not fit the schema at that point | yes | `0004_x.goml(3): Customer has no member 'fax'; 0002_add_email dropped it at line 6.` `0005_y.goml(2): Order.coupon still refers to Coupon; keep or drop it first.` |
+| `ORM237` | `todo` left | yes | `0005_key.goml(7): write what this has to do, in place of 'todo'.` |
+| `ORM238` | `sql` block: no end, databases disagree, or transaction statement | yes | `0005_x.goml(2): postgres and sqlite read this block to different ends. Write sql(postgres) and sql(sqlite).` |
+| `ORM239` | Data statement does not compile (same checks as a mutation) | yes | `0006_x.goml(4): 'c.phone' is a String; 3 is not.` |
 | `ORM240` | Applied migration changed | tool | `add_email was applied with another content. Restore the file; write a new migration for the change.` |
 | `ORM241` | Applied migration without a file | tool | `The database has 'add_fax', which no file has: it is ahead of this directory.` |
 | `ORM242` | This database's order does not replay | tool | `This database has add_email before add_phone, and in that order 'add_phone' adds a column that exists. Create the database again.` |
@@ -1174,24 +1174,24 @@ keep their number (`ORM032` for two constraints of one name).
 | `ORM244` | Existing rows refuse | tool | `0003_x was not applied: "app"."customer" has rows with no "phone". SELECT * FROM … WHERE "phone" IS NULL;` `0006_back was not applied: "app"."order" has rows whose "coupon_id" matches no row of "app"."coupon". SELECT child.* FROM …` |
 | `ORM245` | `drop` without `--allow-destructive` | tool | `0004_x drops column "fax". Run again with --allow-destructive.` |
 | `ORM246` | History of an older shape | tool | `"public".goodb_migration_history is that of an earlier version. Drop it and run 'migration baseline'.` |
-| `ORM247` | `without transaction` rules | yes | `0007_idx.goqm(3): one statement in each sql block of a migration without a transaction.` |
+| `ORM247` | `without transaction` rules | yes | `0007_idx.goml(3): one statement in each sql block of a migration without a transaction.` |
 | `ORM248` | Newer language | yes | `These migrations need goodb-migrations 2; this is 1. Update Goodb.` |
 | `ORM249` | SQLite: a rebuild or a drop would lose or break something | tool | `"app.customer" has a column "legacy_ref" that no migration declares; rebuilding would lose it.` |
 | `ORM250` | `baseline` refused | tool | `add_email is already recorded: a baseline is for a database without history.` |
-| `ORM251` | A statement failed when applied, for a reason no other code names | tool | `0003_x was not applied: 0003_x.goqm(4) failed with 42P07: relation "app.item_code_idx" already exists. SQL: CREATE INDEX … Applied before it: 0002_y.` |
+| `ORM251` | A statement failed when applied, for a reason no other code names | tool | `0003_x was not applied: 0003_x.goml(4) failed with 42P07: relation "app.item_code_idx" already exists. SQL: CREATE INDEX … Applied before it: 0002_y.` |
 
 **The build** reads the migrations when the project lists them, as it does schemas:
-`<AdditionalFiles Include="migrations/*.goqm;migrations/migrations.lock" />`. It reports what the files alone can show (the
+`<AdditionalFiles Include="migrations/*.goml;migrations/migrations.lock" />`. It reports what the files alone can show (the
 "yes" rows). A project that uses the packages (032) lists nothing: the build targets of `Goodb.SourceGeneration` add
-`migrations/*.goqm` and the lock, as they add `**/*.goql`. It does **not** fail because the schema differs from the replay: that is the normal state between editing a
+`migrations/*.goml` and the lock, as they add `**/*.goql`. It does **not** fail because the schema differs from the replay: that is the normal state between editing a
 schema and running `create`. For CI, `goodb migration status` reports drift.
 
 ## Editors
 
-`.goqm` joins the grammars of `tooling/grammar` (tree-sitter first, then TextMate), the VS Code extension and Zed:
+`.goml` joins the grammars of `tooling/grammar` (tree-sitter first, then TextMate), the VS Code extension and Zed:
 statement words, annotations and types as in schemas, and the body of `sql` highlighted as SQL (a tree-sitter injection, an
 embedded scope in TextMate). Highlighting of the end of a `sql` body may be approximate; the compiler is what decides.
-`.gitattributes` maps `*.goqm` as it maps `*.goql`.
+`.gitattributes` maps `*.goml` as it maps `*.goql`.
 
 ## Stories
 
@@ -1210,7 +1210,7 @@ entity Customer {
 }
 ```
 
-`goodb migration create --name create_shop` writes `migrations/0001_create_shop.goqm` and the lock:
+`goodb migration create --name create_shop` writes `migrations/0001_create_shop.goml` and the lock:
 
 ```goodbql
 create module shop;
@@ -1226,7 +1226,7 @@ create entity Customer {
 `goodb migration apply` creates the schema, the table and the history, and records `create_shop` with that SQL.
 
 A week later `notes` and `fax` leave the schema, and `phone: String;` and `Order` arrive. `create` writes
-`0002_orders.goqm`:
+`0002_orders.goml`:
 
 ```goodbql
 module shop;
@@ -1316,7 +1316,7 @@ sql(sqlite) {
 
 `apply` renames the column and its constraint (`customer_mail_key` → `customer_email_key`) and copies the text, in one
 transaction. The `notes` column is still there. Two weeks later, when nothing has been missed, Bruno writes
-`0004_drop_notes.goqm` by hand:
+`0004_drop_notes.goml` by hand:
 
 ```goodbql
 module shop;
@@ -1330,7 +1330,7 @@ and applies it with `--allow-destructive`. (Story 1 ends at `0002`, this one add
 `main` is at `0004_drop_notes`. Carla and Davi each start a branch there and run `create`:
 
 ```goodbql
-# Carla: migrations/0005_add_mobile.goqm        # Davi: migrations/0005_add_nickname.goqm
+# Carla: migrations/0005_add_mobile.goml        # Davi: migrations/0005_add_nickname.goml
 module shop;                                    module shop;
 alter entity Customer { add mobile: String?; }  alter entity Customer { add nickname: String?; }
 ```
@@ -1454,7 +1454,7 @@ only `SchemaExport`; what `SchemaUpdate` does was read from
 
 ## Requirements
 
-- **FR-001** Migrations MUST be `.goqm` files in the grammar above, sharing the schema's lexer and member parser.
+- **FR-001** Migrations MUST be `.goml` files in the grammar above, sharing the schema's lexer and member parser.
 - **FR-002** Replaying a directory MUST need no database, no compiled project and no network.
 - **FR-003** `create` MUST compare as in [the check](#the-check-the-design-stands-on), and a second `create` right after MUST write nothing.
 - **FR-004** No SQL that deletes a column, table or schema may come from anything but `drop`; a SQLite rebuild MUST keep every column, index and trigger, or refuse.
@@ -1491,7 +1491,7 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | A | `Goodb.Language`, also compiled into the generator: parsers, expressions, diagnostics, SQL, naming, the schema rules and the lowering of an entity to a table; `//` comments | — | Moves | Generated output is byte-identical; `verify.sh` passes |
 | C | `Goodb.Migrations` references the library: lowering of a model to tables for any source of the model, with the folded constraints | A | `DdlTypeMap`, `PostgreSqlNames`, the key and foreign key clauses of `MigrationDdlRendererBase`, the rewriting of checks in the generator's `SqliteRenderer` | Same catalog from `CREATE TABLE` on both databases |
 | D | Migration parser and `sql` scanner | A | — | The scanner table; every error with its location |
-| E | Replay, reading the lock, `ORM231`–`ORM237`, `ORM248`, the build reading `.goqm`, the snapshot carrying the `.goql` text | C, D | — | Replaying hand-written files gives each schema of the repository |
+| E | Replay, reading the lock, `ORM231`–`ORM237`, `ORM248`, the build reading `.goml`, the snapshot carrying the `.goql` text | C, D | — | Replaying hand-written files gives each schema of the repository |
 | F | `create`, writing the lock and `migration lock`, as a library | E | `SchemaDiffer` (not removed yet) | The "What `create` writes" table, one test per row |
 | G | Operations to SQL on PostgreSQL, the new history, `apply`, `status`, `script`, `baseline`, `mark`, as a library. A failed statement names the migration; `status` only reads | E | `MigrationRunner`, `History/`, `Baseline/`, `PostgreSqlMigrationDdl` (beside them until H) | Catalog equals `EnsureCreated`; rows survive |
 | I | SQL, `apply` and `script` on SQLite, in place where it can be and with the rebuild where not | G | `SqliteMigrationDdl` (beside it until H) | Each row of [the SQLite table](#sqlite), the statement SQLite does not document first; every refusal of the rebuild; cascading children survive |
@@ -1499,7 +1499,7 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 | H | The switch: the commands use the new engine; guides rewritten | F, G, I, J | Removes `SchemaDiffer`, `DeclaredConstraints`, `MigrationArtifact`, `MigrationJson`, `MigrationChain`, both present renderers, the types of `Abstractions.Migrations` that only they use, and from the public snapshot `ColumnSnapshot.Default` and `ConstraintSnapshot.SqliteCheckSql`; `dry-run` | Stories 1, 2 and 4; `tooling/packaging/verify.sh` |
 | K | Literals of dates, times and `Uuid` in `where` (no change outside of the compiler of units) | A | The refusal behind `ORM065` for those types | A filter by each finds the row a parameter finds |
 | L | **Second phase**: data statements, `ORM239` | E, G, I, K | — | A row written by a migration is found by a query, per type and database |
-| M | Grammars and editor support for `.goqm` | D | — | `tooling/grammar` fixtures |
+| M | Grammars and editor support for `.goml` | D | — | `tooling/grammar` fixtures |
 
 **Left by the half of G that needs no replay**: `status`, `baseline`, `mark`, and the check of the order of this database
 (`ORM242`, FR-008). Until the check exists, the new `apply` is reached by tests only.
@@ -1693,8 +1693,8 @@ a body with each quoting form, cut by the scanner, runs unchanged on the databas
 | `GL/Replay/ReplayedSchemaRules.cs` | Every rule of a schema, at once: `SchemaValidator`, `EntityDeclarations` (tables), `RelationNameRules` (`ORM032`), `ColumnNameRules` |
 | `src/Goodb.Tool/CompiledSchema/ProjectSchema.cs` | Until H, a snapshot without tables is no schema, as today: the JSON engine would read it as "drop everything" |
 | `GL/Diagnostics/` | `ORM231`–`ORM237`, `ORM248` |
-| `SG/GoodbGenerator.cs` | Reads `.goqm` and `migrations.lock` from `AdditionalFiles`, in a branch of its own, and reports |
-| `SG/build/Goodb.SourceGeneration.targets` | Adds `migrations/*.goqm` and the lock as it adds `.goql` (with `Watch` and `UpToDateCheckInput`); `GoodbMigrationChecks` as a `CompilerVisibleProperty`, `false` turns the whole branch off |
+| `SG/GoodbGenerator.cs` | Reads `.goml` and `migrations.lock` from `AdditionalFiles`, in a branch of its own, and reports |
+| `SG/build/Goodb.SourceGeneration.targets` | Adds `migrations/*.goml` and the lock as it adds `.goql` (with `Watch` and `UpToDateCheckInput`); `GoodbMigrationChecks` as a `CompilerVisibleProperty`, `false` turns the whole branch off |
 | `SG/Schema/SchemaSnapshotEmitter.cs` | Emits the sources |
 | `src/Goodb.Abstractions/Migrations/SchemaSnapshot.cs`, `SchemaSnapshotRegistry.cs` | The sources, added up over assemblies |
 
@@ -1737,7 +1737,7 @@ checked at its statement. The hash is SHA-256 of the UTF-8 of the text without a
 `name sha256:… 1` per line. The last field is a version of the language up to the current one: a line of an older version
 stays valid. A directory is read without the project; `MigrationSet.ConventionProblem` compares it with the convention of
 one, which the build knows from its configuration and the tool from each `SchemaSource`. A file name that is none is
-`ORM234`, and then no gap is told, which that file may fill. A missing lock beside `.goqm` files is `ORM234`; no migrations at all is no error.
+`ORM234`, and then no gap is told, which that file may fill. A missing lock beside `.goml` files is `ORM234`; no migrations at all is no error.
 
 **Must not change**: generated output for a project without migrations, except the snapshot's sources (read
 that `.verified` diff line by line); the hashes and content of JSON artifacts; `goodb` commands.

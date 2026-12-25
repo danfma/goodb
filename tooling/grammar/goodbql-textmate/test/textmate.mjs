@@ -10,7 +10,7 @@ await loadWASM(readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm'
 
 const files = {
   'source.goodbql': new URL('../goodbql.tmLanguage.json', import.meta.url),
-  'source.goodbql.migration': new URL('../goodbql-migration.tmLanguage.json', import.meta.url),
+  'source.goml': new URL('../goml.tmLanguage.json', import.meta.url),
 };
 
 const registry = new Registry({
@@ -26,7 +26,7 @@ const registry = new Registry({
 
 export const grammars = {
   goql: await registry.loadGrammar('source.goodbql'),
-  goqm: await registry.loadGrammar('source.goodbql.migration'),
+  goml: await registry.loadGrammar('source.goml'),
 };
 
 export const tokenize = (grammar, lines) => {

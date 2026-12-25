@@ -14,7 +14,7 @@ internal static class Replayed
         MigrationReplay.Run(
             [
                 .. migrations.Select(
-                    (text, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goqm", text)
+                    (text, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m{i + 1}.goml", text)
                 ),
             ],
             NamingConvention.SnakeCase

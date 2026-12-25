@@ -73,13 +73,13 @@ public sealed class SecondPathTests
         const string Lock = "goodb-migrations 1 naming=snake_case\n";
 
         var once = Run(
-            ("/work/Link/migrations/0001_init.goqm", null, Migration),
+            ("/work/Link/migrations/0001_init.goml", null, Migration),
             ("/work/Link/migrations/migrations.lock", null, Lock)
         );
 
         var twice = Run(
-            ("/work/Real/migrations/0001_init.goqm", null, Migration),
-            ("/work/Link/migrations/0001_init.goqm", null, Migration),
+            ("/work/Real/migrations/0001_init.goml", null, Migration),
+            ("/work/Link/migrations/0001_init.goml", null, Migration),
             ("/work/Real/migrations/migrations.lock", null, Lock),
             ("/work/Link/migrations/migrations.lock", null, Lock)
         );
@@ -94,11 +94,11 @@ public sealed class SecondPathTests
     {
         const string Migration = "module app;\n";
 
-        var once = Run(("/work/Link/migrations/0001_init.goqm", null, Migration));
+        var once = Run(("/work/Link/migrations/0001_init.goml", null, Migration));
 
         var moved = Run(
-            ("/work/Real/migrations/0001_init.goqm", "Shared/0001_init.goqm", Migration),
-            ("/work/Link/migrations/0001_init.goqm", null, Migration)
+            ("/work/Real/migrations/0001_init.goml", "Shared/0001_init.goml", Migration),
+            ("/work/Link/migrations/0001_init.goml", null, Migration)
         );
 
         await Assert.That(moved.Diagnostics.Length).IsGreaterThan(once.Diagnostics.Length);
