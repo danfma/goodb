@@ -361,9 +361,12 @@ internal sealed record JoinedSelectStatement(
     SqlLimit? Offset
 ) : SqlStatement
 {
-    /// <summary>
-    /// Set when the page has to be chosen before the collections are read (016 FR-021): the joins that the
-    /// conditions need inside the derived table that chooses it.
-    /// </summary>
-    public IReadOnlyList<SqlJoin>? PageJoins { get; init; }
+    /// <summary>Set when the page has to be chosen before the collections are read (016 FR-021).</summary>
+    public PageSource? Page { get; init; }
 }
+
+/// <summary>
+/// The derived table that chooses a page: the joins that its conditions and keys need inside it, and the columns of
+/// the <c>FROM</c> entity that it passes on, named one by one so the order and the extras of the table do not reach it.
+/// </summary>
+internal sealed record PageSource(IReadOnlyList<SqlJoin> Joins, IReadOnlyList<string> Columns);

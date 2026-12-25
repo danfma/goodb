@@ -332,7 +332,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             "SELECT "
             + string.Join(", ", select.Items.SelectMany(x => RenderSelectItem(x, numbered)));
 
-        if (select.PageJoins is null)
+        if (select.Page is not { } source)
         {
             composer.Append(items + SourceClause(select.From, select.Joins, select.Items));
             ComposeWhere(composer, select.Where, numbered);
@@ -343,8 +343,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
 
         // The derived table chooses the page; the collections are read for its rows alone.
         var alias = Quote(select.From.Alias);
-        var page = new StringBuilder(items + " FROM (SELECT " + alias + ".*");
-        AppendSource(page, select.From, select.PageJoins);
+        var columns = string.Join(", ", source.Columns.Select(x => alias + "." + Quote(x)));
+        var page = new StringBuilder(items + " FROM (SELECT " + columns);
+        AppendSource(page, select.From, source.Joins);
         composer.Append(page.ToString());
 
         ComposeWhere(composer, select.Where, numbered);

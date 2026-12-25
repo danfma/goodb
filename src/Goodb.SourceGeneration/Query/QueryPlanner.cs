@@ -391,7 +391,7 @@ internal sealed class QueryPlanner(
             clauses.Skip
         )
         {
-            PageJoins = pagesFirst ? pageJoins : null,
+            Page = pagesFirst ? new PageSource(pageJoins, RootColumns()) : null,
         };
     }
 
