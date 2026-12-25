@@ -153,7 +153,8 @@ internal sealed class ClausePlanner(
         // Another name of a value that is written where it is read would write it wherever that name is read.
         var isWritten =
             clause.Value.Unwrapped is LiteralExpression or ParameterExpression
-            || clause.Value.Unwrapped is NameExpression && (count < 2 || IsSingleTerm(value.Sql));
+            || clause.Value.Unwrapped is NameExpression
+                && (count < 2 || value.Sql is not GroupExpr || IsSingleTerm(value.Sql));
 
         if (isWritten)
         {
@@ -178,12 +179,6 @@ internal sealed class ClausePlanner(
             Input = null,
         };
     }
-
-    // A column, a parameter or a constant, in however many parentheses.
-    private static bool IsSingleTerm(SqlExpr sql) =>
-        sql is GroupExpr group
-            ? IsSingleTerm(group.Inner)
-            : sql is ColumnExpr or ParamExpr or LiteralExpr;
 
     private void Unused(System.Action check)
     {
@@ -349,4 +344,10 @@ internal sealed class ClausePlanner(
             }
         }
     }
+
+    // A column, a parameter or a constant, in however many parentheses.
+    private static bool IsSingleTerm(SqlExpr sql) =>
+        sql is GroupExpr group
+            ? IsSingleTerm(group.Inner)
+            : sql is ColumnExpr or ParamExpr or LiteralExpr;
 }

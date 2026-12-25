@@ -79,13 +79,12 @@ internal sealed class QueryLimits
             {
                 var extent = Read(expression, names);
 
-                if (clause is LetClause let)
-                {
-                    Name(let, extent, uses[let], names);
-                }
+                var written = clause is LetClause let
+                    ? Name(let, extent, uses[let], names)
+                    : extent;
 
                 keys = clause is OrderClause ? Extent.Sum(keys, extent.Parts) : keys;
-                total = total.Beside(extent);
+                total = total.Beside(written);
             }
         }
 
@@ -99,12 +98,14 @@ internal sealed class QueryLimits
         return total with
         {
             Selected = results
-                .FirstOrDefault(x => ReferenceEquals(x.Written, block.Select.Value))
-                .Extent,
+                .Where(x => ReferenceEquals(x.Written, block.Select.Value))
+                .Select(x => x.Extent)
+                .FirstOrDefault(),
         };
     }
 
-    private void Name(LetClause let, Extent value, int uses, Dictionary<string, Extent> names)
+    // Names the value of the clause and returns what the clause writes of its own.
+    private Extent Name(LetClause let, Extent value, int uses, Dictionary<string, Extent> names)
     {
         var chain = value.Chain + 1;
 
@@ -124,7 +125,7 @@ internal sealed class QueryLimits
                 Chain = chain,
             };
 
-            return;
+            return value;
         }
 
         // A value read once is written where it is read, and so again at each use of a name a lambda gives to it; one
@@ -132,6 +133,9 @@ internal sealed class QueryLimits
         var parts = uses < 2 ? value.Parts : 1;
 
         names[let.Name] = new Extent(value.Height, chain, Queries: 0, parts, IsValue: true);
+
+        // Read once, its parts are written there and are counted there.
+        return uses < 2 ? value with { Parts = 0 } : value;
     }
 
     private Extent Read(Expression expression, Dictionary<string, Extent> names)

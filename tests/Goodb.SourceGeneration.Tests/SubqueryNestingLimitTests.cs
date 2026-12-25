@@ -132,6 +132,21 @@ public sealed class SubqueryNestingLimitTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // A value read once is written once, however long the chain that leads to it.
+    [Test]
+    public async Task A_long_value_read_once_counts_once()
+    {
+        var result = Run(
+            Schema
+                + $"query q() {{ from x in A let v0 = {Balanced(0, 8192)} "
+                + Chain(20, i => $"let v{i} = v{i - 1} && x.id > 0 ")
+                + "where v20 select x }"
+        );
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
     // The name a lambda gives to the value of a query is that value, written again at each use.
     [Test]
     public async Task A_value_deep_as_its_uses_and_its_body_together_is_reported()
@@ -209,6 +224,12 @@ public sealed class SubqueryNestingLimitTests
         await Assert.That(result.Diagnostics).IsEmpty();
         await Assert.That(result.GeneratedTrees.Sum(x => x.Length)).IsLessThan(200_000);
     }
+
+    // Comparisons joined as a balanced tree: many parts, few levels.
+    private static string Balanced(int from, int to) =>
+        to - from == 1
+            ? $"x.id == {from}"
+            : $"({Balanced(from, (from + to) / 2)} || {Balanced((from + to) / 2, to)})";
 
     private static async Task AssertReported(string query)
     {

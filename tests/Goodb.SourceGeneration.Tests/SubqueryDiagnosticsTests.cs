@@ -125,6 +125,18 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
+    // A member of a value, as the length of a text, is written where it is read: it stays one term to order by.
+    public async Task A_member_named_and_read_twice_is_written_where_it_is_read()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "query q() { from a in Article let n = a.title.Length where n > 0 order by n "
+                + "select distinct { v = a.title.Length } }"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
     // A named collection is read with the names it was named among, so none that comes later.
     [Arguments(
         "from a in Article let mine = (from t in a.tags where t.label == k select t.label) let k = \"x\" "
