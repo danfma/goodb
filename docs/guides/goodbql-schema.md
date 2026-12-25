@@ -95,8 +95,6 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | `@min_exclusive(n)`, `@max_exclusive(n)` | a member or scalar | Bounds, left out |
 | `@min_length(n)`, `@max_length(n)`, `@length(n)` | a member or scalar | Length of a text |
 | `@regex("…")` | a member or scalar | A pattern (PostgreSQL) |
-| `@order_by(a, b desc)` | a `List` | The order of its elements |
-| `@key(member)` | a `Map` | What its elements are looked up by |
 | `@column("…")` | a member or a to-one reference | The name of its column |
 | `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
 | `@schema("…")` | `module` | The database schema of its tables |
@@ -129,7 +127,8 @@ existing database. To put a line break in a value, write it as a line break insi
 ### From The Earlier Syntax
 
 Earlier versions wrote constraints and database names in three places. Those forms no longer build: each is one `ORM105`
-that shows the new text. To rewrite files (`.goql`, GoodbQL in C# strings, and Markdown code blocks), run from a
+that shows the new text. So are `@order_by` and `@key`, which are options of their collection now. To rewrite files
+(`.goql`, GoodbQL in C# strings, and Markdown code blocks), run from a
 checkout of this repository:
 
 ```bash
@@ -148,6 +147,8 @@ It keeps comments and blank lines, and lists what it could not convert.
 | `entity E { … constraint unique on (a, b); }` | `@unique(a, b) entity E { … }` |
 | `entity E { … constraint check (a < b) as ordered; }` | `@check(a < b, name: "ordered") entity E { … }` |
 | `entity E db("legacy", "tb_e") { … }` | `@table("tb_e", schema: "legacy") entity E { … }` |
+| `@order_by(a, b desc) lines: List<Line>;` | `lines: List<Line>(order: [a, b desc]);` |
+| `@key(code) prices: Map<String, Price>;` | `prices: Map<String, Price>(key: code);` |
 | `module sales db("public");` | `@schema("public") module sales;` |
 
 ## Database Names
@@ -675,40 +676,89 @@ It has no column, and the generated entity has no member for it. A query reads i
 ```goql
 query users_with_posts() {
   from u in User
-  select u { email, posts: { title } }
+  select u { email, posts: { id, title } }
 }
 ```
 
-There are four kinds of collection. `Set<T>` has no order: its elements arrive as the database happens to return them.
+There are four kinds of collection.
+
+| Kind | In a result | Order | Options |
+| --- | --- | --- | --- |
+| `Set<T>` | `IReadOnlySet<T>`, compared by key | none | `key`, `owner` |
+| `List<T>` | `IReadOnlyList<T>` | the one of `order` | `order`, `owner` |
+| `Bag<T>` | `IReadOnlyList<T>` | none | `owner` |
+| `Map<K, V>` | `IReadOnlyDictionary<K, …>` | none | `key`, `owner` |
+
+What is about the collection stands in parentheses after its type. A name there, without quotes, is a member of the element:
 
 ```goql
 entity Invoice {
   @primary id: Long;
-  @order_by(position)
-  lines: List<InvoiceLine>;
-  @key(code)
-  discounts: Map<String, Discount>;
+  lines: List<InvoiceLine>(order: [group_no desc, position]);
+  discounts: Map<String, Discount>(key: code);
   notes: Set<Note>;
+  marks: Bag<Mark>;
 }
 
-entity InvoiceLine { @primary id: Long; invoice: Invoice; position: Int; description: String; }
+entity InvoiceLine { @primary id: Long; invoice: Invoice; group_no: Int; position: Int; description: String; }
 
 @unique(invoice, code)
 entity Discount { @primary id: Long; invoice: Invoice; code: String; amount: Decimal; }
 
 entity Note { @primary id: Long; invoice: Invoice; text: String; }
+
+entity Mark { @primary id: Long; invoice: Invoice; text: String; }
 ```
 
-Both annotations are only about reading: nothing of them is in the database, and no migration changes because of them. The
-`@unique` that a `Map` asks for is an ordinary constraint.
+The options are only about reading: nothing of them is in the database, and no migration changes because of them. The
+`@unique` that a `key` asks for is an ordinary constraint. An option that the collection does not take, one written twice,
+a quoted name, and options on a member that is no collection do not build (`ORM300`).
+
+`@order_by(…)` and `@key(…)`, which earlier versions wrote in front of the member, are `ORM105` with the new declaration,
+and [`convert-annotations`](#from-the-earlier-syntax) rewrites them.
+
+### Owner
+
+A collection is read through the one reference of its element that points back. Without any it does not build (`ORM038`);
+with several, `owner:` says which one (`ORM039`):
+
+```goql
+entity User {
+  @primary id: Uuid;
+  written: Set<Post>(owner: writer);
+  edited: Set<Post>(owner: editor);
+}
+
+entity Post { @primary id: Uuid; title: String; writer: User; editor: User?; }
+```
+
+The name has to be a single reference of the element to the entity that has the collection (`ORM301`). An entity that
+inherits a collection is that entity.
+
+### Set
+
+A `Set<T>` in a result is an `IReadOnlySet<T>` that compares its elements by their key, and by nothing else: two notes with
+the same text are two elements. `Contains`, `SetEquals`, `IsSubsetOf` and the rest follow that comparison.
+
+- The key is the primary key of the element, composite ones included, or the member that `key:` names. That member follows the
+  rules of the key of a [`Map`](#map): required, a value member, unique for each owner (`ORM178` to `ORM180`). An element with
+  neither cannot be in a `Set` (`ORM302`).
+- A shape of a `Set` has to select every member of the key (`ORM303`), or the collection has to be a `Bag`. A reference in the
+  key is selected by a shape that has the key of its target, such as `invoice: { id }`.
+- The elements enumerate in the order they were read, which is not specified.
+- The index that a search needs is built at the first one, so a result that is only enumerated costs what an array does, plus
+  one object. Several threads may read a set at once.
+- A database that was not created from the schema may lack the uniqueness. Two rows with one key are then both enumerated and
+  counted in `Count`, while the set operations see one key.
+- `System.Text.Json` writes a set as an array. It cannot read back an `IReadOnlySet<T>`.
 
 ### List
 
-A `List<T>` has the order that `@order_by` gives it: one or more members of the element, each ascending unless `desc` follows it.
+A `List<T>` has the order that `order` gives it: one or more members of the element, each ascending unless `desc` follows it.
+Several go in brackets.
 
 ```goql
-  @order_by(priority desc, position)
-  lines: List<InvoiceLine>;
+  lines: List<InvoiceLine>(order: [priority desc, position]);
 ```
 
 - The key of the element ends the order, so two elements that agree in every member named still come in the same order on every
@@ -719,13 +769,14 @@ A `List<T>` has the order that `@order_by` gives it: one or more members of the 
   descending, texts by the collation of the database.
 - A shape does not have to select the members that order: the statement uses them all the same.
 - A shape cannot give a collection an order of its own.
+- A `List` without `order` is `ORM175`.
 
 The database sorts the elements of each parent. Where the collection is large, an index over the reference and the members of
-`@order_by` can serve both the filter and the order; Goodb does not create it.
+`order` can serve both the filter and the order; Goodb does not create it.
 
 ### Map
 
-A `Map<K, V>` is looked up by the member that `@key` names, and is an `IReadOnlyDictionary<K, …>` in the result:
+A `Map<K, V>` is looked up by the member that `key` names, and is an `IReadOnlyDictionary<K, …>` in the result:
 
 ```goql
 query invoice_discounts(id: Long) {
@@ -744,14 +795,12 @@ query invoice_discounts(id: Long) {
 - Texts are compared by .NET by ordinal. The order in which a dictionary is enumerated is not specified.
 - A database that was not created from the schema may lack the constraint. Two rows with one key then make the read throw
   `ArgumentException`.
+- A `Map` without `key` is `ORM177`.
 
 ### Bag
 
-Through a reference a row cannot be twice in a collection, so in this version `Bag<T>` is a `Set<T>`; it is reserved for
-collections of values, where an element can repeat.
-
-`@order_by` on anything but a `List`, and `@key` on anything but a `Map`, do not build (`ORM036`). A `List` without `@order_by` is
-`ORM175`, and a `Map` without `@key` is `ORM177`.
+Through a reference a row cannot be twice in a collection, so a `Bag<T>` holds what a `Set<T>` holds. It is a list without an
+order: it compares nothing and asks for no key.
 
 ## Current Sample
 

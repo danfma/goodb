@@ -13,7 +13,7 @@ Goodb is early project code. This page says what exists in the repository today 
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| Entities, value types, optional members, references and collections in `.goql` files | **Implemented** | See the [schema guide](guides/goodbql-schema.md). A `List` has its `@order_by` and a `Map` its `@key`; `Bag` behaves as `Set` does. |
+| Entities, value types, optional members, references and collections in `.goql` files | **Implemented** | See the [schema guide](guides/goodbql-schema.md). A `List` has its `order` and a `Map` its `key`, written in parentheses after the type, with `owner` where the element refers back more than once. A `Set` is an `IReadOnlySet` over the key of its elements; `Bag` is a list without an order. A shape may take one member of the elements. |
 | Constraints (`primary`, `concurrency`, `unique`, `check`, bounds, lengths, allowed values), composite ones included | **Implemented** | A `concurrency` member is not checked or incremented by Goodb itself. |
 | Custom scalars and abstract entities (`extending`) | **Implemented** | |
 | Foreign keys | **Implemented** | For references to an entity with a single-column key. |

@@ -2,7 +2,23 @@
 
 ## Unreleased
 
+### Language — collections are configured in parentheses, and a `Set` is a set (034, breaking)
+
+- `@order_by(a, b desc)` and `@key(member)` are `ORM105`: write `List<T>(order: [a, b desc])` and
+  `Map<K, V>(key: member)`. `tooling/convert-annotations` rewrites them.
+- `owner: member` says which reference of the element a collection belongs to, where there are several.
+- A `Set<T>` in a result is an `IReadOnlySet<T>` that compares by key. A shape of it has to select the key (`ORM303`); declare
+  the collection a `Bag<T>` to read it as a list.
+- A shape may take one member of the elements: `titles: text`.
+
+### Grammar — the options of a collection (034)
+
+- Tree-sitter: `collection_options` after the type of a member, and a `shape_field` of one member. The `desc` of an annotation
+  argument is gone. TextMate, VS Code and the Zed queries highlight them.
+
 ### Language — `List` has an order and `Map` a key (030, breaking)
+
+034 replaces the annotations named here with options of the collection.
 
 - `List<T>` takes `@order_by(member, …)`, `desc` after a member, and comes back in that order, ended by the key of the
   element. A `List` without it is a build error (`ORM175`): add `@order_by`, or write `Set<T>`, which is what it did.

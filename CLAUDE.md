@@ -38,6 +38,11 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 034 – Collections** (`specs/034-collections/spec.md`): what is about a collection stands in parentheses after its
+type (`order:`, `key:`, `owner:`; a name without quotes is a member), and `@order_by`/`@key` are errors (`ORM105`) that
+`tooling/convert-annotations` rewrites. A `Set<T>` is an `IReadOnlySet<T>` (`KeyedSet<T>` in the kernel) that compares by the
+key of its elements, so a shape of it selects the key; `titles: text` takes one member without a record.
+
 **Feature 029 – Schema Values** (`specs/029-schema-values/spec.md`): `@generated` keys, `@default` values and counted `@concurrency`
 members; `overwrite` assigns a generated key or a version in an `insert`.
 

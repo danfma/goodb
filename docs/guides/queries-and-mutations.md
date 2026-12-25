@@ -380,23 +380,42 @@ query article_with_tags(id: Uuid) {
   select a {
     title,
     writer: { name },
-    tags: { label, owner: { name } }
+    tags: { id, label, owner: { name } }
   }
 }
 ```
 
-The result is a tree of immutable records: `Writer` is a nested record, nullable when the reference is optional, and `Tags` is an
-`IReadOnlyList`, empty when there are no elements. Every value reads exactly as it does through the entity.
+The result is a tree of immutable records: `Writer` is a nested record, nullable when the reference is optional, and `Tags` is a
+collection of the [kind it was declared with](goodbql-schema.md#collections), empty when there are no elements. A shape of a `Set`
+has to select the key of its elements. Every value reads exactly as it does through the entity.
 
-- The elements of a collection come in no particular order.
+- The elements of a `List` come in its `order`; those of the other collections in no particular order.
 - A shape is nested at most 32 deep, a member path such as `a.writer.name` has at most 32 members after the alias, and
   the type name after `into` has at most 32 parts after the first (`ORM001`).
 - An element can select references at any depth, but not another collection (`ORM037`).
 - The collection's entity needs one reference back to the owner, such as `Tag.article`: without any (`ORM038`) or with several
-  (`ORM039`), its elements cannot be told.
+  (`ORM039`), its elements cannot be told unless the collection says so with
+  [`owner:`](goodbql-schema.md#owner).
 
 A composition such as `select { title = a.title, editor = a.editor.name }` reads through references too. When `editor` is optional, the
 member is null for a row without one, so a record named in `into` has to declare it as nullable.
+
+### One Member Instead Of An Object
+
+A collection can give one member of its elements, without a record around it. Where `Article` has `tags: Bag<Tag>`:
+
+```goql
+query article_labels(id: Uuid) {
+  from a in Article
+  where a.id == id
+  select a { id, tags: label }
+}
+```
+
+The name before the colon is the collection, and the one after it the member. Over a `List` or a `Bag`, `Tags` is an
+`IReadOnlyList` of the values, and over a `Map` an `IReadOnlyDictionary` from the key to the value. The member is a value member, or the id of a single reference (`owner.id`); an optional one gives optional values. An
+object, a collection or a longer path is `ORM304`. A `Set` takes only the member that is its whole key, such as `tags: id`,
+which gives an `IReadOnlySet` of the ids.
 
 ## Into A Type Of Your Own
 
