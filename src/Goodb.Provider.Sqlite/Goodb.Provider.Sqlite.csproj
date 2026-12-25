@@ -6,7 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Goodb.Abstractions\Goodb.Abstractions.csproj" />
-    <ProjectReference Include="..\Goodb.Core\Goodb.Core.csproj" PrivateAssets="none" />
+    <ProjectReference Include="..\Goodb.Core\Goodb.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

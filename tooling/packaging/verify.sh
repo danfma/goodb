@@ -51,23 +51,47 @@ for package in "${expected[@]}"; do
     fail "$package does not declare its licence"
 done
 
-# Every reference on the way from a provider to the generator hands over analyzers and build files, as NuGet documents
+# Every reference on the way from a package to the generator hands over analyzers and build files, as NuGet documents
 # it. The SDK is more lenient than that today, so the projects below would not notice if one of them stopped doing so.
-for edge in Core:SourceGeneration Provider.PostgreSql:Core Provider.Sqlite:Core Spatial.PostgreSql:Provider.PostgreSql; do
-  from=Goodb.${edge%:*}
-  to=Goodb.${edge#*:}
-  dependency=$(unzip -p "$feed/$from.$version.nupkg" "$from.nuspec" | grep "<dependency id=\"$to\"") ||
-    fail "$from does not depend on $to"
-  if grep -qE 'exclude="[^"]*(Build|Analyzers|All)' <<<"$dependency"; then
-    fail "$from keeps analyzers or build files of $to from who refers to it: $dependency"
-  fi
-  # A list of what is handed over, when there is one, has both.
-  if grep -q 'include="' <<<"$dependency" && ! grep -q 'include="All"' <<<"$dependency"; then
-    for asset in Build Analyzers; do
-      grep -qE "include=\"([^\"]*,)?$asset[,\"]" <<<"$dependency" ||
-        fail "$from does not hand over $asset of $to: $dependency"
-    done
-  fi
+# The references are read from the packages, so that a new one is checked without being listed here.
+
+# dependencies <package>: the lines of its nuspec that depend on a package of Goodb.
+dependencies() { unzip -p "$feed/$1.$version.nupkg" "$1.nuspec" | grep '<dependency id="Goodb\.' || true; }
+
+dependency_id() { sed 's/.*<dependency id="\([^"]*\)".*/\1/' <<<"$1"; }
+
+reaches_generator() {
+  [[ $1 == Goodb.SourceGeneration ]] && return 0
+  local dependency
+  while IFS= read -r dependency; do
+    [[ -n $dependency ]] && reaches_generator "$(dependency_id "$dependency")" && return 0
+  done <<<"$(dependencies "$1")"
+  return 1
+}
+
+for from in "${expected[@]}"; do
+  # What gives an application a database has to give it the generator.
+  case $from in
+    Goodb.Core | Goodb.Provider.* | Goodb.Spatial.*)
+      reaches_generator "$from" || fail "$from does not lead to the generator"
+      ;;
+  esac
+
+  while IFS= read -r dependency; do
+    [[ -n $dependency ]] || continue
+    to=$(dependency_id "$dependency")
+    reaches_generator "$to" || continue
+    if grep -qE 'exclude="[^"]*(Build|Analyzers|All)' <<<"$dependency"; then
+      fail "$from keeps analyzers or build files of $to from who refers to it: $dependency"
+    fi
+    # A list of what is handed over, when there is one, has both.
+    if grep -q 'include="' <<<"$dependency" && ! grep -q 'include="All"' <<<"$dependency"; then
+      for asset in Build Analyzers; do
+        grep -qE "include=\"([^\"]*,)?$asset[,\"]" <<<"$dependency" ||
+          fail "$from does not hand over $asset of $to: $dependency"
+      done
+    fi
+  done <<<"$(dependencies "$from")"
 done
 
 # From here on: a cache of their own, so that no package of an earlier run stands in for one of this run.
