@@ -74,7 +74,27 @@ public sealed class AliasReadingTests
         );
 
         await Assert
-            .That(models.Select(x => x.Entities.Single().Properties.Single().DslType))
-            .IsEquivalentTo(["Uuid", "Int"]);
+            .That(
+                string.Join(
+                    " ",
+                    models.Select(x => x.Entities.Single().Properties.Single().DslType)
+                )
+            )
+            .IsEqualTo("Uuid Int");
+    }
+
+    [Test]
+    public async Task Two_files_of_one_path_are_told_each_its_own_problem()
+    {
+        var models = SchemaReader.ReadAll(
+            [
+                ("schema/app.goql", "module a; alias Key = Nope;"),
+                ("schema/app.goql", "module a; alias Other = Nada;"),
+            ],
+            NamingConvention.SnakeCase
+        );
+
+        await Assert.That(models[0].Diagnostics.Count).IsEqualTo(1);
+        await Assert.That(models[1].Diagnostics.Count).IsEqualTo(1);
     }
 }
