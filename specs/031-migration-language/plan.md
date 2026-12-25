@@ -1,11 +1,12 @@
 # Implementation Plan: The Language of Migrations
 
-**Feature**: [spec.md](spec.md) | **Date**: 2026-12-25 | **Status**: waiting for the owner to approve the syntax
+**Feature**: [spec.md](spec.md) | **Date**: 2026-12-25 | **Status**: approved by the owner on 2026-12-25; pieces A, C, D and E are next
 
 ## Before starting
 
-Everything the specification depends on is in `main` (checked on 2026-12-25, after 032). The data statements also need
-literals of dates, times and `Uuid` in `where` (piece K of the [phases](spec.md#phases)).
+Everything the specification depends on is in `main` (checked on 2026-12-25, after 032). Piece A also waits for
+`fix/check-findings`, which changes the files it moves. The data statements (second phase) need literals of dates, times
+and `Uuid` in `where` (piece K of the [phases](spec.md#phases)).
 
 ## Structure
 
@@ -13,7 +14,9 @@ literals of dates, times and `Uuid` in `where` (piece K of the [phases](spec.md#
 src/Goodb.Language/          netstandard2.0, no Roslyn
   Syntax/                    lexer, the schema parser, the unit parser, the migration parser, the sql-block scanner
   Modeling/                  entity model, validation, naming, lowering to tables and constraints
-  Replay/                    applying statements to a model; the diagnostics ORM230-239, ORM247, ORM248
+  Expressions/               translation of expressions to the SQL IR
+  Diagnostics/               the rules and locations, without Roslyn
+  Replay/                    applying statements to a model
   Sql/                       SQL IR and dialect renderers
 src/Goodb.SourceGeneration/  compiles the same sources as Goodb.Language; maps diagnostics and locations to Roslyn
 src/Goodb.Migrations/        net10.0; references Goodb.Language
@@ -25,7 +28,8 @@ src/Goodb.Tool/              commands only; gains a reference to Goodb.Provider.
 ```
 
 `CREATE TABLE`, columns and constraints are rendered **only** by `Goodb.Language/Sql`; `Execution` uses it and adds the
-`ALTER` statements. The DDL type maps and constraint rendering that `Goodb.Migrations` copies today go away.
+`ALTER` statements. The DDL type maps that `Goodb.Migrations` copies today go away in piece C; its rendering of a check,
+which starts from the text in a snapshot, goes with the JSON engine in H.
 
 The types of `Goodb.Language` are internal, since they are also compiled into the generator, with `InternalsVisibleTo` for
 `Goodb.Migrations`, `Goodb.Tool` and the tests. No test project references both the generator's internals and the library's.
@@ -59,7 +63,8 @@ gets its own position and diagnostic types; C# emission stays in the generator.
 
 ## Phases
 
-In the specification: [Phases](spec.md#phases). Each piece is test first and ends green on both databases.
+In the specification: [Phases](spec.md#phases), with the files, types and tests of pieces A, C, D and E. Each piece is
+test first and ends green on both databases.
 
 The random-schema harness of the earlier migration work (two schemas, migrate A to B, compare the catalog with a created B)
 should be rewritten as a test of pieces F, G and I: the person's edits aside, it is the check of SC-001 and SC-002.
@@ -69,6 +74,7 @@ should be rewritten as a test of pieces F, G and I: the person's edits aside, it
 | Risk | Answer |
 | --- | --- |
 | Derived names change in a later generator and an old directory gives other SQL | Golden fixtures of names (FR-009) |
+| A later SQLite refuses to drop a foreign key in place, which it does not document | A test pins it on the library in use; `apply` falls back to the rebuild |
 | A SQLite rebuild loses something | Compare the real table first; refuse on anything unknown; test cascades |
 | Npgsql splits or rewrites a hand-written body | A probe sent a multi-statement body with `$$`, `@>`, `:` and `$1` inside a string unharmed; piece G keeps such a test |
 | Piece A is large and touches the generator | It changes no behaviour and goes alone |
@@ -85,5 +91,15 @@ On PostgreSQL 17 and the SQLite of the provider's packages (3.54.0 reported), wi
   child with `ON DELETE CASCADE`.
 - SQLite 3.54.0 has no `RENAME CONSTRAINT` and no `SET DEFAULT`; it adds a column with a non-constant default only to
   an empty table.
+- SQLite 3.54.0 drops a **named** foreign key with `ALTER TABLE … DROP CONSTRAINT`, written for one column or for the
+  table, with rows, inside a transaction with foreign keys on, and rolls it back; `integrity_check` stays `ok`. Its pages
+  (read on 2026-12-25) document `DROP CONSTRAINT` for `NOT NULL` and `check` only. It refuses a key without a name, a
+  `unique`, a primary key and `ADD CONSTRAINT … FOREIGN KEY`. `DROP COLUMN` is refused while a table-level key names the
+  column, and runs once the key is dropped.
+- A commit succeeds after `foreign_key_check` returned rows. `DROP TABLE` of a table that a view or trigger names succeeds
+  and leaves it broken; a later rename or `DROP COLUMN` then fails. With rows that refer through a foreign key,
+  `DROP TABLE` of the referred table fails.
+- PostgreSQL 17 refuses `DROP TABLE` (`2BP01`) while a foreign key, a view or a column of the row type refers; adding a
+  foreign key over rows that refer to nothing is `23503`.
 - PostgreSQL 17 keeps one of two `unique` over the same columns in `CREATE TABLE`, the first written.
 - Git conflicts on two appends to the lock, and on an edit of its last line against an append.
