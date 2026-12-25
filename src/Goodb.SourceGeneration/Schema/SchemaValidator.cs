@@ -152,7 +152,7 @@ internal static class SchemaValidator
                 }
 
                 CheckMemberRefs(c, entity.Name, members, diagnostics);
-                CheckMixedTypes(c, entity.Name, members, diagnostics);
+                CheckComparedMembers(c, entity.Name, members, diagnostics);
                 CheckLiterals(c, p, members, diagnostics);
             }
 
@@ -203,7 +203,7 @@ internal static class SchemaValidator
             }
 
             CheckMemberRefs(c, entity.Name, members, diagnostics);
-            CheckMixedTypes(c, entity.Name, members, diagnostics);
+            CheckComparedMembers(c, entity.Name, members, diagnostics);
             CheckLiterals(c, member: null, members, diagnostics);
         }
 
@@ -284,8 +284,9 @@ internal static class SchemaValidator
         }
     }
 
-    // A check does not compare an instant with a wall-clock time.
-    private static void CheckMixedTypes(
+    // A check compares two members only if their types compare. An instant and a wall-clock time have a diagnostic of
+    // their own.
+    private static void CheckComparedMembers(
         ConstraintModel constraint,
         string entity,
         IReadOnlyList<PropertyModel> members,
@@ -304,12 +305,35 @@ internal static class SchemaValidator
             var left = Member(CheckExpression.Operand(tokens, i, step: -1));
             var right = Member(CheckExpression.Operand(tokens, i, step: 1));
 
-            if (
-                left is null
-                || right is null
-                || !ValueComparison.Mixes(left.DslType, right.DslType)
-            )
+            if (left is null || right is null)
             {
+                continue;
+            }
+
+            if (!ValueComparison.Mixes(left.DslType, right.DslType))
+            {
+                // JsonText compares with nothing, which is said of the member itself.
+                if (
+                    ValueComparison.IsComparable(left.DslType)
+                    && ValueComparison.IsComparable(right.DslType)
+                    && !ValueComparison.Compares(left.DslType, right.DslType)
+                )
+                {
+                    diagnostics.Add(
+                        new DiagnosticInfo(
+                            DiagnosticDescriptors.ComparedMembersOfOtherTypes,
+                            constraint.Location,
+                            new EquatableArray<string>([
+                                entity,
+                                left.DslType,
+                                left.Name,
+                                right.DslType,
+                                right.Name,
+                            ])
+                        )
+                    );
+                }
+
                 continue;
             }
 
@@ -360,9 +384,29 @@ internal static class SchemaValidator
 
             var compared = CheckExpression.ComparedMember(constraint.CheckTokens, i);
 
-            if (members.FirstOrDefault(x => x.Name == compared) is { } other)
+            if (members.FirstOrDefault(x => x.Name == compared) is not { } other)
+            {
+                continue;
+            }
+
+            var literal = new ConstraintArg(null, token.Text, token.Kind == CheckTokenKind.String);
+
+            if (ConstraintArguments.IsWrittenAs(other.DslType, literal))
             {
                 CheckLiteral(token.Text, other);
+            }
+            else
+            {
+                Report(
+                    DiagnosticDescriptors.LiteralOfAnotherType,
+                    token.Text,
+                    other.DslType,
+                    other.Name,
+                    // A check has no word for true or false.
+                    other.DslType == "Bool"
+                        ? $"write check ({other.Name}) or check (!{other.Name})"
+                        : ConstraintArguments.HowToWrite(other.DslType)
+                );
             }
         }
 
