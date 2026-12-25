@@ -129,8 +129,15 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         }
     }
 
+    // A rollback can give up a commit that waits, so both come here, and the session may have begun another
+    // transaction by the time the second one does: that one is not this one's to end.
     private void End()
     {
+        if (_completed)
+        {
+            return;
+        }
+
         _completed = true;
         session.TransactionEnded();
     }
