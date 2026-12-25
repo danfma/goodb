@@ -81,7 +81,8 @@ open another session for work that runs at the same time.
 - **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
   PostgreSQL. While a call that writes outside a transaction, `BeginTransactionAsync` or `CommitAsync` has not ended,
   another call on the same session throws `InvalidOperationException`; only a rollback or disposing the session is taken,
-  and gives a waiting commit up. Await the commit that was given up before using the session again.
+  and gives a waiting commit up. Await the commit that was given up before using the session again. Disposing waits for the
+  statement that is running, if any, so the thread that disposes may block for as long as that statement does.
 
 ## After An Error
 
