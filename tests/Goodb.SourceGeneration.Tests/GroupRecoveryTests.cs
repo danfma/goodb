@@ -69,6 +69,21 @@ public sealed class GroupRecoveryTests
     }
 
     [Test]
+    [Arguments("group")]
+    [Arguments("scalar")]
+    [Arguments("entity")]
+    public async Task A_unit_named_like_a_keyword_is_not_taken_for_a_declaration(string name)
+    {
+        var broken = $"query {name}() {{ from Widget w select x }}";
+
+        await Assert.That(Report($"module shop;\n{broken}\n{After}")).Count().IsEqualTo(1);
+        await Assert
+            .That(Report($"module shop;\ngroup products {{ {broken} }}\n{After}"))
+            .Count()
+            .IsEqualTo(1);
+    }
+
+    [Test]
     public async Task A_stray_brace_is_still_reported()
     {
         await Assert.That(Report($"module shop;\n{After}\n}}")).Count().IsEqualTo(1);

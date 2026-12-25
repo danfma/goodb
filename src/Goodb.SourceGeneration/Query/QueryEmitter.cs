@@ -22,6 +22,8 @@ internal static class QueryEmitter
 {
     private const string Abs = "global::Goodb.Abstractions";
 
+    private const string DialectSource = UnitWriter.SessionName + ".Dialect";
+
     /// <summary>Emits the query class source and collects any semantic diagnostics.</summary>
     public static (string? Source, IReadOnlyList<DiagnosticInfo> Diagnostics) Emit(
         string @namespace,
@@ -452,7 +454,7 @@ internal static class QueryEmitter
             // built with.
             if (query.Group is not null)
             {
-                writer.Line("var __session = this.Session;");
+                writer.Line($"var {UnitWriter.SessionName} = this.Session;");
             }
 
             EmitDynamicStatement(writer, query, entity, schema, convention, optionalNames);
@@ -466,7 +468,7 @@ internal static class QueryEmitter
             .Line(
                 $"var query = new {Abs}.Querying.CompiledQuery<{resultType}>(statement, {materializer});"
             )
-            .Line("return __session.QueryAsync(query, cancellationToken);")
+            .Line($"return {UnitWriter.SessionName}.QueryAsync(query, cancellationToken);")
             .Close();
 
         return writer.ToString().TrimEnd('\n');
@@ -505,7 +507,7 @@ internal static class QueryEmitter
         }
 
         writer.Line($"var statement = new {Abs}.Querying.PreparedStatement(");
-        DialectSwitch.WriteStatementArg(writer, "    ", "__session.Dialect", select, ",");
+        DialectSwitch.WriteStatementArg(writer, "    ", DialectSource, select, ",");
         writer.Line("    writer =>").Line("    {");
 
         for (var i = 0; i < parameterOrder.Count; i++)
@@ -542,7 +544,7 @@ internal static class QueryEmitter
         DialectSwitch.WriteSwitchArg(
             writer,
             "    ",
-            "__session.Dialect",
+            DialectSource,
             r =>
                 "SELECT "
                 + string.Join(", ", colNames.Select(r.Quote))
@@ -568,7 +570,7 @@ internal static class QueryEmitter
             DialectSwitch.WriteSwitchArg(
                 writer,
                 "    ",
-                "__session.Dialect",
+                DialectSource,
                 x => x.ParameterCast(dslType),
                 ";"
             );
@@ -589,7 +591,7 @@ internal static class QueryEmitter
             DialectSwitch.WriteSwitchArg(
                 writer,
                 "    ",
-                "__session.Dialect",
+                DialectSource,
                 x => x.Collation(dslType),
                 ";"
             );
@@ -686,7 +688,7 @@ internal static class QueryEmitter
     // (PostgreSQL ⇒ "$" + n, SQLite ⇒ "?"). A local function so each fragment reads naturally as `Ph(++p)`.
     private static void EmitPlaceholderLocal(SourceWriter writer)
     {
-        writer.Line("string Ph(int n) => __session.Dialect switch");
+        writer.Line($"string Ph(int n) => {UnitWriter.SessionName}.Dialect switch");
         writer.Line("{");
         foreach (var renderer in Ir.Dialects.DialectRenderers.All)
         {
@@ -696,7 +698,7 @@ internal static class QueryEmitter
         }
 
         writer.Line(
-            "    _ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + __session.Dialect + \".\"),"
+            $"    _ => throw new global::System.NotSupportedException(\"Goodb: no SQL variant for dialect \" + {UnitWriter.SessionName}.Dialect + \".\"),"
         );
         writer.Line("};");
     }

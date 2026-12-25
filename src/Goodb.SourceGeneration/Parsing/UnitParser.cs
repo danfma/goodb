@@ -226,7 +226,7 @@ internal sealed class UnitParser
 
     private bool IsRightBrace(int index) => _tokens[index].Kind == TokenKind.RightBrace;
 
-    // Outside braces a declaration keyword is enough, unless it names a parameter. Inside them, only the whole header
+    // Outside braces a declaration keyword is enough, unless it names a parameter or a unit. Inside them, only the whole header
     // of a unit is one: the unit before it lacks its '}'.
     private bool StartsDeclaration(int index, int depth)
     {
@@ -251,7 +251,7 @@ internal sealed class UnitParser
 
         if (depth == 0)
         {
-            return _tokens[index + 1].Kind != TokenKind.Colon;
+            return _tokens[index + 1].Kind is not (TokenKind.Colon or TokenKind.LeftParen);
         }
 
         return token.Text is "query" or "mutation"
