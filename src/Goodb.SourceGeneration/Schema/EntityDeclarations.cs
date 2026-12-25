@@ -120,6 +120,39 @@ internal static class EntityDeclarations
                 ])
             ));
 
+    /// <summary>
+    /// ORM131 for entities of two modules that become one C# type, as those of <c>app_x</c> and <c>appX</c> in one
+    /// folder.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> SharingAType(
+        IEnumerable<SchemaModel> schemas,
+        GeneratorConfig config
+    ) =>
+        Concrete(schemas)
+            .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))
+            .Select(x => x.First())
+            .GroupBy(x =>
+                (
+                    Namespace: Naming.ComputeNamespace(
+                        config.RootNamespace,
+                        config.ProjectDir,
+                        x.Schema.FilePath,
+                        x.Schema.ModuleName
+                    ),
+                    x.Entity.Name
+                )
+            )
+            .Where(x => x.Count() > 1)
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.RepeatedTypeName,
+                x.Last().Entity.NameLocation ?? FileOf(x.Last().Schema),
+                new EquatableArray<string>([
+                    x.Key.Name,
+                    $"the entity of module '{x.First().Schema.ModuleName}'",
+                    $"that of module '{x.Last().Schema.ModuleName}'",
+                ])
+            ));
+
     // The table of each entity of a module, taken once from the files that declare it.
     private static List<(SchemaModel Schema, EntityModel Entity, TableRef Table)> Tables(
         IEnumerable<SchemaModel> schemas,

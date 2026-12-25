@@ -48,7 +48,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             )
             .WithTrackingName(TrackingNames.Config);
 
-        var declaredSchemas = context
+        // A file listed twice is read once: its sources would have the same names.
+        var files = context
             .AdditionalTextsProvider.Where(static text =>
                 text.Path.EndsWith(".goql", StringComparison.Ordinal)
             )
@@ -59,6 +60,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         text.GetText(cancellationToken)?.ToString() ?? string.Empty
                     )
             )
+            .Collect()
+            .SelectMany(static (all, _) => all.Distinct());
+
+        var declaredSchemas = files
             .WithTrackingName(TrackingNames.LoadDslFiles)
             .Combine(config.Select(static (x, _) => x.Naming))
             .Select(static (pair, _) => BuildSchema(pair.Left, pair.Right))
@@ -77,7 +82,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     .Concat(
                         EntityDeclarations.DifferingInCaseAlone(allSchemas, generatorConfig.Naming)
                     )
-                    .Concat(RelationNameRules.Problems(allSchemas, generatorConfig.Naming));
+                    .Concat(RelationNameRules.Problems(allSchemas, generatorConfig.Naming))
+                    .Concat(EntityDeclarations.SharingAType(allSchemas, generatorConfig));
 
                 foreach (var diagnostic in clashes)
                 {
@@ -91,11 +97,28 @@ public sealed class GoodbGenerator : IIncrementalGenerator
             .SelectMany(static (all, _) => EntityDeclarations.FirstOfEach(all))
             .WithTrackingName(TrackingNames.FirstDeclarations);
 
+        // 022: a group may be split over files, so what they share is emitted, and their names checked, from the
+        // names every file declares.
+        var unitDeclarations = files
+            .Select(static (file, _) => BuildDeclarations(file))
+            .WithTrackingName(TrackingNames.DeclareUnits);
+
+        var declaredEntities = schemas
+            .Select(static (schema, _) => DeclaredEntities.Of(schema))
+            .WithTrackingName(TrackingNames.DeclareEntities);
+
+        // The names of generated files that two sources claim; only then is something added to a name.
+        var sharedNames = unitDeclarations
+            .Collect()
+            .Combine(declaredEntities.Collect())
+            .Combine(config)
+            .Select(static (pair, _) => ClaimedNames(pair.Left.Left, pair.Left.Right, pair.Right));
+
         context.RegisterSourceOutput(
-            schemas.Combine(config),
+            schemas.Combine(config).Combine(sharedNames),
             static (productionContext, pair) =>
             {
-                var (schema, generatorConfig) = pair;
+                var ((schema, generatorConfig), shared) = pair;
 
                 foreach (var diagnostic in schema.Diagnostics)
                 {
@@ -146,12 +169,20 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     }
 
                     productionContext.AddSource(
-                        Naming.HintName(@namespace, entity.Name),
+                        SourceFileNames.Of(
+                            SourceFileNames.EntityStem(@namespace, entity.Name),
+                            schema.FilePath,
+                            shared
+                        ),
                         EntityEmitter.Emit(@namespace, entity, refPkDslTypes)
                     );
 
                     productionContext.AddSource(
-                        Naming.HintName(@namespace, entity.Name + ".Binding"),
+                        SourceFileNames.Of(
+                            SourceFileNames.BindingStem(@namespace, entity.Name),
+                            schema.FilePath,
+                            shared
+                        ),
                         EntityBindingEmitter.Emit(
                             @namespace,
                             entity,
@@ -216,26 +247,16 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // Query files (.goql) compile to ISession extension methods carrying build-time SQL (US3). They
         // resolve their selected entity against the full set of parsed schemas (combined here).
-        var queries = context
-            .AdditionalTextsProvider.Where(static text =>
-                text.Path.EndsWith(".goql", StringComparison.Ordinal)
-            )
-            .Select(
-                static (text, cancellationToken) =>
-                    new DslFile(
-                        text.Path,
-                        text.GetText(cancellationToken)?.ToString() ?? string.Empty
-                    )
-            )
+        var queries = files
             .WithTrackingName(TrackingNames.LoadQueryFiles)
             .Select(static (file, _) => BuildQueries(file))
             .WithTrackingName(TrackingNames.ParseQueries);
 
         context.RegisterSourceOutput(
-            queries.Combine(schemas.Collect()).Combine(config),
+            queries.Combine(schemas.Collect()).Combine(config).Combine(sharedNames),
             static (productionContext, pair) =>
             {
-                var ((queryFile, allSchemas), generatorConfig) = pair;
+                var (((queryFile, allSchemas), generatorConfig), shared) = pair;
 
                 foreach (var diagnostic in queryFile.Diagnostics)
                 {
@@ -270,45 +291,30 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 if (source is not null)
                 {
-                    var className = Naming.ToPascalCase(queryFile.ModuleName) + "Queries";
-                    var fileName = System.IO.Path.GetFileNameWithoutExtension(queryFile.FilePath);
+                    var stem = SourceFileNames.QueriesStem(
+                        @namespace,
+                        queryFile.ModuleName,
+                        queryFile.FilePath
+                    );
+
                     productionContext.AddSource(
-                        $"{@namespace}.{className}.{fileName}.g.cs",
+                        SourceFileNames.Of(stem, queryFile.FilePath, shared),
                         source
                     );
                 }
             }
         );
 
-        // 022: a group may be split over files, so what they share is emitted, and their names checked, from the
-        // names every file declares.
-        var unitDeclarations = context
-            .AdditionalTextsProvider.Where(static text =>
-                text.Path.EndsWith(".goql", StringComparison.Ordinal)
-            )
-            .Select(
-                static (text, cancellationToken) =>
-                    new DslFile(
-                        text.Path,
-                        text.GetText(cancellationToken)?.ToString() ?? string.Empty
-                    )
-            )
-            .Select(static (file, _) => BuildDeclarations(file))
-            .WithTrackingName(TrackingNames.DeclareUnits);
-
-        var declaredEntities = schemas
-            .Select(static (schema, _) => DeclaredEntities.Of(schema))
-            .WithTrackingName(TrackingNames.DeclareEntities);
-
         context.RegisterSourceOutput(
             unitDeclarations
                 .Collect()
                 .Combine(declaredEntities.Collect())
                 .Combine(config)
+                .Combine(sharedNames)
                 .WithTrackingName(TrackingNames.GroupInputs),
             static (productionContext, pair) =>
             {
-                var ((files, entities), generatorConfig) = pair;
+                var (((files, entities), generatorConfig), shared) = pair;
 
                 foreach (var scope in NamespaceUnits.Of(files, entities, generatorConfig))
                 {
@@ -323,7 +329,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                     if (GroupDeclarationEmitter.Emit(scope) is { } source)
                     {
-                        productionContext.AddSource($"{scope.Namespace}.__Groups.g.cs", source);
+                        productionContext.AddSource(
+                            SourceFileNames.Of(
+                                SourceFileNames.GroupsStem(scope.Namespace),
+                                scope.Namespace,
+                                shared
+                            ),
+                            source
+                        );
                     }
                 }
             }
@@ -331,26 +344,16 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
         // Command files (.goql) compile to ISession write-command extension methods carrying build-time SQL
         // (002 fork, FR-002). Same files as queries; the command parser extracts `command` blocks.
-        var commands = context
-            .AdditionalTextsProvider.Where(static text =>
-                text.Path.EndsWith(".goql", StringComparison.Ordinal)
-            )
-            .Select(
-                static (text, cancellationToken) =>
-                    new DslFile(
-                        text.Path,
-                        text.GetText(cancellationToken)?.ToString() ?? string.Empty
-                    )
-            )
+        var commands = files
             .WithTrackingName(TrackingNames.LoadCommandFiles)
             .Select(static (file, _) => BuildCommands(file))
             .WithTrackingName(TrackingNames.ParseCommands);
 
         context.RegisterSourceOutput(
-            commands.Combine(schemas.Collect()).Combine(config),
+            commands.Combine(schemas.Collect()).Combine(config).Combine(sharedNames),
             static (productionContext, pair) =>
             {
-                var ((commandFile, allSchemas), generatorConfig) = pair;
+                var (((commandFile, allSchemas), generatorConfig), shared) = pair;
 
                 foreach (var diagnostic in commandFile.Diagnostics)
                 {
@@ -385,15 +388,59 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 if (source is not null)
                 {
-                    var className = Naming.ToPascalCase(commandFile.ModuleName) + "Commands";
-                    var fileName = System.IO.Path.GetFileNameWithoutExtension(commandFile.FilePath);
+                    var stem = SourceFileNames.CommandsStem(
+                        @namespace,
+                        commandFile.ModuleName,
+                        commandFile.FilePath
+                    );
+
                     productionContext.AddSource(
-                        $"{@namespace}.{className}.{fileName}.commands.g.cs",
+                        SourceFileNames.Of(stem, commandFile.FilePath, shared),
                         source
                     );
                 }
             }
         );
+    }
+
+    // Each file claims the names of both kinds of units, whether it has them or not: a name claimed and not used costs
+    // a hash in another name, and one used and not claimed costs every generated file.
+    private static EquatableArray<string> ClaimedNames(
+        IEnumerable<UnitDeclarations> files,
+        IEnumerable<DeclaredEntities> entities,
+        GeneratorConfig config
+    )
+    {
+        string NamespaceOf(string filePath, string moduleName) =>
+            Naming.ComputeNamespace(config.RootNamespace, config.ProjectDir, filePath, moduleName);
+
+        var units = files.SelectMany(file =>
+        {
+            var @namespace = NamespaceOf(file.FilePath, file.ModuleName);
+            var module = file.ModuleName;
+
+            return new[]
+            {
+                (SourceFileNames.QueriesStem(@namespace, module, file.FilePath), file.FilePath),
+                (SourceFileNames.CommandsStem(@namespace, module, file.FilePath), file.FilePath),
+                (SourceFileNames.GroupsStem(@namespace), @namespace),
+            };
+        });
+
+        var types = entities.SelectMany(file =>
+        {
+            var @namespace = NamespaceOf(file.FilePath, file.ModuleName);
+
+            return file.Names.SelectMany(name =>
+                new[]
+                {
+                    (SourceFileNames.EntityStem(@namespace, name), file.FilePath),
+                    (SourceFileNames.BindingStem(@namespace, name), file.FilePath),
+                }
+            );
+        });
+
+        return SourceFileNames.Shared(units.Concat(types));
     }
 
     private static SchemaModel BuildSchema(DslFile file, NamingConvention convention)
