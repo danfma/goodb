@@ -267,6 +267,50 @@ public sealed class SubqueryEdgeConformanceTests
 
         await Assert.That(string.Join(",", rows.Select(x => x.Id))).IsEqualTo("2,3");
     }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_when_around_a_value_leaves_its_condition_out(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var all = await session.GuardedAroundAValue().ToListAsync();
+        var from = await session.GuardedAroundAValue(least: 2).ToListAsync();
+        var upTo = await session.GuardedAroundAValue(most: 18).ToListAsync();
+        var both = await session.GuardedAroundAValue(2, 18).ToListAsync();
+        var fixedOnly = await session.GuardedAfterAFixedCondition().ToListAsync();
+        var andFrom = await session.GuardedAfterAFixedCondition(4).ToListAsync();
+
+        await Assert.That(string.Join(",", all.Select(x => x.Id))).IsEqualTo("1,2,3,4,5");
+        await Assert.That(string.Join(",", from.Select(x => x.Id))).IsEqualTo("2,3,4,5");
+        await Assert.That(string.Join(",", upTo.Select(x => x.Id))).IsEqualTo("1,2,3");
+        await Assert.That(string.Join(",", both.Select(x => x.K))).IsEqualTo("6,9");
+        await Assert.That(string.Join(",", fixedOnly.Select(x => x.Id))).IsEqualTo("1,2,3,4,5");
+        await Assert.That(string.Join(",", andFrom.Select(x => x.Id))).IsEqualTo("4,5");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_when_on_either_side_of_a_page_opens_its_own_conditions(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var all = await session.GuardedAroundAPage().ToListAsync();
+        var from = await session.GuardedAroundAPage(least: 2).ToListAsync();
+        var upTo = await session.GuardedAroundAPage(most: 2).ToListAsync();
+        var both = await session.GuardedAroundAPage(2, 3).ToListAsync();
+
+        await Assert.That(string.Join(",", all.Select(x => x.Id))).IsEqualTo("1,2,3,4");
+        await Assert.That(string.Join(",", from.Select(x => x.Id))).IsEqualTo("2,3,4,5");
+        await Assert.That(string.Join(",", upTo.Select(x => x.Id))).IsEqualTo("1,2");
+        await Assert.That(string.Join(",", both.Select(x => x.Id))).IsEqualTo("2,3");
+    }
 }
 
 /// <summary>Names of the query that are the same alias in the statement (026).</summary>
@@ -316,6 +360,27 @@ public sealed class SubqueryAliasConformanceTests
         await Assert
             .That(string.Join("|", rows.Select(x => $"{x.A} {x.B}")))
             .IsEqualTo("2 3|4 6|6 9");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_named_query_means_what_it_meant_where_it_was_named(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var lambdas = await session.NamedBeforeALambda().ToListAsync();
+        var joined = await session.NamedBeforeAJoin().ToListAsync();
+
+        await Assert
+            .That(string.Join("|", lambdas.Select(x => $"{x.Id} {x.N} {x.M}")))
+            .IsEqualTo("1 3 3|2 1 1|3 0 0");
+
+        await Assert
+            .That(string.Join("|", joined.Select(x => $"{x.Id} {x.N}")))
+            .IsEqualTo("1 3|2 1");
     }
 
     [Test]

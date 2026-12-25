@@ -443,6 +443,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             composer.Append(" WHERE " + string.Join(" AND ", conditions));
         }
 
+        var isFirst = true;
+
         foreach (var conditional in where.OfType<ConditionalExpr>())
         {
             var condition = RenderConjunct(conditional.Condition, where.Count, numbered);
@@ -450,8 +452,15 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             composer.Append(
                 always.Count > 0
                     ? new SqlFragment(" AND " + condition, conditional.Guards)
-                    : new SqlFragment(condition, conditional.Guards, ConditionKeyword: true)
+                    : new SqlFragment(
+                        condition,
+                        conditional.Guards,
+                        ConditionKeyword: true,
+                        StartsConditions: isFirst
+                    )
             );
+
+            isFirst = false;
         }
     }
 

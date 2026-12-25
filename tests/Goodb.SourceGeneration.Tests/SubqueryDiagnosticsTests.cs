@@ -111,6 +111,17 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
+    // What a query selects is checked, though counting its rows reads none of it.
+    [Arguments("from a in Article select { n = (from t in a.tags select t.nope).Count() }")]
+    [Arguments("from a in Article where (from t in a.tags select { x = t.nope }).Any() select a")]
+    public async Task What_a_counted_query_selects_is_checked(string body)
+    {
+        var diagnostics = UnitRun.Diagnostics($"query q() {{ {body} }}");
+
+        await Assert.That(diagnostics).IsNotEmpty();
+    }
+
+    [Test]
     // One name, one thing, in the query and in those inside it.
     [Arguments("from a in Article select { n = a.tags.Count(a => a.label == \"x\") }", "ORM064")]
     [Arguments("from a in Article where a.tags.Any(a => a.label == \"x\") select a", "ORM064")]

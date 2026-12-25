@@ -58,7 +58,7 @@ query categories_with_products() {
   `WITH … AS MATERIALIZED`; on PostgreSQL a lateral subquery that is not flattened.
 - **FR-012**: A `let` computes its value for the rows the earlier `where` clauses kept.
 - **FR-013**: A `let` MAY name a collection (`c.orders` or a query in parentheses). It is a definition: each use reads it again,
-  as a deferred LINQ sequence does.
+  as a deferred LINQ sequence does. Its names mean what they meant where it was named.
 - **FR-014**: A `let` MUST NOT use an optional parameter, since it has no `when`.
 
 ### Query in parentheses

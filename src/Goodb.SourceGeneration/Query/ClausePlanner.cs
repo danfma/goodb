@@ -117,7 +117,8 @@ internal sealed class ClausePlanner(
 
         if (scope.IsCollection(clause.Value))
         {
-            scope.Declare(clause.Name, new LetSymbol(null, clause.Value, readsRow));
+            var named = new LetSymbol(null, clause.Value, readsRow) { Among = scope.Capture() };
+            scope.Declare(clause.Name, named);
 
             // It is checked where it is used, so one that is never used is checked here.
             if (count == 0)

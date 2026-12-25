@@ -456,3 +456,52 @@ query values_that_differ_in_case() {
   order by c.id
   select { a = x, b = X }
 }
+
+# Conditions with 'when' around a value computed once, and on either side of a page.
+query guarded_around_a_value(least: optional Int, most: optional Int) {
+  from o in Order
+  where o.quantity >= least when least
+  let k = o.quantity * 3
+  where k + k <= most when most
+  order by o.id
+  select { id = o.id, k = k }
+}
+
+query guarded_after_a_fixed_condition(least: optional Int) {
+  from o in Order
+  where o.quantity > 0
+  let k = o.quantity * 3
+  where k + k > 0
+  where o.quantity >= least when least
+  order by o.id
+  select { id = o.id }
+}
+
+query guarded_around_a_page(least: optional Int, most: optional Int) {
+  from o in Order
+  where o.quantity >= least when least
+  order by o.id
+  take 4
+  where o.quantity <= most when most
+  select { id = o.id }
+}
+
+# A named collection means what it meant where it was named.
+query named_before_a_lambda() {
+  from c in Customer
+  let mine = (from o in c.orders where o.code is not null select o.code)
+  order by c.id
+  select {
+    id = c.id,
+    n = c.orders.Count(o => mine.Any(y => y == o.code)),
+    m = c.orders.Count(k => mine.Any(y => y == k.code))
+  }
+}
+
+query named_before_a_join() {
+  from c in Customer
+  let mine = (from p in c.orders select p)
+  join p in Product on p.id == c.id
+  order by c.id
+  select { id = c.id, n = mine.Count(y => y.quantity > p.id) }
+}

@@ -81,6 +81,19 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     public void Leave((Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>) outer) =>
         (_rows, _lets) = outer;
 
+    /// <summary>The names in scope as they are now, which later declarations do not change.</summary>
+    public (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>) Capture() =>
+        (new(_rows, System.StringComparer.Ordinal), new(_lets, System.StringComparer.Ordinal));
+
+    /// <summary>Puts a copy of captured names in scope, in place of those there; <see cref="Leave"/> ends it.</summary>
+    public void Use(
+        (Dictionary<string, RowSymbol> Rows, Dictionary<string, LetSymbol> Lets) names
+    ) =>
+        (_rows, _lets) = (
+            new(names.Rows, System.StringComparer.Ordinal),
+            new(names.Lets, System.StringComparer.Ordinal)
+        );
+
     public void Declare(RowSymbol row) => _rows[row.Name] = row;
 
     public void Declare(string name, LetSymbol let) => _lets[name] = let;
@@ -695,7 +708,11 @@ internal sealed record RowSymbol(
 /// <param name="Value">What it holds, or null for a collection and for a value that is wrong.</param>
 /// <param name="Collection">What a collection is, to be read wherever it is used.</param>
 /// <param name="ReadsRow">Whether it depends on a row.</param>
-internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool ReadsRow);
+internal sealed record LetSymbol(Operand? Value, Expression? Collection, bool ReadsRow)
+{
+    /// <summary>The names a collection was named among, which it is read with.</summary>
+    public (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>)? Among { get; init; }
+}
 
 /// <summary>The one value a <c>with</c> binding holds, as an expression reads it.</summary>
 internal sealed record BindingValue(GoodbType Type, bool IsNullable);
