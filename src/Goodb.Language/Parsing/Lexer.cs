@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -116,7 +117,7 @@ internal static class Lexer
         {
             for (var k = 0; k < n; k++)
             {
-                if (text[i] == '\n')
+                if (EndsLine(text, i))
                 {
                     line++;
                     column = 0;
@@ -134,7 +135,7 @@ internal static class Lexer
         {
             var c = text[i];
 
-            if (c is ' ' or '\t' or '\r' or '\n')
+            if (c is ' ' or '\t' || CSharpLexicalRules.IsNewLine(c))
             {
                 Advance();
                 continue;
@@ -143,7 +144,7 @@ internal static class Lexer
             // A comment ends with its line. A text is read as a whole, so neither mark begins one inside it.
             if (c == '#' || (c == '/' && i + 1 < text.Length && text[i + 1] == '/'))
             {
-                while (i < text.Length && text[i] != '\n')
+                while (i < text.Length && !CSharpLexicalRules.IsNewLine(text[i]))
                 {
                     Advance();
                 }
@@ -494,6 +495,11 @@ internal static class Lexer
         tokens.Add(new Token(TokenKind.EndOfFile, string.Empty, i, 0, line, column));
         return tokens;
     }
+
+    // The lines are those of C#, where "\r\n" is one end, so that a diagnostic is where an editor shows it.
+    private static bool EndsLine(string text, int at) =>
+        CSharpLexicalRules.IsNewLine(text[at])
+        && !(text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n');
 
     private static TokenKind NumberKind(string digits, int exponentLength)
     {

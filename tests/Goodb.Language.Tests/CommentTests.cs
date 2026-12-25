@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Goodb.SourceGeneration.Diagnostics;
@@ -14,6 +15,9 @@ namespace Goodb.Language.Tests;
 // may stand; none does inside a text.
 public sealed class CommentTests
 {
+    private static readonly string[] Marks = ["#", "//"];
+    private static readonly string[] Breaks = ["\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029"];
+
     private const string Source = """
         @schema("shop")
         module shop;
@@ -180,6 +184,39 @@ public sealed class CommentTests
             .That(problem.MessageArgs[0])
             .IsEqualTo("this comment is not closed; end it with '*/'");
     }
+
+    // The line ends of C#: a file may use any of them.
+    [Test]
+    [MethodDataSource(nameof(LineBreaks))]
+    public async Task A_line_comment_ends_where_the_line_does(string mark, string lineBreak)
+    {
+        var tokens = TokensOf($"a {mark} note{lineBreak}b");
+
+        await Assert.That(tokens).IsEqualTo(TokensOf("a b"));
+    }
+
+    [Test]
+    [MethodDataSource(nameof(LineBreaks))]
+    public async Task A_problem_is_on_the_line_the_line_ends_make(string mark, string lineBreak)
+    {
+        var text = string.Join(
+            lineBreak,
+            $"module shop; {mark} one",
+            "/* two",
+            "three */",
+            "  entity A { @primary id: Uuid; b: Missing; }"
+        );
+
+        var schema = SchemaReader.Read("shop.goql", text, NamingConvention.SnakeCase);
+        var start = schema.Diagnostics.Single().Location!.LineSpan.Start;
+
+        await Assert.That(start).IsEqualTo(new LinePosition(3, 35));
+    }
+
+    public static IEnumerable<(string Mark, string LineBreak)> LineBreaks() =>
+        from mark in Marks
+        from lineBreak in Breaks
+        select (mark, lineBreak);
 
     [Test]
     public async Task Two_minus_signs_begin_no_comment()
