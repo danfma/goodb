@@ -54,7 +54,7 @@ internal sealed partial class MigrationParser
     {
         var parser = new MigrationParser(path, text);
         var statements = parser.ReadStatements();
-        parser._tokens.ReportMalformedNumbers();
+        parser._tokens.ReportMalformedTokens();
 
         return new MigrationFile(
             path,

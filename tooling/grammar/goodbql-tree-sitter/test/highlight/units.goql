@@ -1,0 +1,61 @@
+query user_by_email(email: String, limit: optional Int) {
+# <- keyword
+#     ^ function
+#                   ^ variable.parameter
+#                          ^ type.builtin
+#                                  ^ variable.parameter
+#                                         ^ keyword
+  from u in User
+# ^ keyword
+#      ^ variable
+#        ^ keyword
+#           ^ type
+  where u.email == email && u.name.contains("a")
+# ^ keyword
+#       ^ variable
+#         ^ variable
+#               ^ operator
+#                                  ^ function
+#                                           ^ string
+  take limit
+# ^ keyword
+#      ^ variable.parameter
+  select u { id, label = u.name } into app.UserRow
+# ^ keyword
+#        ^ variable
+#            ^ variable
+#                ^ property
+#                                 ^ keyword
+#                                      ^ type
+#                                          ^ type
+}
+
+group users {
+# <- keyword
+#     ^ property
+  mutation add(id: Uuid, key: DbKey) {
+# ^ keyword
+#          ^ function
+#              ^ variable.parameter
+#                  ^ type.builtin
+#                             ^ type
+    with first = (insert User n { overwrite id = id })
+#   ^ keyword
+#        ^ variable
+#                 ^ keyword
+#                        ^ type
+#                             ^ variable
+#                                 ^ keyword
+#                                           ^ variable
+    update User u where u.id == id set { u.name = "x" }
+#   ^ keyword
+#          ^ type
+#               ^ variable
+#                                  ^ keyword
+    delete Session s where s.at < std::now()
+#   ^ keyword
+#          ^ type
+#                  ^ variable
+#                                 ^ function.builtin
+  }
+}

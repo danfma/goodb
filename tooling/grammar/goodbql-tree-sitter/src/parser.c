@@ -1861,7 +1861,10 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         '~', 54,
       );
       if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(0);
+          lookahead == ' ' ||
+          lookahead == 0x85 ||
+          lookahead == 0x2028 ||
+          lookahead == 0x2029) SKIP(0);
       if (('0' <= lookahead && lookahead <= '9')) ADVANCE(63);
       if (('A' <= lookahead && lookahead <= 'Z') ||
           lookahead == '_' ||
@@ -1884,7 +1887,10 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         '?', 27,
       );
       if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(2);
+          lookahead == ' ' ||
+          lookahead == 0x85 ||
+          lookahead == 0x2028 ||
+          lookahead == 0x2029) SKIP(2);
       END_STATE();
     case 3:
       ADVANCE_MAP(
@@ -1898,7 +1904,10 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         '?', 27,
       );
       if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(2);
+          lookahead == ' ' ||
+          lookahead == 0x85 ||
+          lookahead == 0x2028 ||
+          lookahead == 0x2029) SKIP(2);
       if (('A' <= lookahead && lookahead <= 'Z') ||
           lookahead == '_' ||
           ('a' <= lookahead && lookahead <= 'z')) ADVANCE(20);
@@ -1974,7 +1983,10 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
         '}', 26,
       );
       if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(16);
+          lookahead == ' ' ||
+          lookahead == 0x85 ||
+          lookahead == 0x2028 ||
+          lookahead == 0x2029) SKIP(16);
       if (('0' <= lookahead && lookahead <= '9')) ADVANCE(63);
       if (('A' <= lookahead && lookahead <= 'Z') ||
           lookahead == '_' ||
@@ -2178,7 +2190,11 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
     case 67:
       ACCEPT_TOKEN(sym_comment);
       if (lookahead != 0 &&
-          lookahead != '\n') ADVANCE(67);
+          lookahead != '\n' &&
+          lookahead != '\r' &&
+          lookahead != 0x85 &&
+          lookahead != 0x2028 &&
+          lookahead != 0x2029) ADVANCE(67);
       END_STATE();
     default:
       return false;
@@ -2222,7 +2238,10 @@ static bool ts_lex_keywords(TSLexer *lexer, TSStateId state) {
         'w', 29,
       );
       if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(0);
+          lookahead == ' ' ||
+          lookahead == 0x85 ||
+          lookahead == 0x2028 ||
+          lookahead == 0x2029) SKIP(0);
       END_STATE();
     case 1:
       if (lookahead == 'o') ADVANCE(30);

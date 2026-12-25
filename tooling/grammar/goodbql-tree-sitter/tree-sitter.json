@@ -4,13 +4,15 @@
       "name": "goodbql",
       "camelcase": "Goodbql",
       "scope": "source.goql",
+      "path": ".",
       "file-types": ["goql"],
+      "highlights": "src/highlights.scm",
       "injection-regex": "^goql$"
     }
   ],
   "metadata": {
     "version": "0.1.0",
     "license": "MIT",
-    "description": "Tree-sitter grammar for GoodbQL (.goql / .goql)"
+    "description": "Tree-sitter grammar for GoodbQL (.goql)"
   }
 }

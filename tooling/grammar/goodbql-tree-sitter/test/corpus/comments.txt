@@ -54,3 +54,93 @@ entity A {
       name: (identifier)
       (type_expression
         (primitive_type)))))
+
+==================
+A line comment ends at a carriage return alone
+==================
+
+# amodule app; // bmodule c;
+
+---
+
+(source_file
+  (comment)
+  (module_declaration
+    (identifier))
+  (comment)
+  (module_declaration
+    (identifier)))
+
+==================
+A line comment ends at U+0085
+==================
+
+# amodule app; // bmodule c;
+
+---
+
+(source_file
+  (comment)
+  (module_declaration
+    (identifier))
+  (comment)
+  (module_declaration
+    (identifier)))
+
+==================
+A line comment ends at U+2028
+==================
+
+# a module app; // b module c;
+
+---
+
+(source_file
+  (comment)
+  (module_declaration
+    (identifier))
+  (comment)
+  (module_declaration
+    (identifier)))
+
+==================
+A line comment ends at U+2029
+==================
+
+# a module app; // b module c;
+
+---
+
+(source_file
+  (comment)
+  (module_declaration
+    (identifier))
+  (comment)
+  (module_declaration
+    (identifier)))
+
+==================
+Block comments do not nest
+==================
+
+/* a /* b
+*/ module app;
+
+---
+
+(source_file
+  (comment)
+  (module_declaration
+    (identifier)))
+
+==================
+A block comment that is not closed is an error
+:error
+==================
+
+module app;
+/* oops
+
+---
+
+

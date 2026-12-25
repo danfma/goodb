@@ -73,7 +73,14 @@ internal sealed partial class UnitParser
 
     public static UnitParseResult Parse(string filePath, string text)
     {
-        var parser = new UnitParser(filePath, text, Lexer.Tokenize(text));
+        var tokens = Lexer.Tokenize(text, out var unclosedComment);
+        var parser = new UnitParser(filePath, text, tokens);
+
+        if (unclosedComment is { } opening)
+        {
+            parser.ReportUnclosedComment(opening);
+        }
+
         return parser.ParseFile();
     }
 
@@ -160,6 +167,12 @@ internal sealed partial class UnitParser
 
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
     }
+
+    // Said here for the whole file, as a malformed number is: the schema side reads the same text.
+    private void ReportUnclosedComment(Token opening) =>
+        _diagnostics.Add(
+            Located(DiagnosticDescriptors.SyntaxError, opening, Lexer.UnclosedComment)
+        );
 
     // Said here for the whole file, whatever declares the number: the schema side reads the same text.
     private void ReportMalformedNumbers() =>
@@ -2412,16 +2425,10 @@ internal sealed partial class UnitParser
         }
     }
 
-    // value := expression; a function on its own is the native call the database writes.
+    // value := expression
     private CommandValue? ParseValue()
     {
         var expression = ParseExpression();
-
-        // A function of another library stays an expression, which refuses it by its name.
-        if (expression?.Unwrapped is FunctionExpression { Library: "std" } call)
-        {
-            return new CommandValue(CommandValueKind.NativeCall, call.Name, call.Location);
-        }
 
         return expression switch
         {
@@ -2447,8 +2454,16 @@ internal sealed partial class UnitParser
                 x.Segments[0].Text,
                 x.Location
             ),
-            var x => new CommandValue(CommandValueKind.Computed, string.Empty, x.Location, x),
+            var x => Computed(x),
         };
+    }
+
+    private static CommandValue Computed(Expression expression)
+    {
+        // A call alone is written without the parentheses around it.
+        var value = expression.Unwrapped is FunctionExpression call ? call : expression;
+
+        return new CommandValue(CommandValueKind.Computed, string.Empty, value.Location, value);
     }
 
     // Detects a removed 002 form appearing where a clause keyword was expected, emitting ORM020.

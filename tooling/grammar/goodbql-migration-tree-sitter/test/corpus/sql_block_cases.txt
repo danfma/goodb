@@ -1,0 +1,512 @@
+==================
+Case 1: closes, both
+==================
+
+sql {SELECT '}' ;}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 2: closes, both
+==================
+
+sql {SELECT 'it''s }' ;}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 3: closes, both
+==================
+
+sql {SELECT '\';}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 4: closes, both
+==================
+
+sql {SELECT "}" FROM t;}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 5: closes, both
+==================
+
+sql {SELECT "a""}" FROM t;}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 6: closes, both
+==================
+
+sql {SELECT 1 -- }
+;}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 7: closes, both
+==================
+
+sql {SELECT 1 /* } */;}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 8: closes, both
+==================
+
+sql {SELECT '{', '{';}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 9: closes, postgres
+==================
+
+sql(postgres) {SELECT E'\'}';}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 10: closes, postgres
+==================
+
+sql(postgres) {SELECT e'\\', E'a''}' ;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 11: closes, postgres
+==================
+
+sql(postgres) {SELECT E'a'
+  -- comment
+  '\'}';}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 12: closes, postgres
+==================
+
+sql(postgres) {SELECT $$ } $$;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 13: closes, postgres
+==================
+
+sql(postgres) {SELECT $tag$ } $$ } $tag$;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 14: closes, postgres
+==================
+
+sql(postgres) {SELECT $_1$}$_1$, $é$}$é$;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 15: closes, postgres
+==================
+
+sql(postgres) {SELECT 1$$}$$;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 16: closes, postgres
+==================
+
+sql(postgres) {SELECT $1, a$$, é$$ FROM t;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 17: closes, postgres
+==================
+
+sql(postgres) {/* /* } */ } */ SELECT 1;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 18: closes, sqlite
+==================
+
+sql(sqlite) {SELECT `}` FROM t;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 19: closes, sqlite
+==================
+
+sql(sqlite) {SELECT `a``}` FROM t;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 20: closes, sqlite
+==================
+
+sql(sqlite) {SELECT [}] FROM t;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 21: closes, sqlite
+==================
+
+sql(sqlite) {SELECT /* /* } */ 1;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 22: closes, sqlite
+==================
+
+sql(sqlite) {SELECT $a(}), :b::c(}), @d(}), #e(});}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 23: closes, both
+==================
+
+sql {{ { } } {}}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 24: closes, postgres
+==================
+
+sql(postgres) {CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 25: closes, postgres
+==================
+
+sql(postgres) {DO $$ BEGIN RAISE NOTICE '}'; END $$;}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 26: closes, both
+==================
+
+sql {
+# '{' -- }
+}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 27: closes, postgres
+==================
+
+sql(postgres) {SELECT 1 -- x}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 28: closes, sqlite
+==================
+
+sql(sqlite) {SELECT 1 -- x}
+}
+todo;
+
+---
+
+(source_file (sql_block (dialect) body: (sql_body)) (todo_statement))
+
+==================
+Case 29: closes-elsewhere, sqlite
+:error
+==================
+
+sql(sqlite) {SELECT E'\'}';}
+todo;
+
+---
+
+
+==================
+Case 30: closes-elsewhere, sqlite
+:error
+==================
+
+sql(sqlite) {SELECT $$ } $$;}
+todo;
+
+---
+
+
+==================
+Case 31: closes-elsewhere, postgres
+:error
+==================
+
+sql(postgres) {SELECT `}` FROM t;}
+todo;
+
+---
+
+
+==================
+Case 32: closes-elsewhere, postgres
+:error
+==================
+
+sql(postgres) {SELECT [}] FROM t;}
+todo;
+
+---
+
+
+==================
+Case 33: closes-elsewhere, sqlite
+:error
+==================
+
+sql(sqlite) {/* /* } */ } */ SELECT 1;}
+todo;
+
+---
+
+
+==================
+Case 34: databases-differ, both
+==================
+
+sql {SELECT $$ } $$;}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 35: databases-differ, both
+==================
+
+sql {SELECT [}] FROM t;}
+todo;
+
+---
+
+(source_file (sql_block body: (sql_body)) (todo_statement))
+
+==================
+Case 36: not-closed, postgres
+:error
+==================
+
+sql(postgres) {SELECT 'abc }}
+todo;
+
+---
+
+
+==================
+Case 37: not-closed, sqlite
+:error
+==================
+
+sql(sqlite) {SELECT 'abc }}
+todo;
+
+---
+
+
+==================
+Case 38: not-closed, both
+:error
+==================
+
+sql {SELECT 'abc }}
+todo;
+
+---
+
+
+==================
+Case 39: not-closed, postgres
+:error
+==================
+
+sql(postgres) {SELECT E'abc\' }}
+todo;
+
+---
+
+
+==================
+Case 40: not-closed, both
+:error
+==================
+
+sql {SELECT "abc }}
+todo;
+
+---
+
+
+==================
+Case 41: not-closed, sqlite
+:error
+==================
+
+sql(sqlite) {SELECT `abc }}
+todo;
+
+---
+
+
+==================
+Case 42: not-closed, sqlite
+:error
+==================
+
+sql(sqlite) {SELECT [abc }}
+todo;
+
+---
+
+
+==================
+Case 43: not-closed, postgres
+:error
+==================
+
+sql(postgres) {SELECT $a$ $b$ }}
+todo;
+
+---
+
+
+==================
+Case 44: not-closed, postgres
+:error
+==================
+
+sql(postgres) {SELECT /* }}
+todo;
+
+---
+
+
+==================
+Case 45: not-closed, sqlite
+:error
+==================
+
+sql(sqlite) {SELECT /* }}
+todo;
+
+---
+
+
+==================
+Case 46: not-closed, postgres
+:error
+==================
+
+sql(postgres) {SELECT /* /* */ }}
+todo;
+
+---
+
+

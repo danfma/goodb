@@ -413,6 +413,50 @@ fi
 grep -qi '"id" uuid' "$work/migrator.log" && grep -qi '"id" text' "$work/migrator.log" ||
   { cat "$work/migrator.log"; fail "the engine did not write the table for both databases"; }
 
+step "Migrations that the project does not list"
+project Moving Library "$(package Goodb.Abstractions)$(package Goodb.SourceGeneration)"
+cp "$work/Ledger/schema/ledger.goql" "$work/Moving/schema/moving.goql"
+mkdir -p "$work/Moving/migrations"
+printf 'module ledger;\n' >"$work/Moving/migrations/0001_init.goqm"
+
+# fails_with <code> [<arguments>]: the build of Moving fails and says that.
+fails_with() {
+  if build Moving "${@:2}" >"$work/moving.log"; then
+    fail "the migrations were not reported: $1"
+  fi
+  grep -q "error $1" "$work/moving.log" || { cat "$work/moving.log"; fail "the build failed for another reason than $1"; }
+}
+
+fails_with ORM234
+# hash <file>: as the lock writes it, for a file with LF and no byte order mark.
+hash() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+lock=$work/Moving/migrations/migrations.lock
+printf 'goodb-migrations 1 naming=snake_case\ninit sha256:%s 1\n' "$(hash "$work/Moving/migrations/0001_init.goqm")" >"$lock"
+# A warning would fail the build: the hash has to be the same.
+build Moving
+
+# Both files listed as well, by relative paths: neither is added a second time.
+listed='<ItemGroup><AdditionalFiles Include="migrations/*.goqm;migrations/migrations.lock" /></ItemGroup>'
+cp "$work/Moving/Moving.csproj" "$work/Moving.csproj.unlisted"
+replace "$work/Moving/Moving.csproj" '</Project>' "$listed</Project>"
+build Moving --no-incremental
+added=$(dotnet msbuild "$work/Moving" -nodeReuse:false -p:Configuration=Release -target:Compile -getItem:AdditionalFiles |
+  grep -cE '"FullPath": ".*(\.goqm|migrations\.lock)"')
+[[ $added == 2 ]] || fail "the migrations were added $added times"
+cp "$work/Moving.csproj.unlisted" "$work/Moving/Moving.csproj"
+build Moving
+
+# Incremental on purpose: a lock that is taken away, or a file that arrives, compiles the project again.
+mv "$lock" "$work/lock.away"
+fails_with ORM234
+mv "$work/lock.away" "$lock"
+build Moving
+printf 'module ledger;\n' >"$work/Moving/migrations/0003_later.goqm"
+fails_with ORM232
+build Moving -p:GoodbMigrationChecks=false --no-incremental
+
 step "A file that is taken away"
 rm "$work/Books/schema/books.goql"
 # Incremental on purpose: the compilation must not be taken for up to date.

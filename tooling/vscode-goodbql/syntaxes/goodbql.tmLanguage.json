@@ -19,7 +19,7 @@
   "repository": {
     "comment": {
       "patterns": [
-        { "match": "(#|//).*$", "name": "comment.line.double-slash.goodbql" },
+        { "match": "(#|//)[^\\r\\n\\x{85}\\x{2028}\\x{2029}]*", "name": "comment.line.double-slash.goodbql" },
         { "begin": "/\\*", "end": "\\*/", "name": "comment.block.goodbql" }
       ]
     },

@@ -130,11 +130,18 @@ internal static class GoqlTokens
 
             if (c == '#' || (c == '/' && i + 1 < text.Length && text[i + 1] == '/'))
             {
-                while (i < text.Length && text[i] is not ('\n' or '\r'))
+                while (i < text.Length && !IsLineEnd(text[i]))
                 {
                     i++;
                 }
 
+                tokens.Add(new Token(Lexeme.Comment, text[start..i], start, i));
+            }
+            else if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                // It does not nest; one that is not closed takes the rest of the text, as the generator reads it.
+                var close = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                i = close < 0 ? text.Length : close + 2;
                 tokens.Add(new Token(Lexeme.Comment, text[start..i], start, i));
             }
             else if (c == '"')
@@ -184,6 +191,19 @@ internal static class GoqlTokens
 
         return tokens;
     }
+
+    /// <summary>The line, from one, of the place <paramref name="at"/>; "\r\n" is one end.</summary>
+    public static int LineOf(string text, int at) =>
+        1
+        + Enumerable
+            .Range(0, at)
+            .Count(x =>
+                IsLineEnd(text[x])
+                && !(text[x] == '\r' && x + 1 < text.Length && text[x + 1] == '\n')
+            );
+
+    // Where C# ends a line, as the generator ends a comment.
+    public static bool IsLineEnd(char c) => c is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029';
 
     // An e, a sign or none, and one digit at least, as the generator reads it. 0 when there is none.
     private static int ExponentLength(string text, int start)
@@ -310,11 +330,13 @@ internal sealed class GoqlCode
             && !statements.Any(s => s.Quotes(x))
         );
 
-    /// <summary>The comment that comes next after <paramref name="end"/>, if a comment is what comes next.</summary>
-    public Token? CommentAfter(int end) =>
-        _tokens.FirstOrDefault(x => x.Start >= end) is { Kind: Lexeme.Comment } comment
-            ? comment
-            : null;
+    /// <summary>The comments that come next after <paramref name="end"/>, before any code.</summary>
+    public IEnumerable<Token> CommentsAfter(int end) =>
+        _tokens.SkipWhile(x => x.Start < end).TakeWhile(x => x.Kind == Lexeme.Comment);
+
+    /// <summary>The comments that come last before <paramref name="end"/>, after any code, the last one first.</summary>
+    public IEnumerable<Token> CommentsBefore(int end) =>
+        _tokens.Where(x => x.Start < end).Reverse().TakeWhile(x => x.Kind == Lexeme.Comment);
 
     // Walks back over the header that a `{` closes: names, commas and the `db(…)` of before.
     private bool IsEntityHeader(int open)
@@ -550,7 +572,7 @@ internal sealed class Findings(string text, List<Note> notes)
     public void Leave(int at, string why) => Note(at, "left as it was: " + why);
 
     public void Note(int at, string message) =>
-        notes.Add(new Note(1 + text.AsSpan(0, at).Count('\n'), message));
+        notes.Add(new Note(GoqlTokens.LineOf(text, at), message));
 }
 
 /// <summary>The annotation that generates what an old form did, or null, with the reason noted.</summary>
@@ -694,39 +716,31 @@ internal sealed class SourceEditor(string text, GoqlCode code)
     public List<string> Remove(Statement statement, out string? trailing)
     {
         var (start, end) = (statement.Start, statement.End);
-        var lineStart = LineStart(start);
-        var lineEnd = LineEnd(end);
-        var after = code.CommentAfter(end);
-        var comment = after is not null && SameLine(end, after.Start) ? after : null;
-        trailing = comment?.Value;
+        var leading = StartOfCommentsAlone(start);
+        var lineStart = LineStart(leading ?? start);
+        var trailingEnd = EndOfTrailingComments(end);
+        var lineEnd = LineEnd(trailingEnd);
+        trailing = trailingEnd == end ? null : text[end..trailingEnd].Trim();
         var inside = code.Comments(start, end, [statement]).Select(x => x.Value).ToList();
 
         var alone =
-            string.IsNullOrWhiteSpace(text[lineStart..start])
-            && string.IsNullOrWhiteSpace(text[(comment?.End ?? end)..lineEnd]);
+            string.IsNullOrWhiteSpace(text[lineStart..(leading ?? start)])
+            && string.IsNullOrWhiteSpace(text[trailingEnd..lineEnd]);
 
         if (!alone)
         {
-            RemoveWithinLine(start, comment?.End ?? end);
+            RemoveWithinLine(start, trailingEnd);
 
             return inside;
         }
 
-        var above = new List<string>();
+        List<string> above = leading is null ? [] : [text[leading.Value..start].Trim()];
 
         // Comment lines right above, with no blank line between, say something about it.
-        while (lineStart > 0)
+        while (StartOfCommentAbove(lineStart) is { } commentStart)
         {
-            var previous = LineStart(lineStart - 1);
-            var line = text[previous..lineStart].Trim();
-
-            if (!line.StartsWith('#') && !line.StartsWith("//", StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            above.Insert(0, line);
-            lineStart = previous;
+            above.Insert(0, text[commentStart..lineStart].Trim());
+            lineStart = commentStart;
         }
 
         RemoveLines(lineStart, lineEnd);
@@ -791,6 +805,56 @@ internal sealed class SourceEditor(string text, GoqlCode code)
 
         return written.Append(NewLine()).Append(indent).Append(declaration).ToString();
     }
+
+    // Where the comments that start on the line of 'end', one after the other, end; 'end' when there is none.
+    private int EndOfTrailingComments(int end)
+    {
+        var last = end;
+
+        foreach (var comment in code.CommentsAfter(end).TakeWhile(x => SameLine(last, x.Start)))
+        {
+            last = comment.End;
+        }
+
+        return last;
+    }
+
+    // Where the line starts that begins the comments which end the line above 'lineStart', or null when that line is
+    // blank or does not end in comments that are alone on their lines.
+    private int? StartOfCommentAbove(int lineStart)
+    {
+        if (lineStart == 0)
+        {
+            return null;
+        }
+
+        var previous = LineStart(lineStart - 1);
+        var end = previous + text.AsSpan(previous, lineStart - previous).TrimEnd().Length;
+
+        return StartOfCommentsAlone(end) is { } first ? LineStart(first) : null;
+    }
+
+    // Where the comments that end at 'end', one after the other on its line, begin; null when there is none, or code is
+    // on their line before them.
+    private int? StartOfCommentsAlone(int end)
+    {
+        var first = end;
+
+        var touching = code.CommentsBefore(end)
+            .TakeWhile(x => x.End >= first || IsBlankWithinLine(x.End, first));
+
+        foreach (var comment in touching)
+        {
+            first = comment.Start;
+        }
+
+        return first < end && string.IsNullOrWhiteSpace(text[LineStart(first)..first])
+            ? first
+            : null;
+    }
+
+    private bool IsBlankWithinLine(int from, int to) =>
+        SameLine(from, to) && string.IsNullOrWhiteSpace(text[from..to]);
 
     private void RemoveWithinLine(int from, int to)
     {
@@ -859,7 +923,7 @@ internal sealed class SourceEditor(string text, GoqlCode code)
 
     private string NewLine() => text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 
-    private bool SameLine(int from, int to) => !text[from..to].Contains('\n');
+    private bool SameLine(int from, int to) => !text[from..to].Any(GoqlTokens.IsLineEnd);
 }
 
 /// <summary>The value types of GoodbQL.</summary>
@@ -1302,9 +1366,10 @@ internal sealed class GoqlDocument
             }
         }
 
+        // A comment before the block is part of the declaration, which is written with it.
         lines.AddRange(
             _code
-                .Comments(_code[name].Start, _code[close].End, statements)
+                .Comments(_code[open - 1].End, _code[close].End, statements)
                 .Select(x => (x.Start, x.Value, true))
         );
 
@@ -1391,6 +1456,7 @@ internal static class GoqlFile
 {
     public static string Convert(string text, List<Note> notes)
     {
+        NoteUnclosedComment(text, notes);
         var result = new StringBuilder(text);
 
         foreach (
@@ -1404,6 +1470,21 @@ internal static class GoqlFile
         }
 
         return result.ToString();
+    }
+
+    // What follows it is not read, so what would be converted there is left. Only a whole file is sure to be GoodbQL: a
+    // string of C# may hold a '/*' that begins nothing.
+    private static void NoteUnclosedComment(string text, List<Note> notes)
+    {
+        if (
+            GoqlTokens.Of(text) is [.., { Kind: Lexeme.Comment } last]
+            && last.Value.StartsWith("/*", StringComparison.Ordinal)
+            && (last.Value.Length < 4 || !last.Value.EndsWith("*/", StringComparison.Ordinal))
+        )
+        {
+            var line = GoqlTokens.LineOf(text, last.Start);
+            notes.Add(new Note(line, "this comment is not closed: nothing after it was read"));
+        }
     }
 }
 
@@ -1697,7 +1778,7 @@ internal static class CSharpFile
 
         foreach (var group in Joined(source, Literals(source)))
         {
-            var line = source.AsSpan(0, group[0].Start).Count('\n');
+            var line = GoqlTokens.LineOf(source, group[0].Start) - 1;
 
             if (!group.All(x => x.IsClosed))
             {
@@ -1776,7 +1857,7 @@ internal static class CSharpFile
 
         foreach (var (start, end) in holes)
         {
-            var line = source.AsSpan(0, start).Count('\n');
+            var line = GoqlTokens.LineOf(source, start) - 1;
             var found = new List<Note>();
 
             // Without its braces, which would otherwise read as a hole again.

@@ -25,7 +25,7 @@ public sealed class MigrationDiagnosticTests
     [Arguments("alter entity A { add x: Int }", "ORM230(1,29)")]
     [Arguments("alter entity A { add x: Int = ; }", "ORM230(1,31)")]
     [Arguments("alter entity A { add x: Int = other; }", "ORM230(1,31)")]
-    [Arguments("alter entity A { add x: Int = std::then(); }", "ORM230(1,36)")]
+    [Arguments("alter entity A { add x: Int = std::then(); }", "ORM065(1,31)")]
     [Arguments("alter entity A { add x: Set<B>; }", "ORM230(1,25)")]
     [Arguments("alter entity A { add x: int; }", "ORM003(1,25)")]
     [Arguments("alter entity A { add x: Int { constraint primary; } }", "ORM230(1,29)")]
@@ -72,6 +72,9 @@ public sealed class MigrationDiagnosticTests
     [Arguments("module app;\nwithout transaction;", "ORM230(2,1)")]
     [Arguments("without foreign keys;", "ORM230(1,9)")]
     [Arguments("-- not a comment\n", "ORM230(1,1)")]
+    [Arguments("module app; /* a\n */ delte", "ORM230(2,5)")]
+    [Arguments("module app;\n/* open\ndrop entity A;", "ORM230(2,1)")]
+    [Arguments("sql {\r  SELECT '\u2028';  COMMIT; }", "ORM238(3,5)")]
     public async Task Says_what_is_wrong_and_where(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);

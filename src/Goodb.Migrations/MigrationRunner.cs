@@ -79,6 +79,19 @@ public static class MigrationRunner
     /// <summary>Captures the change between the recorded head snapshot and <paramref name="current"/>.</summary>
     public static CreateResult Create(SchemaSnapshot current, string migrationsDir, string name)
     {
+        // A project with schema files and no table registers a snapshot too (031); the difference to it would be to drop
+        // every table.
+        if (current.Tables.Count == 0 && current.Sources.Count > 0)
+        {
+            return new CreateResult(
+                false,
+                null,
+                null,
+                Array.Empty<UnsupportedChange>(),
+                "The schema files of the project declare no table, so there is no schema to compare with."
+            );
+        }
+
         var chain = MigrationChain.Load(migrationsDir);
         var problems = chain.Validate();
         if (problems.Count > 0)

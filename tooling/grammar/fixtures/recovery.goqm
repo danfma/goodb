@@ -1,0 +1,20 @@
+# Mistakes in the middle of a migration: what follows each is highlighted again.
+module app;
+
+create entity Before { @primary id: Int; }
+
+delete Role r where r.name == "guest";
+
+create entity AfterData { @primary id: Int; }
+
+alter entity Customer {
+  delte fax;
+  drop phone;
+}
+
+drop entity Missing
+sql(postgres) { SELECT $$ " } $$; }
+
+sql(mysql) { SELECT 1; }
+
+rename entity AfterSql to Last;

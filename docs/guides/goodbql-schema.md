@@ -4,15 +4,18 @@ GoodbQL schema files use the `.goql` extension. They describe modules, entities,
 
 ## Comments
 
-`#` and `//` each begin a comment that runs to the end of the line, wherever a space may stand: in schemas, queries and
-mutations. Inside a text they are part of the text, so `@default("https://example.com/#top")` keeps both. There is no
-other comment: `--` is two minus signs, and `/* … */` is not read.
+`#` and `//` each begin a comment that runs to the end of the line, and `/*` begins one that runs to the next `*/`, as
+in C#: it may span lines, and it does not nest. A comment may stand wherever a space may, in schemas, queries and
+mutations. Inside a text these marks are part of the text, so `@default("https://example.com/#top")` keeps both. A `/*`
+that is not closed is an error. There is no other comment: `--` is two minus signs.
 
 ```goql
 # A comment on a line of its own.
 entity Link {            // after a brace
   @primary id: Uuid;     # after a member
   url: String;
+  /* A comment
+     over two lines. */
 }
 ```
 
@@ -440,7 +443,7 @@ member's type, so both databases receive the same thing:
 | `Date` | `"2024-01-31"` |
 | `Time` | `"13:45:00"`, cut to the microsecond |
 | `Bool` | `true` or `false` |
-| `Json`, `JsonText` | A JSON document in quotes, with `\"` before each of its quotes: `"{\"name\": \"Ada\"}"`. A `Json` takes no `\u0000` and no half of a surrogate pair. In a schema, only `\"` is an escape of GoodbQL, so the escapes of the JSON are written once, as `\n`, and a quote inside one of its strings as `\u0022` |
+| `Json`, `JsonText` | A JSON document in quotes, with `\"` before each of its quotes: `"{\"name\": \"Ada\"}"`. A `Json` takes no `\u0000`, no half of a surrogate pair and no number with more than 131072 digits before the point or 16383 after it. In a schema, only `\"` is an escape of GoodbQL, so the escapes of the JSON are written once, as `\n`, and a quote inside one of its strings as `\u0022` |
 
 A literal of a constraint has the type of its member too. A `Date` or a `Time` bound, in `min`, `max`, `range`, their
 exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,

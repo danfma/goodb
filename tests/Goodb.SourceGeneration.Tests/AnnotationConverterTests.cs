@@ -85,6 +85,56 @@ public sealed class AnnotationConverterTests
         "entity E { a: Int; b: Int; constraint unique on (a, b,); }",
         "@unique(a, b) entity E { a: Int; b: Int; }"
     )]
+    // A block comment is about what a line comment would be, and may span lines.
+    [Arguments(
+        "entity E {\n  a: Int;\n\n  /* both */\n  constraint unique on (a, b); /* why */\n  b: Int;\n}\n",
+        "/* both */\n@unique(a, b) /* why */\nentity E {\n  a: Int;\n\n  b: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n  /* one\n\n     two */ /* more */\n  constraint unique on (a); /* three\n  four */\n  b: Int;\n}\n",
+        "/* one\n\n     two */ /* more */\n@unique(a) /* three\n  four */\nentity E {\n  a: Int;\n  b: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n  constraint unique on (a); /* x */ // y\n  b: Int;\n}\n",
+        "@unique(a) /* x */ // y\nentity E {\n  a: Int;\n  b: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int; /* of a,\n  still */\n  constraint unique on (a);\n}\n",
+        "@unique(a)\nentity E {\n  a: Int; /* of a,\n  still */\n}\n"
+    )]
+    [Arguments(
+        "/* entity E { n: Int { constraint max(1); } } */\nentity F { a: Int { constraint max(2); } }",
+        "/* entity E { n: Int { constraint max(1); } } */\nentity F { @max(2) a: Int; }"
+    )]
+    [Arguments(
+        "entity E { n: /* c */ Int { constraint max(1); } }",
+        "entity E { @max(1) n: /* c */ Int; }"
+    )]
+    [Arguments(
+        "entity E { u: String; constraint check (u != \"/*\"); }",
+        "@check(u != \"/*\") entity E { u: String; }"
+    )]
+    // A line comment ends where C# ends a line.
+    [Arguments(
+        "# one\u2028entity E { a: Int { constraint max(1); } }",
+        "# one\u2028entity E { @max(1) a: Int; }"
+    )]
+    [Arguments(
+        "// one\u0085entity E { a: Int { constraint max(1); } }",
+        "// one\u0085entity E { @max(1) a: Int; }"
+    )]
+    [Arguments(
+        "# one\rentity E { a: Int { constraint max(1); } }",
+        "# one\rentity E { @max(1) a: Int; }"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n  /* why */ constraint unique on (a);\n}\n",
+        "/* why */\n@unique(a)\nentity E {\n  a: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n  # first\n  /* why,\n  */ /* too */ constraint unique on (a);\n}\n",
+        "# first\n/* why,\n  */ /* too */\n@unique(a)\nentity E {\n  a: Int;\n}\n"
+    )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
         var (exitCode, converted) = Convert("schema.goql", old);
@@ -107,6 +157,7 @@ public sealed class AnnotationConverterTests
     }
 
     [Test]
+    [Arguments("/* entity E { a: Int { constraint max(1); } }")]
     [Arguments("constraint unique on (a, b);")]
     [Arguments("entity E { a: Int; constraint min(0) on (a); }")]
     [Arguments("entity E { a: Int { constraint unique on (a, b); } b: Int; }")]
@@ -454,6 +505,20 @@ public sealed class AnnotationConverterTests
 
         await Assert.That(output).IsEmpty();
         await Assert.That(converted).IsEqualTo(code);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    // Only a comment of the statement's own line goes with it.
+    [Test]
+    public async Task Does_not_take_a_comment_of_the_next_line_for_a_trailing_one()
+    {
+        const string old =
+            "entity E {\n  a: Int;\n  constraint unique on (a);\u2028  # of b\n  b: Int;\n}\n";
+
+        var (exitCode, converted) = Convert("schema.goql", old);
+
+        await Assert.That(converted).StartsWith("@unique(a)\nentity E {");
+        await Assert.That(converted).Contains("\u2028  # of b\n  b: Int;");
         await Assert.That(exitCode).IsEqualTo(0);
     }
 

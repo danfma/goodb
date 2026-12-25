@@ -1,0 +1,114 @@
+# Every statement of a migration (031), for the validation of the grammar. The compiler's parser takes this file
+# without a diagnostic. A statement that needs a migration without a transaction is in without-transaction.goqm.
+module app;
+
+create module app;
+create @schema("public") module sales;
+
+create @table("tb_customer", schema: "shop") @unique(name, code) @check(limit > 0, name: "positive") entity Customer {
+  @primary @generated id: Long;
+  @column("e_mail") @unique email: String;
+  @default("open") status: String;
+  @max_length(80) @min_length(1, name: "short") name: String;
+  @min(0) @min(10, name: "floor") limit: Decimal = -1.5;
+  code: Int = 0;
+  phone: String?;
+  since: DateTime = std::now();
+  active: Bool = true;
+  note: String = "a \"quoted\" { } value";
+  nickname: String = todo;
+  referrer: Customer?;
+  @column("author_ref") author: User;
+  @concurrency version: Int;
+};
+
+create entity app.User { @primary id: Int; }
+
+alter module sales;
+alter @schema("shop") module sales;
+alter module sales { remove @schema; };
+alter entity Customer;
+alter @table("tb_client") entity app.Customer;
+
+alter entity Customer {
+  add fax: String?;
+  alter @max_length(80) phone: String?;
+  restore notes: String = "";
+  rename mail to email;
+  keep notes;
+  drop fax;
+  add @primary(id);
+  add @unique(customer, number);
+  add @check(issued_at <= due_at, name: "invoice_dates");
+  remove @unique(customer, number, name: "u");
+  remove @primary(id);
+  remove @check(name: "invoice_dates");
+  remove @table;
+  remove constraint "invoice_old_key";
+}
+
+rename module sales to commerce;
+rename entity app.Note to commerce.Note;
+keep module legacy;
+keep entity Coupon;
+restore module legacy;
+restore entity Coupon;
+drop module legacy;
+drop entity app.Coupon;
+
+declare {
+  create module archive;
+  create entity Old { @primary id: Int; }
+  alter entity Customer { alter @primary id: Uuid; }
+  alter module archive;
+  rename entity Old to Older;
+  rename module archive to attic;
+  keep entity Older;
+  restore entity Older;
+  drop entity Older;
+} run {
+  sql(postgres) { SELECT 1; }
+  sql(sqlite) { SELECT 1; }
+  todo;
+}
+
+declare { } run { };
+
+sql { SELECT 1; }
+sql(postgres) { SELECT 1 };
+sql(sqlite) { SELECT 1; SELECT 2; }
+sql(postgres, sqlite) { SELECT 1; }
+sql(sqlite, postgres) {}
+sql
+{
+  SELECT 1;
+}
+todo;
+
+# The words of the language are names too.
+create entity sql {
+  sql: String;
+  keep: Int;
+  to: Int;
+  drop: Int;
+  todo: Int;
+  module: Int;
+  entity: Int;
+  constraint: Int;
+  without: Int;
+  run: Int;
+}
+
+alter entity sql {
+  rename to to rename;
+  keep keep;
+  drop remove;
+  add add: Int;
+  alter alter: Int;
+  add sql: Int;
+}
+
+rename entity to to entity;
+drop entity sql;
+keep entity entity;
+module sql;

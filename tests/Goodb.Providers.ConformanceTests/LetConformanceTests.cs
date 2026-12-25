@@ -66,10 +66,7 @@ public sealed class LetConformanceTests
 
             await Assert
                 .That(
-                    string.Join(
-                        ";",
-                        rows.Select(x => $"{x.Id}:{x.Count}:{x.Total:0.##}:{x.Again}")
-                    )
+                    string.Join(";", rows.Select(x => $"{x.Id}:{x.Count}:{x.Total:0.##}:{x.Again}"))
                 )
                 .IsEqualTo("1:2:10.4:2");
         }

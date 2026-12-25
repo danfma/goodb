@@ -184,20 +184,16 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             : Texts.Length(receiver, name.Segments[name.Segments.Count - 1].Location);
     }
 
-    // std::now() is the only function, and it is an instant.
     private Operand? Function(FunctionExpression call)
     {
-        if (call is not { Library: "std", Name: "now" })
+        if (NativeFunction.Find(call.Library, call.Name) is not { } function)
         {
-            scope.Invalid(
-                call.Location,
-                $"'{call.Library}::{call.Name}()' does not exist; the only function is std::now()"
-            );
+            scope.Invalid(call.Location, NativeFunction.Unknown(call.Library, call.Name));
 
             return null;
         }
 
-        return new Operand(new NowExpr(), GoodbType.DateTime) { Input = "std::now()" };
+        return new Operand(function.Sql, function.Type) { Input = function.Call };
     }
 
     private Operand? Choice(ChoiceExpression choice, GoodbType? expected)

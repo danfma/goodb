@@ -17,7 +17,27 @@ public sealed record SchemaSnapshot(
     int SchemaVersion,
     IReadOnlyList<string> Schemas,
     IReadOnlyList<TableSnapshot> Tables
-);
+)
+{
+    /// <summary>
+    /// The text of the <c>.goql</c> files that the schema was read from (031), so that the compiled project can be compared
+    /// with the migrations. Never part of a migration artifact, whose content hash it would change.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<SchemaSource> Sources { get; init; } = [];
+}
+
+/// <summary>One <c>.goql</c> file of a project, as it was built.</summary>
+/// <param name="Path">
+/// Where the file is from the folder of its project, with <c>/</c>. A file from outside of that folder has the folders of
+/// its <c>Link</c>, or its name alone. Two assemblies may give one path.
+/// </param>
+/// <param name="Text">The text of the file.</param>
+/// <param name="NamingConvention">
+/// The naming convention it was built under: <c>snake_case</c> or <c>verbatim</c>. It is said of each file, since the
+/// assemblies that add up may disagree.
+/// </param>
+public sealed record SchemaSource(string Path, string Text, string NamingConvention);
 
 /// <summary>One table in a <see cref="SchemaSnapshot"/>, with resolved database names.</summary>
 /// <param name="Schema">The schema/module name, or <see langword="null"/> when the dialect has none.</param>

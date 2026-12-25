@@ -80,6 +80,16 @@ public static class SchemaSnapshotRegistry
             .OrderBy(x => x, StringComparer.Ordinal)
             .ToList();
 
-        return new SchemaSnapshot(snapshots.Max(x => x.SchemaVersion), schemas, tables);
+        var sources = snapshots
+            .SelectMany(x => x.Sources)
+            .OrderBy(x => x.Path, StringComparer.Ordinal)
+            .ThenBy(x => x.NamingConvention, StringComparer.Ordinal)
+            .ThenBy(x => x.Text, StringComparer.Ordinal)
+            .ToList();
+
+        return new SchemaSnapshot(snapshots.Max(x => x.SchemaVersion), schemas, tables)
+        {
+            Sources = sources,
+        };
     }
 }

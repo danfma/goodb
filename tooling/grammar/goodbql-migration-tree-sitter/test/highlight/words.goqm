@@ -1,0 +1,33 @@
+create entity sql {
+# <- keyword
+#      ^ keyword
+#             ^ type
+  sql: String;
+# ^ property
+#      ^ type.builtin
+  keep: Int = 0;
+# ^ property
+#             ^ number
+}
+
+alter entity sql {
+#            ^ type
+  rename to to rename;
+# ^ keyword
+#        ^ property
+#           ^ keyword
+#              ^ property
+  keep keep;
+# ^ keyword
+#      ^ property
+  drop remove;
+# ^ keyword
+#      ^ property
+  add add: Int;
+# ^ keyword
+#     ^ property
+}
+
+sql(postgres) { SELECT 1; }
+# <- keyword
+#   ^ constant.builtin

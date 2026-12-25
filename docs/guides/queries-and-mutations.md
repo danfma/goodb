@@ -213,7 +213,10 @@ It works in every comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`),
 `insert` and `update`. A `JsonText` has no comparison, so a text compared with one is `ORM041` whatever it says.
 
 A JSON document is any JSON value, such as `"[1, 2]"`, `"true"` or `"\"text\""`. Its backslashes are those of GoodbQL first: the
-JSON escape `\n` is written `\\n`. A `Json` refuses `\u0000` and half of a surrogate pair, which `jsonb` cannot hold. It is compared
+JSON escape `\n` is written `\\n`. A `Json` refuses what `jsonb` cannot hold: `\u0000`, half of a surrogate pair, and a number with more than 131072
+digits before the point or 16383 after it, once its exponent has moved the point (`1e131072`, `1e-16384`). A zero has no
+digits before the point, so `0e1000000` is taken; its decimals count, and no exponent goes beyond 1073741823. A
+`JsonText` keeps any number. A `Json` is compared
 as a parameter with the same text is: PostgreSQL compares documents, so the order of keys and the spaces do not count, and
 SQLite compares the texts.
 
@@ -560,7 +563,7 @@ mutation archive_posts_of(email: String) {
 A mutation takes no `optional` parameter (`ORM062`): leaving a filter out would widen the rows it changes.
 
 A write that a database would refuse is a build error: an empty `insert` or `set` block (`ORM059`), a member assigned
-twice (`ORM028`), a function other than `std::now()` (`ORM059`), and an `insert` that leaves out a required member or
+twice (`ORM028`), a function other than `std::now()` (`ORM065`, wherever it is written), and an `insert` that leaves out a required member or
 reference (`ORM026`). Required means not marked `?` and not filled by the schema. The build knows only what the schema
 declares, so write there what an existing database fills: `@generated` for a key, `@default` for a value.
 

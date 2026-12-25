@@ -58,9 +58,6 @@ internal sealed record FilledValue(string Literal) : SqlValue;
 /// <summary>A value the database computes (025).</summary>
 internal sealed record ComputedValue(SqlExpr Expr) : SqlValue;
 
-/// <summary>An inline native function call (e.g. <c>now</c>) the dialect spells out.</summary>
-internal sealed record NativeValue(string Func) : SqlValue;
-
 /// <summary>An INSERT with one <see cref="SqlValue"/> per column (declaration order) and an optional <c>RETURNING</c> list.</summary>
 internal sealed record InsertStatement(
     TableRef Table,

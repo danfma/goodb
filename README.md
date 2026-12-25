@@ -114,7 +114,7 @@ Common local commands:
 
 ## Editor Support
 
-GoodbQL has dedicated editor tooling:
+GoodbQL has dedicated editor tooling, for `.goql` files and for migrations (`.goqm`):
 
 - **VS Code**: Best experience via the official GoodbQL extension (syntax highlighting + language configuration).
 - **Zed**: Supported via a development extension using the shared Tree-sitter grammar.

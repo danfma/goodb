@@ -19,10 +19,15 @@ internal static class SchemaSnapshotEmitter
     private const string Mig = "global::Goodb.Abstractions.Migrations";
     private const string ListT = "global::System.Collections.Generic.List";
 
-    /// <summary>Emits the registration source for the combined snapshot, or null if there are no tables.</summary>
-    public static string? Emit(IReadOnlyList<CreateTableStatement> input)
+    /// <summary>
+    /// Emits the registration source for the combined snapshot, or null if there are neither tables nor schema files.
+    /// </summary>
+    public static string? Emit(
+        IReadOnlyList<CreateTableStatement> input,
+        IReadOnlyList<SchemaSourceFile> sources
+    )
     {
-        if (input.Count == 0)
+        if (input.Count == 0 && sources.Count == 0)
         {
             return null;
         }
@@ -76,7 +81,7 @@ internal static class SchemaSnapshotEmitter
             AppendTable(sb, tables[i], last: i == tables.Count - 1);
         }
 
-        sb.AppendLine("            });");
+        sb.AppendLine("            })" + SchemaSourceEmitter.Initializer(sources) + ";");
         sb.AppendLine("}");
         return sb.ToString();
     }

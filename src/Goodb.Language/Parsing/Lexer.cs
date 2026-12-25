@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing.Migrations;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -86,16 +87,31 @@ internal readonly record struct Token(
 
 /// <summary>
 /// Hand-written GoodbQL lexer. Recognizes identifiers, punctuation (<c>: ; { } -> ?</c>), skips
-/// whitespace and <c>#</c> line comments, and tracks positions for located diagnostics (research §5).
+/// whitespace and comments (<c>#</c> and <c>//</c> to the end of the line, <c>/* */</c>), and tracks positions for located
+/// diagnostics (research §5).
 /// </summary>
 internal static class Lexer
 {
+    public const string UnclosedComment = "this comment is not closed; end it with '*/'";
+
+    /// <inheritdoc cref="Tokenize(string, out Token?, bool)"/>
+    public static List<Token> Tokenize(string text, bool readsSqlBodies = false) =>
+        Tokenize(text, out _, readsSqlBodies);
+
     /// <param name="text">The whole file.</param>
+    /// <param name="unclosedComment">
+    /// The <c>/*</c> of a comment that is not closed, which takes the rest of the text; otherwise <see langword="null"/>.
+    /// </param>
     /// <param name="readsSqlBodies">
     /// Whether it is a migration, where the body of a <c>sql</c> block is not GoodbQL and becomes one token.
     /// </param>
-    public static List<Token> Tokenize(string text, bool readsSqlBodies = false)
+    public static List<Token> Tokenize(
+        string text,
+        out Token? unclosedComment,
+        bool readsSqlBodies = false
+    )
     {
+        unclosedComment = null;
         var tokens = new List<Token>();
         var i = 0;
         var line = 0;
@@ -105,7 +121,7 @@ internal static class Lexer
         {
             for (var k = 0; k < n; k++)
             {
-                if (text[i] == '\n')
+                if (EndsLine(text, i))
                 {
                     line++;
                     column = 0;
@@ -123,7 +139,7 @@ internal static class Lexer
         {
             var c = text[i];
 
-            if (c is ' ' or '\t' or '\r' or '\n')
+            if (c is ' ' or '\t' || CSharpLexicalRules.IsNewLine(c))
             {
                 Advance();
                 continue;
@@ -132,7 +148,7 @@ internal static class Lexer
             // A comment ends with its line. A text is read as a whole, so neither mark begins one inside it.
             if (c == '#' || (c == '/' && i + 1 < text.Length && text[i + 1] == '/'))
             {
-                while (i < text.Length && text[i] != '\n')
+                while (i < text.Length && !CSharpLexicalRules.IsNewLine(text[i]))
                 {
                     Advance();
                 }
@@ -143,6 +159,28 @@ internal static class Lexer
             var startLine = line;
             var startColumn = column;
             var start = i;
+
+            // It does not nest, and it may span lines.
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                var close = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+
+                if (close < 0)
+                {
+                    unclosedComment = new Token(
+                        TokenKind.Unknown,
+                        "/*",
+                        start,
+                        2,
+                        startLine,
+                        startColumn
+                    );
+                }
+
+                Advance((close < 0 ? text.Length : close + 2) - i);
+
+                continue;
+            }
 
             switch (c)
             {
@@ -477,6 +515,11 @@ internal static class Lexer
         tokens.Add(new Token(TokenKind.EndOfFile, string.Empty, i, 0, line, column));
         return tokens;
     }
+
+    // The lines are those of C#, where "\r\n" is one end, so that a diagnostic is where an editor shows it.
+    internal static bool EndsLine(string text, int at) =>
+        CSharpLexicalRules.IsNewLine(text[at])
+        && !(text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n');
 
     private static TokenKind NumberKind(string digits, int exponentLength)
     {

@@ -21,7 +21,10 @@ expression: `where`, comparisons, `in`, `c ? a : b`, `??`, and computed values.
 - **FR-004** The database receives what it receives for a parameter of the type.
 - **FR-005** A text taken as a `Json` or a `JsonText` is a JSON document, in every expression, in a value assigned directly
   and in an argument of `@default` or of a constraint. A `Json` also takes no `\u0000` and no half of a surrogate pair,
-  which `jsonb` refuses; a `JsonText` keeps them. Another text is `ORM290` at the literal, with an example. A value
+  which `jsonb` refuses; a `JsonText` keeps them. Nor does a `Json` take a number that `jsonb`, which keeps it as a
+  `numeric`, cannot hold: more than 131072 digits before the point or more than 16383 after it, once the exponent has
+  moved the point, or an exponent beyond 1073741823 either way. A zero has no digits before the point and keeps those
+  after it. A `JsonText` keeps any number. Another text is `ORM290` at the literal, with an example. A value
   assigned directly keeps `ORM058`, and so do a `check` and the other constraints. A `JsonText` has no comparison, so a
   text compared with one stays `ORM041` (`ORM030` in a `check`).
 
@@ -38,5 +41,4 @@ quote as `\"`. It keeps what is open in a stack, so that a deeply nested text ca
 
 ## Out of scope
 
-Literals in `.goqm` data statements (031, piece L), where the value has to be written into the SQL; the limits a database
-sets on a document that is valid JSON, such as a number beyond what `jsonb` holds.
+Literals in `.goqm` data statements (031, piece L), where the value has to be written into the SQL.

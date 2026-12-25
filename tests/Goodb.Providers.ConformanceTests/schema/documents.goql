@@ -79,3 +79,7 @@ mutation fill_spare(id: Int) {
 mutation add_computed_paper(id: Int) {
   insert Paper p { p.id = id p.body = ("{ \"z\" : \"x\" }") }
 }
+
+# The largest and the smallest numbers that a jsonb holds.
+query papers_of_the_largest_number() { from p in Paper where p.body == "1e131071" select p }
+query papers_of_the_smallest_number() { from p in Paper where p.body == "1e-16383" select p }

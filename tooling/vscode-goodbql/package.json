@@ -1,7 +1,7 @@
 {
   "name": "goodbql",
   "displayName": "GoodbQL",
-  "description": "Syntax highlighting and language support for GoodbQL (.goql files)",
+  "description": "Syntax highlighting and language support for GoodbQL (.goql and .goqm files)",
   "version": "0.1.0",
   "publisher": "goodb",
   "license": "MIT",
@@ -23,6 +23,17 @@
           ".goql"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "goodbql-migration",
+        "aliases": [
+          "GoodbQL Migration",
+          "goodbql-migration"
+        ],
+        "extensions": [
+          ".goqm"
+        ],
+        "configuration": "./language-configuration-migration.json"
       }
     ],
     "grammars": [
@@ -30,11 +41,20 @@
         "language": "goodbql",
         "scopeName": "source.goodbql",
         "path": "./syntaxes/goodbql.tmLanguage.json"
+      },
+      {
+        "language": "goodbql-migration",
+        "scopeName": "source.goodbql.migration",
+        "path": "./syntaxes/goodbql-migration.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.sql": "sql"
+        }
       }
     ]
   },
   "activationEvents": [
-    "onLanguage:goodbql"
+    "onLanguage:goodbql",
+    "onLanguage:goodbql-migration"
   ],
   "main": "./out/extension.js",
   "scripts": {

@@ -176,9 +176,10 @@ reading the compiled project is what finds schemas that come in packages (Q14).
 
 ### Comments
 
-`#` and `//` start a comment that ends with the line, in migrations **and in schemas and units** (`//` is new in GoodbQL).
-`--` is not one: it would collide with the two minus signs of `a - -b`. There is no block comment. Inside a `sql` body
-the rules of the database hold instead.
+`#` and `//` start a comment that ends with the line, where C# ends one. `/* … */` is a comment too: it does not nest, may
+take several lines, and is an error when it is not closed. Both stand in migrations **and in schemas and units**. `--` is
+not a comment: it would collide with the two minus signs of `a - -b`. Inside a `sql` body the rules of the database hold
+instead.
 
 ### Grammar
 
@@ -1559,8 +1560,8 @@ a body with each quoting form, cut by the scanner, runs unchanged on the databas
 
 | File | Holds |
 | --- | --- |
-| `GL/Replay/MigrationSet.cs` | The files in order, given as paths and texts (the analyzer forbids `File` and `Directory`, `RS1035`; `Goodb.Migrations` reads the disk); `ORM231`–`ORM233` |
-| `GL/Replay/MigrationLock.cs`, `MigrationHash.cs` | Reading the lock; the hash; `ORM234`, `ORM235`, `ORM248` |
+| `GL/Migrations/Files/MigrationSet.cs` | The files in order, given as paths and texts (the analyzer forbids `File` and `Directory`, `RS1035`; `Goodb.Migrations` reads the disk); `ORM231`–`ORM233`. `Replayable` is what a replay starts from: null while the order, the version of the language or the convention is not known, and then nothing is replayed |
+| `GL/Migrations/Files/MigrationLock.cs`, `MigrationHash.cs` | Reading the lock; the hash; `ORM234`, `ORM235`, `ORM248` |
 | `GL/Replay/MigrationReplay.cs` | Applying statements to a model; `ORM236`, `ORM237` |
 | `GL/Replay/SchemaState.cs` | The replayed schema, kept things included |
 | `GL/Replay/ReplayedSchemaRules.cs` | Every rule of a schema, at once: `SchemaValidator`, `EntityDeclarations` (tables), `RelationNameRules` (`ORM032`), `ColumnNameRules` |
@@ -1600,7 +1601,10 @@ constraint under the name of a kept `unique`, or of a constraint of a kept table
 `DatabaseLowering`, at each data statement (L) and at the end; `drop entity` is
 checked at its statement. The hash is SHA-256 of the UTF-8 of the text without a byte order mark and with LF, written
 `sha256:` and 64 lower-case digits; a migration is UTF-8. The lock is `goodb-migrations 1 naming=snake_case` and then
-`name sha256:… 1` per line. A missing lock beside `.goqm` files is `ORM234`; no migrations at all is no error.
+`name sha256:… 1` per line. The last field is a version of the language up to the current one: a line of an older version
+stays valid. A directory is read without the project; `MigrationSet.ConventionProblem` compares it with the convention of
+one, which the build knows from its configuration and the tool from each `SchemaSource`. A file name that is none is
+`ORM234`, and then no gap is told, which that file may fill. A missing lock beside `.goqm` files is `ORM234`; no migrations at all is no error.
 
 **Must not change**: generated output for a project without migrations, except the snapshot's sources (read
 that `.verified` diff line by line); the hashes and content of JSON artifacts; `goodb` commands.

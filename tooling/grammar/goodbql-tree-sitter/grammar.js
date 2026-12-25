@@ -13,8 +13,9 @@ module.exports = grammar({
     [$.assignment, $.expression],
   ],
 
+  // '\s' does not have the line ends of C# beyond ASCII, which the compiler reads as blanks.
   extras: $ => [
-    /\s+/,
+    /[\s\u0085\u2028\u2029]+/,
     $.comment,
   ],
 
@@ -371,9 +372,10 @@ module.exports = grammar({
     number_literal: $ => /(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?/,
     boolean_literal: $ => choice('true', 'false'),
 
+    // A line comment ends where C# ends a line, as in the compiler. A block comment does not nest.
     comment: $ => token(choice(
-      seq('#', /.*/),
-      seq('//', /.*/),
+      seq('#', /[^\r\n\u0085\u2028\u2029]*/),
+      seq('//', /[^\r\n\u0085\u2028\u2029]*/),
       seq('/*', /[^*]*\*+([^\/*][^*]*\*+)*/, '/'),
     )),
   },

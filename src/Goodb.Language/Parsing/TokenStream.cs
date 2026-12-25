@@ -10,6 +10,7 @@ internal sealed class TokenStream
     private readonly string _text;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics;
+    private readonly Token? _unclosedComment;
     private readonly Dictionary<int, int> _closingParentheses = [];
     private int _pos;
     private int _matchedFrom;
@@ -24,7 +25,7 @@ internal sealed class TokenStream
     {
         _filePath = filePath;
         _text = text;
-        _tokens = Lexer.Tokenize(text, readsSqlBodies);
+        _tokens = Lexer.Tokenize(text, out _unclosedComment, readsSqlBodies);
         _diagnostics = diagnostics;
     }
 
@@ -153,9 +154,17 @@ internal sealed class TokenStream
         }
     }
 
-    /// <summary>An error for each number that is none, wherever it stands.</summary>
-    public void ReportMalformedNumbers()
+    /// <summary>
+    /// An error for a comment that is not closed and for each number that is none, wherever they stand. The parser of units
+    /// says them of a schema.
+    /// </summary>
+    public void ReportMalformedTokens()
     {
+        if (_unclosedComment is { } comment)
+        {
+            Report(DiagnosticDescriptors.SyntaxError, LocationOf(comment), Lexer.UnclosedComment);
+        }
+
         foreach (var token in _tokens)
         {
             if (token.Kind == TokenKind.MalformedNumber)
@@ -166,6 +175,9 @@ internal sealed class TokenStream
     }
 
     public LocationInfo LocationOf(Token token) => TokenLocation.Of(_filePath, token);
+
+    public LocationInfo LocationBetween(Token first, Token last) =>
+        TokenLocation.Between(_filePath, first, last);
 
     public void Error(string message) =>
         Report(DiagnosticDescriptors.SyntaxError, LocationOf(Current), message);

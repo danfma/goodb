@@ -1,0 +1,89 @@
+; Highlight queries for the migrations of GoodbQL (.goqm, Feature 031). Canonical source — kept in sync with the Zed
+; copy under tooling/zed-goodbql/languages/goodbql-migration/highlights.scm. What a schema also has is captured as
+; tooling/grammar/goodbql-tree-sitter/src/highlights.scm does.
+; Ordering matters: of two patterns that capture one node the LATER wins, so the generic (identifier) @variable comes
+; first and the specific captures after it.
+
+; Generic identifier fallback
+(identifier) @variable
+
+; Keywords
+[
+  "module"
+  "entity"
+  "create"
+  "alter"
+  "rename"
+  "to"
+  "keep"
+  "restore"
+  "drop"
+  "declare"
+  "run"
+  "todo"
+  "without"
+  "transaction"
+  "add"
+  "remove"
+  "constraint"
+  "sql"
+] @keyword
+
+(dialect) @constant.builtin
+
+; Annotations (028)
+(annotation "@" @attribute)
+(annotation name: (identifier) @attribute)
+(argument name: (identifier) @property)
+(argument member: (identifier) @property)
+(argument "desc" @keyword)
+
+; Operators
+(binary_operator) @operator
+"!" @operator
+"=" @operator
+"?" @operator
+"-" @operator
+(prefix_expression ["+" "~"] @operator)
+
+; Text methods
+(call_expression function: (member_expression (identifier) @function .))
+
+; The standard library
+(builtin_call "std::now" @function.builtin)
+
+; Literals
+(string_literal) @string
+(number_literal) @number
+(boolean_literal) @constant.builtin.boolean
+
+; Comments
+(comment) @comment
+
+; Types / entity names
+(primitive_type) @type.builtin
+(type_identifier (identifier) @type)
+(entity_name name: (identifier) @type)
+
+; Declared member names, and those a change names
+(member_declaration name: (identifier) @property)
+(rename_change name: (identifier) @property)
+(rename_change new_name: (identifier) @property)
+(ending_change name: (identifier) @property)
+
+; Punctuation
+[
+  ";"
+  ":"
+  "."
+  ","
+] @punctuation.delimiter
+
+[
+  "{"
+  "}"
+  "("
+  ")"
+  "["
+  "]"
+] @punctuation.bracket

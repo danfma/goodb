@@ -130,8 +130,8 @@ internal sealed class AssignmentTranslator(
         );
     }
 
-    // A parameter, a literal or a binding is bound as a positional parameter; a native call is written inline.
-    private SqlValue Bound(CommandValue value, Target target)
+    // A parameter, a literal or a binding is bound as a positional parameter.
+    private ParamValue Bound(CommandValue value, Target target)
     {
         switch (value.Kind)
         {
@@ -144,20 +144,14 @@ internal sealed class AssignmentTranslator(
                     ),
                     target.CastType
                 );
-            case CommandValueKind.StringLiteral:
-            case CommandValueKind.NumberLiteral:
+            default:
                 // The validator has refused a literal that is not of the type.
                 return new ParamValue(
                     scope.Add(
-                        ValueConversion.Bind(
-                            target.Type,
-                            LiteralValue.ToCSharp(target.Type, value)!
-                        )
+                        ValueConversion.Bind(target.Type, LiteralValue.ToCSharp(target.Type, value))
                     ),
                     target.CastType
                 );
-            default:
-                return new NativeValue(value.Text);
         }
     }
 
@@ -241,11 +235,11 @@ internal sealed class AssignmentTranslator(
             return null;
         }
 
-        if (assignment.Value.Kind == CommandValueKind.NativeCall)
+        if (NativeFunction.CalledAlone(assignment.Value.Tree) is { } function)
         {
             scope.Invalid(
                 assignment.Location,
-                $"std::{assignment.Value.Text}() is not a value to add; it is only assigned with '='"
+                $"{function.Call} is not a value to add; it is only assigned with '='"
             );
 
             return null;
@@ -274,6 +268,15 @@ internal sealed class AssignmentTranslator(
         if (value is null)
         {
             return null;
+        }
+
+        // What a call alone converts to is more than what C# converts its result to.
+        if (
+            NativeFunction.CalledAlone(assignment.Value.Tree) is { } function
+            && function.ConvertsWhenAssignedTo(target.Type)
+        )
+        {
+            return value;
         }
 
         var targetName = new Operand(value.Sql, target.Type) { Input = assignment.Column };

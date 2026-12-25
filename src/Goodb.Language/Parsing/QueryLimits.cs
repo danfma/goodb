@@ -44,7 +44,11 @@ internal sealed class QueryLimits
     }
 
     // Adds the names of the block to those in 'names'.
-    private Extent Block(QueryBlockModel block, ImmutableDictionary<string, Extent>.Builder names, LocationInfo at)
+    private Extent Block(
+        QueryBlockModel block,
+        ImmutableDictionary<string, Extent>.Builder names,
+        LocationInfo at
+    )
     {
         var total = Extent.None;
         var keys = 0;
@@ -109,7 +113,12 @@ internal sealed class QueryLimits
     }
 
     // Names the value of the clause and returns what the clause writes of its own.
-    private Extent Name(LetClause let, Extent value, int uses, ImmutableDictionary<string, Extent>.Builder names)
+    private Extent Name(
+        LetClause let,
+        Extent value,
+        int uses,
+        ImmutableDictionary<string, Extent>.Builder names
+    )
     {
         var chain = value.Chain + 1;
 
@@ -253,8 +262,10 @@ internal sealed class QueryLimits
         ImmutableDictionary<string, Extent>.Builder names
     ) => names.ToImmutable().ToBuilder();
 
-    private Extent Parts(IEnumerable<Expression> expressions, ImmutableDictionary<string, Extent>.Builder names) =>
-        expressions.Aggregate(Extent.None, (all, x) => all.Beside(Measure(x, names)));
+    private Extent Parts(
+        IEnumerable<Expression> expressions,
+        ImmutableDictionary<string, Extent>.Builder names
+    ) => expressions.Aggregate(Extent.None, (all, x) => all.Beside(Measure(x, names)));
 
     private void Refuse(LocationInfo location, string message)
     {
