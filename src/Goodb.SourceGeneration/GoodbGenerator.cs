@@ -128,12 +128,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         continue;
                     }
 
-                    foreach (
-                        var collision in NameResolution.FindColumnCollisions(
-                            entity,
-                            generatorConfig.Naming
-                        )
-                    )
+                    foreach (var collision in ColumnCollisions.Of(entity, generatorConfig.Naming))
                     {
                         productionContext.ReportDiagnostic(collision.ToDiagnostic());
                     }
