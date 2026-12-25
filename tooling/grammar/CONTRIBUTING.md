@@ -22,6 +22,9 @@ of the compiler's scanner are to read the same list; until they do, a case is ad
 block, and the comments around it, are in `test/corpus/sql_blocks.txt`. A block for both databases that they would end at different places is read to the
 later end, as the compiler does; it says `ORM238` there, and the editor says nothing.
 
+What stands between `sql` and the `{` follows the compiler's `SqlBlockHeader`: `sql postgres {` and `sql(postgres {` are
+read without an error, so that their body is still read as SQL, and the compiler reports the missing parenthesis.
+
 Where the `;` before a `sql` block is missing, the tree-sitter grammar goes on without an error, so that the body is
 still read as SQL. The compiler reports it. A block written where no statement can stand, as inside the braces of an
 entity, or one that names an unknown database after a missing `;`, is an error here, and its body may be read as GoodbQL.
