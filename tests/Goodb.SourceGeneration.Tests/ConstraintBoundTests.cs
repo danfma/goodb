@@ -33,7 +33,10 @@ public sealed class ConstraintBoundTests
     [Arguments("Float", "range(min = 1000000000000000000000000000000000000000, max = 1)")]
     [Arguments("Float", "max(\"abc\")")]
     [Arguments("Double", "min(true)")]
-    public async Task Bound_that_is_not_a_number_of_the_type_is_refused(string type, string constraint)
+    public async Task Bound_that_is_not_a_number_of_the_type_is_refused(
+        string type,
+        string constraint
+    )
     {
         await Assert.That(Report(type, constraint)).IsEquivalentTo(["ORM058"]);
     }

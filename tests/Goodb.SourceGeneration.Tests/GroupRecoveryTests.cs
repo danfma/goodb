@@ -92,7 +92,9 @@ public sealed class GroupRecoveryTests
     [Test]
     public async Task Each_broken_unit_of_a_group_is_reported()
     {
-        var diagnostics = Report($"module shop;\ngroup products {{ query a() junk }}\n{After}\nquery b()");
+        var diagnostics = Report(
+            $"module shop;\ngroup products {{ query a() junk }}\n{After}\nquery b()"
+        );
 
         await Assert.That(diagnostics).Count().IsEqualTo(2);
     }
