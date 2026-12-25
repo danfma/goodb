@@ -242,7 +242,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
     // A number literal keeps its own type where the hint cannot hold it, and so does any other literal.
     private Operand? Typed(Expression expression, GoodbType? hint) =>
-        Unwrapped(expression) is LiteralExpression { Kind: not LiteralKind.Number }
+        expression.Unwrapped is LiteralExpression { Kind: not LiteralKind.Number }
             ? Translate(expression, hint)
             : Hinted(expression, hint);
 
@@ -271,9 +271,6 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         return null;
     }
-
-    internal static Expression Unwrapped(Expression expression) =>
-        expression is GroupedExpression group ? Unwrapped(group.Inner) : expression;
 
     private Operand? Logical(LogicalExpression logical)
     {

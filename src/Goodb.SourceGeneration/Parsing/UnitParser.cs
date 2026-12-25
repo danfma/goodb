@@ -1193,6 +1193,7 @@ internal sealed partial class UnitParser
     private bool StartsName() =>
         Current.Kind == TokenKind.Identifier
         && Peek().Kind != TokenKind.Dot
+        && Current.Text is not ("true" or "false" or "null")
         && (_parameterNames.Contains(Current.Text) || !IsReserved(Current.Text));
 
     private bool ParseGuards(List<ParameterExpression> guards)

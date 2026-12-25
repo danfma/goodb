@@ -61,7 +61,7 @@ internal static class DiagnosticDescriptors
     );
 
     /// <summary>A name alone is neither a parameter nor a <c>with</c> binding of the unit.</summary>
-    public static readonly DiagnosticDescriptor UnknownQueryParameter = new(
+    public static readonly DiagnosticDescriptor UnknownName = new(
         id: "ORM012",
         title: "Unknown name",
         messageFormat: "'{0}' uses '{1}', which is not a parameter or a 'with' binding of it{2}",

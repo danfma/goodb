@@ -56,19 +56,12 @@ internal static class ValueComparison
         ComparisonOperator comparison
     )
     {
-        var written = comparison switch
-        {
-            ComparisonOperator.Equal => "==",
-            ComparisonOperator.NotEqual => "!=",
-            _ => SqlOperator.Of(comparison),
-        };
-
         return Report(
             unitName,
             location,
             member ?? "a value",
             type,
-            $"compares it with '{written}'"
+            $"compares it with '{comparison.Symbol()}'"
         );
     }
 

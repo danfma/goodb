@@ -182,13 +182,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 ? $"; did you mean '{closest}'?"
                 : string.Empty;
 
-            Report(
-                DiagnosticDescriptors.UnknownQueryParameter,
-                location,
-                unit.Name,
-                name,
-                suggestion
-            );
+            Report(DiagnosticDescriptors.UnknownName, location, unit.Name, name, suggestion);
         }
     }
 
@@ -223,27 +217,31 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             _ => null,
         };
 
-        var hint = string.Empty;
-
-        if (name is not null && unit.ReadsRow && unit.HasMember(name))
-        {
-            var member = $"{unit.Alias}.{name}";
-
-            var meant = comparison.StartsWith(".", System.StringComparison.Ordinal)
-                ? $"{member}{comparison}({name})"
-                : $"{member} {comparison} {name}";
-
-            hint = $"; a member is read through its alias, as in '{meant}'";
-        }
-
         Report(
             DiagnosticDescriptors.ComparedWithItself,
             location,
             name is null ? "An expression" : $"'{name}'",
-            hint
+            MemberHint(name, comparison)
         );
 
         return true;
+    }
+
+    // The comparison with the alias, when the name is also that of a member of the row.
+    private string MemberHint(string? name, string comparison)
+    {
+        if (name is null || !unit.ReadsRow || !unit.HasMember(name))
+        {
+            return string.Empty;
+        }
+
+        var member = $"{unit.Alias}.{name}";
+
+        var meant = comparison.StartsWith(".", System.StringComparison.Ordinal)
+            ? $"{member}{comparison}({name})"
+            : $"{member} {comparison} {name}";
+
+        return $"; a member is read through its alias, as in '{meant}'";
     }
 
     private Operand? Refuse(ParameterExpression parameter, string message)

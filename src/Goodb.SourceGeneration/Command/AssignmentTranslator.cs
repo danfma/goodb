@@ -11,16 +11,15 @@ namespace Goodb.SourceGeneration.Command;
 
 /// <summary>
 /// Turns one assignment into the column it writes and the value it writes there, binding what the value needs through
-/// the scope of its command. Any statement that writes a row uses it; <paramref name="hasStoredRow"/> says whether
-/// there is a row whose values it can read and change.
+/// the scope of its command. Any statement that writes a row uses it; the scope's unit says whether there is a row
+/// whose values it can read and change.
 /// </summary>
 internal sealed class AssignmentTranslator(
     CatalogEntity root,
     string alias,
     EntityCatalog entities,
     NamingConvention convention,
-    UnitScope scope,
-    bool hasStoredRow
+    UnitScope scope
 )
 {
     /// <summary>
@@ -56,11 +55,7 @@ internal sealed class AssignmentTranslator(
 
         var readsMember = nodes
             .OfType<NameExpression>()
-            .Any(x =>
-                x.Segments.Count > 1
-                && x.Segments[0].Text == alias
-                && x.Segments[1].Text == assignment.Column
-            );
+            .Any(x => x.ReadsMemberOf(alias) && x.Segments[1].Text == assignment.Column);
 
         if (taken is null || readsMember)
         {
@@ -72,7 +67,7 @@ internal sealed class AssignmentTranslator(
 
         // Neither an insert nor a reference has a stored value to read.
         var advice =
-            hasStoredRow && !target.IsReference
+            scope.Unit.ReadsRow && !target.IsReference
                 ? $"write '{alias}.{assignment.Column}' for the member, or {rename}"
                 : rename;
 
@@ -161,7 +156,7 @@ internal sealed class AssignmentTranslator(
 
     private SqlAssignment? Computed(Assignment assignment, Target target)
     {
-        if (!hasStoredRow && !CanBeInserted(assignment))
+        if (!scope.Unit.ReadsRow && !CanBeInserted(assignment))
         {
             return null;
         }
@@ -205,7 +200,7 @@ internal sealed class AssignmentTranslator(
         var readsTheRow = assignment
             .Value.Tree?.DescendantsAndSelf()
             .OfType<NameExpression>()
-            .Any(x => x.Segments.Count > 1 && x.Segments[0].Text == alias);
+            .Any(x => x.ReadsMemberOf(alias));
 
         if (assignment.Operator == AssignmentOperator.Replace && readsTheRow != true)
         {

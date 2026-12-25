@@ -34,7 +34,7 @@ internal static class WriteFilter
             var errorsBefore = scope.Errors;
             CheckWhen(clause, scope, parameters);
 
-            foreach (var condition in Conjuncts(clause.Condition))
+            foreach (var condition in clause.Condition.Conjuncts())
             {
                 var navigates = scope.Navigates(condition);
 
@@ -74,9 +74,4 @@ internal static class WriteFilter
             scope,
             parameters
         );
-
-    private static IEnumerable<Expression> Conjuncts(Expression expression) =>
-        expression is LogicalExpression { Operator: LogicalOperator.And } and
-            ? Conjuncts(and.Left).Concat(Conjuncts(and.Right))
-            : [expression];
 }

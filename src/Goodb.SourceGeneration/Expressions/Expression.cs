@@ -22,7 +22,13 @@ internal abstract record Expression(LocationInfo Location)
     public Expression Unwrapped => this is GroupedExpression group ? group.Inner.Unwrapped : this;
 
     /// <summary>What tells two nodes of one kind apart besides their parts.</summary>
-    protected virtual string Detail => string.Empty;
+    protected abstract string Detail { get; }
+
+    /// <summary>The conditions joined by <c>&amp;&amp;</c> here; parentheses keep theirs together.</summary>
+    public IEnumerable<Expression> Conjuncts() =>
+        this is LogicalExpression { Operator: LogicalOperator.And } and
+            ? and.Left.Conjuncts().Concat(and.Right.Conjuncts())
+            : [this];
 
     public IEnumerable<Expression> DescendantsAndSelf() =>
         new[] { this }.Concat(Children.SelectMany(x => x.DescendantsAndSelf()));
@@ -102,6 +108,8 @@ internal sealed record LogicalExpression(
 internal sealed record NotExpression(Expression Operand, LocationInfo Location)
     : Expression(Location)
 {
+    protected override string Detail => string.Empty;
+
     public override IEnumerable<Expression> Children => [Operand];
 }
 
@@ -109,6 +117,8 @@ internal sealed record NotExpression(Expression Operand, LocationInfo Location)
 internal sealed record GroupedExpression(Expression Inner, LocationInfo Location)
     : Expression(Location)
 {
+    protected override string Detail => string.Empty;
+
     public override IEnumerable<Expression> Children => [Inner];
 }
 
@@ -129,6 +139,8 @@ internal sealed record ArithmeticExpression(
 internal sealed record NegationExpression(Expression Operand, LocationInfo Location)
     : Expression(Location)
 {
+    protected override string Detail => string.Empty;
+
     public override IEnumerable<Expression> Children => [Operand];
 }
 
@@ -161,6 +173,8 @@ internal sealed record PropertyExpression(Expression Receiver, string Name, Loca
 internal sealed record LikeExpression(Expression Operand, Expression Pattern, LocationInfo Location)
     : Expression(Location)
 {
+    protected override string Detail => string.Empty;
+
     public override IEnumerable<Expression> Children => [Operand, Pattern];
 }
 
@@ -172,6 +186,8 @@ internal sealed record ChoiceExpression(
     LocationInfo Location
 ) : Expression(Location)
 {
+    protected override string Detail => string.Empty;
+
     public override IEnumerable<Expression> Children => [Condition, Then, Otherwise];
 }
 
@@ -179,6 +195,8 @@ internal sealed record ChoiceExpression(
 internal sealed record CoalesceExpression(Expression Left, Expression Right, LocationInfo Location)
     : Expression(Location)
 {
+    protected override string Detail => string.Empty;
+
     public override IEnumerable<Expression> Children => [Left, Right];
 }
 
@@ -233,6 +251,9 @@ internal sealed record NameExpression(EquatableArray<NameSegment> Segments, Loca
     public string Path => string.Join(".", Segments.Select(x => x.Text));
 
     protected override string Detail => Path;
+
+    /// <summary>Whether it reads a member of the row of that alias; a name alone never does.</summary>
+    public bool ReadsMemberOf(string alias) => Segments.Count > 1 && Segments[0].Text == alias;
 }
 
 /// <summary>A parameter, or what stands where only one can.</summary>
