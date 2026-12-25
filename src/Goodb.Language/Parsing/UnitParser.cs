@@ -63,13 +63,10 @@ internal sealed partial class UnitParser
 
     public static UnitParseResult Parse(string filePath, string text)
     {
-        var tokens = Lexer.Tokenize(text, out var unclosedComment);
-        var parser = new UnitParser(filePath, text, tokens);
+        var parser = new UnitParser(filePath, text, Lexer.Tokenize(text));
 
-        if (unclosedComment is { } opening)
-        {
-            parser.ReportUnclosedComment(opening);
-        }
+        // Said here for the whole file, whatever declares what is wrong: the schema side reads the same text.
+        parser._diagnostics.AddRange(LexicalProblems.Of(filePath, text));
 
         return parser.ParseFile();
     }
@@ -83,8 +80,6 @@ internal sealed partial class UnitParser
 
     private UnitParseResult ParseFile()
     {
-        ReportMalformedNumbers();
-
         var moduleName = "Goodb.Generated";
         var queries = new List<QueryModel>();
         var commands = new List<CommandModel>();
@@ -157,30 +152,6 @@ internal sealed partial class UnitParser
 
         return new UnitParseResult(moduleName, queries, commands, _diagnostics);
     }
-
-    // Said here for the whole file, as a malformed number is: the schema side reads the same text.
-    private void ReportUnclosedComment(Token opening) =>
-        _diagnostics.Add(
-            Located(
-                DiagnosticDescriptors.SyntaxError,
-                opening,
-                "this comment is not closed; end it with '*/'"
-            )
-        );
-
-    // Said here for the whole file, whatever declares the number: the schema side reads the same text.
-    private void ReportMalformedNumbers() =>
-        _diagnostics.AddRange(
-            _tokens
-                .Where(x => x.Kind == TokenKind.MalformedNumber)
-                .Select(x =>
-                    Located(
-                        DiagnosticDescriptors.SyntaxError,
-                        x,
-                        $"'{x.Text}' is not a number; write the digits 0 to 9, with at least one after a point, such as 5 or 5.0"
-                    )
-                )
-        );
 
     // Returns those that were there. What is wrong with how they are written is not reported here: the SchemaParser
     // reports it, except inside a group, whose body it skips and whose caller says where to report.
