@@ -421,6 +421,7 @@ internal sealed class SchemaParser
     private void ParseMember(List<PropertyModel> properties, List<ReferenceModel> references)
     {
         var name = Current.Text;
+        var nameLocation = LocationOf(Current);
         _pos++;
 
         if (!Expect(TokenKind.Colon, "':' between the member name and its type"))
@@ -436,7 +437,7 @@ internal sealed class SchemaParser
             && Peek().Kind == TokenKind.LeftAngle
         )
         {
-            ParseCollectionReference(name, collectionKind, references);
+            ParseCollectionReference(name, nameLocation, collectionKind, references);
             return;
         }
 
@@ -541,7 +542,8 @@ internal sealed class SchemaParser
                     scalarConcurrency,
                     nameOverride,
                     new EquatableArray<ConstraintModel>([.. combined]),
-                    new EquatableArray<AnnotationModel>([.. annotations])
+                    new EquatableArray<AnnotationModel>([.. annotations]),
+                    nameLocation
                 )
             );
             return;
@@ -561,7 +563,8 @@ internal sealed class SchemaParser
                     isConcurrency,
                     nameOverride,
                     new EquatableArray<ConstraintModel>([.. constraints]),
-                    new EquatableArray<AnnotationModel>([.. annotations])
+                    new EquatableArray<AnnotationModel>([.. annotations]),
+                    nameLocation
                 )
             );
             return;
@@ -600,13 +603,15 @@ internal sealed class SchemaParser
                 ReferenceKind.Ref,
                 KeyType: null,
                 IsRequired: !isNullable,
-                LocationOf(typeToken)
+                LocationOf(typeToken),
+                nameLocation
             )
         );
     }
 
     private void ParseCollectionReference(
         string name,
+        LocationInfo nameLocation,
         ReferenceKind kind,
         List<ReferenceModel> references
     )
@@ -649,7 +654,8 @@ internal sealed class SchemaParser
                 kind,
                 keyType,
                 IsRequired: false,
-                LocationOf(targetToken)
+                LocationOf(targetToken),
+                nameLocation
             )
         );
     }

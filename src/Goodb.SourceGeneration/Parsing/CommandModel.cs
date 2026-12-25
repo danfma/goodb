@@ -43,6 +43,7 @@ internal enum CommandKind
 /// <param name="Bindings">Preceding <c>with name = (command)</c> bindings (003 FR-021/FR-022); this model is
 /// the terminal command. Empty for a plain single-command mutation.</param>
 /// <param name="Group">The 022 group that holds the mutation, or null.</param>
+/// <param name="NameLocation">Where the mutation is named.</param>
 internal sealed record CommandModel(
     string Name,
     CommandKind Kind,
@@ -53,7 +54,8 @@ internal sealed record CommandModel(
     EquatableArray<FilterCondition> Filters = default,
     ReturningShape? Returning = null,
     EquatableArray<WithBinding> Bindings = default,
-    GroupName? Group = null
+    GroupName? Group = null,
+    LocationInfo? NameLocation = null
 );
 
 /// <summary>A <c>with name = (command)</c> binding: the bound command runs as its own SQL statement and its
@@ -78,7 +80,7 @@ internal enum ReturningKind
 /// <summary>An explicit mutation <c>returning</c> shape. <see cref="Members"/> is empty for
 /// <see cref="ReturningKind.Entity"/>, a single member for <see cref="ReturningKind.Scalar"/>, and the
 /// projected members for <see cref="ReturningKind.Projection"/> (FR-008/FR-017).</summary>
-internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<string> Members);
+internal sealed record ReturningShape(ReturningKind Kind, EquatableArray<SelectedMember> Members);
 
 /// <summary>A column assignment in a command body: <c>column := value</c>.</summary>
 /// <param name="Column">The target column (DSL member name).</param>

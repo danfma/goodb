@@ -319,6 +319,7 @@ internal sealed class UnitParser
         }
 
         var name = Current.Text;
+        var nameLocation = LocationOf(Current);
         _pos++;
 
         if (!Expect(TokenKind.LeftParen, "'(' to open the parameter list"))
@@ -365,7 +366,7 @@ internal sealed class UnitParser
 
         var filters = new List<FilterCondition>();
         var orderBy = new List<OrderTerm>();
-        var projection = new List<string>();
+        var projection = new List<SelectedMember>();
         SelectShape? shape = null;
         FreeComposition? composition = null;
         string? intoType = null;
@@ -448,14 +449,15 @@ internal sealed class UnitParser
             entity,
             alias,
             new EquatableArray<QueryParameter>([.. parameters]),
-            new EquatableArray<string>([.. projection]),
+            new EquatableArray<SelectedMember>([.. projection]),
             new EquatableArray<FilterCondition>([.. filters]),
             new EquatableArray<OrderTerm>([.. orderBy]),
             Limit: null,
             Offset: null,
             Shape: shape,
             Composition: composition,
-            IntoType: intoType
+            IntoType: intoType,
+            NameLocation: nameLocation
         );
     }
 
@@ -498,6 +500,7 @@ internal sealed class UnitParser
         }
 
         var name = Current.Text;
+        var nameLocation = LocationOf(Current);
         _pos++;
 
         if (!Expect(TokenKind.LeftParen, "'(' to open the parameter list"))
@@ -577,6 +580,7 @@ internal sealed class UnitParser
         return terminal with
         {
             Bindings = new EquatableArray<WithBinding>([.. bindings]),
+            NameLocation = nameLocation,
         };
     }
 
@@ -1006,7 +1010,7 @@ internal sealed class UnitParser
     // (the middle form is the 009 root-object shape; commas optional; newline-separated)
     private bool ParseSelect(
         string alias,
-        List<string> projection,
+        List<SelectedMember> projection,
         out SelectShape? shape,
         out FreeComposition? composition
     )
@@ -1060,6 +1064,7 @@ internal sealed class UnitParser
                     }
 
                     var name = Current.Text;
+                    var location = LocationOf(Current);
                     _pos++;
                     if (!Expect(TokenKind.Equals, "'=' after the composition member name"))
                     {
@@ -1073,7 +1078,12 @@ internal sealed class UnitParser
                     }
 
                     members.Add(
-                        new CompositionMember(name, alias, new EquatableArray<string>([.. path]))
+                        new CompositionMember(
+                            name,
+                            alias,
+                            new EquatableArray<string>([.. path]),
+                            location
+                        )
                     );
 
                     if (Current.Kind == TokenKind.Comma)
@@ -1096,7 +1106,7 @@ internal sealed class UnitParser
             _pos++; // '{'
             while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
             {
-                var member = ParseMemberRef(alias);
+                var member = ParseSelectedMember(alias);
                 if (member is null)
                 {
                     return false;
@@ -1156,6 +1166,7 @@ internal sealed class UnitParser
             }
 
             var name = Current.Text;
+            var location = LocationOf(Current);
             _pos++;
 
             if (Current.Kind == TokenKind.Colon)
@@ -1167,11 +1178,12 @@ internal sealed class UnitParser
                     return null;
                 }
 
-                nodes.Add(new ShapeNode(name, true, new EquatableArray<ShapeNode>([.. children])));
+                var nested = new EquatableArray<ShapeNode>([.. children]);
+                nodes.Add(new ShapeNode(name, true, nested, location));
             }
             else
             {
-                nodes.Add(new ShapeNode(name, false, new EquatableArray<ShapeNode>([])));
+                nodes.Add(new ShapeNode(name, false, new EquatableArray<ShapeNode>([]), location));
             }
 
             if (Current.Kind == TokenKind.Comma)
@@ -1195,10 +1207,10 @@ internal sealed class UnitParser
         if (Current.Kind == TokenKind.LeftBrace)
         {
             _pos++; // '{'
-            var members = new List<string>();
+            var members = new List<SelectedMember>();
             while (Current.Kind != TokenKind.RightBrace && Current.Kind != TokenKind.EndOfFile)
             {
-                var member = ParseMemberRef(alias);
+                var member = ParseSelectedMember(alias);
                 if (member is null)
                 {
                     return null;
@@ -1214,7 +1226,7 @@ internal sealed class UnitParser
             return Expect(TokenKind.RightBrace, "'}' to close the returning projection")
                 ? new ReturningShape(
                     ReturningKind.Projection,
-                    new EquatableArray<string>([.. members])
+                    new EquatableArray<SelectedMember>([.. members])
                 )
                 : null;
         }
@@ -1230,10 +1242,13 @@ internal sealed class UnitParser
         // `returning alias.member` → scalar; `returning alias` → full entity.
         if (Peek().Kind == TokenKind.Dot)
         {
-            var member = ParseMemberRef(alias);
+            var member = ParseSelectedMember(alias);
             return member is null
                 ? null
-                : new ReturningShape(ReturningKind.Scalar, new EquatableArray<string>([member]));
+                : new ReturningShape(
+                    ReturningKind.Scalar,
+                    new EquatableArray<SelectedMember>([member])
+                );
         }
 
         var selected = Current.Text;
@@ -1246,7 +1261,15 @@ internal sealed class UnitParser
             return null;
         }
 
-        return new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+        return new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
+    }
+
+    // The member named by `alias.member`, placed where the member itself is written.
+    private SelectedMember? ParseSelectedMember(string alias)
+    {
+        var location = LocationOf(_tokens[System.Math.Min(_pos + 2, _tokens.Count - 1)]);
+
+        return ParseMemberRef(alias) is { } name ? new SelectedMember(name, location) : null;
     }
 
     // '{' (member '=' value)* '}' — assignments are alias-qualified; '=' is assignment.

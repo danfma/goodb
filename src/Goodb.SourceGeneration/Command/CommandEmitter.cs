@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
@@ -36,6 +37,12 @@ internal static class CommandEmitter
 
         foreach (var command in file.Commands)
         {
+            // Its name is reported with the names of the other units; there is no method to write for it.
+            if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(command.Name)))
+            {
+                continue;
+            }
+
             if (entities.Find(command.RootEntity, file.ModuleName) is not { } root)
             {
                 diagnostics.Add(
@@ -236,7 +243,7 @@ internal static class CommandEmitter
 
         if (command.Returning is { } returning)
         {
-            foreach (var member in returning.Members)
+            foreach (var member in returning.Members.Select(x => x.Name))
             {
                 if (!columns.Contains(member))
                 {
@@ -252,6 +259,25 @@ internal static class CommandEmitter
                     ok = false;
                 }
             }
+        }
+
+        if (command.Returning is { Kind: ReturningKind.Projection } projected)
+        {
+            var type = new GeneratedType(
+                ResultTypeName(command),
+                $"a result member of mutation '{command.Name}'"
+            );
+
+            var clashes = GeneratedName
+                .Check(
+                    type,
+                    projected.Members.Select(x => SelectedMembers.Declared(x, "the mutation")),
+                    areEntityMembers: true
+                )
+                .ToList();
+
+            diagnostics.AddRange(clashes);
+            ok &= clashes.Count == 0;
         }
 
         return ok;
@@ -379,7 +405,7 @@ internal static class CommandEmitter
 
         if (shape.Kind == ReturningKind.Scalar)
         {
-            var prop = entity.Properties.First(x => x.Name == shape.Members[0]);
+            var prop = entity.Properties.First(x => x.Name == shape.Members[0].Name);
             var clr = prop.IsNullable ? prop.ClrType + "?" : prop.ClrType;
             var value = ValueConversion.Read(prop.DslType, $"reader.GetValue<{prop.ClrType}>(0)");
             var read = prop.IsNullable ? $"reader.IsNull(0) ? null : {value}" : value;
@@ -389,7 +415,7 @@ internal static class CommandEmitter
         if (shape.Kind == ReturningKind.Projection)
         {
             var resultType = projectionName;
-            var members = shape.Members.ToArray();
+            var members = shape.Members.Select(x => x.Name).ToArray();
             var fields = members.Select(m =>
             {
                 var prop = entity.Properties.First(x => x.Name == m);
@@ -456,7 +482,8 @@ internal static class CommandEmitter
             }
 
             var insertShape =
-                shape ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+                shape
+                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
             return new InsertStatement(
                 table,
                 cols,
@@ -552,7 +579,7 @@ internal static class CommandEmitter
         ReturningShape? terminalShape = terminalIsCount
             ? null
             : terminal.Returning
-                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+                ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
         var terminalEntry = entities.Find(terminal.RootEntity, module)!;
         string terminalClr = "int";
@@ -606,7 +633,7 @@ internal static class CommandEmitter
 
                 bshape = new ReturningShape(
                     ReturningKind.Scalar,
-                    new EquatableArray<string>([pk.Name])
+                    new EquatableArray<SelectedMember>([new(pk.Name, pk.NameLocation)])
                 );
             }
 
@@ -673,7 +700,7 @@ internal static class CommandEmitter
         // insert always materializes a result; the default shape is the full entity (`returning alias`).
         var shape =
             command.Returning
-            ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<string>([]));
+            ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
         var statement = BuildStatement(command, root, entities, convention, shape, out var binds);
         return EmitShapedMethod(command, root, shape, statement, binds, out projection);
@@ -752,7 +779,7 @@ internal static class CommandEmitter
             : shape
                 .Members.Select(m =>
                 {
-                    var prop = entity.Properties.First(x => x.Name == m);
+                    var prop = entity.Properties.First(x => x.Name == m.Name);
                     return Col(prop.Name, prop.NameOverride, convention);
                 })
                 .ToList();
@@ -772,7 +799,7 @@ internal static class CommandEmitter
         projection = null;
         if (shape.Kind == ReturningKind.Scalar)
         {
-            var property = entity.Properties.First(x => x.Name == shape.Members[0]);
+            var property = entity.Properties.First(x => x.Name == shape.Members[0].Name);
             var clr = property.IsNullable ? property.ClrType + "?" : property.ClrType;
 
             var value = ValueConversion.Read(
@@ -796,7 +823,7 @@ internal static class CommandEmitter
         if (shape.Kind == ReturningKind.Projection)
         {
             var resultType = ResultTypeName(command);
-            var members = shape.Members.ToArray();
+            var members = shape.Members.Select(x => x.Name).ToArray();
             var recordFields = members.Select(m =>
             {
                 var prop = entity.Properties.First(x => x.Name == m);

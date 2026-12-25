@@ -41,6 +41,11 @@ internal static class SchemaValidator
         }
 
         ValidateConstraintNames(entities, diagnostics);
+
+        // An abstract entity emits no type; what it declares is a member of each entity that extends it.
+        diagnostics.AddRange(
+            entities.Where(x => !x.IsAbstract).SelectMany(EntityMemberNames.Problems)
+        );
         diagnostics.AddRange(ReferencesToAbstract(entities));
 
         return diagnostics;

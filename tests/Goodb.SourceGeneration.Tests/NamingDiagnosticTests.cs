@@ -14,14 +14,14 @@ public sealed class NamingDiagnosticTests
     [Test]
     public async Task Snake_case_collision_reports_ORM013()
     {
-        // Both `userId` and `user_id` resolve to `user_id` under snake_case.
+        // `userId` resolves to `user_id` under snake_case, which is the column `owner` asks for.
         const string schema = """
             module shop;
 
             entity Thing {
               id: Uuid { constraint primary; }
               userId: Int;
-              user_id: Int;
+              owner: Int { annotation column("user_id"); }
             }
             """;
 

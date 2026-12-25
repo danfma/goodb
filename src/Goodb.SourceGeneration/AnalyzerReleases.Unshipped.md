@@ -55,3 +55,4 @@ ORM059  | GoodbQL | Error    | Clause the unit cannot use
 ORM095  | GoodbQL | Error    | Missing module declaration
 ORM096  | GoodbQL | Error    | Reference to an abstract entity
 ORM098  | GoodbQL | Error    | Relationship over an entity without a single-column key
+ORM115  | GoodbQL | Error    | Name that C# cannot take
