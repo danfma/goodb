@@ -34,6 +34,10 @@ for name in goodbql goodbql-migration; do
   same "goodbql-textmate/$name.tmLanguage.json" "../vscode-goodbql/syntaxes/$name.tmLanguage.json"
 done
 
+for name in language-configuration language-configuration-migration; do
+  same "$name.json" "../vscode-goodbql/$name.json"
+done
+
 same goodbql-tree-sitter/src/highlights.scm ../zed-goodbql/languages/goodbql/highlights.scm
 
 for query in highlights injections; do
@@ -41,6 +45,17 @@ for query in highlights injections; do
 done
 
 echo "✓ the extensions have the grammars and queries of this folder"
+
+# A TextMate grammar stands alone, so that of migrations repeats what a type, a text and a number are.
+if command -v jq >/dev/null 2>&1; then
+  for rule in type string number; do
+    [ "$(jq -cS ".repository.$rule" goodbql-textmate/goodbql.tmLanguage.json)" = \
+      "$(jq -cS ".repository.$rule" goodbql-textmate/goodbql-migration.tmLanguage.json)" ] \
+      || fail "the TextMate rule '$rule' differs between schemas and migrations"
+  done
+
+  echo "✓ TextMate grammars agree on types, texts and numbers"
+fi
 
 # 2. Each tree-sitter grammar.js must look like a grammar definition.
 for grammar in goodbql-tree-sitter goodbql-migration-tree-sitter; do
@@ -104,7 +119,13 @@ if command -v tree-sitter >/dev/null 2>&1; then
     || fail "highlights.scm query failed to compile against the grammar"
 
   # Migrations (031). The grammar extends that of schemas and has a scanner of its own for the body of 'sql'.
+  # Editors compile the parser.c that is committed, and a change of the grammar of schemas changes it too.
+  committed="$(mktemp)"
+  cp goodbql-migration-tree-sitter/src/parser.c "$committed"
   ( cd goodbql-migration-tree-sitter && tree-sitter generate >/dev/null )
+  cmp -s "$committed" goodbql-migration-tree-sitter/src/parser.c \
+    || { rm -f "$committed"; fail "goodbql-migration-tree-sitter/src/parser.c was out of date: it is generated again, commit it"; }
+  rm -f "$committed"
 
   # The corpus holds the cases of the compiler's scanner of 'sql' blocks; the highlight tests, what is highlighted
   # again after a mistake and which words are names.
@@ -117,15 +138,22 @@ if command -v tree-sitter >/dev/null 2>&1; then
   }
 
   # Every migration of the repository. The one of the mistakes has to have them, and no other any.
+  migrations=0
+
   while IFS= read -r -d '' source; do
     if [ "$source" = tooling/grammar/fixtures/recovery.goqm ]; then
       ! parse_migration "$REPO_ROOT/$source" || fail "no parse error in $source, which holds mistakes"
     else
       parse_migration "$REPO_ROOT/$source" && echo "  ✓ parsed: $source" || fail "parse errors in $source"
     fi
+
+    migrations=$((migrations + 1))
   done < <(git -C "$REPO_ROOT" ls-files -z '*.goqm' ':!:tooling/grammar/*/test/*')
 
-  big="$(mktemp -t goodbql-big-XXXX).goqm"
+  [ "$migrations" -gt 0 ] || fail "no .goqm file was found in the repository"
+
+  big_folder="$(mktemp -d)"
+  big="$big_folder/big.goqm"
   {
     echo "module big;"
     for i in $(seq 1 2000); do
@@ -134,8 +162,8 @@ if command -v tree-sitter >/dev/null 2>&1; then
   } > "$big"
   parse_migration "$big" \
     && echo "  ✓ parsed large generated migration (2000 entities and sql blocks) without errors" \
-    || { rm -f "$big"; fail "parse errors in large generated migration"; }
-  rm -f "$big"
+    || { rm -rf "$big_folder"; fail "parse errors in large generated migration"; }
+  rm -rf "$big_folder"
 
   ( cd goodbql-migration-tree-sitter && tree-sitter query src/injections.scm \
       "$GRAMMAR_DIR/fixtures/quoting.goqm" >/dev/null 2>&1 ) \

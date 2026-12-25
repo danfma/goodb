@@ -32,7 +32,8 @@ module.exports = grammar(goodbql, {
 
   rules: {
     // The ';' that ends a statement or a change. The compiler goes on without it where a 'sql' block follows, and so
-    // does the highlighting: the body would otherwise be read as GoodbQL.
+    // does the highlighting: the body would otherwise be read as GoodbQL. Only there: a block written where no
+    // statement can stand, as inside the braces of an entity, is an error whose body is not read as SQL.
     _end: $ => choice(';', $._missing_semicolon),
 
     source_file: $ => seq(

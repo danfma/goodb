@@ -20,7 +20,8 @@ the tests of the compiler's scanner. A block for both databases that they would 
 later end, as the compiler does; it says `ORM238` there, and the editor says nothing.
 
 Where the `;` before a `sql` block is missing, the tree-sitter grammar goes on without an error, so that the body is
-still read as SQL. The compiler reports it.
+still read as SQL. The compiler reports it. A block written where no statement can stand, as inside the braces of an
+entity, or one that names an unknown database after a missing `;`, is an error here, and its body may be read as GoodbQL.
 
 ## When to Update the Grammar
 
