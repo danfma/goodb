@@ -1,0 +1,42 @@
+# Feature 027: values that another tool stored in SQLite, in a format of its own.
+module formats;
+
+entity Reading {
+  id: Int { constraint primary; }
+  amount: Decimal?;
+  key: Uuid?;
+  at: DateTime?;
+  day: Date?;
+  hour: Time?;
+  local: LocalDateTime?;
+}
+
+entity Owner {
+  id: Uuid { constraint primary; }
+  pets: Set<Pet>;
+}
+
+entity Pet {
+  id: Int { constraint primary; }
+  owner: Owner;
+}
+
+query reading(id: Int) { from Reading r where r.id == id select r }
+
+query readings_of_amount(amount: Decimal) { from Reading r where r.amount == amount order by r.id asc select r }
+
+query readings_of_key(key: Uuid) { from Reading r where r.key == key order by r.id asc select r }
+
+query readings_at(at: DateTime) { from Reading r where r.at == at order by r.id asc select r }
+
+query readings_of_day(day: Date) { from Reading r where r.day == day order by r.id asc select r }
+
+query readings_of_hour(hour: Time) { from Reading r where r.hour == hour order by r.id asc select r }
+
+query readings_of_local(local: LocalDateTime) { from Reading r where r.local == local order by r.id asc select r }
+
+mutation add_pet(id: Int, of: Uuid) { insert Pet p { p.id = id p.owner = of } }
+
+mutation add_reading(id: Int, amount: Decimal, key: Uuid, at: DateTime, day: Date, hour: Time) {
+  insert Reading r { r.id = id r.amount = amount r.key = key r.at = at r.day = day r.hour = hour }
+}
