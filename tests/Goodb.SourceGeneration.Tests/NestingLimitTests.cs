@@ -227,6 +227,25 @@ public sealed class NestingLimitTests
             .Contains("at most 32 members");
     }
 
+    // The error is where the expression starts, not at what follows it.
+    [Test]
+    [Arguments("(", ") == true")]
+    [Arguments("x.id == 0 ? false : (", ")")]
+    public async Task An_expression_too_high_as_a_whole_is_reported_at_its_start(
+        string open,
+        string close
+    )
+    {
+        var chain = string.Join(" && ", Enumerable.Repeat("x.id == 1", 500));
+        var expression = Repeated(open, 40) + chain + Repeated(close, 40);
+
+        var result = Run($"{Schema}query q() {{ from x in A where\n  {expression}\n select x }}");
+
+        var start = result.Diagnostics[0].Location.GetLineSpan().StartLinePosition;
+
+        await Assert.That((start.Line, start.Character)).IsEqualTo((3, 2));
+    }
+
     // Arrays are all that nests in the JSON of a literal, and any depth of them is read.
     [Test]
     public async Task A_deeply_nested_json_literal_is_read()

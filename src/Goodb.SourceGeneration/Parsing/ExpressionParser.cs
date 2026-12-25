@@ -50,17 +50,18 @@ internal sealed class ExpressionParser(
     /// <summary>Returns the expression, or <see langword="null"/> after reporting why there is none.</summary>
     public Expression? Parse()
     {
+        var start = Current;
         var expression = ParseWhole();
 
         // What is written around a chain adds levels to it that no link counts.
-        return expression is null || expression.Height() <= MaxHeight ? expression : TooHigh();
+        return expression is null || expression.Height() <= MaxHeight ? expression : TooHigh(start);
     }
 
     private Expression? ParseWhole() => inCheck ? ParseOr() : ParseChoice();
 
-    private Expression? TooHigh() =>
+    private Expression? TooHigh(Token at) =>
         Fail(
-            Current,
+            at,
             $"the chain of operations is too long: an expression is at most {MaxHeight} levels deep"
         );
 
@@ -725,7 +726,7 @@ internal sealed class ExpressionParser(
 
         chain = System.Math.Max(start, added) + 1;
 
-        return chain <= MaxHeight ? link : TooHigh();
+        return chain <= MaxHeight ? link : TooHigh(Current);
     }
 
     // Whether the word can only be a name: not a path, and not a value of the language.
