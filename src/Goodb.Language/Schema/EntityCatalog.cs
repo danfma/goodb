@@ -63,46 +63,44 @@ internal sealed class EntityCatalog
         string unitNamespace
     )
     {
-        var declarations = schemas
-            .SelectMany(x => x.Entities, (schema, entity) => (Schema: schema, Entity: entity))
-            .ToList();
+        var files = schemas.ToList();
 
         var homonyms = new HashSet<string>(
-            declarations
+            files
+                .SelectMany(
+                    x => x.Entities,
+                    (schema, entity) => (schema.ModuleName, Entity: entity)
+                )
                 .Where(x => !x.Entity.IsTemplate)
                 .GroupBy(x => x.Entity.Name, System.StringComparer.Ordinal)
-                .Where(x => x.Select(d => d.Schema.ModuleName).Distinct().Count() > 1)
+                .Where(x => x.Select(d => d.ModuleName).Distinct().Count() > 1)
                 .Select(x => x.Key),
             System.StringComparer.Ordinal
         );
 
-        var namespaces = declarations
-            .Select(x => x.Schema)
-            .Distinct()
-            .ToDictionary(x => x, x => config.NamespaceOf(x.FilePath, x.ModuleName));
-
-        // A list reaches the entities of its own file alone.
-        var positions = namespaces.Keys.ToDictionary(
-            x => x,
-            x => ListPosition.ByElement(x.Entities)
-        );
-
-        foreach (var (schema, entity) in declarations)
+        // File by file, so that nothing is looked up by a schema, whose hash is that of all it declares.
+        foreach (var schema in files)
         {
-            var @namespace = namespaces[schema];
+            var @namespace = config.NamespaceOf(schema.FilePath, schema.ModuleName);
 
-            var isInScope = @namespace == unitNamespace && !homonyms.Contains(entity.Name);
+            // A list reaches the entities of its own file alone.
+            var positions = ListPosition.ByElement(schema.Entities);
 
-            Add(
-                schema,
-                entity,
-                isInScope ? entity.Name : $"global::{@namespace}.{entity.Name}",
-                config.Naming
-            );
-
-            if (!entity.IsTemplate && positions[schema].TryGetValue(entity.Name, out var kept))
+            foreach (var entity in schema.Entities)
             {
-                _positions[(schema.ModuleName, entity.Name)] = kept;
+                var isInScope = @namespace == unitNamespace && !homonyms.Contains(entity.Name);
+
+                Add(
+                    schema,
+                    entity,
+                    isInScope ? entity.Name : $"global::{@namespace}.{entity.Name}",
+                    config.Naming
+                );
+
+                if (!entity.IsTemplate && positions.TryGetValue(entity.Name, out var kept))
+                {
+                    _positions[(schema.ModuleName, entity.Name)] = kept;
+                }
             }
         }
     }
