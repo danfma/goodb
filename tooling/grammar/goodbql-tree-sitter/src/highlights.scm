@@ -6,6 +6,14 @@
 ; Generic identifier fallback (aliases, values, references)
 (identifier) @variable
 
+; Members: what follows a dot, and a name that can only be one. A name alone in an expression is a parameter, a `let` or
+; a `with` binding, which only the language server tells apart.
+(member_expression (expression) (identifier) @property)
+(qualified_identifier (identifier) (identifier) @property)
+(shape_field . (expression (identifier) @property) .)
+(shape_field member: (qualified_identifier (identifier) @property))
+(assignment (identifier) @property . ["=" "+=" "-="])
+
 ; Keywords
 [
   "module"
@@ -100,6 +108,7 @@
 (extends_clause (identifier) @type)
 ; A source of one name is an entity; a path is a collection of a row (026).
 (from_clause "in" . (qualified_identifier . (identifier) @type .))
+(join_clause "in" . (identifier) @type)
 (insert_statement "insert" . (identifier) @type)
 (update_statement "update" . (identifier) @type)
 (delete_statement "delete" . (identifier) @type)
