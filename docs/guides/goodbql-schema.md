@@ -404,14 +404,14 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
 
 ## Constraint Names
 
-A constraint takes the name given with `as`. Otherwise the generator names it `{table}_{column}_{kind}`. PostgreSQL keeps
+A constraint takes the name given with `name: "…"` in its annotation. Otherwise the generator names it `{table}_{column}_{kind}`. PostgreSQL keeps
 63 bytes of a name, so a generated name that is longer keeps its beginning and its kind, with a hash of the whole name
-between them. A name given with `as` is used as written, so two that are the same in their first 63 bytes are one name
+between them. A name given with `name:` is used as written, so two that are the same in their first 63 bytes are one name
 and a build error (`ORM032`). The same holds for two columns of an entity, the key of a reference (`owner_id`) among them,
 and for two tables of a module (`ORM013`).
 
 Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. One that repeats
-another is left out. When they say different things it is a build error (`ORM032`), and one of them needs a name with `as`.
+another is left out. When they say different things it is a build error (`ORM032`), and one of them needs a `name:`.
 The generator does not number them, because a number would change with the order of the declarations.
 
 A `unique` over the columns of the key adds nothing, and PostgreSQL keeps one constraint for both, so it is left out. When
@@ -454,7 +454,7 @@ about that member alone, so `@unique(a, b)` or `@primary(a, b)` there is `ORM036
 
 A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
 `ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number (but not a `Decimal` with a `Float` or a `Double`), and
-`String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`. A `check` nests and chains only as far as
+`String` with `Char`. A `Bool` is written as `@check(done)` or `@check(!done)`. A `check` nests and chains only as far as
 any [expression](queries-and-mutations.md#predicates) does.
 
 ## Tables The Build Refuses
