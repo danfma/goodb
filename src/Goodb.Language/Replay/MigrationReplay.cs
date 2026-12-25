@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>What the migrations give.</summary>
 /// <param name="Final">The schema after the last one; only that of a replay without errors is complete.</param>
-/// <param name="Steps">Each statement that was applied, in order.</param>
+/// <param name="Steps">What was applied, in order: see <see cref="ReplayStep"/>.</param>
 /// <param name="Diagnostics">
 /// <c>ORM236</c>, <c>ORM237</c> and the errors of a schema that the replay finds; those of the parser when a file is not
 /// valid, and then nothing was replayed.
@@ -19,21 +19,6 @@ internal sealed record ReplayResult(
     SchemaState Final,
     IReadOnlyList<ReplayStep> Steps,
     IReadOnlyList<DiagnosticInfo> Diagnostics
-);
-
-/// <summary>One statement, and the schema on both sides of it.</summary>
-/// <param name="File">Its migration.</param>
-/// <param name="Statement">
-/// The statement, with the module written in every name of an entity. <c>module x;</c> changes nothing and is no step; a
-/// <c>declare</c> is one step, whose changes make no SQL.
-/// </param>
-/// <param name="Before">The schema that it found, which in the middle of a migration may lack what comes later.</param>
-/// <param name="After">The schema that it left.</param>
-internal sealed record ReplayStep(
-    MigrationFile File,
-    ChangeStatement Statement,
-    SchemaState Before,
-    SchemaState After
 );
 
 /// <summary>
@@ -69,15 +54,15 @@ internal static class MigrationReplay
 
             foreach (var statement in file.Statements)
             {
-                var applied = Apply(migration, statement);
-                var after = database.Snapshot();
+                var log = new StepLog(database, file, state);
 
-                if (applied is not null and not ModuleScope)
+                // A refused statement gives no step, though some of its changes were applied.
+                if (Apply(migration, statement, log) is { } applied)
                 {
-                    steps.Add(new ReplayStep(file, applied, state, after));
+                    steps.AddRange(log.StepsOf(applied));
                 }
 
-                state = after;
+                state = database.Snapshot();
             }
 
             if (migration.Diagnostics.Count == 0)
@@ -97,11 +82,15 @@ internal static class MigrationReplay
     }
 
     // The statement as applied, with its names in full, or null when it was refused.
-    private static ChangeStatement? Apply(ReplayedMigration migration, ChangeStatement statement) =>
+    private static ChangeStatement? Apply(
+        ReplayedMigration migration,
+        ChangeStatement statement,
+        StepLog log
+    ) =>
         statement switch
         {
             ModuleScope scope => Enter(migration, scope),
-            StructuralStatement structural => Change(migration, structural),
+            StructuralStatement structural => Change(migration, structural, log),
             Declare declare => Declared(migration, declare),
             _ => statement,
         };
@@ -118,7 +107,7 @@ internal static class MigrationReplay
         migration.IsDeclared = true;
 
         var changes = statement
-            .Changes.Select(x => Change(migration, x))
+            .Changes.Select(x => Change(migration, x, log: null))
             .OfType<StructuralStatement>()
             .ToArray();
 
@@ -130,9 +119,11 @@ internal static class MigrationReplay
         };
     }
 
+    // The log takes the changes of an 'alter entity' one by one; a 'declare' is one step, and gives none.
     private static StructuralStatement? Change(
         ReplayedMigration migration,
-        StructuralStatement statement
+        StructuralStatement statement,
+        StepLog? log
     )
     {
         if (Qualified(migration, statement) is not { } qualified)
@@ -146,7 +137,7 @@ internal static class MigrationReplay
             AlterModule x => ModuleStatements.Alter(migration, x),
             RenameModule x => ModuleStatements.Rename(migration, x),
             CreateEntity x => EntityStatements.Create(migration, x),
-            AlterEntity x => EntityAlteration.Apply(migration, x),
+            AlterEntity x => EntityAlteration.Apply(migration, x, log),
             RenameEntity x => EntityStatements.Rename(migration, x),
             KeepDeclaration { Kind: DeclarationKind.Module } x => ModuleStatements.Keep(
                 migration,
