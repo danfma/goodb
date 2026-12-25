@@ -33,7 +33,7 @@ internal sealed class ConflictClauseValidator(
 
     private IEnumerable<DiagnosticInfo> Target()
     {
-        var keys = ConflictKeys.Of(_entity);
+        var keys = UniqueKeys.Of(_entity);
 
         var isKey = keys.Any(x =>
             x.Count == conflict.Key.Count

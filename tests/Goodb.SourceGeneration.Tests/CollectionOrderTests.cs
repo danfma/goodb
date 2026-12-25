@@ -109,6 +109,26 @@ public sealed class CollectionOrderTests
         await Assert.That(diagnostics[0]).StartsWith("ORM181 ");
     }
 
+    // The key ends the order, so a key that is itself refused leaves the list with none to read.
+    [Test]
+    [Arguments("@primary(nope) entity Line { order: Order; position: Int; }")]
+    [Arguments("@primary(gone, position) entity Line { order: Order; position: Int; gone: Gone; }")]
+    [Arguments(
+        "@primary(more, position) entity Line { order: Order; position: Int; more: Set<Order>; }"
+    )]
+    public async Task A_list_over_a_refused_key_does_not_stop_the_generator(string line)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module app;\nentity Order {{ @primary id: Long; @order_by(position) items: List<Line>; }}\n{line}",
+            "query read() { from o in Order select o { items: { position } } }"
+        );
+
+        await Assert.That(diagnostics).IsNotEmpty();
+        await Assert
+            .That(diagnostics.Where(x => x.StartsWith("CS8785", StringComparison.Ordinal)))
+            .IsEmpty();
+    }
+
     [Test]
     public async Task A_map_without_a_key_is_refused()
     {
@@ -178,6 +198,7 @@ public sealed class CollectionOrderTests
             @primary(order, sku)
             entity Line { order: Order; sku: Sku; }
             """;
+
         const string Units =
             "query read() { from o in Order select o { items: { sku }, more: { sku } } }";
 
@@ -214,16 +235,19 @@ public sealed class CollectionOrderTests
             .Contains(
                 """array_agg("items"."code" ORDER BY "items"."position" DESC, "items"."id" ASC) AS c0"""
             );
+
         await Assert
             .That(generated)
             .Contains(
                 """array_agg("items"."note" ORDER BY "items"."position" DESC, "items"."id" ASC) AS c1"""
             );
+
         await Assert
             .That(generated)
             .Contains(
                 """json_group_array("items"."code" ORDER BY "items"."position" DESC, "items"."id" ASC)"""
             );
+
         await Assert.That(generated).DoesNotContain("string Position");
         await Assert.That(generated).DoesNotContain("int Position, ");
     }
@@ -251,6 +275,7 @@ public sealed class CollectionOrderTests
             .Contains(
                 "global::System.Collections.Generic.IReadOnlyDictionary<string, ReadResultItems> Items"
             );
+
         await Assert.That(generated).Contains("sealed record ReadResultItems(int Position);");
         await Assert.That(generated).DoesNotContain("array_agg(\"items\".\"code\" ORDER BY");
         await Assert.That(Filled.CompileErrors(schema, Units)).IsEmpty();

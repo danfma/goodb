@@ -8,10 +8,12 @@ namespace Goodb.SourceGeneration.Parsing.Annotations;
 /// <param name="IsArgumentRequired">
 /// Whether one that declares no constraint needs its positional argument. Only <c>@order_by</c> takes a second.
 /// </param>
+/// <param name="Collection">The one kind of collection it goes before, or <see langword="null"/>.</param>
 internal sealed record AnnotationDefinition(
     string Name,
     ConstraintKind? Constraint,
-    bool IsArgumentRequired = false
+    bool IsArgumentRequired = false,
+    ReferenceKind? Collection = null
 );
 
 /// <summary>The annotations of GoodbQL.</summary>
@@ -46,8 +48,8 @@ internal static class AnnotationCatalog
         new(Schema, null, IsArgumentRequired: true),
         new(Generated, null),
         new(Default, null, IsArgumentRequired: true),
-        new(OrderBy, null, IsArgumentRequired: true),
-        new(Key, null, IsArgumentRequired: true),
+        new(OrderBy, null, IsArgumentRequired: true, ReferenceKind.List),
+        new(Key, null, IsArgumentRequired: true, ReferenceKind.Map),
     ];
 
     public static AnnotationDefinition? Find(string name) =>

@@ -28,14 +28,34 @@ internal static class CollectionRules
     /// Whether a statement can read the collection, which one over a refused declaration cannot: its problem is
     /// already reported with the schema.
     /// </summary>
-    public static bool CanBeRead(ReferenceModel collection, EntityModel element) =>
+    /// <param name="collection">The collection.</param>
+    /// <param name="element">The entity of its elements.</param>
+    /// <param name="hasTarget">Whether a reference of the element points to an entity.</param>
+    public static bool CanBeRead(
+        ReferenceModel collection,
+        EntityModel element,
+        System.Func<ReferenceModel, bool> hasTarget
+    ) =>
         collection.Kind switch
         {
-            ReferenceKind.List => !OrderProblems(collection, element).Any(),
-            ReferenceKind.Map => !KeyProblems(collection, element).Any()
-                && collection.Key!.Member.Length > 0,
+            // The key of the element ends the order, so it has to be one that can be written.
+            ReferenceKind.List => collection.Order is not null
+                && !OrderProblems(collection, element).Any()
+                && EntityColumns
+                    .KeyMemberNames(element)
+                    .All(name => IsColumn(name, element, hasTarget)),
+            ReferenceKind.Map => collection.Key is not null
+                && !KeyProblems(collection, element).Any(),
             _ => true,
         };
+
+    private static bool IsColumn(
+        string name,
+        EntityModel element,
+        System.Func<ReferenceModel, bool> hasTarget
+    ) =>
+        element.Properties.Any(x => x.Name == name)
+        || EntityColumns.ToOne(element).Any(x => x.Name == name && hasTarget(x));
 
     private static IEnumerable<DiagnosticInfo> Of(
         EntityModel owner,
@@ -81,6 +101,12 @@ internal static class CollectionRules
     {
         if (collection.Order is not { } order)
         {
+            // One that was written and refused is reported once, not as missing too.
+            if (collection.IsAnnotationRefused)
+            {
+                yield break;
+            }
+
             yield return Report(
                 DiagnosticDescriptors.ListWithoutOrder,
                 collection.NameLocation,
@@ -132,9 +158,7 @@ internal static class CollectionRules
 
         var type = GoodbType.From(member.DslType);
 
-        return type.IsSortable && type != GoodbType.Bool
-            ? null
-            : $"'{name}' is a {type.Name}, which has no order here";
+        return type.CanOrderList ? null : $"'{name}' is a {type.Name}, which has no order here";
     }
 
     private static string MissingMemberProblem(string name, EntityModel element) =>
@@ -163,6 +187,11 @@ internal static class CollectionRules
 
         if (collection.Key is not { } key)
         {
+            if (collection.IsAnnotationRefused)
+            {
+                yield break;
+            }
+
             yield return Report(
                 DiagnosticDescriptors.MapWithoutKey,
                 collection.NameLocation,
@@ -174,8 +203,7 @@ internal static class CollectionRules
             yield break;
         }
 
-        // A refused '@key' names no member.
-        if (key.Member.Length > 0 && KeyMemberProblem(key.Member, keyType, element) is { } problem)
+        if (KeyMemberProblem(key.Member, keyType, element) is { } problem)
         {
             yield return Report(
                 DiagnosticDescriptors.UnusableKeyMember,
@@ -213,15 +241,17 @@ internal static class CollectionRules
     )
     {
         var backlinks = Backlinks.Of(element, owner);
-        var member = collection.Key!.Member;
 
-        if (backlinks.Count != 1 || member.Length == 0)
+        // Without a key there is nothing to share, and that is already reported.
+        if (backlinks.Count != 1 || collection.Key is not { Member: var member })
         {
             return null;
         }
 
         var reference = backlinks[0].Name;
-        var isUnique = UniqueSets(element).Any(set => set.All(x => x == member || x == reference));
+        var isUnique = UniqueKeys
+            .Of(element)
+            .Any(key => key.All(x => x == member || x == reference));
 
         return isUnique
             ? null
@@ -234,22 +264,6 @@ internal static class CollectionRules
                 element.Name
             );
     }
-
-    private static IEnumerable<IReadOnlyList<string>> UniqueSets(EntityModel element)
-    {
-        var members = element
-            .Properties.Where(x => x.Constraints.Any(c => IsUnique(c.Kind)))
-            .Select(x => (IReadOnlyList<string>)[x.Name]);
-
-        var declared = element
-            .Constraints.Where(x => IsUnique(x.Kind) && x.Targets.Count > 0)
-            .Select(x => (IReadOnlyList<string>)[.. x.Targets]);
-
-        return members.Concat(declared);
-    }
-
-    private static bool IsUnique(ConstraintKind kind) =>
-        kind is ConstraintKind.Primary or ConstraintKind.Unique;
 
     // What the message of a List without an order shows: the key, which always orders, or else some member.
     private static string ExampleMember(EntityModel element) =>

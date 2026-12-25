@@ -4,8 +4,11 @@ using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
 
-/// <summary>The keys of an entity that an insert can conflict on: the primary key and each unique constraint.</summary>
-internal static class ConflictKeys
+/// <summary>
+/// The sets of members that no two rows of an entity share: the primary key and each unique constraint. An insert can
+/// conflict on them, and a map takes its key from them.
+/// </summary>
+internal static class UniqueKeys
 {
     /// <summary>Each key as the names of its members and references, the primary key first.</summary>
     public static IReadOnlyList<IReadOnlyList<string>> Of(EntityModel entity)

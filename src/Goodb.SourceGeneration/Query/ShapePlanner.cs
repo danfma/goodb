@@ -190,8 +190,8 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
 
         var result =
             reference.Kind == ReferenceKind.Map
-                ? Map(type, construct, reference, element, elementColumns)
-                : List(type, construct);
+                ? MapResult(type, construct, reference, element, elementColumns)
+                : ListResult(type, construct);
 
         var collection = new CollectionItem(
             source,
@@ -200,7 +200,10 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             [belongsToOwner]
         )
         {
-            OrderBy = reference.Kind == ReferenceKind.List ? OrderOf(reference, element) : [],
+            OrderBy =
+                reference.Kind == ReferenceKind.List
+                    ? new ListOrder(target, source.Alias, convention, entities).Of(reference)
+                    : [],
         };
 
         var readerMethod = MethodScope.CollectionReaderPrefix + type;
@@ -209,7 +212,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         return (result.Type, columns.ReadCollection(collection, readerMethod));
     }
 
-    private static CollectionResult List(string type, string construct) =>
+    private static CollectionResult ListResult(string type, string construct) =>
         new(
             $"{ReadOnlyList}<{type}>",
             $"new {type}[column0.Length]",
@@ -218,7 +221,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
         );
 
     // The key is read before the reader is written, since it may select one more column.
-    private CollectionResult Map(
+    private CollectionResult MapResult(
         string type,
         string construct,
         ReferenceModel reference,
@@ -236,46 +239,6 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
             $"new {Dictionary}{arguments}(column0.Length)",
             "column0.Length",
             $"elements.Add({key}, {construct});"
-        );
-    }
-
-    // The order a List declares, ended by the key of the element so that no two elements compare as equal.
-    private IReadOnlyList<SqlOrderExpr> OrderOf(ReferenceModel reference, Owner element)
-    {
-        var members = reference.Order!.Members;
-
-        var declared = members.Select(x => OrderTerm(element, x.Name, x.Descending));
-
-        var keys = EntityColumns
-            .KeyMemberNames(element.Entity.Model)
-            .Where(name => members.All(x => x.Name != name))
-            .Select(name => OrderTerm(element, name, descending: false));
-
-        return [.. declared, .. keys];
-    }
-
-    // A member of a key may be a reference, whose column holds the key of its target.
-    private SqlOrderExpr OrderTerm(Owner element, string name, bool descending)
-    {
-        var model = element.Entity.Model;
-
-        if (model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
-        {
-            return new SqlOrderExpr(
-                ColumnOf(element, property),
-                descending,
-                GoodbType.From(property.DslType),
-                property.IsNullable
-            );
-        }
-
-        var reference = model.References.First(x => x.Name == name);
-
-        return new SqlOrderExpr(
-            new ColumnExpr(element.Alias, EntityColumns.ForeignKeyColumn(reference, convention)),
-            descending,
-            GoodbType.From(entities.Target(element.Entity, reference)!.KeyType),
-            !reference.IsRequired
         );
     }
 

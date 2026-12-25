@@ -188,17 +188,20 @@ internal sealed record ReferenceModel(
     LocationInfo? NameLocation = null
 )
 {
-    /// <summary>The <c>@order_by</c> of a <c>List</c>; null without one, and without members when it is refused.</summary>
+    /// <summary>The <c>@order_by</c> of a <c>List</c>; null without one.</summary>
     public CollectionOrder? Order { get; init; }
 
-    /// <summary>The <c>@key</c> of a <c>Map</c>; null without one, and without a member when it is refused.</summary>
+    /// <summary>The <c>@key</c> of a <c>Map</c>; null without one.</summary>
     public MapKey? Key { get; init; }
+
+    /// <summary>Whether the <c>@order_by</c> or the <c>@key</c> it needs was written and refused.</summary>
+    public bool IsAnnotationRefused { get; init; }
 }
 
 /// <summary>The order of a <c>List</c>.</summary>
 /// <param name="Members">The members of the element, the first deciding first.</param>
 /// <param name="Location">Where the annotation stands.</param>
-internal sealed record CollectionOrder(EquatableArray<OrderMember> Members, LocationInfo? Location);
+internal sealed record CollectionOrder(EquatableArray<OrderMember> Members, LocationInfo Location);
 
 /// <summary>One member of <c>@order_by</c>.</summary>
 /// <param name="Name">The member of the element.</param>
@@ -208,4 +211,4 @@ internal sealed record OrderMember(string Name, bool Descending);
 /// <summary>The key of a <c>Map</c>.</summary>
 /// <param name="Member">The member of the element.</param>
 /// <param name="Location">Where the annotation stands.</param>
-internal sealed record MapKey(string Member, LocationInfo? Location);
+internal sealed record MapKey(string Member, LocationInfo Location);

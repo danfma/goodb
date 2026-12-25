@@ -92,7 +92,13 @@ internal sealed class ShapeValidator(
             return Report(DiagnosticDescriptors.NestedShapeCollection, node.Name);
         }
 
-        if (!CollectionRules.CanBeRead(reference, target.Model))
+        if (
+            !CollectionRules.CanBeRead(
+                reference,
+                target.Model,
+                x => entities.Target(target, x) is not null
+            )
+        )
         {
             return false;
         }
