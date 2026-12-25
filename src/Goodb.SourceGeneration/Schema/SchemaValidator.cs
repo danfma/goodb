@@ -56,6 +56,9 @@ internal static class SchemaValidator
         ValidateConstraintNames(entities, diagnostics);
 
         diagnostics.AddRange(entities.Where(x => !x.IsAbstract).SelectMany(UnusableTypeName));
+        diagnostics.AddRange(
+            entities.Where(x => !x.IsAbstract).SelectMany(TableShapeRules.Problems)
+        );
 
         // An abstract entity emits no type; what it declares is a member of each entity that extends it.
         diagnostics.AddRange(
@@ -183,9 +186,7 @@ internal static class SchemaValidator
                     diagnostics.AddRange(ConstraintArguments.ValueProblems(c, p));
                 }
 
-                CheckMemberRefs(c, entity.Name, members, diagnostics);
-                CheckComparedMembers(c, entity.Name, members, diagnostics);
-                CheckLiterals(c, p, members, diagnostics);
+                ValidateOperands(c, entity.Name, p, members, diagnostics);
             }
 
             foreach (var a in p.Annotations)
@@ -234,9 +235,7 @@ internal static class SchemaValidator
                 }
             }
 
-            CheckMemberRefs(c, entity.Name, members, diagnostics);
-            CheckComparedMembers(c, entity.Name, members, diagnostics);
-            CheckLiterals(c, member: null, members, diagnostics);
+            ValidateOperands(c, entity.Name, member: null, members, diagnostics);
         }
 
         foreach (var a in entity.References.SelectMany(x => x.Annotations))
@@ -263,10 +262,7 @@ internal static class SchemaValidator
             _ => "remove it",
         };
 
-        return Ignored(
-            constraint,
-            $"constraint '{name}' of a member takes no 'on (…)'; {advice}"
-        );
+        return Ignored(constraint, $"constraint '{name}' of a member takes no 'on (…)'; {advice}");
     }
 
     // Only these have a lowering at the level of the entity; any other one would have no effect.
@@ -292,6 +288,38 @@ internal static class SchemaValidator
             constraint.Location,
             new EquatableArray<string>([problem])
         );
+
+    // What a constraint compares, one operand at a time, and then, when each is fine, its check as a whole.
+    private static void ValidateOperands(
+        ConstraintModel constraint,
+        string entity,
+        PropertyModel? member,
+        IReadOnlyList<PropertyModel> members,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var reported = diagnostics.Count;
+
+        CheckMemberRefs(constraint, entity, members, diagnostics);
+        CheckComparedMembers(constraint, entity, members, diagnostics);
+        CheckLiterals(constraint, member, members, diagnostics);
+
+        if (
+            constraint.Kind == ConstraintKind.Check
+            && constraint.CheckTokens.Count > 0
+            && diagnostics.Count == reported
+            && CheckCondition.Problem(constraint.CheckTokens, members) is { } problem
+        )
+        {
+            diagnostics.Add(
+                new DiagnosticInfo(
+                    DiagnosticDescriptors.UnrunnableCheck,
+                    constraint.Location,
+                    new EquatableArray<string>([entity, problem])
+                )
+            );
+        }
+    }
 
     // Every member a check names is an operand of a comparison: the expression has neither functions nor null.
     private static void CheckMemberRefs(
@@ -588,9 +616,10 @@ internal static class SchemaValidator
             or ConstraintKind.MaxExclusive
             or ConstraintKind.MinExclusive
             or ConstraintKind.Range => IsOrderedType(dslType),
-            ConstraintKind.Primary or ConstraintKind.Concurrency => ValueComparison.CanIdentify(
-                dslType
-            ),
+            ConstraintKind.Primary => ValueComparison.CanIdentify(dslType),
+            // The column starts at 0, which no other type takes on PostgreSQL.
+            ConstraintKind.Concurrency => ValueComparison.IsNumber(dslType)
+                || ValueComparison.IsText(dslType),
             // CheckMemberRefs looks at the operators of the expression.
             ConstraintKind.Check => true,
             // unique/one_of compare the member's value.

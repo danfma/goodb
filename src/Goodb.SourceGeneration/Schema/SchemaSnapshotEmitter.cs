@@ -131,9 +131,9 @@ internal static class SchemaSnapshotEmitter
 
     private static string Bool(bool b) => b ? "true" : "false";
 
-    private static string Str(string value) => "\"" + Escape(value) + "\"";
+    // A literal of a constraint may hold a line break, which a C# string writes escaped.
+    private static string Str(string value) =>
+        Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, quote: true);
 
     private static string NullableStr(string? value) => value is null ? "null" : Str(value);
-
-    private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 }

@@ -1006,10 +1006,7 @@ internal static class QueryEmitter
                 );
 
                 return new ExpressionItem(
-                    new ColumnExpr(
-                        ownerAlias,
-                        EntityColumns.ValueColumn(terminal, convention)
-                    )
+                    new ColumnExpr(ownerAlias, EntityColumns.ValueColumn(terminal, convention))
                 );
             })
             .ToList();

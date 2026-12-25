@@ -697,6 +697,36 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A check is not an expression that both databases run alike.</summary>
+    public static readonly DiagnosticDescriptor UnrunnableCheck = new(
+        id: "ORM132",
+        title: "Check that a database cannot run",
+        messageFormat: "A check of '{0}' cannot run on both databases: {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two tables or constraints of one module would have one name in the database.</summary>
+    public static readonly DiagnosticDescriptor RepeatedRelationName = new(
+        id: "ORM032",
+        title: "Duplicate constraint name",
+        messageFormat: "'{0}' would name both {1} and {2} in the database; name a constraint with 'as'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A concrete entity has no value and no reference to one entity.</summary>
+    public static readonly DiagnosticDescriptor EntityWithoutColumn = new(
+        id: "ORM133",
+        title: "Entity without a column",
+        messageFormat: "Entity '{0}' has no column, and SQLite creates no table without one; give it a member, such as an id",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A reference or a collection targets an abstract entity, which has no table.</summary>
     public static readonly DiagnosticDescriptor AbstractReferenceTarget = new(
         id: "ORM096",

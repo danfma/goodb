@@ -224,11 +224,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     }
 
     private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
-        new(
-            owner.Alias,
-            EntityColumns.ValueColumn(property, convention),
-            property.DslType
-        );
+        new(owner.Alias, EntityColumns.ValueColumn(property, convention), property.DslType);
 
     /// <summary>The entity a level of the shape reads from, under its alias.</summary>
     private sealed record Owner(CatalogEntity Entity, string Alias, bool IsRoot, bool MayBeAbsent);

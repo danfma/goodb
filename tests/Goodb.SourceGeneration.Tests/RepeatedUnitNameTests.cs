@@ -47,7 +47,9 @@ public sealed class RepeatedUnitNameTests
         var diagnostics = Diagnostics(unit);
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM130"]);
-        await Assert.That(diagnostics[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture)).Contains($"'{name}' is already {first}");
+        await Assert
+            .That(diagnostics[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture))
+            .Contains($"'{name}' is already {first}");
 
         // The column of the second declaration.
         var second =
@@ -73,7 +75,9 @@ public sealed class RepeatedUnitNameTests
         await Assert.That(errors).IsEmpty();
     }
 
-    private static System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics(string unit) =>
+    private static System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics(
+        string unit
+    ) =>
         GeneratorTestHarness
             .CreateDriver(new TestAdditionalText("schema/app.goql", Schema + unit))
             .RunGenerators(CSharpCompilation.Create("Tests"))

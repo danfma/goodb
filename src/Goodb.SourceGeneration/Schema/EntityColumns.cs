@@ -125,9 +125,7 @@ internal static class EntityColumns
     /// <summary>Value-column database names (declaration order) followed by the to-one FK columns.</summary>
     internal static List<string> SelectColumnNames(EntityModel entity, NamingConvention convention)
     {
-        var names = entity
-            .Properties.Select(x => ValueColumn(x, convention))
-            .ToList();
+        var names = entity.Properties.Select(x => ValueColumn(x, convention)).ToList();
         names.AddRange(ToOne(entity).Select(r => ForeignKeyColumn(r, convention)));
         return names;
     }

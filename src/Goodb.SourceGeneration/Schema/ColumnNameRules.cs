@@ -17,10 +17,7 @@ internal static class ColumnNameRules
     )
     {
         var values = entity.Properties.Select(x =>
-            (
-                Column: EntityColumns.ValueColumn(x, convention),
-                Location: x.NameLocation
-            )
+            (Column: EntityColumns.ValueColumn(x, convention), Location: x.NameLocation)
         );
 
         var references = EntityColumns
@@ -67,15 +64,13 @@ internal static class ColumnNameRules
             );
 
         // In the order they are written, so that the second of two members is the one reported.
-        var members = values
-            .Concat(references)
-            .OrderBy(x => x.Location?.TextSpan.Start ?? 0);
+        var members = values.Concat(references).OrderBy(x => x.Location?.TextSpan.Start ?? 0);
 
         var seen = new Dictionary<string, string>(SqliteNameComparer.Instance);
 
         foreach (var (member, column, location) in members)
         {
-            if (seen.TryGetValue(column, out var firstMember))
+            if (seen.TryGetValue(ConstraintNames.AsStored(column), out var firstMember))
             {
                 yield return new DiagnosticInfo(
                     DiagnosticDescriptors.NameCollision,
@@ -85,7 +80,7 @@ internal static class ColumnNameRules
             }
             else
             {
-                seen[column] = member;
+                seen[ConstraintNames.AsStored(column)] = member;
             }
         }
     }

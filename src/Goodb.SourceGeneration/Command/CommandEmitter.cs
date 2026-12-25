@@ -910,10 +910,7 @@ internal static class CommandEmitter
         var keyType = entities.Target(root, reference)!.KeyType;
 
         return (
-            EntityColumns.ForeignKeyColumn(
-                reference,
-                convention
-            ),
+            EntityColumns.ForeignKeyColumn(reference, convention),
             BuildValue(assignment.Value, keyType, dslType: null, ref p, binds)
         );
     }
