@@ -539,9 +539,11 @@ internal sealed class ExpressionParser(
                 return new ParameterExpression(token.Text, Take());
             case TokenKind.String:
                 return new LiteralExpression(LiteralKind.Text, decodeText(token.Text), Take());
-            case TokenKind.Number or TokenKind.MalformedNumber:
+            case TokenKind.Number
+            or TokenKind.MalformedNumber
+            or TokenKind.ExponentNumber when IsNumberHere(token):
                 return new LiteralExpression(LiteralKind.Number, token.Text, Take());
-            case TokenKind.Minus when Next.IsNumber:
+            case TokenKind.Minus when IsNumberHere(Next):
                 var number = Next;
                 Position += 2;
 
@@ -675,6 +677,10 @@ internal sealed class ExpressionParser(
 
         return null;
     }
+
+    // A unit takes no number with an exponent; a check does.
+    private bool IsNumberHere(Token token) =>
+        token.IsNumber && (inCheck || token.Kind != TokenKind.ExponentNumber);
 
     private static ArithmeticOperator? AdditiveAt(Token token) =>
         token.Kind switch

@@ -218,4 +218,49 @@ public sealed class ConstraintDiagnosticsTests
         );
         await Assert.That(ids).Contains("ORM106");
     }
+
+    [Test]
+    [Arguments("", "@max(1e3) n: Double;")]
+    [Arguments("", "@range(-1.5E+3, 2.5e-3) n: Double;")]
+    [Arguments("", "@one_of(-1e1, 2E2) n: Int;")]
+    [Arguments("@check(n > -1e-3 && n < 1E3)", "n: Float;")]
+    public async Task A_number_with_an_exponent_is_a_number_of_a_constraint(
+        string annotation,
+        string member
+    )
+    {
+        var ids = DiagnosticIds(
+            $"module d;\n{annotation} entity E {{ @primary id: Int; {member} }}"
+        );
+
+        await Assert.That(ids).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("@max(1e) n: Double;", "ORM001")]
+    [Arguments("@max(1.e3) n: Double;", "ORM001")]
+    [Arguments("@max(1e+) n: Double;", "ORM001")]
+    [Arguments("@max(1e400) n: Double;", "ORM058")]
+    [Arguments("@max_length(1e2) n: String;", "ORM118")]
+    public async Task A_number_with_an_exponent_that_no_constraint_takes_is_refused(
+        string member,
+        string id
+    )
+    {
+        var ids = DiagnosticIds($"module d;\nentity E {{ @primary id: Int; {member} }}");
+
+        await Assert.That(ids).Contains(id);
+    }
+
+    // Units are another matter: they never took one.
+    [Test]
+    [Arguments("query big() { from e in E where e.n > 1e3 select e }")]
+    [Arguments("query big() { from e in E where e.n > -1e3 select e }")]
+    [Arguments("mutation raise(id: Int) { update E e where e.id == id set { e.n = 1e3 } }")]
+    public async Task A_number_with_an_exponent_is_still_no_value_of_a_unit(string unit)
+    {
+        var ids = DiagnosticIds("module d;\nentity E { @primary id: Int; n: Double; }\n" + unit);
+
+        await Assert.That(ids).Contains("ORM001");
+    }
 }

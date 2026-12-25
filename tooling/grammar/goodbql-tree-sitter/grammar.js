@@ -343,7 +343,7 @@ module.exports = grammar({
     identifier: $ => /[a-zA-Z_][a-zA-Z0-9_]*/,
 
     string_literal: $ => token(seq('"', repeat(choice(/[^"\\]/, /\\./)), '"')),
-    number_literal: $ => /\d+(\.\d+)?/,
+    number_literal: $ => /\d+(\.\d+)?([eE][+-]?\d+)?/,
     boolean_literal: $ => choice('true', 'false'),
 
     comment: $ => token(choice(

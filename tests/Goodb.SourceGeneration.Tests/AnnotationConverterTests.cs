@@ -54,6 +54,15 @@ public sealed class AnnotationConverterTests
         "entity E { @primary id: Int; c: String { constraint regex(\"a\\\"b\"); } }",
         "entity E { @primary id: Int; @regex(\"a\\\"b\") c: String; }"
     )]
+    // A number with an exponent is one number, with the sign that is in front of it or of its exponent.
+    [Arguments(
+        "entity E { n: Double { constraint range(min = -1.5E+3, max = 1e3); } }",
+        "entity E { @range(-1.5E+3, 1e3) n: Double; }"
+    )]
+    [Arguments(
+        "entity E { n: Int { constraint one_of(-1e1, 2E2); } r: Double { constraint max(2.5e-3); } }",
+        "entity E { @one_of(-1e1, 2E2) n: Int; @max(2.5e-3) r: Double; }"
+    )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
         var (exitCode, converted) = Convert("schema.goql", old);
