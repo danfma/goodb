@@ -3,6 +3,7 @@ grammar = "goodbql_migration"
 
 path_suffixes = ["goqm"]
 line_comments = ["# ", "// "]
+block_comment = ["/* ", " */"]
 
 tab_size = 2
 hard_tabs = false
