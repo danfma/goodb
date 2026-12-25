@@ -49,6 +49,10 @@ fixed at build time, one text per dialect.
 - **FR-007**: `Decimal` arithmetic MUST give the same digits on both databases. `+ - * %` are exact. `/` is rounded to **12 decimal places**,
   half away from zero. SQLite computes it with functions that the provider registers on every connection (`goodb_decimal_add`, `_sub`,
   `_mul`, `_div`, `_mod`, `_neg`, `_fit`), because its own operators would use floating point.
+- **FR-007b**: A whole number compared with a `Decimal` MUST be compared exactly, as C# does after converting it, on both databases and
+  wherever a comparison is written: members, parameters, literals, lists, `min`, `max`, `check`, `update` and `delete`. SQLite would turn
+  a `Decimal` into floating point beside an integer column, so the generated SQL makes the whole number a text there. An equality with a
+  column still narrows the rows with the column's index. A range comparison of an integer column with a `Decimal` does not use one.
 - **FR-007a**: A computed `Decimal` that a statement stores or returns is rounded, only when it has more, to **28 significant digits** (at
   most 28 places), half away from zero, on both databases: it is what a `decimal` holds, and Npgsql cannot read a longer `numeric`. A value
   computed inside a comparison or a sort key keeps every digit.

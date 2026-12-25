@@ -179,3 +179,125 @@ query squares_apart() {
 mutation delete_tenfold_negative() {
   delete Magnitude m where m.d * 10 < 0
 }
+
+# Whole numbers compared with a Decimal.
+entity Tally {
+  id: Int { constraint primary; }
+  u8: Byte;
+  n: Int;
+  l: Long;
+  d: Decimal;
+}
+
+mutation add_tally(@id: Int, @n: Int, @d: Decimal) {
+  insert Tally t {
+    t.id = @id
+    t.u8 = 1
+    t.n = @n
+    t.l = 1
+    t.d = @d
+  }
+}
+
+query tallies_equal() {
+  from t in Tally
+  where t.n == t.d
+  order by t.id
+  select t
+}
+
+query tallies_above() {
+  from t in Tally
+  where t.d > t.n
+  order by t.id
+  select t
+}
+
+query tallies_of(@x: Decimal) {
+  from t in Tally
+  where t.n == @x
+  order by t.id
+  select t
+}
+
+query tallies_not_of(@x: Decimal) {
+  from t in Tally
+  where @x != t.n
+  order by t.id
+  select t
+}
+
+query tallies_below(@x: Decimal) {
+  from t in Tally
+  where t.n < @x
+  order by t.id
+  select t
+}
+
+query short_and_long_tallies_of(@x: Decimal) {
+  from t in Tally
+  where t.u8 == @x || t.l == @x
+  order by t.id
+  select t
+}
+
+query tallies_in(@x: List<Decimal>) {
+  from t in Tally
+  where t.n in @x
+  order by t.id
+  select t
+}
+
+query tallies_outside(@x: List<Decimal>) {
+  from t in Tally
+  where t.n not in @x
+  order by t.id
+  select t
+}
+
+query tallies_of_optional(@values: List<Decimal>, @x: optional Decimal) {
+  from t in Tally
+  where t.n == @x when @x
+  where t.n in @values
+  order by t.id
+  select t
+}
+
+query tally_flags(@x: Decimal) {
+  from t in Tally
+  order by t.id
+  select { id = t.id, is_it = t.n == @x, is_one = (t.n + 0) == t.d, unlike = !(t.n == @x) }
+}
+
+mutation raise_tallies(@x: Decimal) {
+  update Tally t
+  where t.n == @x
+  set { t.u8 = 2 }
+}
+
+mutation delete_tallies(@x: Decimal) {
+  delete Tally t where t.n == @x
+}
+
+# The same comparisons in the constraints of the database.
+entity Quota {
+  id: Int { constraint primary; }
+  used: Int;
+  allowed: Decimal;
+  floor: Int { constraint min(1.00000000000000000001); }
+  ceiling: Int { constraint max(4.99999999999999999999); }
+  level: Int { constraint range(0.99999999999999999999, 3.00000000000000000001); }
+
+  constraint check (allowed > used);
+}
+
+mutation add_quota(@id: Int, @used: Int, @allowed: Decimal, @floor: Int, @ceiling: Int, @level: Int) {
+  insert Quota q {
+    q.id = @id
+    q.used = @used
+    q.allowed = @allowed
+    q.floor = @floor
+    q.ceiling = @ceiling
+    q.level = @level
+  }
+}

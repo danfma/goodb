@@ -22,6 +22,7 @@ internal static class CheckSqlWriter
             DateExpr x => DateLiteral.Sql(x.Date),
             TimeExpr x => TimeLiteral.Sql(x.Ticks),
             GroupExpr x => "( " + Write(x.Inner) + " )",
+            ComparedWholeExpr x => AsNumber(Write(x.Operand), x.To),
             NotExpr x => "NOT " + Write(x.Operand),
             LogicalExpr x => Write(x.Left)
                 + (x.Operator == LogicalOperator.And ? " AND " : " OR ")
@@ -41,6 +42,15 @@ internal static class CheckSqlWriter
                 $"A check cannot hold {expression.GetType().Name}."
             ),
         };
+
+    /// <summary>
+    /// A whole number compared as <paramref name="type"/>. PostgreSQL compares it exactly either way; SQLite has to
+    /// be told, so its renderers rewrite this form.
+    /// </summary>
+    public static string AsNumber(string sql, GoodbType type) =>
+        type == GoodbType.Decimal
+            ? "CAST(" + sql + " AS numeric)"
+            : throw new System.NotSupportedException($"A check cannot compare as {type}.");
 
     private static string Literal(LiteralExpr literal) =>
         literal.Kind switch

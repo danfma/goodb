@@ -208,4 +208,25 @@ public sealed class RendererTests
 
         await Assert.That(sql).Contains($"\"at\" >= {stored})");
     }
+
+    [Test]
+    public async Task Sqlite_check_compares_a_whole_number_with_a_decimal_as_text()
+    {
+        var constraint = new ConstraintSnapshot(
+            ConstraintSnapshotKind.Check,
+            "t_d_check",
+            ["d"],
+            "\"d\" > CAST(\"n\" AS numeric) AND \"s\" <> 'CAST(\"n\" AS numeric)'"
+        );
+
+        var sql = Sqlite.Render(
+            new CreateTableOperation(Fixtures.Table("s", "t", [], [constraint]))
+        );
+
+        await Assert
+            .That(sql)
+            .Contains(
+                "\"d\" > CAST(\"n\" AS TEXT) COLLATE goodb_decimal AND \"s\" <> 'CAST(\"n\" AS numeric)')"
+            );
+    }
 }

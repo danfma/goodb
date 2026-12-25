@@ -54,12 +54,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// </summary>
     protected virtual string RenderOperand(string sql, GoodbType type) => sql;
 
-    /// <summary>
-    /// Writes a value of <paramref name="valueType"/> that has no column behind it (a parameter, or the items of a
-    /// list) where it is compared as <paramref name="type"/>. A dialect whose database does not convert between the
-    /// two by itself does it here (default: nothing to do).
-    /// </summary>
-    protected virtual string ConvertValue(string sql, GoodbType valueType, GoodbType type) => sql;
+    /// <summary>Writes a whole number, already written, as the database has to be given it to compare it exactly.</summary>
+    protected virtual string RenderComparedWhole(string sql, ComparedWholeExpr whole) =>
+        whole.IsComputed ? RenderCast(sql, whole.From, whole.To) : sql;
 
     /// <summary>
     /// The query that returns a row when a table exists; empty for a dialect that declares foreign keys in
@@ -67,15 +64,27 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
     /// </summary>
     protected abstract string RenderTableExists(TableExistsStatement exists);
 
-    private string RenderCompared(SqlExpr operand, GoodbType type, bool numbered)
-    {
-        var sql = RenderExpr(operand, numbered);
+    /// <summary>Writes a comparison, without what keeps it apart from the expression around it.</summary>
+    protected virtual string RenderComparison(ComparisonExpr comparison, bool numbered) =>
+        RenderCompared(comparison.Left, comparison.Type, numbered)
+        + " "
+        + SqlOperator.Of(comparison.Operator)
+        + " "
+        + RenderCompared(comparison.Right, comparison.Type, numbered);
 
-        return RenderOperand(
-            BoundIn(operand) is { } bound ? ConvertValue(sql, bound.Type, type) : sql,
-            type
+    /// <summary>Writes the membership of a value in the list bound as one parameter.</summary>
+    protected virtual string RenderMembership(InListExpr membership, bool numbered) =>
+        RenderInList(
+            RenderCompared(membership.Operand, membership.Type, numbered),
+            numbered ? Placeholder(membership.List.Index) : Marked(membership.List.Index),
+            membership.Negated,
+            membership.List.Type,
+            membership.Type
         );
-    }
+
+    /// <summary>Writes one side of a comparison made as <paramref name="type"/>.</summary>
+    protected string RenderCompared(SqlExpr operand, GoodbType type, bool numbered) =>
+        RenderOperand(RenderExpr(operand, numbered), type);
 
     /// <summary>
     /// Keeps what a dialect writes to compare as <paramref name="type"/> from deciding how the expression around it
@@ -550,11 +559,8 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
             ColumnExpr c => Quote(c.Alias!) + "." + Quote(c.Column),
             ParamExpr p => (numbered ? Placeholder(p.Index) : Marked(p.Index))
                 + ParameterCast(p.Type),
-            ComparisonExpr c => RenderCompared(c.Left, c.Type, numbered)
-                + " "
-                + SqlOperator.Of(c.Operator)
-                + " "
-                + RenderCompared(c.Right, c.Type, numbered),
+            ComparisonExpr c => RenderComparison(c, numbered),
+            ComparedWholeExpr w => RenderComparedWhole(RenderExpr(w.Operand, numbered), w),
             LogicalExpr l => RenderLogical(l, x => RenderExpr(x, numbered)),
             NotExpr n => "NOT " + RenderExpr(n.Operand, numbered),
             GroupExpr g => "(" + RenderExpr(g.Inner, numbered) + ")",
@@ -587,13 +593,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + ")",
             ExistsExpr x => RenderExists(x, numbered),
             InExpr x => RenderIn(x, numbered),
-            InListExpr x => RenderInList(
-                RenderCompared(x.Operand, x.Type, numbered),
-                numbered ? Placeholder(x.List.Index) : Marked(x.List.Index),
-                x.Negated,
-                x.List.Type,
-                x.Type
-            ),
+            InListExpr x => RenderMembership(x, numbered),
             IsNullExpr n => RenderExpr(n.Operand, numbered)
                 + (n.Negated ? " IS NOT NULL" : " IS NULL"),
             _ => throw new System.NotSupportedException(
@@ -693,16 +693,7 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         GoodbType type
     );
 
-    // Parentheses change nothing about the value they hold.
-    private static ParamExpr? BoundIn(SqlExpr operand) =>
-        operand switch
-        {
-            ParamExpr bound => bound,
-            GroupExpr group => BoundIn(group.Inner),
-            _ => null,
-        };
-
-    private static string Marked(int index) =>
+    protected static string Marked(int index) =>
         Marker + index.ToString(CultureInfo.InvariantCulture) + Marker;
 
     private string RenderDelete(DeleteStatement delete)

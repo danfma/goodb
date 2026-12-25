@@ -40,6 +40,10 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     private const string LastDate = "9999-12-31";
 
+    // The form CheckSqlWriter gives a whole number compared as a Decimal. A string literal is matched first, so
+    // that nothing inside one is taken for it.
+    private const string WholeAsNumberPattern = @"('(?:[^']|'')*')|CAST\((""[^""]*"") AS numeric\)";
+
     public static readonly SqliteRenderer Instance = new();
 
     public override string EnumMember => "Sqlite";
@@ -77,12 +81,69 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string Isolate(string comparison, GoodbType type) =>
         type == GoodbType.Decimal ? "(SELECT " + comparison + ")" : comparison;
 
-    // A column converts what it is compared with to its affinity; two bound values have none, and SQLite then orders
-    // every number before every text. A number compared with a Decimal is therefore made a text.
-    protected override string ConvertValue(string sql, GoodbType valueType, GoodbType type) =>
-        type == GoodbType.Decimal && valueType != GoodbType.Decimal
-            ? "CAST(" + sql + " AS TEXT)"
-            : sql;
+    // SQLite converts a text to the affinity of an INTEGER column it is compared with, which is a floating-point
+    // number. The whole number is made the text instead.
+    protected override string RenderComparedWhole(string sql, ComparedWholeExpr whole) =>
+        RenderCast(sql, whole.From, whole.To);
+
+    // As a text, an integer column is out of reach of its index, so an equality first narrows the rows to the one
+    // whole number the other side can be equal to.
+    protected override string RenderComparison(ComparisonExpr comparison, bool numbered)
+    {
+        var exact = base.RenderComparison(comparison, numbered);
+
+        if (comparison.Operator != ComparisonOperator.Equal)
+        {
+            return exact;
+        }
+
+        var (left, right) = (comparison.Left, comparison.Right);
+
+        return (WholeColumn(left), WholeColumn(right)) switch
+        {
+            ({ } column, null) => Narrowed(
+                column,
+                " = " + AsWhole(RenderExpr(right, numbered)),
+                exact
+            ),
+            (null, { } column) => Narrowed(
+                column,
+                " = " + AsWhole(RenderExpr(left, numbered)),
+                exact
+            ),
+            _ => exact,
+        };
+    }
+
+    protected override string RenderMembership(InListExpr membership, bool numbered)
+    {
+        var exact = base.RenderMembership(membership, numbered);
+
+        if (membership.Negated || WholeColumn(membership.Operand) is not { } column)
+        {
+            return exact;
+        }
+
+        var list = numbered ? Placeholder(membership.List.Index) : Marked(membership.List.Index);
+        var wholes = " IN (SELECT " + AsWhole("value") + " FROM json_each(" + list + "))";
+
+        return Narrowed(column, wholes, exact);
+    }
+
+    // The column of an integer that is compared as a Decimal, which is the one an index can be on.
+    private static ColumnExpr? WholeColumn(SqlExpr operand) =>
+        operand switch
+        {
+            GroupExpr group => WholeColumn(group.Inner),
+            ComparedWholeExpr { Operand: ColumnExpr column } whole
+                when whole.To == GoodbType.Decimal => column,
+            _ => null,
+        };
+
+    private static string AsWhole(string sql) => "CAST(" + sql + " AS INTEGER)";
+
+    private string Narrowed(ColumnExpr column, string match, string exact) =>
+        "(" + RenderExpr(column) + match + " AND " + exact + ")";
 
     // SQLite's own operators compute a text as a floating-point number, so a Decimal is computed by functions that
     // the provider registers on every connection.
@@ -177,16 +238,33 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         operand
         + (negated ? " NOT IN (" : " IN (")
         + "SELECT "
-        + RenderOperand(ConvertValue("value", elementType, type), type)
+        + RenderOperand(Element(elementType, type), type)
         + " FROM json_each("
         + placeholder
         + "))";
 
+    // A list has no affinity to convert its values, so they are made what the comparison is in here.
+    private string Element(GoodbType elementType, GoodbType type) =>
+        type == GoodbType.Decimal && elementType != type
+            ? RenderCast("value", elementType, type)
+            : "value";
+
     // A date and time is stored as bare text, so its literal drops the type and offset PostgreSQL needs.
     protected override string RenderConstraint(ConstraintDef constraint) =>
         constraint.Kind == ConstraintIrKind.Check
-            ? BareLiterals(base.RenderConstraint(constraint))
+            ? ForSqlite(base.RenderConstraint(constraint))
             : base.RenderConstraint(constraint);
+
+    // The COLLATE is needed because a CAST of a column keeps that column's collation.
+    private static string ForSqlite(string check) =>
+        Regex.Replace(
+            BareLiterals(check),
+            WholeAsNumberPattern,
+            x =>
+                x.Groups[1].Success
+                    ? x.Value
+                    : "CAST(" + x.Groups[2].Value + " AS TEXT) COLLATE " + DecimalCollation
+        );
 
     private static string BareLiterals(string check)
     {
