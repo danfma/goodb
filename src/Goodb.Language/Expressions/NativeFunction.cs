@@ -21,6 +21,13 @@ internal sealed record NativeFunction(string Library, string Name, GoodbType Typ
     /// <summary>The call as it is written.</summary>
     public string Call => Written(Library, Name);
 
+    /// <summary>
+    /// Whether a member of <paramref name="target"/> takes the result when the call alone is assigned to it. A
+    /// <c>String</c> takes an instant so, as the text each database writes it.
+    /// </summary>
+    public bool ConvertsWhenAssignedTo(GoodbType target) =>
+        Type.ConvertsTo(target) || (Type == GoodbType.DateTime && target == GoodbType.String);
+
     public static NativeFunction? Find(string library, string name) =>
         library == Now.Library && name == Now.Name ? Now : null;
 
@@ -31,13 +38,6 @@ internal sealed record NativeFunction(string Library, string Name, GoodbType Typ
     /// <summary>What an author is told about a call of a function that there is not.</summary>
     public static string Unknown(string library, string name) =>
         $"'{Written(library, name)}' does not exist; the only function is {Now.Call}";
-
-    /// <summary>
-    /// Whether a member of <paramref name="target"/> takes the result when the call alone is assigned to it. A
-    /// <c>String</c> takes an instant so, as the text each database writes it.
-    /// </summary>
-    public bool ConvertsWhenAssignedTo(GoodbType target) =>
-        Type.ConvertsTo(target) || (Type == GoodbType.DateTime && target == GoodbType.String);
 
     private static string Written(string library, string name) => $"{library}::{name}()";
 }

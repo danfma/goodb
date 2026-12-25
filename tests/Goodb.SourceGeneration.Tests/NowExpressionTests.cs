@@ -187,6 +187,7 @@ public sealed class NowExpressionTests
         await Assert
             .That(diagnostics.Count(x => x.StartsWith("ORM065 ", System.StringComparison.Ordinal)))
             .IsEqualTo(1);
+
         await Assert
             .That(diagnostics.Count(x => x.StartsWith("ORM026 ", System.StringComparison.Ordinal)))
             .IsGreaterThan(0);
