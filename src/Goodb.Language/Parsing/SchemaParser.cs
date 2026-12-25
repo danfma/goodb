@@ -50,6 +50,9 @@ internal sealed class SchemaParser
     private string? _moduleSchema;
     private int _brokenAliasUses;
 
+    // Scalars whose base is a broken alias: what has one is as short of its type as what names the alias.
+    private readonly HashSet<string> _brokenScalars = new(System.StringComparer.Ordinal);
+
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
     private bool _isLost;
 
@@ -234,6 +237,9 @@ internal sealed class SchemaParser
         return alias;
     }
 
+    private void CountBrokenScalar(string type) =>
+        _brokenAliasUses += _brokenScalars.Contains(type) ? 1 : 0;
+
     // entity := annotation* (['abstract'] 'entity' | 'trait') name ['extending' name, …] '{' (annotation* member)* '}'
     private EntityModel? ParseEntity(IReadOnlyList<Annotation> annotations, EntityKind kind)
     {
@@ -249,6 +255,7 @@ internal sealed class SchemaParser
 
         var nameToken = _tokens.Advance();
         var name = nameToken.Text;
+        var brokenBefore = _brokenAliasUses;
         var extends = ParseExtends();
 
         var declared = DeclarationAnnotations.Read(
@@ -268,7 +275,6 @@ internal sealed class SchemaParser
             return null;
         }
 
-        var brokenBefore = _brokenAliasUses;
         var members = new EntityMembers();
         members.Constraints.AddRange(declared.Constraints);
         ParseEntityBody(name, members);
@@ -597,6 +603,7 @@ internal sealed class SchemaParser
 
         var baseToken = _tokens.Advance();
         var written = baseToken.Text;
+        var brokenBefore = _brokenAliasUses;
 
         // A broken alias leaves the scalar a value, so that what has it says nothing more.
         var baseType = AliasOf(written) switch
@@ -636,6 +643,11 @@ internal sealed class SchemaParser
             );
 
             return;
+        }
+
+        if (_brokenAliasUses > brokenBefore)
+        {
+            _brokenScalars.Add(name);
         }
 
         _scalars[name] = new ScalarTypeModel(
@@ -695,6 +707,7 @@ internal sealed class SchemaParser
             return;
         }
 
+        CountBrokenScalar(signature.ResolvedType);
         var name = nameToken.Text;
 
         var block = EndMember(
@@ -898,6 +911,11 @@ internal sealed class SchemaParser
         string? alias
     )
     {
+        if (type.KeyType is { } declaredKey)
+        {
+            CountBrokenScalar(declaredKey);
+        }
+
         // A custom scalar counts as its base, as the type of a member does.
         var keyType =
             type.KeyType is { } key && _scalars.TryGetValue(key, out var scalar)

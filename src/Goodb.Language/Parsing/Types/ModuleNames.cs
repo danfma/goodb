@@ -13,7 +13,8 @@ internal sealed record ModuleAlias(string Name, TypeReference? Type, bool IsEnti
 
 /// <summary>
 /// What a file has to know of the other files of its module to be read (035): the aliases, which any of them declares,
-/// the names that are traits, and those of traits that are refused. Equatable and without locations, so that a change elsewhere reads nothing again.
+/// the names that are traits, and those of traits that are refused. Equatable and without locations, so that a change
+/// elsewhere reads nothing again.
 /// </summary>
 internal sealed record ModuleNames(
     EquatableArray<ModuleAlias> Aliases,

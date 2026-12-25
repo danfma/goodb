@@ -182,4 +182,25 @@ public sealed class AliasReviewTests
 
         await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM320", "ORM011"]);
     }
+
+    [Test]
+    [Arguments("alias P = Nope; entity E extending P { @primary id: Int; }")]
+    [Arguments("alias K = Nope; scalar S extending K; entity E { @primary id: Int; x: S; }")]
+    [Arguments(
+        "alias K = Nope; scalar S extending K; alias T = S; entity E { @primary id: Int; x: T; }"
+    )]
+    [Arguments(
+        "alias K = Nope; scalar S extending K; trait R { x: S; } entity E extending R { @primary id: Int; }"
+    )]
+    public async Task An_entity_that_a_broken_alias_reaches_otherwise_says_nothing_more(
+        string schema
+    )
+    {
+        var result = GeneratedOutput.Run(
+            ("schema/app.goql", $"module app; {schema}"),
+            ("schema/units.goql", "module app; query q() { from e in E where e.x == 1 select e }")
+        );
+
+        await Assert.That(GeneratedOutput.Ids(result)).IsEquivalentTo(["ORM320"]);
+    }
 }
