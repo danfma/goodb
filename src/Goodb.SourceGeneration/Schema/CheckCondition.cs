@@ -10,10 +10,14 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal sealed class CheckCondition
 {
+    // Each level is a few frames of the stack, and a compiler that overflows it dies.
+    private const int MaxNesting = 128;
+
     private readonly EquatableArray<CheckToken> _tokens;
     private readonly IReadOnlyList<PropertyModel> _members;
 
     private int _position;
+    private int _depth;
     private string? _problem;
 
     private CheckCondition(EquatableArray<CheckToken> tokens, IReadOnlyList<PropertyModel> members)
@@ -77,7 +81,7 @@ internal sealed class CheckCondition
             return Comparison();
         }
 
-        RequireCondition(Not());
+        RequireCondition(Nested(Not));
 
         return Operand.Condition;
     }
@@ -154,7 +158,7 @@ internal sealed class CheckCondition
         }
 
         _position++;
-        var value = Signed();
+        var value = Nested(Signed);
 
         if (symbol == "~")
         {
@@ -191,7 +195,7 @@ internal sealed class CheckCondition
 
                 return new Operand(Kind.Member, member?.DslType ?? string.Empty, token.Text);
             case CheckTokenKind.LParen:
-                var inner = Or();
+                var inner = Nested(Or);
 
                 if (!Take(")"))
                 {
@@ -204,6 +208,24 @@ internal sealed class CheckCondition
 
                 return Operand.Condition;
         }
+    }
+
+    // What is nested too deeply is left unread.
+    private Operand Nested(System.Func<Operand> next)
+    {
+        if (_depth == MaxNesting)
+        {
+            Fail($"it is nested more than {MaxNesting} deep");
+            _position = _tokens.Count;
+
+            return Operand.Condition;
+        }
+
+        _depth++;
+        var value = next();
+        _depth--;
+
+        return value;
     }
 
     private bool Take(string symbol)

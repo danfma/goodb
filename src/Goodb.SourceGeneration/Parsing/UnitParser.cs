@@ -30,6 +30,9 @@ internal readonly record struct UnitParseResult(
 /// </summary>
 internal sealed class UnitParser
 {
+    // Each level of a shape is a few frames of the stack, and a type and a join of the generated code.
+    private const int MaxNesting = 32;
+
     private readonly string _filePath;
     private readonly List<Token> _tokens;
     private readonly List<DiagnosticInfo> _diagnostics = [];
@@ -977,6 +980,13 @@ internal sealed class UnitParser
             return null;
         }
 
+        if (segments.Count > MaxNesting)
+        {
+            Error($"a member path has at most {MaxNesting} members after the alias");
+
+            return null;
+        }
+
         return segments;
     }
 
@@ -1125,7 +1135,7 @@ internal sealed class UnitParser
                 return false;
             }
 
-            var nodes = ParseShapeBlock();
+            var nodes = ParseShapeBlock(depth: 1);
             if (nodes is null)
             {
                 return false;
@@ -1241,8 +1251,15 @@ internal sealed class UnitParser
 
     // shape-block := '{' shape-node (','? shape-node)* '}' ; shape-node := IDENT | IDENT ':' shape-block
     // (009 US1; bare field/reference names — resolved against the node's entity by the validator/emitter).
-    private List<ShapeNode>? ParseShapeBlock()
+    private List<ShapeNode>? ParseShapeBlock(int depth)
     {
+        if (depth > MaxNesting)
+        {
+            Error($"a shape is nested at most {MaxNesting} deep");
+
+            return null;
+        }
+
         if (!Expect(TokenKind.LeftBrace, "'{' to open the shape"))
         {
             return null;
@@ -1266,7 +1283,7 @@ internal sealed class UnitParser
             if (Current.Kind == TokenKind.Colon)
             {
                 _pos++; // ':'
-                var children = ParseShapeBlock();
+                var children = ParseShapeBlock(depth + 1);
                 if (children is null)
                 {
                     return null;

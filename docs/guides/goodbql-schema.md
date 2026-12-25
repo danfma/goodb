@@ -276,7 +276,8 @@ A comparison in a `check` follows the same rule: a member is compared with a lit
 
 The whole of a `check` has to be a condition that both databases run alike, or the build refuses it (`ORM132`): `&&`, `||`
 and `!` join conditions and `Bool` members; a comparison is not chained; `+ - * /` take numbers, and `% & | ~` whole
-numbers. There is no `true`, `false`, `null`, `in`, `like` or function.
+numbers. There is no `true`, `false`, `null`, `in`, `like` or function. Parentheses, `!` and signs nest at most 128 deep
+(`ORM132`).
 
 ## Tables The Build Refuses
 
