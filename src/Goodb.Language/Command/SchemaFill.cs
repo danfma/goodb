@@ -11,14 +11,12 @@ namespace Goodb.SourceGeneration.Command;
 /// <summary>What a statement writes without the command saying so, as the schema says (029).</summary>
 internal static class SchemaFill
 {
-    /// <summary>The values an insert writes for the members that <paramref name="command"/> leaves out.</summary>
+    /// <summary>The values an insert writes for the members that it leaves to the schema.</summary>
     public static IEnumerable<SqlAssignment> OfInsert(
-        CommandModel command,
-        EntityModel entity,
+        InsertOmissions omitted,
         NamingConvention convention
     ) =>
-        from member in entity.Properties
-        where command.Assignments.All(a => a.Column != member.Name)
+        from member in omitted.BySchema
         let value = ColumnDefaults.Of(member)
         where value is not null
         select new SqlAssignment(
@@ -26,33 +24,26 @@ internal static class SchemaFill
             new FilledValue(value)
         );
 
-    /// <summary>Those of <paramref name="positions"/> that <paramref name="command"/> does not assign.</summary>
-    public static IEnumerable<ListPosition> LeftOut(
-        CommandModel command,
-        IEnumerable<ListPosition> positions
-    ) => positions.Where(x => command.Assignments.All(a => a.Column != x.Member));
-
     /// <summary>
-    /// The positions an insert computes, for the members that <paramref name="command"/> leaves out (034), from the
-    /// owner that <paramref name="written"/> gives the row.
+    /// The positions an insert computes, for the members that it leaves out (034), from the owner that
+    /// <paramref name="written"/> gives the row.
     /// </summary>
     public static IEnumerable<SqlAssignment> OfPositions(
-        CommandModel command,
+        InsertOmissions omitted,
         CatalogEntity root,
         EntityCatalog entities,
         NamingConvention convention,
         IReadOnlyList<SqlAssignment> written
     ) =>
-        from position in LeftOut(command, entities.PositionsOf(root))
-        let member = root.Model.Properties.First(x => x.Name == position.Member)
-        let column = EntityColumns.ValueColumn(member, convention)
+        from positioned in omitted.ByPosition
+        let column = EntityColumns.ValueColumn(positioned.Member, convention)
         select new SqlAssignment(
             column,
             new NextPositionValue(
                 EntityTables.Of(root.Model, root.DefaultSchema, convention),
                 column,
-                OfOwner(position.Owner, root, entities, convention, written),
-                position.Start
+                OfOwner(positioned.Position.Owner, root, entities, convention, written),
+                positioned.Position.Start
             )
         );
 

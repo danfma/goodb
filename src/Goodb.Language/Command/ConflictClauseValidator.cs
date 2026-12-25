@@ -62,7 +62,9 @@ internal sealed class ConflictClauseValidator(
     // The next position of an owner is one that none of its elements has.
     private IEnumerable<DiagnosticInfo> PositionLeftOut()
     {
-        var leftOut = SchemaFill.LeftOut(command, positions).Select(x => x.Member);
+        var leftOut = InsertOmissions
+            .Of(command, _entity, positions)
+            .ByPosition.Select(x => x.Position.Member);
         var computed = conflict.Key.FirstOrDefault(leftOut.Contains);
 
         if (computed is not null)

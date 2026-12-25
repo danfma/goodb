@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
-using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
 
@@ -11,47 +10,36 @@ namespace Goodb.SourceGeneration.Command;
 internal static class FilledDocumentation
 {
     /// <summary>The documentation line, or null when nothing is implicit.</summary>
-    public static string? Of(
-        CommandModel mutation,
-        System.Func<CommandModel, CatalogEntity> entityOf,
-        System.Func<CatalogEntity, IReadOnlyList<ListPosition>> positionsOf
-    )
+    /// <param name="steps">The statements of the mutation, in the order they run.</param>
+    public static string? Of(IReadOnlyList<PlannedCommand> steps)
     {
-        var commands = mutation.Bindings.Select(x => x.Command).Append(mutation).ToList();
-
         // With one command the member alone says which it is.
         string Name(EntityModel entity, PropertyModel member) =>
-            commands.Count == 1 ? $"<c>{member.Name}</c>" : $"<c>{entity.Name}.{member.Name}</c>";
+            steps.Count == 1 ? $"<c>{member.Name}</c>" : $"<c>{entity.Name}.{member.Name}</c>";
 
         var database = new List<string>();
         var schema = new List<string>();
         var incremented = new List<string>();
         var onConflict = new List<string>();
 
-        foreach (var command in commands)
+        foreach (var step in steps)
         {
-            var entity = entityOf(command).Model;
+            var command = step.Command;
+            var entity = step.Root.Model;
             var versions = entity.Properties.Where(x => x.Fill == MemberFill.Version).ToList();
 
             if (command.Kind == CommandKind.Insert)
             {
-                var left = entity
-                    .Properties.Where(x => command.Assignments.All(a => a.Column != x.Name))
-                    .ToList();
+                database.AddRange(step.Omitted.ByDatabase.Select(x => Name(entity, x)));
 
-                database.AddRange(
-                    left.Where(x => x.Fill == MemberFill.Database).Select(x => Name(entity, x))
+                schema.AddRange(
+                    step.Omitted.BySchema.Select(x => Name(entity, x) + " = " + Value(x))
                 );
 
                 schema.AddRange(
-                    left.Where(x => x.Fill is MemberFill.Version or MemberFill.Default)
-                        .Select(x => Name(entity, x) + " = " + Value(x))
-                );
-
-                schema.AddRange(
-                    from position in SchemaFill.LeftOut(command, positionsOf(entityOf(command)))
-                    let member = entity.Properties.First(x => x.Name == position.Member)
-                    select Name(entity, member) + " = next in " + position.Owner.Name
+                    step.Omitted.ByPosition.Select(x =>
+                        Name(entity, x.Member) + " = next in " + x.Position.Owner.Name
+                    )
                 );
 
                 if (command.Conflict is { IsIgnore: false })

@@ -13,12 +13,14 @@ namespace Goodb.SourceGeneration.Command;
 /// <param name="Where">The conditions it filters by.</param>
 /// <param name="Binds">The values it binds.</param>
 /// <param name="Positions">The positions that an insert computes, which its assignments do not give.</param>
+/// <param name="Omitted">What an insert leaves out; nothing for another command.</param>
 internal sealed record TranslatedCommand(
     IReadOnlyList<SqlAssignment> Assignments,
     IReadOnlyList<SqlAssignment> OnConflict,
     IReadOnlyList<SqlExpr> Where,
     IReadOnlyList<SqlBind> Binds,
-    IReadOnlyList<SqlAssignment> Positions
+    IReadOnlyList<SqlAssignment> Positions,
+    InsertOmissions Omitted
 );
 
 /// <summary>Builds the statement of a command that passed its rules.</summary>
@@ -44,7 +46,7 @@ internal static class CommandStatements
                 ?? new ReturningShape(ReturningKind.Entity, new EquatableArray<SelectedMember>([]));
 
             var written = translated
-                .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
+                .Assignments.Concat(SchemaFill.OfInsert(translated.Omitted, convention))
                 .Concat(translated.Positions)
                 .ToList();
 

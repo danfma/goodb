@@ -41,11 +41,7 @@ internal static class CommandEmitter
 
             var steps = mutation.Bindings.Select(x => x.Step).Append(mutation.Terminal).ToList();
 
-            var documentation = FilledDocumentation.Of(
-                command,
-                x => steps.First(s => ReferenceEquals(s.Command, x)).Root,
-                x => steps.First(s => ReferenceEquals(s.Root, x)).PositionMembers
-            );
+            var documentation = FilledDocumentation.Of(steps);
 
             var documented = documentation is null ? method : documentation + "\n" + method;
 
