@@ -1585,7 +1585,8 @@ too, so that "everything was kept" can be compared.
 operations; `SchemaState(IReadOnlyList<SchemaModel> Modules, IReadOnlyList<KeptColumn> Columns, IReadOnlyList<KeptEntity> Entities, IReadOnlyList<KeptModule> KeptModules)`; `KeptModule(string Name, string? Schema, string Since)`;
 `KeptColumn` (module, entity, member, column, type, `MemberDefault?` and whether it is a `@concurrency` member, which give
 the default that stays; `KeptTarget?`; the name of the `unique` over it alone, if one stays; the migration that kept it);
-`KeptTarget(string? Entity)`, absent for a value member, its `Entity` absent once the target was dropped; `KeptEntity`
+`KeptTarget(string? Entity, string Name)`, absent for a value member, its `Entity` absent once the target was dropped and its `Name`, without
+module, kept, since a new entity of that name is not it; `KeptEntity`
 (module, its `EntityModel`, a `KeptColumn` for **each of its references**, which holds the type frozen and the target, and
 the migration). Kept things are not in `Modules`, and have no foreign key:
 [Keep, restore, drop](#keep-restore-drop).
