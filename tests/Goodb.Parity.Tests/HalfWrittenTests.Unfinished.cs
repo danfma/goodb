@@ -11,6 +11,23 @@ namespace Goodb.Parity.Tests;
 // Feature 036: what is not finished is told once, by its syntax error. Nothing that only follows from it is said.
 public sealed partial class HalfWrittenTests
 {
+    private const string Accounts = """
+        module app;
+
+        entity User {
+          @primary id: Int;
+          name: String;
+          boss: User?;
+        }
+
+        entity Item {
+          @primary @generated id: Int;
+          name: String;
+        }
+
+
+        """;
+
     [Test]
     public async Task A_unit_that_is_cut_at_a_word_gets_no_error_that_follows_from_the_cut()
     {
@@ -71,23 +88,6 @@ public sealed partial class HalfWrittenTests
         await Assert.That(string.Join("\n", consequences.Order(StringComparer.Ordinal))).IsEmpty();
         await Assert.That(cuts).IsGreaterThan(500);
     }
-
-    private const string Accounts = """
-        module app;
-
-        entity User {
-          @primary id: Int;
-          name: String;
-          boss: User?;
-        }
-
-        entity Item {
-          @primary @generated id: Int;
-          name: String;
-        }
-
-
-        """;
 
     [Test]
     [Arguments("mutation m(id: Int) { insert User u { u.id = id u.name = } }")]

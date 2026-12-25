@@ -48,7 +48,7 @@ internal sealed record NamespaceUnits(
     public static IEnumerable<NamespaceUnits> Of(
         IEnumerable<UnitDeclarations> files,
         IEnumerable<DeclaredEntities> declaredEntities,
-        ProjectSettings config
+        ProjectSettings settings
     )
     {
         var entities = declaredEntities
@@ -56,7 +56,7 @@ internal sealed record NamespaceUnits(
                 x => x.Entities,
                 (file, entity) =>
                     (
-                        Namespace: config.NamespaceOf(file.FilePath, file.ModuleName),
+                        Namespace: settings.NamespaceOf(file.FilePath, file.ModuleName),
                         entity.Name,
                         file.FilePath,
                         Location: entity.Location
@@ -69,7 +69,7 @@ internal sealed record NamespaceUnits(
             .OrderBy(x => x.IsOfABrokenFile)
             .ThenBy(x => x.FilePath, System.StringComparer.Ordinal)
             .GroupBy(
-                x => config.NamespaceOf(x.FilePath, x.ModuleName),
+                x => settings.NamespaceOf(x.FilePath, x.ModuleName),
                 System.StringComparer.Ordinal
             )
             .Select(x => new NamespaceUnits(

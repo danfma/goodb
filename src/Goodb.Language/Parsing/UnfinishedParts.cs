@@ -1,5 +1,4 @@
 using System.Linq;
-using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -14,18 +13,8 @@ internal sealed record UnfinishedParts(bool Parameters, CutShortEnd? End)
 {
     public static UnfinishedParts None { get; } = new(false, null);
 
-    /// <summary>
-    /// Whether what a rule says of the unit only follows from what is not finished, so that it is not said.
-    /// </summary>
-    public bool Explains(DiagnosticInfo diagnostic) =>
-        (Parameters && FollowsFromAParameterLeftOut(diagnostic.Descriptor))
-        || (End?.Explains(diagnostic) ?? false);
-
-    // A name that the list did not give is no parameter, and may be the name of a member.
-    private static bool FollowsFromAParameterLeftOut(DiagnosticDescriptor rule) =>
-        rule == DiagnosticDescriptors.UnknownName
-        || rule == DiagnosticDescriptors.UnqualifiedMember
-        || rule == DiagnosticDescriptors.InvalidGuard;
+    /// <summary>Whether neither a parameter nor the end of the unit is missing.</summary>
+    public bool IsNothing => !Parameters && End is null;
 }
 
 /// <summary>
@@ -64,27 +53,6 @@ internal sealed record CutShortEnd(int From, int OperandFrom, int? PathFrom)
         return new CutShortEnd(from, operandFrom, path?.TextSpan.Start);
     }
 
-    public bool Explains(DiagnosticInfo diagnostic)
-    {
-        var rule = diagnostic.Descriptor;
-        var at = diagnostic.Location?.TextSpan.Start;
-
-        // 'when' may follow the whole of it.
-        if (rule == DiagnosticDescriptors.OptionalWithoutGuard)
-        {
-            return at >= From;
-        }
-
-        // A value alone may be one side of a comparison, and a collection may be what a method is called on.
-        if (
-            rule == DiagnosticDescriptors.InvalidOperand
-            || rule == DiagnosticDescriptors.ConditionWithoutMember
-            || rule == DiagnosticDescriptors.InvalidCollectionUse
-        )
-        {
-            return at >= OperandFrom;
-        }
-
-        return rule == DiagnosticDescriptors.UnknownQueryColumn && at >= PathFrom;
-    }
+    /// <summary>What was written last where only its <c>when</c> may be to follow: it is no operand of anything.</summary>
+    public static CutShortEnd OptionalGuardMayFollow(int from) => new(from, int.MaxValue, null);
 }

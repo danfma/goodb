@@ -1,0 +1,44 @@
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing;
+
+namespace Goodb.SourceGeneration.Units;
+
+/// <summary>
+/// Which of what the rules say of a unit only follows from what is not finished of it (036), so that it is not said.
+/// </summary>
+internal static class UnfinishedConsequences
+{
+    public static bool Explains(this UnfinishedParts unfinished, DiagnosticInfo diagnostic) =>
+        (unfinished.Parameters && FollowsFromAParameterLeftOut(diagnostic.Descriptor))
+        || (unfinished.End is { } end && FollowsFromTheEnd(end, diagnostic));
+
+    // A name that the list did not give is no parameter, and may be the name of a member.
+    private static bool FollowsFromAParameterLeftOut(DiagnosticDescriptor rule) =>
+        rule == DiagnosticDescriptors.UnknownName
+        || rule == DiagnosticDescriptors.UnqualifiedMember
+        || rule == DiagnosticDescriptors.InvalidGuard;
+
+    private static bool FollowsFromTheEnd(CutShortEnd end, DiagnosticInfo diagnostic)
+    {
+        var rule = diagnostic.Descriptor;
+        var at = diagnostic.Location?.TextSpan.Start;
+
+        // 'when' may follow the whole of it.
+        if (rule == DiagnosticDescriptors.OptionalWithoutGuard)
+        {
+            return at >= end.From;
+        }
+
+        // A value alone may be one side of a comparison, and a collection may be what a method is called on.
+        if (
+            rule == DiagnosticDescriptors.InvalidOperand
+            || rule == DiagnosticDescriptors.ConditionWithoutMember
+            || rule == DiagnosticDescriptors.InvalidCollectionUse
+        )
+        {
+            return at >= end.OperandFrom;
+        }
+
+        return rule == DiagnosticDescriptors.UnknownQueryColumn && at >= end.PathFrom;
+    }
+}
