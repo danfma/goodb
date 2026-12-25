@@ -127,6 +127,14 @@ public sealed class AnnotationConverterTests
         "# one\rentity E { a: Int { constraint max(1); } }",
         "# one\rentity E { @max(1) a: Int; }"
     )]
+    [Arguments(
+        "entity E {\n  a: Int;\n  /* why */ constraint unique on (a);\n}\n",
+        "/* why */\n@unique(a)\nentity E {\n  a: Int;\n}\n"
+    )]
+    [Arguments(
+        "entity E {\n  a: Int;\n  # first\n  /* why,\n  */ /* too */ constraint unique on (a);\n}\n",
+        "# first\n/* why,\n  */ /* too */\n@unique(a)\nentity E {\n  a: Int;\n}\n"
+    )]
     public async Task Rewrites_the_old_forms(string old, string expected)
     {
         var (exitCode, converted) = Convert("schema.goql", old);
@@ -497,6 +505,20 @@ public sealed class AnnotationConverterTests
 
         await Assert.That(output).IsEmpty();
         await Assert.That(converted).IsEqualTo(code);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    // Only a comment of the statement's own line goes with it.
+    [Test]
+    public async Task Does_not_take_a_comment_of_the_next_line_for_a_trailing_one()
+    {
+        const string old =
+            "entity E {\n  a: Int;\n  constraint unique on (a);\u2028  # of b\n  b: Int;\n}\n";
+
+        var (exitCode, converted) = Convert("schema.goql", old);
+
+        await Assert.That(converted).StartsWith("@unique(a)\nentity E {");
+        await Assert.That(converted).Contains("\u2028  # of b\n  b: Int;");
         await Assert.That(exitCode).IsEqualTo(0);
     }
 

@@ -193,7 +193,7 @@ internal static class GoqlTokens
     }
 
     // Where C# ends a line, as the generator ends a comment.
-    private static bool IsLineEnd(char c) => c is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029';
+    public static bool IsLineEnd(char c) => c is '\r' or '\n' or '\u0085' or '\u2028' or '\u2029';
 
     // An e, a sign or none, and one digit at least, as the generator reads it. 0 when there is none.
     private static int ExponentLength(string text, int start)
@@ -706,14 +706,15 @@ internal sealed class SourceEditor(string text, GoqlCode code)
     public List<string> Remove(Statement statement, out string? trailing)
     {
         var (start, end) = (statement.Start, statement.End);
-        var lineStart = LineStart(start);
+        var leading = StartOfCommentsAlone(start);
+        var lineStart = LineStart(leading ?? start);
         var trailingEnd = EndOfTrailingComments(end);
         var lineEnd = LineEnd(trailingEnd);
         trailing = trailingEnd == end ? null : text[end..trailingEnd].Trim();
         var inside = code.Comments(start, end, [statement]).Select(x => x.Value).ToList();
 
         var alone =
-            string.IsNullOrWhiteSpace(text[lineStart..start])
+            string.IsNullOrWhiteSpace(text[lineStart..(leading ?? start)])
             && string.IsNullOrWhiteSpace(text[trailingEnd..lineEnd]);
 
         if (!alone)
@@ -723,7 +724,7 @@ internal sealed class SourceEditor(string text, GoqlCode code)
             return inside;
         }
 
-        var above = new List<string>();
+        List<string> above = leading is null ? [] : [text[leading.Value..start].Trim()];
 
         // Comment lines right above, with no blank line between, say something about it.
         while (StartOfCommentAbove(lineStart) is { } commentStart)
@@ -809,7 +810,7 @@ internal sealed class SourceEditor(string text, GoqlCode code)
     }
 
     // Where the line starts that begins the comments which end the line above 'lineStart', or null when that line is
-    // blank, or code is on a line of those comments before them.
+    // blank or does not end in comments that are alone on their lines.
     private int? StartOfCommentAbove(int lineStart)
     {
         if (lineStart == 0)
@@ -819,6 +820,14 @@ internal sealed class SourceEditor(string text, GoqlCode code)
 
         var previous = LineStart(lineStart - 1);
         var end = previous + text.AsSpan(previous, lineStart - previous).TrimEnd().Length;
+
+        return StartOfCommentsAlone(end) is { } first ? LineStart(first) : null;
+    }
+
+    // Where the comments that end at 'end', one after the other on its line, begin; null when there is none, or code is
+    // on their line before them.
+    private int? StartOfCommentsAlone(int end)
+    {
         var first = end;
 
         var touching = code.CommentsBefore(end)
@@ -829,14 +838,9 @@ internal sealed class SourceEditor(string text, GoqlCode code)
             first = comment.Start;
         }
 
-        if (first == end)
-        {
-            return null;
-        }
-
-        var start = LineStart(first);
-
-        return string.IsNullOrWhiteSpace(text[start..first]) ? start : null;
+        return first < end && string.IsNullOrWhiteSpace(text[LineStart(first)..first])
+            ? first
+            : null;
     }
 
     private bool IsBlankWithinLine(int from, int to) =>
@@ -909,8 +913,7 @@ internal sealed class SourceEditor(string text, GoqlCode code)
 
     private string NewLine() => text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 
-    private bool SameLine(int from, int to) =>
-        text.AsSpan(from, to - from).IndexOfAny('\r', '\n') < 0;
+    private bool SameLine(int from, int to) => !text[from..to].Any(GoqlTokens.IsLineEnd);
 }
 
 /// <summary>The value types of GoodbQL.</summary>
