@@ -163,7 +163,7 @@ internal sealed class TokenStream
         Report(DiagnosticDescriptors.SyntaxError, LocationOf(Current), message);
 
     public void Report(
-        Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
+        DiagnosticDescriptor descriptor,
         LocationInfo location,
         params string[] args
     ) =>

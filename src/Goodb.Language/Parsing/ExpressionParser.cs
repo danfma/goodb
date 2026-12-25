@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
-using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Parsing;
 

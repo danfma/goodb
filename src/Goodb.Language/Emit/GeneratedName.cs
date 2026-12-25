@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Parsing;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -55,10 +54,11 @@ internal static class GeneratedName
 
     /// <summary>Whether C# takes the name as that of a type.</summary>
     public static bool CanNameType(string name) =>
-        SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None && !WordsNoTypeTakes.Contains(name);
+        !CSharpLexicalRules.IsReservedKeyword(name) && !WordsNoTypeTakes.Contains(name);
 
     /// <summary>Whether C# has such a name at all: <c>_</c> and <c>_1</c> leave none in PascalCase.</summary>
-    public static bool IsIdentifier(string csharpName) => SyntaxFacts.IsValidIdentifier(csharpName);
+    public static bool IsIdentifier(string csharpName) =>
+        CSharpLexicalRules.IsIdentifier(csharpName);
 
     /// <summary>
     /// Reports the members of <paramref name="type"/> that C# cannot take: ORM115 for a name that is not available,
@@ -132,7 +132,7 @@ internal static class GeneratedName
         : null;
 
     private static DiagnosticInfo Report(
-        Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
+        DiagnosticDescriptor descriptor,
         LocationInfo? location,
         params string[] args
     ) => new(descriptor, location, new EquatableArray<string>(args));

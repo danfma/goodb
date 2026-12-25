@@ -15,6 +15,9 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class EntityColumns
 {
+    /// <summary>Whether the class is equal by its key, so that it declares <c>Equals</c> and <c>GetHashCode</c>.</summary>
+    public static bool HasIdentity(EntityModel entity) => SingleKey(entity) is not null;
+
     /// <summary>The single (to-one) references, in declaration order — each backs a column.</summary>
     internal static IEnumerable<ReferenceModel> ToOne(EntityModel entity) =>
         entity.References.Where(r => r.Kind == ReferenceKind.Ref);

@@ -110,7 +110,7 @@ internal static class FilledMemberRules
         );
 
     private static DiagnosticInfo Report(
-        Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
+        DiagnosticDescriptor descriptor,
         EntityModel entity,
         PropertyModel member,
         string problem

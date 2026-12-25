@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
 
@@ -114,126 +113,19 @@ internal static class Naming
     {
         var name = new StringBuilder(part.Length + 1);
 
-        if (!SyntaxFacts.IsIdentifierStartCharacter(part[0]))
+        if (!CSharpLexicalRules.IsIdentifierStartCharacter(part[0]))
         {
             name.Append('_');
         }
 
         foreach (var c in part)
         {
-            name.Append(SyntaxFacts.IsIdentifierPartCharacter(c) ? c : '_');
+            name.Append(CSharpLexicalRules.IsIdentifierPartCharacter(c) ? c : '_');
         }
 
         // The start is not doubled where the first character became '_' itself.
-        return name.Length > part.Length && !SyntaxFacts.IsIdentifierPartCharacter(part[0])
+        return name.Length > part.Length && !CSharpLexicalRules.IsIdentifierPartCharacter(part[0])
             ? name.ToString(1, name.Length - 1)
             : name.ToString();
     }
-}
-
-/// <summary>Minimal indentation-aware writer that always emits <c>\n</c> newlines (determinism).</summary>
-internal sealed class SourceWriter
-{
-    private readonly StringBuilder _sb = new();
-    private int _indent;
-
-    public SourceWriter Open(string line)
-    {
-        Line(line);
-        Line("{");
-        _indent++;
-        return this;
-    }
-
-    public SourceWriter Close() => CloseWith("}");
-
-    /// <summary>Closes a block whose last line is more than a brace.</summary>
-    public SourceWriter CloseWith(string line)
-    {
-        _indent--;
-        Line(line);
-        return this;
-    }
-
-    public SourceWriter Line(string text = "")
-    {
-        if (text.Length > 0)
-        {
-            // A text with a line break keeps every line inside the indentation of its raw string.
-            var indent = new string(' ', _indent * 4);
-            _sb.Append(indent).Append(text.Replace("\n", "\n" + indent));
-        }
-
-        _sb.Append('\n');
-        return this;
-    }
-
-    /// <summary>
-    /// Emits <paramref name="content"/> (one line of SQL) as a C# multi-line raw string literal — an opening
-    /// fence line, the content line, and a closing fence line followed by <paramref name="trailing"/> — all
-    /// sharing <paramref name="indent"/> so the raw-string dedent yields the content verbatim (004 FR-001).
-    /// A single-line raw string can't end with <c>"</c> (our SQL ends with a quoted identifier), so the
-    /// multi-line form is used. The fence length adapts to the content's longest quote run (FR-003); the
-    /// literal is non-interpolated, so <c>$n</c> placeholders and braces are preserved verbatim (FR-004).
-    /// </summary>
-    public SourceWriter RawArg(string indent, string content, string trailing)
-    {
-        var fence = new string('"', RawFence(content));
-        Line(indent + fence);
-        Content(indent, content);
-        Line(indent + fence + trailing);
-        return this;
-    }
-
-    /// <summary>
-    /// Writes the content of a raw string literal, which may hold line breaks: each of its lines takes the
-    /// indentation of the fences, which C# removes again.
-    /// </summary>
-    public SourceWriter Content(string indent, string content)
-    {
-        var margin = new string(' ', _indent * 4) + indent;
-        var text = new StringBuilder(margin);
-
-        for (var i = 0; i < content.Length; i++)
-        {
-            text.Append(content[i]);
-
-            if (
-                SyntaxFacts.IsNewLine(content[i])
-                && !(content[i] == '\r' && i + 1 < content.Length && content[i + 1] == '\n')
-            )
-            {
-                text.Append(margin);
-            }
-        }
-
-        _sb.Append(text).Append('\n');
-        return this;
-    }
-
-    // The fence must be longer than the longest run of '"' in the content; never shorter than 3.
-    private static int RawFence(string content)
-    {
-        var max = 0;
-        var current = 0;
-        foreach (var c in content)
-        {
-            if (c == '"')
-            {
-                current++;
-                if (current > max)
-                {
-                    max = current;
-                }
-            }
-            else
-            {
-                current = 0;
-            }
-        }
-
-        return System.Math.Max(3, max + 1);
-    }
-
-    public override string ToString() => _sb.ToString();
 }

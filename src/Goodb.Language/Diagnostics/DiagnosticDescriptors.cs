@@ -1,6 +1,6 @@
+using System.Globalization;
+using System.Linq;
 using Goodb.SourceGeneration.Parsing;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Goodb.SourceGeneration.Diagnostics;
 
@@ -1088,25 +1088,17 @@ internal sealed record DiagnosticInfo(
     EquatableArray<string> MessageArgs
 )
 {
-    /// <summary>Materializes a Roslyn <see cref="Diagnostic"/> (call only in the output stage).</summary>
-    public Diagnostic ToDiagnostic()
-    {
-        var args = new object[MessageArgs.Count];
-        for (var i = 0; i < MessageArgs.Count; i++)
-        {
-            args[i] = MessageArgs[i];
-        }
-
-        return Diagnostic.Create(Descriptor, Location?.ToLocation(), args);
-    }
+    /// <summary>The message of the descriptor with its arguments.</summary>
+    public string Message =>
+        string.Format(
+            CultureInfo.InvariantCulture,
+            Descriptor.MessageFormat,
+            MessageArgs.Cast<object>().ToArray()
+        );
 }
 
 /// <summary>An equatable, pipeline-safe source location over a GoodbQL file (research §5).</summary>
 /// <param name="FilePath">The GoodbQL file path.</param>
 /// <param name="TextSpan">The character span.</param>
 /// <param name="LineSpan">The line/column span (zero-based).</param>
-internal sealed record LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
-{
-    /// <summary>Materializes a Roslyn <see cref="Location"/>.</summary>
-    public Location ToLocation() => Location.Create(FilePath, TextSpan, LineSpan);
-}
+internal sealed record LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan);

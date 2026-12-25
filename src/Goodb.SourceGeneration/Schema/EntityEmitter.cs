@@ -15,10 +15,6 @@ namespace Goodb.SourceGeneration.Schema;
 /// </summary>
 internal static class EntityEmitter
 {
-    /// <summary>Whether the class is equal by its key, so that it declares <c>Equals</c> and <c>GetHashCode</c>.</summary>
-    public static bool HasIdentity(EntityModel entity) =>
-        EntityColumns.SingleKey(entity) is not null;
-
     public static string Emit(
         string @namespace,
         EntityModel entity,

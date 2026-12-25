@@ -296,7 +296,7 @@ internal static class QueryEmitter
     }
 
     private static DiagnosticInfo Diag(
-        Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
+        DiagnosticDescriptor descriptor,
         string filePath,
         params string[] args
     ) =>

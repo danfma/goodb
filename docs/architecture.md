@@ -8,7 +8,8 @@ Goodb is organized as a multi-package .NET library with a Roslyn source generato
 src/
 ├── Goodb.Abstractions/        stable kernel contracts and low-level types
 ├── Goodb.Core/                runtime engine, sessions, diagnostics, schema apply
-├── Goodb.SourceGeneration/    GoodbQL parser, model validation, code/SQL emit
+├── Goodb.Language/            front end of GoodbQL, without Roslyn: parsers, model, validation, naming, SQL
+├── Goodb.SourceGeneration/    the source generator: C# emission and diagnostics for Roslyn
 ├── Goodb.Provider.PostgreSql/ PostgreSQL provider adapter
 ├── Goodb.Spatial.PostgreSql/  PostGIS/spatial companion package
 └── Goodb.Tool/                command-line tool surface
@@ -18,6 +19,7 @@ samples/
 
 tests/
 ├── Goodb.Core.Tests/
+├── Goodb.Language.Tests/
 ├── Goodb.SourceGeneration.Tests/
 ├── Goodb.Provider.PostgreSql.Tests/
 ├── Goodb.Spatial.PostgreSql.Tests/
@@ -39,6 +41,22 @@ One reference goes against the picture, and only for packaging: `Goodb.Core` ref
 the package of a provider brings the generator with it. The engine uses nothing of it (an alias keeps it from doing so by
 accident), and generated code needs `Goodb.Abstractions` only.
 
+## The Front End of GoodbQL
+
+`Goodb.Language` reads GoodbQL: lexer, parsers, model, validation, naming, the lowering of entities to tables and the SQL
+renderers. It has no dependency, so that a program that is not a compiler can read a schema (specs/031).
+
+The generator does not refer to it. It **compiles the same source files** into its own assembly, because an analyzer that
+needs a second assembly fails to load where only the generator is handed over. Two rules follow:
+
+- A source under `src/Goodb.Language` must build for `netstandard2.0` (in the generator) and `net10.0` (in the library),
+  and uses no Roslyn. Its positions and diagnostics are its own; `Reporting/RoslynDiagnostics` of the generator turns
+  them into Roslyn's.
+- A new diagnostic goes into `AnalyzerReleases.Unshipped.md` of the generator as before. A test of `Goodb.Language`, not
+  Roslyn's analyzer, checks that it did.
+
+Its types are internal and keep the `Goodb.SourceGeneration` namespaces they had in the generator. It is not packed yet.
+
 ## Abstraction Groups
 
 The stable kernel is grouped by capability rather than generic "ports" terminology:
@@ -57,12 +75,12 @@ GoodbQL files are added to the project as source-generator inputs:
 
 ```text
 .goql schema files
-  -> schema parser/model
-  -> validation
+  -> schema parser/model       (Goodb.Language)
+  -> validation                (Goodb.Language)
   -> generated entities and entity bindings
 
 .goql query/mutation files
-  -> unit parser/model
+  -> unit parser/model         (Goodb.Language)
   -> SQL representation/rendering
   -> generated session extension methods
   -> generated materializers and parameter binders

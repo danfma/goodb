@@ -6,6 +6,7 @@ using Goodb.SourceGeneration.Groups;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Query;
+using Goodb.SourceGeneration.Reporting;
 using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis;
 
@@ -66,7 +67,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         var declaredSchemas = files
             .WithTrackingName(TrackingNames.LoadDslFiles)
             .Combine(config.Select(static (x, _) => x.Naming))
-            .Select(static (pair, _) => BuildSchema(pair.Left, pair.Right))
+            .Select(
+                static (pair, _) => SchemaReader.Read(pair.Left.Path, pair.Left.Text, pair.Right)
+            )
             .WithTrackingName(TrackingNames.ParseSchema);
 
         context.RegisterSourceOutput(
@@ -224,7 +227,7 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                         }
 
                         tables.Add(
-                            EntityBindingEmitter.BuildCreateTable(
+                            TableLowering.BuildCreateTable(
                                 entity,
                                 schemaName,
                                 generatorConfig.Naming,
@@ -432,21 +435,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
         return SourceFile.SharedStems(units.Concat(types));
     }
 
-    private static SchemaModel BuildSchema(DslFile file, NamingConvention convention)
-    {
-        var parse = SchemaParser.Parse(file.Path, file.Text);
-        var diagnostics = new List<DiagnosticInfo>(parse.Diagnostics);
-        diagnostics.AddRange(SchemaValidator.Validate(parse.Entities, convention));
-
-        return new SchemaModel(
-            parse.ModuleName,
-            file.Path,
-            new EquatableArray<EntityModel>([.. parse.Entities]),
-            new EquatableArray<DiagnosticInfo>([.. diagnostics]),
-            parse.ModuleSchema
-        );
-    }
-
     // 003: one unified pass per .goql produces both reads and writes; we project to QueryFile/CommandFile so
     // the existing emitters are reused. Diagnostics are carried on the query side only (and not duplicated on
     // the command side) so each parse diagnostic is reported exactly once.
@@ -484,16 +472,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 /// <param name="Path">The file path.</param>
 /// <param name="Text">The file contents.</param>
 internal readonly record struct DslFile(string Path, string Text);
-
-/// <summary>Equatable build configuration projected from analyzer config options (FR-046/FR-053).</summary>
-/// <param name="RootNamespace">The consuming project's root namespace, if known.</param>
-/// <param name="ProjectDir">The consuming project's directory, if known.</param>
-/// <param name="Naming">The project-level database naming convention (default snake_case).</param>
-internal readonly record struct GeneratorConfig(
-    string? RootNamespace,
-    string? ProjectDir,
-    NamingConvention Naming
-);
 
 /// <summary>Stable pipeline step names used by cacheability tests (research §8).</summary>
 internal static class TrackingNames

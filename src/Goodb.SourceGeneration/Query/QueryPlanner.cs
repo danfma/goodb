@@ -6,7 +6,6 @@ using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
-using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration.Query;
 
