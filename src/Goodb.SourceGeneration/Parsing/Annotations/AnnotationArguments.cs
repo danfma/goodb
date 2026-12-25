@@ -16,11 +16,19 @@ internal static class AnnotationArguments
         AnnotationTarget target
     ) =>
         CommaFault(annotation)
+        ?? FunctionFault(definition, annotation)
         ?? NamedFault(definition, annotation)
         ?? PositionalFault(definition, annotation, target);
 
     private static string? CommaFault(Annotation annotation) =>
         annotation.EndsInComma ? "a ',' has an argument after it" : null;
+
+    // The reader writes the one function, 'std::now()', as a value of the kind '::'.
+    private static string? FunctionFault(AnnotationDefinition definition, Annotation annotation) =>
+        definition.Name != AnnotationCatalog.Default
+        && annotation.Arguments.Any(x => x.Kind == TokenKind.DoubleColon)
+            ? "std::now() belongs to '@default' alone"
+            : null;
 
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)
     {
