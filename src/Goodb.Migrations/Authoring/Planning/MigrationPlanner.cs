@@ -124,17 +124,13 @@ internal sealed class MigrationPlanner
             }
         }
 
-        // A module that comes back was moved where it was restored.
-        var moving = _project.Modules.Where(x => Moves(x.Name) && !_replayed.IsKeptModule(x.Name));
+        var moving = ModuleMoveOrder.Of(_project, _match, _replayed, _blockage.UnmovedModules);
 
-        foreach (var module in ModuleMoveOrder.Of(moving, _replayed))
+        foreach (var module in moving)
         {
             _script.Add(new ChangeLine(Moving(module)));
         }
     }
-
-    private bool Moves(string module) =>
-        _match.Moved.Contains(module) && !_blockage.UnmovedModules.Contains(module);
 
     private void Introduce(ModuleShape module)
     {
@@ -157,11 +153,6 @@ internal sealed class MigrationPlanner
                 ["The database schema that was kept comes back."]
             )
         );
-
-        if (Moves(module.Name))
-        {
-            _script.Add(new ChangeLine(Moving(module)));
-        }
     }
 
     private static string Moving(ModuleShape module) =>
