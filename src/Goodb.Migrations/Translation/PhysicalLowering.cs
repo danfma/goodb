@@ -110,11 +110,13 @@ internal static class PhysicalLowering
                 )
             );
 
+        var declaredHere = hasKey ? standIns.Prepend(model).ToList() : standIns.ToList();
+
         var lowered = TableLowering.BuildCreateTable(
-            model,
+            WithoutUntypedChecks(model, declaredHere, convention),
             entity.Schema,
             convention,
-            hasKey ? [model, .. standIns] : [.. standIns]
+            declaredHere
         );
 
         var members = lowered.Columns.Select(x => x.Member!).ToList();
@@ -203,6 +205,28 @@ internal static class PhysicalLowering
                     .OfType<NameExpression>()
                     .Any(x => !model.Has(x.Segments[0].Text)) == true
         );
+
+    // Without the checks that do not type in the middle of a migration, as one over a member whose type a later
+    // statement of the file takes it away with.
+    private static EntityModel WithoutUntypedChecks(
+        EntityModel model,
+        IReadOnlyList<EntityModel> declared,
+        NamingConvention convention
+    )
+    {
+        var members = EntityColumns.ConstraintMembers(
+            model,
+            EntityColumns.KeyTypes(declared),
+            convention
+        );
+
+        return model.WithoutConstraints(
+            (constraint, _) =>
+                constraint.Check is not null
+                && CheckDefinition.Condition(constraint, model.Name, members, convention, [])
+                    is null
+        );
+    }
 
     private static EntityModel StandIn(
         string name,

@@ -1513,7 +1513,9 @@ one is reached by tests alone, so no piece leaves a user with half a tool. **A, 
 
 **G is done**, in two halves. The second makes the steps of the replay into operations (`Goodb.Migrations/Translation`),
 from the states around each statement, and adds `status`, `baseline`, `mark` and the check of the order of a database.
-Statements that only make sense together, as two entities that exchange their tables, run as one. A module that is
+Statements that only make sense together, as two entities that exchange their tables, run as one; so does a state that
+no database takes, as a table with two keys, which a later statement of the file takes away. A constraint that names a
+member twice is refused at its statement (`ORM036`). A module that is
 created gets its database schema at once; a schema that `alter @schema` empties stays.
 
 **For G**: a `sql` block goes to the server as it is. Npgsql splits the text of a command at each `;` before it sends it, and

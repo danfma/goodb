@@ -395,6 +395,17 @@ internal sealed class EntityAlteration
 
     private bool Annotate(AddEntityAnnotation change)
     {
+        // Its SQL runs where it stands, whatever a later statement takes away, so the end of the file is too late.
+        if (
+            _migration.RefuseForEach(
+                [.. TableShapeRules.RepeatedTargets(change.Constraint)],
+                change.Location
+            )
+        )
+        {
+            return false;
+        }
+
         Replace(Model.WithConstraint(change.Constraint), change.Location);
 
         return true;
