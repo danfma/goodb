@@ -1098,7 +1098,7 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        return new NameSegment(EntityNamed(name), LocationOf(Current));
+        return EntityNamed(Current);
     }
 
     private void ReportSourceWithoutIn()
@@ -1328,8 +1328,8 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        var entity = EntityNamed(Current.Text);
-        var entityLocation = LocationOf(Current);
+        var root = EntityNamed(Current);
+        var entity = root.Text;
         _pos++;
 
         var aliasToken = Current;
@@ -1404,7 +1404,8 @@ internal sealed partial class UnitParser
             Conflict: conflict
         )
         {
-            RootLocation = entityLocation,
+            RootLocation = root.Location,
+            RootAliasName = root.AliasName,
         };
     }
 
@@ -1714,11 +1715,15 @@ internal sealed partial class UnitParser
         return meaning;
     }
 
-    // The entity that a unit names, through an alias of it.
-    private string EntityNamed(string written) =>
-        ResolveOrAbandon(written) is AliasMeaning.OfType { IsEntity: true } alias
-            ? alias.Type
-            : written;
+    // The entity that a unit names, through an alias of it, with what is written and where.
+    private NameSegment EntityNamed(Token written)
+    {
+        var location = LocationOf(written);
+
+        return ResolveOrAbandon(written.Text) is AliasMeaning.OfType { IsEntity: true } alias
+            ? new NameSegment(alias.Type, location) { AliasName = written.Text }
+            : new NameSegment(written.Text, location);
+    }
 
     // The generated method declares the parameters as written, so what C# cannot declare is refused here.
     private void CheckDeclarations(List<QueryParameter> parameters, List<Token> declarations)
