@@ -168,6 +168,21 @@
     }
   },
   {
+    "type": "database_name",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "string_literal",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "delete_statement",
     "named": true,
     "fields": {},
@@ -194,6 +209,10 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "database_name",
+          "named": true
+        },
         {
           "type": "entity_member",
           "named": true
@@ -453,9 +472,13 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "database_name",
+          "named": true
+        },
         {
           "type": "identifier",
           "named": true
@@ -1107,6 +1130,10 @@
   },
   {
     "type": "constraint",
+    "named": false
+  },
+  {
+    "type": "db",
     "named": false
   },
   {

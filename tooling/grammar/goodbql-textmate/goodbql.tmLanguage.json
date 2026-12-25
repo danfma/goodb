@@ -3,6 +3,7 @@
   "patterns": [
     { "include": "#comment" },
     { "include": "#group" },
+    { "include": "#database-name" },
     { "include": "#keyword" },
     { "include": "#entity" },
     { "include": "#query" },
@@ -25,6 +26,10 @@
         "2": { "name": "entity.name.namespace.goodbql" }
       }
     },
+    "database-name": {
+      "match": "\\bdb(?=\\s*\\()",
+      "name": "keyword.other.goodbql"
+    },
     "keyword": {
       "match": "\\b(module|entity|query|mutation|from|where|select|insert|update|delete|with|returning|set|order|by|optional|scalar|extending|abstract|constraint|annotation|on|as)\\b",
       "name": "keyword.control.goodbql"
@@ -34,6 +39,7 @@
       "end": "(?=\\bentity\\b|\\bquery\\b|\\bmutation\\b|$)",
       "patterns": [
         { "match": "\\bentity\\b", "name": "keyword.control.goodbql" },
+        { "include": "#database-name" },
         { "include": "#identifier" },
         { "include": "#type" }
       ]

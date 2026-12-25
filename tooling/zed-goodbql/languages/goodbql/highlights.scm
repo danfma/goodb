@@ -33,6 +33,8 @@
   "annotation"
   "on"
   "as"
+  ; 027: database names
+  "db"
 ] @keyword
 
 ; Constraint / annotation names read like calls (012): `unique`, `max_length`, `column`, …
