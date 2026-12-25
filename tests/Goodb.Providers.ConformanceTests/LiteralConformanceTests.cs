@@ -240,6 +240,61 @@ public sealed class LiteralConformanceTests
         await Assert.That(sqlite).IsEquivalentTo(expected);
     }
 
+    [Test]
+    public async Task Bounds_at_the_smallest_value_agree_with_it()
+    {
+        var (postgres, sqlite) = await BothProviders.Observe(async harness =>
+        {
+            await using var session = await harness.Factory.OpenSessionAsync();
+            var first = DateTime.MinValue;
+            var firstUtc = DateTime.SpecifyKind(first, DateTimeKind.Utc);
+            var later = first.AddTicks(10);
+            var laterUtc = firstUtc.AddTicks(10);
+
+            return
+            [
+                "at least, first: "
+                    + await Outcome(() =>
+                        session.AddDawnAtLeast(
+                            1,
+                            firstUtc,
+                            first,
+                            DateOnly.MinValue,
+                            DateOnly.MaxValue
+                        )
+                    ),
+                "above, first: " + await Outcome(() => session.AddDawnAbove(2, firstUtc)),
+                "above, later: " + await Outcome(() => session.AddDawnAbove(3, laterUtc)),
+                "wall above, first: " + await Outcome(() => session.AddDawnWallAbove(4, first)),
+                "wall above, later: " + await Outcome(() => session.AddDawnWallAbove(5, later)),
+                "day above, first: "
+                    + await Outcome(() => session.AddDawnDayAbove(6, DateOnly.MinValue)),
+                "day above, later: "
+                    + await Outcome(() => session.AddDawnDayAbove(7, DateOnly.MinValue.AddDays(1))),
+                "day below, last: "
+                    + await Outcome(() => session.AddDawnDayBelow(8, DateOnly.MaxValue)),
+                "day below, earlier: "
+                    + await Outcome(() => session.AddDawnDayBelow(9, DateOnly.MaxValue.AddDays(-1))),
+            ];
+        });
+
+        var expected = new[]
+        {
+            "at least, first: stored",
+            "above, first: refused",
+            "above, later: stored",
+            "wall above, first: refused",
+            "wall above, later: stored",
+            "day above, first: refused",
+            "day above, later: stored",
+            "day below, last: refused",
+            "day below, earlier: stored",
+        };
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
     private static async Task<string> Outcome<T>(Func<ValueTask<T>> insert)
     {
         try

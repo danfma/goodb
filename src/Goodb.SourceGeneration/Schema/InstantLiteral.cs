@@ -31,7 +31,8 @@ internal static class InstantLiteral
     public static string Sql(long utcTicks)
     {
         var text = StoredMoment.Text(utcTicks);
-        var offset = text == "infinity" ? string.Empty : "+00";
+        var isInfinite = text is StoredMoment.Infinity or StoredMoment.NegativeInfinity;
+        var offset = isInfinite ? string.Empty : "+00";
 
         return $"TIMESTAMP WITH TIME ZONE '{text}{offset}'";
     }

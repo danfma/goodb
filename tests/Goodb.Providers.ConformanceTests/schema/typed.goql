@@ -143,3 +143,25 @@ mutation add_term_opening(id: Int, value: Time) { insert Term t { t.id = id t.op
 mutation add_term_day(id: Int, value: Date) { insert Term t { t.id = id t.day = value } }
 mutation add_term_hour(id: Int, value: Time) { insert Term t { t.id = id t.hour = value } }
 mutation add_term_noon(id: Int, value: Time) { insert Term t { t.id = id t.noon = value } }
+
+# Bounds at the smallest value of each type, which PostgreSQL holds as -infinity, and the largest date, as infinity.
+entity Dawn {
+  id: Int { constraint primary; }
+  at_least: DateTime? { constraint min("0001-01-01T00:00:00Z"); }
+  wall_at_least: LocalDateTime? { constraint min("0001-01-01T00:00:00"); }
+  day_at_least: Date? { constraint min("0001-01-01"); }
+  day_at_most: Date? { constraint max("9999-12-31"); }
+  above: DateTime? { constraint min_exclusive("0001-01-01T00:00:00Z"); }
+  wall_above: LocalDateTime? { constraint min_exclusive("0001-01-01T00:00:00"); }
+  day_above: Date? { constraint min_exclusive("0001-01-01"); }
+  day_below: Date? { constraint max_exclusive("9999-12-31"); }
+}
+
+mutation add_dawn_at_least(id: Int, at: DateTime, wall: LocalDateTime, first: Date, last: Date) {
+  insert Dawn d { d.id = id d.at_least = at d.wall_at_least = wall d.day_at_least = first d.day_at_most = last }
+}
+
+mutation add_dawn_above(id: Int, at: DateTime) { insert Dawn d { d.id = id d.above = at } }
+mutation add_dawn_wall_above(id: Int, wall: LocalDateTime) { insert Dawn d { d.id = id d.wall_above = wall } }
+mutation add_dawn_day_above(id: Int, day: Date) { insert Dawn d { d.id = id d.day_above = day } }
+mutation add_dawn_day_below(id: Int, day: Date) { insert Dawn d { d.id = id d.day_below = day } }

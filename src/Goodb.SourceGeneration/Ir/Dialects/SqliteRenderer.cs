@@ -18,15 +18,22 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
 
     // Matches InstantLiteral.Sql and LocalDateTimeLiteral.Sql. It cannot match inside a string literal, where every quote is doubled.
     private const string TimestampPattern =
-        @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|infinity)(?:\+00)?'";
+        @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|-?infinity)(?:\+00)?'";
 
     // Matches DateLiteral.Sql and TimeLiteral.Sql, on the same terms.
-    private const string DatePattern = @"DATE '(\d{4}-\d\d-\d\d)'";
+    private const string DatePattern = @"DATE '(\d{4}-\d\d-\d\d|-?infinity)'";
 
     private const string TimePattern = @"TIME '(\d\d:\d\d:\d\d)(\.\d{6})?'";
 
-    // How SQLite stores DateTime.MaxValue, which PostgreSQL holds as infinity.
+    // How SQLite stores DateTime.MinValue and MaxValue, and the date of each: PostgreSQL holds them as -infinity
+    // and infinity.
+    private const string FirstMicrosecond = "0001-01-01 00:00:00.000000";
+
     private const string LastMicrosecond = "9999-12-31 23:59:59.999999";
+
+    private const string FirstDate = "0001-01-01";
+
+    private const string LastDate = "9999-12-31";
 
     public static readonly SqliteRenderer Instance = new();
 
@@ -72,7 +79,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     private static string BareLiterals(string check)
     {
         var moments = Regex.Replace(check, TimestampPattern, BareText);
-        var dates = Regex.Replace(moments, DatePattern, "'$1'");
+        var dates = Regex.Replace(moments, DatePattern, BareDate);
 
         return Regex.Replace(dates, TimePattern, BareTime);
     }
@@ -85,12 +92,19 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         return "'" + time.Groups[1].Value + (fraction.Length > 0 ? fraction + "0" : "") + "'";
     }
 
-    private static string BareText(Match timestamp)
-    {
-        var text = timestamp.Groups[1].Value;
+    private static string BareText(Match timestamp) =>
+        Quoted(timestamp.Groups[1].Value, FirstMicrosecond, LastMicrosecond);
 
-        return "'" + (text == "infinity" ? LastMicrosecond : text) + "'";
-    }
+    private static string BareDate(Match date) =>
+        Quoted(date.Groups[1].Value, FirstDate, LastDate);
+
+    private static string Quoted(string text, string first, string last) =>
+        text switch
+        {
+            "-infinity" => "'" + first + "'",
+            "infinity" => "'" + last + "'",
+            _ => "'" + text + "'",
+        };
 
     // SQLite has neither arrays nor lateral subqueries. One subquery builds every column in the same pass, which
     // keeps them aligned, as [[column 0], [column 1], ...] in the first ordinal; the others are only reserved.
