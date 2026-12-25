@@ -66,7 +66,14 @@ internal static class ProjectBuild
 
     private static async Task BuildAsync(ProjectFile project, ProjectRequest request)
     {
-        List<string> arguments = ["build", project, "--nologo", "-v:quiet", "-nodeReuse:false"];
+        var arguments = new List<string>
+        {
+            "build",
+            project,
+            "--nologo",
+            "-v:quiet",
+            "-nodeReuse:false",
+        };
 
         if (request.Configuration is not null)
         {

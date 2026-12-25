@@ -6,14 +6,14 @@ using Goodb.Tool.CommandLine;
 
 // Goodb CLI (Feature 014). Thin front-end over Goodb.Migrations.MigrationRunner. `create` and `status` read the
 // schema of a compiled project (see CompiledSchema); the DB connection comes from --connection or GOODB_DB.
-string[] commands =
-[
+var commands = new[]
+{
     "migration create",
     "migration apply",
     "migration baseline",
     "migration status",
     "migration dry-run",
-];
+};
 
 if (!CommandWords.Recognizes(args, commands))
 {
