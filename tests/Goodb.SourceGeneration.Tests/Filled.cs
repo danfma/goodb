@@ -7,13 +7,16 @@ internal static class Filled
 {
     // CS8785, a warning, says that the generator threw and wrote nothing.
     public static string[] Diagnostics(string schema, string units = "") =>
-        [
-            .. Run(schema, units)
-                .Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error || x.Id == "CS8785")
-                .Select(x =>
-                    $"{x.Id} {x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}"
-                ),
-        ];
+        Errors(Run(schema, units));
+
+    /// <summary>With the units in a file of their own, which is read although the schema is refused.</summary>
+    public static string[] DiagnosticsOfTwoFiles(string schema, string units) =>
+        Errors(
+            Run(
+                new TestAdditionalText("schema/app.goql", schema),
+                new TestAdditionalText("schema/units.goql", $"module app;\n{units}")
+            )
+        );
 
     public static string Generated(string schema, string units) =>
         string.Join('\n', Run(schema, units).GeneratedTrees.Select(x => x.GetText().ToString()));
@@ -21,9 +24,21 @@ internal static class Filled
     public static IReadOnlyList<Diagnostic> CompileErrors(string schema, string units) =>
         GeneratedCodeCompilation.Errors(Source(schema, units), string.Empty);
 
+    private static string[] Errors(GeneratorDriverRunResult result) =>
+        [
+            .. result
+                .Diagnostics.Where(x => x.Severity == DiagnosticSeverity.Error || x.Id == "CS8785")
+                .Select(x =>
+                    $"{x.Id} {x.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}"
+                ),
+        ];
+
     private static GeneratorDriverRunResult Run(string schema, string units) =>
+        Run(new TestAdditionalText("schema/app.goql", Source(schema, units)));
+
+    private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>
         GeneratorTestHarness
-            .CreateDriver(new TestAdditionalText("schema/app.goql", Source(schema, units)))
+            .CreateDriver(files)
             .RunGenerators(
                 Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create("Filled"),
                 System.Threading.CancellationToken.None

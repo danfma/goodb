@@ -13,13 +13,19 @@ namespace Goodb.SourceGeneration.Command;
 internal sealed class ConflictClauseValidator(
     CommandModel command,
     ConflictClause conflict,
-    CatalogEntity root
+    CatalogEntity root,
+    IReadOnlyList<ListPosition> positions
 )
 {
     private readonly EntityModel _entity = root.Model;
 
     public IReadOnlyList<DiagnosticInfo> Problems() =>
-        [.. RowName(), .. Target(), .. conflict.IsIgnore ? Ignored() : Updated()];
+        [
+            .. RowName(),
+            .. Target(),
+            .. PositionLeftOut(),
+            .. conflict.IsIgnore ? Ignored() : Updated(),
+        ];
 
     // The database calls the row an insert proposed 'excluded'.
     private IEnumerable<DiagnosticInfo> RowName()
@@ -49,6 +55,22 @@ internal sealed class ConflictClauseValidator(
                 string.Join(", ", conflict.Key),
                 _entity.Name,
                 existing.Count == 0 ? "no key" : string.Join(", ", existing)
+            );
+        }
+    }
+
+    // The next position of an owner is one that none of its elements has.
+    private IEnumerable<DiagnosticInfo> PositionLeftOut()
+    {
+        var leftOut = SchemaFill.LeftOut(command, positions).Select(x => x.Member);
+        var computed = conflict.Key.FirstOrDefault(leftOut.Contains);
+
+        if (computed is not null)
+        {
+            yield return Report(
+                DiagnosticDescriptors.ConflictOverNextPosition,
+                command.Name,
+                computed
             );
         }
     }

@@ -784,3 +784,43 @@ create @check(price >= count + 1) entity PriceAbove { @primary id: Int; count: I
 create module words;
 
 create entity Word { @primary id: Int; text: String; }
+
+create module positions;
+
+create entity Invoice {
+  @primary id: Int;
+  @default(0) touches: Int;
+}
+
+create entity InvoiceLine {
+  position: Int;
+  @primary @generated id: Long;
+  invoice: Invoice;
+  text: String;
+}
+
+create entity Note {
+  @primary id: Int;
+  @column("of_invoice") invoice: Invoice?;
+  @column("seq_no") seq: Short;
+  text: String;
+}
+
+create entity Draft {
+  @primary id: Int;
+  invoice_number: Int?;
+}
+
+create entity Plan {
+  @primary id: Uuid;
+}
+
+create @unique(plan, position)
+@unique(plan, name)
+entity Step {
+  @primary id: Int;
+  plan: Plan;
+  position: Long;
+  name: String;
+  note: String?;
+}

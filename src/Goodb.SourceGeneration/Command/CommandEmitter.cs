@@ -130,7 +130,8 @@ internal static class CommandEmitter
 
             var documentation = FilledDocumentation.Of(
                 command,
-                x => entities.Find(x.RootEntity, file.ModuleName)!
+                x => entities.Find(x.RootEntity, file.ModuleName)!,
+                entities.PositionsOf
             );
 
             var documented = documentation is null ? method : documentation + "\n" + method;
@@ -220,7 +221,19 @@ internal static class CommandEmitter
             // Bound after the values of the insert, which the statement writes first.
             var onConflict = TranslateConflictUpdate(command, root, entities, convention, scope);
 
-            statements.Add(command, new Translated(assignments, onConflict, where, scope.Binds));
+            var positions =
+                command.Kind == CommandKind.Insert
+                    ? SchemaFill
+                        .OfPositions(command, root, entities, convention, assignments)
+                        .ToList()
+                    : [];
+
+            var translated = new Translated(assignments, onConflict, where, scope.Binds)
+            {
+                Positions = positions,
+            };
+
+            statements.Add(command, translated);
 
             if (name is not null)
             {
@@ -288,7 +301,13 @@ internal static class CommandEmitter
 
         if (command.Conflict is { } conflict)
         {
-            var problems = new ConflictClauseValidator(command, conflict, root).Problems();
+            var problems = new ConflictClauseValidator(
+                command,
+                conflict,
+                root,
+                entities.PositionsOf(root)
+            ).Problems();
+
             diagnostics.AddRange(problems);
 
             // The values of the 'update' block are assigned as those of an 'update' are.
@@ -307,7 +326,13 @@ internal static class CommandEmitter
         diagnostics.AddRange(overruled);
         ok &= overruled.Count == 0;
 
-        var incomplete = AssignmentListValidator.Problems(command, entity, filePath);
+        var incomplete = AssignmentListValidator.Problems(
+            command,
+            entity,
+            entities.PositionsOf(root),
+            filePath
+        );
+
         diagnostics.AddRange(incomplete);
 
         if (incomplete.Count > 0)
@@ -558,6 +583,7 @@ internal static class CommandEmitter
 
             var written = translated
                 .Assignments.Concat(SchemaFill.OfInsert(cmd, entity, convention))
+                .Concat(translated.Positions)
                 .ToList();
 
             return new InsertStatement(
@@ -1054,7 +1080,11 @@ internal static class CommandEmitter
         IReadOnlyList<SqlAssignment> OnConflict,
         IReadOnlyList<SqlExpr> Where,
         IReadOnlyList<SqlBind> Binds
-    );
+    )
+    {
+        /// <summary>The positions that an insert computes, which its assignments do not give.</summary>
+        public IReadOnlyList<SqlAssignment> Positions { get; init; } = [];
+    }
 
     // A unit may bind two identical commands; each keeps its own filter.
     private sealed class ReferenceComparer : IEqualityComparer<CommandModel>

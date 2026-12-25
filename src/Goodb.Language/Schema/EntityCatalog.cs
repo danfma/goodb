@@ -51,6 +51,11 @@ internal sealed class EntityCatalog
 
     private readonly Dictionary<(string Module, string Name), CatalogEntity> _templates = new();
 
+    private readonly Dictionary<
+        (string Module, string Name),
+        IReadOnlyList<ListPosition>
+    > _positions = new();
+
     /// <summary>The catalog as the units of <paramref name="unitNamespace"/> see it.</summary>
     public EntityCatalog(
         IEnumerable<SchemaModel> schemas,
@@ -88,6 +93,15 @@ internal sealed class EntityCatalog
                 isInScope ? entity.Name : $"global::{@namespace}.{entity.Name}",
                 config.Naming
             );
+
+            // A list reaches the entities of its own file alone.
+            if (
+                !entity.IsTemplate
+                && ListPosition.Of(entity, schema.Entities) is { Count: > 0 } kept
+            )
+            {
+                _positions[(schema.ModuleName, entity.Name)] = kept;
+            }
         }
     }
 
@@ -114,6 +128,12 @@ internal sealed class EntityCatalog
 
         return found;
     }
+
+    /// <summary>The members of <paramref name="entity"/> that a list keeps the position of its elements in.</summary>
+    public IReadOnlyList<ListPosition> PositionsOf(CatalogEntity entity) =>
+        _positions.TryGetValue((entity.Module, entity.Model.Name), out var positions)
+            ? positions
+            : [];
 
     /// <summary>The entity a reference of <paramref name="owner"/> points to.</summary>
     public CatalogEntity? Target(CatalogEntity owner, ReferenceModel reference) =>

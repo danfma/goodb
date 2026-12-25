@@ -1,0 +1,132 @@
+# Feature 034: a list that keeps the position of its elements, on both databases.
+module positions;
+
+# The list and the member are both inherited.
+abstract entity Billed {
+  lines: List<InvoiceLine>(index: position);
+}
+
+abstract entity Placed {
+  position: Int;
+}
+
+entity Invoice extending Billed {
+  @primary id: Int;
+  @default(0) touches: Int;
+  notes: List<Note>(index: seq, start: 1);
+}
+
+entity InvoiceLine extending Placed {
+  @primary @generated id: Long;
+  invoice: Invoice;
+  text: String;
+}
+
+# The owner is optional, and both columns have names of their own.
+entity Note {
+  @primary id: Int;
+  @column("of_invoice") invoice: Invoice?;
+  @column("seq_no") seq: Short;
+  text: String;
+}
+
+entity Draft {
+  @primary id: Int;
+  invoice_number: Int?;
+}
+
+# A position that the database keeps unique.
+entity Plan {
+  @primary id: Uuid;
+  steps: List<Step>(index: position);
+}
+
+@unique(plan, position)
+@unique(plan, name)
+entity Step {
+  @primary id: Int;
+  plan: Plan;
+  position: Long;
+  name: String;
+  note: String?;
+}
+
+mutation add_invoice(id: Int) { insert Invoice i { i.id = id } }
+
+mutation touch_invoice(id: Int) {
+  update Invoice i
+  where i.id == id
+  set { i.touches += 1 }
+}
+
+mutation add_line(invoice: Int, text: String) {
+  insert InvoiceLine l { l.invoice = invoice l.text = text }
+  returning l.position
+}
+
+mutation add_line_at(invoice: Int, position: Int, text: String) {
+  insert InvoiceLine l { l.invoice = invoice l.position = position l.text = text }
+  returning l.id
+}
+
+mutation add_line_after(before: Int, text: String) {
+  insert InvoiceLine l { l.invoice = before + 1 l.text = text }
+  returning { l.id, l.position }
+}
+
+mutation add_invoice_with_lines(id: Int) {
+  with owner = (insert Invoice x { x.id = id })
+  with first = (insert InvoiceLine a { a.invoice = owner a.text = "one" } returning a.position)
+  insert InvoiceLine b { b.invoice = owner b.text = "two" }
+  returning b.position
+}
+
+mutation add_note(id: Int, invoice: Int, text: String) {
+  insert Note n { n.id = id n.invoice = invoice n.text = text }
+  returning n.seq
+}
+
+# The owner is the value of an optional member, which is NULL here.
+mutation add_note_of_draft(id: Int, text: String) {
+  with invoice = (insert Draft d { d.id = id } returning d.invoice_number)
+  insert Note n { n.id = id n.invoice = invoice n.text = text }
+  returning n.seq
+}
+
+mutation add_loose_note(id: Int, text: String) {
+  insert Note n { n.id = id n.text = text }
+  returning n.seq
+}
+
+mutation remove_line(id: Long) { delete InvoiceLine l where l.id == id }
+
+mutation move_line(id: Long, position: Int) {
+  update InvoiceLine l
+  where l.id == id
+  set { l.position = position }
+}
+
+mutation add_plan(id: Uuid) { insert Plan p { p.id = id } }
+
+mutation put_step(id: Int, plan: Uuid, name: String, note: String) {
+  insert Step s { s.id = id s.plan = plan s.name = name s.note = note }
+  on conflict (s.plan, s.name) update { s.note = note }
+  returning s.position
+}
+
+mutation open_room(plan: Uuid, at: Long) {
+  update Step s
+  where s.plan.id == plan && s.position >= at
+  set { s.position = s.position + 1 }
+}
+
+query invoices() {
+  from i in Invoice
+  order by i.id
+  select i { id, lines: { id, position, text }, notes: { id, seq } }
+}
+
+query plans() {
+  from p in Plan
+  select p { steps: { name, position, note } }
+}

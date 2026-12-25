@@ -90,6 +90,8 @@ internal sealed class CollectionMemberReader(
         return reference with
         {
             Order = options.Order,
+            Index = options.Index,
+            Start = options.Start,
             Key = options.Key,
             Owner = options.Owner,
             IsOptionRefused = options.IsRefused,
