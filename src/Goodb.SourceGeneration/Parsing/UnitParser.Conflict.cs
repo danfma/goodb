@@ -6,14 +6,23 @@ namespace Goodb.SourceGeneration.Parsing;
 // 023: 'on conflict (…) update { … } | ignore', and what is written like it and not supported.
 internal sealed partial class UnitParser
 {
-    // The '{' of the mutation being parsed.
-    private int _bodyStart;
-
     private bool IsOnConflict() => IsKeyword("on") && Peek().Text == "conflict";
 
     // conflict := 'on' 'conflict' '(' member (',' member)* ')' ('update' block | 'ignore')
-    // Returns null after reporting why there is no clause.
+    // Returns null after reporting why the clause cannot be read; the rest of the mutation is then skipped.
     private ConflictClause? ParseConflict(string alias)
+    {
+        var clause = ReadConflict(alias);
+
+        if (clause is null)
+        {
+            SkipMutation();
+        }
+
+        return clause;
+    }
+
+    private ConflictClause? ReadConflict(string alias)
     {
         var location = LocationOf(Current);
         _pos += 2; // 'on' 'conflict'
@@ -163,7 +172,11 @@ internal sealed partial class UnitParser
     private void Unsupported(Token token, string message)
     {
         _diagnostics.Add(Located(DiagnosticDescriptors.UnsupportedUpsert, token, message));
+        SkipMutation();
+    }
 
+    private void SkipMutation()
+    {
         var depth = 0;
 
         for (_pos = _bodyStart; Current.Kind != TokenKind.EndOfFile; _pos++)

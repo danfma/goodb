@@ -269,6 +269,7 @@ internal static class CommandEmitter
             entity.Properties.Select(p => p.Name),
             System.StringComparer.Ordinal
         );
+
         var ok = ValidateValues(command, root, entities, filePath, diagnostics);
 
         if (command.Conflict is { } conflict)
@@ -282,6 +283,7 @@ internal static class CommandEmitter
                 Assignments = conflict.Assignments,
             };
 
+            // A clause that is refused has no column to check the values against, so it is reported alone.
             ok &=
                 problems.Count == 0
                 && ValidateValues(update, root, entities, filePath, diagnostics);
@@ -459,7 +461,7 @@ internal static class CommandEmitter
     }
 
     // Result shape → (CLR type, materializer expression, optional projection record source). Shared by the
-    // with-block emitter (and mirrors EmitShapedMethod's single-command shaping).
+    // with-block emitter and by EmitShapedMethod.
     private static (string Clr, string Materializer, string? Projection) ShapeResult(
         ReturningShape shape,
         CatalogEntity root,
@@ -606,14 +608,12 @@ internal static class CommandEmitter
         if (mayReturnNoRow)
         {
             var queryVar = "__query" + suffix;
+
             w.Line(
-                $"var {queryVar} = new {Abs}.Querying.CompiledQuery<{clr}>({stmtVar}, {materializer});"
+                $"var {queryVar} = new {Abs}.Querying.CompiledQuery<{clr}?>({stmtVar}, {materializer});"
             );
-            w.Line($"var {Naming.Identifier(local)} = default({clr}?);");
-            w.Open(FirstRow(session, queryVar));
-            w.Line($"{Naming.Identifier(local)} = __row;");
-            w.Line("break;");
-            w.Close();
+
+            w.Line($"var {Naming.Identifier(local)} = {FirstRow(session, queryVar)};");
             return;
         }
 
@@ -681,6 +681,7 @@ internal static class CommandEmitter
             terminal,
             $"global::System.Threading.Tasks.ValueTask<{terminalClr}{optional}>"
         );
+
         EmitDateTimeGuards(w, terminal);
 
         w.Line(
@@ -856,12 +857,10 @@ internal static class CommandEmitter
         if (mayReturnNoRow)
         {
             w.Line(
-                $"var __query = new {Abs}.Querying.CompiledQuery<{clr}>(__statement, {materializer});"
-            );
-            w.Open(FirstRow(Receiver(command), "__query"));
-            w.Line("return __row;");
-            w.Close();
-            w.Line().Line("return null;").Close();
+                    $"var __query = new {Abs}.Querying.CompiledQuery<{clr}?>(__statement, {materializer});"
+                )
+                .Line($"return {FirstRow(Receiver(command), "__query")};")
+                .Close();
         }
         else
         {
@@ -877,9 +876,9 @@ internal static class CommandEmitter
         return w.ToString().TrimEnd('\n');
     }
 
-    // Called as a static method: the extension form needs a using that the consumer may not have.
+    // Null when no row came back.
     private static string FirstRow(string session, string query) =>
-        $"await foreach (var __row in global::System.Threading.Tasks.TaskAsyncEnumerableExtensions.ConfigureAwait({session}.QueryAsync({query}, cancellationToken), false))";
+        $"await {session}.QuerySingleOrDefaultAsync({query}, cancellationToken).ConfigureAwait(false)";
 
     private static string Receiver(CommandModel command) =>
         Naming.SessionReceiver(

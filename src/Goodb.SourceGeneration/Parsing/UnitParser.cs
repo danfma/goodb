@@ -40,6 +40,9 @@ internal sealed partial class UnitParser
     private readonly HashSet<string> _parameterNames = new(System.StringComparer.Ordinal);
     private int _pos;
 
+    // The '{' of the mutation being parsed.
+    private int _bodyStart;
+
     private UnitParser(string filePath, string source, List<Token> tokens)
     {
         _filePath = filePath;
@@ -557,6 +560,7 @@ internal sealed partial class UnitParser
     private CommandModel? ParseCommandCore(string name, List<QueryParameter> parameters)
     {
         CommandKind kind;
+
         if (IsKeyword("for"))
         {
             Unsupported("inserting many rows is not supported; an insert writes one row");
@@ -599,60 +603,16 @@ internal sealed partial class UnitParser
 
         var assignments = new List<Assignment>();
         var filters = new List<WhereClause>();
-
         ConflictClause? conflict = null;
 
-        if (kind == CommandKind.Insert)
+        var isRead =
+            kind == CommandKind.Insert
+                ? ParseInsertBody(alias, assignments, out conflict)
+                : ParseFilteredBody(kind, alias, assignments, filters);
+
+        if (!isRead)
         {
-            // Before the block, '{' opens the block itself.
-            if (Current.Kind != TokenKind.LeftBrace && RefuseManyRows())
-            {
-                return null;
-            }
-
-            ParseAssignmentBlock(alias, assignments);
-
-            if (RefuseManyRows())
-            {
-                return null;
-            }
-
-            if (IsOnConflict())
-            {
-                conflict = ParseConflict(alias);
-
-                if (conflict is null)
-                {
-                    return null;
-                }
-            }
-        }
-        else
-        {
-            // update/delete: 'where' predicate is required, then 'set { … }' for update.
-            if (!ExpectKeyword("where"))
-            {
-                return null;
-            }
-
-            // Repeated clauses are joined by '&&' (FR-026).
-            do
-            {
-                if (!ParseWherePredicate(filters))
-                {
-                    return null;
-                }
-            } while (ConsumeKeyword("where"));
-
-            if (kind == CommandKind.Update)
-            {
-                if (!ExpectKeyword("set"))
-                {
-                    return null;
-                }
-
-                ParseAssignmentBlock(alias, assignments);
-            }
+            return null;
         }
 
         if (conflict is null && IsOnConflict())
@@ -696,6 +656,75 @@ internal sealed partial class UnitParser
             returning,
             Conflict: conflict
         );
+    }
+
+    // insert's block, then the 'on conflict' clause it may have. False after reporting why it cannot be read.
+    private bool ParseInsertBody(
+        string alias,
+        List<Assignment> assignments,
+        out ConflictClause? conflict
+    )
+    {
+        conflict = null;
+
+        // Before the block, '{' opens the block itself.
+        if (Current.Kind != TokenKind.LeftBrace && RefuseManyRows())
+        {
+            return false;
+        }
+
+        ParseAssignmentBlock(alias, assignments);
+
+        if (RefuseManyRows())
+        {
+            return false;
+        }
+
+        if (!IsOnConflict())
+        {
+            return true;
+        }
+
+        conflict = ParseConflict(alias);
+
+        return conflict is not null;
+    }
+
+    // update/delete: 'where' predicate is required, then 'set { … }' for update.
+    private bool ParseFilteredBody(
+        CommandKind kind,
+        string alias,
+        List<Assignment> assignments,
+        List<WhereClause> filters
+    )
+    {
+        if (!ExpectKeyword("where"))
+        {
+            return false;
+        }
+
+        // Repeated clauses are joined by '&&' (FR-026).
+        do
+        {
+            if (!ParseWherePredicate(filters))
+            {
+                return false;
+            }
+        } while (ConsumeKeyword("where"));
+
+        if (kind != CommandKind.Update)
+        {
+            return true;
+        }
+
+        if (!ExpectKeyword("set"))
+        {
+            return false;
+        }
+
+        ParseAssignmentBlock(alias, assignments);
+
+        return true;
     }
 
     // alias := IDENT (required; missing → ORM021). A reserved clause/keyword token cannot be an alias (so

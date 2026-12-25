@@ -140,11 +140,21 @@ public sealed class UpsertTests
     }
 
     [Test]
+    [Arguments("on conflict (i.id) updat { i.name = @name } returning i")]
+    [Arguments("on conflict (id) ignore returning i")]
+    [Arguments("on conflict i.id ignore")]
+    public async Task A_clause_that_cannot_be_read_is_reported_once(string clause)
+    {
+        await Assert.That(Diagnostics(clause).Length).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task A_parameter_or_a_binding_called_old_is_one()
     {
         var parameter = Run(
             $"mutation m({Parameters}, @old: String) {{ {InsertItem} on conflict (i.id) update {{ i.name = @old }} }}"
         );
+
         var binding = Run(
             $"mutation m({Parameters}) {{ with old = (insert Owner o {{ o.id = @owner o.name = @name }} returning o.name) {InsertItem} on conflict (i.id) update {{ i.name = old }} }}"
         );
