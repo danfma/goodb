@@ -48,6 +48,10 @@ type (`order:`, `key:`, `owner:`; a name without quotes is a member), and `@orde
 `tooling/convert-annotations` rewrites. A `Set<T>` is an `IReadOnlySet<T>` (`KeyedSet<T>` in the kernel) that compares by the
 key of its elements, so a shape of it selects the key; `titles: text` takes one member without a record.
 
+**Feature 026 – Let and Subqueries** (`specs/026-let-and-subqueries/spec.md`): `let name = value`, `[left] join a in Entity on …`
+(`a?.member`), queries in parentheses as collections, and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`).
+Every query is a `SelectBlock` over a table or another block; clauses apply in the order they are read.
+
 **Feature 029 – Schema Values** (`specs/029-schema-values/spec.md`): `@generated` keys, `@default` values and counted `@concurrency`
 members; `overwrite` assigns a generated key or a version in an `insert`.
 
