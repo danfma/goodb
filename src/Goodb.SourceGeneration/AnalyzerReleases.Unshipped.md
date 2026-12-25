@@ -107,8 +107,14 @@ ORM235  | GoodbQL | Warning  | Stale hash in the lock of migrations
 ORM236  | GoodbQL | Error    | Statement that does not fit the schema
 ORM237  | GoodbQL | Error    | Todo left in a migration
 ORM238  | GoodbQL | Error    | Invalid sql block
+ORM240  | GoodbQL | Error    | Applied migration changed
+ORM241  | GoodbQL | Error    | Applied migration without a file
+ORM244  | GoodbQL | Error    | Existing rows refuse
+ORM245  | GoodbQL | Error    | Destructive migration
+ORM246  | GoodbQL | Error    | History of an older shape
 ORM247  | GoodbQL | Error    | Migration without a transaction
 ORM248  | GoodbQL | Error    | Migrations of a newer language
+ORM251  | GoodbQL | Error    | Statement failed when applied
 ORM270  | GoodbQL | Error    | Text that is not a Uuid
 ORM271  | GoodbQL | Error    | Text that is not a DateTime
 ORM272  | GoodbQL | Error    | Text that is not a LocalDateTime

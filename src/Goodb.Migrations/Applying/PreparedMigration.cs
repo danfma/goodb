@@ -1,0 +1,68 @@
+using Goodb.Migrations.Changes;
+using Goodb.Migrations.Changes.PostgreSql;
+using Goodb.SourceGeneration.Migrations.Files;
+
+namespace Goodb.Migrations.Applying;
+
+/// <summary>A migration made into what runs: its identity and its statements for PostgreSQL.</summary>
+internal sealed class PreparedMigration
+{
+    private PreparedMigration(
+        MigrationFileName file,
+        MigrationHash hash,
+        IReadOnlyList<ChangeSql> statements,
+        bool runsInTransaction,
+        IReadOnlyList<string> drops
+    )
+    {
+        File = file;
+        Hash = hash;
+        Statements = statements;
+        RunsInTransaction = runsInTransaction;
+        Drops = drops;
+    }
+
+    public MigrationFileName File { get; }
+
+    /// <summary>The hash of the file, which with the name is its identity.</summary>
+    public MigrationHash Hash { get; }
+
+    public IReadOnlyList<ChangeSql> Statements { get; }
+
+    /// <summary>False for a migration that starts with <c>without transaction</c>.</summary>
+    public bool RunsInTransaction { get; }
+
+    /// <summary>What it deletes, with its data.</summary>
+    public IReadOnlyList<string> Drops { get; }
+
+    /// <summary>The SQL as the history keeps it.</summary>
+    public string Sql => string.Join('\n', Statements.Select(x => x.Terminated));
+
+    /// <exception cref="ArgumentException">
+    /// Without a transaction, a change that is not a <c>sql</c> block of one statement (<c>ORM247</c>).
+    /// </exception>
+    public static PreparedMigration From(
+        MigrationFileName file,
+        MigrationHash hash,
+        IReadOnlyList<SourcedChange> changes,
+        bool withoutTransaction = false
+    )
+    {
+        var isKeptWhole = changes.All(x => x.Change is RunSql { PostgreSqlStatements.Count: <= 1 });
+
+        if (withoutTransaction && !isKeptWhole)
+        {
+            throw new ArgumentException(
+                $"{file.Label} runs without a transaction: it takes 'sql' blocks of one statement only."
+            );
+        }
+
+        return new PreparedMigration(
+            file,
+            hash,
+            PostgreSqlChangeSql.Write(changes),
+            !withoutTransaction,
+            [.. changes.Select(x => x.Change.Deletes).OfType<string>()]
+        );
+    }
+}

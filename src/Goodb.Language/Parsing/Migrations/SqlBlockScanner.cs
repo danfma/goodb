@@ -65,7 +65,8 @@ internal static class SqlBlockScanner
     /// </exception>
     public static IReadOnlyList<string> Statements(string body, SqlDialects dialect)
     {
-        var block = "{" + body + "}";
+        // The new line ends a '--' comment that the body may end in, which would otherwise hide the '}'.
+        var block = "{" + body + "\n}";
         var reading = new SqlReading(block, openBrace: 0, dialect);
         var end = reading.Read();
 
