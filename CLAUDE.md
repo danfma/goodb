@@ -38,6 +38,11 @@ constraints/custom-scalars/inheritance, which have no living example. The projec
 test --solution` CI; stale `samples/Goodb.Sample.TodoApi`/`SchedulingApi` remnants removed; README
 "A Small Taste" updated to current syntax. The background plans below remain completed-feature context:
 
+**Feature 028 – Annotations** (`specs/028-annotations/spec.md`) replaced the blocks that 012 describes below:
+constraints and database names are annotations in front of what they describe (`@primary id: Uuid;`,
+`@unique(a, b) entity E`, `@table(…)`), and the old blocks, `db("…")` and `annotation` are errors (`ORM105`).
+`tooling/convert-annotations` rewrites them.
+
 **Feature 012 – EdgeQL-Style Constraints** replaces GoodbQL's ad-hoc trailing type-modifiers
 (`primary`, `concurrency`, `db("…")`) with a uniform **constraint system** modeled on Gel/EdgeDB:
 named constraints in a `{ constraint …; }` block on a member or at the entity level, from a standard
