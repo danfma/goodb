@@ -1,0 +1,119 @@
+using System.Globalization;
+using Microsoft.CodeAnalysis.CSharp;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.SourceGeneration.Tests;
+
+/// <summary>
+/// A computation over whole literals that leaves the type it is computed in is a build error, as in C# (CS0220):
+/// PostgreSQL would refuse to run it. CheckWideningConformanceTests runs the ones that are accepted.
+/// </summary>
+public sealed class ConstantOverflowTests
+{
+    [Test]
+    [Arguments("n > 2000000000 * 2", "Int")]
+    [Arguments("n > 2147483647 + 1", "Int")]
+    [Arguments("n > -2147483648 - 1", "Int")]
+    [Arguments("n > (-2147483647 - 1) / -1", "Int")]
+    [Arguments("n == (1 | 2147483647) + 1", "Int")]
+    [Arguments("n > ~2147483647 - 1", "Int")]
+    [Arguments("b + 2000000000 * 2 > 0", "Int")]
+    [Arguments("2000000000 * 2 > 0", "Int")]
+    [Arguments("2000000000 * 2 > n", "Int")]
+    [Arguments("2000000000 * 2 + big > 0", "Int")]
+    [Arguments("big > 9223372036854775807 + 1", "Long")]
+    [Arguments("big > 4000000000 * 4000000000", "Long")]
+    public async Task A_check_refuses_a_computation_that_overflows(string check, string type)
+    {
+        var diagnostics = Check(check);
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM132 ");
+        await Assert.That(diagnostics[0]).Contains($"beyond the range of {type}");
+    }
+
+    // Each is computed in a type that holds it: that of the other side, as the SQL states where it has to.
+    [Test]
+    [Arguments("big < 2000000000 * 2")]
+    [Arguments("2000000000 * 2 > big")]
+    [Arguments("big + 2000000000 * 2 > 0")]
+    [Arguments("d < 2000000000 * 2")]
+    [Arguments("n < 2147483647 + 0")]
+    [Arguments("big < 9223372036854775807 - 1")]
+    // C# computes this remainder, and so do both databases.
+    [Arguments("n > (-2147483647 - 1) % -1")]
+    public async Task A_check_keeps_a_computation_that_fits_its_type(string check)
+    {
+        await Assert.That(Check(check)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("query q() { from e in Row where e.n > 2000000000 * 2 select e }")]
+    [Arguments("mutation m() { update Row r where r.n > 2000000000 * 2 set { r.n = 1 } }")]
+    [Arguments("mutation m() { delete Row r where r.n > 2000000000 * 2 }")]
+    [Arguments("mutation m() { update Row r where r.id == 1 set { r.n = 2000000000 * 2 } }")]
+    [Arguments("mutation m() { update Row r where r.id == 1 set { r.n += 2000000000 * 2 } }")]
+    [Arguments("mutation m() { insert Row r { r.id = 2000000000 * 2 } }")]
+    public async Task A_condition_and_an_assignment_refuse_a_computation_that_overflows(string unit)
+    {
+        await RefusedInUnit(unit);
+    }
+
+    [Test]
+    [Arguments("query q() { from e in Row where e.big > 2000000000 * 2 select e }")]
+    [Arguments("query q() { from e in Row where e.d > 2000000000 * 2 select e }")]
+    [Arguments("query q() { from e in Row where e.price > 2000000000 * 2 select e }")]
+    [Arguments("query q() { from e in Row where e.s > 200 * 200 select e }")]
+    [Arguments("query q() { from e in Row select { x = e.big + 2000000000 * 2 } }")]
+    [Arguments("mutation m() { update Row r where r.id == 1 set { r.big = 2000000000 * 2 } }")]
+    [Arguments("mutation m() { update Row r where r.id == 1 set { r.big += 2000000000 * 2 } }")]
+    public async Task A_unit_keeps_a_computation_that_fits_its_type(string unit)
+    {
+        await Assert.That(Units(unit)).IsEmpty();
+    }
+
+    private static async Task RefusedInUnit(string unit)
+    {
+        var diagnostics = Units(unit);
+
+        await Assert.That(diagnostics.Length).IsEqualTo(1);
+        await Assert.That(diagnostics[0]).StartsWith("ORM065 ");
+        await Assert.That(diagnostics[0]).Contains("beyond the range of Int");
+    }
+
+    private static string[] Check(string expression) =>
+        Diagnose(
+            $$"""
+            @check({{expression}})
+            entity Sample {
+              @primary id: Int;
+              b: Byte; s: Short; n: Int; big: Long; d: Double; price: Decimal;
+            }
+            """
+        );
+
+    private static string[] Units(string unit) =>
+        Diagnose(
+            $$"""
+            entity Row {
+              @primary id: Int;
+              s: Short?; n: Int?; big: Long?; d: Double?; price: Decimal?;
+            }
+
+            {{unit}}
+            """
+        );
+
+    private static string[] Diagnose(string declarations) =>
+        [
+            .. GeneratorTestHarness
+                .CreateDriver(
+                    new TestAdditionalText("schema/app.goql", "module app;\n\n" + declarations)
+                )
+                .RunGenerators(CSharpCompilation.Create("Tests"))
+                .GetRunResult()
+                .Diagnostics.Select(x => $"{x.Id} {x.GetMessage(CultureInfo.InvariantCulture)}"),
+        ];
+}

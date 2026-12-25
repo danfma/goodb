@@ -171,8 +171,19 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         }
 
         var sql = new ArithmeticExpr(Widened(left, type), operation, Widened(right, type), type);
+        var computed = new Operand(sql, type) { CanBeNull = left.CanBeNull || right.CanBeNull };
 
-        return new Operand(sql, type) { CanBeNull = left.CanBeNull || right.CanBeNull };
+        if (!type.IsInteger || left.Constant is not { } first || right.Constant is not { } second)
+        {
+            return computed;
+        }
+
+        return WholeConstant.Computed(operation, first, second, type) is { } value
+            ? computed with
+            {
+                Constant = value,
+            }
+            : Overflow($"{Written(first)} {symbol} {Written(second)}", type, location);
     }
 
     public Operand? Negation(NegationExpression negation, GoodbType? expected)
@@ -230,6 +241,10 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         return new Operand(new BitExpr(left.Sql, bits.Operator, right.Sql), type)
         {
             CanBeNull = left.CanBeNull || right.CanBeNull,
+            Constant =
+                left.Constant is { } first && right.Constant is { } second
+                    ? WholeConstant.Combined(bits.Operator, first, second)
+                    : null,
         };
     }
 
@@ -270,6 +285,7 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
             Sql = new ComplementExpr(operand.Sql),
             Type = operand.Type.Promoted(GoodbType.Int)!.Value,
             Member = null,
+            Constant = operand.Constant is { } value ? WholeConstant.Complemented(value) : null,
         };
     }
 
@@ -278,6 +294,24 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
     public static string Symbol(PrefixOperator operation) =>
         operation == PrefixOperator.Complement ? "~" : "+";
 
+    // C# refuses to compile it, and PostgreSQL to run it. No suffix writes a Long, so the number itself is what a
+    // wider type can be written as.
+    private Operand? Overflow(string computation, GoodbType type, LocationInfo location)
+    {
+        var remedy =
+            type == GoodbType.Long
+                ? "no whole type is wider, so write a smaller number"
+                : "GoodbQL has no suffix for a Long, but a number beyond Int is one: write the result as one "
+                    + "number where a Long is taken";
+
+        scope.Invalid(
+            location,
+            $"'{computation}' is beyond the range of {type}, in which it is computed; {remedy}"
+        );
+
+        return null;
+    }
+
     // A definition holds its literals as written, so a computation over whole numbers alone stays in whole numbers,
     // as in C#, and is converted where it is compared. A wider whole type still says how far it has to reach. One
     // that leaves the type of its literals is not taken as whole numbers, which C# would not compile.
@@ -285,6 +319,8 @@ internal sealed class ArithmeticTranslator(PredicateScope scope, PredicateTransl
         scope.IsDefinition && expected is { IsInteger: false } && WholeConstant.Is(computation)
             ? null
             : expected;
+
+    private static string Written(decimal value) => value.ToString(CultureInfo.InvariantCulture);
 
     // SQLite computes a Decimal, which it stores as text, in floating point, and a Float in double precision.
     private static bool ComputesAlike(GoodbType type) => type.IsInteger || type == GoodbType.Double;

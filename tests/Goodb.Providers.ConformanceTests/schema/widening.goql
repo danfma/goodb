@@ -16,6 +16,14 @@ entity ShortSum { @primary id: Int; s: Short; }
 @check(big < 2000000000 * 2)
 entity LongBound { @primary id: Int; big: Long; }
 
+@check(x < 2000000000 * 2)
+entity DoubleBound { @primary id: Int; x: Double; }
+
+@check(n > (-2147483647 - 1) % -1)
+entity Remainder { @primary id: Int; n: Int; }
+
+entity Computed { @primary id: Int; s: Short; big: Long; d: Double; price: Decimal; }
+
 @check(n + 0.0 == 9007199254740992.0)
 entity LongFraction { @primary id: Int; n: Long; }
 
@@ -62,4 +70,23 @@ mutation add_float_next(id: Int, count: Int, ratio: Float) {
 
 mutation add_price_above(id: Int, count: Int, price: Decimal) {
   insert PriceAbove e { e.id = id e.count = count e.price = price }
+}
+
+mutation add_double_bound(id: Int, x: Double) {
+  insert DoubleBound e { e.id = id e.x = x }
+}
+
+mutation add_remainder(id: Int, n: Int) {
+  insert Remainder e { e.id = id e.n = n }
+}
+
+mutation add_computed(id: Int, s: Short, big: Long, d: Double, price: Decimal) {
+  insert Computed e { e.id = id e.s = s e.big = big e.d = d e.price = price }
+}
+
+# Each computation is beyond the type of its literals and fits the type it is computed in.
+query computed_above_constants() {
+  from e in Computed
+  where e.big < 2000000000 * 2 && e.d < 2000000000 * 2 && e.price < 2000000000 * 2 && e.s < 200 * 200
+  select e
 }

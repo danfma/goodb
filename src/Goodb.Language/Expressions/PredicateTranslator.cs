@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Ir;
@@ -79,12 +80,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
 
         return expression switch
         {
-            LiteralExpression { Kind: LiteralKind.Number } x => scope.Literal(
-                x,
-                numberHint is { } type && LiteralTypes.Fits(x.Text, type)
-                    ? type
-                    : LiteralTypes.NaturalType(x.Text)
-            ),
+            LiteralExpression { Kind: LiteralKind.Number } x => Number(x, numberHint),
             GroupedExpression x => Hinted(x.Inner, hint) is { } inner
                 ? inner with
                 {
@@ -93,6 +89,23 @@ internal sealed class PredicateTranslator(PredicateScope scope)
                 : null,
             _ => Translate(expression, hint),
         };
+    }
+
+    private Operand Number(LiteralExpression literal, GoodbType? hint)
+    {
+        var type =
+            hint is { } wanted && LiteralTypes.Fits(literal.Text, wanted)
+                ? wanted
+                : LiteralTypes.NaturalType(literal.Text);
+
+        var operand = scope.Literal(literal, type);
+
+        return type.IsInteger
+            ? operand with
+            {
+                Constant = decimal.Parse(literal.Text, CultureInfo.InvariantCulture),
+            }
+            : operand;
     }
 
     /// <summary>
