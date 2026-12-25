@@ -423,7 +423,7 @@ internal static class QueryEmitter
     )
     {
         var entity = root.Model;
-        var schema = root.Schema;
+        var schema = root.DefaultSchema;
         helpers = null;
         // 003: the authored snake_case unit name becomes a PascalCase C# method; the projection record
         // mirrors it ({Method}Result).
@@ -552,7 +552,7 @@ internal static class QueryEmitter
     )
     {
         var entity = root.Model;
-        var schema = root.Schema;
+        var schema = root.DefaultSchema;
         var parameterOrder = new List<string>();
         SqlStatement select;
         if (shape is not null)
@@ -901,7 +901,7 @@ internal static class QueryEmitter
     )
     {
         var entity = root.Model;
-        var schema = root.Schema;
+        var schema = root.DefaultSchema;
         var rootAlias = query.Alias;
         var rootFrom = new FromItem(EntityTables.Of(entity, schema, convention), rootAlias);
 
@@ -948,7 +948,7 @@ internal static class QueryEmitter
     )
     {
         var entity = root.Model;
-        var schema = root.Schema;
+        var schema = root.DefaultSchema;
         var rootAlias = query.Alias;
         var rootFrom = new FromItem(EntityTables.Of(entity, schema, convention), rootAlias);
 
@@ -988,7 +988,7 @@ internal static class QueryEmitter
     )
     {
         var entity = root.Model;
-        var schema = root.Schema;
+        var schema = root.DefaultSchema;
         var rootAlias = query.Alias;
         var rootFrom = new FromItem(EntityTables.Of(entity, schema, convention), rootAlias);
 
@@ -1108,7 +1108,7 @@ internal static class QueryEmitter
                 alias,
                 SourceAlias.Of(name, alias, isRoot: alias == rootAlias),
                 target.Model,
-                target.Schema,
+                target.DefaultSchema,
                 mayBeAbsent,
                 convention
             );

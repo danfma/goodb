@@ -110,7 +110,10 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
                 node,
                 owner,
                 target,
-                new FromItem(EntityTables.Of(target.Model, target.Schema, convention), alias),
+                new FromItem(
+                    EntityTables.Of(target.Model, target.DefaultSchema, convention),
+                    alias
+                ),
                 columns
             )
             : PlanToOne(type, node, owner, reference, target, alias, columns, joins);
@@ -136,7 +139,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
                 owner.Alias,
                 alias,
                 target.Model,
-                target.Schema,
+                target.DefaultSchema,
                 mayBeAbsent,
                 convention
             )

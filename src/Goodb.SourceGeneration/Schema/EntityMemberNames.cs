@@ -43,6 +43,8 @@ internal static class EntityMemberNames
             reference.Name,
             csharpName,
             reference.NameLocation,
-            "rename it; a reference takes no annotation, so its column is renamed with it"
+            reference.Kind == ReferenceKind.Ref
+                ? $"rename it, and keep the name of its column with {{ annotation column(\"{reference.NameOverride ?? reference.Name + "_id"}\"); }}"
+                : "rename it"
         );
 }

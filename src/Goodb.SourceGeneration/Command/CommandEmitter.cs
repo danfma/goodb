@@ -457,7 +457,7 @@ internal static class CommandEmitter
     )
     {
         var entity = root.Model;
-        var schema = root.Schema;
+        var schema = root.DefaultSchema;
         binds = new List<string>();
         var p = 0;
         var table = global::Goodb.SourceGeneration.Schema.EntityTables.Of(

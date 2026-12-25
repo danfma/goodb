@@ -384,7 +384,6 @@ internal sealed class SchemaParser
         );
     }
 
-    // Optional `db("name")` override (FR-054); returns the literal name or null when absent.
     // The quoted names of `db("…")`, none when it is not written. An empty name is an error, save where it stands alone
     // for the table of an entity, which has always meant no name of its own.
     private List<string> TryParseDbNames(int most)
@@ -655,6 +654,7 @@ internal sealed class SchemaParser
         _pos++;
 
         Expect(TokenKind.RightAngle, "'>' to close the collection type");
+
         if (Current.Kind == TokenKind.LeftBrace)
         {
             RefuseCollectionBlock(name, targetToken);
