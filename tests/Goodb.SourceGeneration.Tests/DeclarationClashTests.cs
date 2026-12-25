@@ -190,7 +190,12 @@ public sealed class DeclarationClashTests
             """;
 
         var result = inOneFile
-            ? Run(new TestAdditionalText("schema/one.goql", $"module app; entity A{body} entity B{body}"))
+            ? Run(
+                new TestAdditionalText(
+                    "schema/one.goql",
+                    $"module app; entity A{body} entity B{body}"
+                )
+            )
             : Run(
                 new("schema/one.goql", "module app; entity A" + body),
                 new("schema/two.goql", "module app; entity B" + body)

@@ -1,6 +1,6 @@
 using System;
-using System.Data.Common;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Linq;
 using System.Threading.Tasks;
 using Goodb.Abstractions.Migrations;
@@ -55,7 +55,9 @@ internal static class MigrationCommands
         return
         [
             headline,
-            .. result.Unsupported.Select(x => $"  ! unsupported (handle manually): {x.Description}"),
+            .. result.Unsupported.Select(x =>
+                $"  ! unsupported (handle manually): {x.Description}"
+            ),
         ];
     }
 
