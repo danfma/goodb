@@ -78,6 +78,8 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 | `@min_exclusive(n)`, `@max_exclusive(n)` | a member or scalar | Bounds, left out |
 | `@min_length(n)`, `@max_length(n)`, `@length(n)` | a member or scalar | Length of a text |
 | `@regex("…")` | a member or scalar | A pattern (PostgreSQL) |
+| `@order_by(a, b desc)` | a `List` | The order of its elements |
+| `@key(member)` | a `Map` | What its elements are looked up by |
 | `@column("…")` | a member or a to-one reference | The name of its column |
 | `@table("…")`, `@table("…", schema: "…")`, `@table(schema: "…")` | an entity | The name of its table and schema |
 | `@schema("…")` | `module` | The database schema of its tables |
@@ -602,7 +604,79 @@ query users_with_posts() {
 }
 ```
 
-`List<T>`, `Bag<T>` and `Map<K, V>` are accepted too, and behave today as `Set<T>` does: none keeps an order or a key.
+There are four kinds of collection. `Set<T>` has no order: its elements arrive as the database happens to return them.
+
+```goql
+entity Invoice {
+  @primary id: Long;
+  @order_by(position)
+  lines: List<InvoiceLine>;
+  @key(code)
+  discounts: Map<String, Discount>;
+  notes: Set<Note>;
+}
+
+entity InvoiceLine { @primary id: Long; invoice: Invoice; position: Int; description: String; }
+
+@unique(invoice, code)
+entity Discount { @primary id: Long; invoice: Invoice; code: String; amount: Decimal; }
+
+entity Note { @primary id: Long; invoice: Invoice; text: String; }
+```
+
+Both annotations are only about reading: nothing of them is in the database, and no migration changes because of them. The
+`@unique` that a `Map` asks for is an ordinary constraint.
+
+### List
+
+A `List<T>` has the order that `@order_by` gives it: one or more members of the element, each ascending unless `desc` follows it.
+
+```goql
+  @order_by(priority desc, position)
+  lines: List<InvoiceLine>;
+```
+
+- The key of the element ends the order, so two elements that agree in every member named still come in the same order on every
+  read. An element without a primary key cannot be in a `List` (`ORM181`).
+- A member is a value member of the element of any type but `Bool`, `Json` and `JsonText` (`ORM176`). References are not members
+  to order by.
+- Values order as in a query's [`order by`](queries-and-mutations.md#order): a missing value first when ascending and last when
+  descending, texts by the collation of the database.
+- A shape does not have to select the members that order: the statement uses them all the same.
+- A shape cannot give a collection an order of its own.
+
+The database sorts the elements of each parent. Where the collection is large, an index over the reference and the members of
+`@order_by` can serve both the filter and the order; Goodb does not create it.
+
+### Map
+
+A `Map<K, V>` is looked up by the member that `@key` names, and is an `IReadOnlyDictionary<K, …>` in the result:
+
+```goql
+query invoice_discounts(id: Long) {
+  from i in Invoice
+  where i.id == id
+  select i { discounts: { amount } }
+}
+```
+
+`invoice.Discounts["SPRING"].Amount` reads one. A shape that leaves `code` out, as here, has it as the key and not in the element.
+
+- The member is a required value member of the element whose type is `K`; a custom scalar counts as its base (`ORM178`). `K` is
+  any type a primary key takes: every value type but `Json` and `JsonText` (`ORM180`).
+- One owner cannot have two elements under one key, so a primary key or a `@unique` of the element has to be made of the member,
+  the reference to the owner, or both (`ORM179`, which shows the `@unique` to write).
+- Texts are compared by .NET by ordinal. The order in which a dictionary is enumerated is not specified.
+- A database that was not created from the schema may lack the constraint. Two rows with one key then make the read throw
+  `ArgumentException`.
+
+### Bag
+
+Through a reference a row cannot be twice in a collection, so in this version `Bag<T>` is a `Set<T>`; it is reserved for
+collections of values, where an element can repeat.
+
+`@order_by` on anything but a `List`, and `@key` on anything but a `Map`, do not build (`ORM036`). A `List` without `@order_by` is
+`ORM175`, and a `Map` without `@key` is `ORM177`.
 
 ## Current Sample
 
