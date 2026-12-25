@@ -228,6 +228,8 @@ public sealed class ConstraintDiagnosticsTests
     [Arguments("n: Double { constraint range(min = -1.5E+3, max = 2.5e-3); }")]
     [Arguments("n: Int { constraint one_of(-1e1, 2E2); }")]
     [Arguments("n: Float; constraint check (n > -1e-3 && n < 1E3);")]
+    // As in C#, a double, which a whole number is computed with.
+    [Arguments("n: Int; constraint check (n * 1e3 > 0);")]
     public async Task A_number_with_an_exponent_is_a_number_of_a_constraint(string member)
     {
         var ids = DiagnosticIds(
