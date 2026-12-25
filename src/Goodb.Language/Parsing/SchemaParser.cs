@@ -45,6 +45,17 @@ internal sealed class SchemaParser
     // of types are those of the schema, which knows the parser and is not known by it.
     private readonly System.Func<ConstraintModel, PropertyModel, bool> _takes;
 
+    // Whether the members of an entity take what a statement about them says. It takes every member, and the keys of
+    // the entities referred to, so the old forms are reported when the whole file has been read.
+    private readonly System.Func<
+        ConstraintModel,
+        EntityModel,
+        IReadOnlyList<EntityModel>,
+        bool
+    > _takesOverEntity;
+
+    private readonly List<WaitingReport> _waiting = [];
+
     private string? _moduleSchema;
 
     // Past a token that starts no declaration, an annotation says nothing more about what is wrong.
@@ -53,18 +64,21 @@ internal sealed class SchemaParser
     private SchemaParser(
         string filePath,
         string text,
-        System.Func<ConstraintModel, PropertyModel, bool> takes
+        System.Func<ConstraintModel, PropertyModel, bool> takes,
+        System.Func<ConstraintModel, EntityModel, IReadOnlyList<EntityModel>, bool> takesOverEntity
     )
     {
         _tokens = new TokenStream(filePath, text, _diagnostics);
         _takes = takes;
+        _takesOverEntity = takesOverEntity;
     }
 
     public static ParseResult Parse(
         string filePath,
         string text,
-        System.Func<ConstraintModel, PropertyModel, bool> takes
-    ) => new SchemaParser(filePath, text, takes).ParseSchema();
+        System.Func<ConstraintModel, PropertyModel, bool> takes,
+        System.Func<ConstraintModel, EntityModel, IReadOnlyList<EntityModel>, bool> takesOverEntity
+    ) => new SchemaParser(filePath, text, takes, takesOverEntity).ParseSchema();
 
     private ParseResult ParseSchema()
     {
@@ -85,6 +99,7 @@ internal sealed class SchemaParser
         }
 
         RefuseDangling(annotations);
+        ReportWhatWaitsForTheEntities(entities);
 
         return new ParseResult(moduleName, entities, _diagnostics, _moduleSchema);
     }
@@ -351,19 +366,32 @@ internal sealed class SchemaParser
             return;
         }
 
-        var constraint = removed.Constraint;
-
         // What an entity would ignore is left out: the error of the old form already says so.
-        if (
-            constraint
-            is { Kind: ConstraintKind.Check }
-                or { Kind: ConstraintKind.Primary or ConstraintKind.Unique, Targets.Count: > 0 }
-        )
+        if (removed.IsAboutTheEntity)
         {
-            members.Constraints.Add(constraint);
+            members.Constraints.Add(removed.Constraint!);
         }
 
-        ReportRemoved(removed.Location, keyword, NewPlaceOf(entity, keyword, removed));
+        _waiting.Add(
+            new WaitingReport(
+                entity,
+                takes =>
+                    ReportRemoved(
+                        removed.Location,
+                        keyword,
+                        NewPlaceOf(entity, keyword, removed.HeldTo(takes))
+                    )
+            )
+        );
+    }
+
+    private void ReportWhatWaitsForTheEntities(IReadOnlyList<EntityModel> entities)
+    {
+        foreach (var waiting in _waiting)
+        {
+            var entity = _entitiesByName[waiting.Entity];
+            waiting.Report(x => _takesOverEntity(x, entity, entities));
+        }
     }
 
     // Where the annotation that replaces a statement of an entity is written.
@@ -695,19 +723,7 @@ internal sealed class SchemaParser
         if (_tokens.Current.Kind == TokenKind.LeftBrace)
         {
             var block = ReadRemovedBlock();
-            var declaration = $"{name}: {type};";
-
-            ReportRemoved(
-                location,
-                "{ … }",
-                NewMemberText(
-                    entity,
-                    declaration,
-                    annotations,
-                    HeldTo(block, name, valueType),
-                    isReference: valueType is null
-                )
-            );
+            WaitToReport("{ … }", block);
 
             return block;
         }
@@ -717,16 +733,7 @@ internal sealed class SchemaParser
             var modifier = _tokens.Current.Text;
             var block = ReadRemovedModifiers();
             SkipPastEndOfModifiers();
-
-            var newText = NewMemberText(
-                entity,
-                $"{name}: {type};",
-                annotations,
-                HeldTo(block, name, valueType),
-                isReference: valueType is null
-            );
-
-            ReportRemoved(location, modifier, newText);
+            WaitToReport(modifier, block);
 
             return block;
         }
@@ -734,6 +741,29 @@ internal sealed class SchemaParser
         _tokens.Expect(TokenKind.Semicolon, "';' after the member");
 
         return new RemovedBlock([]);
+
+        void WaitToReport(string removed, RemovedBlock block)
+        {
+            var held = HeldTo(block, name, valueType);
+
+            _waiting.Add(
+                new WaitingReport(
+                    entity,
+                    takes =>
+                        ReportRemoved(
+                            location,
+                            removed,
+                            NewMemberText(
+                                entity,
+                                $"{name}: {type};",
+                                annotations,
+                                held.HeldTo(takes),
+                                isReference: valueType is null
+                            )
+                        )
+                )
+            );
+        }
     }
 
     // What the type of a member does not take is not to be suggested for it. A reference and an unknown type have no
@@ -1069,6 +1099,12 @@ internal sealed class SchemaParser
                 .Distinct()
                 .Select(x => x + " ")
         );
+
+    // The report of an old form in an entity, given whether the entity takes a statement about its members.
+    private sealed record WaitingReport(
+        string Entity,
+        System.Action<System.Func<ConstraintModel, bool>> Report
+    );
 
     // What one entity declares, before and after its bases are composed into it.
     private sealed class EntityMembers

@@ -30,14 +30,14 @@ internal sealed record RemovedBlock(IReadOnlyList<RemovedStatement> Statements)
                 x.Refusal is null
                 && x.Constraint is { Targets.Count: 0 } constraint
                 && !takes(constraint, member)
-                    ? x with
-                    {
-                        NewText = string.Empty,
-                        Refusal = $"as a '{member.DslType}' does not take '@{x.Name}' so",
-                    }
+                    ? x.Refused($"as a '{member.DslType}' does not take '@{x.Name}' so")
                     : x
             ),
         ]);
+
+    /// <summary>The block with no annotation written for what the entity does not take.</summary>
+    public RemovedBlock HeldTo(System.Func<ConstraintModel, bool> takes) =>
+        new([.. Statements.Select(x => x.HeldTo(takes))]);
 
     /// <summary>The statements that belong to the entity: a key with <c>on (…)</c>.</summary>
     public IReadOnlyList<RemovedStatement> OfTheEntity() => [.. Statements.Where(IsKeyOfTheEntity)];

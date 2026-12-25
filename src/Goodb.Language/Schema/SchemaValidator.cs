@@ -181,6 +181,47 @@ internal static class SchemaValidator
             || !ArgumentProblems(constraint, member).Any()
         );
 
+    /// <summary>
+    /// Whether the entity takes a constraint about its members: the rules of an entity find nothing with it that they
+    /// do not find without it.
+    /// </summary>
+    public static bool TakesOverEntity(
+        ConstraintModel constraint,
+        EntityModel entity,
+        IReadOnlyList<EntityModel> entities
+    )
+    {
+        var keyTypes = EntityColumns.KeyTypes(entities);
+
+        var without = entity with
+        {
+            Properties = new EquatableArray<PropertyModel>([
+                .. entity.Properties.Select(x =>
+                    x with
+                    {
+                        Constraints = Without(x.Constraints, constraint),
+                    }
+                ),
+            ]),
+            Constraints = Without(entity.Constraints, constraint),
+        };
+
+        return !OfEntity(entity, keyTypes).Except(OfEntity(without, keyTypes)).Any();
+    }
+
+    private static EquatableArray<ConstraintModel> Without(
+        IEnumerable<ConstraintModel> constraints,
+        ConstraintModel removed
+    ) => new([.. constraints.Where(x => x != removed)]);
+
+    private static IEnumerable<DiagnosticInfo> OfEntity(
+        EntityModel entity,
+        IReadOnlyDictionary<string, string> keyTypes
+    ) =>
+        ConstraintProblems(entity, keyTypes)
+            .Concat(FilledMemberRules.Problems(entity))
+            .Concat(entity.IsAbstract ? [] : TableShapeRules.Problems(entity));
+
     // What is wrong with the values written in a constraint of a member, and with what their texts say.
     private static IEnumerable<DiagnosticInfo> ArgumentProblems(
         ConstraintModel constraint,

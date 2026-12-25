@@ -206,4 +206,38 @@ public sealed class RemovedFormSuggestionTests
             .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
             .Contains(newText);
     }
+
+    // The members of the entity say what a statement about them takes, as the compiler would once it is written.
+    [Test]
+    [Arguments("a: Int; constraint check (a > \"x\");", "check")]
+    [Arguments("a: Int; constraint check (nope > 1);", "check")]
+    [Arguments("a: Int; constraint unique on (nope);", "unique")]
+    [Arguments("a: Int; constraint unique on (a, a);", "unique")]
+    [Arguments("a: Int; constraint primary on (a);", "primary")]
+    [Arguments("a: Int?; b: Int; constraint primary on (a, b);", "primary")]
+    [Arguments("a: Int { constraint check (a > \"x\"); }", "check")]
+    [Arguments("a: Int { constraint unique on (a, nope); }", "unique")]
+    public async Task What_the_entity_does_not_take_is_not_suggested(string members, string name)
+    {
+        var key = members.Contains('?') ? string.Empty : Id;
+
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {key} {members} }}");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain($"@{name}(");
+        await Assert.That(removed).Contains($"as '@{name}' does not take what was said here");
+    }
+
+    [Test]
+    [Arguments("a: Int; constraint check (a > 1);", "'@check(a > 1)' before 'entity E'")]
+    [Arguments("a: Int; o: F; constraint unique on (a, o);", "'@unique(a, o)' before 'entity E'")]
+    [Arguments("a: Int { constraint check (a > 1); }", "'@check(a > 1) a: Int;'")]
+    public async Task What_the_entity_takes_is_suggested(string members, string newText)
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} {members} }} entity F {{ {Id} }}"
+        );
+
+        await Assert.That(diagnostics.Single()).Contains(newText);
+    }
 }
