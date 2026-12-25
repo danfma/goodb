@@ -21,7 +21,7 @@ internal static class EntityColumns
 
     /// <summary>
     /// The one member whose column is the whole primary key: marked <c>primary</c> itself, or the only target of the
-    /// entity's <c>primary on (…)</c>. <see langword="null"/> without a key, or when the key spans several columns.
+    /// entity's <c>@primary(…)</c>. <see langword="null"/> without a key, or when the key spans several columns.
     /// </summary>
     internal static PropertyModel? SingleKey(EntityModel entity)
     {
@@ -99,7 +99,7 @@ internal static class EntityColumns
     ) => refPkDslTypes.TryGetValue(reference.TargetEntity, out var type) ? type : "Uuid";
 
     /// <summary>
-    /// What a constraint of the entity may name in <c>on (…)</c> and <c>check (…)</c>: its value members and its
+    /// What a constraint of the entity may name in <c>@primary(…)</c>, <c>@unique(…)</c> and <c>@check(…)</c>: its value members and its
     /// to-one references, each of these standing for its column and typed as the key it refers to (027).
     /// </summary>
     internal static List<PropertyModel> ConstraintMembers(

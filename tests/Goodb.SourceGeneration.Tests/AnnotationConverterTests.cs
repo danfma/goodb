@@ -125,6 +125,44 @@ public sealed class AnnotationConverterTests
         await Assert.That(converted).IsEqualTo(expected);
     }
 
+    // `Name: Type {}` is how other things are written too.
+    [Test]
+    [Arguments("Tests.cs", "var a = \"Status: Pending {}\";")]
+    [Arguments("Tests.cs", "var a = $\"Totals: Summary {{}}\";")]
+    [Arguments("guide.md", "```\nResult: Ok {}\n```\n")]
+    public async Task Leaves_an_empty_block_outside_an_entity(string name, string text)
+    {
+        var (exitCode, converted) = Convert(name, text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Keeps_the_comments_inside_a_statement_of_an_entity()
+    {
+        var (_, converted) = Convert(
+            "schema.goql",
+            "entity E {\n  a: Int;\n  b: Int;\n  constraint unique on (\n    a, # first\n    b\n  );\n}\n"
+        );
+
+        await Assert
+            .That(converted)
+            .IsEqualTo("# first\n@unique(a, b)\nentity E {\n  a: Int;\n  b: Int;\n}\n");
+    }
+
+    [Test]
+    public async Task Leaves_and_reports_a_constraint_of_a_reference()
+    {
+        const string text =
+            "entity U { @primary id: Int; }\nentity E { owner: U { constraint unique; } }\n";
+
+        var (exitCode, converted) = Convert("schema.goql", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
     // An interpolation cannot go into a literal that does not interpolate.
     [Test]
     public async Task Leaves_strings_it_would_have_to_move_an_interpolation_across()

@@ -154,7 +154,7 @@ internal static class SchemaValidator
                 diagnostics.Add(shape);
             }
 
-            foreach (var target in c.Targets)
+            foreach (var target in c.Targets.Distinct(System.StringComparer.Ordinal))
             {
                 var member = members.FirstOrDefault(x => x.Name == target);
 

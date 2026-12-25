@@ -38,33 +38,12 @@ internal sealed record RemovedStatement(
         }
 
         var name = tokens.Advance();
-        var arguments = new List<AnnotationArgument>();
-        Expression? expression = null;
-        var expressionText = string.Empty;
-
-        if (tokens.Accept(TokenKind.LeftParen))
+        if (
+            ReadParenthesized(tokens, isCheck: isConstraint && name.Text == "check")
+            is not var (arguments, expression, expressionText)
+        )
         {
-            if (isConstraint && name.Text == "check")
-            {
-                var first = tokens.Current;
-                var opened = tokens.Position;
-                expression = tokens.ReadCheck();
-                expressionText = tokens.TextFrom(first);
-
-                if (expression is null)
-                {
-                    tokens.SkipPastClosingParenthesis(opened);
-                    tokens.SkipStatement();
-
-                    return null;
-                }
-            }
-            else
-            {
-                ReadArguments(tokens, arguments);
-            }
-
-            tokens.Expect(TokenKind.RightParen, "')'");
+            return null;
         }
 
         var targets = ReadTargets(tokens);
@@ -79,12 +58,10 @@ internal sealed record RemovedStatement(
                 ? new ConstraintModel(
                     kind,
                     new EquatableArray<ConstraintArg>([
-                        .. Positional(name.Text, arguments)
-                            .Select(x => new ConstraintArg(
-                                null,
-                                TextLiteral.DecodeSchema(x.Value),
-                                x.Kind == TokenKind.String
-                            )),
+                        .. arguments.Select(x => new ConstraintArg(
+                            TextLiteral.DecodeSchema(x.Value),
+                            x.Kind == TokenKind.String
+                        )),
                     ]),
                     new EquatableArray<string>([.. targets]),
                     expression,
@@ -109,14 +86,9 @@ internal sealed record RemovedStatement(
     )
     {
         var written =
-            name == "check"
-                ? [expression]
-                : (name is "primary" or "unique" ? targets : [])
-                    .Concat(
-                        Positional(name, arguments)
-                            .Select(x => x.Kind == TokenKind.String ? $"\"{x.Value}\"" : x.Value)
-                    )
-                    .ToList();
+            name == "check" ? [expression]
+            : name is "primary" or "unique" ? [.. targets]
+            : ValuesAsWritten(name, arguments).ToList();
 
         if (sqlName is not null)
         {
@@ -126,11 +98,62 @@ internal sealed record RemovedStatement(
         return written.Count == 0 ? $"@{name}" : $"@{name}({string.Join(", ", written)})";
     }
 
-    // The old arguments could be named; `range` took `min` and `max` in either order.
-    private static IEnumerable<AnnotationArgument> Positional(
+    // The values as written, those of a range in the order of its bounds. What the constraint does not take stays, and
+    // is refused once the text is replaced.
+    private static IEnumerable<string> ValuesAsWritten(
         string name,
         List<AnnotationArgument> arguments
-    ) => name == "range" ? arguments.OrderBy(x => x.Name == "max" ? 1 : 0) : arguments;
+    ) =>
+        (
+            name == "range"
+                ? arguments.OrderBy(x => x.Name == "max" ? 1 : 0)
+                : arguments.AsEnumerable()
+        ).Select(Source);
+
+    private static string Source(AnnotationArgument argument) =>
+        argument.Kind == TokenKind.String ? $"\"{argument.Value}\"" : argument.Value;
+
+    // What stands between the parentheses: the expression of a check, or the arguments of anything else. Null when the
+    // expression cannot be read, which is then reported and the statement skipped.
+    private static (
+        List<AnnotationArgument> Arguments,
+        Expression? Expression,
+        string ExpressionText
+    )? ReadParenthesized(TokenStream tokens, bool isCheck)
+    {
+        var arguments = new List<AnnotationArgument>();
+        Expression? expression = null;
+        var expressionText = string.Empty;
+
+        if (!tokens.Accept(TokenKind.LeftParen))
+        {
+            return (arguments, expression, expressionText);
+        }
+
+        if (isCheck)
+        {
+            var first = tokens.Current;
+            var opened = tokens.Position;
+            expression = tokens.ReadCheck();
+            expressionText = tokens.TextFrom(first);
+
+            if (expression is null)
+            {
+                tokens.SkipPastClosingParenthesis(opened);
+                tokens.SkipStatement();
+
+                return null;
+            }
+        }
+        else
+        {
+            ReadArguments(tokens, arguments);
+        }
+
+        tokens.Expect(TokenKind.RightParen, "')'");
+
+        return (arguments, expression, expressionText);
+    }
 
     private static void ReadArguments(TokenStream tokens, List<AnnotationArgument> arguments)
     {

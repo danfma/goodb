@@ -132,7 +132,6 @@ internal static class DeclarationAnnotations
             ? []
             : positional
                 .Select(x => new ConstraintArg(
-                    null,
                     TextLiteral.DecodeSchema(x.Value),
                     x.Kind == TokenKind.String
                 ))
