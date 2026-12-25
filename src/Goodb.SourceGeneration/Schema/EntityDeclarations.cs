@@ -77,7 +77,12 @@ internal static class EntityDeclarations
 
         // Those that clash on SQLite too are told once.
         var onPostgreSqlAlone = tables
-            .GroupBy(x => (x.Table.Schema, Name: ConstraintNames.AsStored(x.Table.Name)))
+            .GroupBy(x =>
+                (
+                    Schema: ConstraintNames.AsStored(x.Table.Schema!),
+                    Name: ConstraintNames.AsStored(x.Table.Name)
+                )
+            )
             .Where(x => x.Count() > 1)
             .Where(x => !onSqlite.Any(clash => !x.Except(clash).Any()));
 

@@ -269,6 +269,42 @@ public sealed class DeclarationClashTests
         await Assert.That(result.Diagnostics).IsEmpty();
     }
 
+    // PostgreSQL cuts the name of a schema as it cuts any other, so two that differ past 63 bytes are one.
+    [Test]
+    [Arguments("@unique(n, name: \"one_name\")", "@unique(n, name: \"one_name\")", "ORM032")]
+    public async Task Schemas_that_are_one_once_cut_are_one_schema(
+        string first,
+        string second,
+        string id
+    )
+    {
+        var stem = new string('s', 63);
+
+        var result = Run(
+            new TestAdditionalText(
+                "schema/one.goql",
+                $"module app; @table(\"a\", schema: \"{stem}x\") {first} entity A {{ n: Int; }} @table(\"b\", schema: \"{stem}y\") {second} entity B {{ n: Int; }}"
+            )
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo([id]);
+    }
+
+    [Test]
+    public async Task Tables_that_are_one_once_their_schemas_and_names_are_cut_are_reported()
+    {
+        var stem = new string('s', 63);
+
+        var result = Run(
+            new TestAdditionalText(
+                "schema/one.goql",
+                $"module app; @table(\"{stem}a\", schema: \"{stem}x\") entity A {{ n: Int; }} @table(\"{stem}b\", schema: \"{stem}y\") entity B {{ n: Int; }}"
+            )
+        );
+
+        await Assert.That(result.Diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM013"]);
+    }
+
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>
         GeneratorTestHarness
             .CreateDriver(files)
