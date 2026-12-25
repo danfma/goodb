@@ -49,6 +49,19 @@ public sealed class SubqueryDiagnosticsTests
         "from a in Article select { n = (from t in a.tags order by t.id take 1 select distinct t.label).Count() }",
         "ORM144"
     )]
+    // A shape in a distinct that is counted is checked as the one of a list.
+    [Arguments(
+        "from a in Article select { n = (from t in a.tags select distinct x { label }).Count() }",
+        "ORM022"
+    )]
+    [Arguments(
+        "from a in Article select { n = (from t in a.tags select distinct t { nothing }).Count() }",
+        "ORM011"
+    )]
+    [Arguments(
+        "from a in Article select { n = (from x in Article select distinct x { tags: { label } }).Count() }",
+        "ORM037"
+    )]
     // A page without an order.
     [Arguments(
         "from a in Article select { n = (from t in a.tags take 1 select t.label) }",
@@ -321,5 +334,16 @@ public sealed class SubqueryDiagnosticsTests
 
         await Assert.That(diagnostics.Length).IsEqualTo(1);
         await Assert.That(diagnostics[0]).StartsWith(expected);
+    }
+
+    [Test]
+    public async Task A_distinct_shape_through_an_optional_reference_is_counted()
+    {
+        var diagnostics = UnitRun.Diagnostics(
+            "entity Node { @primary id: Uuid; label: String; next: Node?; }\n"
+                + "query q() { from n in Node select { c = (from m in Node select distinct m { next: { label } }).Count() } }"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
     }
 }

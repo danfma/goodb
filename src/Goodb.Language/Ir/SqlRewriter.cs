@@ -100,7 +100,11 @@ internal sealed class SqlRewriter(Func<ColumnExpr, SqlExpr> replace)
         join switch
         {
             SqlJoin x => x with { On = Rewrite(x.On, own) },
-            ComputeJoin x => x with { Value = Rewrite(x.Value, own) },
+            ComputeJoin x => x with
+            {
+                Value = Rewrite(x.Value, own),
+                After = [.. x.After.Select(y => Rewrite(y, own))],
+            },
             _ => throw new NotSupportedException($"Unknown join: {join.GetType().Name}"),
         };
 

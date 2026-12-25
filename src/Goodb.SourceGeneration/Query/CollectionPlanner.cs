@@ -496,6 +496,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var select = rows.Query!.Select;
         var translator = new PredicateTranslator(scope);
 
+        if (select.Shape is { } shape && !CanBeRead(shape, rows))
+        {
+            return null;
+        }
+
         var values = SelectedValues(rows, select);
 
         if (values.Count == 0)
@@ -527,12 +532,94 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         return items;
     }
 
-    // A value alone, the values of a composition, or the members of the row that a projection names.
-    private static List<Expression> SelectedValues(CollectionRows rows, SelectModel select) =>
-        select.Value is { } one
-            ? [one]
-            : select.Composition?.Members.Select(x => x.Value).ToList()
-                ?? [.. select.Projection.Select(x => ShapePlanner.RowMember(rows, x))];
+    // A value alone, the values of a composition, what a shape reads, or the members a projection names.
+    private List<Expression> SelectedValues(CollectionRows rows, SelectModel select)
+    {
+        if (select.Value is { } one)
+        {
+            return [one];
+        }
+
+        if (select.Composition is { } composition)
+        {
+            return [.. composition.Members.Select(x => x.Value)];
+        }
+
+        return select.Shape is { } shape
+            ? ShapeValues(shape.Nodes, rows.Entity, [Segment(rows.Name, rows.Query!.Location)])
+            : [.. select.Projection.Select(x => ShapePlanner.RowMember(rows, x))];
+    }
+
+    // The values the elements of a list of this shape are made of, so that both tell apart the same rows.
+    private List<Expression> ShapeValues(
+        EquatableArray<ShapeNode> nodes,
+        CatalogEntity entity,
+        List<NameSegment> path
+    )
+    {
+        var values = new List<Expression>();
+
+        foreach (var node in nodes)
+        {
+            if (node.Value is { } computed)
+            {
+                values.Add(computed);
+                continue;
+            }
+
+            List<NameSegment> member = [.. path, Segment(node.Name, node.Location)];
+
+            if (!node.IsRef)
+            {
+                values.Add(Name(member, node.Location));
+                continue;
+            }
+
+            var reference = entity.Model.References.First(x => x.Name == node.Name);
+            var target = context.Entities.Target(entity, reference)!;
+
+            // Its key tells a row that is absent from one whose values are all null.
+            if (!reference.IsRequired)
+            {
+                var key = EntityColumns.SingleKey(target.Model)!;
+                values.Add(Name([.. member, Segment(key.Name, node.Location)], node.Location));
+            }
+
+            values.AddRange(ShapeValues(node.Children, target, member));
+        }
+
+        return values;
+    }
+
+    private static NameSegment Segment(string text, LocationInfo location) => new(text, location);
+
+    private static NameExpression Name(List<NameSegment> path, LocationInfo location) =>
+        new(new EquatableArray<NameSegment>([.. path]), location);
+
+    private bool CanBeRead(SelectShape shape, CollectionRows rows)
+    {
+        if (shape.RootAlias != rows.Name)
+        {
+            scope.Invalid(
+                rows.Query!.Location,
+                $"a shape is of the row of its query, '{rows.Name}'"
+            );
+
+            return false;
+        }
+
+        var isValid = new ShapeValidator(
+            context.Query.Name,
+            context.FilePath,
+            context.Entities,
+            context.Diagnostics
+        ).Validate(shape.Nodes, rows.Entity, rows.Name, isElement: true);
+
+        // Also where the schema is what is wrong, and nothing was reported here.
+        context.IsUnreadable |= !isValid;
+
+        return isValid;
+    }
 
     // The type C# gives the result, or null after reporting that the values have none.
     private GoodbType? TypeOf(CallExpression call, GoodbType value)

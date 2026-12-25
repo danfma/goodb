@@ -213,6 +213,20 @@ query distinct_members() {
   }
 }
 
+# Distinct values written as a shape are what the shape reads: the count is of the elements of that list.
+query distinct_shapes() {
+  from c in Customer
+  let named = (from o in c.orders select distinct o { code, customer: { name } })
+  order by c.id
+  select {
+    c.id,
+    codes = (from o in c.orders select distinct o { code }).Count(),
+    any = (from o in c.orders order by o.code take 1 select distinct o { code }).Any(),
+    named = named.Count(),
+    halves = (from o in c.orders select distinct o { half = o.quantity > 2 }).Count()
+  }
+}
+
 query customers_with_many_items() {
   from c in Customer
   where c.orders.Sum(o => o.quantity) > 0
