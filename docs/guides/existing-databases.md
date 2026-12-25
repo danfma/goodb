@@ -101,14 +101,16 @@ right to create schemas in the database, even when the schema is there: PostgreS
 
 ## Migrations: The Baseline
 
-A first migration creates every table. On a database that already has them, record it as applied instead of running it:
+A first migration creates every table. On a database that already has them, record it as applied instead of running it.
+
+Write the first migration with the tool, then record it ([the tool](migrations.md) reads the schema of your project):
 
 ```bash
-goodb migration baseline --connection "Host=…;Database=…" --migrations-dir migrations
+goodb migration create --name init
+goodb migration baseline --connection "Host=…;Database=…"
 ```
 
-The command-line tool does not load your compiled schema yet, so write the first migration from your own code, where the
-generated schema is registered:
+The same from your own code, where the generated schema is registered:
 
 ```csharp
 MigrationRunner.Create(SchemaSnapshotRegistry.Current!, "migrations", "init");

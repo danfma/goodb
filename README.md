@@ -114,6 +114,7 @@ All grammars and extensions are maintained under `tooling/`. See the [Editor Int
 - [GoodbQL schema guide](docs/guides/goodbql-schema.md)
 - [Queries and mutations guide](docs/guides/queries-and-mutations.md)
 - [Sessions and transactions](docs/guides/sessions-and-transactions.md)
+- [Migrations](docs/guides/migrations.md)
 - [Naming and generated code](docs/guides/naming-and-generated-code.md)
 - [Architecture](docs/architecture.md)
 - [Design decisions](docs/design-decisions.md)
