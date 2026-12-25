@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using System.Globalization;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -6,7 +8,7 @@ using TUnit.Core;
 
 namespace Goodb.SourceGeneration.Tests;
 
-/// <summary><c>std::now()</c> is an instant wherever a unit compares or computes a value (034).</summary>
+/// <summary><c>std::now()</c> is an instant wherever a unit compares or computes a value.</summary>
 public sealed class NowExpressionTests
 {
     private const string Schema = """
@@ -87,6 +89,37 @@ public sealed class NowExpressionTests
         await Assert.That(diagnostics[0]).Contains(message);
     }
 
+    [Test]
+    [Arguments("m.title = std::now()")]
+    [Arguments("m.title = (std::now())")]
+    public async Task A_text_takes_it_alone_with_parentheses_or_without(string assignment)
+    {
+        var diagnostics = Diagnostics(
+            Schema
+                + $"\n\nmutation q() {{ update Moment m where m.id == 1 set {{ {assignment} }} }}"
+        );
+
+        await Assert.That(diagnostics).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("m.at = ", "std::today()", "ORM059")]
+    [Arguments("m.wall = ", "std::now()", "ORM049")]
+    [Arguments("m.day = ", "std::now()", "ORM058")]
+    public async Task A_refused_call_is_pointed_at(string target, string call, string id)
+    {
+        var source =
+            Schema
+            + $"\n\nmutation q() {{ update Moment m where m.id == 1 set {{ {target}{call} }} }}";
+
+        var diagnostic = Results(source).Single();
+        var span = diagnostic.Location.GetLineSpan().StartLinePosition;
+        var line = source.Split('\n')[span.Line];
+
+        await Assert.That(diagnostic.Id).IsEqualTo(id);
+        await Assert.That(line[span.Character..]).StartsWith(call);
+    }
+
     // SQLite takes no clock in a constraint.
     [Test]
     public async Task A_check_does_not_read_the_clock()
@@ -99,11 +132,12 @@ public sealed class NowExpressionTests
     }
 
     private static string[] Diagnostics(string source) =>
-        [
-            .. GeneratorTestHarness
-                .CreateDriver(new TestAdditionalText("schema/app.goql", source))
-                .RunGenerators(CSharpCompilation.Create("Tests"))
-                .GetRunResult()
-                .Diagnostics.Select(x => $"{x.Id} {x.GetMessage(CultureInfo.InvariantCulture)}"),
-        ];
+        [.. Results(source).Select(x => $"{x.Id} {x.GetMessage(CultureInfo.InvariantCulture)}")];
+
+    private static ImmutableArray<Diagnostic> Results(string source) =>
+        GeneratorTestHarness
+            .CreateDriver(new TestAdditionalText("schema/app.goql", source))
+            .RunGenerators(CSharpCompilation.Create("Tests"))
+            .GetRunResult()
+            .Diagnostics;
 }

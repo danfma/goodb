@@ -709,9 +709,9 @@ delete Role r where r.name == "guest";
 - What the schema fills is filled as in a mutation: an `insert` writes the `@default` of a member it leaves out and 0
   to a `@concurrency` member, an `update` adds 1 to it, and a `@generated` or `@concurrency` member is assigned only in
   an `insert`, with `overwrite` (`ORM158`, `ORM159`).
-- **A limit of today.** A `where` takes no literal of a `Date`, `Time`, `DateTime`, `LocalDateTime` or `Uuid`
-  (`ORM065`, which says to pass a parameter) and no `std::now()`, and a data statement has no parameter. The data phase
-  has to lift this first, or "delete the sessions that ended before a date" stays `sql`.
+- A data statement has no parameter, so it depends on what a `where` writes itself: the literals of `Date`, `Time`,
+  `DateTime`, `LocalDateTime` and `Uuid` (piece K, done) and `std::now()`, as in "delete the sessions that ended before
+  a date".
 - The literals are written into the SQL, in the form each database stores (an upper-case `Uuid` on SQLite, the fixed
   `DateTime` text). A test must show that a row written by a migration is found by a query that binds the same value.
 
@@ -1280,8 +1280,8 @@ through two of them. The owner's decision is that there are none to keep. A data
 | --- | --- |
 | A change made by hand leaves `status` in `Drift` for ever | [`declare`](#declare) with `run {}`, or with SQL and `migration mark`; a column that passes to another member by [`rename`](#rename) or a `todo` |
 | `status` waits, without a limit, for the schema lock during an `apply` (in `main`, only while there is no history table) | `status` only reads: [Commands](#commands) |
-| An `apply` that fails does not say which migration failed (except for orphaned foreign keys) | `ORM251`, and `ORM244` |
-| A file with `{}` gives `Value cannot be null` without its name | [Every error about a file names it](#errors) |
+| An `apply` that fails names the migration and not the statement | `ORM251`, and `ORM244` |
+| A file with `{}` gave `Value cannot be null` without its name (corrected) | [Every error about a file names it](#errors) |
 | A changed `name:` of an unchanged `unique` or `check` is a `DROP` and an `ADD` | [Constraint names](#constraint-names) |
 | A `unique` that PostgreSQL folded shows as not found by `baseline` | The lowering of [the check](#the-check-the-design-stands-on) |
 

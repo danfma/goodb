@@ -237,7 +237,10 @@ internal sealed record InstantExpr(long UtcTicks) : SqlExpr;
 /// <summary>A date and time without a zone written in a <c>check</c> definition.</summary>
 internal sealed record WallClockExpr(long Ticks) : SqlExpr;
 
-/// <summary>The instant of the statement, <c>std::now()</c>.</summary>
+/// <summary>
+/// <c>std::now()</c>: the clock of the database, the same all through a statement. PostgreSQL gives the instant at which
+/// the transaction began, SQLite that of the statement.
+/// </summary>
 internal sealed record NowExpr : SqlExpr;
 
 /// <summary>The number one, as a value of <paramref name="Type"/>.</summary>

@@ -71,8 +71,8 @@ public static class MigrationRunner
     private const string ForeignKeyViolation = "23503";
 
     /// <summary>
-    /// The key of <see cref="Exception.Data"/> under which an exception that stopped a migration says which one, as
-    /// <c>0002 'add_due'</c>. The exception stays the one that was thrown.
+    /// The key of <see cref="Exception.Data"/> under which an exception that stopped a migration holds the id of that
+    /// migration, as <c>0002</c>. The exception stays the one that was thrown.
     /// </summary>
     public const string FailedMigrationKey = "Goodb.Migrations.FailedMigration";
 
@@ -258,7 +258,7 @@ public static class MigrationRunner
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            exception.Data[FailedMigrationKey] = $"{migration.Id} '{migration.Name}'";
+            exception.Data[FailedMigrationKey] = migration.Id;
             throw;
         }
     }

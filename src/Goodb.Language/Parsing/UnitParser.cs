@@ -2048,14 +2048,15 @@ internal sealed partial class UnitParser
     {
         var expression = ParseExpression();
 
+        // A function of another library stays an expression, which refuses it by its name.
+        if (expression?.Unwrapped is FunctionExpression { Library: "std" } call)
+        {
+            return new CommandValue(CommandValueKind.NativeCall, call.Name, call.Location);
+        }
+
         return expression switch
         {
             null => null,
-            // A function of another library stays an expression, which refuses it by its name.
-            FunctionExpression { Library: "std" } x => new CommandValue(
-                CommandValueKind.NativeCall,
-                x.Name
-            ),
             ParameterExpression x => new CommandValue(
                 CommandValueKind.Parameter,
                 x.Name,

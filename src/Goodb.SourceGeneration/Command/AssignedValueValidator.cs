@@ -119,20 +119,16 @@ internal sealed class AssignedValueValidator(
     // std::now() is the only function, and it is an instant.
     private DiagnosticInfo? NativeCallProblem(Assignment assignment, string assigned)
     {
-        if (assignment.Value.Text != "now")
+        var problem = (assignment.Value.Text, assigned) switch
         {
-            return Report(
+            (not "now", _) => Report(
                 DiagnosticDescriptors.UnknownFunction,
                 command.Name,
                 assignment.Value.Text
-            );
-        }
-
-        return assigned switch
-        {
+            ),
             // A String takes the instant as the text each database writes it.
-            "DateTime" or "String" => null,
-            "LocalDateTime" => Report(
+            (_, "DateTime" or "String") => null,
+            (_, "LocalDateTime") => Report(
                 DiagnosticDescriptors.NowIsNotLocal,
                 command.Name,
                 assignment.Column
@@ -144,6 +140,8 @@ internal sealed class AssignedValueValidator(
                 assignment.Column
             ),
         };
+
+        return problem is null ? null : problem with { Location = assignment.Value.Location! };
     }
 
     private DiagnosticInfo Report(DiagnosticDescriptor descriptor, params string[] args) =>

@@ -47,7 +47,7 @@ public sealed class ToolApplyConformanceTests
 
         await Assert.That(exitCode).IsNotEqualTo(0);
         await Assert.That(output).Contains("Applied: 0001");
-        await Assert.That(error).Contains("Migration 0002 'step' failed");
+        await Assert.That(error).Contains("Migration 0002 failed");
         await Assert.That(error).Contains("42703");
     }
 
@@ -87,7 +87,7 @@ public sealed class ToolApplyConformanceTests
         var lines = shown.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
         await Assert.That(lines[0]).IsEqualTo("Applied: 0001");
-        await Assert.That(lines[1]).IsEqualTo("Migration 0002 'step' failed.");
+        await Assert.That(lines[1]).IsEqualTo("Migration 0002 failed.");
         await Assert.That(lines[2]).StartsWith("42703");
     }
 
@@ -117,9 +117,7 @@ public sealed class ToolApplyConformanceTests
 
         await Assert.That(failure!.SqlState).IsEqualTo("23505");
 
-        await Assert
-            .That(failure.Data[MigrationRunner.FailedMigrationKey])
-            .IsEqualTo("0002 'step'");
+        await Assert.That(failure.Data[MigrationRunner.FailedMigrationKey]).IsEqualTo("0002");
     }
 
     private static SchemaSnapshot Members(params ColumnSnapshot[] columns) =>

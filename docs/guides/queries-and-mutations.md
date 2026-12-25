@@ -147,7 +147,7 @@ refuses a statement whose conditions are more than 1000 levels deep.
 | `x is null`, `x is not null` | Whether a value is missing. `== null` is an error. |
 | `x in [1, 2]`, `x not in ids` | Membership in a literal list or in a list parameter. |
 | `"text"`, `42`, `1.5`, `true` | Literals. Text takes `\"`, `\\`, `\n`, `\r` and `\t`. |
-| `std::now()` | [The instant at which the database runs the statement](#stdnow), a `DateTime`. |
+| `std::now()` | [The instant by the clock of the database](#stdnow), a `DateTime`. |
 
 `where` may be repeated, and every clause applies:
 

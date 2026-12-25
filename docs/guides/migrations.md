@@ -222,12 +222,12 @@ before, then which one failed, then what the database said:
 
 ```text
 Applied: 0001
-Migration 0002 'add_code_key' failed.
+Migration 0002 failed.
 23505: could not create unique index "member_code_key"
 ```
 
-A program that calls `MigrationRunner.ApplyAsync` gets the exception of the database as it was thrown, with the id and the
-name of the migration in `exception.Data[MigrationRunner.FailedMigrationKey]`.
+A program that calls `MigrationRunner.ApplyAsync` gets the exception of the database as it was thrown, with the id of the
+migration in `exception.Data[MigrationRunner.FailedMigrationKey]`.
 
 ## Exit Codes
 
