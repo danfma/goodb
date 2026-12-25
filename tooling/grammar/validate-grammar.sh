@@ -55,13 +55,15 @@ if command -v tree-sitter >/dev/null 2>&1; then
     && echo "  ✓ corpus passed" \
     || fail "corpus failed (run 'tree-sitter test' in goodbql-tree-sitter)"
 
-  # Edge-case fixtures (escaped strings, dense operators).
-  parse "$GRAMMAR_DIR/fixtures/edge-cases.goql"
+  # Every schema of the repository, so the grammar keeps pace with the DSL (FR-005 / SC-005).
+  sources=0
 
-  # Real repository samples — regression guard so the grammar keeps pace with the DSL
-  # (FR-005 / SC-005). The conformance catalog exercises 009 shapes, into, and navigation.
-  parse "$REPO_ROOT/samples/Goodb.Sample.Quickstart/schema/app.goql"
-  parse "$REPO_ROOT/tests/Goodb.Providers.ConformanceTests/schema/catalog.goql"
+  while IFS= read -r -d '' source; do
+    parse "$REPO_ROOT/$source"
+    sources=$((sources + 1))
+  done < <(git -C "$REPO_ROOT" ls-files -z '*.goql')
+
+  [ "$sources" -gt 0 ] || fail "no .goql file was found in the repository"
 
   # Large-file edge case: synthesize ~2000 entities and confirm it parses.
   big="$(mktemp -t goodbql-big-XXXX).goql"

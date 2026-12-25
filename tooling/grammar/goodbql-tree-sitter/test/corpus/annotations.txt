@@ -244,3 +244,45 @@ entity E {
 }
 
 ---
+
+================================================================================
+The arithmetic only a check writes: a prefix, '&' and '|' below '+', and a bare fraction
+================================================================================
+
+@check(~a | +b + 1 > .25)
+entity E { a: Int; }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (entity_definition
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (binary_expression
+              (expression
+                (binary_expression
+                  (expression
+                    (prefix_expression
+                      (expression
+                        (identifier))))
+                  (binary_operator)
+                  (expression
+                    (binary_expression
+                      (expression
+                        (prefix_expression
+                          (expression
+                            (identifier))))
+                      (binary_operator)
+                      (expression
+                        (number_literal))))))
+              (binary_operator)
+              (expression
+                (number_literal)))))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type)))))

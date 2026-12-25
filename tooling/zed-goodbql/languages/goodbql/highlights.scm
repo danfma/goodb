@@ -61,6 +61,7 @@
 "-=" @operator
 "?" @operator
 (negation_expression "-" @operator)
+(prefix_expression ["+" "~"] @operator)
 
 ; Text methods
 (call_expression function: (member_expression (identifier) @function .))
