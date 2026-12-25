@@ -16,6 +16,7 @@ internal sealed class StallingRelay : IAsyncDisposable
     private readonly int _port;
     private readonly Task _accepting;
     private volatile TaskCompletionSource? _stall;
+    private readonly System.Collections.Concurrent.ConcurrentBag<TcpClient> _clients = [];
 
     private StallingRelay(string host, int port)
     {
@@ -51,6 +52,21 @@ internal sealed class StallingRelay : IAsyncDisposable
 
     public void Resume() => _stall?.TrySetResult();
 
+    /// <summary>
+    /// Cuts every link that is there, with what the server answered and was held back. New ones are linked again.
+    /// </summary>
+    public void Cut()
+    {
+        while (_clients.TryTake(out var client))
+        {
+            client.Client.Close(0);
+        }
+
+        var stall = _stall;
+        _stall = null;
+        stall?.TrySetResult();
+    }
+
     public async ValueTask DisposeAsync()
     {
         Resume();
@@ -80,6 +96,7 @@ internal sealed class StallingRelay : IAsyncDisposable
     private async Task LinkAsync(TcpClient client)
     {
         using var near = client;
+        _clients.Add(client);
         using var far = new TcpClient();
 
         try
@@ -117,7 +134,8 @@ internal sealed class StallingRelay : IAsyncDisposable
                 await to.WriteAsync(buffer.AsMemory(0, read), _closing.Token);
             }
         }
-        catch (Exception exception) when (exception is IOException or OperationCanceledException)
+        catch (Exception exception)
+            when (exception is IOException or OperationCanceledException or ObjectDisposedException)
         {
             // One end hung up, or the relay is closing: the link is over.
         }

@@ -65,6 +65,32 @@ internal sealed record MigrationRefusal(string Code, string Message)
             $"{reason}\n{Before(applied)}"
         );
 
+    /// <summary>
+    /// A migration whose commit, or whose record without a transaction, was not answered, though its record is there.
+    /// </summary>
+    public static MigrationRefusal AppliedUnanswered(
+        PreparedMigration migration,
+        DbException failure
+    ) =>
+        new(
+            DiagnosticDescriptors.FailedMigrationStatement.Id,
+            $"{migration.File.Label} is applied: the answer that said so was lost ({Said(failure)}), and its record "
+                + "is there. Run apply again for the migrations after it."
+        );
+
+    /// <summary>A migration of which nobody can say whether it was applied.</summary>
+    public static MigrationRefusal NotKnown(
+        PreparedMigration migration,
+        DbException failure,
+        IReadOnlyList<string> applied
+    ) =>
+        new(
+            DiagnosticDescriptors.FailedMigrationStatement.Id,
+            $"It is not known whether {migration.File.Label} was applied: the answer of its commit was lost "
+                + $"({Said(failure)}) and its record is not there, though the server may still be writing it. Look at "
+                + $"the history before running apply again.\n{Before(applied)}"
+        );
+
     /// <summary>A migration that the database failed, with what a person needs to mend it.</summary>
     /// <param name="migration">The migration.</param>
     /// <param name="statement">The statement that failed; null when the failure is of none of the migration's.</param>
@@ -91,7 +117,7 @@ internal sealed record MigrationRefusal(string Code, string Message)
 
         parts.Add(
             (statement is null ? "It failed" : $"{statement.Source} failed")
-                + $" with {failure.SqlState ?? "no SQLSTATE"}: {failure.Message}"
+                + $" with {failure.SqlState ?? "no SQLSTATE"}: {Said(failure)}"
         );
 
         if (statement is not null)
@@ -121,6 +147,13 @@ internal sealed record MigrationRefusal(string Code, string Message)
             Ran = migration.RunsInTransaction ? [] : ran,
         };
     }
+
+    // Npgsql starts its message with the SQLSTATE, which is said already.
+    private static string Said(DbException failure) =>
+        failure.SqlState is { } state
+        && failure.Message.StartsWith(state + ": ", StringComparison.Ordinal)
+            ? failure.Message[(state.Length + 2)..]
+            : failure.Message;
 
     private static string Before(IReadOnlyList<string> applied) =>
         applied.Count == 0

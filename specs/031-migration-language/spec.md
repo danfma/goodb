@@ -638,6 +638,9 @@ sql(postgres) {
 }
 ```
 
+A `$1` that asks the sender for a value (outside texts, comments, routines and `PREPARE`) is sent with no value, so that
+the server refuses it: the parameter that keeps the driver from rewriting a statement never stands for it.
+
 PostgreSQL bodies are read with `standard_conforming_strings` on; `apply` and `script` set it. An unterminated string,
 comment or dollar quote is `ORM238` at the line where it starts.
 
@@ -939,10 +942,16 @@ nothing applied. So it answers while an `apply` runs, reporting what is committe
 without the lock when the history table is there; without one it creates it, and waits for the lock.)
 
 A migration that fails is named: file, line, the SQL, the message of the database, and what was applied before it
-(`ORM244` for rows that refuse, `ORM251` otherwise). Without a transaction, also which statements of that file ran.
+(`ORM244` for rows that refuse, `ORM251` otherwise). Without a transaction, also which statements of that file ran; a
+cancellation says the same.
 "Rows that refuse" are the failures of the statements the tool writes for a required column, a `unique`, a `check` or a
 foreign key, which come with the query that finds them; a failure of the same SQLSTATE in a `sql` block is `ORM251`. A
-failure at the commit (a deferred constraint of a `sql` block, a lost connection) names the migration and no statement.
+failure at the commit (a deferred constraint of a `sql` block) names the migration and no statement.
+
+**When the answer of a commit is lost** (or that of the record without a transaction), the migration may have been
+applied. `apply` looks for its record with a new connection. There: it is applied, and the run ends (with `ORM251` when
+others are pending, to be run again). Not there: `ORM251` says that **it is not known**, since the server may still be
+writing it. A commit that has begun is not cancelled.
 
 The client gives each statement the time limit of its connection (`Command Timeout`, 30 seconds by default in Npgsql),
 which a large index or table needs raised.
@@ -977,7 +986,10 @@ table of one migration is not there for the next. So a role that the script has 
 (`PGOPTIONS="-c role=…"`), not a `SET ROLE` before it. The script waits for the lock in a `DO` that commits between two
 asks, which a tool that sends the whole file in one transaction refuses when another holds the lock.
 
-**Without a transaction nothing can stop the statements that follow an error.** Such a block has its guard, which reports,
+A block without a transaction also guards **its own name**, which a record that comes last cannot: run a second time with
+`ON_ERROR_STOP=1`, it stops before its statements.
+
+**Without a transaction nothing can stop the statements that follow an error.** Such a block has its guards, which report,
 but a tool that goes on runs the statements below it, and its insert. The script says so above the block: run it with
 `psql -v ON_ERROR_STOP=1`.
 
@@ -1069,13 +1081,16 @@ data and `sql` statements in those files did not run. A `unique` that the databa
 PostgreSQL SQL therefore looks a constraint up **by name, and a primary key, `unique` or foreign key also by kind and
 columns** (as the key is today). A `check` has only its name: rename it once, with
 `sql(postgres) { ALTER TABLE … RENAME CONSTRAINT … }`, to the name the files derive. Two `unique`
-constraints over the same columns, left by an earlier version, are both removed when the files have none left, except one a
-foreign key depends on. When the files remove one of two, the kept one is renamed only if the other name is not there;
+constraints over the same columns, left by an earlier version, are both removed when the files have none left. One that a
+foreign key depends on makes the removal fail (`2BP01`), under whatever name: the files never record as removed a rule
+that is in force. A constraint is found by columns when it is over exactly as many as asked for, each name cut at 63
+bytes as PostgreSQL cuts it. When the files remove one of two, the kept one is renamed only if the other name is not there;
 otherwise only the removed one is dropped.
 
 **What the lookup does not forgive.** A `check`, a `unique` or a key that the files rename or remove, and that the
 database holds under no name and no columns that find it, makes the statement fail (`ORM251`): a rule that was meant to
-go is not left behind in silence. A foreign key that `keep` removes, and `remove constraint "…"`, are "if it is there".
+go is not left behind in silence. A foreign key that `keep` removes, and `remove constraint "…"`, are "if it is there", also when the table that the key
+referred to is gone.
 
 **What PostgreSQL does not rename**, and nothing here does: the sequence behind a `@generated` column and an index made
 by hand keep their names when the table is renamed.
