@@ -19,11 +19,7 @@ public sealed class MarkedNameOperationTests
                 Constraint(ConstraintSnapshotKind.PrimaryKey, "first", "id"),
                 Constraint(ConstraintSnapshotKind.Unique, "gone", "old")
             ),
-            Marked(
-                "Cards",
-                ["id"],
-                Constraint(ConstraintSnapshotKind.PrimaryKey, "second", "id")
-            ),
+            Marked("Cards", ["id"], Constraint(ConstraintSnapshotKind.PrimaryKey, "second", "id")),
             Marked("Dropped", ["id"])
         );
 

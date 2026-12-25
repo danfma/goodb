@@ -132,7 +132,10 @@ internal static class RelationNameRules
                 ),
             };
 
-            yield return relation with { IsWritten = constraint.IsNameWritten };
+            yield return relation with
+            {
+                IsWritten = constraint.IsNameWritten,
+            };
         }
 
         foreach (var key in table.ForeignKeys ?? [])
