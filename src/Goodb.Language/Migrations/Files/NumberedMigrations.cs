@@ -104,12 +104,24 @@ internal sealed record NumberedMigrations(
         new(
             DiagnosticDescriptors.MigrationLockMismatch,
             new LocationInfo(path, default, default),
-            new EquatableArray<string>([
-                $"'{path.Split('/', '\\').Last()}' is not the name of a migration, which is its number in at "
-                    + "least four digits, '_' and a name of a-z, 0-9 and '_', such as "
-                    + $"0001_create_shop{MigrationFileName.Extension}.",
-            ])
+            new EquatableArray<string>([WhatToName(path.Split('/', '\\').Last())])
         );
+
+    private static string WhatToName(string fileName)
+    {
+        var said = $"'{fileName}' is not the name of a migration, which ";
+
+        if (fileName.EndsWith(MigrationFileName.FormerExtension, StringComparison.Ordinal))
+        {
+            var renamed = System.IO.Path.ChangeExtension(fileName, MigrationFileName.Extension);
+
+            return said + $"ends in '{MigrationFileName.Extension}'. Rename it to {renamed}.";
+        }
+
+        return said
+            + "is its number in at least four digits, '_' and a name of a-z, 0-9 and '_', such as "
+            + $"0001_create_shop{MigrationFileName.Extension}.";
+    }
 
     private static DiagnosticInfo Report(
         DiagnosticDescriptor descriptor,
