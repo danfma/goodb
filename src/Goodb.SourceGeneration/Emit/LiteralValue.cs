@@ -17,9 +17,6 @@ internal static class LiteralValue
 
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
-    private const NumberStyles SignedNumber =
-        NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
-
     /// <summary>The C# expression, or null when the literal is not a value of <paramref name="dslType"/>.</summary>
     public static string? ToCSharp(string dslType, CommandValue literal)
     {
