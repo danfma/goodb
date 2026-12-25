@@ -423,7 +423,7 @@ A comparison in a `check` follows the same rule: a member is compared with a lit
 | --- | --- |
 | `ORM030` | A concurrency token that is not a number |
 | `ORM155` | `@generated` on anything but a `Short`, `Int` or `Long` member that alone is the primary key |
-| `ORM156` | `@default` on a key, a `@generated` or `@concurrency` member or a reference, a value that the member cannot hold, or `std::now()` on a member that is no `DateTime` |
+| `ORM156` | `@default` on a key or a `@generated` or `@concurrency` member, or `std::now()` on a member that is no `DateTime`. A value that the member cannot hold is `ORM058` |
 | `ORM157` | `@concurrency` on an optional member or a member of the key |
 | `ORM032` | Two tables or constraints that would have one name in the database, in one file or in two. Every constraint counts in the names of its table; tables, `unique` and `primary` also in those of the schema. Names are compared as PostgreSQL cuts them (63 bytes) and without regard to case |
 | `ORM036` | More than one primary key (several members are one key with `@primary(a, b)`), an optional member in a key, a member named twice, or a line break in a database name |

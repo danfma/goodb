@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: In progress
+**Status**: Implemented
 
 **Input**: "Who fills a column is written in the schema, and a command never does anything in silence."
 
@@ -128,3 +128,6 @@ Every value is fixed in the SQL at build time. There is no hook and no code behi
   SQLite, cannot be read once it passes its range.
 - A `@default` changed on a table that exists is rendered for SQLite's `dry-run` as nothing: SQLite cannot alter a column.
 - On PostgreSQL a row that conflicts still uses a number of the sequence.
+- A mutation takes no optional parameter and the language has no `null` literal, so a command gives an explicit `null` to an
+  optional member that has a default only through a value of a `with` binding.
+- A `Json` default cannot contain a string: a literal cannot hold a double quote.
