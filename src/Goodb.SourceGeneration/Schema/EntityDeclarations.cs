@@ -68,19 +68,7 @@ internal static class EntityDeclarations
         NamingConvention convention
     )
     {
-        var tables = Concrete(FirstOfEach(schemas))
-            .Select(x =>
-                (
-                    x.Schema,
-                    x.Entity,
-                    Table: EntityTables.Of(
-                        x.Entity,
-                        NamingConventions.Resolve(x.Schema.ModuleName, null, convention),
-                        convention
-                    )
-                )
-            )
-            .ToList();
+        var tables = Tables(schemas, convention);
 
         var onSqlite = tables
             .GroupBy(x => SqliteRenderer.TableName(x.Table), SqliteNameComparer.Instance)
@@ -106,6 +94,59 @@ internal static class EntityDeclarations
             );
     }
 
+    /// <summary>
+    /// ORM131 for entities of one module whose names differ in case alone and whose tables do not: the files
+    /// generated for them would have one name.
+    /// </summary>
+    public static IEnumerable<DiagnosticInfo> DifferingInCaseAlone(
+        IEnumerable<SchemaModel> schemas,
+        NamingConvention convention
+    ) =>
+        Tables(schemas, convention)
+            .GroupBy(x => GeneratedFileKey(x.Schema, x.Entity))
+            .Where(x => x.Count() > 1)
+            // One table for two of them is ORM013.
+            .Where(x =>
+                x.Select(d => SqliteRenderer.TableName(d.Table))
+                    .Distinct(SqliteNameComparer.Instance)
+                    .Count() == x.Count()
+            )
+            .Select(x => new DiagnosticInfo(
+                DiagnosticDescriptors.EntitiesDifferingInCase,
+                x.Last().Entity.NameLocation ?? FileOf(x.Last().Schema),
+                new EquatableArray<string>([
+                    string.Join(" and ", x.Select(d => $"'{d.Entity.Name}'")),
+                    x.First().Schema.ModuleName,
+                ])
+            ));
+
+    // The table of each entity of a module, taken once from the files that declare it.
+    private static List<(SchemaModel Schema, EntityModel Entity, TableRef Table)> Tables(
+        IEnumerable<SchemaModel> schemas,
+        NamingConvention convention
+    ) =>
+        Concrete(schemas)
+            .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))
+            .Select(x => x.First())
+            .Select(x =>
+                (
+                    x.Schema,
+                    x.Entity,
+                    Table: EntityTables.Of(
+                        x.Entity,
+                        NamingConventions.Resolve(x.Schema.ModuleName, null, convention),
+                        convention
+                    )
+                )
+            )
+            .ToList();
+
+    // File names are compared without regard to case.
+    private static (string Module, string Entity) GeneratedFileKey(
+        SchemaModel schema,
+        EntityModel entity
+    ) => (schema.ModuleName.ToUpperInvariant(), entity.Name.ToUpperInvariant());
+
     private static DiagnosticInfo Shared(
         DiagnosticDescriptor descriptor,
         IEnumerable<(SchemaModel Schema, EntityModel Entity, TableRef Table)> entities,
@@ -126,8 +167,8 @@ internal static class EntityDeclarations
         );
 
     /// <summary>
-    /// The schemas, in the order given, with only the first declaration of each entity by file path: what code is
-    /// generated from, so that a repeated one does not take the generator down.
+    /// The schemas, in the order given, with only the first declaration of each entity by file path, whatever the
+    /// case of its name: what code is generated from, so that a repeated one does not take the generator down.
     /// </summary>
     public static IEnumerable<SchemaModel> FirstOfEach(IEnumerable<SchemaModel> schemas)
     {
@@ -149,7 +190,7 @@ internal static class EntityDeclarations
 
         foreach (var entity in schema.Entities)
         {
-            if (entity.IsAbstract || declared.Add((schema.ModuleName, entity.Name)))
+            if (entity.IsAbstract || declared.Add(GeneratedFileKey(schema, entity)))
             {
                 kept.Add(entity);
             }
