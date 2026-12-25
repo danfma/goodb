@@ -81,6 +81,7 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         )
         && Matches(provider, "group", await Group(session), "1 grouped grouped")
         && Matches(provider, "upsert", await Upserts(session), "0 - 1 2/3.5")
+        && Matches(provider, "tickets", await Tickets(session), "key open/1.5/Utc/0 1 5")
         && Matches(
             provider,
             "payments",
@@ -195,6 +196,20 @@ static async Task<string> Upserts(ISession session)
     return string.Create(
         CultureInfo.InvariantCulture,
         $"{started} {ignored?.ToString(CultureInfo.InvariantCulture) ?? "-"} {created.Hits} {counted.Hits}/{counted.Total:0.0}"
+    );
+}
+
+// What the database and the schema fill: the key, the defaults and the version, and a key written over.
+static async Task<string> Tickets(ISession session)
+{
+    var opened = await session.OpenTicket("first");
+    var version = await session.CloseTicket(opened.Id);
+    var written = Random.Shared.Next(1_000_000, int.MaxValue / 2);
+    var imported = await session.ImportTicket(written, "imported");
+
+    return string.Create(
+        CultureInfo.InvariantCulture,
+        $"{(opened.Id > 0 ? "key" : "none")} {opened.Status}/{opened.Weight:0.0}/{opened.OpenedAt.Kind}/{opened.Version} {version} {(imported.Id == written ? imported.Version : -1)}"
     );
 }
 

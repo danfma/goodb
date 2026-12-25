@@ -239,3 +239,34 @@ mutation start_tally(name: String) {
   on conflict (t.name) ignore
   returning t.hits
 }
+
+# Values that the schema fills (029): a key of the database, defaults and a version that Goodb counts.
+entity Ticket {
+  @primary @generated id: Int;
+  title: String;
+  @default("open") status: String;
+  @default(1.5) weight: Decimal;
+  @default(std::now()) opened_at: DateTime;
+  @concurrency version: Int;
+}
+
+mutation open_ticket(title: String) {
+  insert Ticket t { t.title = title }
+  returning t
+}
+
+mutation import_ticket(id: Int, title: String) {
+  insert Ticket t {
+    overwrite t.id = id
+    overwrite t.version = 5
+    t.title = title
+  }
+  returning t
+}
+
+mutation close_ticket(id: Int) {
+  update Ticket t
+  where t.id == id
+  set { t.status = "closed" }
+  returning t.version
+}
