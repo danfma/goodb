@@ -1,6 +1,9 @@
+using System.Data.Common;
 using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
+using Microsoft.Data.Sqlite;
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace Goodb.Providers.ConformanceTests;
@@ -33,6 +36,23 @@ internal sealed class ProviderHarness : IAsyncDisposable
 
     public static async Task<ProviderHarness> CreateAsync(string provider)
     {
+        var harness = await CreateEmptyAsync(provider);
+
+        if (provider == "postgres")
+        {
+            await GoodbPostgres.EnsureCreatedAsync(harness.ConnectionString);
+        }
+        else
+        {
+            await GoodbSqlite.EnsureCreatedAsync(harness.ConnectionString);
+        }
+
+        return harness;
+    }
+
+    /// <summary>A database with no table, for what someone else created by hand.</summary>
+    public static async Task<ProviderHarness> CreateEmptyAsync(string provider)
+    {
         switch (provider)
         {
             case "postgres":
@@ -40,7 +60,6 @@ internal sealed class ProviderHarness : IAsyncDisposable
                 var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
                 await container.StartAsync();
                 var connectionString = container.GetConnectionString();
-                await GoodbPostgres.EnsureCreatedAsync(connectionString);
                 return new ProviderHarness(
                     GoodbPostgres.CreateSessionFactory(connectionString),
                     connectionString,
@@ -54,9 +73,11 @@ internal sealed class ProviderHarness : IAsyncDisposable
                 // schema is applied (via a sibling connection on the shared cache) and the sessions run.
                 var connectionString =
                     $"Data Source=conf_{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
-                var factory = GoodbSqlite.CreateSessionFactory(connectionString);
-                await GoodbSqlite.EnsureCreatedAsync(connectionString);
-                return new ProviderHarness(factory, connectionString, container: null);
+                return new ProviderHarness(
+                    GoodbSqlite.CreateSessionFactory(connectionString),
+                    connectionString,
+                    container: null
+                );
             }
 
             default:
@@ -66,6 +87,45 @@ internal sealed class ProviderHarness : IAsyncDisposable
                     "Unknown provider."
                 );
         }
+    }
+
+    /// <summary>Runs plain SQL, as another tool would.</summary>
+    public async Task ExecuteAsync(string sql)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The rows of a plain SQL query, the values of each joined by a space.</summary>
+    public async Task<IReadOnlyList<string>> RowsAsync(string sql)
+    {
+        await using var connection = await OpenConnectionAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<string>();
+
+        while (await reader.ReadAsync())
+        {
+            var values = Enumerable.Range(0, reader.FieldCount).Select(reader.GetValue);
+
+            rows.Add(string.Join(' ', values));
+        }
+
+        return rows;
+    }
+
+    private async Task<DbConnection> OpenConnectionAsync()
+    {
+        DbConnection connection = _container is null
+            ? new SqliteConnection(ConnectionString)
+            : new NpgsqlConnection(ConnectionString);
+
+        await connection.OpenAsync();
+
+        return connection;
     }
 
     public async ValueTask DisposeAsync()

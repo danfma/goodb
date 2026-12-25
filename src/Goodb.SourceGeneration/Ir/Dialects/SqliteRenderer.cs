@@ -9,7 +9,7 @@ namespace Goodb.SourceGeneration.Ir.Dialects;
 /// The SQLite dialect renderer (005 D5–D10): double-quoted identifiers, named <c>@pN</c> placeholders
 /// (Microsoft.Data.Sqlite binds by name — reliable regardless of order), no <c>::</c> casts, type affinities
 /// (TEXT/INTEGER/REAL/BLOB), <c>ILIKE</c> → <c>LIKE</c>, and no schema concept — a module schema is folded
-/// into the table name (<c>"app"."user"</c> → <c>"app_user"</c>) and <c>CREATE SCHEMA</c> renders to nothing.
+/// into the table name (<c>"app"."user"</c> → <c>"app.user"</c>) and <c>CREATE SCHEMA</c> renders to nothing.
 /// <c>RETURNING</c> is kept (SQLite ≥ 3.35).
 /// </summary>
 internal sealed class SqliteRenderer : SqlDialectRendererBase
@@ -39,7 +39,8 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         Quote(schema is null ? name : TableName(schema, name));
 
     /// <summary>The name of the table of a module schema, which SQLite compares ignoring case.</summary>
-    public static string TableName(string schema, string name) => schema + "_" + name;
+    // A module name holds no dot, so the first one always separates the two (027).
+    public static string TableName(string schema, string name) => schema + "." + name;
 
     protected override string RenderTableExists(TableExistsStatement exists) => string.Empty;
 

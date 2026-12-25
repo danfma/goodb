@@ -18,7 +18,7 @@ public enum OrmKind
 /// <summary>
 /// Owns one shared in-memory SQLite database for a benchmark class and seeds it identically for every
 /// library (FR-002). Goodb's generator owns the DDL: <see cref="GoodbSqlite.EnsureCreatedAsync(string,System.Threading.CancellationToken)"/>
-/// creates <c>bench_product</c>, and the kept-alive session factory holds the shared-cache database alive
+/// creates <c>bench.product</c>, and the kept-alive session factory holds the shared-cache database alive
 /// for the suite's lifetime. Dapper/EF/Insight bind to the same table through their own connections.
 /// </summary>
 /// <remarks>

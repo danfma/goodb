@@ -11,7 +11,7 @@ namespace Goodb.Benchmarks.Benchmarks;
 public class FilteredReadBenchmarks : BenchmarkBase
 {
     private const string Sql =
-        "SELECT id, name, category, price, quantity FROM bench_product WHERE category = @category";
+        "SELECT id, name, category, price, quantity FROM \"bench.product\" WHERE category = @category";
 
     [Benchmark(Baseline = true)]
     public async Task<List<GoodbProduct>> Goodb()
