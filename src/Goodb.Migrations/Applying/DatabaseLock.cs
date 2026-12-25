@@ -53,7 +53,7 @@ internal sealed class DatabaseLock : IAsyncDisposable
                 .ExecuteAsync(new PreparedStatement($"SELECT pg_advisory_unlock({Key})"))
                 .ConfigureAwait(false);
         }
-        catch (DbException)
+        catch (Exception exception) when (exception is DbException or InvalidOperationException)
         {
             // A connection that is broken has given the lock up.
         }

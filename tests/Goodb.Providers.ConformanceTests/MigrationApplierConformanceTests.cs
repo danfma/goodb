@@ -397,6 +397,39 @@ public sealed class MigrationApplierConformanceTests
         await Assert.That((await one).Applied).IsEquivalentTo(["0002_index"]);
     }
 
+    // The failure that is reported has to be that of the migration, not that of the cleaning after it.
+    [Test]
+    [Arguments("pid <> pg_backend_pid()")]
+    [Arguments("query LIKE 'INSERT INTO app.owner%'")]
+    public async Task A_connection_that_is_lost_names_the_migration(string terminated)
+    {
+        await using var database = await CreateAsync();
+        var first = Initial();
+        await database.ApplyAsync(first);
+        var insert = Migration(2, "insert", Sql("INSERT INTO app.owner VALUES (1)"));
+
+        await using var holder = new NpgsqlConnection(database.ConnectionString + ";Pooling=false");
+        await holder.OpenAsync();
+        await using var holding = await holder.BeginTransactionAsync();
+        await using var command = holder.CreateCommand();
+        command.CommandText = "LOCK TABLE app.owner IN EXCLUSIVE MODE";
+        await command.ExecuteNonQueryAsync();
+
+        var applying = Task.Run(() => database.ApplyAsync(first, insert));
+        await database.WaitUntilAsync(WaitingForALock);
+
+        // Every other connection of the database, that of the lock included, or that of the migration alone.
+        command.CommandText =
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() "
+            + $"AND pid <> pg_backend_pid() AND {terminated}";
+
+        await command.ExecuteNonQueryAsync();
+        var report = await applying;
+
+        await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
+        await Assert.That(report.Refusal.Message).Contains("0002_insert was not applied");
+    }
+
     [Test]
     public async Task Cancelled_in_the_middle_records_nothing()
     {
