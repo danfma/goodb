@@ -34,14 +34,17 @@ public interface IDbSession : IAsyncDisposable
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when committed.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// Another commit of this transaction still waits; the transaction stays with that one. Or a rollback gave this
+    /// commit up while it waited.
+    /// </exception>
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Rolls back the active transaction, if any, and ends it.</summary>
     /// <remarks>
     /// A rollback gives up a commit that waits for a lock, and that commit then fails, unless it had already won.
     /// Not every provider takes this second call: one that refuses it throws the exception of its driver, and the
-    /// commit goes on. The transaction then stays active until that commit ends it. The same holds for a second
-    /// <see cref="CommitAsync"/>, which is refused.
+    /// commit goes on. The transaction then stays active until that commit ends it.
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when rolled back.</returns>

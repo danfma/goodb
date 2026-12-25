@@ -27,6 +27,7 @@ public interface ISessionTransaction : IAsyncDisposable
     /// <returns>A task that completes when committed.</returns>
     /// <exception cref="InvalidOperationException">
     /// The transaction has already completed, a call inside it failed, or a rollback gave up the commit while it waited.
+    /// Or another commit of it still waits: the transaction has not ended then, and that commit ends it.
     /// </exception>
     ValueTask CommitAsync(CancellationToken cancellationToken = default);
 

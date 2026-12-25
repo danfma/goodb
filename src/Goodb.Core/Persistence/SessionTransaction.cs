@@ -11,7 +11,7 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
 {
     private bool _completed;
     private bool _rollbackOnly;
-    private bool _isCommitting;
+    private int _commitBegun;
 
     public ISession Session => session;
 
@@ -19,13 +19,12 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
     {
         ThrowIfNotCommittable();
 
-        // Refused here: the finally of a second commit would end the transaction of the first.
-        if (_isCommitting)
+        // Refused here: the finally of a second commit would end the transaction of the first. It is never taken back,
+        // for the commit ends the transaction whatever comes of it.
+        if (Interlocked.CompareExchange(ref _commitBegun, 1, 0) != 0)
         {
             throw new InvalidOperationException("The transaction is already being committed.");
         }
-
-        _isCommitting = true;
 
         try
         {
@@ -33,7 +32,6 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         }
         finally
         {
-            _isCommitting = false;
             End();
         }
     }
@@ -42,11 +40,14 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
     {
         ThrowIfCompleted();
 
+        // Asked before the call: the commit may end between the refusal of this rollback and the filter below.
+        var commitIsWaiting = Volatile.Read(ref _commitBegun) != 0;
+
         try
         {
             await db.RollbackAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch when (!_isCommitting)
+        catch when (!commitIsWaiting)
         {
             End();
             throw;
@@ -143,9 +144,10 @@ internal sealed class SessionTransaction(Session session, IDbSession db) : ISess
         }
     }
 
-    // A rollback that fails while a commit waits does not come here: the commit goes on, and ends the transaction as
-    // it turns out. A rollback can give up a commit that waits, so both come here, and the session may have begun another
-    // transaction by the time the second one does: that one is not this one's to end.
+    // A rollback that fails while a commit waits does not come here: that commit ends the transaction, whether it goes on
+    // (PostgreSQL refused the rollback) or fails (SQLite had rolled back when the token of the call was cancelled). A
+    // rollback can give up a commit that waits, so both come here, and the session may have begun another transaction by
+    // the time the second one does: that one is not this one's to end.
     private void End()
     {
         if (_completed)

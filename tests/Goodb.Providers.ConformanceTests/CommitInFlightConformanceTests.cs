@@ -105,6 +105,36 @@ public sealed class CommitInFlightConformanceTests
         await Assert.That(await reader.GetAsync<Widget>(id)).IsNotNull();
     }
 
+    // Whoever gives up on the answer and disposes the session does not take the connection out of the pool, which has
+    // only that one here.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Disposing_the_session_leaves_the_connection_to_the_commit(bool commitFails)
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var gate = await HoldCommitsAsync(harness, commitFails);
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            harness.ConnectionString + ";Maximum Pool Size=1;Timeout=5"
+        );
+
+        var session = await factory.OpenSessionAsync();
+        var transaction = await session.BeginTransactionAsync();
+        var id = Guid.NewGuid();
+        await session.CreateWidget(id, "waiting", 1);
+        var committing = transaction.CommitAsync().AsTask();
+        await WaitUntilHeldAsync(harness);
+
+        await session.DisposeAsync();
+        await session.DisposeAsync();
+        await gate.OpenAsync();
+        await AssertOutcomeAsync(committing, commitFails);
+
+        await using var next = await factory.OpenSessionAsync();
+        await Assert.That(await next.GetAsync<Widget>(id) is null).IsEqualTo(commitFails);
+    }
+
     // No commit is going on here, so dropping the transaction does undo it, and the session is out of it.
     [Test]
     public async Task Rollback_refused_during_a_query_discards_the_transaction()
@@ -138,14 +168,7 @@ public sealed class CommitInFlightConformanceTests
         bool commitFails
     )
     {
-        if (commitFails)
-        {
-            await Assert.That(async () => await committing).Throws<PostgresException>();
-        }
-        else
-        {
-            await committing;
-        }
+        await AssertOutcomeAsync(committing, commitFails);
 
         await Assert
             .That(async () => await transaction.RollbackAsync())
@@ -162,6 +185,18 @@ public sealed class CommitInFlightConformanceTests
         var after = Guid.NewGuid();
         await session.CreateWidget(after, "after", 2);
         await Assert.That(await reader.GetAsync<Widget>(after)).IsNotNull();
+    }
+
+    private static async Task AssertOutcomeAsync(Task committing, bool commitFails)
+    {
+        if (commitFails)
+        {
+            await Assert.That(async () => await committing).Throws<PostgresException>();
+        }
+        else
+        {
+            await committing;
+        }
     }
 
     private static async Task<CommitGate> HoldCommitsAsync(
