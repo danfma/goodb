@@ -21,6 +21,7 @@ public sealed class SqliteConcurrentCallTests
         WriteThatStartsWithWith,
         Read,
         Begin,
+        Commit,
     }
 
     private static PreparedStatement RestockAll =>
@@ -35,6 +36,7 @@ public sealed class SqliteConcurrentCallTests
     [Arguments(SecondCall.WriteThatStartsWithWith)]
     [Arguments(SecondCall.Read)]
     [Arguments(SecondCall.Begin)]
+    [Arguments(SecondCall.Commit)]
     public async Task Session_in_the_middle_of_a_write_refuses_another_call(SecondCall second)
     {
         await using var database = await SqliteFileDatabase.CreateAsync();
@@ -60,7 +62,7 @@ public sealed class SqliteConcurrentCallTests
             ) { }
         });
 
-        reached.Wait(Patience);
+        await Assert.That(reached.Wait(Patience)).IsTrue();
 
         try
         {
@@ -80,6 +82,7 @@ public sealed class SqliteConcurrentCallTests
     [Test]
     [Arguments(SecondCall.Write)]
     [Arguments(SecondCall.Begin)]
+    [Arguments(SecondCall.Commit)]
     public async Task Session_that_is_waiting_to_begin_refuses_another_call(SecondCall second)
     {
         await using var database = await SqliteFileDatabase.CreateAsync();
@@ -175,7 +178,7 @@ public sealed class SqliteConcurrentCallTests
         );
 
         var writing = Task.Run(async () => await session.ExecuteAsync(statement));
-        reached.Wait(Patience);
+        await Assert.That(reached.Wait(Patience)).IsTrue();
         var disposing = Task.Run(async () => await session.DisposeAsync());
         await Task.Delay(TimeSpan.FromMilliseconds(500));
         var disposedMeanwhile = disposing.IsCompleted;
@@ -199,6 +202,43 @@ public sealed class SqliteConcurrentCallTests
         {
             await Assert.That(failure).IsTypeOf<ObjectDisposedException>();
         }
+    }
+
+    // The parameters are bound between the call and its statement: what another thread may do there is done here by
+    // the binder itself. Going on, the statement would commit on its own after the rollback, or run inside a
+    // transaction its caller does not know of.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Statement_does_not_run_once_the_transaction_of_its_call_changed(
+        bool inTransaction
+    )
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var id = Guid.NewGuid();
+        await database.SeedAsync(id);
+        await using var session = await database.DataSource.OpenAsync();
+
+        if (inTransaction)
+        {
+            await session.BeginAsync();
+        }
+
+        var change = () => inTransaction ? session.RollbackAsync() : session.BeginAsync();
+
+        var statement = new PreparedStatement(
+            "WITH unused AS (SELECT 1) UPDATE \"catalog.widget\" SET quantity = 7 RETURNING quantity",
+            _ => change().AsTask().GetAwaiter().GetResult()
+        );
+
+        var enumeration = async () =>
+        {
+            await foreach (var _ in session.QueryAsync(statement, static row => 0)) { }
+        };
+
+        await Assert.That(enumeration).Throws<InvalidOperationException>();
+        await session.RollbackAsync();
+        await Assert.That(await database.QuantityOfAsync(id)).IsEqualTo(1);
     }
 
     private static async Task<Exception?> FailureOfAsync(Task call)
@@ -243,6 +283,9 @@ public sealed class SqliteConcurrentCallTests
                     )
                 ) { }
 
+                break;
+            case SecondCall.Commit:
+                await session.CommitAsync(cancellationToken);
                 break;
             default:
                 await session.BeginAsync(cancellationToken);

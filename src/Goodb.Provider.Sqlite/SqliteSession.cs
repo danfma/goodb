@@ -20,7 +20,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     private readonly Lock _connectionUse = new();
 
     private bool _inTransaction;
-    private int _transactionCalls;
+    private int _exclusiveCallRunning;
 
     public DialectId Dialect => DialectId.Sqlite;
 
@@ -55,6 +55,9 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     {
         if (!_inTransaction)
         {
+            // A begin or a write that has not ended leaves nothing to commit yet: this is a second call.
+            ThrowIfInTransactionCall();
+
             return;
         }
 
@@ -103,6 +106,8 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         CancellationToken cancellationToken = default
     )
     {
+        var joinsTransaction = _inTransaction;
+
         if (CommitsOnItsOwn(statement))
         {
             return await CommitWhenFreeAsync(
@@ -112,9 +117,12 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
                 .ConfigureAwait(false);
         }
 
-        ThrowIfInTransactionCall();
+        lock (_connectionUse)
+        {
+            ThrowIfNotItsTurn(joinsTransaction);
 
-        return Count(statement, cancellationToken);
+            return Count(statement, cancellationToken);
+        }
     }
 
     // A read is handed to the driver as it is, with no iterator of its own around it.
@@ -157,15 +165,19 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     // would commit on its own.
     private void ThrowIfRolledBackBySqlite()
     {
-        if (
-            _inTransaction
-            && connection.State == ConnectionState.Open
-            && raw.sqlite3_get_autocommit(connection.Handle) != 0
-        )
+        lock (_connectionUse)
         {
-            throw new InvalidOperationException(
-                "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work again."
-            );
+            if (
+                _inTransaction
+                && connection.State == ConnectionState.Open
+                && raw.sqlite3_get_autocommit(connection.Handle) != 0
+            )
+            {
+                throw new InvalidOperationException(
+                    "SQLite rolled the transaction back after an error. Roll it back and run the whole unit of work "
+                        + "again."
+                );
+            }
         }
     }
 
@@ -209,17 +221,17 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     // until it ends: another one would run inside that transaction, and report a success that it may still take back.
     private void EnterTransactionCall()
     {
-        if (Interlocked.CompareExchange(ref _transactionCalls, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref _exclusiveCallRunning, 1, 0) != 0)
         {
             throw SecondCall();
         }
     }
 
-    private void LeaveTransactionCall() => Volatile.Write(ref _transactionCalls, 0);
+    private void LeaveTransactionCall() => Volatile.Write(ref _exclusiveCallRunning, 0);
 
     private void ThrowIfInTransactionCall()
     {
-        if (Volatile.Read(ref _transactionCalls) != 0)
+        if (Volatile.Read(ref _exclusiveCallRunning) != 0)
         {
             throw SecondCall();
         }
@@ -263,7 +275,8 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         lock (_connectionUse)
         {
             using var command = CreateCommand(statement);
-            using var reader = StartReading(command, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            using var reader = command.ExecuteReader();
             var fieldReader = new SqliteFieldReader(reader);
             var all = new List<TRow>();
 
@@ -315,9 +328,10 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
+        var joinsTransaction = _inTransaction;
         ThrowIfInTransactionCall();
         await using var command = CreateCommand(statement);
-        await using var reader = StartReading(command, cancellationToken);
+        await using var reader = StartReading(command, joinsTransaction, cancellationToken);
         var fieldReader = new SqliteFieldReader(reader);
 
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -343,15 +357,32 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
     // The first step of a statement makes all of its changes, the rows of a RETURNING included.
     private SqliteDataReader StartReading(
         SqliteCommand command,
+        bool joinsTransaction,
         CancellationToken cancellationToken
     )
     {
         lock (_connectionUse)
         {
             ThrowIfClosed();
+            ThrowIfNotItsTurn(joinsTransaction);
             cancellationToken.ThrowIfCancellationRequested();
 
             return command.ExecuteReader();
+        }
+    }
+
+    // Asked under the lock that the statement starts in: another thread may have begun or ended a transaction
+    // since the call came, and the statement would run on the wrong side of it.
+    private void ThrowIfNotItsTurn(bool joinsTransaction)
+    {
+        ThrowIfInTransactionCall();
+
+        if (joinsTransaction != _inTransaction)
+        {
+            throw new InvalidOperationException(
+                "The transaction of the session changed before the statement could run. A session runs one call at "
+                    + "a time."
+            );
         }
     }
 
