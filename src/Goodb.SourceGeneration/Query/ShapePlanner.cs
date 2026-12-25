@@ -226,7 +226,7 @@ internal sealed class ShapePlanner(NamingConvention convention, EntityCatalog en
     private ColumnExpr ColumnOf(Owner owner, PropertyModel property) =>
         new(
             owner.Alias,
-            NamingConventions.Resolve(property.Name, property.NameOverride, convention),
+            EntityColumns.ValueColumn(property, convention),
             property.DslType
         );
 
