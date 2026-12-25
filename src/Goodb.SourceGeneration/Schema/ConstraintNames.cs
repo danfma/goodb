@@ -27,18 +27,12 @@ internal static class ConstraintNames
         }
 
         var suffix = "_" + Hash(name) + "_" + kind;
-        var length = Math.Min(name.Length, NameBytes - suffix.Length);
 
-        while (
-            Encoding.UTF8.GetByteCount(name.Substring(0, length)) > NameBytes - suffix.Length
-            || char.IsHighSurrogate(name[length - 1])
-        )
-        {
-            length--;
-        }
-
-        return name.Substring(0, length) + suffix;
+        return Start(name, NameBytes - suffix.Length) + suffix;
     }
+
+    /// <summary>What PostgreSQL keeps of a name: two names that keep the same are one name.</summary>
+    public static string Kept(string name) => Start(name, NameBytes);
 
     /// <summary>
     /// The constraints of a table with a name each. Two of the generator can come to one name, as two checks of an
@@ -99,6 +93,22 @@ internal static class ConstraintNames
         first.Kind == second.Kind
         && first.CheckSql == second.CheckSql
         && first.Columns.SequenceEqual(second.Columns);
+
+    // The longest beginning of the name that takes no more than `bytes` and splits no character.
+    private static string Start(string name, int bytes)
+    {
+        var length = Math.Min(name.Length, bytes);
+
+        while (
+            Encoding.UTF8.GetByteCount(name.Substring(0, length)) > bytes
+            || char.IsHighSurrogate(name[length - 1])
+        )
+        {
+            length--;
+        }
+
+        return name.Substring(0, length);
+    }
 
     // FNV-1a: the same in every build, which string.GetHashCode is not.
     private static string Hash(string name)

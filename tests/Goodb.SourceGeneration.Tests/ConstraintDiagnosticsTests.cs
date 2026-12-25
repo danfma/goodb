@@ -73,6 +73,26 @@ public sealed class ConstraintDiagnosticsTests
         await Assert.That(ids).DoesNotContain("ORM120");
     }
 
+    // PostgreSQL keeps 63 bytes of a name.
+    [Test]
+    [Arguments(63, "1", "2", true)]
+    [Arguments(62, "1", "2", false)]
+    [Arguments(62, "é1", "é2", true)]
+    public async Task Names_that_are_one_name_once_cut_report_ORM032(
+        int common,
+        string first,
+        string second,
+        bool duplicate
+    )
+    {
+        var name = new string('n', common);
+        var ids = DiagnosticIds(
+            $$"""module d; entity E { id: Int { constraint primary; } a: Int { constraint min(0) as {{name}}{{first}}; constraint max(9) as {{name}}{{second}}; } }"""
+        );
+
+        await Assert.That(ids.Contains("ORM032")).IsEqualTo(duplicate);
+    }
+
     [Test]
     public async Task Removed_modifier_reports_ORM035()
     {

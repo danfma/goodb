@@ -167,7 +167,8 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
 
 A constraint takes the name given with `as`. Otherwise the generator names it `{table}_{column}_{kind}`. PostgreSQL keeps
 63 bytes of a name, so a generated name that is longer keeps its beginning and its kind, with a hash of the whole name
-between them. A name given with `as` is used as written.
+between them. A name given with `as` is used as written, so two that are the same in their first 63 bytes are one name
+and a build error (`ORM032`).
 
 Two constraints of a table can come to one generated name, as two `check`s declared on an entity do. The second one that
 says something else takes a number (`booking_check`, `booking_check_1`); one that repeats another is left out.

@@ -69,7 +69,7 @@ internal static class SchemaValidator
 
         void CheckName(ConstraintModel c)
         {
-            if (c.SqlName is { Length: > 0 } && !seen.Add(c.SqlName))
+            if (c.SqlName is { Length: > 0 } && !seen.Add(ConstraintNames.Kept(c.SqlName)))
             {
                 diagnostics.Add(
                     new DiagnosticInfo(
