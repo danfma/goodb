@@ -93,6 +93,16 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
             _ => string.Empty,
         };
 
+    // A timestamptz is written in the time zone of the session, so the instants are first made the time of UTC.
+    protected override string RenderCollectionText(string sql, GoodbType type) =>
+        ValueCollectionType.Of(type.Name) is { IsMap: false, Element: "DateTime" }
+            ? "to_jsonb(CASE WHEN "
+                + sql
+                + " IS NOT NULL THEN ARRAY(SELECT \"e\" AT TIME ZONE 'UTC' FROM unnest("
+                + sql
+                + ") WITH ORDINALITY AS \"u\"(\"e\", \"n\") ORDER BY \"n\") END)"
+            : "to_jsonb(" + sql + ")";
+
     // PostgreSQL would compute two smallint as one and a real with an integer in double precision, so the operands
     // are first made of the type C# gives the result.
     protected override string RenderCast(string sql, GoodbType from, GoodbType to) =>

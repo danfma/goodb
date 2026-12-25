@@ -21,7 +21,7 @@ internal sealed class PostgreSqlCollectionReader(NpgsqlDataReader reader, int fi
     }
 
     // Npgsql hands the elements of a timestamptz array over as local times.
-    private static void InUtc<T>(T[] values)
+    internal static void InUtc<T>(T[] values)
     {
         if (typeof(T) == typeof(DateTime))
         {

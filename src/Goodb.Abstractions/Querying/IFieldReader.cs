@@ -22,6 +22,16 @@ public interface IFieldReader
     /// <returns>The typed value.</returns>
     T GetValue<T>(int ordinal);
 
+    /// <summary>
+    /// Reads the collection of values (037) that the column at <paramref name="ordinal"/> holds, in its order: an array
+    /// column on PostgreSQL, a JSON array on SQLite. A <see cref="System.DateTime"/> reads as
+    /// <see cref="GetValue{T}"/> reads one.
+    /// </summary>
+    /// <typeparam name="T">The CLR type of one value.</typeparam>
+    /// <param name="ordinal">Zero-based column ordinal.</param>
+    /// <returns>The values.</returns>
+    T[] GetArray<T>(int ordinal);
+
     /// <summary>Opens the collection that starts at <paramref name="ordinal"/> and spans one ordinal per column.</summary>
     /// <param name="ordinal">Zero-based ordinal of the collection's first column.</param>
     /// <returns>A reader over the collection's columns.</returns>

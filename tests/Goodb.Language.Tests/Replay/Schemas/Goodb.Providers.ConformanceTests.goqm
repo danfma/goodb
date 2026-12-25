@@ -824,3 +824,29 @@ entity Step {
   name: String;
   note: String?;
 }
+
+create module stash;
+
+create entity Shelf { @primary id: Long; }
+create entity Crate {
+  @primary id: Long;
+  shelf: Shelf;
+  tags: Set<String>;
+  @column("image_urls") images: List<String>;
+  marks: Bag<Int>;
+  titles: Map<String, String>;
+  flags: List<Bool>;
+  letters: Set<Char>;
+  bytes: List<Byte>;
+  shorts: List<Short>;
+  longs: Set<Long>;
+  amounts: List<Decimal>;
+  ids: Set<Uuid>;
+  instants: List<DateTime>;
+  clocks: Set<LocalDateTime>;
+  days: List<Date>;
+  times: List<Time>;
+  prices: Map<Int, Decimal>;
+  log: Map<DateTime, LocalDateTime>;
+}
+create entity Note { @primary id: Long; crate: Crate?; }

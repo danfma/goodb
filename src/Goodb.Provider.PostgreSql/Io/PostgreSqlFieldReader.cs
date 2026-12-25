@@ -31,6 +31,25 @@ internal sealed class PostgreSqlFieldReader(NpgsqlDataReader reader) : IFieldRea
         return reader.GetFieldValue<T>(ordinal);
     }
 
+    public T[] GetArray<T>(int ordinal)
+    {
+        // Npgsql reads an array of bytes as 'bytea', and the column is 'smallint[]'.
+        if (typeof(T) == typeof(byte))
+        {
+            var bytes = Array.ConvertAll(
+                reader.GetFieldValue<short[]>(ordinal),
+                x => checked((byte)x)
+            );
+
+            return Unsafe.As<byte[], T[]>(ref bytes);
+        }
+
+        var values = reader.GetFieldValue<T[]>(ordinal);
+        PostgreSqlCollectionReader.InUtc(values);
+
+        return values;
+    }
+
     public ICollectionReader GetCollection(int ordinal) =>
         new PostgreSqlCollectionReader(reader, ordinal);
 }
