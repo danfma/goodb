@@ -196,7 +196,7 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>Two constraints in the same module request the same <c>as</c> name (012 FR-005/SC-003).</summary>
+    /// <summary>Two constraints in the same module request the same <c>name:</c> (012 FR-005/SC-003).</summary>
     public static readonly DiagnosticDescriptor DuplicateConstraintName = new(
         id: "ORM032",
         title: "Duplicate constraint name",

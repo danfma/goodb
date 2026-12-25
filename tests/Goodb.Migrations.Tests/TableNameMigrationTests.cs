@@ -8,7 +8,7 @@ using TUnit.Core;
 
 namespace Goodb.Migrations.Tests;
 
-/// <summary>Feature 027: a table name that came from <c>db("…")</c>.</summary>
+/// <summary>Feature 027: a table name that came from <c>@table</c>.</summary>
 public sealed class TableNameMigrationTests
 {
     // What an earlier version wrote for the same tables: nothing says where a name came from.

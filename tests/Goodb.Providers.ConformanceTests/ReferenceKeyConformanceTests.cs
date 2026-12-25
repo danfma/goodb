@@ -5,7 +5,7 @@ using TUnit.Core;
 
 namespace Goodb.Providers.ConformanceTests;
 
-/// <summary>A key declared on its entity, <c>constraint primary on (code)</c>, is joined as any other key.</summary>
+/// <summary>A key declared on its entity, <c>@primary(code)</c>, is joined as any other key.</summary>
 public sealed class ReferenceKeyConformanceTests
 {
     [Test]

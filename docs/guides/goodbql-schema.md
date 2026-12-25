@@ -396,11 +396,11 @@ A literal of a constraint has the type of its member too. A `Date` or a `Time` b
 exclusive forms, `one_of` or `check`, is written in quotes and reaches the DDL as a date or a time. A bound of `min`,
 `max`, `range` or their exclusive forms on a `Float` or a `Double` is a number within the range of the type.
 
-Bounds and allowed values may be negative (`range(-5, 5)`). A numeric member takes unquoted numbers, a `String` or a `Char`
+Bounds and allowed values may be negative (`@range(-5, 5)`). A numeric member takes unquoted numbers, a `String` or a `Char`
 quoted text, a `Bool` `true` or `false`, and anything else is `ORM058`. A constraint with more or fewer arguments than it
-takes, or with a length that is not a whole number, is `ORM118`. At the level of the entity only `check`, and `unique` and
-`primary` with `on (…)`, exist; any other constraint there is `ORM036`. A constraint of a member is
-on that member alone, so `on (…)` there is `ORM036` too, as is one on an entity's `check`.
+takes, or with a length that is not a whole number, is `ORM118`. In front of an entity only `@check`, and `@unique` and
+`@primary` with the names of members, exist; any other constraint there is `ORM036`. A constraint of a member is
+about that member alone, so `@unique(a, b)` or `@primary(a, b)` there is `ORM036` too.
 
 A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
 `ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number (but not a `Decimal` with a `Float` or a `Double`), and

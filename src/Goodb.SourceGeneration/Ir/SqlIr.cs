@@ -120,7 +120,7 @@ internal enum ConstraintIrKind
 
 /// <summary>
 /// A table-level constraint emitted into <c>CREATE TABLE</c> (Feature 012). Names are resolved
-/// (explicit <c>as</c> or a deterministic default); <paramref name="CheckSql"/> is dialect-neutral
+/// (explicit <c>name:</c> or a deterministic default); <paramref name="CheckSql"/> is dialect-neutral
 /// SQL (column names already quoted by the renderer's helper) used only for <see cref="ConstraintIrKind.Check"/>.
 /// </summary>
 internal sealed record ConstraintDef(

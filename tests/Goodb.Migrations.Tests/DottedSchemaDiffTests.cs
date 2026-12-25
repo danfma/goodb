@@ -5,7 +5,7 @@ using TUnit.Core;
 
 namespace Goodb.Migrations.Tests;
 
-/// <summary>Feature 027: a schema that <c>db("…")</c> names may hold a dot.</summary>
+/// <summary>Feature 027: a schema that <c>@table</c> names may hold a dot.</summary>
 public sealed class DottedSchemaDiffTests
 {
     [Test]
