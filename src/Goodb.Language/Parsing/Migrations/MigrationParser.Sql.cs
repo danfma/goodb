@@ -111,7 +111,7 @@ internal sealed partial class MigrationParser
 
         for (var i = body.Start; i < index; i++)
         {
-            if (_text[i] == '\n')
+            if (Lexer.EndsLine(_text, i))
             {
                 line++;
                 column = 0;

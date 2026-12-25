@@ -90,6 +90,8 @@ internal readonly record struct Token(
 /// </summary>
 internal static class Lexer
 {
+    public const string UnclosedComment = "this comment is not closed; end it with '*/'";
+
     /// <inheritdoc cref="Tokenize(string, out Token?, bool)"/>
     public static List<Token> Tokenize(string text, bool readsSqlBodies = false) =>
         Tokenize(text, out _, readsSqlBodies);
@@ -497,7 +499,7 @@ internal static class Lexer
     }
 
     // The lines are those of C#, where "\r\n" is one end, so that a diagnostic is where an editor shows it.
-    private static bool EndsLine(string text, int at) =>
+    internal static bool EndsLine(string text, int at) =>
         CSharpLexicalRules.IsNewLine(text[at])
         && !(text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n');
 

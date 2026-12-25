@@ -161,11 +161,7 @@ internal sealed partial class UnitParser
     // Said here for the whole file, as a malformed number is: the schema side reads the same text.
     private void ReportUnclosedComment(Token opening) =>
         _diagnostics.Add(
-            Located(
-                DiagnosticDescriptors.SyntaxError,
-                opening,
-                "this comment is not closed; end it with '*/'"
-            )
+            Located(DiagnosticDescriptors.SyntaxError, opening, Lexer.UnclosedComment)
         );
 
     // Said here for the whole file, whatever declares the number: the schema side reads the same text.

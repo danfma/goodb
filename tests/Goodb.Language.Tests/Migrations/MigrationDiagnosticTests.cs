@@ -72,6 +72,9 @@ public sealed class MigrationDiagnosticTests
     [Arguments("module app;\nwithout transaction;", "ORM230(2,1)")]
     [Arguments("without foreign keys;", "ORM230(1,9)")]
     [Arguments("-- not a comment\n", "ORM230(1,1)")]
+    [Arguments("module app; /* a\n */ delte", "ORM230(2,5)")]
+    [Arguments("module app;\n/* open\ndrop entity A;", "ORM230(2,1)")]
+    [Arguments("sql {\r  SELECT '\u2028';  COMMIT; }", "ORM238(3,5)")]
     public async Task Says_what_is_wrong_and_where(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
