@@ -22,6 +22,10 @@ internal sealed class PostgresDatabase : IAsyncDisposable
 
     public string ConnectionString { get; }
 
+    // FORCE ends the connections that the pools of the test still hold.
+    public async ValueTask DisposeAsync() =>
+        await RunOnServerAsync($"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
+
     public static async Task<PostgresDatabase> CreateAsync()
     {
         var name = $"conf_{Guid.NewGuid():N}";
@@ -36,15 +40,11 @@ internal sealed class PostgresDatabase : IAsyncDisposable
         return new PostgresDatabase(name, connectionString);
     }
 
-    // FORCE ends the connections that the pools of the test still hold.
-    public async ValueTask DisposeAsync() =>
-        await RunOnServerAsync($"DROP DATABASE IF EXISTS {_name} WITH (FORCE)");
-
     /// <summary>Disposes the container, once every test has run.</summary>
     [After(Assembly)]
     public static async Task StopServerAsync()
     {
-        if (Server.IsValueCreated)
+        if (Server is { IsValueCreated: true, Value.IsCompletedSuccessfully: true })
         {
             var server = await Server.Value;
             await server.DisposeAsync();
@@ -67,8 +67,16 @@ internal sealed class PostgresDatabase : IAsyncDisposable
             .WithCommand("-c", "max_connections=500")
             .Build();
 
-        await server.StartAsync();
+        try
+        {
+            await server.StartAsync();
 
-        return server;
+            return server;
+        }
+        catch
+        {
+            await server.DisposeAsync();
+            throw;
+        }
     }
 }

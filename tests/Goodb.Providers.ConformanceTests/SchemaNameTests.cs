@@ -204,18 +204,19 @@ public sealed class SchemaNameTests
     // whole server, so its name comes from the database.
     private static async Task<string> RestrictedRoleAsync(ProviderHarness harness)
     {
-        var connection = new NpgsqlConnectionStringBuilder(harness.ConnectionString);
-        var role = $"{connection.Database}_tenant";
+        var owner = new NpgsqlConnectionStringBuilder(harness.ConnectionString);
+        var role = $"{owner.Database}_tenant";
 
         await harness.ExecuteAsync(
             $"CREATE ROLE {role} LOGIN PASSWORD 'tenant'; "
                 + $"GRANT USAGE, CREATE ON SCHEMA public TO {role};"
         );
 
-        connection.Username = role;
-        connection.Password = "tenant";
-
-        return connection.ConnectionString;
+        return new NpgsqlConnectionStringBuilder(harness.ConnectionString)
+        {
+            Username = role,
+            Password = "tenant",
+        }.ConnectionString;
     }
 
     // The tables of this module alone, of all that the generator registered.
