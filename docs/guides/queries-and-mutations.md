@@ -277,6 +277,13 @@ unit with a parameter or binding called `cancellationToken` takes its token as `
 An entity member, or a reference to one entity, keeps its column when it is renamed:
 `version: Int { annotation column("xmin_value"); }`.
 
+## Parameters In A Filter
+
+A parameter compared in `where` has a type that compares with the member on both databases, or the unit is `ORM058`
+(`ORM048` for a `DateTime` with a `LocalDateTime`): the member's own type, any number with a number, and `String` and
+`Char` with each other and with `Json` and `JsonText`. A `Json` member also takes a `String` or `Char` that holds a JSON
+document. This is wider than what an assignment takes: `a.count == x` accepts a `Long` for an `Int`.
+
 ## Operators
 
 Implemented:

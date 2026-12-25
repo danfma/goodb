@@ -1,0 +1,354 @@
+# The parameters a filter takes that are not of the member's own type: what runs on both databases.
+module compare;
+
+entity Sample {
+  id: Int { constraint primary; }
+  byte_v: Byte;
+  short_v: Short;
+  int_v: Int;
+  long_v: Long;
+  float_v: Float;
+  double_v: Double;
+  decimal_v: Decimal;
+  bool_v: Bool;
+  string_v: String;
+  char_v: Char;
+  uuid_v: Uuid;
+  instant_v: DateTime;
+  wall_v: LocalDateTime;
+  date_v: Date;
+  time_v: Time;
+  json_v: Json;
+}
+
+mutation add_sample(id: Int, byte_v: Byte, short_v: Short, int_v: Int, long_v: Long, float_v: Float, double_v: Double, decimal_v: Decimal, bool_v: Bool, string_v: String, char_v: Char, uuid_v: Uuid, instant_v: DateTime, wall_v: LocalDateTime, date_v: Date, time_v: Time, json_v: Json) {
+  insert Sample s {
+    s.id = id
+    s.byte_v = byte_v
+    s.short_v = short_v
+    s.int_v = int_v
+    s.long_v = long_v
+    s.float_v = float_v
+    s.double_v = double_v
+    s.decimal_v = decimal_v
+    s.bool_v = bool_v
+    s.string_v = string_v
+    s.char_v = char_v
+    s.uuid_v = uuid_v
+    s.instant_v = instant_v
+    s.wall_v = wall_v
+    s.date_v = date_v
+    s.time_v = time_v
+    s.json_v = json_v
+  }
+}
+
+query byte_by_short(x: Short) {
+  from Sample s
+  where s.byte_v == x
+  select s
+}
+
+query byte_by_int(x: Int) {
+  from Sample s
+  where s.byte_v == x
+  select s
+}
+
+query byte_by_long(x: Long) {
+  from Sample s
+  where s.byte_v == x
+  select s
+}
+
+query byte_by_float(x: Float) {
+  from Sample s
+  where s.byte_v == x
+  select s
+}
+
+query byte_by_double(x: Double) {
+  from Sample s
+  where s.byte_v == x
+  select s
+}
+
+query byte_by_decimal(x: Decimal) {
+  from Sample s
+  where s.byte_v == x
+  select s
+}
+
+query short_by_byte(x: Byte) {
+  from Sample s
+  where s.short_v == x
+  select s
+}
+
+query short_by_int(x: Int) {
+  from Sample s
+  where s.short_v == x
+  select s
+}
+
+query short_by_long(x: Long) {
+  from Sample s
+  where s.short_v == x
+  select s
+}
+
+query short_by_float(x: Float) {
+  from Sample s
+  where s.short_v == x
+  select s
+}
+
+query short_by_double(x: Double) {
+  from Sample s
+  where s.short_v == x
+  select s
+}
+
+query short_by_decimal(x: Decimal) {
+  from Sample s
+  where s.short_v == x
+  select s
+}
+
+query int_by_byte(x: Byte) {
+  from Sample s
+  where s.int_v == x
+  select s
+}
+
+query int_by_short(x: Short) {
+  from Sample s
+  where s.int_v == x
+  select s
+}
+
+query int_by_long(x: Long) {
+  from Sample s
+  where s.int_v == x
+  select s
+}
+
+query int_by_float(x: Float) {
+  from Sample s
+  where s.int_v == x
+  select s
+}
+
+query int_by_double(x: Double) {
+  from Sample s
+  where s.int_v == x
+  select s
+}
+
+query int_by_decimal(x: Decimal) {
+  from Sample s
+  where s.int_v == x
+  select s
+}
+
+query long_by_byte(x: Byte) {
+  from Sample s
+  where s.long_v == x
+  select s
+}
+
+query long_by_short(x: Short) {
+  from Sample s
+  where s.long_v == x
+  select s
+}
+
+query long_by_int(x: Int) {
+  from Sample s
+  where s.long_v == x
+  select s
+}
+
+query long_by_float(x: Float) {
+  from Sample s
+  where s.long_v == x
+  select s
+}
+
+query long_by_double(x: Double) {
+  from Sample s
+  where s.long_v == x
+  select s
+}
+
+query long_by_decimal(x: Decimal) {
+  from Sample s
+  where s.long_v == x
+  select s
+}
+
+query float_by_byte(x: Byte) {
+  from Sample s
+  where s.float_v == x
+  select s
+}
+
+query float_by_short(x: Short) {
+  from Sample s
+  where s.float_v == x
+  select s
+}
+
+query float_by_int(x: Int) {
+  from Sample s
+  where s.float_v == x
+  select s
+}
+
+query float_by_long(x: Long) {
+  from Sample s
+  where s.float_v == x
+  select s
+}
+
+query float_by_double(x: Double) {
+  from Sample s
+  where s.float_v == x
+  select s
+}
+
+query float_by_decimal(x: Decimal) {
+  from Sample s
+  where s.float_v == x
+  select s
+}
+
+query double_by_byte(x: Byte) {
+  from Sample s
+  where s.double_v == x
+  select s
+}
+
+query double_by_short(x: Short) {
+  from Sample s
+  where s.double_v == x
+  select s
+}
+
+query double_by_int(x: Int) {
+  from Sample s
+  where s.double_v == x
+  select s
+}
+
+query double_by_long(x: Long) {
+  from Sample s
+  where s.double_v == x
+  select s
+}
+
+query double_by_float(x: Float) {
+  from Sample s
+  where s.double_v == x
+  select s
+}
+
+query double_by_decimal(x: Decimal) {
+  from Sample s
+  where s.double_v == x
+  select s
+}
+
+query decimal_by_byte(x: Byte) {
+  from Sample s
+  where s.decimal_v == x
+  select s
+}
+
+query decimal_by_short(x: Short) {
+  from Sample s
+  where s.decimal_v == x
+  select s
+}
+
+query decimal_by_int(x: Int) {
+  from Sample s
+  where s.decimal_v == x
+  select s
+}
+
+query decimal_by_long(x: Long) {
+  from Sample s
+  where s.decimal_v == x
+  select s
+}
+
+query decimal_by_float(x: Float) {
+  from Sample s
+  where s.decimal_v == x
+  select s
+}
+
+query decimal_by_double(x: Double) {
+  from Sample s
+  where s.decimal_v == x
+  select s
+}
+
+query string_by_char(x: Char) {
+  from Sample s
+  where s.string_v == x
+  select s
+}
+
+query string_by_json(x: Json) {
+  from Sample s
+  where s.string_v == x
+  select s
+}
+
+query string_by_json_text(x: JsonText) {
+  from Sample s
+  where s.string_v == x
+  select s
+}
+
+query char_by_string(x: String) {
+  from Sample s
+  where s.char_v == x
+  select s
+}
+
+query char_by_json(x: Json) {
+  from Sample s
+  where s.char_v == x
+  select s
+}
+
+query char_by_json_text(x: JsonText) {
+  from Sample s
+  where s.char_v == x
+  select s
+}
+
+query json_by_string(x: String) {
+  from Sample s
+  where s.json_v == x
+  select s
+}
+
+query json_by_char(x: Char) {
+  from Sample s
+  where s.json_v == x
+  select s
+}
+
+query json_by_json_text(x: JsonText) {
+  from Sample s
+  where s.json_v == x
+  select s
+}
+
+mutation raise_by_long(limit: Long, value: Int) {
+  update Sample s where s.int_v <= limit set { s.int_v = value }
+}

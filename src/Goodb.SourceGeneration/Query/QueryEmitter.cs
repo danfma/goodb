@@ -182,12 +182,11 @@ internal static class QueryEmitter
             }
         }
 
-        DiagnosticInfo? MixedParameter(PropertyModel member, FilterCondition filter) =>
-            ValueComparison.CheckParameter(
+        DiagnosticInfo? ParameterProblem(PropertyModel member, FilterCondition filter) =>
+            ValueComparison.CheckFilterParameter(
                 query.Name,
                 filePath,
-                member.Name,
-                member.DslType,
+                member,
                 query.Parameters.FirstOrDefault(x => x.Name == filter.ParameterName)
             );
 
@@ -203,7 +202,7 @@ internal static class QueryEmitter
                         ValueComparison.Check(query.Name, filePath, member, filter.Op)
                     );
 
-                    ReportUnsupported(MixedParameter(member, filter));
+                    ReportUnsupported(ParameterProblem(member, filter));
                 }
             }
             else
@@ -251,7 +250,7 @@ internal static class QueryEmitter
                         ValueComparison.Check(query.Name, filePath, terminal, filter.Op)
                     );
 
-                    ReportUnsupported(MixedParameter(terminal, filter));
+                    ReportUnsupported(ParameterProblem(terminal, filter));
                 }
                 else if (navOk)
                 {

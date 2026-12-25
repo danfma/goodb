@@ -302,17 +302,16 @@ internal static class CommandEmitter
 
             if (
                 entity.Properties.FirstOrDefault(x => x.Name == filter.Column) is { } member
-                && ValueComparison.CheckParameter(
+                && ValueComparison.CheckFilterParameter(
                     command.Name,
                     filePath,
-                    member.Name,
-                    member.DslType,
+                    member,
                     command.Parameters.FirstOrDefault(x => x.Name == filter.ParameterName)
                 )
-                    is { } mixed
+                    is { } incomparable
             )
             {
-                problems.Add(mixed);
+                problems.Add(incomparable);
             }
 
             if (!parameters.Contains(filter.ParameterName))
