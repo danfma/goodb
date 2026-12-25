@@ -7,6 +7,15 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>Compiles what the generator emits, together with user code, and returns the C# errors.</summary>
 internal static class GeneratedCodeCompilation
 {
+    // Each reference holds the metadata of its assembly in native memory until it is collected, which the collector
+    // does not feel: read again by every test, they took gigabytes.
+    private static readonly IReadOnlyList<MetadataReference> References =
+    [
+        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Select(x => MetadataReference.CreateFromFile(x)),
+    ];
+
     public static IReadOnlyList<Diagnostic> Errors(string goql, string userCode) =>
         Errors([goql], userCode);
 
@@ -19,14 +28,10 @@ internal static class GeneratedCodeCompilation
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
 
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(x => MetadataReference.CreateFromFile(x));
-
         var compilation = CSharpCompilation.Create(
             "Generated",
             [CSharpSyntaxTree.ParseText(userCode, parseOptions)],
-            references,
+            References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
 
