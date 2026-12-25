@@ -201,7 +201,7 @@ On SQLite, an equality or `in` with an integer column still uses the column's in
 
 | Case | PostgreSQL | SQLite |
 | --- | --- | --- |
-| Integer beyond the range of its type | The statement fails. | Stored or computed in 64 bits; reading it as the member's type fails. |
+| Integer beyond the range of its type | The statement fails, for a `Byte` too, which is a `smallint`. | Stored or computed in 64 bits; reading it as the member's type fails. |
 | Integer or real divided by zero | The statement fails. | NULL: a `where` drops the row, a required column refuses it, an optional one stores it, and a required selected value fails to read. |
 | `Decimal` divided by zero | The statement fails. | The statement fails. |
 | `Float` | Single precision. | Double precision: the last digits can differ. |

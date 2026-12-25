@@ -45,6 +45,8 @@ internal readonly record struct GoodbType
     /// </summary>
     public bool IsSortable => !IsJson;
 
+    public static GoodbType Byte { get; } = new("Byte");
+
     public static GoodbType Bool { get; } = new("Bool");
 
     public static GoodbType String { get; } = new("String");
