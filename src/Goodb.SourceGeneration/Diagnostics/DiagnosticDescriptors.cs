@@ -697,6 +697,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Two entities of a module have names that differ in case alone.</summary>
+    public static readonly DiagnosticDescriptor EntitiesDifferingInCase = new(
+        id: "ORM131",
+        title: "Two generated types of one name",
+        messageFormat: "Entities {0} of module '{1}' differ in case alone, and the files generated for them would have one name; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A check is not an expression that both databases run alike.</summary>
     public static readonly DiagnosticDescriptor UnrunnableCheck = new(
         id: "ORM132",

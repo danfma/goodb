@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing;
@@ -15,10 +16,16 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class RelationNameRules
 {
     public static IEnumerable<DiagnosticInfo> Problems(
-        IEnumerable<(EntityModel Entity, CreateTableStatement Table)> tables
+        IEnumerable<SchemaModel> schemas,
+        NamingConvention convention
     )
     {
-        var names = tables.SelectMany(x => Named(x.Entity, x.Table)).ToList();
+        var names = EntityDeclarations
+            .FirstOfEach(schemas)
+            .Where(x => x.IsValid)
+            .OrderBy(x => x.FilePath, System.StringComparer.Ordinal)
+            .SelectMany(schema => Named(schema, convention))
+            .ToList();
         var seen = new Dictionary<string, Relation>(SqliteNameComparer.Instance);
 
         foreach (var relation in names)
@@ -40,6 +47,26 @@ internal static class RelationNameRules
                 new EquatableArray<string>([relation.Name, first.Description, relation.Description])
             );
         }
+    }
+
+    // A reference only reaches entities of its own file, so each file builds its tables alone.
+    private static IEnumerable<Relation> Named(SchemaModel schema, NamingConvention convention)
+    {
+        var schemaName = NamingConventions.Resolve(schema.ModuleName, null, convention);
+
+        return schema
+            .Entities.Where(x => !x.IsAbstract)
+            .SelectMany(x =>
+                Named(
+                    x,
+                    EntityBindingEmitter.BuildCreateTable(
+                        x,
+                        schemaName,
+                        convention,
+                        schema.Entities
+                    )
+                )
+            );
     }
 
     // Tables first, so that a constraint named like a table is the one reported.
@@ -93,7 +120,11 @@ internal static class RelationNameRules
                     table.Table
                 ),
                 _ => new Relation(
-                    entity.Name + "\n" + ConstraintNames.AsStored(constraint.Name),
+                    table.Table.Schema
+                        + "\n"
+                        + entity.Name
+                        + "\n"
+                        + ConstraintNames.AsStored(constraint.Name),
                     constraint.Name,
                     $"check {entity.Name} {i}",
                     description,

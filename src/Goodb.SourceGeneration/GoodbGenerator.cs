@@ -73,7 +73,11 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 var clashes = EntityDeclarations
                     .Repeated(allSchemas)
                     .Concat(EntityDeclarations.DisagreeingOnSchema(allSchemas))
-                    .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming));
+                    .Concat(EntityDeclarations.SharingATable(allSchemas, generatorConfig.Naming))
+                    .Concat(
+                        EntityDeclarations.DifferingInCaseAlone(allSchemas, generatorConfig.Naming)
+                    )
+                    .Concat(RelationNameRules.Problems(allSchemas, generatorConfig.Naming));
 
                 foreach (var diagnostic in clashes)
                 {
@@ -120,25 +124,6 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 // A reference only reaches entities of its own file (ORM002), so a namesake in another module never
                 // types it.
                 var refPkDslTypes = EntityColumns.KeyTypes(schema.Entities);
-
-                var tables = schema
-                    .Entities.Where(x => !x.IsAbstract)
-                    .Select(x =>
-                        (
-                            Entity: x,
-                            Table: EntityBindingEmitter.BuildCreateTable(
-                                x,
-                                schemaName,
-                                generatorConfig.Naming,
-                                schema.Entities
-                            )
-                        )
-                    );
-
-                foreach (var problem in RelationNameRules.Problems(tables))
-                {
-                    productionContext.ReportDiagnostic(problem.ToDiagnostic());
-                }
 
                 foreach (var entity in schema.Entities)
                 {
