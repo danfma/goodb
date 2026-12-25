@@ -73,12 +73,12 @@ fallback)→`EntityBindingEmitter`, plus the 011 grammar. The background plans b
 
 **Feature 011 – DQL Syntax Highlighting** turns the GoodbQL DSL into a first-class citizen in editors. It delivers:
 - A portable grammar (Tree-sitter primary + TextMate secondary) maintained in `tooling/grammar/`.
-- A proper VS Code extension (initial focus) with automatic activation for `.dql` and `.dqls`.
-- Support for Zed (via Tree-sitter queries) immediately after VS Code.
+- The Zed extension (`tooling/zed-goodbql`), which comes first. The VS Code extension was removed for now; the TextMate
+  grammars stay for editors that read them.
 - Best-effort repository viewing (GitHub etc.) via `.gitattributes` + planned future Linguist contribution.
 - Explicit design for future expansion to JetBrains Rider and other editors.
 
-Key decisions from clarify: web/repository highlighting stays in scope; grammar must be designed for extensibility from day one; implementation order is VS Code extension first, then Zed; the grammar is owned and maintained in our repository rather than depending on external projects. All of this is in service of Principle IV (First-Class Tooling) and Principle I (Developer Experience First). Background completed features remain below.
+Key decisions from clarify: web/repository highlighting stays in scope; grammar must be designed for extensibility from day one; the grammar is owned and maintained in our repository rather than depending on external projects. All of this is in service of Principle IV (First-Class Tooling) and Principle I (Developer Experience First). Background completed features remain below.
 **Feature 018 – Typed Collections** (`specs/018-typed-collections/spec.md`) replaced the JSON transport of 009's to-many nodes:
 PostgreSQL sends one typed array per column (`array_agg` in a lateral subquery), SQLite one JSON array per column; the generated
 reader is the same for both, over `IFieldReader.GetCollection`.

@@ -7,7 +7,7 @@ This directory contains the canonical grammars for GoodbQL.
 - `goodbql-tree-sitter/` — Primary grammar (Tree-sitter) of `.goql` files
 - `goodbql-migration-tree-sitter/` — That of migrations (`.goqm`). It extends the grammar of `.goql`, so that members,
   types, annotations and expressions are written once, and the words of migrations are no keywords in a schema
-- `goodbql-textmate/` — Secondary grammars (TextMate) for VS Code baseline and GitHub fallback
+- `goodbql-textmate/` — Secondary grammars (TextMate), for editors that read them and as a GitHub fallback
 - `examples/` — A few short files that show most of the language. Tests of `Goodb.Language` and of the generator read them
 - `fixtures/` — Sources that the validation parses
 
@@ -43,7 +43,7 @@ The Tree-sitter grammar is considered the source of truth for new features.
 3. Update the tests and `examples/`: the highlight tests of Tree-sitter, and the `.scopes` files of the TextMate
    grammars. A table that changes in `examples/schema.goql` changes in `examples/migrations/` and in
    `tests/Goodb.Language.Tests/Replay/Schemas/examples.goqm` as well.
-4. Update the VS Code and Zed extensions if needed.
+4. Update the Zed extension if needed.
 5. Update documentation.
 
 ## Future GitHub Linguist Contribution
