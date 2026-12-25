@@ -159,10 +159,13 @@ internal static class MutationPlanner
                         .ToList()
                     : [];
 
-            var translated = new TranslatedCommand(assignments, onConflict, where, scope.Binds)
-            {
-                Positions = positions,
-            };
+            var translated = new TranslatedCommand(
+                assignments,
+                onConflict,
+                where,
+                scope.Binds,
+                positions
+            );
 
             statements.Add(command, translated);
 
