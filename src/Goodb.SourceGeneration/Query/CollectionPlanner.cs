@@ -18,18 +18,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     /// <summary>How many queries were written so far, which tells whether a part of the statement reads one.</summary>
     public int Count { get; private set; }
 
-    /// <summary>The collection behind an expression: a path, a query in parentheses, or a <c>let</c> of one.</summary>
-    public Expression Definition(Expression expression)
-    {
-        var written = expression.Unwrapped;
-
-        return
-            written is NameExpression { Segments.Count: 1 } name
-            && scope.Let(name.Segments[0].Text)?.Collection is { } collection
-            ? Definition(collection)
-            : written;
-    }
-
     /// <summary>Reports what is wrong with a collection that nothing reads.</summary>
     public void Check(Expression collection)
     {
@@ -47,7 +35,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
     /// <param name="rowName">The name of a row, where the collection is a path, which declares none.</param>
     public CollectionRows? Open(Expression collection, string? rowName)
     {
-        var written = Definition(collection);
+        var (written, named) = Definition(collection);
         var query = written is SubqueryExpression subquery ? subquery.Query : null;
 
         var segments = written switch
@@ -59,18 +47,28 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var name = query?.Alias ?? rowName ?? "__element";
 
+        var site = scope.Capture();
+        var taken = scope.Aliases.ToList();
+        var outer = scope.Enter();
+
+        // A named collection is read with the names it was named among, whatever is declared where it is used.
+        if (named is { } names)
+        {
+            scope.Use(names);
+        }
+
         var owned = segments.Count > 1 ? Owned(segments) : null;
 
         var entity = segments.Count > 1 ? owned?.Entity : context.Entity(query!.Source);
 
         if (entity is null)
         {
+            scope.Leave(outer);
             return null;
         }
 
-        var outer = scope.Enter();
         var joins = scope.Joins;
-        var alias = context.Alias(name, scope.Aliases);
+        var alias = context.Alias(name, scope.Aliases.Concat(taken));
         scope.Declare(new RowSymbol(name, alias, entity));
 
         var stages = new QueryStages();
@@ -94,8 +92,42 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             alias
         );
 
-        return new CollectionRows(outer, query, stages, table, entity, name, alias);
+        return new CollectionRows(outer, site, query, stages, table, entity, name, alias);
     }
+
+    // The path or query behind an expression, and for a 'let' of one the names it was named among.
+    private (
+        Expression,
+        (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>)?
+    ) Definition(Expression expression)
+    {
+        var written = expression.Unwrapped;
+        (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>)? names = null;
+        var let = NamedCollection(written, scope.Let);
+
+        while (let is not null)
+        {
+            written = let.Collection!.Unwrapped;
+            var around = let.Among!.Value;
+            names = around;
+
+            let = NamedCollection(
+                written,
+                x => around.Item2.TryGetValue(x, out var found) ? found : null
+            );
+        }
+
+        return (written, names);
+    }
+
+    private static LetSymbol? NamedCollection(
+        Expression written,
+        System.Func<string, LetSymbol?> let
+    ) =>
+        written is NameExpression { Segments.Count: 1 } name
+        && let(name.Segments[0].Text) is { Collection: not null } found
+            ? found
+            : null;
 
     public Operand? Aggregate(CallExpression call)
     {
@@ -152,6 +184,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             return ExistsValue(call, rows, lambda);
         }
 
+        CheckSelected(rows);
         Filter(rows, lambda, negated);
 
         var block = rows.Stages.Assemble(
@@ -187,6 +220,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         if (rows.IsDistinct && lambda is not null)
         {
             return RefuseConditionOnDistinct(call);
+        }
+
+        if (!rows.IsDistinct)
+        {
+            CheckSelected(rows);
         }
 
         Filter(rows, lambda, negated: false);
@@ -229,8 +267,51 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         }
     }
 
-    // The name a lambda gives to a row, or to the value of a query that selects one.
+    // The name a lambda gives to a row, or to the value of a query that selects one. The value is read among the
+    // names of the collection, and the body of the lambda among those around the call.
     private void Bind(LambdaExpression lambda, CollectionRows rows)
+    {
+        var select = rows.Query?.Select;
+        LetSymbol? value = null;
+
+        if (select?.Value is { } selected)
+        {
+            var operand = new PredicateTranslator(scope).Read(selected);
+            var held = operand is null ? null : operand with { Sql = new GroupExpr(operand.Sql) };
+            value = new LetSymbol(held, null, ReadsRow: true);
+        }
+        else if (
+            select is not null
+            && (
+                select.Composition is not null
+                || select.Shape is not null
+                || select.Projection.Count > 0
+            )
+        )
+        {
+            scope.Invalid(
+                lambda.Location,
+                "a lambda reads the rows of a query that selects them or one value of them"
+            );
+        }
+
+        scope.Use(rows.Site);
+
+        // The row stays under a name no query can write, for no source inside to take its alias.
+        scope.Declare(new RowSymbol("#" + rows.Alias, rows.Alias, rows.Entity));
+
+        if (value is not null)
+        {
+            scope.Declare(lambda.Parameter, value);
+        }
+        else
+        {
+            scope.Declare(new RowSymbol(lambda.Parameter, rows.Alias, rows.Entity));
+        }
+    }
+
+    // A count and a test read nothing of what a query selects, which is checked all the same.
+    private void CheckSelected(CollectionRows rows)
     {
         if (rows.Query is not { } query)
         {
@@ -239,57 +320,43 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var select = query.Select;
 
-        if (select.Value is { } value)
+        var values = select.Value is { } one
+            ? [one]
+            : select.Composition?.Members.Select(x => x.Value).ToList() ?? [];
+
+        var bound = scope.BindCount;
+        var joins = scope.Joins;
+        scope.Joins = [];
+        var translator = new PredicateTranslator(scope);
+
+        foreach (var value in values)
         {
-            var operand = new PredicateTranslator(scope).Read(value);
-            var held = operand is null ? null : operand with { Sql = new GroupExpr(operand.Sql) };
-            scope.Declare(lambda.Parameter, new LetSymbol(held, null, ReadsRow: true));
+            translator.Read(value);
         }
-        else if (
-            select.Composition is not null
-            || select.Shape is not null
-            || select.Projection.Count > 0
-        )
-        {
-            scope.Invalid(
-                lambda.Location,
-                "a lambda reads the rows of a query that selects them or one value of them"
-            );
-        }
-        else
-        {
-            scope.Declare(new RowSymbol(lambda.Parameter, rows.Alias, rows.Entity));
-        }
+
+        scope.Forget(bound);
+        scope.Joins = joins;
     }
 
     private Operand? Summary(CallExpression call, CollectionRows rows, LambdaExpression? lambda)
     {
         var joins = new List<SqlJoin>();
         scope.Joins = joins;
-        var translator = new PredicateTranslator(scope);
-        Operand? value;
 
-        if (lambda is not null)
+        if (lambda is not null && rows.IsDistinct)
         {
-            if (rows.IsDistinct)
-            {
-                return Refuse(call, $"'{call.Method}' of distinct values takes no lambda");
-            }
+            return Refuse(call, $"'{call.Method}' of distinct values takes no lambda");
+        }
 
-            Bind(lambda, rows);
-            value = translator.Read(lambda.Body);
-        }
-        else if (rows.Query?.Select.Value is { } selected)
-        {
-            value = translator.Read(selected);
-        }
-        else
+        if (lambda is null && rows.Query?.Select.Value is null)
         {
             return Refuse(
                 call,
                 $"'{call.Method}' takes a lambda where the rows are not one value each"
             );
         }
+
+        var value = Summed(rows, lambda);
 
         if (value is null || TypeOf(call, value.Type) is not { } type)
         {
@@ -308,6 +375,19 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         var block = Aggregated(rows, joins, function, sql, value.Type, type);
 
         return new Operand(new ScalarExpr(block), type) { CanBeNull = call.Method != "Sum" };
+    }
+
+    // What a sum and its like are made of: the body of the lambda, or else the value the query selects.
+    private Operand? Summed(CollectionRows rows, LambdaExpression? lambda)
+    {
+        if (lambda is null)
+        {
+            return new PredicateTranslator(scope).Read(rows.Query!.Select.Value!);
+        }
+
+        Bind(lambda, rows);
+
+        return new PredicateTranslator(scope).Read(lambda.Body);
     }
 
     private SelectBlock Aggregated(

@@ -8,6 +8,7 @@ namespace Goodb.SourceGeneration.Query;
 
 /// <summary>The rows of a collection, planned up to what they are read as.</summary>
 /// <param name="Outer">The names that were in scope around it.</param>
+/// <param name="Site">The names where the collection is used, which the body of a lambda is read among.</param>
 /// <param name="Query">The query in parentheses, or null for a collection named by its path.</param>
 /// <param name="Stages">Its clauses.</param>
 /// <param name="Table">The source of its rows.</param>
@@ -16,6 +17,7 @@ namespace Goodb.SourceGeneration.Query;
 /// <param name="Alias">The alias of the source in the statement.</param>
 internal sealed record CollectionRows(
     (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>) Outer,
+    (Dictionary<string, RowSymbol>, Dictionary<string, LetSymbol>) Site,
     QueryBlockModel? Query,
     QueryStages Stages,
     TableSource Table,
