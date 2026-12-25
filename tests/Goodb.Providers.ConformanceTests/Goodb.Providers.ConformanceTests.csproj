@@ -19,6 +19,8 @@
     <ProjectReference Include="..\..\src\Goodb.Provider.PostgreSql\Goodb.Provider.PostgreSql.csproj" />
     <ProjectReference Include="..\..\src\Goodb.Provider.Sqlite\Goodb.Provider.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Goodb.Migrations\Goodb.Migrations.csproj" />
+    <!-- The goodb command, which a test runs as a process. -->
+    <ProjectReference Include="..\..\src\Goodb.Tool\Goodb.Tool.csproj" />
     <ProjectReference
       Include="../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj"
       OutputItemType="Analyzer"

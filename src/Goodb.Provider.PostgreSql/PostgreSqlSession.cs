@@ -10,6 +10,9 @@ namespace Goodb.Provider.PostgreSql;
 /// <summary>An <see cref="IDbSession"/> over an <see cref="NpgsqlConnection"/> and its active transaction, if any.</summary>
 internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSession
 {
+    // "goodb" in ASCII. Every version has to take the same key, so it must not change.
+    private const string SchemaLock = "SELECT pg_advisory_xact_lock(444234163298)";
+
     private NpgsqlTransaction? _transaction;
 
     public DialectId Dialect => DialectId.PostgreSql;
@@ -18,6 +21,15 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         _transaction = await connection
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
+
+    public async ValueTask LockSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = CreateCommand(new PreparedStatement(SchemaLock));
+
+        // The one that holds it may take longer than a statement is given: only the token ends the wait.
+        command.CommandTimeout = 0;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {

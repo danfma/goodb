@@ -173,6 +173,16 @@ A `Decimal` compares, sorts and is unique by its numeric value on both databases
   another tool wrote them. `EnsureCreated` does not change a table that exists. To get the new definition, create the table
   again and copy its rows, with the collation registered on the connection that does it.
 
+## Constraint Names
+
+A constraint takes the name given with `as`. Otherwise the generator names it `{table}_{column}_{kind}`. PostgreSQL keeps
+63 bytes of a name, so a generated name that is longer keeps its beginning and its kind, with a hash of the whole name
+between them. A name given with `as` is used as written.
+
+A migration recorded before names were shortened holds the long name, and the database holds it cut. The next
+`migration create` records a rename, so the constraint is not dropped and checked again. `EnsureCreated` leaves a table
+that exists as it is, so a table it created earlier keeps the cut names until a migration renames them.
+
 ## Assigned Values
 
 What a mutation assigns to a member is checked when the project is built, and a literal is turned into a C# value of the

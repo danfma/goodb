@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Goodb.Abstractions.Migrations;
 
 namespace Goodb.Migrations;
@@ -14,6 +15,8 @@ namespace Goodb.Migrations;
 /// </summary>
 public static class SchemaDiffer
 {
+    private const int PostgreSqlNameBytes = 63;
+
     /// <summary>Diffs <paramref name="before"/> → <paramref name="after"/> into neutral operations.</summary>
     public static SchemaDiff Diff(SchemaSnapshot before, SchemaSnapshot after)
     {
@@ -73,6 +76,93 @@ public static class SchemaDiffer
         List<UnsupportedChange> unsupported
     )
     {
+        var beforeCons = Index(before.Constraints, c => c.Name);
+        var afterCons = Index(after.Constraints, c => c.Name);
+        var renamed = CutNameRenames(before, after);
+
+        foreach (var (from, to) in renamed)
+        {
+            ops.Add(new RenameConstraintOperation(after.Schema, after.Name, from, to));
+        }
+
+        // Removed and changed constraints (destructive) go before the columns: PostgreSQL drops a constraint
+        // together with its column, and then has none to drop. Foreign keys are dropped before anything else.
+        foreach (
+            var c in before.Constraints.Where(c =>
+                c.References is null
+                && !renamed.ContainsKey(c.Name)
+                && (!afterCons.TryGetValue(c.Name, out var kept) || !ConstraintEquals(c, kept))
+            )
+        )
+        {
+            ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
+        }
+
+        DiffColumns(before, after, ops, unsupported);
+
+        // Added constraints.
+        foreach (
+            var c in after.Constraints.Where(c =>
+                !beforeCons.ContainsKey(c.Name) && !renamed.ContainsValue(c.Name)
+            )
+        )
+        {
+            ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
+        }
+
+        // Changed constraints (same name, different definition) come back once their columns are there.
+        foreach (var c in after.Constraints.Where(c => beforeCons.ContainsKey(c.Name)))
+        {
+            if (!ConstraintEquals(beforeCons[c.Name], c))
+            {
+                ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
+            }
+        }
+    }
+
+    // A name longer than PostgreSQL keeps was recorded before the generator shortened names, and the database holds
+    // it cut. The constraint that says the same under a name that fits is that one, and is renamed, not made again.
+    private static Dictionary<string, string> CutNameRenames(
+        TableSnapshot before,
+        TableSnapshot after
+    )
+    {
+        var renamed = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        var added = after
+            .Constraints.Where(x => before.Constraints.All(b => b.Name != x.Name))
+            .ToList();
+
+        foreach (
+            var old in before.Constraints.Where(x =>
+                x.References is null
+                && Encoding.UTF8.GetByteCount(x.Name) > PostgreSqlNameBytes
+                && after.Constraints.All(a => a.Name != x.Name)
+            )
+        )
+        {
+            var same = added.FirstOrDefault(x =>
+                Encoding.UTF8.GetByteCount(x.Name) <= PostgreSqlNameBytes
+                && ConstraintEquals(old, x)
+            );
+
+            if (same is not null)
+            {
+                renamed[old.Name] = same.Name;
+                added.Remove(same);
+            }
+        }
+
+        return renamed;
+    }
+
+    private static void DiffColumns(
+        TableSnapshot before,
+        TableSnapshot after,
+        List<MigrationOperation> ops,
+        List<UnsupportedChange> unsupported
+    )
+    {
         var beforeCols = Index(before.Columns, c => c.Name);
         var afterCols = Index(after.Columns, c => c.Name);
 
@@ -101,48 +191,20 @@ public static class SchemaDiffer
         {
             ops.Add(new DropColumnOperation(after.Schema, after.Name, c.Name));
         }
-
-        var beforeCons = Index(before.Constraints, c => c.Name);
-        var afterCons = Index(after.Constraints, c => c.Name);
-
-        // Added constraints.
-        foreach (var c in after.Constraints.Where(c => !beforeCons.ContainsKey(c.Name)))
-        {
-            ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
-        }
-
-        // Dropped constraints (destructive). Foreign keys are dropped before anything else.
-        foreach (
-            var c in before.Constraints.Where(c =>
-                c.References is null && !afterCons.ContainsKey(c.Name)
-            )
-        )
-        {
-            ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
-        }
-
-        // Changed constraints (same name, different definition) → drop + re-add.
-        foreach (var c in after.Constraints.Where(c => beforeCons.ContainsKey(c.Name)))
-        {
-            if (!ConstraintEquals(beforeCons[c.Name], c))
-            {
-                if (beforeCons[c.Name].References is null)
-                {
-                    ops.Add(new DropConstraintOperation(after.Schema, after.Name, c.Name));
-                }
-
-                ops.Add(new AddConstraintOperation(after.Schema, after.Name, c));
-            }
-        }
     }
 
     // Structural equality: ConstraintSnapshot carries a list (Columns), so the record's reference-based
     // default equality is insufficient — compare kind, check expression, and the column sequence.
     private static bool ConstraintEquals(ConstraintSnapshot a, ConstraintSnapshot b) =>
-        a.Kind == b.Kind
+        SameKind(a.Kind, b.Kind)
         && string.Equals(a.CheckSql, b.CheckSql, StringComparison.Ordinal)
         && a.References == b.References
         && a.Columns.SequenceEqual(b.Columns, StringComparer.Ordinal);
+
+    // A regex recorded before it had its own kind is a Check that holds the pattern, and is the same constraint.
+    private static bool SameKind(ConstraintSnapshotKind before, ConstraintSnapshotKind after) =>
+        before == after
+        || (before == ConstraintSnapshotKind.Check && after == ConstraintSnapshotKind.Regex);
 
     private static IEnumerable<(TableSnapshot Table, ConstraintSnapshot Constraint)> ForeignKeys(
         SchemaSnapshot snapshot

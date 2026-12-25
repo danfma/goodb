@@ -137,10 +137,7 @@ public static class MigrationRunner
                 );
             }
 
-            await db.BeginAsync(ct).ConfigureAwait(false);
-            await MigrationHistory.EnsureTableAsync(db, ct).ConfigureAwait(false);
-            applied = await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false);
-            await db.CommitAsync(ct).ConfigureAwait(false);
+            applied = await ReadHistoryAsync(db, ct).ConfigureAwait(false);
         }
 
         var divergence = DetectDivergence(chain, applied);
@@ -166,22 +163,43 @@ public static class MigrationRunner
                 );
             }
 
-            var refusal = await ApplyOneAsync(dataSource, migration, ct).ConfigureAwait(false);
+            var (ran, refusal) = await ApplyOneAsync(dataSource, chain, migration, ct)
+                .ConfigureAwait(false);
 
             if (refusal is not null)
             {
                 return new ApplyResult(done, false, refusal);
             }
 
-            done.Add(migration.Id);
+            if (ran)
+            {
+                done.Add(migration.Id);
+            }
         }
 
         return new ApplyResult(done, false, null);
     }
 
-    // In one transaction with its history record. Returns why the data of the database does not allow it.
-    private static async ValueTask<string?> ApplyOneAsync(
+    // Creates the history table if it is not there.
+    private static async ValueTask<IReadOnlyList<MigrationRecord>> ReadHistoryAsync(
+        IDbSession db,
+        CancellationToken ct
+    )
+    {
+        await db.BeginAsync(ct).ConfigureAwait(false);
+        await db.LockSchemaAsync(ct).ConfigureAwait(false);
+        await MigrationHistory.EnsureTableAsync(db, ct).ConfigureAwait(false);
+        var applied = await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false);
+        await db.CommitAsync(ct).ConfigureAwait(false);
+
+        return applied;
+    }
+
+    // In one transaction with its history record, unless another process has run it since the history was read.
+    // Returns why the database does not allow it.
+    private static async ValueTask<(bool Ran, string? Refusal)> ApplyOneAsync(
         IDataSource dataSource,
+        MigrationChain chain,
         Migration migration,
         CancellationToken ct
     )
@@ -192,6 +210,16 @@ public static class MigrationRunner
 
         try
         {
+            await db.LockSchemaAsync(ct).ConfigureAwait(false);
+            var recorded = await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false);
+
+            if (recorded.Any(x => x.Id == migration.Id))
+            {
+                await db.RollbackAsync(ct).ConfigureAwait(false);
+
+                return (false, DetectDivergence(chain, recorded));
+            }
+
             foreach (var statement in statements)
             {
                 var sql =
@@ -211,7 +239,7 @@ public static class MigrationRunner
                 {
                     await db.RollbackAsync(ct).ConfigureAwait(false);
 
-                    return Orphans(migration, foreignKey, exception.Message);
+                    return (false, Orphans(migration, foreignKey, exception.Message));
                 }
             }
 
@@ -225,7 +253,7 @@ public static class MigrationRunner
             throw;
         }
 
-        return null;
+        return (true, null);
     }
 
     private static string Orphans(
@@ -270,10 +298,7 @@ public static class MigrationRunner
         IReadOnlyList<MigrationRecord> applied;
         await using (var db = await dataSource.OpenAsync(ct).ConfigureAwait(false))
         {
-            await db.BeginAsync(ct).ConfigureAwait(false);
-            await MigrationHistory.EnsureTableAsync(db, ct).ConfigureAwait(false);
-            applied = await MigrationHistory.GetAppliedAsync(db, ct).ConfigureAwait(false);
-            await db.CommitAsync(ct).ConfigureAwait(false);
+            applied = await ReadHistoryAsync(db, ct).ConfigureAwait(false);
         }
 
         var divergence = DetectDivergence(chain, applied);

@@ -59,13 +59,21 @@ public enum ConstraintSnapshotKind
 
     /// <summary>A foreign key over one column (024).</summary>
     ForeignKey,
+
+    /// <summary>
+    /// A regular expression one column has to match, which each dialect renders its own way or cannot enforce.
+    /// </summary>
+    Regex,
 }
 
 /// <summary>One table-level constraint in a <see cref="TableSnapshot"/>.</summary>
 /// <param name="Kind">The constraint kind.</param>
 /// <param name="Name">The deterministic / pinned constraint name (used to render DROP CONSTRAINT).</param>
 /// <param name="Columns">The columns the constraint spans (for primary key / unique / foreign key).</param>
-/// <param name="CheckSql">The neutral CHECK expression (only for <see cref="ConstraintSnapshotKind.Check"/>).</param>
+/// <param name="CheckSql">
+/// The neutral CHECK expression of a <see cref="ConstraintSnapshotKind.Check"/>, or the pattern of a
+/// <see cref="ConstraintSnapshotKind.Regex"/>.
+/// </param>
 public sealed record ConstraintSnapshot(
     ConstraintSnapshotKind Kind,
     string Name,

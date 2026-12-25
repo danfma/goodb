@@ -1,0 +1,58 @@
+using System.Diagnostics;
+using Goodb.Abstractions.Migrations;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>What <c>goodb migration apply</c> prints.</summary>
+public sealed class ToolApplyConformanceTests
+{
+    private static readonly ColumnSnapshot Id = new("id", "Int", true, true, null);
+    private static readonly ColumnSnapshot Code = new("code", "Int", false, false, null);
+
+    [Test]
+    public async Task A_refusal_comes_with_the_migrations_applied_before_it()
+    {
+        await using var database = await MigratedDatabase.StartAsync();
+        database.Capture(Members(Id, Code));
+        database.Capture(Members(Id));
+
+        var (exitCode, output, error) = await ApplyAsync(database);
+
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(output).Contains("Applied: 0001");
+        await Assert.That(error).Contains("Migration 0002");
+    }
+
+    private static SchemaSnapshot Members(params ColumnSnapshot[] columns) =>
+        new(1, ["app"], [new TableSnapshot("app", "member", columns, [])]);
+
+    private static async Task<(int ExitCode, string Output, string Error)> ApplyAsync(
+        MigratedDatabase database
+    )
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            ArgumentList =
+            {
+                Path.Combine(AppContext.BaseDirectory, "Goodb.Tool.dll"),
+                "migration",
+                "apply",
+                "--migrations-dir",
+                database.MigrationsDirectory,
+            },
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            Environment = { ["GOODB_DB"] = database.ConnectionString },
+        };
+
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        return (process.ExitCode, await output, await error);
+    }
+}

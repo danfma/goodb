@@ -41,7 +41,8 @@ internal sealed class ProviderHarness : IAsyncDisposable
                 "auto_explain.log_min_duration=0",
                 "-c",
                 "auto_explain.log_analyze=on"
-            )
+            ),
+            async connectionString => await GoodbPostgres.EnsureCreatedAsync(connectionString)
         );
 
     /// <summary>What the PostgreSQL server has logged.</summary>
@@ -57,7 +58,9 @@ internal sealed class ProviderHarness : IAsyncDisposable
         switch (provider)
         {
             case "postgres":
-                return await StartPostgresAsync(new PostgreSqlBuilder("postgres:16-alpine"));
+                return await StartPostgresAsync(async connectionString =>
+                    await GoodbPostgres.EnsureCreatedAsync(connectionString)
+                );
 
             case "sqlite":
             {
@@ -79,18 +82,34 @@ internal sealed class ProviderHarness : IAsyncDisposable
         }
     }
 
-    private static async Task<ProviderHarness> StartPostgresAsync(PostgreSqlBuilder builder)
+    /// <summary>A PostgreSQL store whose schema <paramref name="createSchema"/> creates.</summary>
+    internal static Task<ProviderHarness> StartPostgresAsync(Func<string, Task> createSchema) =>
+        StartPostgresAsync(new PostgreSqlBuilder("postgres:16-alpine"), createSchema);
+
+    private static async Task<ProviderHarness> StartPostgresAsync(
+        PostgreSqlBuilder builder,
+        Func<string, Task> createSchema
+    )
     {
         var container = builder.Build();
-        await container.StartAsync();
-        var connectionString = container.GetConnectionString();
-        await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
-        return new ProviderHarness(
-            GoodbPostgres.CreateSessionFactory(connectionString),
-            connectionString,
-            container
-        );
+        try
+        {
+            await container.StartAsync();
+            var connectionString = container.GetConnectionString();
+            await createSchema(connectionString);
+
+            return new ProviderHarness(
+                GoodbPostgres.CreateSessionFactory(connectionString),
+                connectionString,
+                container
+            );
+        }
+        catch
+        {
+            await container.DisposeAsync();
+            throw;
+        }
     }
 
     public async ValueTask DisposeAsync()

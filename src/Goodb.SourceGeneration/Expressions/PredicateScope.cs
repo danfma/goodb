@@ -108,6 +108,19 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
         // The path starts after the alias.
         var segment = name.Segments[failure.Segment + 1];
 
+        if (failure.Keyless is { } keyless)
+        {
+            Report(
+                DiagnosticDescriptors.JoinWithoutSingleKey,
+                segment.Location,
+                unitName,
+                segment.Text,
+                keyless.Name
+            );
+
+            return;
+        }
+
         switch (failure.Reference)
         {
             case null:

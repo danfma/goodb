@@ -10,3 +10,24 @@ entity OrganizationMembershipInvitationAuditLog {
   approving_manager_primary: Person?;
   approving_manager_secondary: Person?;
 }
+
+# Constraint names that would be one name once cut: two of a table, and two of tables with a long name in common.
+entity OrganizationMembershipInvitationRevocation {
+  id: Int { constraint primary; }
+  approving_manager_primary_code: Int {
+    constraint unique;
+    constraint min(0);
+  }
+  approving_manager_secondary_code: Int {
+    constraint unique;
+    constraint min(0);
+  }
+}
+
+mutation add_revocation(@id: Int, @first: Int, @second: Int) {
+  insert OrganizationMembershipInvitationRevocation r {
+    r.id = @id
+    r.approving_manager_primary_code = @first
+    r.approving_manager_secondary_code = @second
+  }
+}

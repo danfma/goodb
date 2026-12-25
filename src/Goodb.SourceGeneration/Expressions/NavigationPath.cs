@@ -8,8 +8,17 @@ namespace Goodb.SourceGeneration.Expressions;
 /// <summary>A to-one reference followed on the way to a member.</summary>
 internal sealed record NavigationHop(ReferenceModel Reference, EntityModel Target, string Schema);
 
-/// <summary>Why a path leads nowhere: <paramref name="Segment"/> of <paramref name="Owner"/> is not what it needs to be.</summary>
-internal sealed record NavigationFailure(int Segment, EntityModel Owner, ReferenceKind? Reference);
+/// <summary>Why a path leads nowhere.</summary>
+/// <param name="Segment">The index of the segment that does not resolve.</param>
+/// <param name="Owner">The entity that the segment is a name of.</param>
+/// <param name="Reference">The kind of reference the segment names, or null when it names none.</param>
+/// <param name="Keyless">The target of the reference, when it has no key of one column to be joined on.</param>
+internal sealed record NavigationFailure(
+    int Segment,
+    EntityModel Owner,
+    ReferenceKind? Reference,
+    EntityModel? Keyless = null
+);
 
 /// <summary>
 /// The to-one references and the value member that a dotted path such as <c>writer.name</c> names, from an entity.
@@ -49,6 +58,13 @@ internal sealed record NavigationPath(
             )
             {
                 failure = new NavigationFailure(i, owner.Model, reference?.Kind);
+                return null;
+            }
+
+            // Following a reference joins the target on its key.
+            if (EntityColumns.SingleKey(target.Model) is null)
+            {
+                failure = new NavigationFailure(i, owner.Model, reference.Kind, target.Model);
                 return null;
             }
 

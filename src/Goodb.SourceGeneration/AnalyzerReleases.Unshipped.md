@@ -67,3 +67,4 @@ ORM093  | GoodbQL | Error    | Upsert form not supported
 ORM094  | GoodbQL | Error    | Update on conflict of a versioned entity
 ORM095  | GoodbQL | Error    | Missing module declaration
 ORM096  | GoodbQL | Error    | Reference to an abstract entity
+ORM098  | GoodbQL | Error    | Relationship over an entity without a single-column key

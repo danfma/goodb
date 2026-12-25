@@ -66,17 +66,24 @@ internal static class MigrationCommands
 
         await using var ds = GoodbPostgres.CreateDataSource(cs);
         var result = await MigrationRunner.ApplyAsync(ds, migrationsDir, allowDestructive);
+
+        // What was applied stays applied, whatever a later migration is refused for.
+        if (result.Applied.Count > 0)
+        {
+            await Console.Out.WriteLineAsync("Applied: " + string.Join(", ", result.Applied));
+        }
+
         if (result.Refusal is not null)
         {
             await Console.Error.WriteLineAsync(result.Refusal);
             return 1;
         }
 
-        await Console.Out.WriteLineAsync(
-            result.Applied.Count == 0
-                ? "Already up to date."
-                : "Applied: " + string.Join(", ", result.Applied)
-        );
+        if (result.Applied.Count == 0)
+        {
+            await Console.Out.WriteLineAsync("Already up to date.");
+        }
+
         return 0;
     }
 

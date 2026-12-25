@@ -35,6 +35,9 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
     /// </summary>
     protected abstract string? AddIfAbsent(string table, string constraint, string addition);
 
+    /// <summary><see langword="null"/> for a dialect that renames no constraint.</summary>
+    protected virtual string? RenderRenameConstraint(RenameConstraintOperation rename) => null;
+
     protected string TypeName(string dslType) =>
         TypeMap.TryGetValue(dslType, out var sql) ? sql : TypeMap["String"];
 
@@ -54,6 +57,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 $"ALTER TABLE {QualifyTable(op.Schema, op.Table)} DROP COLUMN {Quote(op.Column)}",
             DropConstraintOperation op =>
                 $"ALTER TABLE {QualifyTable(op.Schema, op.Table)} DROP CONSTRAINT {Quote(op.ConstraintName)}",
+            RenameConstraintOperation op => RenderRenameConstraint(op),
             _ => null,
         };
 
@@ -149,10 +153,8 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             x.References is null || DeclaresForeignKeysInTable
         );
 
-        foreach (var c in declared)
-        {
-            parts.Add(RenderConstraint(c));
-        }
+        // A constraint the dialect cannot enforce renders to nothing.
+        parts.AddRange(declared.Select(RenderConstraint).Where(x => x.Length > 0));
 
         return $"CREATE TABLE IF NOT EXISTS {QualifyTable(table.Schema, table.Name)} ({string.Join(", ", parts)})";
     }
@@ -190,6 +192,7 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
                 + ")",
             ConstraintSnapshotKind.Unique => prefix + "UNIQUE (" + ColumnList(c.Columns) + ")",
             ConstraintSnapshotKind.Check => prefix + "CHECK (" + c.CheckSql + ")",
+            ConstraintSnapshotKind.Regex => RenderRegexConstraint(c),
             ConstraintSnapshotKind.ForeignKey => prefix
                 + "FOREIGN KEY ("
                 + ColumnList(c.Columns)
@@ -201,6 +204,9 @@ internal abstract class MigrationDdlRendererBase : IMigrationDdlRenderer
             _ => prefix,
         };
     }
+
+    /// <summary>Empty for a dialect without a regular expression operator, as the generator's renderers.</summary>
+    protected virtual string RenderRegexConstraint(ConstraintSnapshot constraint) => string.Empty;
 
     private static string ColumnList(IReadOnlyList<string> columns) =>
         string.Join(", ", columns.Select(Quote));

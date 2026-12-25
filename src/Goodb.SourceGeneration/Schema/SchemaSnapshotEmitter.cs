@@ -120,7 +120,8 @@ internal static class SchemaSnapshotEmitter
         {
             ConstraintIrKind.PrimaryKey => "PrimaryKey",
             ConstraintIrKind.Unique => "Unique",
-            _ => "Check", // Check + Regex both surface as a CHECK in the neutral snapshot
+            ConstraintIrKind.Regex => "Regex",
+            _ => "Check",
         };
 
     private static string Bool(bool b) => b ? "true" : "false";

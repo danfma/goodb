@@ -55,12 +55,20 @@ internal sealed class ShapeValidator(
 
         if (reference.Kind == ReferenceKind.Ref)
         {
-            return Validate(node.Children, target, isElement);
+            return EntityColumns.SingleKey(target.Model) is null
+                ? ReportMissingKey(node, target.Model)
+                : Validate(node.Children, target, isElement);
         }
 
         if (isElement)
         {
             return Report(DiagnosticDescriptors.NestedShapeCollection, node.Name);
+        }
+
+        // The elements refer to their owner by its key.
+        if (EntityColumns.SingleKey(entity.Model) is null)
+        {
+            return ReportMissingKey(node, entity.Model);
         }
 
         var backlinks = Backlinks.Of(target.Model, entity.Model);
@@ -86,6 +94,9 @@ internal sealed class ShapeValidator(
 
     private bool ReportUnknown(ShapeNode node, EntityModel entity) =>
         Report(DiagnosticDescriptors.UnknownQueryColumn, node.Name, entity.Name);
+
+    private bool ReportMissingKey(ShapeNode node, EntityModel entity) =>
+        Report(DiagnosticDescriptors.JoinWithoutSingleKey, node.Name, entity.Name);
 
     private bool Report(DiagnosticDescriptor descriptor, params string[] details)
     {
