@@ -167,10 +167,10 @@ internal sealed partial class UnitParser
         );
 
     // Returns those that were there. What is wrong with how they are written is not reported here: the SchemaParser
-    // reports it, except inside a group, whose body it skips.
-    private List<Annotation> SkipAnnotations()
+    // reports it, except inside a group, whose body it skips and whose caller says where to report.
+    private List<Annotation> SkipAnnotations(List<DiagnosticInfo>? report = null)
     {
-        var tokens = new TokenStream(_filePath, _written, _pos, []);
+        var tokens = new TokenStream(_filePath, _written, _pos, report ?? []);
         var annotations = AnnotationReader.Read(tokens);
         _pos = tokens.Position;
 
@@ -298,7 +298,7 @@ internal sealed partial class UnitParser
 
     private void ParseGroupedUnit(List<QueryModel> queries, List<CommandModel> commands)
     {
-        var annotations = SkipAnnotations();
+        var annotations = SkipAnnotations(_diagnostics);
 
         // The SchemaParser does not look inside a group.
         if (IsKeyword("query") || IsKeyword("mutation") || IsKeyword("group"))
