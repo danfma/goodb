@@ -224,7 +224,121 @@ public sealed class AnnotationConverterTests
             .IsEqualTo(prose + "- item:\n\n  ```goodbql\n  @primary id: Int;\n  ```\n");
     }
 
+    // A name that is empty named nothing, so it is dropped.
+    [Test]
+    public async Task Drops_an_empty_column_name()
+    {
+        var (_, converted) = Convert(
+            "schema.goql",
+            "entity E { a: Int { annotation column(\"\"); } }"
+        );
+
+        await Assert.That(converted).IsEqualTo("entity E { a: Int; }");
+    }
+
+    // A '}' of a string, a character or a comment does not end a hole.
+    [Test]
+    [Arguments(
+        "var a = $\"entity E {{ a: Int; {x ?? \"}\"} b: Int {{ constraint min(0); }} }}\";",
+        "var a = $\"entity E {{ a: Int; {x ?? \"}\"} @min(0) b: Int; }}\";"
+    )]
+    [Arguments(
+        "var a = $\"entity E {{ {F('}', /* } */ @\"}\")} b: Int {{ constraint min(0); }} }}\";",
+        "var a = $\"entity E {{ {F('}', /* } */ @\"}\")} @min(0) b: Int; }}\";"
+    )]
+    [Arguments(
+        "var a = $$\"\"\"\n    entity E { {{F(\"}\")}} b: Int { constraint min(0); } }\n    \"\"\";",
+        "var a = $$\"\"\"\n    entity E { {{F(\"}\")}} @min(0) b: Int; }\n    \"\"\";"
+    )]
+    public async Task Reads_past_the_strings_of_a_hole(string old, string expected)
+    {
+        var (_, converted) = Convert("Tests.cs", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("\\x41", "A")]
+    [Arguments("\\U00000041", "A")]
+    [Arguments("\\u0041", "A")]
+    [Arguments("\\U0001F600", "\U0001F600")]
+    [Arguments("\\0", "\\u0000")]
+    [Arguments("\\a", "\\u0007")]
+    public async Task Reads_the_escapes_of_C_sharp(string escape, string written)
+    {
+        var (_, converted) = Convert(
+            "Tests.cs",
+            $"var a = \"entity E {{ n: Int {{ annotation column(\\\"k{escape}\\\"); }} }}\";"
+        );
+
+        await Assert
+            .That(converted)
+            .IsEqualTo($"var a = \"entity E {{ @column(\\\"k{written}\\\") n: Int; }}\";");
+    }
+
+    [Test]
+    [Arguments("var a = \"entity E { a: Int { constraint min(0); } \\q }\";")]
+    [Arguments("var a = \"entity E { a: Int { constraint min(0); } \\x }\";")]
+    [Arguments("var a = \"entity E { a: Int { constraint min(0); } }")]
+    [Arguments("var a = $\"entity E {{ {x b: Int {{ constraint min(0); }} }}\";")]
+    [Arguments("var a = $$\"\"\"\n    entity E { a: Int { constraint min(0); } {{x }\n    \"\"\";")]
+    [Arguments("var a = $\"\"\"entity E { constraint }{\"\"\";")]
+    public async Task Leaves_and_reports_a_string_it_cannot_read(string text)
+    {
+        var (exitCode, converted) = Convert("Tests.cs", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(
+        "schema.goql",
+        "entity E { a: Int { constraint min(0); } }\r",
+        "entity E { @min(0) a: Int; }\r"
+    )]
+    [Arguments("schema.goql", "entity E {\n  a: Int;\n  constraint check (a > 0);\r", null)]
+    [Arguments("schema.goql", "entity E {\r  a: Int;\r  constraint check (a > 0);\r}\r", null)]
+    [Arguments("schema.goql", "constraint\r", null)]
+    [Arguments("schema.goql", "module m db(\"s\")\r", null)]
+    [Arguments("Tests.cs", "var a = \"x\";\r", null)]
+    [Arguments("Tests.cs", "var a = '\r", null)]
+    [Arguments("guide.md", "```goql\nentity E { a: Int { constraint min(0); } }\r", null)]
+    public async Task Takes_a_file_that_ends_in_a_bare_carriage_return(
+        string name,
+        string text,
+        string? expected
+    )
+    {
+        var (_, converted) = Convert(name, text);
+
+        if (expected is not null)
+        {
+            await Assert.That(converted).IsEqualTo(expected);
+        }
+    }
+
+    [Test]
+    [Arguments("scalar S extending Int { constraint bogus; }")]
+    [Arguments("scalar S extending Int { constraint min(0); constraint bogus; }")]
+    [Arguments("scalar S extending Int { constraint min(0); oops }")]
+    public async Task Reports_a_refused_scalar_once(string text)
+    {
+        var (exitCode, converted, output) = Run("schema.goql", text);
+
+        await Assert.That(converted).IsEqualTo(text);
+        await Assert.That(exitCode).IsEqualTo(1);
+        await Assert.That(output.Split("schema.goql:").Length).IsEqualTo(2);
+    }
+
     private static (int ExitCode, string Converted) Convert(string name, string text)
+    {
+        var (exitCode, converted, _) = Run(name, text);
+
+        return (exitCode, converted);
+    }
+
+    private static (int ExitCode, string Converted, string Output) Run(string name, string text)
     {
         var directory = Directory.CreateTempSubdirectory("goodb-convert-");
 
@@ -249,7 +363,7 @@ public sealed class AnnotationConverterTests
                 throw new InvalidOperationException(output + error.GetAwaiter().GetResult());
             }
 
-            return (process.ExitCode, File.ReadAllText(file));
+            return (process.ExitCode, File.ReadAllText(file), output);
         }
         finally
         {
