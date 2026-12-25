@@ -77,8 +77,7 @@ public sealed class DeclarationClashTests
     }
 
     [Test]
-    [Arguments("module a_b; entity C", "module a; entity B_C")]
-    [Arguments("module a_b; entity C", "module a; entity Other db(\"b_c\")")]
+    [Arguments("module a_b; entity C", "module a_b; entity Other db(\"c\")")]
     [Arguments("module app; entity User", "module App; entity user")]
     public async Task Entities_of_one_table_name_on_SQLite_are_reported(string one, string two)
     {
@@ -93,6 +92,19 @@ public sealed class DeclarationClashTests
         await Assert.That(message).Contains("schema/one.goql");
         await Assert.That(message).Contains("other/two.goql");
         await Assert.That(message).Contains("on SQLite");
+    }
+
+    [Test]
+    [Arguments("module a_b; entity C", "module a; entity B_C")]
+    [Arguments("module a_b; entity C", "module a; entity Other db(\"b_c\")")]
+    [Arguments("module app; entity A db(\"é\")", "module app; entity B db(\"É\")")]
+    public async Task Entities_of_two_table_names_on_SQLite_are_accepted(string one, string two)
+    {
+        const string body = " { id: Int { constraint primary; } }";
+
+        var result = Run(new("schema/one.goql", one + body), new("other/two.goql", two + body));
+
+        await Assert.That(result.Diagnostics).IsEmpty();
     }
 
     private static GeneratorDriverRunResult Run(params TestAdditionalText[] files) =>

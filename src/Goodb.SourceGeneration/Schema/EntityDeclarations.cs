@@ -30,7 +30,7 @@ internal static class EntityDeclarations
 
     /// <summary>
     /// ORM013 for entities that become one table on SQLite, which has no schemas: its table is named
-    /// <c>{module}_{entity}</c>, and it ignores case.
+    /// <c>{module}.{entity}</c>, and it ignores the case of ASCII letters.
     /// </summary>
     public static IEnumerable<DiagnosticInfo> SharingATable(
         IEnumerable<SchemaModel> schemas,
@@ -43,7 +43,7 @@ internal static class EntityDeclarations
                         NamingConventions.Resolve(x.Schema.ModuleName, null, convention),
                         NamingConventions.Resolve(x.Entity.Name, x.Entity.NameOverride, convention)
                     ),
-                System.StringComparer.OrdinalIgnoreCase
+                SqliteNameComparer.Instance
             )
             .Where(x => x.Count() > 1)
             .Select(x => new DiagnosticInfo(

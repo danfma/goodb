@@ -23,8 +23,7 @@ Two modules may declare entities of the same name. A name then means the entity 
 ## Entity
 
 A module declares an entity once, over all its files (`ORM013`); an `abstract entity` is the exception, since every file
-that extends it declares it. SQLite has no schemas, so there a table is named `{module}_{entity}`: two entities that come
-to the same name, such as `C` of module `a_b` and `B_C` of module `a`, are `ORM013` too.
+that extends it declares it.
 
 An `abstract entity` has no table, so no reference or collection targets one (`ORM096`).
 
@@ -40,6 +39,43 @@ entity User {
 ```
 
 Entity names are PascalCase. Member names are snake_case in GoodbQL and become PascalCase members in generated C#.
+
+## Database Names
+
+A module is a database schema, an entity a table and a member a column. The names are the `snake_case` of the GoodbQL ones
+(see [naming](naming-and-generated-code.md)).
+
+- `db("…")` after the name of an entity names its table, as written: `entity RecentPost db("recent_posts") { … }`.
+- `annotation column("…")` in the block of a value member names its column, as written:
+  `email: String { annotation column("email_address"); }`. A reference does not take it (`ORM036`).
+
+On PostgreSQL the table is in the schema of its module: `"app"."user"`, or `"app"."recent_posts"`.
+
+### Table Names On SQLite
+
+SQLite has no schemas, so the module is part of the name of the table, before a dot: `"app.user"`, or `"app.recent_posts"`.
+A module name holds no dot, so the first one always separates the two. SQL written by hand needs the quotes, or SQLite
+reads `app.user` as the table `user` of a database called `app`:
+
+```sql
+SELECT * FROM "app.user";
+```
+
+SQLite ignores the case of ASCII letters in a name, quoted or not, so two entities whose names differ in that alone are one
+table there: a build error (`ORM013`).
+
+#### Databases Created By Earlier Versions
+
+Earlier versions named the table `{module}_{entity}`, such as `app_user`. Rename each table before the new version opens
+the database:
+
+```sql
+ALTER TABLE "app_user" RENAME TO "app.user";
+```
+
+SQLite makes the foreign keys of the other tables follow the new name. Skipping this loses no data, but Goodb does not see
+it: `EnsureCreated` creates an empty `"app.user"` beside `"app_user"`, and without it every statement fails with
+`no such table`. PostgreSQL is not affected.
 
 ## Member Syntax
 
@@ -101,10 +137,10 @@ For a date and time of day with no zone, such as an appointment or opening hours
 - **SQLite text of another width.** Old rows are read correctly, but filters, ordering and uniqueness compare the texts, and
   `2024-01-01 10:00:00` is not the same text as `2024-01-01 10:00:00.000000`: a filter by equality misses the row, and `>=`
   leaves out a row that is exactly on the bound. Rewrite the old rows, once for each `DateTime` column (the table of entity
-  `Meeting` of module `calendar` is `calendar_meeting`):
+  `Meeting` of module `calendar` is `calendar.meeting`):
 
 ```sql
-UPDATE "calendar_meeting"
+UPDATE "calendar.meeting"
 SET "at" = substr(CASE WHEN length("at") = 19 THEN "at" || '.' ELSE "at" END || '000000', 1, 26)
 WHERE "at" GLOB '????-??-?? ??:??:??*' AND substr("at", 20) NOT GLOB '*[^.0-9]*';
 ```
@@ -285,8 +321,8 @@ A column whose type was not the type of the key it refers to (a reference to a k
 was typed `Uuid`) is reported by `migration create` as a change to make by hand. Change it before applying the migration.
 
 **SQLite** cannot add a constraint to a table that exists, and `dry-run` reports it as unsupported. To get the foreign keys,
-[rebuild the table](https://www.sqlite.org/lang_altertable.html#otheralter); the same query, with `"app_article"` and
-`"app_author"`, finds the rows that would break them.
+[rebuild the table](https://www.sqlite.org/lang_altertable.html#otheralter); the same query, with `"app.article"` and
+`"app.author"`, finds the rows that would break them.
 
 ## Collections
 

@@ -49,7 +49,7 @@ run it from a checkout without copies.
 - **Relative, not absolute.** Results are relative library overhead on one machine, not
   production throughput. There is no network here, so extra round trips are invisible: use
   `tests/Goodb.Benchmarks.PostgreSql` to compare what a networked database costs.
-- **One shared schema + seed.** Goodb's generator owns the DDL (`bench_product`);
+- **One shared schema + seed.** Goodb's generator owns the DDL (`"bench.product"`);
   `GoodbSqlite.EnsureCreatedAsync` creates it and the kept-alive session factory holds the
   shared-cache in-memory database alive. Dapper and EF Core bind to that same table — there is no
   second hand-written schema. Seed is ~1,000 rows over ~10 categories with a fixed RNG (deterministic).

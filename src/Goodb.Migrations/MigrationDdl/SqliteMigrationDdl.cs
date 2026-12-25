@@ -40,7 +40,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
     protected override bool DeclaresForeignKeysInTable => true;
 
     protected override string QualifyTable(string? schema, string name) =>
-        schema is null ? Quote(name) : Quote(schema + "_" + name);
+        schema is null ? Quote(name) : Quote(schema + "." + name);
 
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
         null;

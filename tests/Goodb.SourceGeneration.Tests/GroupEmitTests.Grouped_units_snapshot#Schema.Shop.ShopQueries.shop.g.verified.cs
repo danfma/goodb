@@ -19,7 +19,7 @@ public static partial class ShopQueries
                         """,
                     global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
                         """
-                        SELECT "id", "name" FROM "shop_product" WHERE "name" = @p1
+                        SELECT "id", "name" FROM "shop.product" WHERE "name" = @p1
                         """,
                     _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
                 },
@@ -46,7 +46,7 @@ public readonly partial struct ProductsGroup
                     """,
                 global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
                     """
-                    SELECT "id", "name" FROM "shop_product" WHERE "id" = @p1
+                    SELECT "id", "name" FROM "shop.product" WHERE "id" = @p1
                     """,
                 _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
             },
@@ -69,7 +69,7 @@ public readonly partial struct ProductsGroup
                     """,
                 global::Goodb.Abstractions.Providers.DialectId.Sqlite =>
                     """
-                    SELECT "id", "name" FROM "shop_product"
+                    SELECT "id", "name" FROM "shop.product"
                     """,
                 _ => throw new global::System.NotSupportedException("Goodb: no SQL variant for dialect " + __session.Dialect + "."),
             });

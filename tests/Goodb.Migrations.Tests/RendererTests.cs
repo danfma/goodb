@@ -74,7 +74,7 @@ public sealed class RendererTests
                 .IsEqualTo($"ALTER TABLE \"s\".\"t\" ADD COLUMN \"c\" {pg}");
             await Assert
                 .That(Sqlite.Render(new AddColumnOperation("s", "t", col)))
-                .IsEqualTo($"ALTER TABLE \"s_t\" ADD COLUMN \"c\" {sqlite}");
+                .IsEqualTo($"ALTER TABLE \"s.t\" ADD COLUMN \"c\" {sqlite}");
         }
     }
 
@@ -118,7 +118,7 @@ public sealed class RendererTests
             .That(
                 Sqlite.Render(new AddColumnOperation("todo", "todo", Fixtures.Col("done", "Bool")))
             )
-            .IsEqualTo("ALTER TABLE \"todo_todo\" ADD COLUMN \"done\" INTEGER NOT NULL");
+            .IsEqualTo("ALTER TABLE \"todo.todo\" ADD COLUMN \"done\" INTEGER NOT NULL");
         // SQLite cannot drop a column/constraint via ALTER → reported unsupported (null).
         await Assert.That(Sqlite.Render(new DropColumnOperation("todo", "todo", "done"))).IsNull();
         await Assert.That(Sqlite.Render(new DropConstraintOperation("todo", "todo", "x"))).IsNull();

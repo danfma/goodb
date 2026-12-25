@@ -68,7 +68,7 @@ public sealed class DialectBoundaryTests
         // SQLite: schema folded into the table name, @pN placeholders, NO cast — same neutral IR, different render.
         await Assert
             .That(generated)
-            .Contains("INSERT INTO \"catalog_doc\" (\"id\", \"data\") VALUES (@p1, @p2)");
+            .Contains("INSERT INTO \"catalog.doc\" (\"id\", \"data\") VALUES (@p1, @p2)");
     }
 
     [Test]

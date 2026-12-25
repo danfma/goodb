@@ -13,7 +13,7 @@ namespace Goodb.Benchmarks.Benchmarks;
 /// </summary>
 public class UpdateBenchmarks : BenchmarkBase
 {
-    private const string Sql = "UPDATE bench_product SET quantity = @quantity WHERE id = @id";
+    private const string Sql = "UPDATE \"bench.product\" SET quantity = @quantity WHERE id = @id";
     private const int NewQuantity = 42;
 
     [Benchmark(Baseline = true)]

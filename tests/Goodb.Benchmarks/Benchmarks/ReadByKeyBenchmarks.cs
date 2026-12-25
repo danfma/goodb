@@ -10,7 +10,7 @@ namespace Goodb.Benchmarks.Benchmarks;
 public class ReadByKeyBenchmarks : BenchmarkBase
 {
     private const string Sql =
-        "SELECT id, name, category, price, quantity FROM bench_product WHERE id = @id";
+        "SELECT id, name, category, price, quantity FROM \"bench.product\" WHERE id = @id";
 
     [Benchmark(Baseline = true)]
     public async Task<GoodbProduct?> Goodb()
