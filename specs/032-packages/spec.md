@@ -56,9 +56,9 @@ The packages are **not published**. This feature makes them; publishing them is 
   (`snupkg`) and a deterministic build. No key, account or signature.
   The generator is the exception to `snupkg`: NuGet collects symbol files only for a package with build output
   (`IncludeBuildOutput`), so its symbols are embedded in the assembly.
-- **FR-007** No licence is declared: the repository has no licence file, and choosing one is the owner's.
+- **FR-007** Every package declares the licence of the repository, MIT (`LICENSE`), as an SPDX expression.
 - **FR-008** `tooling/packaging/verify.sh` packs into a local folder, makes projects outside of the repository that
-  have that folder as their only source of Goodb, and checks: build, run, publish with Native AOT without a
+  have that folder as their only source of Goodb, and checks: the declared licence, build, run, publish with Native AOT without a
   warning, a migration created by the installed tool, a schema through a class library, a library that only has a
   schema with an application that uses it, a listed file (also behind a symbolic link), a file that is taken away, and
   the property that turns the files off. CI runs it as a job of its own.

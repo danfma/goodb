@@ -46,6 +46,11 @@ diff <(printf "%s.$version.nupkg\n" "${expected[@]}" | sort) <(cd "$feed" && ls 
 diff <(printf "%s.$version.snupkg\n" "${expected[@]}" | grep -v SourceGeneration | sort) <(cd "$feed" && ls ./*.snupkg | sed 's|^\./||' | sort) ||
   fail "a symbols package is missing"
 
+for package in "${expected[@]}"; do
+  unzip -p "$feed/$package.$version.nupkg" "$package.nuspec" | grep -q '<license type="expression">MIT</license>' ||
+    fail "$package does not declare its licence"
+done
+
 # Every reference on the way from a provider to the generator hands over analyzers and build files, as NuGet documents
 # it. The SDK is more lenient than that today, so the projects below would not notice if one of them stopped doing so.
 for edge in Core:SourceGeneration Provider.PostgreSql:Core Provider.Sqlite:Core Spatial.PostgreSql:Provider.PostgreSql; do

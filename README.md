@@ -136,3 +136,7 @@ All grammars and extensions are maintained under `tooling/`. See the [Editor Int
 - [Design decisions](docs/design-decisions.md)
 
 The documentation is derived from the SpecKit artifacts in `specs/` and the project constitution. See [docs/speckit-sources.md](docs/speckit-sources.md) for the source map.
+
+## License
+
+[MIT](LICENSE)

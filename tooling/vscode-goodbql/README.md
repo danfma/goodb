@@ -39,4 +39,4 @@ Future versions may include:
 
 ## License
 
-See the root Goodb repository license.
+[MIT](https://github.com/danfma/goodb/blob/main/LICENSE)

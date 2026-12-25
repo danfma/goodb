@@ -4,6 +4,7 @@
   "description": "Syntax highlighting and language support for GoodbQL (.goql files)",
   "version": "0.1.0",
   "publisher": "goodb",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
   },

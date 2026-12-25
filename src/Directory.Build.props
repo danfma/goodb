@@ -2,9 +2,11 @@
   <!-- Inherit repo-root shared settings, then add analyzers for all shipped (src) projects. -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
-  <!-- The packages (specs/032-packages). No licence is declared: the repository has none yet. -->
+  <!-- The packages (specs/032-packages). -->
   <PropertyGroup>
     <Authors>Goodb Team</Authors>
+    <Copyright>Copyright (c) 2026 Daniel Ferreira Monteiro Alves</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/danfma/goodb</PackageProjectUrl>
     <RepositoryUrl>https://github.com/danfma/goodb</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
