@@ -12,6 +12,10 @@ REPO_ROOT="$(cd ../.. && pwd)"
 
 fail() { echo "✗ $1"; exit 1; }
 
+# Everything written on the way goes here, and goes away however the script ends.
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+
 echo "Validating GoodbQL grammars..."
 
 # 1. TextMate grammars must be valid JSON.
@@ -76,11 +80,15 @@ done
 if command -v jq >/dev/null 2>&1; then
   cases="$REPO_ROOT/tests/Goodb.Language.Tests/Migrations/sql-block-cases.json"
   corpus=goodbql-migration-tree-sitter/test/corpus/sql_block_cases.txt
-  generated="$(mktemp)"
+  generated="$scratch/sql_block_cases.txt"
 
   # A body that does not end at the '}' written after it leaves an error behind, and so does one that is not closed.
   jq -r '
     to_entries[] | .key as $i | .value
+    # A misspelled word would otherwise change what a case says.
+    | (if (.databases | IN("postgres", "sqlite", "both"))
+          and (.result | IN("closes", "closes-elsewhere", "databases-differ", "not-closed"))
+       then . else error("unknown databases or result in case \($i + 1)") end)
     | (if .databases == "both" then "sql" else "sql(\(.databases))" end) as $sql
     | (.result == "closes" or .result == "databases-differ") as $ends
     | (if .databases == "both" then "" else " (dialect)" end) as $dialect
@@ -88,15 +96,13 @@ if command -v jq >/dev/null 2>&1; then
       + (if $ends then "" else ":error\n" end)
       + "==================\n\n\($sql) {\(.body)}\ntodo;\n\n---\n\n"
       + (if $ends then "(source_file (sql_block\($dialect) body: (sql_body)) (todo_statement))\n" else "" end)
-  ' "$cases" > "$generated" || { rm -f "$generated"; fail "the cases of 'sql' blocks are not valid: $cases"; }
+  ' "$cases" > "$generated" || fail "the cases of 'sql' blocks are not valid: $cases"
 
   if ! cmp -s "$generated" "$corpus"; then
     cp "$generated" "$corpus"
-    rm -f "$generated"
     fail "$corpus was out of date: it is generated again, commit it"
   fi
 
-  rm -f "$generated"
   echo "✓ the corpus of 'sql' blocks is that of the list of cases"
 else
   echo "• jq not found — skipping the check of the cases of 'sql' blocks"
@@ -132,8 +138,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   [ "$sources" -gt 0 ] || fail "no .goql file was found in the repository"
 
   # Large-file edge case: synthesize ~2000 entities and confirm it parses.
-  big_folder="$(mktemp -d)"
-  big="$big_folder/big.goql"
+  big="$scratch/big.goql"
   {
     echo "module big;"
     for i in $(seq 1 2000); do
@@ -142,8 +147,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   } > "$big"
   ( cd goodbql-tree-sitter && tree-sitter parse "$big" >/dev/null 2>&1 ) \
     && echo "  ✓ parsed large generated file (2000 entities) without errors" \
-    || { rm -rf "$big_folder"; fail "parse errors in large generated file"; }
-  rm -rf "$big_folder"
+    || fail "parse errors in large generated file"
 
   # Highlight query must stay valid against the grammar.
   ( cd goodbql-tree-sitter && tree-sitter query src/highlights.scm \
@@ -153,12 +157,11 @@ if command -v tree-sitter >/dev/null 2>&1; then
 
   # Migrations (031). The grammar extends that of schemas and has a scanner of its own for the body of 'sql'.
   # Editors compile the parser.c that is committed, and a change of the grammar of schemas changes it too.
-  committed="$(mktemp)"
+  committed="$scratch/parser.c"
   cp goodbql-migration-tree-sitter/src/parser.c "$committed"
   ( cd goodbql-migration-tree-sitter && tree-sitter generate >/dev/null )
   cmp -s "$committed" goodbql-migration-tree-sitter/src/parser.c \
-    || { rm -f "$committed"; fail "goodbql-migration-tree-sitter/src/parser.c was out of date: it is generated again, commit it"; }
-  rm -f "$committed"
+    || fail "goodbql-migration-tree-sitter/src/parser.c was out of date: it is generated again, commit it"
 
   # The corpus holds where 'sql' blocks end and what a migration is read as; the highlight tests, what is highlighted
   # again after a mistake and which words are names.
@@ -185,8 +188,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
 
   [ "$migrations" -gt 0 ] || fail "no .goqm file was found in the repository"
 
-  big_folder="$(mktemp -d)"
-  big="$big_folder/big.goqm"
+  big="$scratch/big.goqm"
   {
     echo "module big;"
     for i in $(seq 1 2000); do
@@ -195,8 +197,7 @@ if command -v tree-sitter >/dev/null 2>&1; then
   } > "$big"
   parse_migration "$big" \
     && echo "  ✓ parsed large generated migration (2000 entities and sql blocks) without errors" \
-    || { rm -rf "$big_folder"; fail "parse errors in large generated migration"; }
-  rm -rf "$big_folder"
+    || fail "parse errors in large generated migration"
 
   ( cd goodbql-migration-tree-sitter && tree-sitter query src/injections.scm \
       "$GRAMMAR_DIR/fixtures/quoting.goqm" >/dev/null 2>&1 ) \

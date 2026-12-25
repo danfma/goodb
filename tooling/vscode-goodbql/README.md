@@ -20,7 +20,8 @@ ends and what a file means.
   without escapes, so a `\'` in the further part can end the block too soon.
 - A block that names no database, or both, is read by the rules of PostgreSQL. Where SQLite would end it elsewhere, the
   compiler refuses the block (`ORM238`), and what is highlighted may end it at another `}` than the compiler reports.
-- `sql(sqlite)` is read as SQLite only when the list is on the line of `sql`.
+- `sql(sqlite)` is read as SQLite only when `sqlite` and the `)` or `{` after it are on the line of `sql`, with no comment
+  before them.
 - A name is told from a word of the language by what follows it on its line. An entity called `sql` whose name is on
   the line after `entity` is taken for a block.
 - Words of data statements (`insert`, `update`, `delete`) are not highlighted: the migration language does not have

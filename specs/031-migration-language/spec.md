@@ -176,9 +176,10 @@ reading the compiled project is what finds schemas that come in packages (Q14).
 
 ### Comments
 
-`#` and `//` start a comment that ends with the line, and `/* … */` is one that may take several and does not nest, in
-migrations **and in schemas and units**. `--` is not one: it would collide with the two minus signs of `a - -b`. Inside a
-`sql` body the rules of the database hold instead.
+`#` and `//` start a comment that ends with the line, where C# ends one. `/* … */` is a comment too: it does not nest, may
+take several lines, and is an error when it is not closed. Both stand in migrations **and in schemas and units**. `--` is
+not a comment: it would collide with the two minus signs of `a - -b`. Inside a `sql` body the rules of the database hold
+instead.
 
 ### Grammar
 
