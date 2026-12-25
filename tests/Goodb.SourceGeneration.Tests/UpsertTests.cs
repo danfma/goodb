@@ -332,6 +332,19 @@ public sealed class UpsertTests
             .IsEmpty();
     }
 
+    // The database names the proposed row 'excluded' in an update only.
+    [Test]
+    public async Task Only_a_row_that_is_updated_cannot_be_called_excluded()
+    {
+        var unit =
+            "mutation m(id: Int) { insert Owner excluded { excluded.id = id excluded.name = \"a\" } on conflict (excluded.id)";
+
+        await Assert.That(Run($"{unit} ignore }}")).IsEmpty();
+        await Assert
+            .That(Run($"{unit} update {{ excluded.name = \"b\" }} }}").Single())
+            .StartsWith("ORM093 ");
+    }
+
     // The diagnostics of an insert of Item followed by the clause.
     private static string[] Diagnostics(string clause) =>
         Run($"mutation m({Parameters}) {{ {InsertItem} {clause} }}");
