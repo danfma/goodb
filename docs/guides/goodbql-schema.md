@@ -418,7 +418,8 @@ about that member alone, so `@unique(a, b)` or `@primary(a, b)` there is `ORM036
 
 A comparison in a `check` follows the same rule: a member is compared with a literal of its type (`n > "5"` over an `Int` is
 `ORM058`), and with a member whose type compares on both databases, which is its own type, another number for a number (but not a `Decimal` with a `Float` or a `Double`), and
-`String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`.
+`String` with `Char`. A `Bool` is written as `check (done)` or `check (!done)`. A `check` nests and chains only as far as
+any [expression](queries-and-mutations.md#predicates) does.
 
 ## Tables The Build Refuses
 

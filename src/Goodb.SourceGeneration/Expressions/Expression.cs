@@ -21,6 +21,9 @@ internal abstract record Expression(LocationInfo Location)
     /// <summary>The expression without the parentheses written around it.</summary>
     public Expression Unwrapped => this is GroupedExpression group ? group.Inner.Unwrapped : this;
 
+    /// <summary>The levels of the tree from here down.</summary>
+    public int Height() => 1 + Children.Select(x => x.Height()).DefaultIfEmpty(0).Max();
+
     /// <summary>What tells two nodes of one kind apart besides their parts.</summary>
     protected abstract string Detail { get; }
 
