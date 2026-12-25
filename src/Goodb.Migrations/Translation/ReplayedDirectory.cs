@@ -14,22 +14,12 @@ internal sealed record ReadMigration(
     MigrationFile File
 );
 
-/// <summary>A migration made into what runs on PostgreSQL.</summary>
-/// <param name="Migration">What runs.</param>
-/// <param name="Refusal">Why there is no SQL for it (<c>ORM243</c>), or null.</param>
-/// <param name="Skipped">The lines of the <c>sql</c> blocks that name other databases alone.</param>
-internal sealed record WrittenMigration(
-    PreparedMigration Migration,
-    MigrationRefusal? Refusal,
-    IReadOnlyList<int> Skipped
-);
-
 /// <summary>Migrations replayed in one order, and the SQL that the steps of that replay give.</summary>
 /// <param name="Replay">The replay.</param>
 /// <param name="Migrations">Each migration, in that order; none when the replay is refused.</param>
 internal sealed record OrderedReplay(
     ReplayResult Replay,
-    IReadOnlyList<WrittenMigration> Migrations
+    IReadOnlyList<PreparedMigration> Migrations
 );
 
 /// <summary>What reading a directory of migrations gave.</summary>
@@ -41,7 +31,7 @@ internal sealed record DirectoryReading(
 );
 
 /// <summary>The migrations of a directory, which replay into a schema.</summary>
-internal sealed class ReplayedDirectory
+internal sealed class ReplayedDirectory : IMigrationSource
 {
     private ReplayedDirectory(
         IReadOnlyList<ReadMigration> files,
@@ -62,8 +52,7 @@ internal sealed class ReplayedDirectory
     public OrderedReplay InFileOrder { get; }
 
     /// <summary>Every migration of the directory, as what runs, in the order of the files.</summary>
-    public MigrationSequence Sequence =>
-        MigrationSequence.Of([.. InFileOrder.Migrations.Select(x => x.Migration)]);
+    public MigrationSequence Sequence => MigrationSequence.Of(InFileOrder.Migrations);
 
     /// <summary>Reads the migrations and the lock of a directory on disk.</summary>
     public static DirectoryReading Read(string directory)
@@ -121,6 +110,9 @@ internal sealed class ReplayedDirectory
     /// </summary>
     public OrderedReplay Replay(IReadOnlyList<ReadMigration> order) => Replay(order, Convention);
 
+    public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
+        DatabaseOrder.Of(this, records);
+
     private static (ReplayedDirectory? Directory, IReadOnlyList<DiagnosticInfo> Diagnostics) Of(
         IReadOnlyList<ReadMigration> files,
         NamingConvention convention
@@ -151,16 +143,9 @@ internal sealed class ReplayedDirectory
         return new OrderedReplay(replay, [.. order.Zip(translated, Written)]);
     }
 
-    private static WrittenMigration Written(ReadMigration read, TranslatedMigration translated)
+    private static PreparedMigration Written(ReadMigration read, TranslatedMigration translated)
     {
-        var migration = PreparedMigration.From(
-            read.FileName,
-            read.Hash,
-            translated.Changes,
-            read.File.WithoutTransaction
-        );
-
-        var refusal = translated.Problem is null
+        var unwritable = translated.Problem is null
             ? null
             : MigrationRefusal.Of(
                 DiagnosticDescriptors.NoSqlForDatabase,
@@ -168,6 +153,17 @@ internal sealed class ReplayedDirectory
                 translated.Problem
             );
 
-        return new WrittenMigration(migration, refusal, translated.Skipped);
+        return PreparedMigration.From(
+            read.FileName,
+            read.Hash,
+            translated.Changes,
+            read.File.WithoutTransaction,
+            unwritable,
+            [
+                .. translated.Skipped.Select(x =>
+                    $"{read.FileName.Label}.goqm({x}): this 'sql' block is for SQLite alone: nothing of it runs on PostgreSQL."
+                ),
+            ]
+        );
     }
 }

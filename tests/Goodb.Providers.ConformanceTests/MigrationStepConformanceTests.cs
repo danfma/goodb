@@ -191,8 +191,8 @@ public sealed class MigrationStepConformanceTests
 
         var written = directory.InFileOrder.Migrations;
 
-        await Assert.That(written[1].Migration.Statements).IsEmpty();
-        await Assert.That(written[2].Migration.Statements).IsEmpty();
+        await Assert.That(written[1].Statements).IsEmpty();
+        await Assert.That(written[2].Statements).IsEmpty();
     }
 
     [Test]
@@ -342,12 +342,12 @@ public sealed class MigrationStepConformanceTests
             "declare { alter entity A { alter x: Int; } } run { sql(sqlite) { SELECT 1 } }"
         );
 
-        var refusals = directory.InFileOrder.Migrations.Select(x => x.Refusal?.Code).ToList();
+        var refusals = directory.InFileOrder.Migrations.Select(x => x.Unwritable?.Code).ToList();
 
         await Assert.That(refusals).IsEquivalentTo([null, "ORM243", "ORM243", "ORM243"]);
 
         await Assert
-            .That(directory.InFileOrder.Migrations[1].Refusal!.Message)
+            .That(directory.InFileOrder.Migrations[1].Unwritable!.Message)
             .Contains("0002_m2: line 1");
     }
 
@@ -359,7 +359,39 @@ public sealed class MigrationStepConformanceTests
             "alter entity A { add @unique(x); }\nalter entity A { remove @primary(id); add @primary(x); }"
         );
 
-        await Assert.That(directory.InFileOrder.Migrations[1].Refusal!.Code).IsEqualTo("ORM243");
+        await Assert.That(directory.InFileOrder.Migrations[1].Unwritable!.Code).IsEqualTo("ORM243");
+    }
+
+    [Test]
+    public async Task A_key_that_a_declare_drops_is_forgotten()
+    {
+        await using var database = await AppliesAsync(
+            "create module app; create entity A { @primary id: Int; } create entity B { @primary id: Int; a: A?; }",
+            "declare { drop entity app.B; } run { sql(postgres) { DROP TABLE app.b } }",
+            "alter entity app.A { add x: Int?; }"
+        );
+    }
+
+    [Test]
+    public async Task A_key_that_a_declare_renames_is_not_dropped_by_what_follows()
+    {
+        // The SQL written by hand renames the column alone, so that its key keeps the older name.
+        var directory = Directory(
+            "create module app; create entity A { @primary id: Int; } create entity B { @primary id: Int; owner: A?; }",
+            "declare { alter entity app.B { rename owner to author; } } run { sql(postgres) { "
+                + "ALTER TABLE app.b RENAME COLUMN owner_id TO author_id } }",
+            "alter entity app.A { add x: Int?; }"
+        );
+
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        var catalog = await DatabaseCatalog.OfChangedPostgreSqlAsync(database.ConnectionString);
+
+        await Assert.That(catalog.Any(x => x.Contains("b_owner_id_fkey"))).IsTrue();
     }
 
     private static async Task ShouldHoldAsync(ReplayedDirectory directory, string connectionString)

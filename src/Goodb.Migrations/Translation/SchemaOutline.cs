@@ -1,0 +1,81 @@
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Replay;
+
+namespace Goodb.Migrations.Translation;
+
+/// <summary>
+/// What a state says of a database, one thing to a line and in no order, so that two schemas can be compared (031,
+/// "What is compared"). What has no column of its own is not in it.
+/// </summary>
+internal static class SchemaOutline
+{
+    /// <summary>The live schema, and what is kept when the state has it.</summary>
+    public static IReadOnlySet<string> Of(SchemaState state, NamingConvention convention)
+    {
+        var tables = PhysicalLowering.TablesOf(state, [], convention);
+
+        var counted = state.Modules.SelectMany(module =>
+            module
+                .Entities.Where(x => !x.IsTemplate)
+                .SelectMany(entity =>
+                    entity
+                        .Properties.Where(x => x.IsConcurrency)
+                        .Select(x => $"@concurrency {module.ModuleName}.{entity.Name}.{x.Name}")
+                )
+        );
+
+        return new SortedSet<string>(
+            state
+                .Modules.Select(x => $"module {x.ModuleName}")
+                .Concat(counted)
+                .Concat(state.Entities.Select(x => $"kept entity {x.Module}.{x.Entity.Name}"))
+                .Concat(state.Columns.Select(x => $"kept member {x.Module}.{x.Entity}.{x.Member}"))
+                .Concat(tables.SelectMany(LinesOf)),
+            StringComparer.Ordinal
+        );
+    }
+
+    /// <summary>What one of the two has and the other has not.</summary>
+    /// <param name="expected">The outline that is meant.</param>
+    /// <param name="actual">The outline that is there.</param>
+    public static IReadOnlyList<string> Differences(
+        IReadOnlySet<string> expected,
+        IReadOnlySet<string> actual
+    ) =>
+        [
+            .. expected.Where(x => !actual.Contains(x)).Select(x => "lacks " + x),
+            .. actual.Where(x => !expected.Contains(x)).Select(x => "has " + x),
+        ];
+
+    private static IEnumerable<string> LinesOf(PhysicalTable table)
+    {
+        var entity = table.Declared.Entity;
+
+        yield return $"entity {entity}, table {table.Table.Schema}.{table.Table.Name}";
+
+        foreach (var (member, column) in table.Columns)
+        {
+            var optionality = column.NotNull ? "required" : "optional";
+
+            yield return $"member {entity}.{member}: column {column.Name}, {column.DslType}, {optionality}, "
+                + $"default {column.Default ?? "none"}{(column.IsGenerated ? ", generated" : "")}";
+        }
+
+        // As the database is told it, which has its name, its columns and what it says.
+        foreach (var constraint in table.Constraints)
+        {
+            var alone = new CreateTableStatement(table.Table, [], [constraint]);
+
+            yield return $"constraint of {entity}: {PostgreSqlRenderer.Instance.Render(alone)}";
+        }
+
+        foreach (var key in table.ForeignKeys)
+        {
+            var (name, column, target, referenced) = key.Definition;
+
+            yield return $"foreign key of {entity}: {name}, {column} to {target.Schema}.{target.Name}.{referenced}";
+        }
+    }
+}

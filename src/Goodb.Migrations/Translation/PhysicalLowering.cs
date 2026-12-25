@@ -157,7 +157,13 @@ internal static class PhysicalLowering
             }
         }
 
-        var declared = lowered with { Columns = columns, ForeignKeys = null };
+        var declared = lowered with
+        {
+            Columns = columns,
+            ForeignKeys = null,
+            Entity = $"{entity.Module}.{model.Name}",
+        };
+
         var constraints = DerivedNames.Kept(declared).ToList();
         var physical = columns.Select(x => new PhysicalColumn(x.Member!, x)).ToList();
 

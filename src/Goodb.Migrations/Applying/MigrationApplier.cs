@@ -7,7 +7,11 @@ namespace Goodb.Migrations.Applying;
 /// <summary>What an apply did.</summary>
 /// <param name="Applied">The migrations it applied, in order.</param>
 /// <param name="Refusal">Why it stopped before the last one, or null.</param>
-internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefusal? Refusal);
+internal sealed record ApplyReport(IReadOnlyList<string> Applied, MigrationRefusal? Refusal)
+{
+    /// <summary>What was said before they ran.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 /// <summary>
 /// Applies to a PostgreSQL database the migrations that its history does not have, in order, each in a transaction
@@ -22,18 +26,19 @@ internal sealed class MigrationApplier(
 {
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
 
-    /// <param name="sequence">Every migration of the directory.</param>
+    /// <param name="source">The migrations of the directory.</param>
     /// <param name="allowDestructive">Whether a migration that drops something may run.</param>
     /// <param name="onApplied">Told each migration once it is committed, so that it is known when a later one throws.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="MigrationCanceledException">Cancelled in a migration without a transaction.</exception>
     public async ValueTask<ApplyReport> ApplyAsync(
-        MigrationSequence sequence,
+        IMigrationSource source,
         bool allowDestructive = false,
         Action<string>? onApplied = null,
         CancellationToken cancellationToken = default
     )
     {
+        var sequence = source.Sequence;
         var applied = new List<string>();
         var clash = MigrationRefusal.InTheSchemaOfTheHistory(sequence.Migrations, _historySchema);
 
@@ -52,21 +57,36 @@ internal sealed class MigrationApplier(
             .ReadAsync(held.Session, cancellationToken)
             .ConfigureAwait(false);
 
-        var refusal = reading.Refusal ?? Disagreement(sequence, reading.Records);
+        var refusal = reading.Refusal ?? Disagreements(sequence, reading.Records).FirstOrDefault();
 
         if (refusal is not null)
         {
             return new ApplyReport(applied, refusal);
         }
 
-        var recorded = reading.Records.Select(x => x.Name).ToHashSet();
-        var pending = sequence.Migrations.Where(x => !recorded.Contains(x.File.Name)).ToList();
+        var plan = source.PendingAfter(reading.Records);
+
+        if (plan.Refusal is not null)
+        {
+            return new ApplyReport(applied, plan.Refusal);
+        }
+
+        var pending = plan.Migrations;
+        IReadOnlyList<string> warnings = [.. plan.Warnings, .. pending.SelectMany(x => x.Notes)];
 
         foreach (var migration in pending)
         {
-            if (migration.Drops.Count > 0 && !allowDestructive)
+            var barred =
+                migration.Unwritable
+                ?? (
+                    migration.Drops.Count > 0 && !allowDestructive
+                        ? MigrationRefusal.Destructive(migration)
+                        : null
+                );
+
+            if (barred is not null)
             {
-                return new ApplyReport(applied, MigrationRefusal.Destructive(migration));
+                return new ApplyReport(applied, barred) { Warnings = warnings };
             }
 
             var run = new MigrationRun(held, history, migration, applied, toolVersion);
@@ -74,7 +94,7 @@ internal sealed class MigrationApplier(
 
             if (outcome.Refusal is not null)
             {
-                return new ApplyReport(applied, outcome.Refusal);
+                return new ApplyReport(applied, outcome.Refusal) { Warnings = warnings };
             }
 
             if (outcome.Lost is { } unanswered)
@@ -93,7 +113,7 @@ internal sealed class MigrationApplier(
                         applied
                     );
 
-                    return new ApplyReport(applied, notKnown);
+                    return new ApplyReport(applied, notKnown) { Warnings = warnings };
                 }
             }
 
@@ -105,11 +125,11 @@ internal sealed class MigrationApplier(
             {
                 var rest = MigrationRefusal.AppliedUnanswered(migration, lost.Failure);
 
-                return new ApplyReport(applied, rest);
+                return new ApplyReport(applied, rest) { Warnings = warnings };
             }
         }
 
-        return new ApplyReport(applied, null);
+        return new ApplyReport(applied, null) { Warnings = warnings };
     }
 
     // With a new connection, and not with the token of the call: the run is over, and this says how it ended.
@@ -139,8 +159,11 @@ internal sealed class MigrationApplier(
         }
     }
 
-    // An applied migration has to have its file, with the content it was applied with.
-    private static MigrationRefusal? Disagreement(
+    /// <summary>
+    /// What the history and the files disagree on (<c>ORM240</c>, <c>ORM241</c>): an applied migration has to have its
+    /// file, with the content it was applied with.
+    /// </summary>
+    public static IEnumerable<MigrationRefusal> Disagreements(
         MigrationSequence sequence,
         IReadOnlyList<HistoryRecord> records
     )
@@ -151,23 +174,20 @@ internal sealed class MigrationApplier(
         {
             if (!byName.TryGetValue(record.Name, out var migration))
             {
-                return MigrationRefusal.Of(
+                yield return MigrationRefusal.Of(
                     DiagnosticDescriptors.AppliedMigrationWithoutFile,
                     record.Name,
                     WhereItWent(sequence, records, record)
                 );
             }
-
-            if (migration.Hash != record.Hash)
+            else if (migration.Hash != record.Hash)
             {
-                return MigrationRefusal.Of(
+                yield return MigrationRefusal.Of(
                     DiagnosticDescriptors.AppliedMigrationChanged,
                     record.Name
                 );
             }
         }
-
-        return null;
     }
 
     private static string WhereItWent(

@@ -1,0 +1,269 @@
+using Goodb.Abstractions.Providers;
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Recording;
+using Goodb.Migrations.Status;
+using Goodb.Migrations.Translation;
+using Goodb.Provider.PostgreSql;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+using static Goodb.Providers.ConformanceTests.LanguageMigrations;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>031, piece G: the order of a database, <c>status</c>, <c>baseline</c>, <c>mark</c> and <c>script</c>.</summary>
+public sealed class MigrationCommandConformanceTests
+{
+    private const string Base =
+        "create module app; create entity app.C { @primary id: Int; x: Int?; }";
+
+    private const string Tidy = "alter entity app.C { drop x; }";
+    private const string AddX = "alter entity app.C { add x: String?; }";
+    private const string AddA = "alter entity app.C { add a: Int?; }";
+    private const string AddB = "alter entity app.C { add b: Int?; }";
+    private const string Run = "sql(postgres) { SELECT 1 }";
+
+    private const string Schema = "module app; entity C { @primary id: Int; x: Int?; }";
+
+    [Test]
+    public async Task An_order_of_a_database_that_does_not_replay_runs_nothing()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(database.DataSource, "1");
+
+        await applier.ApplyAsync(
+            Directory(("base", Base), ("add_x", "alter entity app.C { add y: Int?; }"))
+        );
+
+        // After a rebase, 'free_y' comes before it, and makes the room that it needs.
+        var rebased = Directory(
+            ("base", Base),
+            ("free_y", "alter entity app.C { rename x to y; }\nalter entity app.C { drop y; }"),
+            ("add_x", "alter entity app.C { add y: Int?; }")
+        );
+
+        var report = await applier.ApplyAsync(rebased, allowDestructive: true);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM242");
+        await Assert.That(report.Refusal!.Message).Contains("add_x before free_y");
+        await Assert.That(report.Applied).IsEmpty();
+
+        var status = await new MigrationStatusReader(rebased).ReadAsync(database.DataSource, null);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.Pending | Standing.Diverged);
+        await Assert.That(status.Divergences[0].Code).IsEqualTo("ORM242");
+    }
+
+    [Test]
+    public async Task Sql_that_runs_in_another_order_than_the_files_is_warned_about()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var applier = new MigrationApplier(database.DataSource, "1");
+        await applier.ApplyAsync(Directory(("base", Base), ("add_b", AddB)));
+
+        var rebased = Directory(("base", Base), ("add_a", $"{AddA}\n{Run}"), ("add_b", AddB));
+
+        var report = await applier.ApplyAsync(rebased);
+
+        await Assert.That(report.Refusal).IsNull();
+        await Assert.That(report.Applied).IsEquivalentTo(["0002_add_a"]);
+        await Assert.That(report.Warnings).Count().IsEqualTo(1);
+        await Assert.That(report.Warnings[0]).Contains("0002_add_a has 'sql'");
+    }
+
+    [Test]
+    public async Task A_migration_without_sql_for_postgresql_is_refused_in_its_turn()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var directory = Directory(
+            ("base", Base),
+            (
+                "only_sqlite",
+                "declare { alter entity app.C { add a: Int?; } } run { sql(sqlite) { SELECT 1 } }"
+            )
+        );
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM243");
+        await Assert.That(report.Applied).IsEquivalentTo(["0001_base"]);
+        await Assert
+            .That(MigrationScript.Write(directory.Sequence, "1").Refusal?.Code)
+            .IsEqualTo("ORM243");
+    }
+
+    [Test]
+    public async Task A_block_for_sqlite_alone_is_said_not_to_run()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var directory = Directory(("base", Base), ("other", "sql(sqlite) { SELECT 1 }"));
+
+        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+
+        await Assert.That(report.Refusal).IsNull();
+        await Assert.That(report.Warnings).Count().IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Status_creates_nothing_and_tells_what_is_pending()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var reader = new MigrationStatusReader(Directory(("base", Base), ("add_a", AddA)));
+
+        var status = await reader.ReadAsync(database.DataSource, null);
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.Pending);
+        await Assert.That(status.Pending).IsEquivalentTo(["0001_base", "0002_add_a"]);
+        await Assert.That(status.IsDriftLookedAt).IsFalse();
+
+        await Assert
+            .That(await CountOfSchemasAsync(database.ConnectionString, "goodb"))
+            .IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Status_answers_while_an_apply_holds_the_lock()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var directory = Directory(("base", Base));
+        await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+        await using var held = await DatabaseLock.TakeAsync(database.DataSource, default);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var status = await new MigrationStatusReader(directory).ReadAsync(
+            database.DataSource,
+            null,
+            limit.Token
+        );
+
+        await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
+    }
+
+    [Test]
+    public async Task Status_tells_each_of_what_holds()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        await new MigrationApplier(database.DataSource, "1").ApplyAsync(Directory(("base", Base)));
+
+        // The applied file was changed, one more is pending, and the project has neither change.
+        var changed = Directory(
+            ("base", "create module app; create entity app.C { @primary id: Int; x: Long?; }"),
+            ("add_a", AddA),
+            ("keep_x", "alter entity app.C { keep x; }")
+        );
+
+        var status = await new MigrationStatusReader(changed).ReadAsync(
+            database.DataSource,
+            ProjectOf(Schema)
+        );
+
+        await Assert
+            .That(status.Standing)
+            .IsEqualTo(Standing.Pending | Standing.Drift | Standing.Diverged);
+
+        await Assert.That(status.Divergences[0].Code).IsEqualTo("ORM240");
+        await Assert.That(status.Drift.Any(x => x.Contains("app.C.a"))).IsTrue();
+        await Assert.That(status.Kept).Count().IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task A_project_with_the_schema_of_the_files_has_no_drift()
+    {
+        var status = await new MigrationStatusReader(Directory(("base", Base))).ReadAsync(
+            null,
+            ProjectOf(Schema)
+        );
+
+        await Assert.That(string.Join('\n', status.Drift)).IsEqualTo(string.Empty);
+        await Assert.That(status.IsDriftLookedAt).IsTrue();
+        await Assert.That(status.IsDatabaseLookedAt).IsFalse();
+    }
+
+    [Test]
+    public async Task A_baseline_records_what_a_database_has_and_runs_nothing()
+    {
+        var directory = Directory(("base", Base), ("add_a", AddA));
+
+        await using var created = await CreatedAsync(
+            Directory(("base", Base)).InFileOrder.Replay.Final
+        );
+
+        await using var source = GoodbPostgres.CreateDataSource(created.ConnectionString);
+        var recorder = new MigrationRecorder(directory, source, "1");
+
+        var report = await recorder.BaselineAsync();
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+        await Assert.That(report.Migrations).IsEquivalentTo(["0001_base"]);
+        await Assert.That((await recorder.BaselineAsync()).Refusal?.Code).IsEqualTo("ORM250");
+
+        var applied = await new MigrationApplier(source, "1").ApplyAsync(directory);
+
+        await Assert.That(applied.Applied).IsEquivalentTo(["0002_add_a"]);
+    }
+
+    [Test]
+    public async Task A_baseline_over_a_database_that_lacks_a_column_records_nothing()
+    {
+        var directory = Directory(("base", Base), ("add_a", AddA));
+
+        await using var created = await CreatedAsync(
+            Directory(("base", Base)).InFileOrder.Replay.Final
+        );
+
+        await using var source = GoodbPostgres.CreateDataSource(created.ConnectionString);
+
+        var report = await new MigrationRecorder(directory, source, "1").BaselineAsync(through: 2);
+
+        await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
+        await Assert.That(report.Refusal!.Message).Contains("column \"a\" of \"app\".\"c\"");
+
+        await Assert
+            .That(await CountOfSchemasAsync(created.ConnectionString, "goodb"))
+            .IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task A_mark_records_and_forgets_without_running()
+    {
+        await using var database = await AppliedDatabase.CreateAsync();
+        var directory = Directory(("base", Base), ("add_a", AddA));
+        var recorder = new MigrationRecorder(directory, database.DataSource, "1");
+        var reader = new MigrationStatusReader(directory);
+
+        await Assert.That((await recorder.MarkAppliedAsync("1")).Refusal).IsNull();
+        await Assert
+            .That((await recorder.MarkAppliedAsync("base")).Refusal?.Code)
+            .IsEqualTo("ORM250");
+
+        var marked = await reader.ReadAsync(database.DataSource, null);
+
+        await Assert.That(marked.Pending).IsEquivalentTo(["0002_add_a"]);
+        await Assert.That((await recorder.ForgetAsync("0001_base")).Refusal).IsNull();
+        await Assert.That((await recorder.ForgetAsync("base")).Refusal?.Code).IsEqualTo("ORM250");
+
+        // A record whose file is gone is forgotten by its name.
+        await recorder.MarkAppliedAsync("add_a");
+
+        var without = new MigrationRecorder(Directory(("base", Base)), database.DataSource, "1");
+
+        await Assert.That((await without.ForgetAsync("add_a")).Refusal).IsNull();
+    }
+
+    private static IReadOnlyList<SchemaModel> ProjectOf(string schema) =>
+        SchemaReader.ReadAll([("app.goql", schema)], NamingConvention.SnakeCase);
+
+    private static async Task<long> CountOfSchemasAsync(string connectionString, string name)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT count(*) FROM pg_namespace WHERE nspname = '{name}'";
+
+        return (long)(await command.ExecuteScalarAsync())!;
+    }
+}
