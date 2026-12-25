@@ -40,6 +40,7 @@ public sealed class ReturningNoRowTests
         await Assert.That(generated).Contains("ValueTask<int?> One(");
         await Assert.That(generated).Contains("QuerySingleOrDefaultAsync");
         await Assert.That(generated).DoesNotContain("ExecuteCommandAsync");
+
         await Assert
             .That(GeneratedCodeCompilation.Errors($"{Schema}\n{source}", string.Empty))
             .IsEmpty();
@@ -76,6 +77,7 @@ public sealed class ReturningNoRowTests
         var diagnostics = Driver(unit).Diagnostics;
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM150"]);
+
         await Assert
             .That(diagnostics[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture))
             .Contains("returning { i.note }");
