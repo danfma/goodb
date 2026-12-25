@@ -404,14 +404,9 @@ static bool skip_trivia(TSLexer *lexer) {
   }
 }
 
-// Whether 'sql' and the '{' or '(' of a block come next. The token is empty: what is read here is read again.
-static bool is_before_sql_block(TSLexer *lexer) {
-  lexer->mark_end(lexer);
-  if (!skip_trivia(lexer)) {
-    return false;
-  }
-
-  for (const char *c = "sql"; *c != '\0'; c++) {
+// Whether the word ahead is the given one, which is consumed as far as it is.
+static bool skip_word(TSLexer *lexer, const char *word) {
+  for (const char *c = word; *c != '\0'; c++) {
     if (lexer->lookahead != *c) {
       return false;
     }
@@ -419,11 +414,26 @@ static bool is_before_sql_block(TSLexer *lexer) {
     lexer->advance(lexer, false);
   }
 
-  if (is_name_character(lexer->lookahead)) {
+  return !is_name_character(lexer->lookahead);
+}
+
+// Whether 'sql' and what a block has in front of its body come next: '{', '(', ',' or the name of a database. The token
+// is empty: what is read here is read again.
+static bool is_before_sql_block(TSLexer *lexer) {
+  lexer->mark_end(lexer);
+  if (!skip_trivia(lexer)) {
     return false;
   }
 
-  return skip_trivia(lexer) && (lexer->lookahead == '{' || lexer->lookahead == '(');
+  if (!skip_word(lexer, "sql") || !skip_trivia(lexer)) {
+    return false;
+  }
+
+  if (lexer->lookahead == '{' || lexer->lookahead == '(' || lexer->lookahead == ',') {
+    return true;
+  }
+
+  return skip_word(lexer, lexer->lookahead == 'p' ? "postgres" : "sqlite");
 }
 
 void *tree_sitter_goodbql_migration_external_scanner_create(void) { return NULL; }

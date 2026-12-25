@@ -57,7 +57,7 @@
     },
     "sql-sqlite": {
       "name": "meta.block.sql.goodbql",
-      "begin": "(?<![.\\w])sql\\b(?=\\s*\\(\\s*sqlite\\s*\\))",
+      "begin": "(?<![.\\w])sql\\b(?=[\\s(,]*sqlite\\b[\\s(,]*[){])",
       "beginCaptures": {
         "0": {
           "name": "keyword.control.goodbql"
@@ -96,7 +96,7 @@
     },
     "sql-postgres": {
       "name": "meta.block.sql.goodbql",
-      "begin": "(?<![.\\w])sql\\b(?=\\s*(?:\\(|\\{|#|//|/\\*|$))",
+      "begin": "(?<![.\\w])sql\\b(?=\\s*(?:\\(|\\{|,|(?:postgres|sqlite)\\b|#|//|/\\*|$))",
       "beginCaptures": {
         "0": {
           "name": "keyword.control.goodbql"

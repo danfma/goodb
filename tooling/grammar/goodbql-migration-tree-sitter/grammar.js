@@ -4,14 +4,43 @@
 // parser of the compiler (MigrationParser), which is what decides.
 const goodbql = require('../goodbql-tree-sitter/grammar.js');
 
-const DIALECTS = $ => [
-  // The databases named in front of the block, and the external token that finds its end by their rules.
-  [[], $._sql_body],
-  [['postgres'], $._sql_body_postgres],
-  [['sqlite'], $._sql_body_sqlite],
-  [['postgres', 'sqlite'], $._sql_body],
-  [['sqlite', 'postgres'], $._sql_body],
+// What stands between 'sql' and the '{' of a block, as SqlBlockHeader of the compiler reads it. 'sql', 'sql(postgres)' and
+// the rest are what is meant; any run of '(', ',' and names of databases opens a body too, so that one with a parenthesis
+// left out is still read as SQL, and the compiler reports it. A ')' only closes the '(' that follows 'sql'.
+// The databases named so far say by whose rules the body ends: by state, the external token of the body and the state
+// after one more name.
+const NAMED = {
+  none: { body: '_sql_body', postgres: 'postgres', sqlite: 'sqlite' },
+  postgres: { body: '_sql_body_postgres', postgres: 'postgres', sqlite: 'both' },
+  sqlite: { body: '_sql_body_sqlite', postgres: 'both', sqlite: 'sqlite' },
+  both: { body: '_sql_body', postgres: 'both', sqlite: 'both' },
+};
+
+const block = ($, named) => [
+  '{',
+  optional(field('body', alias($[NAMED[named].body], $.sql_body))),
+  '}',
+  optional(';'),
 ];
+
+// One more name of a database, and the state it leads to.
+const names = ($, named, suffix) => ['postgres', 'sqlite']
+  .map(name => seq(alias(name, $.dialect), $[`_sql_${NAMED[named][name]}${suffix}`]));
+
+// '_sql_x_open' is after 'sql(', where a ')' may still close the list; '_sql_x' is where none may.
+const headerRules = () => Object.fromEntries(Object.keys(NAMED).flatMap(named => [
+  [`_sql_${named}_open`, $ => choice(
+    seq(optional(')'), ...block($, named)),
+    seq(',', $[`_sql_${named}_open`]),
+    seq('(', $[`_sql_${named}`]),
+    ...names($, named, '_open'),
+  )],
+  [`_sql_${named}`, $ => choice(
+    seq(...block($, named)),
+    seq(choice('(', ','), $[`_sql_${named}`]),
+    ...names($, named, ''),
+  )],
+]));
 
 module.exports = grammar(goodbql, {
   name: 'goodbql_migration',
@@ -129,18 +158,14 @@ module.exports = grammar(goodbql, {
     todo_statement: $ => seq('todo', $._end),
 
     // `sql { … }`, `sql(postgres) { … }` and `sql(sqlite) { … }`.
-    sql_block: $ => choice(...DIALECTS($).map(([dialects, body]) => seq(
-      'sql',
-      ...(dialects.length === 0 ? [] : [
-        '(',
-        ...dialects.flatMap((name, i) => [...(i === 0 ? [] : [',']), alias(name, $.dialect)]),
-        ')',
-      ]),
-      '{',
-      optional(field('body', alias(body, $.sql_body))),
-      '}',
-      optional(';'),
-    ))),
+    sql_block: $ => seq('sql', choice(
+      seq(...block($, 'none')),
+      seq('(', $._sql_none_open),
+      seq(',', $._sql_none),
+      ...names($, 'none', ''),
+    )),
+
+    ...headerRules(),
 
     // Name := [ module "." ] identifier
     entity_name: $ => seq(

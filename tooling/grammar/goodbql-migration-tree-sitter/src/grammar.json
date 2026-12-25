@@ -2845,14 +2845,144 @@
       ]
     },
     "sql_block": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "sql"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "{"
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "FIELD",
+                      "name": "body",
+                      "content": {
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_sql_body"
+                        },
+                        "named": true,
+                        "value": "sql_body"
+                      }
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                },
+                {
+                  "type": "STRING",
+                  "value": "}"
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "STRING",
+                      "value": ";"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_sql_none_open"
+                }
+              ]
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ","
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_sql_none"
+                }
+              ]
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "postgres"
+                  },
+                  "named": true,
+                  "value": "dialect"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_sql_postgres"
+                }
+              ]
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "sqlite"
+                  },
+                  "named": true,
+                  "value": "dialect"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_sql_sqlite"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "_sql_none_open": {
       "type": "CHOICE",
       "members": [
         {
           "type": "SEQ",
           "members": [
             {
-              "type": "STRING",
-              "value": "sql"
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ")"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
             },
             {
               "type": "STRING",
@@ -2902,12 +3032,30 @@
           "members": [
             {
               "type": "STRING",
-              "value": "sql"
+              "value": ","
             },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_none_open"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "STRING",
               "value": "("
             },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_none"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "ALIAS",
               "content": {
@@ -2918,8 +3066,157 @@
               "value": "dialect"
             },
             {
+              "type": "SYMBOL",
+              "name": "_sql_postgres_open"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "sqlite"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_sqlite_open"
+            }
+          ]
+        }
+      ]
+    },
+    "_sql_none": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
               "type": "STRING",
-              "value": ")"
+              "value": "{"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "body",
+                  "content": {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_sql_body"
+                    },
+                    "named": true,
+                    "value": "sql_body"
+                  }
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": "}"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ";"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "STRING",
+                  "value": ","
+                }
+              ]
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_none"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "postgres"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_postgres"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "sqlite"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_sqlite"
+            }
+          ]
+        }
+      ]
+    },
+    "_sql_postgres_open": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ")"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
             },
             {
               "type": "STRING",
@@ -2969,12 +3266,48 @@
           "members": [
             {
               "type": "STRING",
-              "value": "sql"
+              "value": ","
             },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_postgres_open"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "STRING",
               "value": "("
             },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_postgres"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "postgres"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_postgres_open"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "ALIAS",
               "content": {
@@ -2985,8 +3318,139 @@
               "value": "dialect"
             },
             {
+              "type": "SYMBOL",
+              "name": "_sql_both_open"
+            }
+          ]
+        }
+      ]
+    },
+    "_sql_postgres": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
               "type": "STRING",
-              "value": ")"
+              "value": "{"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "body",
+                  "content": {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_sql_body_postgres"
+                    },
+                    "named": true,
+                    "value": "sql_body"
+                  }
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": "}"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ";"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "STRING",
+                  "value": ","
+                }
+              ]
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_postgres"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "postgres"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_postgres"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "sqlite"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_both"
+            }
+          ]
+        }
+      ]
+    },
+    "_sql_sqlite_open": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ")"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
             },
             {
               "type": "STRING",
@@ -3036,12 +3500,30 @@
           "members": [
             {
               "type": "STRING",
-              "value": "sql"
+              "value": ","
             },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_sqlite_open"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "STRING",
               "value": "("
             },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_sqlite"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "ALIAS",
               "content": {
@@ -3052,9 +3534,14 @@
               "value": "dialect"
             },
             {
-              "type": "STRING",
-              "value": ","
-            },
+              "type": "SYMBOL",
+              "name": "_sql_both_open"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "ALIAS",
               "content": {
@@ -3065,8 +3552,139 @@
               "value": "dialect"
             },
             {
+              "type": "SYMBOL",
+              "name": "_sql_sqlite_open"
+            }
+          ]
+        }
+      ]
+    },
+    "_sql_sqlite": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
               "type": "STRING",
-              "value": ")"
+              "value": "{"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "body",
+                  "content": {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_sql_body_sqlite"
+                    },
+                    "named": true,
+                    "value": "sql_body"
+                  }
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": "}"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ";"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "STRING",
+                  "value": ","
+                }
+              ]
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_sqlite"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "postgres"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_both"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "sqlite"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_sqlite"
+            }
+          ]
+        }
+      ]
+    },
+    "_sql_both_open": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": ")"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
             },
             {
               "type": "STRING",
@@ -3116,25 +3734,30 @@
           "members": [
             {
               "type": "STRING",
-              "value": "sql"
+              "value": ","
             },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_both_open"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "STRING",
               "value": "("
             },
             {
-              "type": "ALIAS",
-              "content": {
-                "type": "STRING",
-                "value": "sqlite"
-              },
-              "named": true,
-              "value": "dialect"
-            },
-            {
-              "type": "STRING",
-              "value": ","
-            },
+              "type": "SYMBOL",
+              "name": "_sql_both"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "ALIAS",
               "content": {
@@ -3145,9 +3768,37 @@
               "value": "dialect"
             },
             {
-              "type": "STRING",
-              "value": ")"
+              "type": "SYMBOL",
+              "name": "_sql_both_open"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "sqlite"
+              },
+              "named": true,
+              "value": "dialect"
             },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_both_open"
+            }
+          ]
+        }
+      ]
+    },
+    "_sql_both": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
             {
               "type": "STRING",
               "value": "{"
@@ -3188,6 +3839,64 @@
                   "type": "BLANK"
                 }
               ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "STRING",
+                  "value": ","
+                }
+              ]
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_both"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "postgres"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_both"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "sqlite"
+              },
+              "named": true,
+              "value": "dialect"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_sql_both"
             }
           ]
         }
