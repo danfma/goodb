@@ -1859,7 +1859,6 @@ internal sealed partial class UnitParser
     private string? FormerClauseReplacement() =>
         Current.Text switch
         {
-            "orderby" => "order by",
             "limit" => "take",
             "offset" => "skip",
             _ => null,
@@ -1959,7 +1958,13 @@ internal sealed partial class UnitParser
             )
         );
 
-    private void Error(string message) =>
+    private void Error(string message)
+    {
+        if (RefuseJoinedWord())
+        {
+            return;
+        }
+
         _diagnostics.Add(
             new DiagnosticInfo(
                 DiagnosticDescriptors.SyntaxError,
@@ -1967,6 +1972,7 @@ internal sealed partial class UnitParser
                 new EquatableArray<string>([message])
             )
         );
+    }
 
     private DiagnosticInfo Located(
         Microsoft.CodeAnalysis.DiagnosticDescriptor descriptor,
