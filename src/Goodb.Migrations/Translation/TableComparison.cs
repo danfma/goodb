@@ -50,7 +50,17 @@ internal static class TableComparison
             )
             .ToList();
 
-        Move(tables, changes);
+        // The names of indexes in each schema that a table is in, before it moves or after.
+        var indexes = freed
+            .SelectMany(x =>
+                x.Before.Constraints.Where(IsIndex)
+                    .SelectMany(c =>
+                        new[] { (x.Before.Table.Schema, c.Name), (x.After.Table.Schema, c.Name) }
+                    )
+            )
+            .ToHashSet();
+
+        Move(tables, indexes, changes);
 
         var problem = default(string);
 
@@ -134,8 +144,10 @@ internal static class TableComparison
         constraint.Kind is ConstraintIrKind.PrimaryKey or ConstraintIrKind.Unique;
 
     // A table takes a name that another one gives up, or finds its own in the schema it goes to, by way of one aside.
+    // An index is a name of a schema as a table is, so a table does not go to another schema under the name of one.
     private static void Move(
         IReadOnlyList<(TableRef From, TableRef To)> tables,
+        HashSet<(string? Schema, string Name)> indexes,
         OrderedChanges changes
     )
     {
@@ -144,7 +156,8 @@ internal static class TableComparison
             .ToList();
 
         var isInTheWay = moving.Any(x =>
-            tables.Any(y =>
+            (x.From.Schema != x.To.Schema && indexes.Contains((x.To.Schema, x.From.Name)))
+            || tables.Any(y =>
                 y.From != x.From
                 && y.From.Schema == x.To.Schema
                 && (y.From.Name == x.To.Name || y.From.Name == x.From.Name)

@@ -28,12 +28,14 @@ internal static class TableShapeRules
     }
 
     private static IEnumerable<DiagnosticInfo> RepeatedTargets(EntityModel entity) =>
-        entity.Constraints.SelectMany(constraint =>
-            constraint
-                .Targets.GroupBy(x => x, System.StringComparer.Ordinal)
-                .Where(x => x.Count() > 1)
-                .Select(x => Invalid(constraint.Location, $"'{x.Key}' is named more than once"))
-        );
+        entity.Constraints.SelectMany(RepeatedTargets);
+
+    /// <summary>ORM036 for each member that a constraint of an entity names twice: no database takes it.</summary>
+    public static IEnumerable<DiagnosticInfo> RepeatedTargets(ConstraintModel constraint) =>
+        constraint
+            .Targets.GroupBy(x => x, System.StringComparer.Ordinal)
+            .Where(x => x.Count() > 1)
+            .Select(x => Invalid(constraint.Location, $"'{x.Key}' is named more than once"));
 
     private static IEnumerable<DiagnosticInfo> Keys(EntityModel entity)
     {

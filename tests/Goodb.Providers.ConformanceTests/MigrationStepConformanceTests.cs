@@ -407,6 +407,28 @@ public sealed class MigrationStepConformanceTests
         await Assert.That(directory.InFileOrder.Migrations[2].Unwritable!.Code).IsEqualTo("ORM243");
     }
 
+    [Test]
+    public async Task A_check_that_no_longer_types_just_before_a_drop_is_read()
+    {
+        var directory = Directory(
+            "create module app; create entity A { @primary id: Int; }",
+            "alter entity app.A { add @check(id > 0, name: \"y\"); }",
+            "alter entity app.A { alter id: Uuid; }\ndrop entity app.A;"
+        );
+
+        await Assert.That(directory.InFileOrder.Migrations[2].Unwritable!.Code).IsEqualTo("ORM243");
+    }
+
+    [Test]
+    public async Task A_table_leaves_its_name_to_move_to_where_an_index_has_it()
+    {
+        await using var database = await AppliesAsync(
+            "create module m; create module n;",
+            "create entity n.C { @primary id: Int; @unique(name: \"a\") x: Int?; } create entity m.A { @primary id: Int; }",
+            "rename entity m.A to n.D;"
+        );
+    }
+
     private static async Task ShouldHoldAsync(ReplayedDirectory directory, string connectionString)
     {
         var final = directory.InFileOrder.Replay.Final;
