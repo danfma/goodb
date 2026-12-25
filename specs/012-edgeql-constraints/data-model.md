@@ -99,7 +99,7 @@ retained in the model but excluded from table emission.
 | ORM029 | Unknown constraint name |
 | ORM030 | Constraint applied to an incompatible member type (e.g. `max_length` on `int`) |
 | ORM031 | Constraint references a missing member (member-level target / `unique on (…)`) |
-| ORM032 | Duplicate constraint `as` name within a module |
+| ORM032 | Two tables or constraints of one name in the database: in one table, or in one schema for tables, `unique` and `primary` |
 | ORM033 | Unknown / non-scalar base in `scalar … extending <base>` |
 | ORM034 | Inheritance conflict (incompatible member/constraint from two bases) or cycle |
 | ORM035 | Removed legacy modifier syntax used (`… primary;`/`… concurrency;`/`db("…")`) — dedicated descriptor with a migration message pointing to the new form |

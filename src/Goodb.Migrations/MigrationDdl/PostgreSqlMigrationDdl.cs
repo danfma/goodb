@@ -28,11 +28,45 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
     protected override string? AddIfAbsent(string table, string constraint, string addition) =>
         When("NOT EXISTS", table, constraint, addition);
 
+    protected override string? RenderDropConstraint(DropConstraintOperation drop)
+    {
+        var table = QualifyTable(drop.Schema, drop.Table, drop.IsNameExplicit);
+
+        if (drop.IsPrimaryKey)
+        {
+            return OnTheKey(
+                table,
+                "key IS NOT NULL",
+                $"format('ALTER TABLE %s DROP CONSTRAINT %I', {Literal(table)}, key)"
+            );
+        }
+
+        return drop.IsRepeatedUnique
+            ? When(
+                "EXISTS",
+                table,
+                drop.ConstraintName,
+                base.RenderDropConstraint(drop)!,
+                " AND contype = 'u'"
+            )
+            : base.RenderDropConstraint(drop);
+    }
+
     // A database that schema creation gave the shortened name has nothing under the old one. PostgreSQL cuts the old
-    // name here as it did when it created the constraint.
+    // name here as it did when it created the constraint. A key is found by what it is: an earlier version's unique
+    // constraint over the same columns, or a database taken over by a baseline, may have given it another name.
     protected override string? RenderRenameConstraint(RenameConstraintOperation rename)
     {
         var table = QualifyTable(rename.Schema, rename.Table, rename.IsNameExplicit);
+
+        if (rename.IsPrimaryKey)
+        {
+            return OnTheKey(
+                table,
+                $"key <> {Literal(rename.NewName)}::name",
+                $"format('ALTER TABLE %s RENAME CONSTRAINT %I TO %I', {Literal(table)}, key, {Literal(rename.NewName)})"
+            );
+        }
 
         return When(
             "EXISTS",
@@ -41,6 +75,16 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
             $"ALTER TABLE {table} RENAME CONSTRAINT {Quote(rename.ConstraintName)} TO {Quote(rename.NewName)}"
         );
     }
+
+    // Runs the statement, built with the name of the primary key in `key`, where the condition holds.
+    private static string OnTheKey(string table, string condition, string statement) =>
+        "DO $goodb$ DECLARE key name; BEGIN SELECT conname INTO key FROM pg_constraint WHERE conrelid = "
+        + Literal(table)
+        + "::regclass AND contype = 'p'; IF "
+        + condition
+        + " THEN EXECUTE "
+        + statement
+        + "; END IF; END $goodb$";
 
     protected override string RenderRegexConstraint(ConstraintSnapshot constraint) =>
         "CONSTRAINT "
@@ -51,12 +95,20 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
         + Literal(constraint.CheckSql ?? string.Empty)
         + ")";
 
-    private static string When(string test, string table, string constraint, string statement) =>
+    private static string When(
+        string test,
+        string table,
+        string constraint,
+        string statement,
+        string filter = ""
+    ) =>
         $"DO $goodb$ BEGIN IF {test} (SELECT 1 FROM pg_constraint WHERE conname = "
         + Literal(constraint)
         + " AND conrelid = "
         + Literal(table)
-        + "::regclass) THEN "
+        + "::regclass"
+        + filter
+        + ") THEN "
         + statement
         + "; END IF; END $goodb$";
 

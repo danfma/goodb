@@ -61,6 +61,9 @@
   - `DropConstraint` → `ALTER TABLE … DROP CONSTRAINT …` (PostgreSQL); SQLite: dry-run reports unsupported.
   - `RenameConstraint` → `ALTER TABLE … RENAME CONSTRAINT …`, where the old name exists (PostgreSQL); SQLite: unsupported.
     It renames a primary key that keeps its columns, and a constraint recorded under a name longer than 63 bytes.
+  - `isPrimaryKey` on a drop or a rename: PostgreSQL acts on the table's primary key, whatever it is called.
+  - `isRepeatedUnique` on a drop: a `unique` that repeats another constraint over the same columns, dropped only where the
+    database has a unique constraint of that name. It is not destructive. Both are left out of the artifact when false.
   - A `Regex` constraint → `CHECK ("column" ~ 'pattern')` (PostgreSQL); left out on SQLite.
 - A primary key of one column is the same constraint whether the snapshot marks it on the column or lists it: moving it
   between a member and its entity is no change.
