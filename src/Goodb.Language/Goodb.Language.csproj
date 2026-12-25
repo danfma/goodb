@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Goodb.Language.AotSmokeTests" />
     <InternalsVisibleTo Include="Goodb.Language.Tests" />
     <InternalsVisibleTo Include="Goodb.Parity.Tests" />
     <InternalsVisibleTo Include="Goodb.Migrations" />
