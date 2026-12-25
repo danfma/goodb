@@ -426,7 +426,7 @@ step "Migrations that the project does not list"
 project Moving Library "$(package Goodb.Abstractions)$(package Goodb.SourceGeneration)"
 cp "$work/Ledger/schema/ledger.goql" "$work/Moving/schema/moving.goql"
 mkdir -p "$work/Moving/migrations"
-printf 'module ledger;\n' >"$work/Moving/migrations/0001_init.goqm"
+printf 'module ledger;\n' >"$work/Moving/migrations/0001_init.goml"
 
 # fails_with <code> [<arguments>]: the build of Moving fails and says that.
 fails_with() {
@@ -442,17 +442,17 @@ hash() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }
 lock=$work/Moving/migrations/migrations.lock
-printf 'goodb-migrations 1 naming=snake_case\ninit sha256:%s 1\n' "$(hash "$work/Moving/migrations/0001_init.goqm")" >"$lock"
+printf 'goodb-migrations 1 naming=snake_case\ninit sha256:%s 1\n' "$(hash "$work/Moving/migrations/0001_init.goml")" >"$lock"
 # A warning would fail the build: the hash has to be the same.
 build Moving
 
 # Both files listed as well, by relative paths: neither is added a second time.
-listed='<ItemGroup><AdditionalFiles Include="migrations/*.goqm;migrations/migrations.lock" /></ItemGroup>'
+listed='<ItemGroup><AdditionalFiles Include="migrations/*.goml;migrations/migrations.lock" /></ItemGroup>'
 cp "$work/Moving/Moving.csproj" "$work/Moving.csproj.unlisted"
 replace "$work/Moving/Moving.csproj" '</Project>' "$listed</Project>"
 build Moving --no-incremental
 added=$(dotnet msbuild "$work/Moving" -nodeReuse:false -p:Configuration=Release -target:Compile -getItem:AdditionalFiles |
-  grep -cE '"FullPath": ".*(\.goqm|migrations\.lock)"')
+  grep -cE '"FullPath": ".*(\.goml|migrations\.lock)"')
 [[ $added == 2 ]] || fail "the migrations were added $added times"
 cp "$work/Moving.csproj.unlisted" "$work/Moving/Moving.csproj"
 build Moving
@@ -462,7 +462,7 @@ mv "$lock" "$work/lock.away"
 fails_with ORM234
 mv "$work/lock.away" "$lock"
 build Moving
-printf 'module ledger;\n' >"$work/Moving/migrations/0003_later.goqm"
+printf 'module ledger;\n' >"$work/Moving/migrations/0003_later.goml"
 fails_with ORM232
 build Moving -p:GoodbMigrationChecks=false --no-incremental
 

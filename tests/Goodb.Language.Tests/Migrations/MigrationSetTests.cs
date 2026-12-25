@@ -61,7 +61,7 @@ public sealed class MigrationSetTests
         await Assert
             .That(Said(set))
             .IsEqualTo(
-                "ORM231 0002_add_phone.goqm(1,1): 0002_add_email and 0002_add_phone both have number 2. "
+                "ORM231 0002_add_phone.goml(1,1): 0002_add_email and 0002_add_phone both have number 2. "
                     + "Run 'goodb migration rebase'."
             );
     }
@@ -75,8 +75,8 @@ public sealed class MigrationSetTests
             .That(Said(set))
             .IsEqualTo(
                 """
-                ORM232 0002_add_email.goqm(1,1): There is no migration 1: 0002_add_email is the first.
-                ORM232 0004_tidy.goqm(1,1): There is no migration 3: 0002_add_email is followed by 0004_tidy.
+                ORM232 0002_add_email.goml(1,1): There is no migration 1: 0002_add_email is the first.
+                ORM232 0004_tidy.goml(1,1): There is no migration 3: 0002_add_email is followed by 0004_tidy.
                 """
             );
     }
@@ -89,7 +89,7 @@ public sealed class MigrationSetTests
         await Assert
             .That(Said(set))
             .Contains(
-                "ORM233 0002_add_phone.goqm(1,1): 0001_add_phone and 0002_add_phone have one name. "
+                "ORM233 0002_add_phone.goml(1,1): 0001_add_phone and 0002_add_phone have one name. "
                     + "Rename the one that is not applied."
             );
     }
@@ -114,8 +114,8 @@ public sealed class MigrationSetTests
         await Assert
             .That(Said(set))
             .IsEqualTo(
-                $"ORM234 {name}.goqm(1,1): '{name}.goqm' is not the name of a migration, which is its number in at least "
-                    + "four digits, '_' and a name of a-z, 0-9 and '_', such as 0001_create_shop.goqm."
+                $"ORM234 {name}.goml(1,1): '{name}.goml' is not the name of a migration, which is its number in at least "
+                    + "four digits, '_' and a name of a-z, 0-9 and '_', such as 0001_create_shop.goml."
             );
     }
 
@@ -125,7 +125,7 @@ public sealed class MigrationSetTests
         var set = Read(Header, "0001_CreateShop", "0002_tidy");
 
         await Assert.That(set.Diagnostics.Count).IsEqualTo(1);
-        await Assert.That(Said(set)).StartsWith("ORM234 0001_CreateShop.goqm");
+        await Assert.That(Said(set)).StartsWith("ORM234 0001_CreateShop.goml");
     }
 
     [Test]
@@ -146,7 +146,7 @@ public sealed class MigrationSetTests
         await Assert
             .That(Said(set))
             .IsEqualTo(
-                "ORM234 0001_create_shop.goqm(1,1): There is no migrations.lock beside the migrations. "
+                "ORM234 0001_create_shop.goml(1,1): There is no migrations.lock beside the migrations. "
                     + "Restore the file from version control."
             );
     }
@@ -280,7 +280,7 @@ public sealed class MigrationSetTests
     {
         var set = MigrationSet.Read([
             Source("0001_create_shop"),
-            new MigrationDirectoryFile(Folder + "0002_tidy.goqm", "edited"),
+            new MigrationDirectoryFile(Folder + "0002_tidy.goml", "edited"),
             new MigrationDirectoryFile(Folder + "migrations.lock", Locked("create_shop", "tidy")),
         ]);
 
@@ -299,7 +299,7 @@ public sealed class MigrationSetTests
     public async Task Takes_a_checkout_with_other_line_ends_for_the_same_file()
     {
         var set = MigrationSet.Read([
-            new MigrationDirectoryFile(Folder + "0001_tidy.goqm", "\uFEFFtext of tidy\r\n"),
+            new MigrationDirectoryFile(Folder + "0001_tidy.goml", "\uFEFFtext of tidy\r\n"),
             new MigrationDirectoryFile(Folder + "migrations.lock", Locked("tidy")),
         ]);
 
@@ -318,7 +318,7 @@ public sealed class MigrationSetTests
     }
 
     private static MigrationDirectoryFile Source(string name) =>
-        new(Folder + name + ".goqm", $"text of {name[(name.IndexOf('_') + 1)..]}\n");
+        new(Folder + name + ".goml", $"text of {name[(name.IndexOf('_') + 1)..]}\n");
 
     private static string Locked(params string[] names) =>
         Header + string.Concat(names.Select(x => $"{x} {MigrationHash.Of($"text of {x}\n")} 1\n"));

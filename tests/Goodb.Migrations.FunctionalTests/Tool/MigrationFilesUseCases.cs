@@ -1,7 +1,7 @@
 namespace Goodb.Migrations.FunctionalTests.Tool;
 
 /// <summary>
-/// The commands, which still work with the JSON artifacts, on a project that the migration language has reached
+/// The commands, which still work with the JSON artifacts, on a project that the Goodb Migration Language has reached
 /// (specs/031, piece E).
 /// </summary>
 [NotInParallel]
@@ -56,7 +56,7 @@ public sealed class MigrationFilesUseCases
             $"""<Project><Import Project="{targets}" /></Project>"""
         );
 
-        solution.Write("App/migrations/not_numbered.goqm", "module planner;\n");
+        solution.Write("App/migrations/not_numbered.goml", "module planner;\n");
 
         var build = await ProcessRun.StartAsync(
             "dotnet",

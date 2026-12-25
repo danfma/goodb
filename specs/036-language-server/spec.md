@@ -45,7 +45,7 @@ everything about the files of a project. The server, completion, hover, definiti
   what is known of it: its module, its schema and its units, and the diagnostics located in it. A file given twice by two
   paths is read once, as the build reads it.
 - **FR-005a**: A caller may give up: the token is looked at between files and between units.
-- **FR-006**: It reads no disk. Migrations (`.goqm`) and `migrations.lock` are not part of it: their rules are already in
+- **FR-006**: It reads no disk. Migrations (`.goml`) and `migrations.lock` are not part of it: their rules are already in
   the library, behind `MigrationSet` and `MigrationReplay`.
 - **FR-007**: A file with a syntax error still has judged every unit that the parser kept. Not generating code for such a
   file is a decision of the generator, and stays as it was: it reports the syntax errors of the file and nothing about its

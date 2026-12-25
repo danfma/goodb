@@ -48,7 +48,7 @@ internal sealed class CreateRounds
         var replay = MigrationReplay.Run(
             [
                 .. _migrations.Select(
-                    (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m.goqm", x)
+                    (x, i) => MigrationParser.Parse($"migrations/{i + 1:D4}_m.goml", x)
                 ),
             ],
             NamingConvention.SnakeCase

@@ -1,5 +1,5 @@
 # Every statement of a migration (031), for the validation of the grammar. The compiler's parser takes this file
-# without a diagnostic. A statement that needs a migration without a transaction is in without-transaction.goqm.
+# without a diagnostic. A statement that needs a migration without a transaction is in without-transaction.goml.
 module app;
 
 create module app;

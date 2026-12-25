@@ -17,7 +17,7 @@ public sealed class SpecificationExampleTests
     {
         var file = Parse(
             """
-            # migrations/0002_add_email.goqm
+            # migrations/0002_add_email.goml
             module app;
 
             alter entity Customer {

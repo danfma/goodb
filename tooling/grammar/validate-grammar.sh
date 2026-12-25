@@ -59,7 +59,7 @@ same() {
 same goodbql-tree-sitter/src/highlights.scm ../zed-goodbql/languages/goodbql/highlights.scm
 
 for query in highlights injections; do
-  same "goodbql-migration-tree-sitter/src/$query.scm" "../zed-goodbql/languages/goodbql-migration/$query.scm"
+  same "goml-tree-sitter/src/$query.scm" "../zed-goodbql/languages/goml/$query.scm"
 done
 
 # A query file stands alone, so that of migrations repeats how the names of a '@check' are captured.
@@ -67,7 +67,7 @@ of_checks() {
   grep '^(argument (expression ' "$1/src/highlights.scm" || fail "$1 has no rule for the names of a '@check'"
 }
 
-[ "$(of_checks goodbql-tree-sitter)" = "$(of_checks goodbql-migration-tree-sitter)" ] \
+[ "$(of_checks goodbql-tree-sitter)" = "$(of_checks goml-tree-sitter)" ] \
   || fail "the queries of the names of a '@check' differ between schemas and migrations"
 
 echo "✓ the extensions have the grammars and queries of this folder"
@@ -78,7 +78,7 @@ if command -v jq >/dev/null 2>&1; then
     # '-e' fails on a rule that is not there, which would otherwise be the same nothing in both.
     of_schemas="$(jq -ecS --arg rule "$rule" '.repository[$rule]' goodbql-textmate/goodbql.tmLanguage.json)" \
       || fail "the TextMate rule '$rule' is not in the grammar of schemas"
-    [ "$of_schemas" = "$(jq -cS --arg rule "$rule" '.repository[$rule]' goodbql-textmate/goodbql-migration.tmLanguage.json)" ] \
+    [ "$of_schemas" = "$(jq -cS --arg rule "$rule" '.repository[$rule]' goodbql-textmate/goml.tmLanguage.json)" ] \
       || fail "the TextMate rule '$rule' differs between schemas and migrations"
   done
 
@@ -86,7 +86,7 @@ if command -v jq >/dev/null 2>&1; then
 fi
 
 # 2. Each tree-sitter grammar.js must look like a grammar definition.
-for grammar in goodbql-tree-sitter goodbql-migration-tree-sitter; do
+for grammar in goodbql-tree-sitter goml-tree-sitter; do
   [ -f "$grammar/grammar.js" ] || fail "$grammar/grammar.js not found"
   grep -q "module.exports = grammar" "$grammar/grammar.js" \
     && echo "✓ $grammar/grammar.js looks like a valid grammar definition" \
@@ -94,8 +94,8 @@ for grammar in goodbql-tree-sitter goodbql-migration-tree-sitter; do
 done
 
 # 3. Edge-case fixtures must exist (spec.md Edge Cases: escaped/raw strings, special chars).
-for fx in fixtures/edge-cases.goql fixtures/queries-026.goql fixtures/migration.goqm fixtures/without-transaction.goqm \
-  fixtures/quoting.goqm fixtures/recovery.goqm; do
+for fx in fixtures/edge-cases.goql fixtures/queries-026.goql fixtures/migration.goml fixtures/without-transaction.goml \
+  fixtures/quoting.goml fixtures/recovery.goml; do
   [ -f "$fx" ] && echo "✓ fixture present: $fx" || fail "missing fixture: $fx"
 done
 
@@ -103,7 +103,7 @@ done
 # listed once, beside the tests of the compiler, and the corpus of this grammar is made from that list.
 if command -v jq >/dev/null 2>&1; then
   cases="$REPO_ROOT/tests/Goodb.Language.Tests/Migrations/sql-block-cases.json"
-  corpus=goodbql-migration-tree-sitter/test/corpus/sql_block_cases.txt
+  corpus=goml-tree-sitter/test/corpus/sql_block_cases.txt
   generated="$scratch/sql_block_cases.txt"
 
   # A body that does not end at the '}' written after it leaves an error behind, and so does one that is not closed.
@@ -200,34 +200,34 @@ if command -v tree-sitter >/dev/null 2>&1; then
 
   # Migrations (031). The grammar extends that of schemas and has a scanner of its own for the body of 'sql'.
   # A change of the grammar of schemas changes its parser too.
-  generate_parser goodbql-migration-tree-sitter
+  generate_parser goml-tree-sitter
 
   # The corpus holds where 'sql' blocks end and what a migration is read as; the highlight tests, what is highlighted
   # again after a mistake and which words are names.
-  ( cd goodbql-migration-tree-sitter && tree-sitter test >/dev/null 2>&1 ) \
+  ( cd goml-tree-sitter && tree-sitter test >/dev/null 2>&1 ) \
     && echo "  ✓ migration corpus and highlight tests passed" \
-    || fail "migration tests failed (run 'tree-sitter test' in goodbql-migration-tree-sitter)"
+    || fail "migration tests failed (run 'tree-sitter test' in goml-tree-sitter)"
 
   parse_migration() {
-    ( cd goodbql-migration-tree-sitter && tree-sitter parse "$1" >/dev/null 2>&1 )
+    ( cd goml-tree-sitter && tree-sitter parse "$1" >/dev/null 2>&1 )
   }
 
   # Every migration of the repository. The one of the mistakes has to have them, and no other any.
   migrations=0
 
   while IFS= read -r -d '' source; do
-    if [ "$source" = tooling/grammar/fixtures/recovery.goqm ]; then
+    if [ "$source" = tooling/grammar/fixtures/recovery.goml ]; then
       ! parse_migration "$REPO_ROOT/$source" || fail "no parse error in $source, which holds mistakes"
     else
       parse_migration "$REPO_ROOT/$source" && echo "  ✓ parsed: $source" || fail "parse errors in $source"
     fi
 
     migrations=$((migrations + 1))
-  done < <(git -C "$REPO_ROOT" ls-files -z '*.goqm' ':!:tooling/grammar/*/test/*')
+  done < <(git -C "$REPO_ROOT" ls-files -z '*.goml' ':!:tooling/grammar/*/test/*')
 
-  [ "$migrations" -gt 0 ] || fail "no .goqm file was found in the repository"
+  [ "$migrations" -gt 0 ] || fail "no .goml file was found in the repository"
 
-  big="$scratch/big.goqm"
+  big="$scratch/big.goml"
   {
     echo "module big;"
     for i in $(seq 1 2000); do
@@ -238,12 +238,12 @@ if command -v tree-sitter >/dev/null 2>&1; then
     && echo "  ✓ parsed large generated migration (2000 entities and sql blocks) without errors" \
     || fail "parse errors in large generated migration"
 
-  ( cd goodbql-migration-tree-sitter && tree-sitter query src/injections.scm \
-      "$GRAMMAR_DIR/fixtures/quoting.goqm" >/dev/null 2>&1 ) \
+  ( cd goml-tree-sitter && tree-sitter query src/injections.scm \
+      "$GRAMMAR_DIR/fixtures/quoting.goml" >/dev/null 2>&1 ) \
     && echo "  ✓ injections.scm query is valid against the grammar" \
     || fail "injections.scm query failed to compile against the grammar"
 
-  # The two kinds of grammar agree on what each word of every .goql and .goqm file is.
+  # The two kinds of grammar agree on what each word of every .goql and .goml file is.
   if "$has_node"; then
     node "$textmate_tests/parity.mjs" || fail "the TextMate and tree-sitter grammars disagree"
     echo "  ✓ TextMate and tree-sitter grammars agree"
