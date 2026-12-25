@@ -130,7 +130,7 @@ internal sealed class PlanningContext(
         diagnostics.Add(
             new DiagnosticInfo(
                 descriptor,
-                new LocationInfo(filePath, default, default),
+                query.NameLocation ?? new LocationInfo(filePath, default, default),
                 new EquatableArray<string>([query.Name, .. details])
             )
         );
