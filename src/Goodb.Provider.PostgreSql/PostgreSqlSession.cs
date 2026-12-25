@@ -22,9 +22,14 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
 
-    public async ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
-        await ExecuteAsync(new PreparedStatement(SchemaLock), cancellationToken)
-            .ConfigureAwait(false);
+    public async ValueTask LockSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        await using var command = CreateCommand(new PreparedStatement(SchemaLock));
+
+        // The one that holds it may take longer than a statement is given: only the token ends the wait.
+        command.CommandTimeout = 0;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {

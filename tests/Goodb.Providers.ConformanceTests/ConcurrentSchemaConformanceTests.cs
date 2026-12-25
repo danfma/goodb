@@ -30,6 +30,7 @@ public sealed class ConcurrentSchemaConformanceTests
         {
             var database = $"round_{round}";
             await container.ExecScriptAsync($"CREATE DATABASE {database}");
+
             var connectionString = container
                 .GetConnectionString()
                 .Replace("Database=postgres", $"Database={database}");
@@ -55,6 +56,30 @@ public sealed class ConcurrentSchemaConformanceTests
                 File.Delete(file);
             }
         }
+    }
+
+    // Another instance may take longer to change the schema than any one statement is given.
+    [Test]
+    public async Task Postgres_waits_for_the_schema_lock_past_the_command_timeout()
+    {
+        await using var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+        await container.StartAsync();
+        var connectionString = container.GetConnectionString();
+
+        await using var dataSource = GoodbPostgres.CreateDataSource(connectionString);
+        await using var holder = await dataSource.OpenAsync();
+        await holder.BeginAsync();
+        await holder.LockSchemaAsync();
+
+        var creation = Task.Run(async () =>
+            await GoodbPostgres.EnsureCreatedAsync(connectionString + ";Command Timeout=1")
+        );
+
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Assert.That(creation.IsCompleted).IsFalse();
+
+        await holder.CommitAsync();
+        await creation;
     }
 
     // The first test passes by luck of timing too, so this one holds the write lock while the schema is created.

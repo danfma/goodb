@@ -59,5 +59,7 @@
   - `DropColumn` → `ALTER TABLE … DROP COLUMN …` (PostgreSQL); SQLite: dry-run reports limited support.
   - `AddConstraint` → `ALTER TABLE … ADD CONSTRAINT …`.
   - `DropConstraint` → `ALTER TABLE … DROP CONSTRAINT …` (PostgreSQL); SQLite: dry-run reports unsupported.
+  - `RenameConstraint` → `ALTER TABLE … RENAME CONSTRAINT …`, where the old name exists (PostgreSQL); SQLite: unsupported.
+  - A `Regex` constraint → `CHECK ("column" ~ 'pattern')` (PostgreSQL); left out on SQLite.
 - PostgreSQL renders all prototype ops (apply target). SQLite is **dry-run only**; ops it cannot express
   are reported as unsupported-for-provider rather than emitted as invalid SQL.

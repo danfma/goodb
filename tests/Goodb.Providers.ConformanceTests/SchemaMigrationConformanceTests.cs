@@ -34,6 +34,7 @@ public sealed class SchemaMigrationConformanceTests
         var expected = await Constraints(created.ConnectionString);
         await Assert.That(expected.Any(x => x.Contains("phone_digits"))).IsTrue();
         await Assert.That(await migrated.QueryAsync(PostgresConstraints)).IsEquivalentTo(expected);
+
         await Assert
             .That(async () =>
                 await migrated.QueryAsync(

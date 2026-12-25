@@ -17,8 +17,8 @@ in implementation. All hashed content is canonical (stable order, no time/machin
   - `Name: string` · `DslType: string` (neutral DormantQL type, e.g. `String`/`Int`/`Uuid`)
   - `NotNull: bool` · `PrimaryKey: bool` · `Default: string?`
 - **ConstraintSnapshot**
-  - `Kind: { PrimaryKey, Unique, Check }` · `Name: string` (deterministic/pinned)
-  - `Columns: IReadOnlyList<string>` (for PK/unique/multi-member) · `CheckSql: string?` (neutral)
+  - `Kind: { PrimaryKey, Unique, Check, ForeignKey, Regex }` · `Name: string` (deterministic/pinned)
+  - `Columns: IReadOnlyList<string>` (for PK/unique/multi-member) · `CheckSql: string?` (neutral; the pattern of a `Regex`)
 
 > Mirrors the generator's `ColumnDef`/`ConstraintDef` shape so emission is a direct projection of the
 > resolved `SchemaModel`. Hashable to a stable `contentHash`.
@@ -33,6 +33,8 @@ in implementation. All hashed content is canonical (stable order, no time/machin
   - `DropColumn(table, column)` — **destructive**
   - `AddConstraint(table, ConstraintSnapshot)`
   - `DropConstraint(table, constraintName)` — **destructive** (may invalidate data expectations)
+  - `RenameConstraint(table, constraintName, newName)`
+- An artifact with `RenameConstraint` or `Regex` needs a tool that knows them.
 - Each operation exposes `IsDestructive: bool`.
 - **Unsupported change**: when the differ sees a change it cannot safely express (e.g. column type
   change), it does NOT emit an operation; it records an `UnsupportedChange(description)` surfaced to the
