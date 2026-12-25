@@ -34,9 +34,11 @@ public sealed class LoweringConformanceTests
             await Assert
                 .That(RepositorySchemas.Rendered(database.Schemas, renderer))
                 .IsEquivalentTo(schemas);
+
             await Assert
                 .That(RepositorySchemas.Rendered(database.Tables, renderer))
                 .IsEquivalentTo(tables);
+
             await Assert
                 .That(RepositorySchemas.Rendered(RepositorySchemas.ForeignKeys(database), renderer))
                 .IsEquivalentTo(foreignKeys);
@@ -77,6 +79,7 @@ public sealed class LoweringConformanceTests
         await Assert
             .That(expected.Count(x => x.StartsWith("column ", StringComparison.Ordinal)))
             .IsGreaterThan(0);
+
         await Assert.That(actual.Except(expected)).IsEmpty();
         await Assert.That(expected.Except(actual)).IsEmpty();
     }
@@ -114,6 +117,7 @@ public sealed class LoweringConformanceTests
         await Assert
             .That(expected.Count(x => x.StartsWith("column ", StringComparison.Ordinal)))
             .IsGreaterThan(0);
+
         await Assert.That(actual.Except(expected)).IsEmpty();
         await Assert.That(expected.Except(actual)).IsEmpty();
     }

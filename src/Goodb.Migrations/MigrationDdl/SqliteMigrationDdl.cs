@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 using Goodb.SourceGeneration.Ir.Dialects;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.MigrationDdl;
 
@@ -15,8 +16,7 @@ namespace Goodb.Migrations.MigrationDdl;
 /// </summary>
 internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 {
-    // As the generator's ColumnDefaults.Now.
-    private const string Now = "now()";
+    private const string Now = ColumnDefaults.Now;
 
     private const string TimestampPattern =
         @"TIMESTAMP (?:WITH TIME ZONE )?'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}|-?infinity)(?:\+00)?'";
@@ -42,7 +42,7 @@ internal sealed class SqliteMigrationDdl : MigrationDdlRendererBase
 
     public override DialectId Dialect => DialectId.Sqlite;
 
-    private protected override ISqlDialectRenderer Schema => SqliteRenderer.Instance;
+    private protected override ISqlDialectRenderer SchemaRenderer => SqliteRenderer.Instance;
 
     protected override bool RendersCreateSchema => false;
 

@@ -165,19 +165,14 @@ public sealed class GoodbGenerator : IIncrementalGenerator
 
                 // Of this file alone: its bindings are emitted per file and must stay so.
                 var tables = DatabaseLowering.Lower([schema], generatorConfig.Naming).Tables;
-                var lowered = 0;
 
-                foreach (var entity in schema.Entities)
+                // Abstract entities (US5) emit no type and no table.
+                var tabled = DatabaseLowering
+                    .Tabled(schema)
+                    .Zip(tables, (entity, table) => (entity, table));
+
+                foreach (var (entity, createTable) in tabled)
                 {
-                    // Abstract entities (US5) are inheritance templates: their members/constraints are
-                    // flattened into concrete entities at parse time, so they emit no type and no table.
-                    if (entity.IsAbstract)
-                    {
-                        continue;
-                    }
-
-                    var createTable = tables[lowered++];
-
                     foreach (
                         var problem in ColumnNameRules
                             .FindColumnCollisions(entity, generatorConfig.Naming)

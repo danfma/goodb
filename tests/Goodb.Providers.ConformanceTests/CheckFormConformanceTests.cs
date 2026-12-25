@@ -174,6 +174,7 @@ public sealed class CheckFormConformanceTests
         await using var source = GoodbSqlite.CreateDataSource(
             $"Data Source=checks_{Guid.NewGuid():N};Mode=Memory;Cache=Shared"
         );
+
         await using var session = await source.OpenAsync();
 
         foreach (var sql in RepositorySchemas.Statements(database, SqliteRenderer.Instance))
@@ -193,6 +194,7 @@ public sealed class CheckFormConformanceTests
                 await session.ExecuteAsync(
                     new PreparedStatement(sql.Replace("checks.held", table))
                 );
+
                 taken.Add(true);
             }
             catch (DbException e)

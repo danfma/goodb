@@ -10,7 +10,7 @@ internal sealed class PostgreSqlMigrationDdl : MigrationDdlRendererBase
 {
     public override DialectId Dialect => DialectId.PostgreSql;
 
-    private protected override ISqlDialectRenderer Schema => PostgreSqlRenderer.Instance;
+    private protected override ISqlDialectRenderer SchemaRenderer => PostgreSqlRenderer.Instance;
 
     protected override bool RendersCreateSchema => true;
 

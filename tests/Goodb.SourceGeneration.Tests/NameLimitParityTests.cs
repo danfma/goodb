@@ -10,7 +10,7 @@ namespace Goodb.SourceGeneration.Tests;
 
 /// <summary>
 /// The generator shortens a constraint name past the bytes PostgreSQL keeps, and the differ renames a recorded name
-/// past them. Each states the limit itself, so both are asked about the same names.
+/// past them. Both have to count the same, so they are asked about the same names.
 /// </summary>
 public sealed class NameLimitParityTests
 {
