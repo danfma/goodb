@@ -1,0 +1,33 @@
+==================
+A collection of values is a column (037)
+==================
+
+create entity Crate {
+  tags: Set<String>;
+  titles: Map<String, String>;
+}
+
+---
+
+(source_file
+  (create_entity
+    (entity_name
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (primitive_type)))))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (primitive_type))
+          (type_expression
+            (primitive_type)))))))
