@@ -1,10 +1,10 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Units;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -33,87 +33,61 @@ internal sealed record JudgedQueries(
 internal static class QueryJudge
 {
     /// <param name="file">The queries of the file.</param>
-    /// <param name="schemas">The schemas of every file, each entity declared once.</param>
-    /// <param name="settings">The settings of the project.</param>
+    /// <param name="project">The entities of the project.</param>
     /// <param name="cancellationToken">Looked at before each unit.</param>
     public static JudgedQueries Judge(
         QueryFile file,
-        IEnumerable<SchemaModel> schemas,
-        ProjectSettings settings,
+        ProjectEntities project,
         CancellationToken cancellationToken = default
     )
     {
+        var settings = project.Settings;
+
         var entities = new EntityCatalog(
-            schemas,
-            settings,
+            project,
             settings.NamespaceOf(file.FilePath, file.ModuleName)
         );
 
-        var diagnostics = new List<DiagnosticInfo>();
-        var queries = new List<JudgedQuery>();
-        var reachesLackingEntity = false;
+        var verdicts = UnitJudging.Judge(
+            file.Queries,
+            file.ModuleName,
+            entities,
+            x => new UnitSubject(
+                x.Name,
+                x.RootEntity,
+                x.Body.SourceSegments[0].Location,
+                x.Unfinished,
+                IsWhole: true
+            ),
+            (query, root, diagnostics) =>
+                Plan(query, root, file, entities, settings.Naming, diagnostics),
+            cancellationToken
+        );
 
-        foreach (var query in file.Queries)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var reachedBefore = entities.LackingEntitiesReached;
-            var found = new List<DiagnosticInfo>();
-            var judged = Judge(query, file, entities, settings, found);
-
-            // The alias is reported where it is declared, and nothing that follows from it is (035).
-            if (entities.LackingEntitiesReached > reachedBefore)
-            {
-                reachesLackingEntity = true;
-                continue;
-            }
-
-            diagnostics.AddRange(found.Where(x => !query.Unfinished.Explains(x)));
-
-            if (judged is not null)
-            {
-                queries.Add(judged);
-            }
-        }
-
-        return new JudgedQueries(queries, diagnostics, reachesLackingEntity);
+        return new JudgedQueries(
+            verdicts.Passed,
+            verdicts.Diagnostics,
+            verdicts.ReachesLackingEntity
+        );
     }
 
     // The query with its plan, or null after reporting why there is none.
-    private static JudgedQuery? Judge(
+    private static JudgedQuery? Plan(
         QueryModel query,
+        CatalogEntity root,
         QueryFile file,
         EntityCatalog entities,
-        ProjectSettings settings,
+        NamingConvention convention,
         List<DiagnosticInfo> diagnostics
     )
     {
-        // Its name is reported with the names of the other units; there is no method to write for it.
-        if (!GeneratedName.IsIdentifier(Naming.ToPascalCase(query.Name)))
-        {
-            return null;
-        }
-
-        if (entities.Find(query.RootEntity, file.ModuleName) is not { } root)
-        {
-            diagnostics.Add(
-                entities.Unresolved(
-                    query.Name,
-                    query.RootEntity,
-                    query.Body.SourceSegments[0].Location
-                )
-            );
-
-            return null;
-        }
-
         var context = new PlanningContext(
             query,
             file.ModuleName,
             file.FilePath,
             root,
             entities,
-            settings.Naming,
+            convention,
             diagnostics
         );
 

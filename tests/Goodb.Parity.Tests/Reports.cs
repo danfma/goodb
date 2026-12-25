@@ -95,15 +95,14 @@ internal static class Reports
 
         var declared = EntityDeclarations.FirstOfEach(project.Files.Select(x => x.Schema)).ToList();
 
+        var entities = new ProjectEntities(declared, settings);
         var broken = project.Files.Where(x => x.Units.Diagnostics.Count > 0).ToList();
 
         var judged = broken.SelectMany(x =>
             QueryJudge
-                .Judge(QueryFile.Of(x.Path, x.Units), declared, settings)
+                .Judge(QueryFile.Of(x.Path, x.Units), entities)
                 .Diagnostics.Concat(
-                    MutationJudge
-                        .Judge(CommandFile.Of(x.Path, x.Units), declared, settings)
-                        .Diagnostics
+                    MutationJudge.Judge(CommandFile.Of(x.Path, x.Units), entities).Diagnostics
                 )
         );
 

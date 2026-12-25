@@ -276,7 +276,9 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     queryFile.ModuleName
                 );
 
-                var judged = OfWholeFile(QueryJudge.Judge(queryFile, allSchemas, generatorConfig));
+                var judged = OfWholeFile(
+                    QueryJudge.Judge(queryFile, new ProjectEntities(allSchemas, generatorConfig))
+                );
 
                 foreach (var diagnostic in judged.Diagnostics)
                 {
@@ -383,7 +385,10 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 );
 
                 var judged = OfWholeFile(
-                    MutationJudge.Judge(commandFile, allSchemas, generatorConfig)
+                    MutationJudge.Judge(
+                        commandFile,
+                        new ProjectEntities(allSchemas, generatorConfig)
+                    )
                 );
 
                 foreach (var diagnostic in judged.Diagnostics)
