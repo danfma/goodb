@@ -167,32 +167,17 @@ internal static class SchemaValidator
         EntityModel target,
         IReadOnlyList<string> key,
         IReadOnlyList<EntityModel> entities
-    )
-    {
-        var optional = reference.IsRequired ? string.Empty : "?";
-
-        // A part of the key can be a reference, held by a value of the type of the key it refers to.
-        var members = EntityColumns.ConstraintMembers(
-            target,
-            EntityColumns.KeyTypes(entities),
-            NamingConvention.Verbatim
-        );
-
-        var values = key.Select(name => members.FirstOrDefault(x => x.Name == name))
-            .Where(x => x is not null)
-            .Select(x => $"{reference.Name}_{x!.Name}: {x.DslType}{optional};");
-
-        return new DiagnosticInfo(
+    ) =>
+        new(
             DiagnosticDescriptors.CompositeKeyReference,
             reference.TargetLocation,
             new EquatableArray<string>([
                 reference.Name,
                 target.Name,
                 string.Join(", ", key),
-                string.Join(" ", values),
+                ReferenceKeyAdvice.For(reference, target, entities),
             ])
         );
-    }
 
     // Feature 012: constraint/annotation semantic checks (ORM030/ORM031/ORM036).
     private static void ValidateConstraints(
