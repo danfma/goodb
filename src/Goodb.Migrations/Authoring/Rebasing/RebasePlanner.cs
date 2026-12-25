@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Goodb.Migrations.Authoring.Files;
 using Goodb.SourceGeneration.Diagnostics;
@@ -126,15 +127,22 @@ internal static class RebasePlanner
     {
         var placed = new HashSet<MigrationName>(order.Select(x => x.File.FileName.Name));
 
-        return [.. own.Lines().Keys.Where(x => !placed.Contains(x))];
+        return [.. own.Names.Where(x => !placed.Contains(x))];
     }
 
-    private static IEnumerable<DiagnosticInfo> StaleHashes(IEnumerable<PlacedMigration> order) =>
+    // Of the names that the files have once the changes are made.
+    private static IEnumerable<DiagnosticInfo> StaleHashes(IReadOnlyList<PlacedMigration> order) =>
         order
-            .Where(x => x.HeldTo != MigrationHash.Of(x.File.Text))
+            .Select((x, i) => (Placed: x, Name: MigrationFileName.Of(i + 1, x.File.FileName.Name)))
+            .Where(x => x.Placed.HeldTo != MigrationHash.Of(x.Placed.File.Text))
             .Select(x => new DiagnosticInfo(
                 DiagnosticDescriptors.StaleMigrationHash,
-                new LocationInfo(x.File.Path, default, default),
-                new EquatableArray<string>([x.File.FileName.Label])
+                new LocationInfo(Renamed(x.Placed.File, x.Name), default, default),
+                new EquatableArray<string>([x.Name.Label])
             ));
+
+    private static string Renamed(NumberedMigration file, MigrationFileName name) =>
+        file.FileName.Number == name.Number
+            ? file.Path
+            : Path.Combine(Path.GetDirectoryName(file.Path) ?? string.Empty, name.FileName);
 }

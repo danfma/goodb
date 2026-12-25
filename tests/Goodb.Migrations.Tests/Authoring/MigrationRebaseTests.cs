@@ -345,6 +345,88 @@ public class MigrationRebaseTests
         await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
     }
 
+    // The side of the other branch comes first in the lock that 'git rebase' leaves.
+    [Test]
+    public async Task A_rewritten_hash_is_found_on_either_side_of_a_conflict()
+    {
+        using var directory = Met();
+        directory.Put("0002_add_mobile.goqm", Mobile + "# edited\n");
+        var rewritten = Line("add_mobile", Mobile + "# edited\n");
+
+        directory.Put(
+            "migrations.lock",
+            Header
+                + Line("create_shop", Shop)
+                + "<<<<<<< HEAD\n"
+                + Line("add_mobile", Mobile)
+                + "=======\n"
+                + rewritten
+                + Line("add_nickname", Nickname)
+                + ">>>>>>> davi\n"
+        );
+
+        Rebase(directory).Onto(Theirs);
+
+        await Assert.That(directory.Text("migrations.lock")).Contains(rewritten);
+    }
+
+    [Test]
+    public async Task An_order_that_the_lock_has_the_other_way_round_is_ORM234()
+    {
+        using var directory = Met();
+
+        directory.Put(
+            "migrations.lock",
+            Header + Line("to_alias", Alias) + Line("add_nickname", Nickname)
+        );
+
+        var before = Snapshot(directory);
+
+        var result = Rebase(directory).Onto(Theirs);
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM234"]);
+        await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task A_stale_hash_is_said_of_the_name_that_the_file_takes()
+    {
+        using var directory = Rebased();
+        directory.Put("0004_to_alias.goqm", Alias + "# edited\n");
+
+        var result = Rebase(directory).Move("add_mobile");
+
+        var stale = result.Diagnostics.Single();
+        await Assert.That(stale.Message).Contains("0003_to_alias");
+        await Assert.That(stale.Location!.FilePath).EndsWith("0003_to_alias.goqm");
+    }
+
+    [Test]
+    public async Task Move_among_others_that_share_a_number_is_ORM231()
+    {
+        using var directory = Met();
+        var before = Snapshot(directory);
+
+        var result = Rebase(directory).Move("to_alias");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM231"]);
+        await Assert.That(result.Refusal).Contains("Rename");
+        await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
+    }
+
+    [Test]
+    public async Task Move_with_a_line_that_cannot_be_read_is_ORM234()
+    {
+        using var directory = Met();
+        directory.Put("migrations.lock", directory.Text("migrations.lock") + "add_fax nothing 1\n");
+        var before = Snapshot(directory);
+
+        var result = Rebase(directory).Move("add_mobile");
+
+        await Assert.That(Ids(result)).IsEquivalentTo(["ORM234"]);
+        await Assert.That(Snapshot(directory)).IsEquivalentTo(before);
+    }
+
     [Test]
     public async Task Move_puts_the_named_migration_last()
     {
