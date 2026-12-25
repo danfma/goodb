@@ -1,0 +1,61 @@
+# Entities with a key of several members, and the checks of one entity that have no name of their own.
+module composite;
+
+entity Shelf {
+  id: Int { constraint primary; }
+  slots: Set<Slot>;
+}
+
+# Elements with a composite key are read through their reference to an entity with a key of one column.
+entity Slot {
+  row: Int;
+  column: Int;
+  shelf: Shelf;
+  label: String;
+  constraint primary on (row, column);
+  constraint unique on (shelf, label);
+}
+
+# Holds the key of a slot as values, since no reference can.
+entity Reservation {
+  id: Int { constraint primary; }
+  slot_row: Int;
+  slot_column: Int;
+  constraint unique on (slot_row, slot_column);
+}
+
+entity Measure {
+  id: Int { constraint primary; }
+  low: Int;
+  high: Int;
+  constraint check (low < high);
+  constraint check (low >= 0);
+  constraint check (high <= 100);
+}
+
+mutation add_shelf(id: Int) { insert Shelf s { s.id = id } }
+
+mutation add_slot(row: Int, column: Int, shelf: Int, label: String) {
+  insert Slot s { s.row = row s.column = column s.shelf = shelf s.label = label }
+}
+
+mutation reserve(id: Int, row: Int, column: Int) {
+  insert Reservation r { r.id = id r.slot_row = row r.slot_column = column }
+}
+
+mutation add_measure(id: Int, low: Int, high: Int) {
+  insert Measure m { m.id = id m.low = low m.high = high }
+}
+
+query shelves() {
+  from Shelf s
+  order by s.id
+  select s { id, slots: { row, column, label } }
+}
+
+query slots_of_shelf(shelf: Int) {
+  from Slot s
+  where s.shelf.id == shelf
+  order by s.row
+  select s { row, column, shelf: { id } }
+}

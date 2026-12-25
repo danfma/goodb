@@ -143,7 +143,8 @@ internal static class EntityBindingEmitter
                                 ConstraintIrKind.Unique,
                                 [col],
                                 null,
-                                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "key")
+                                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "key"),
+                                c.SqlName is not null
                             )
                         );
                         break;
@@ -248,7 +249,8 @@ internal static class EntityBindingEmitter
                                 ConstraintIrKind.Regex,
                                 [col],
                                 c.Args.Count > 0 ? c.Args[0].Value : string.Empty,
-                                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "regex")
+                                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", "regex"),
+                                c.SqlName is not null
                             )
                         );
                         break;
@@ -279,7 +281,8 @@ internal static class EntityBindingEmitter
                             ConstraintIrKind.Check,
                             [],
                             RenderCheckSql(ec.CheckTokens, members, colByMember),
-                            ec.SqlName ?? ConstraintNames.Of(table, "check")
+                            ec.SqlName ?? ConstraintNames.Of(table, "check"),
+                            ec.SqlName is not null
                         )
                     );
                     continue;
@@ -335,7 +338,7 @@ internal static class EntityBindingEmitter
             }
         }
 
-        return result.Count > 0 ? result : null;
+        return result.Count > 0 ? ConstraintNames.WithDistinctChecks(result) : null;
     }
 
     // Translates a captured `check (…)` token stream to SQL: identifiers → quoted columns (resolved
@@ -440,7 +443,8 @@ internal static class EntityBindingEmitter
                 ConstraintIrKind.Check,
                 [col],
                 checkSql,
-                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", suffix)
+                c.SqlName ?? ConstraintNames.Of($"{table}_{col}", suffix),
+                c.SqlName is not null
             )
         );
 

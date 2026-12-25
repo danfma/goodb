@@ -109,7 +109,8 @@ internal sealed record ConstraintDef(
     ConstraintIrKind Kind,
     IReadOnlyList<string> Columns,
     string? CheckSql,
-    string Name
+    string Name,
+    bool IsNameWritten = false
 );
 
 /// <summary>A foreign key over one column, with the default delete rule of the database (024).</summary>
