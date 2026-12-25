@@ -246,6 +246,7 @@ public sealed class JsonLiteralTests
         if (isOfABinaryDocument)
         {
             await Assert.That(message).Contains("no half of a surrogate pair");
+
             await Assert
                 .That(message)
                 .Contains("131072 digits before the point and 16383 after it");

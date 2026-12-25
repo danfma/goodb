@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
 
 namespace Goodb.SourceGeneration.Schema;
@@ -82,8 +83,9 @@ internal static class FilledMemberRules
             member.IsGenerated ? "the database fills it"
             : member.IsConcurrency ? "it starts at 0 and Goodb counts it"
             : IsPartOfKey(entity, member) ? "a key has no default"
-            : value.IsNow && member.DslType != "DateTime"
-                ? $"std::now() is a 'DateTime', and this is a '{member.DslType}'"
+            // A default takes no conversion: the column holds what the database computes for it.
+            : value.IsNow && member.DslType != NativeFunction.Now.Type.Name
+                ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.DslType}'"
             : null;
 
         if (problem is not null)
