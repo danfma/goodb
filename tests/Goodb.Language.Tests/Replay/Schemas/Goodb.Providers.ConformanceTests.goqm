@@ -160,7 +160,7 @@ create entity Sample {
 
 create module comparisons;
 
-create entity Tally { @primary id: Int; @one_of(1, 2.0000000000000000001, 3) pick: Int; }
+create entity Tally { @primary id: Int; @min(2.0000000000000000001) pick: Int; }
 create @check(-99999999999999999999 < 1) entity Floor { @primary id: Int; }
 create @check(1.0000000000000000001 > 1) entity Step { @primary id: Int; }
 create @check(99999999999999999999 in [1, 99999999999999999999.0]) entity Choice { @primary id: Int; }
