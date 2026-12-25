@@ -114,6 +114,12 @@ internal sealed class ProviderHarness : IAsyncDisposable
     internal static Task<ProviderHarness> StartPostgresAsync(Func<string, Task> createSchema) =>
         StartPostgresAsync(new PostgreSqlBuilder("postgres:16-alpine"), createSchema);
 
+    /// <summary>The same, on an image of its choosing.</summary>
+    internal static Task<ProviderHarness> StartPostgresAsync(
+        string image,
+        Func<string, Task> createSchema
+    ) => StartPostgresAsync(new PostgreSqlBuilder(image), createSchema);
+
     private static async Task<ProviderHarness> StartPostgresAsync(
         PostgreSqlBuilder builder,
         Func<string, Task> createSchema
