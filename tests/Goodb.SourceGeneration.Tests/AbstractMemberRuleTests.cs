@@ -126,6 +126,8 @@ public sealed class AbstractMemberRuleTests
         );
 
         await Assert.That(diagnostics.Length).IsEqualTo(2);
-        await Assert.That(diagnostics.Count(x => x.Contains("the type that holds it"))).IsEqualTo(1);
+        await Assert
+            .That(diagnostics.Count(x => x.Contains("the type that holds it")))
+            .IsEqualTo(1);
     }
 }
