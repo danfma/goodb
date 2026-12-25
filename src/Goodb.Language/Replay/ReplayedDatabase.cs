@@ -24,6 +24,10 @@ internal sealed class ReplayedDatabase
 
     private readonly ReferenceBindings _references = new();
     private readonly TableIndex _tables = new();
+
+    // Those whose table may not be the one that the index has, which is brought up to date once it is asked. A module
+    // that moves changes the table of each of its entities, and most migrations never ask.
+    private readonly HashSet<ReplayedEntity> _unindexed = [];
     private readonly KeptRecords _kept = new();
     private readonly HashSet<ReplayedEntity> _changed = [];
 
@@ -206,6 +210,7 @@ internal sealed class ReplayedDatabase
         var referrers = Referrers(entity).ToList();
 
         _references.ReleaseAll(entity);
+        _unindexed.Remove(entity);
         _tables.Remove(entity);
         _kept.Drop(entity);
         entity.Module.Entities.Remove(entity.Name);
@@ -258,18 +263,36 @@ internal sealed class ReplayedDatabase
 
     /// <summary>A kept entity whose table is <paramref name="table"/> on either database.</summary>
     public ReplayedEntity? KeptHolding(TableRef table) =>
-        _tables.Holding(table).FirstOrDefault(x => x.IsKept);
+        IndexedTables()?.Holding(table).FirstOrDefault(x => x.IsKept);
 
     /// <summary>
     /// Another entity in the table of that one, where one of the two is kept. Two live ones may share a table between
     /// two statements, as they exchange theirs; a kept table is one that nothing else is in at any point.
     /// </summary>
     public ReplayedEntity? SharingAKeptTable(ReplayedEntity entity) =>
-        _tables
-            .Sharing(entity)
+        IndexedTables()
+            ?.Sharing(entity)
             .Where(x => entity.IsKept || x.IsKept)
             .OrderBy(x => x.Id)
             .FirstOrDefault();
+
+    // None while no entity is kept, and then no table is a kept one.
+    private TableIndex? IndexedTables()
+    {
+        if (_kept.Entities.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var entity in _unindexed)
+        {
+            _tables.Set(entity, TableOf(entity));
+        }
+
+        _unindexed.Clear();
+
+        return _tables;
+    }
 
     public TableRef TableOf(ReplayedEntity entity) => TableOf(entity.Module, entity.Model);
 
@@ -299,7 +322,7 @@ internal sealed class ReplayedDatabase
     // Puts the entity where its state says: in its table, and among the live ones of its module or among the kept.
     private void Place(ReplayedEntity entity)
     {
-        _tables.Set(entity, TableOf(entity));
+        _unindexed.Add(entity);
 
         if (entity.IsKept)
         {

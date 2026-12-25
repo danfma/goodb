@@ -9,7 +9,8 @@ namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>
 /// The rules of one schema file over one replayed entity, which live entities are held to at the end of a migration,
-/// and what is kept, which is not read again, at the statement that keeps it.
+/// and what is kept, which is not read again, when it is kept. What is wrong is said, as for a live one, at the last
+/// statement that touched the entity.
 /// </summary>
 internal static class DeclarationRules
 {
@@ -48,8 +49,8 @@ internal static class DeclarationRules
     }
 
     /// <summary>
-    /// What is wrong with a value member that is about to be kept, whose column stays as it is declared. The rules of
-    /// the entity that name it are removed with it, and are not read.
+    /// What is wrong with a value member that is about to be kept, whose column stays with the 'unique' over it. Its
+    /// other constraints and those of the entity that name it are removed with it, and are not read.
     /// </summary>
     public static List<DiagnosticInfo> ProblemsOfKept(
         EntityModel entity,
@@ -57,14 +58,40 @@ internal static class DeclarationRules
         NamingConvention convention
     )
     {
+        var staying = member with
+        {
+            Constraints = new EquatableArray<ConstraintModel>([
+                .. member.Constraints.Where(x => x.Kind == ConstraintKind.Unique),
+            ]),
+        };
+
         var alone = entity with
         {
-            Properties = new EquatableArray<PropertyModel>([PlainKey(UnwrittenKey), member]),
+            Properties = new EquatableArray<PropertyModel>([PlainKey(UnwrittenKey), staying]),
             References = new EquatableArray<ReferenceModel>([]),
             Constraints = new EquatableArray<ConstraintModel>([]),
         };
 
         return ProblemsOf(alone, [], convention);
+    }
+
+    /// <summary>
+    /// What is wrong with the column of a reference that is about to be kept; what its target has to be is asked where
+    /// the column is made.
+    /// </summary>
+    public static List<DiagnosticInfo> ProblemsOfKept(
+        EntityModel entity,
+        ReferenceModel member,
+        NamingConvention convention
+    )
+    {
+        var alone = entity with
+        {
+            Properties = new EquatableArray<PropertyModel>([]),
+            References = new EquatableArray<ReferenceModel>([member]),
+        };
+
+        return ColumnNameRules.FindSystemColumns(alone, convention).ToList();
     }
 
     /// <summary>What the rules of a referring entity read of its target: its name and its key.</summary>

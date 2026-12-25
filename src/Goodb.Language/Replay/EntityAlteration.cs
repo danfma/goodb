@@ -211,10 +211,10 @@ internal sealed class EntityAlteration
         if (
             change.Member.Parsed is ReferenceMember { Reference: var reference }
             && kept.Target is not null
-            && RefuseAnotherTarget(kept, target, reference.TargetEntity, location)
+            && ProblemOfRestoring(kept, target, reference.TargetEntity) is { } problem
         )
         {
-            return false;
+            return Refuse(location, problem);
         }
 
         var model = Model.With(change.Member.Parsed);
@@ -303,13 +303,7 @@ internal sealed class EntityAlteration
             );
         }
 
-        if (
-            Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            && _migration.RefuseForEach(
-                DeclarationRules.ProblemsOfKept(Model, property, Database.Convention),
-                _entity.Touched.Location!
-            )
-        )
+        if (_migration.RefuseForEach(ProblemsOfKeeping(name), _entity.Touched.Location!))
         {
             return false;
         }
@@ -334,6 +328,15 @@ internal sealed class EntityAlteration
 
         return true;
     }
+
+    private List<DiagnosticInfo> ProblemsOfKeeping(string name) =>
+        Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
+            ? DeclarationRules.ProblemsOfKept(Model, property, Database.Convention)
+            : DeclarationRules.ProblemsOfKept(
+                Model,
+                Model.References.First(x => x.Name == name),
+                Database.Convention
+            );
 
     private bool Drop(DropMember change)
     {
@@ -404,40 +407,23 @@ internal sealed class EntityAlteration
     }
 
     // The rows of a kept reference are those of its target, and of no other entity, whatever the name is.
-    private bool RefuseAnotherTarget(
-        KeptColumn kept,
-        ReplayedEntity? target,
-        string written,
-        LocationInfo location
-    )
+    private string? ProblemOfRestoring(KeptColumn kept, ReplayedEntity? target, string written)
     {
         var member = $"{_entity.Name}.{kept.Member}";
 
         if (target is null)
         {
-            return Refused(
-                location,
-                $"{member} referred to a {kept.Target!.Name} that was dropped, and no other entity is it: restore "
-                    + "the member with a value type, or drop it."
-            );
+            return $"{member} referred to a {kept.Target!.Name} that was dropped, and no other entity is it: restore "
+                + "the member with a value type, or drop it.";
         }
 
         var isNamedByAnother =
             _entity.Module.Entities.TryGetValue(written, out var named) && named != target;
 
-        return (written != target.Name || isNamedByAnother)
-            && Refused(
-                location,
-                $"{member} is a kept reference to {target.QualifiedName}, which '{written}' is not; write "
-                    + $"'restore {kept.Member}: {target.Name}…;', or drop the member."
-            );
-    }
-
-    private bool Refused(LocationInfo location, string problem)
-    {
-        Refuse(location, problem);
-
-        return true;
+        return written != target.Name || isNamedByAnother
+            ? $"{member} is a kept reference to {target.QualifiedName}, which '{written}' is not; write "
+                + $"'restore {kept.Member}: {target.Name}…;', or drop the member."
+            : null;
     }
 
     private bool RefuseMissing(string member, LocationInfo location) =>
