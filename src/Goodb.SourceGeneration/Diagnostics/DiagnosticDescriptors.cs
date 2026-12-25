@@ -657,6 +657,16 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>A parameter or <c>with</c> binding has the name of one declared before it in the unit.</summary>
+    public static readonly DiagnosticDescriptor RepeatedUnitName = new(
+        id: "ORM130",
+        title: "Parameter or binding declared twice",
+        messageFormat: "'{0}' is already {1} of this unit; give this one another name",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A reference or a collection targets an abstract entity, which has no table.</summary>
     public static readonly DiagnosticDescriptor AbstractReferenceTarget = new(
         id: "ORM096",
