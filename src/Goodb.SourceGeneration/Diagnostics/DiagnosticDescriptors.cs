@@ -1076,6 +1076,56 @@ internal static class DiagnosticDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
     );
+
+    /// <summary>A text where a <c>Uuid</c> is wanted is not one (033).</summary>
+    public static readonly DiagnosticDescriptor UuidLiteralForm = new(
+        id: "ORM270",
+        title: "Text that is not a Uuid",
+        messageFormat: "'{0}' is not a Uuid; write its 32 hexadecimal digits, such as \"0f8fad5b-d9cb-469f-a165-70867728950e\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A text where a <c>DateTime</c> is wanted does not say which instant it is (033).</summary>
+    public static readonly DiagnosticDescriptor DateTimeLiteralForm = new(
+        id: "ORM271",
+        title: "Text that is not a DateTime",
+        messageFormat: "'{0}' is not an instant, so it is no DateTime; write ISO 8601 with its offset, such as \"2024-01-31T13:45:00Z\" or \"2024-01-31T10:45:00-03:00\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A text where a <c>LocalDateTime</c> is wanted is not a date and time without a zone (033).</summary>
+    public static readonly DiagnosticDescriptor LocalDateTimeLiteralForm = new(
+        id: "ORM272",
+        title: "Text that is not a LocalDateTime",
+        messageFormat: "'{0}' is not a date and time without a zone, so it is no LocalDateTime; write ISO 8601 without an offset, such as \"2024-01-31T13:45:00\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A text where a <c>Date</c> is wanted is not one (033).</summary>
+    public static readonly DiagnosticDescriptor DateLiteralForm = new(
+        id: "ORM273",
+        title: "Text that is not a Date",
+        messageFormat: "'{0}' is not a Date; write \"yyyy-MM-dd\", such as \"2024-01-31\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A text where a <c>Time</c> is wanted is not one (033).</summary>
+    public static readonly DiagnosticDescriptor TimeLiteralForm = new(
+        id: "ORM274",
+        title: "Text that is not a Time",
+        messageFormat: "'{0}' is not a Time; write \"HH:mm\" or \"HH:mm:ss\", with up to seven decimals, such as \"13:45:00.5\"",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }
 
 /// <summary>An equatable, pipeline-safe description of a diagnostic (research §5).</summary>

@@ -6,7 +6,7 @@ namespace Goodb.SourceGeneration.Expressions;
 /// <summary>Which types a literal can be a value of.</summary>
 internal static class LiteralTypes
 {
-    public static GoodbType? OfText(string text, GoodbType? expected, bool databaseParsesText)
+    public static GoodbType? OfText(string text, GoodbType? expected)
     {
         if (expected is not { } type)
         {
@@ -17,13 +17,13 @@ internal static class LiteralTypes
             type.IsJson
             || type.Name == "String"
             || (type.Name == "Char" && text.Length == 1)
-            || (databaseParsesText && DatabaseReads(text, type));
+            || IsMomentOrUuid(text, type);
 
         return fits ? type : null;
     }
 
-    // A DateTime has to say which instant it is and a LocalDateTime must not; the database reads the other forms.
-    private static bool DatabaseReads(string text, GoodbType type) =>
+    // A DateTime has to say which instant it is and a LocalDateTime must not.
+    private static bool IsMomentOrUuid(string text, GoodbType type) =>
         type.Name switch
         {
             "DateTime" => InstantLiteral.TryParse(text, out _),
@@ -31,7 +31,7 @@ internal static class LiteralTypes
             "Uuid" => UuidLiteral.TryParse(text, out _),
             "Date" => DateLiteral.TryParse(text, out _),
             "Time" => TimeLiteral.TryParse(text, out _),
-            _ => type.IsTemporal,
+            _ => false,
         };
 
     public static GoodbType? OfNumber(string text, GoodbType? expected)

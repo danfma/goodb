@@ -148,7 +148,12 @@ internal sealed class AssignmentTranslator(
             case CommandValueKind.NumberLiteral:
                 // The validator has refused a literal that is not of the type.
                 return new ParamValue(
-                    scope.Add(LiteralValue.ToCSharp(target.Type, value)!),
+                    scope.Add(
+                        ValueConversion.Bind(
+                            target.Type,
+                            LiteralValue.ToCSharp(target.Type, value)!
+                        )
+                    ),
                     target.CastType
                 );
             default:

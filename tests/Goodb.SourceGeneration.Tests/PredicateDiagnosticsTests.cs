@@ -34,7 +34,7 @@ public sealed class PredicateDiagnosticsTests
     [Arguments("a.words == \"one\"", "ORM065 '\"one\"':")]
     [Arguments("a.words > 1.5", "ORM065 '1.5':")]
     [Arguments("a.words == 3000000000", "ORM065 '3000000000':")]
-    [Arguments("a.created > \"2020-01-01\"", "ORM065 '\"2020-01-01\"':")]
+    [Arguments("a.created > \"2020-01-01\"", "ORM271 '\"2020-01-01\"':")]
     [Arguments("a.title || a.done", "ORM065 'a.title':")]
     [Arguments("!a.title", "ORM065 'a.title':")]
     [Arguments("a.done && words", "ORM065 'words':")]

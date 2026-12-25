@@ -94,8 +94,6 @@ internal static class CheckDefinition
         List<DiagnosticInfo> diagnostics
     ) : PredicateScope(diagnostics)
     {
-        public override bool DatabaseParsesText => true;
-
         public override bool IsDefinition => true;
 
         protected override string Subject => entity;

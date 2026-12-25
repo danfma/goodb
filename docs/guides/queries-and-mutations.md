@@ -167,7 +167,35 @@ another side of `||` matches.
 `in` sends a list parameter as one value, so the statement is the same for any number of items. An empty list matches nothing, and
 `not in` with an empty list matches everything.
 
-A date, time or UUID has no literal in a `where`: pass it as a parameter.
+### Literals of `Uuid`, dates and times
+
+A text is a `Uuid`, a date or a time where the other side of a comparison, or the member it is stored in, has that type:
+
+```goql
+query recent_orders() {
+  from o in Order
+  where o.placed_at >= "2024-03-01T00:00:00-03:00" && o.due in ["2024-03-05", "2024-03-06"]
+  where o.customer.id != "0f8fad5b-d9cb-469f-a165-70867728950e"
+  select o
+}
+```
+
+| Type | Written as | Other text |
+| --- | --- | --- |
+| `Uuid` | 32 hexadecimal digits, with or without hyphens, in any case: `"0f8fad5b-d9cb-469f-a165-70867728950e"` | `ORM270` |
+| `DateTime` | ISO 8601 **with** an offset: `"2024-01-31T13:45:00Z"`, `"2024-01-31 10:45:00.5-03:00"` | `ORM271` |
+| `LocalDateTime` | ISO 8601 **without** an offset: `"2024-01-31T13:45:00"` | `ORM272` |
+| `Date` | `"yyyy-MM-dd"` | `ORM273` |
+| `Time` | `"HH:mm"` or `"HH:mm:ss"`, with up to seven decimals | `ORM274` |
+
+The text is checked when the project is built, and a custom scalar takes the literals of its type. The value is bound as a
+parameter of the type would be, so it finds the rows that a parameter wrote and the other way around, on both databases. A fraction of
+a second is kept to the microsecond, and a `DateTime` is the instant it says, whatever its offset.
+
+It works in every comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`), in `c ? a : b` and `??`, and in the values of
+`insert` and `update`. A value that an `insert` or an `update` assigns directly, not computed, is refused with the codes of the
+[schema](goodbql-schema.md): `ORM046` for a `DateTime`, `ORM050` for a `LocalDateTime`, `ORM058` for the others. Two literals
+compared with each other are texts.
 
 ## Arithmetic
 

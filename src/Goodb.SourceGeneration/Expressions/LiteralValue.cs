@@ -4,11 +4,12 @@ using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace Goodb.SourceGeneration.Command;
+namespace Goodb.SourceGeneration.Expressions;
 
 /// <summary>
-/// A literal assigned to a member, as the C# value of the member's type that the generated code binds. It is converted
-/// at build time, so a literal that is not of the type never reaches a database.
+/// A literal of a unit, as the C# value of its type that the generated code binds, so that it reaches each database as a
+/// parameter of the type does. It is converted at build time, so a literal that is not of the type never reaches one.
+/// A <c>LocalDateTime</c> is its <c>DateTime</c>: what binds it says which it is (<see cref="ValueConversion"/>).
 /// </summary>
 internal static class LiteralValue
 {
@@ -36,7 +37,8 @@ internal static class LiteralValue
         };
     }
 
-    private static string? OfText(string dslType, string text) =>
+    /// <summary>The C# expression of a quoted value, or null when the text is not a value of the type.</summary>
+    public static string? OfText(string dslType, string text) =>
         dslType switch
         {
             "String" => SymbolDisplay.FormatLiteral(text, quote: true),
@@ -88,10 +90,7 @@ internal static class LiteralValue
 
     private static string? OfLocalDateTime(string text) =>
         LocalDateTimeLiteral.TryParse(text, out var ticks)
-            ? ValueConversion.Bind(
-                "LocalDateTime",
-                $"new global::System.DateTime({ticks.ToString(Invariant)}L)"
-            )
+            ? $"new global::System.DateTime({ticks.ToString(Invariant)}L)"
             : null;
 
     private static string? OfDate(string text) =>

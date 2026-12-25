@@ -524,14 +524,14 @@ internal sealed class PredicateTranslator(PredicateScope scope)
     }
 
     // The type the literal has where 'expected' is wanted, or null when it cannot be one.
-    private GoodbType? LiteralType(LiteralExpression literal, GoodbType? expected)
+    private static GoodbType? LiteralType(LiteralExpression literal, GoodbType? expected)
     {
         switch (literal.Kind)
         {
             case LiteralKind.Boolean:
                 return expected is null || expected == GoodbType.Bool ? GoodbType.Bool : null;
             case LiteralKind.Text:
-                return LiteralTypes.OfText(literal.Text, expected, scope.DatabaseParsesText);
+                return LiteralTypes.OfText(literal.Text, expected);
             default:
                 return LiteralTypes.OfNumber(literal.Text, expected);
         }
