@@ -6,6 +6,8 @@
 
 **Status**: Implemented
 
+**Amended by**: [034](../034-collections/spec.md), which replaces `@order_by` and `@key` with `order:` and `key:` after the type, and makes a `Set` an `IReadOnlySet<T>` over the key of its elements (FR-010, FR-011 and FR-014 no longer hold).
+
 **Input**: "`Set`, `List`, `Bag` and `Map` are accepted and all behave as `Set`: a `List` promises an order that nobody keeps, and the
 key of a `Map` is ignored in silence. Make them work."
 
