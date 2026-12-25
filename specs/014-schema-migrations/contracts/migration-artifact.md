@@ -71,7 +71,7 @@
     have them. A repeated `unique` whose name goes to other columns while a foreign key depends on it: PostgreSQL
     refuses the addition because the name exists, and the foreign key has to be made again first. A repeated `unique`
     that leaves the schema by itself: it stays in the database, where it changes nothing but keeps its name.
-  - A rename of a key to its own name gives the key back a name that it took from a repeated `unique`.
+  - A key that took its name from a repeated `unique` gets its own back in two renames, by way of a temporary name.
   - A `Regex` constraint → `CHECK ("column" ~ 'pattern')` (PostgreSQL); left out on SQLite.
 - A primary key of one column is the same constraint whether the snapshot marks it on the column or lists it: moving it
   between a member and its entity is no change.
