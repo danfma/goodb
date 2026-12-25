@@ -1,7 +1,10 @@
 ; GoodbQL highlight queries (Feature 011). Canonical source — kept in sync with the
 ; Zed copy under tooling/zed-goodbql/languages/goodbql/highlights.scm.
-; Ordering matters: Zed/Tree-sitter use first-match-wins, so specific captures come
-; BEFORE the generic (identifier) @variable fallback at the end.
+; Ordering matters: of two patterns that capture one node the LATER wins, so the generic (identifier) @variable comes
+; first and the specific captures after it.
+
+; Generic identifier fallback (aliases, values, references)
+(identifier) @variable
 
 ; Keywords
 [
@@ -77,11 +80,22 @@
 ; Comments
 (comment) @comment
 
-; Types / entity names (strong distinction — FR-003 priority)
+; Types / entity names (strong distinction — FR-003 priority). The name itself is captured, not the node around it,
+; which the fallback would override.
 (primitive_type) @type.builtin
-(type_identifier) @type
+(type_identifier (identifier) @type)
+(scalar_definition name: (identifier) @type)
 (entity_definition (identifier) @type)
-(into_clause (qualified_identifier) @type)
+(extends_clause (identifier) @type)
+(from_clause "in" . (identifier) @type)
+(insert_statement "insert" . (identifier) @type)
+(update_statement "update" . (identifier) @type)
+(delete_statement "delete" . (identifier) @type)
+(into_clause (qualified_identifier (identifier) @type))
+
+; Unit names: each becomes a method
+(query_definition "query" . (identifier) @function)
+(mutation_definition "mutation" . (identifier) @function)
 
 ; Group names (022): a group becomes a property of the session
 (group_definition name: (identifier) @property)
@@ -96,9 +110,6 @@
 (when_clause (identifier) @variable.parameter)
 (page_bound (identifier) @variable.parameter)
 (membership_expression (identifier) @variable.parameter)
-
-; Generic identifier fallback (aliases, values, references) — MUST be last
-(identifier) @variable
 
 ; Punctuation
 [

@@ -4,7 +4,9 @@
       "name": "goodbql",
       "camelcase": "Goodbql",
       "scope": "source.goql",
+      "path": ".",
       "file-types": ["goql"],
+      "highlights": "src/highlights.scm",
       "injection-regex": "^goql$"
     }
   ],

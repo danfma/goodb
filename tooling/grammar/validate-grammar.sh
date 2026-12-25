@@ -84,10 +84,11 @@ if command -v tree-sitter >/dev/null 2>&1; then
       || fail "parse errors in $1"
   }
 
-  # The corpus states the tree of each schema form, annotations included.
+  # The corpus states the tree of each schema form, annotations included; the highlight tests, what each name and word is
+  # highlighted as.
   ( cd goodbql-tree-sitter && tree-sitter test >/dev/null 2>&1 ) \
-    && echo "  ✓ corpus passed" \
-    || fail "corpus failed (run 'tree-sitter test' in goodbql-tree-sitter)"
+    && echo "  ✓ corpus and highlight tests passed" \
+    || fail "tests failed (run 'tree-sitter test' in goodbql-tree-sitter)"
 
   # Every schema of the repository, so the grammar keeps pace with the DSL (FR-005 / SC-005).
   sources=0
