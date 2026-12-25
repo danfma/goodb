@@ -1,0 +1,196 @@
+using System.Globalization;
+using Goodb.Providers.ConformanceTests.Schema.Store;
+using TUnit.Assertions;
+using TUnit.Assertions.Extensions;
+using TUnit.Core;
+
+namespace Goodb.Providers.ConformanceTests;
+
+/// <summary>Where the parts of feature 026 meet each other, on every provider.</summary>
+public sealed class SubqueryEdgeConformanceTests
+{
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_condition_keeps_its_when_around_a_query(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var all = await session.GuardedAfterAQuery().ToListAsync();
+        var from = await session.GuardedAfterAQuery(least: 2).ToListAsync();
+        var coded = await session.GuardedAfterAQuery(prefix: "Z").ToListAsync();
+
+        // The value after the query in parentheses is bound only with its clause, which goes as a whole.
+        var none = await session.GuardedAfterANestedWhere().ToListAsync();
+        var above = await session.GuardedAfterANestedWhere(least: 2).ToListAsync();
+
+        await Assert.That(string.Join(",", none.Select(x => x.Id))).IsEqualTo("1,2,3");
+        await Assert.That(string.Join(",", above.Select(x => x.Id))).IsEqualTo("2");
+        await Assert.That(string.Join(",", all.Select(x => x.Id))).IsEqualTo("1,2,3");
+        await Assert.That(string.Join(",", from.Select(x => x.Id))).IsEqualTo("2");
+        await Assert.That(string.Join(",", coded.Select(x => x.Id))).IsEqualTo("2");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Aliases_and_paths_through_references_do_not_hide_each_other(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var named = await session.NamedLikeReferences(50m).ToListAsync();
+
+        await Assert
+            .That(string.Join("|", named.Select(x => $"{x.Id}{x.A}{x.B}{x.Others}")))
+            .IsEqualTo("1adaada4|2adaada4|3adaada4|5adaada4");
+
+        var through = await session.ThroughAReference().ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    through.Select(x =>
+                        $"{x.Id} {x.Siblings} {string.Join(",", x.Bigger)} {x.HowMany}"
+                    )
+                )
+            )
+            .IsEqualTo("1 4 2 1|2 4  0|3 4 1,2 2|5 4 1,2,3 3");
+
+        var busy = await session.Uncorrelated().ToListAsync();
+
+        await Assert
+            .That(string.Join("|", busy.Select(x => $"{x.Name} {x.Biggest}")))
+            .IsEqualTo("ada 4|bob 4");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Pages_inside_queries_and_around_joins_apply_in_order(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var pages = await session.AnyOfAPage(5).ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    pages.Select(x =>
+                        $"{x.Id} {x.FirstIsCheap} {x.Later} {string.Join(",", x.After)}"
+                    )
+                )
+            )
+            .IsEqualTo("1 False 3 3,2|2 False 0 4|3 False 0 ");
+
+        var joined = await session.JoinThenChildren(3).ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    joined.Select(x => $"{x.Id} {x.Owner} {x.N} {string.Join(",", x.Ids)}")
+                )
+            )
+            .IsEqualTo("1 ada 4 1,2,3,5|2 ada 4 1,2,3,5|3 ada 4 1,2,3,5");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_sum_beyond_its_type_fails(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+        await session.AddOrder(6, 2, 1m, int.MaxValue, new DateOnly(2026, 1, 1), "M");
+
+        await Assert
+            .That(async () => await session.OverflowingSum().ToListAsync())
+            .Throws<Exception>();
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Decimal_aggregates_keep_every_digit(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+        var day = new DateOnly(2026, 1, 1);
+
+        // Beyond what a double tells apart, and two writings of one number.
+        await session.AddOrder(6, 3, 12345678901234567.01m, 1, day, "M");
+        await session.AddOrder(7, 3, 12345678901234567.02m, 1, day, "M");
+        await session.AddOrder(8, 3, 12345678901234567.020m, 1, day, "M");
+
+        var rows = await session.DecimalExtremes().ToListAsync();
+
+        var written = rows.Select(x =>
+            FormattableString.Invariant(
+                $"{x.Sum:0.############} {x.Average:0.############} {x.Least:0.############} {x.Most:0.############} {x.DistinctTotals.Count}"
+            )
+        );
+
+        await Assert
+            .That(string.Join("|", written))
+            .IsEqualTo(
+                "30.7 7.675 0.1 20.2 4"
+                    + "|100 100 100 100 1"
+                    + "|37037036703703701.05 12345678901234567.01666666667 12345678901234567.01 12345678901234567.02 2"
+            );
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task Real_values_and_nothing_are_aggregated(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.RealValues().ToListAsync();
+
+        // No order has a weight: the sum of nothing is zero, and there is no mean and no greatest.
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    rows.Select(x => FormattableString.Invariant($"{x.Sum} {x.Mean} {x.Top}"))
+                )
+            )
+            .IsEqualTo("0  |0  |0  ");
+    }
+
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_named_query_is_read_wherever_it_is_used(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await StoreSeed.SeedAsync(session);
+
+        var rows = await session.CodesOf(2).ToListAsync();
+
+        await Assert
+            .That(
+                string.Join(
+                    "|",
+                    rows.Select(x =>
+                        $"{x.Name} {string.Join(",", x.Codes.Select(c => c ?? "-").Order())} {x.Coded}"
+                    )
+                )
+            )
+            .IsEqualTo("ada -,A,B 2|bob Z 1");
+    }
+}

@@ -263,3 +263,98 @@ query spent_on_priced(take: Int) {
   take take
   select { name = c.name, order_id = o.id, price = price, same = (from x in c.orders where x.code == o.code order by x.id select x.id) }
 }
+
+# Edges
+
+query guarded_after_a_query(least: optional Int, prefix: optional String) {
+  from c in Customer
+  where c.orders.Any() && c.id >= least when least
+  where c.orders.Any(o => o.code == prefix) when prefix
+  order by c.id
+  select c
+}
+
+query guarded_after_a_nested_where(least: optional Int) {
+  from c in Customer
+  where (from o in c.orders where o.total > 0 select o).Any() && c.id >= least when least
+  order by c.id
+  select c
+}
+
+query named_like_references(minimum: Decimal) {
+  from o in Order
+  join customer in Customer on customer.id == o.customer.id
+  where customer.limit >= minimum && o.customer.name == customer.name
+  order by o.id
+  select { id = o.id, a = customer.name, b = o.customer.name, others = customer.orders.Count() }
+}
+
+query through_a_reference() {
+  from o in Order
+  let siblings = o.customer.orders.Count()
+  let mine = (from x in o.customer.orders where x.total > o.total order by x.id select x.id)
+  where siblings > 1
+  order by o.id
+  select { id = o.id, siblings = siblings, bigger = mine, how_many = mine.Count() }
+}
+
+query uncorrelated() {
+  from c in Customer
+  where (from o in Order where o.customer.id == c.id && o.quantity > 3 select o).Any()
+  order by c.id
+  select { name = c.name, biggest = (from o in Order order by o.total descending take 1 select o).Max(o => o.id) }
+}
+
+query any_of_a_page(take: Int) {
+  from c in Customer
+  order by c.id
+  select {
+    id = c.id,
+    first_is_cheap = (from o in c.orders order by o.id take 1 select o).Any(o => o.total < 1),
+    later = (from o in c.orders order by o.id skip 1 take take select o).Count(),
+    after = (from o in c.orders order by o.id take 3 where o.quantity > 1 order by o.quantity descending select o.id)
+  }
+}
+
+query join_then_children(take: Int) {
+  from o in Order
+  join c in Customer on c.id == o.customer.id
+  let owner = c.name
+  let n = c.orders.Count()
+  order by n, owner, o.id
+  skip 1
+  take take
+  select { id = o.id, owner = owner, n = n, ids = (from x in c.orders order by x.id select x.id) }
+}
+
+query overflowing_sum() {
+  from c in Customer
+  order by c.id
+  select { total = c.orders.Sum(o => o.quantity) }
+}
+
+query decimal_extremes() {
+  from c in Customer
+  order by c.id
+  select {
+    sum = c.orders.Sum(o => o.total),
+    average = c.orders.Average(o => o.total),
+    least = c.orders.Min(o => o.total),
+    most = c.orders.Max(o => o.total),
+    distinct_totals = (from o in c.orders order by o.total select distinct o.total)
+  }
+}
+
+query real_values() {
+  from c in Customer
+  order by c.id
+  select { sum = c.orders.Sum(o => o.weight), mean = c.orders.Average(o => o.weight), top = c.orders.Max(o => o.weight) }
+}
+
+query codes_of(minimum: Int) {
+  from c in Customer
+  let codes = (from o in c.orders where o.quantity >= minimum select o.code)
+  where codes.Any()
+  order by codes.Count() descending, c.id
+  select { name = c.name, codes = codes, coded = codes.Count(x => x is not null) }
+}
