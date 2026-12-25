@@ -19,7 +19,7 @@ const string Schema = """
 
 var checkedProject = ProjectCheck.Run(
     [new ProjectFile("schema/app.goql", Schema)],
-    new GeneratorConfig("App", "", NamingConvention.SnakeCase, default)
+    new ProjectSettings("App", "", NamingConvention.SnakeCase, default)
 );
 
 foreach (var diagnostic in checkedProject.Diagnostics)

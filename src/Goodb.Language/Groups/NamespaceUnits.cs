@@ -45,7 +45,7 @@ internal sealed record NamespaceUnits(
     public static IEnumerable<NamespaceUnits> Of(
         IEnumerable<UnitDeclarations> files,
         IEnumerable<DeclaredEntities> declaredEntities,
-        GeneratorConfig config
+        ProjectSettings config
     )
     {
         var entities = declaredEntities

@@ -54,7 +54,7 @@ internal static class ProjectCheck
     /// <exception cref="System.OperationCanceledException">The token was cancelled.</exception>
     public static CheckedProject Run(
         IReadOnlyList<ProjectFile> files,
-        GeneratorConfig settings,
+        ProjectSettings settings,
         CancellationToken cancellationToken = default
     )
     {

@@ -19,7 +19,7 @@ internal static class Reports
 {
     public static IReadOnlyList<string> OfTheGenerator(
         IReadOnlyList<(string Path, string Text)> files,
-        GeneratorConfig settings
+        ProjectSettings settings
     )
     {
         var result = CSharpGeneratorDriver
@@ -56,7 +56,7 @@ internal static class Reports
 
     public static IReadOnlyList<string> OfTheLibrary(
         IReadOnlyList<(string Path, string Text)> files,
-        GeneratorConfig settings
+        ProjectSettings settings
     ) =>
         Sorted(
             ProjectCheck
@@ -70,7 +70,7 @@ internal static class Reports
     /// </summary>
     public static IReadOnlyList<string> BrokenFiles(
         IReadOnlyList<(string Path, string Text)> files,
-        GeneratorConfig settings
+        ProjectSettings settings
     ) =>
         [
             .. ProjectCheck
@@ -85,7 +85,7 @@ internal static class Reports
     /// </summary>
     public static IReadOnlyList<string> OfTheUnitsOfBrokenFiles(
         IReadOnlyList<(string Path, string Text)> files,
-        GeneratorConfig settings
+        ProjectSettings settings
     )
     {
         var project = ProjectCheck.Run(
@@ -147,7 +147,7 @@ internal static class Reports
     }
 
     // The settings of a project as the build gives them to the generator.
-    private sealed class Settings(GeneratorConfig settings) : AnalyzerConfigOptionsProvider
+    private sealed class Settings(ProjectSettings settings) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } =
             new Values(

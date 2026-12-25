@@ -17,7 +17,7 @@ internal static class EntityDeclarations
     /// <summary>What the declarations of every file say wrong together.</summary>
     public static IEnumerable<DiagnosticInfo> Clashes(
         IReadOnlyList<SchemaModel> schemas,
-        GeneratorConfig config
+        ProjectSettings config
     ) =>
         Repeated(schemas)
             .Concat(DisagreeingOnSchema(schemas))
@@ -137,7 +137,7 @@ internal static class EntityDeclarations
     /// </summary>
     public static IEnumerable<DiagnosticInfo> SharingAType(
         IEnumerable<SchemaModel> schemas,
-        GeneratorConfig config
+        ProjectSettings config
     ) =>
         Concrete(schemas)
             .GroupBy(x => (x.Schema.ModuleName, x.Entity.Name))

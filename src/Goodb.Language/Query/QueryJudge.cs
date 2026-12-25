@@ -39,7 +39,7 @@ internal static class QueryJudge
     public static JudgedQueries Judge(
         QueryFile file,
         IEnumerable<SchemaModel> schemas,
-        GeneratorConfig settings,
+        ProjectSettings settings,
         CancellationToken cancellationToken = default
     )
     {
@@ -84,7 +84,7 @@ internal static class QueryJudge
         QueryModel query,
         QueryFile file,
         EntityCatalog entities,
-        GeneratorConfig settings,
+        ProjectSettings settings,
         List<DiagnosticInfo> diagnostics
     )
     {

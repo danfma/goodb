@@ -36,7 +36,7 @@ public sealed class ParityTests
     public async Task Both_say_the_same_of_a_project_that_breaks_a_rule(string rule)
     {
         var files = FilesUnder(Path.Combine(CorpusFolder, rule));
-        var settings = new GeneratorConfig("", "", NamingConvention.SnakeCase, default);
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
 
         var library = Reports.OfTheLibrary(files, settings);
 
@@ -74,7 +74,7 @@ public sealed class ParityTests
             .Select(x => (x, File.ReadAllText(x)))
             .ToList();
 
-        var settings = new GeneratorConfig(
+        var settings = new ProjectSettings(
             Path.GetFileName(folder),
             folder,
             NamingConvention.SnakeCase,
@@ -105,7 +105,7 @@ public sealed class ParityTests
             ),
         };
 
-        var settings = new GeneratorConfig("", "", NamingConvention.SnakeCase, default);
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
 
         var generator = Reports.OfTheGenerator(files, settings);
         var library = Reports.OfTheLibrary(files, settings);
@@ -146,7 +146,7 @@ public sealed class ParityTests
             ),
         };
 
-        var settings = new GeneratorConfig("", "", NamingConvention.SnakeCase, default);
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
 
         var generator = Reports.OfTheGenerator(files, settings);
         var library = Reports.OfTheLibrary(files, settings);
@@ -193,7 +193,7 @@ public sealed class ParityTests
             ("/shared/more.goql", "module app;\n\n" + Unit),
         };
 
-        var settings = new GeneratorConfig(
+        var settings = new ProjectSettings(
             "App",
             "/project/",
             NamingConvention.SnakeCase,
@@ -233,7 +233,7 @@ public sealed class ParityTests
             ),
         };
 
-        var settings = new GeneratorConfig("", "", NamingConventions.Parse(naming), default);
+        var settings = new ProjectSettings("", "", NamingConventions.Parse(naming), default);
 
         await Assert
             .That(Reports.OfTheLibrary(files, settings).Count(x => Id(x) == "ORM013"))
@@ -263,7 +263,7 @@ public sealed class ParityTests
             ),
         };
 
-        var settings = new GeneratorConfig("", "", NamingConvention.SnakeCase, default);
+        var settings = new ProjectSettings("", "", NamingConvention.SnakeCase, default);
 
         await Assert
             .That(Reports.OfTheUnitsOfBrokenFiles(files, settings).Select(Id))
@@ -273,7 +273,7 @@ public sealed class ParityTests
 
     private static async Task AssertSame(
         IReadOnlyList<(string Path, string Text)> files,
-        GeneratorConfig settings
+        ProjectSettings settings
     )
     {
         var generator = Reports.OfTheGenerator(files, settings);

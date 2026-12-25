@@ -59,7 +59,7 @@ internal sealed class EntityCatalog
     /// <summary>The catalog as the units of <paramref name="unitNamespace"/> see it.</summary>
     public EntityCatalog(
         IEnumerable<SchemaModel> schemas,
-        GeneratorConfig config,
+        ProjectSettings config,
         string unitNamespace
     )
     {
