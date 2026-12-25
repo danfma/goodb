@@ -22,9 +22,6 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 {
     protected List<DiagnosticInfo> Diagnostics { get; } = diagnostics;
 
-    /// <summary>Whether a text literal may stand for a date, a time or a UUID, which the database then parses.</summary>
-    public virtual bool DatabaseParsesText => false;
-
     /// <summary>
     /// Whether the expression becomes part of a table definition, where each database computes it as it is written.
     /// </summary>

@@ -98,3 +98,8 @@ ORM178  | GoodbQL | Error    | Member that cannot be the key of a map
 ORM179  | GoodbQL | Error    | Map key that two elements can share
 ORM180  | GoodbQL | Error    | Type that cannot be the key of a map
 ORM181  | GoodbQL | Error    | List of an element without a primary key
+ORM270  | GoodbQL | Error    | Text that is not a Uuid
+ORM271  | GoodbQL | Error    | Text that is not a DateTime
+ORM272  | GoodbQL | Error    | Text that is not a LocalDateTime
+ORM273  | GoodbQL | Error    | Text that is not a Date
+ORM274  | GoodbQL | Error    | Text that is not a Time

@@ -1,0 +1,144 @@
+module moments;
+
+# Literals of dates, times and Uuid in a unit, against the values a parameter is stored as (033).
+scalar Ticket extending Uuid;
+
+entity Moment {
+  @primary id: Int;
+  key: Uuid;
+  at: DateTime;
+  wall: LocalDateTime;
+  day: Date;
+  hour: Time;
+  ticket: Ticket;
+  seen: Date?;
+}
+
+entity Note { @primary id: Int; moment: Moment; }
+
+entity Owner { @primary id: Uuid; }
+
+entity Pet { @primary id: Int; owner: Owner; born: Date?; }
+
+mutation add_moment(id: Int, key: Uuid, at: DateTime, wall: LocalDateTime, day: Date, hour: Time) {
+  insert Moment m {
+    m.id = id m.key = key m.at = at m.wall = wall m.day = day m.hour = hour m.ticket = key
+  }
+}
+
+mutation add_seen(id: Int, seen: Date) { update Moment m where m.id == id set { m.seen = seen } }
+
+mutation write_moment_1() {
+  insert Moment m {
+    m.id = 1 m.key = "00000000-0000-0000-0000-000000000001" m.at = "2024-02-29T20:59:59.999999-03:00" m.wall = "2024-02-29T23:59:59.999999" m.day = "2023-12-31" m.hour = "00:00"
+    m.ticket = "00000000-0000-0000-0000-000000000001"
+  }
+}
+
+mutation write_moment_2() {
+  insert Moment m {
+    m.id = 2 m.key = "0ABCDEF0-0000-0000-0000-000000000002" m.at = "2024-03-01T00:00:00Z" m.wall = "2024-03-01 00:00" m.day = "2024-02-29" m.hour = "10:00"
+    m.ticket = "0ABCDEF0-0000-0000-0000-000000000002"
+  }
+}
+
+mutation write_moment_3() {
+  insert Moment m {
+    m.id = 3 m.key = "abcdef01-2345-6789-abcd-ef0123456789" m.at = "2024-03-01T05:30:00.5+05:30" m.wall = "2024-03-01T00:00:00.5" m.day = "2024-03-01" m.hour = "10:00:00.5"
+    m.ticket = "abcdef01-2345-6789-abcd-ef0123456789"
+  }
+}
+
+mutation write_moment_4() {
+  insert Moment m {
+    m.id = 4 m.key = "FEDCBA98-7654-3210-FEDC-BA9876543210" m.at = "2024-03-01 00:00:00.500001+00:00" m.wall = "2024-03-01T00:00:00.500001" m.day = "2024-12-31" m.hour = "10:00:00.500001"
+    m.ticket = "FEDCBA98-7654-3210-FEDC-BA9876543210"
+  }
+}
+
+# Each literal query beside the parameter query it has to agree with.
+query key_is(value: Uuid) { from m in Moment where m.key == value order by m.id select m }
+query key_before(value: Uuid) { from m in Moment where m.key < value order by m.id select m }
+query key_after(value: Uuid) { from m in Moment where m.key > value order by m.id select m }
+query at_is(value: DateTime) { from m in Moment where m.at == value order by m.id select m }
+query at_before(value: DateTime) { from m in Moment where m.at < value order by m.id select m }
+query at_after(value: DateTime) { from m in Moment where m.at > value order by m.id select m }
+query wall_is(value: LocalDateTime) { from m in Moment where m.wall == value order by m.id select m }
+query wall_before(value: LocalDateTime) { from m in Moment where m.wall < value order by m.id select m }
+query wall_after(value: LocalDateTime) { from m in Moment where m.wall > value order by m.id select m }
+query day_is(value: Date) { from m in Moment where m.day == value order by m.id select m }
+query day_before(value: Date) { from m in Moment where m.day < value order by m.id select m }
+query day_after(value: Date) { from m in Moment where m.day > value order by m.id select m }
+query hour_is(value: Time) { from m in Moment where m.hour == value order by m.id select m }
+query hour_before(value: Time) { from m in Moment where m.hour < value order by m.id select m }
+query hour_after(value: Time) { from m in Moment where m.hour > value order by m.id select m }
+query key_is_mixed() { from m in Moment where m.key == "abcdef01-2345-6789-abcd-ef0123456789" order by m.id select m }
+query key_before_mixed() { from m in Moment where m.key < "abcdef01-2345-6789-abcd-ef0123456789" order by m.id select m }
+query key_after_mixed() { from m in Moment where m.key > "abcdef01-2345-6789-abcd-ef0123456789" order by m.id select m }
+query key_is_upper() { from m in Moment where m.key == "ABCDEF01-2345-6789-ABCD-EF0123456789" order by m.id select m }
+query key_before_upper() { from m in Moment where m.key < "ABCDEF01-2345-6789-ABCD-EF0123456789" order by m.id select m }
+query key_after_upper() { from m in Moment where m.key > "ABCDEF01-2345-6789-ABCD-EF0123456789" order by m.id select m }
+query key_is_second() { from m in Moment where m.key == "0abcdef0-0000-0000-0000-000000000002" order by m.id select m }
+query key_before_second() { from m in Moment where m.key < "0abcdef0-0000-0000-0000-000000000002" order by m.id select m }
+query key_after_second() { from m in Moment where m.key > "0abcdef0-0000-0000-0000-000000000002" order by m.id select m }
+query at_is_midnight() { from m in Moment where m.at == "2024-02-29T21:00:00-03:00" order by m.id select m }
+query at_before_midnight() { from m in Moment where m.at < "2024-02-29T21:00:00-03:00" order by m.id select m }
+query at_after_midnight() { from m in Moment where m.at > "2024-02-29T21:00:00-03:00" order by m.id select m }
+query at_is_half() { from m in Moment where m.at == "2024-03-01T05:30:00.5+05:30" order by m.id select m }
+query at_before_half() { from m in Moment where m.at < "2024-03-01T05:30:00.5+05:30" order by m.id select m }
+query at_after_half() { from m in Moment where m.at > "2024-03-01T05:30:00.5+05:30" order by m.id select m }
+query wall_is_midnight() { from m in Moment where m.wall == "2024-03-01T00:00" order by m.id select m }
+query wall_before_midnight() { from m in Moment where m.wall < "2024-03-01T00:00" order by m.id select m }
+query wall_after_midnight() { from m in Moment where m.wall > "2024-03-01T00:00" order by m.id select m }
+query wall_is_half() { from m in Moment where m.wall == "2024-03-01 00:00:00.5" order by m.id select m }
+query wall_before_half() { from m in Moment where m.wall < "2024-03-01 00:00:00.5" order by m.id select m }
+query wall_after_half() { from m in Moment where m.wall > "2024-03-01 00:00:00.5" order by m.id select m }
+query day_is_leap() { from m in Moment where m.day == "2024-02-29" order by m.id select m }
+query day_before_leap() { from m in Moment where m.day < "2024-02-29" order by m.id select m }
+query day_after_leap() { from m in Moment where m.day > "2024-02-29" order by m.id select m }
+query day_is_march() { from m in Moment where m.day == "2024-03-01" order by m.id select m }
+query day_before_march() { from m in Moment where m.day < "2024-03-01" order by m.id select m }
+query day_after_march() { from m in Moment where m.day > "2024-03-01" order by m.id select m }
+query hour_is_midnight() { from m in Moment where m.hour == "00:00" order by m.id select m }
+query hour_before_midnight() { from m in Moment where m.hour < "00:00" order by m.id select m }
+query hour_after_midnight() { from m in Moment where m.hour > "00:00" order by m.id select m }
+query hour_is_ten() { from m in Moment where m.hour == "10:00:00" order by m.id select m }
+query hour_before_ten() { from m in Moment where m.hour < "10:00:00" order by m.id select m }
+query hour_after_ten() { from m in Moment where m.hour > "10:00:00" order by m.id select m }
+query hour_is_half() { from m in Moment where m.hour == "10:00:00.5" order by m.id select m }
+query hour_before_half() { from m in Moment where m.hour < "10:00:00.5" order by m.id select m }
+query hour_after_half() { from m in Moment where m.hour > "10:00:00.5" order by m.id select m }
+
+# The other places a comparison is written.
+query key_in() { from m in Moment where m.key in ["ABCDEF01-2345-6789-ABCD-EF0123456789", "0abcdef0-0000-0000-0000-000000000002"] order by m.id select m }
+query ticket_not_in() { from m in Moment where m.ticket not in ["abcdef01-2345-6789-abcd-ef0123456789", "0ABCDEF0-0000-0000-0000-000000000002"] order by m.id select m }
+query ticket_is() { from m in Moment where m.ticket == "ABCDEF01-2345-6789-ABCD-EF0123456789" order by m.id select m }
+query at_in() { from m in Moment where m.at in ["2024-02-29T21:00:00-03:00", "2024-03-01T00:00:00.5Z"] order by m.id select m }
+query wall_not_in() { from m in Moment where m.wall not in ["2024-03-01 00:00", "2024-03-01T00:00:00.5"] order by m.id select m }
+query day_in() { from m in Moment where m.day in ["2024-02-29", "2024-12-31"] order by m.id select m }
+query hour_in() { from m in Moment where m.hour in ["00:00", "10:00:00.5"] order by m.id select m }
+query hour_is_not() { from m in Moment where m.hour != "10:00:00.5" order by m.id select m }
+query day_on_the_left() { from m in Moment where "2024-02-29" >= m.day order by m.id select m }
+query at_chosen() { from m in Moment where m.at == (m.id == 2 ? "2024-03-01T00:00:00Z" : "2024-03-01T00:00:00.5Z") order by m.id select m }
+query seen_is() { from m in Moment where m.seen == "2024-05-05" order by m.id select m }
+query seen_or_day() { from m in Moment where (m.seen ?? "2023-12-31") == "2023-12-31" order by m.id select m }
+query seen_between() { from m in Moment where m.seen >= "2024-01-01" && m.seen <= "2024-12-31" order by m.id select m }
+query notes_of_day() { from n in Note where n.moment.day == "2024-02-29" order by n.id select n }
+mutation add_note(id: Int, moment: Int) { insert Note n { n.id = id n.moment = moment } }
+
+mutation add_owner(id: Uuid) { insert Owner o { o.id = id } }
+mutation add_pet(id: Int, owner: Uuid) { insert Pet p { p.id = id p.owner = owner } }
+mutation write_pet() { insert Pet p { p.id = 2 p.owner = "ABCDEF01-0000-0000-0000-00000000000A" } }
+query pets_of(owner: Uuid) { from p in Pet where p.owner.id == owner order by p.id select p }
+query pets_of_literal() { from p in Pet where p.owner.id == "ABCDEF01-0000-0000-0000-00000000000A" order by p.id select p }
+
+mutation rewrite_moment() {
+  update Moment m where m.key == "ABCDEF01-2345-6789-ABCD-EF0123456789" && m.day == "2024-03-01" set {
+    m.at = "2030-01-01T00:00:00.000001+01:00"
+    m.day = (m.id == 3 ? "2030-01-01" : "2031-01-01")
+    m.hour = m.id == 3 ? "00:00:00.000001" : "01:00"
+    m.seen = m.seen ?? "2030-06-15"
+  }
+}
+
+mutation delete_before_march() { delete Moment m where m.at < "2024-03-01T00:00:00Z" }

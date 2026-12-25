@@ -328,6 +328,33 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     public override Operand Literal(LiteralExpression literal, GoodbType type) =>
         Bind(CSharpLiteral(literal.Text, type), type);
 
+    // A text that is no Uuid, date or time is told the form of one.
+    public override void Refused(
+        LiteralExpression literal,
+        GoodbType? expected,
+        PropertyModel? member
+    )
+    {
+        if (literal.Kind == LiteralKind.Text && FormRefusal(expected) is { } descriptor)
+        {
+            Report(descriptor, literal.Location, literal.Text);
+            return;
+        }
+
+        base.Refused(literal, expected, member);
+    }
+
+    private static DiagnosticDescriptor? FormRefusal(GoodbType? expected) =>
+        expected?.Name switch
+        {
+            "Uuid" => DiagnosticDescriptors.UuidLiteralForm,
+            "DateTime" => DiagnosticDescriptors.DateTimeLiteralForm,
+            "LocalDateTime" => DiagnosticDescriptors.LocalDateTimeLiteralForm,
+            "Date" => DiagnosticDescriptors.DateLiteralForm,
+            "Time" => DiagnosticDescriptors.TimeLiteralForm,
+            _ => null,
+        };
+
     public override void Unsupported(
         PropertyModel? member,
         GoodbType type,
@@ -387,6 +414,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             "Decimal" => text + "m",
             "Int" or "Bool" => text,
             "Char" => SymbolDisplay.FormatLiteral(text[0], quote: true),
+            // The translator has refused a text that is not of its type.
+            "Uuid" or "DateTime" or "LocalDateTime" or "Date" or "Time" => LiteralValue.OfText(
+                type.Name,
+                text
+            )!,
             _ => SymbolDisplay.FormatLiteral(text, quote: true),
         };
 }
