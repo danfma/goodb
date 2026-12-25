@@ -192,7 +192,7 @@ internal sealed class ClausePlanner(
 
     private void Join(JoinClause clause)
     {
-        if (context.Entity(clause.Entity) is not { } entity)
+        if (context.Entity(clause.Entity.Text, clause.Entity.Location) is not { } entity)
         {
             return;
         }

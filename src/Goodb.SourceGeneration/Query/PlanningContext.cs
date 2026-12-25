@@ -46,13 +46,18 @@ internal sealed class PlanningContext(
         diagnostics.Count(x => x.Descriptor.DefaultSeverity == DiagnosticSeverity.Error);
 
     /// <summary>The entity a name stands for, or null after reporting why it is none.</summary>
-    public CatalogEntity? Entity(string name)
+    public CatalogEntity? Entity(string name, LocationInfo location)
     {
         var entity = entities.Find(name, module);
 
         if (entity is null)
         {
-            diagnostics.Add(entities.Unresolved(query.Name, filePath, name));
+            diagnostics.Add(
+                entities.Unresolved(query.Name, filePath, name) with
+                {
+                    Location = location,
+                }
+            );
         }
 
         return entity;
@@ -125,12 +130,20 @@ internal sealed class PlanningContext(
         }
     }
 
-    /// <summary>Reports a problem that is said by the names it is about, with no place in the file.</summary>
+    /// <summary>Reports a problem of the whole query, at its name.</summary>
     public void Report(DiagnosticDescriptor descriptor, params string[] details) =>
+        Report(descriptor, query.NameLocation, details);
+
+    /// <summary>Reports a problem of what is written at <paramref name="location"/>.</summary>
+    public void Report(
+        DiagnosticDescriptor descriptor,
+        LocationInfo? location,
+        params string[] details
+    ) =>
         diagnostics.Add(
             new DiagnosticInfo(
                 descriptor,
-                query.NameLocation ?? new LocationInfo(filePath, default, default),
+                location ?? new LocationInfo(filePath, default, default),
                 new EquatableArray<string>([query.Name, .. details])
             )
         );

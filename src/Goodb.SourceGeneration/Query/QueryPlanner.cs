@@ -108,7 +108,12 @@ internal sealed class QueryPlanner(PlanningContext context)
         {
             if (entity.Properties.All(x => x.Name != field.Name))
             {
-                context.Report(DiagnosticDescriptors.UnknownQueryColumn, field.Name, entity.Name);
+                context.Report(
+                    DiagnosticDescriptors.UnknownQueryColumn,
+                    field.Location,
+                    field.Name,
+                    entity.Name
+                );
             }
         }
 
@@ -119,12 +124,11 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         var isReadable =
             !query.IsShaped
-            || new ShapeValidator(
-                query.Name,
-                context.FilePath,
-                context.Entities,
-                context.Diagnostics
-            ).Validate(query.Shape!.Nodes, root, ResultType());
+            || new ShapeValidator(query.Name, context.Entities, context.Diagnostics).Validate(
+                query.Shape!.Nodes,
+                root,
+                ResultType()
+            );
 
         context.Diagnostics.AddRange(ResultMemberProblems());
 

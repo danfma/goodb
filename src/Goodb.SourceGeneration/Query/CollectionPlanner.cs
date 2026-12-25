@@ -59,18 +59,10 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         var owned = segments.Count > 1 ? Owned(segments) : null;
 
-        if (segments.Count == 1 && scope.Let(segments[0].Text) is not null)
-        {
-            scope.Report(
-                DiagnosticDescriptors.UnsupportedForm,
-                segments[0].Location,
-                $"'{segments[0].Text}' is a 'let', which is not the source of a query yet; use it, or name the collection it reads"
-            );
-            scope.Leave(outer);
-            return null;
-        }
-
-        var entity = segments.Count > 1 ? owned?.Entity : context.Entity(query!.Source);
+        var entity =
+            segments.Count > 1
+                ? owned?.Entity
+                : context.Entity(segments[0].Text, segments[0].Location);
 
         if (entity is null)
         {
@@ -351,12 +343,12 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
         if (select.Shape is { } shape)
         {
-            new ShapeValidator(
-                context.Query.Name,
-                context.FilePath,
-                context.Entities,
-                context.Diagnostics
-            ).Validate(shape.Nodes, rows.Entity, rows.Name, isElement: true);
+            new ShapeValidator(context.Query.Name, context.Entities, context.Diagnostics).Validate(
+                shape.Nodes,
+                rows.Entity,
+                recordType: null,
+                isElement: true
+            );
         }
 
         var values = select.Value is { } one
@@ -609,22 +601,11 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
 
     private bool CanBeRead(SelectShape shape, CollectionRows rows)
     {
-        if (shape.RootAlias != rows.Name)
-        {
-            scope.Invalid(
-                rows.Query!.Location,
-                $"a shape is of the row of its query, '{rows.Name}'"
-            );
-
-            return false;
-        }
-
         var isValid = new ShapeValidator(
             context.Query.Name,
-            context.FilePath,
             context.Entities,
             context.Diagnostics
-        ).Validate(shape.Nodes, rows.Entity, rows.Name, isElement: true);
+        ).Validate(shape.Nodes, rows.Entity, recordType: null, isElement: true);
 
         // Also where the schema is what is wrong, and nothing was reported here.
         context.IsUnreadable |= !isValid;
@@ -701,6 +682,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             {
                 context.Report(
                     DiagnosticDescriptors.UnknownQueryColumn,
+                    segment.Location,
                     segment.Text,
                     owner.Model.Name
                 );
@@ -739,6 +721,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
             {
                 context.Report(
                     DiagnosticDescriptors.JoinWithoutSingleKey,
+                    segment.Location,
                     segment.Text,
                     target.Model.Name
                 );
@@ -776,17 +759,6 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         CatalogEntity target
     )
     {
-        if (EntityColumns.SingleKey(owner.Model) is not { } key)
-        {
-            context.Report(
-                DiagnosticDescriptors.JoinWithoutSingleKey,
-                segment.Text,
-                owner.Model.Name
-            );
-
-            return null;
-        }
-
         // A refused List or Map is reported with the schema.
         if (
             !CollectionRules.CanBeRead(
@@ -797,6 +769,18 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         )
         {
             context.IsUnreadable = true;
+
+            return null;
+        }
+
+        if (EntityColumns.SingleKey(owner.Model) is not { } key)
+        {
+            context.Report(
+                DiagnosticDescriptors.JoinWithoutSingleKey,
+                segment.Location,
+                segment.Text,
+                owner.Model.Name
+            );
 
             return null;
         }
@@ -820,6 +804,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         {
             context.Report(
                 DiagnosticDescriptors.CollectionWithoutBacklink,
+                segment.Location,
                 segment.Text,
                 target.Model.Name,
                 owner.Model.Name
@@ -829,6 +814,7 @@ internal sealed class CollectionPlanner(UnitScope scope, PlanningContext context
         {
             context.Report(
                 DiagnosticDescriptors.AmbiguousCollectionBacklink,
+                segment.Location,
                 segment.Text,
                 target.Model.Name,
                 owner.Model.Name,

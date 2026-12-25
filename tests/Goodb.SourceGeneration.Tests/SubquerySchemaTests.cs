@@ -55,13 +55,101 @@ public sealed class SubquerySchemaTests
         await Assert.That(diagnostics.Select(x => x[..6])).IsEquivalentTo(["ORM320"]);
     }
 
+    // What the unit itself gives the name to comes before the module, wherever a source stands.
     [Test]
-    public async Task A_name_of_the_query_is_not_the_alias_of_the_module()
+    [Arguments("let Label = (from t in Tag select t.id) select { n = Label.Count() }", "")]
+    [Arguments("let Label = o.total select { n = (from t in Label select t.id) }", "ORM140")]
+    [Arguments("let Label = o.total join t in Label on t.id == o.id select { o.id }", "ORM140")]
+    [Arguments("select { n = (from t in Many select t.id) }", "ORM140")]
+    [Arguments("join t in Many on t.id == o.id select { o.id }", "ORM140")]
+    [Arguments("where o.id == Sale select { n = (from s in Sale select s.id) }", "")]
+    [Arguments("where o.id == Tag select { n = (from t in Tag select t.id) }", "")]
+    public async Task A_name_of_the_unit_comes_before_one_of_the_module(
+        string clauses,
+        string expected
+    )
     {
-        const string Units =
-            "query read() { from o in Order let Label = (from t in Tag select t.id) select { n = Label.Count() } }";
+        var schema = $"{Schema}\n{Aliases} alias Many = Tag;";
+        var units =
+            $"query read(Sale: Long, Tag: Long, Many: List<Long>) {{ from o in Order {clauses} }}";
 
-        await Assert.That(Filled.Diagnostics($"{Schema}\n{Aliases}", Units)).IsEmpty();
+        await Assert
+            .That(string.Join(' ', Filled.Diagnostics(schema, units).Select(x => x[..6])))
+            .IsEqualTo(expected);
+    }
+
+    // A row is never a source, so its name says nothing of one.
+    [Test]
+    public async Task A_row_may_have_the_name_of_the_alias_it_is_read_with()
+    {
+        var units = Read("from Label in Order select { n = (from t in Label select t.id) }");
+
+        await Assert.That(Filled.Diagnostics($"{Schema}\n{Aliases}", units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors($"{Schema}\n{Aliases}", units)).IsEmpty();
+    }
+
+    // Each 'let' names those above it; the names of the records are found without following a circle.
+    [Test]
+    [Arguments("let x = y let y = x select { n = x }")]
+    [Arguments("let x = y let y = z let z = x select { n = z }")]
+    [Arguments("let x = x select { n = x }")]
+    [Arguments("select { n = (from t in Tag let x = y let y = x select { v = x }) }")]
+    public async Task Lets_that_name_each_other_are_refused(string clauses)
+    {
+        var diagnostics = Filled.Diagnostics(Schema, Read($"from o in Order {clauses}"));
+
+        await Assert.That(diagnostics).IsNotEmpty();
+        await Assert.That(diagnostics.Any(x => x[..6] == "CS8785")).IsFalse();
+    }
+
+    [Test]
+    public async Task Rows_that_are_counted_have_no_record_to_name()
+    {
+        const string Tags = """
+            module app;
+            entity Order { @primary id: Long; tags: Bag<Tag>; }
+            entity Tag { @primary id: Long; order: Order; label: String; }
+            """;
+
+        var units = Read(
+            "from o in Order select { n = (from Label in o.tags select Label { label }).Count() }"
+        );
+
+        await Assert.That(Filled.Diagnostics(Tags, units)).IsEmpty();
+        await Assert.That(Filled.CompileErrors(Tags, units)).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_path_to_a_collection_is_as_long_as_any_other()
+    {
+        const string Nodes = """
+            module app;
+            entity Node { @primary id: Long; up: Node; kids: Bag<Node>; }
+            """;
+
+        var path = string.Concat(Enumerable.Repeat(".up", 40));
+
+        var diagnostics = Filled.Diagnostics(
+            Nodes,
+            Read($"from n in Node select {{ v = (from k in n{path}.kids select k.id) }}")
+        );
+
+        await Assert.That(diagnostics).Count().IsEqualTo(1);
+        await Assert.That(diagnostics[0]).Contains("at most 32 members");
+    }
+
+    [Test]
+    [Arguments("from o in Order join t in Nothing on t.id == o.id select { o.id }", "Nothing")]
+    [Arguments("from o in Order select { n = (from t in Nothing select t.id) }", "Nothing")]
+    [Arguments("from o in Order select o { nothing }", "nothing")]
+    [Arguments("from o in Order select o { nothing: { id } }", "nothing")]
+    public async Task A_problem_is_told_where_it_is_written(string query, string written)
+    {
+        var text = $"{Schema}\n{Read(query)}";
+
+        var location = GeneratedOutput.Run(text).Diagnostics.Single().Location.SourceSpan;
+
+        await Assert.That(text.Substring(location.Start, location.Length)).IsEqualTo(written);
     }
 
     [Test]

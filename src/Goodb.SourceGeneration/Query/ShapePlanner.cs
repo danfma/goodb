@@ -264,19 +264,8 @@ internal sealed class ShapePlanner(UnitScope scope, PlanningContext context)
 
         if (select.Shape is { } shape)
         {
-            if (shape.RootAlias != rows.Name)
-            {
-                scope.Invalid(
-                    rows.Query!.Location,
-                    $"a shape is of the row of its query, '{rows.Name}'"
-                );
-
-                return null;
-            }
-
             var isValid = new ShapeValidator(
                 context.Query.Name,
-                context.FilePath,
                 Entities,
                 context.Diagnostics
             ).Validate(shape.Nodes, rows.Entity, recordType, isElement: true);

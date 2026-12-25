@@ -125,7 +125,7 @@ internal sealed record LetClause(string Name, Expression Value, LocationInfo Loc
 /// <summary><c>join alias in Entity on condition</c>, or <c>left join</c>.</summary>
 internal sealed record JoinClause(
     string Alias,
-    string Entity,
+    NameSegment Entity,
     bool IsLeft,
     Expression On,
     string OnText,

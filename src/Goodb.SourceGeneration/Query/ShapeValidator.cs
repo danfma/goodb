@@ -13,7 +13,6 @@ namespace Goodb.SourceGeneration.Query;
 /// </summary>
 internal sealed class ShapeValidator(
     string queryName,
-    string filePath,
     EntityCatalog entities,
     List<DiagnosticInfo> diagnostics
 )
@@ -21,7 +20,9 @@ internal sealed class ShapeValidator(
     /// <summary>Validates the shape of <paramref name="entity"/>; returns whether it can be planned.</summary>
     /// <param name="nodes">The members of the shape.</param>
     /// <param name="entity">The entity they are read from.</param>
-    /// <param name="recordType">The record that holds them.</param>
+    /// <param name="recordType">
+    /// The record that holds them, or <see langword="null"/> where they are read and none is written.
+    /// </param>
     public bool Validate(
         EquatableArray<ShapeNode> nodes,
         CatalogEntity entity,
@@ -32,23 +33,11 @@ internal sealed class ShapeValidator(
     public bool Validate(
         EquatableArray<ShapeNode> nodes,
         CatalogEntity entity,
-        string recordType,
+        string? recordType,
         bool isElement
     )
     {
-        var clashes = GeneratedName
-            .Check(
-                new GeneratedType(recordType, $"a member of the shape of query '{queryName}'"),
-                nodes.Select(x => new DeclaredMember(
-                    x.Name,
-                    Naming.ToPascalCase(x.Name),
-                    x.Location,
-                    "select it once"
-                )),
-                areEntityMembers: true
-            )
-            .ToList();
-
+        var clashes = recordType is null ? [] : Clashes(nodes, recordType);
         diagnostics.AddRange(clashes);
 
         var isValid = clashes.Count == 0;
@@ -69,14 +58,30 @@ internal sealed class ShapeValidator(
         return isValid;
     }
 
+    private List<DiagnosticInfo> Clashes(EquatableArray<ShapeNode> nodes, string recordType) =>
+        GeneratedName
+            .Check(
+                new GeneratedType(recordType, $"a member of the shape of query '{queryName}'"),
+                nodes.Select(x => new DeclaredMember(
+                    x.Name,
+                    Naming.ToPascalCase(x.Name),
+                    x.Location,
+                    "select it once"
+                )),
+                areEntityMembers: true
+            )
+            .ToList();
+
     private bool ValidateReference(
         ShapeNode node,
         CatalogEntity entity,
-        string recordType,
+        string? recordType,
         bool isElement
     )
     {
-        var nestedType = GroupName.NestedTypeName(recordType, node.Name);
+        var nestedType = recordType is null
+            ? null
+            : GroupName.NestedTypeName(recordType, node.Name);
 
         var reference = entity.Model.References.FirstOrDefault(x => x.Name == node.Name);
 
@@ -112,7 +117,7 @@ internal sealed class ShapeValidator(
 
         if (isElement)
         {
-            return Report(DiagnosticDescriptors.NestedShapeCollection, node.Name);
+            return Report(node, DiagnosticDescriptors.NestedShapeCollection, node.Name);
         }
 
         if (
@@ -140,6 +145,7 @@ internal sealed class ShapeValidator(
             0 when reference.Owner is not null => false,
             > 1 when reference.IsOptionRefused => false,
             0 => Report(
+                node,
                 DiagnosticDescriptors.CollectionWithoutBacklink,
                 node.Name,
                 target.Model.Name,
@@ -149,6 +155,7 @@ internal sealed class ShapeValidator(
             1 => Validate(node.Children, target, nestedType, isElement: true)
                 && HasKey(node, reference, target),
             _ => Report(
+                node,
                 DiagnosticDescriptors.AmbiguousCollectionBacklink,
                 node.Name,
                 target.Model.Name,
@@ -176,6 +183,7 @@ internal sealed class ShapeValidator(
 
         return leftOut.Count == 0
             || Report(
+                node,
                 DiagnosticDescriptors.SetShapeWithoutKey,
                 node.Name,
                 string.Join(" and ", leftOut.Select(x => $"'{x}'")),
@@ -191,6 +199,7 @@ internal sealed class ShapeValidator(
         )
         {
             return Report(
+                node,
                 DiagnosticDescriptors.UnknownQueryColumn,
                 node.Member[0],
                 element.Model.Name
@@ -204,6 +213,7 @@ internal sealed class ShapeValidator(
 
     private bool ReportNotAlone(ShapeNode node, EntityModel element, string why) =>
         Report(
+            node,
             DiagnosticDescriptors.MemberThatCannotStandAlone,
             string.Join(".", node.Member),
             element.Name,
@@ -211,17 +221,17 @@ internal sealed class ShapeValidator(
         );
 
     private bool ReportUnknown(ShapeNode node, EntityModel entity) =>
-        Report(DiagnosticDescriptors.UnknownQueryColumn, node.Name, entity.Name);
+        Report(node, DiagnosticDescriptors.UnknownQueryColumn, node.Name, entity.Name);
 
     private bool ReportMissingKey(ShapeNode node, EntityModel entity) =>
-        Report(DiagnosticDescriptors.JoinWithoutSingleKey, node.Name, entity.Name);
+        Report(node, DiagnosticDescriptors.JoinWithoutSingleKey, node.Name, entity.Name);
 
-    private bool Report(DiagnosticDescriptor descriptor, params string[] details)
+    private bool Report(ShapeNode node, DiagnosticDescriptor descriptor, params string[] details)
     {
         diagnostics.Add(
             new DiagnosticInfo(
                 descriptor,
-                new LocationInfo(filePath, default, default),
+                node.Location,
                 new EquatableArray<string>([queryName, .. details])
             )
         );

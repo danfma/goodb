@@ -85,20 +85,29 @@ internal static class ResultRecords
         );
     }
 
-    // A 'let' may name another one.
+    // What a value is, where it is the name of a 'let'.
     private static Expression Definition(
         Expression value,
         IReadOnlyDictionary<string, Expression> lets
     ) =>
         value.Unwrapped is NameExpression { Segments.Count: 1 } name
         && lets.TryGetValue(name.Segments[0].Text, out var defined)
-        && !ReferenceEquals(defined, value)
-            ? Definition(defined, lets)
+            ? defined
             : value.Unwrapped;
 
-    private static Dictionary<string, Expression> Lets(QueryBlockModel block) =>
-        block
-            .Clauses.OfType<LetClause>()
-            .GroupBy(x => x.Name)
-            .ToDictionary(x => x.Key, x => x.First().Value);
+    // Each 'let' names only those above it, so that none is followed further than its definition.
+    private static Dictionary<string, Expression> Lets(QueryBlockModel block)
+    {
+        var lets = new Dictionary<string, Expression>(System.StringComparer.Ordinal);
+
+        foreach (var clause in block.Clauses.OfType<LetClause>())
+        {
+            if (!lets.ContainsKey(clause.Name))
+            {
+                lets.Add(clause.Name, Definition(clause.Value, lets));
+            }
+        }
+
+        return lets;
+    }
 }

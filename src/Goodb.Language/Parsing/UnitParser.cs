@@ -905,7 +905,11 @@ internal sealed partial class UnitParser
             return false;
         }
 
-        var entity = EntityNamed(Current.Text);
+        if (SourceEntity() is not { } entity)
+        {
+            return false;
+        }
+
         _pos++;
 
         if (!ExpectKeyword("on"))
@@ -1010,22 +1014,25 @@ internal sealed partial class UnitParser
             return null;
         }
 
-        if (
-            !isNested
-            && (
-                Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot
-                || _listParameterNames.Contains(Current.Text)
-            )
-        )
+        var isPath = Peek().Kind is TokenKind.Dot or TokenKind.QuestionDot;
+
+        if (isPath && !isNested)
         {
             NotYetSupported(
-                "a query reads an entity; a list parameter or a collection as its source is not supported yet"
+                "a query reads an entity; a collection as its source is not supported yet"
             );
 
             return null;
         }
 
-        var source = new List<NameSegment> { new(Current.Text, LocationOf(Current)) };
+        var first = isPath ? new NameSegment(Current.Text, LocationOf(Current)) : SourceEntity();
+
+        if (first is null)
+        {
+            return null;
+        }
+
+        var source = new List<NameSegment> { first };
         _pos++;
 
         // The collection of a row that a 'left join' may not have found is written with '?.' (026 FR-041).
@@ -1041,14 +1048,13 @@ internal sealed partial class UnitParser
             _pos++;
         }
 
-        // Only a name that the query does not introduce is an entity, or an alias of one (035).
-        if (
-            source.Count == 1
-            && !_listParameterNames.Contains(source[0].Text)
-            && _names.TakenBecause(source[0].Text) is null
-        )
+        if (source.Count - 1 > ExpressionParser.MaxPathMembers)
         {
-            source[0] = source[0] with { Text = EntityNamed(source[0].Text) };
+            Error(
+                $"a member path has at most {ExpressionParser.MaxPathMembers} members after the alias"
+            );
+
+            return null;
         }
 
         CheckAlias(aliasToken, $"from {alias} in {source[0].Text}");
@@ -1059,6 +1065,33 @@ internal sealed partial class UnitParser
         }
 
         return (alias, source, LocationOf(aliasToken));
+    }
+
+    // The entity that the current name is, or an alias of it (035), as the source of a 'from' or of a 'join'; null after
+    // reporting that the unit gives the name to what is no source yet.
+    private NameSegment? SourceEntity()
+    {
+        var name = Current.Text;
+
+        if (_names.IsLet(name))
+        {
+            NotYetSupported(
+                $"'{name}' is a 'let', which is not the source of a query yet; use it, or name the collection it reads"
+            );
+
+            return null;
+        }
+
+        if (_listParameterNames.Contains(name))
+        {
+            NotYetSupported(
+                $"'{name}' is a list parameter, which is not the source of a query yet; a query reads an entity"
+            );
+
+            return null;
+        }
+
+        return new NameSegment(EntityNamed(name), LocationOf(Current));
     }
 
     private void ReportSourceWithoutIn()
