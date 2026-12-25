@@ -111,6 +111,23 @@ public sealed class SubqueryDiagnosticsTests
     }
 
     [Test]
+    // A named collection is read with the names it was named among, so none that comes later.
+    [Arguments(
+        "from a in Article let mine = (from t in a.tags where t.label == k select t.label) let k = \"x\" "
+            + "select { n = mine.Count() }"
+    )]
+    [Arguments(
+        "from a in Article let mine = (from t in a.tags where t.id == b.id select t.label) "
+            + "join b in Article on b.id == a.id select { n = mine.Count() }"
+    )]
+    public async Task A_named_query_reads_no_name_that_comes_later(string body)
+    {
+        var diagnostics = UnitRun.Diagnostics($"query q() {{ {body} }}");
+
+        await Assert.That(diagnostics).IsNotEmpty();
+    }
+
+    [Test]
     // What a query selects is checked, though counting its rows reads none of it.
     [Arguments("from a in Article select { n = (from t in a.tags select t.nope).Count() }")]
     [Arguments("from a in Article where (from t in a.tags select { x = t.nope }).Any() select a")]
