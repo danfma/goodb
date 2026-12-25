@@ -19,6 +19,16 @@
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
 
+  <!-- The front end of GoodbQL, compiled into this assembly: a consumer that loads the generator gets no second
+       assembly to resolve. -->
+  <ItemGroup>
+    <Compile
+      Include="../Goodb.Language/**/*.cs"
+      Exclude="../Goodb.Language/bin/**;../Goodb.Language/obj/**"
+      LinkBase="Language"
+    />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
