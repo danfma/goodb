@@ -428,7 +428,7 @@ internal static class CommandEmitter
                 { } problem
             )
             {
-                diagnostics.Add(problem);
+                diagnostics.Add(problem with { Location = assignment.Value.Location! });
                 ok = false;
             }
         }
