@@ -308,7 +308,6 @@ internal static class SchemaValidator
             _ => "write a number in the range of the type",
         };
 
-    // Whether the arguments of the constraint limit the value of the member by order.
     private static DiagnosticInfo TypeMismatch(ConstraintModel constraint, PropertyModel member) =>
         new(
             DiagnosticDescriptors.ConstraintTypeMismatch,
@@ -359,7 +358,7 @@ internal static class SchemaValidator
             or ConstraintKind.MinExclusive
             or ConstraintKind.Range => type.IsNumeric || type.IsTemporal,
             ConstraintKind.Primary or ConstraintKind.Concurrency => type.CanIdentify,
-            // CheckExpression types the operands.
+            // CheckDefinition types the operands.
             ConstraintKind.Check => true,
             // unique/one_of compare the member's value.
             _ => type.IsComparable,

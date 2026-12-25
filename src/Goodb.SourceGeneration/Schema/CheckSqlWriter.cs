@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
@@ -27,14 +28,18 @@ internal static class CheckSqlWriter
             LogicalExpr x => Write(x.Left)
                 + (x.Operator == LogicalOperator.And ? " AND " : " OR ")
                 + Write(x.Right),
-            ComparisonExpr x when ComparesLongNumbers(x) => Comparison(x, AsExactNumber),
+            ComparisonExpr x when ComparesLongNumbers(x.Type, [x.Left, x.Right]) => Comparison(
+                x,
+                AsExactNumber
+            ),
             ComparisonExpr x => Comparison(x, Write),
             IsNullExpr x => Write(x.Operand) + (x.Negated ? " IS NOT NULL" : " IS NULL"),
             InExpr { Items.Count: 0 } x => x.Negated ? "TRUE" : "FALSE",
-            InExpr x => Write(x.Operand)
-                + (x.Negated ? " NOT IN ( " : " IN ( ")
-                + string.Join(" , ", x.Items.Select(Write))
-                + " )",
+            InExpr x when ComparesLongNumbers(x.Type, [x.Operand, .. x.Items]) => Membership(
+                x,
+                AsExactNumber
+            ),
+            InExpr x => Membership(x, Write),
             _ => throw new System.NotSupportedException(
                 $"A check cannot hold {expression.GetType().Name}."
             ),
@@ -65,17 +70,25 @@ internal static class CheckSqlWriter
         + " "
         + side(comparison.Right);
 
-    // Two literals, one with more digits than a double holds, have no column to say how they compare: PostgreSQL
+    private static string Membership(InExpr membership, System.Func<SqlExpr, string> side) =>
+        side(membership.Operand)
+        + (membership.Negated ? " NOT IN ( " : " IN ( ")
+        + string.Join(" , ", membership.Items.Select(side))
+        + " )";
+
+    // Literals alone, one with more digits than a double holds, have no column to say how they compare: PostgreSQL
     // compares two quoted ones as texts, and SQLite reads an unquoted one as a double. Where one of them is converted
-    // to a real number, both databases already compare doubles.
-    private static bool ComparesLongNumbers(ComparisonExpr comparison)
+    // to a real number, both databases already compare doubles. The others compare as numbers with every digit, which
+    // is what PostgreSQL does with an unquoted literal, so a check stored by it keeps its meaning.
+    private static bool ComparesLongNumbers(GoodbType type, IReadOnlyList<SqlExpr> operands)
     {
-        var sides = new[] { Unwrapped(comparison.Left), Unwrapped(comparison.Right) };
+        var sides = operands.Select(Unwrapped).ToList();
+
         var literals = sides.Select(x =>
             x is ComparedWholeExpr whole ? Unwrapped(whole.Operand) : x
         );
 
-        return (comparison.Type == GoodbType.Decimal || comparison.Type.IsReal)
+        return type.IsNumeric
             && !sides.Any(x => x is ComparedWholeExpr { To.IsReal: true })
             && literals.All(x => x is LiteralExpr)
             && literals.Cast<LiteralExpr>().Any(x => DecimalLiteral.Sql(x.Text) != x.Text);

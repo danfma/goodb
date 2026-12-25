@@ -32,6 +32,7 @@ public sealed class ComparisonCheckConformanceTests
 
         await session.AddFloor(1);
         await session.AddStep(1);
+        await session.AddChoice(1);
     }
 
     [Test]
