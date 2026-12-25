@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Data;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
@@ -12,15 +13,19 @@ namespace Goodb.Provider.Sqlite;
 internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 {
     private SqliteTransaction? _transaction;
+    private bool _isCommitting;
 
     public DialectId Dialect => DialectId.Sqlite;
 
     // Immediate, not deferred: the write lock is taken at the start, where it can be waited for. Two deferred
     // transactions that read and then write block each other in a way no wait solves.
-    public async ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
+    public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfCommitting();
         _transaction = await new LockWait(connection)
             .BeginTransactionAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {
@@ -28,6 +33,9 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         {
             return;
         }
+
+        ThrowIfCommitting();
+        _isCommitting = true;
 
         try
         {
@@ -37,6 +45,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         }
         finally
         {
+            _isCommitting = false;
             await EndTransactionAsync().ConfigureAwait(false);
         }
     }
@@ -85,6 +94,10 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         try
         {
             await EndTransactionAsync().ConfigureAwait(false);
+
+            // The transaction of a write that is still waiting is not the driver's, and closing the connection
+            // would hand it to the pool with its lock.
+            RollBackUnlessSqliteDid();
         }
         finally
         {
@@ -115,12 +128,14 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
         CancellationToken cancellationToken
     )
     {
+        ThrowIfCommitting();
         var wait = new LockWait(connection);
         await wait.ExecuteAsync("BEGIN IMMEDIATE", cancellationToken).ConfigureAwait(false);
 
         try
         {
             var result = await write().ConfigureAwait(false);
+            _isCommitting = true;
             await wait.ExecuteAsync("COMMIT", cancellationToken).ConfigureAwait(false);
 
             return result;
@@ -130,13 +145,34 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
             RollBackUnlessSqliteDid();
             throw;
         }
+        finally
+        {
+            _isCommitting = false;
+        }
+    }
+
+    // While the commit waits, a second call would run inside the transaction that is being committed, and report a
+    // success that the commit may still take back.
+    private void ThrowIfCommitting()
+    {
+        if (_isCommitting)
+        {
+            throw new InvalidOperationException(
+                "The session is waiting to commit. A session runs one call at a time; open another session for a "
+                    + "second one."
+            );
+        }
     }
 
     // Some errors end the transaction by themselves. The result is not looked at: the error that brought us here
     // is the one the caller has to see.
     private void RollBackUnlessSqliteDid()
     {
-        if (raw.sqlite3_get_autocommit(connection.Handle) == 0)
+        // A closed connection has nothing to roll back: the session did it before closing.
+        if (
+            connection.State == ConnectionState.Open
+            && raw.sqlite3_get_autocommit(connection.Handle) == 0
+        )
         {
             raw.sqlite3_exec(connection.Handle, "ROLLBACK");
         }
@@ -224,6 +260,7 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
     private SqliteCommand CreateCommand(PreparedStatement statement)
     {
+        ThrowIfCommitting();
         var command = connection.CreateCommand();
         command.CommandText = statement.Sql;
         command.Transaction = _transaction;

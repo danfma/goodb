@@ -70,6 +70,26 @@ static async Task Transfer(ISession session, Guid from, Guid to, int amount)
 When it joined, the commit only reports that this part is done and the outer transaction decides. Leaving without the commit makes
 the outer transaction impossible to commit.
 
+## One Call At A Time
+
+A session has one connection and runs one call at a time. Finish a call, an `await foreach` included, before the next one;
+open another session for work that runs at the same time.
+
+- **PostgreSQL** refuses a second call with `NpgsqlOperationInProgressException`: two calls at once, and also a call, a
+  `CommitAsync` or a `BeginTransactionAsync` while a query is still being enumerated (the last one throws
+  `InvalidOperationException`).
+- **SQLite** lets a session write, and commit, while it enumerates its own query. Code that relies on it fails on
+  PostgreSQL. While a call waits to commit, another one on the same session throws `InvalidOperationException`.
+
+## After An Error
+
+- Inside a transaction, after a call failed or was cancelled, roll back: the commit is refused. After a statement failed,
+  PostgreSQL also refuses every following call of that transaction, reads included (error `25P02`); SQLite runs them, and
+  what they wrote goes away with the rollback.
+- Outside a transaction the session stays usable.
+- A PostgreSQL session whose connection broke stays broken: dispose it and open another. A commit that fails because the
+  connection broke does not tell whether it happened.
+
 ## Locks And Waiting On SQLite
 
 A SQLite database has one writer at a time, and in the default journal mode a writer can commit only when no one is reading.
@@ -89,7 +109,7 @@ limit), and then throws `SqliteException` with error code 5.
 Some waits cannot end, because the one holding the lock is waiting for you. Each of these throws after the timeout:
 
 - Writing through one session, or beginning a transaction on it, while another session's `await foreach` in the same code is
-  still open. Read the rows first (collect them in a list), or write through the session that is reading.
+  still open. Read the rows first (collect them in a list), then write.
 - Beginning a second transaction before the first one, in the same code, ended.
 
 A transaction that another tool begins on the same file is usually **deferred**: it locks on its first statement, not at the

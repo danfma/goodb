@@ -336,6 +336,57 @@ public sealed class SqliteLockTests
         await AssertNoLockIsLeftAsync(database, session);
     }
 
+    // Run inside the waiting transaction, the second call would report a success that a commit giving up takes back.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Session_that_is_waiting_to_commit_refuses_another_call(bool inTransaction)
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync();
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await database.SeedAsync(first, second);
+        var reading = await database.HoldReadLockAsync();
+        await using var session = await database.Factory.OpenSessionAsync();
+        await using var transaction = inTransaction ? await session.BeginTransactionAsync() : null;
+        var waiting = await StartWaitingToCommitAsync(session, transaction, first);
+
+        await Assert
+            .That(async () => await session.SetWidgetQuantity(second, 9))
+            .Throws<InvalidOperationException>();
+        await Assert
+            .That(async () => await session.GetAsync<Widget>(first))
+            .Throws<InvalidOperationException>();
+
+        await reading.DisposeAsync();
+        await waiting;
+        await Assert.That(await database.QuantityOfAsync(first)).IsEqualTo(7);
+        await Assert.That(await database.QuantityOfAsync(second)).IsEqualTo(1);
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Disposing_a_session_that_is_waiting_to_commit_leaves_no_lock(
+        bool inTransaction
+    )
+    {
+        await using var database = await SqliteFileDatabase.CreateAsync("Default Timeout=5");
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        await database.SeedAsync(first, second);
+        var reading = await database.HoldReadLockAsync();
+        var session = await database.Factory.OpenSessionAsync();
+        var transaction = inTransaction ? await session.BeginTransactionAsync() : null;
+        var waiting = await StartWaitingToCommitAsync(session, transaction, first);
+
+        await session.DisposeAsync();
+        await reading.DisposeAsync();
+
+        await Assert.That(async () => await waiting).Throws<ObjectDisposedException>();
+        await Assert.That(await database.QuantityOfAsync(first)).IsEqualTo(1);
+        await using var other = await database.Factory.OpenSessionAsync();
+        await other.SetWidgetQuantity(second, 9);
+    }
+
     // What the guide warns of: a transaction begun by another tool is deferred unless it says otherwise.
     [Test]
     public async Task Two_deferred_transactions_that_read_and_then_write_cannot_both_go_on()
@@ -371,6 +422,28 @@ public sealed class SqliteLockTests
         command.CommandText = sql;
 
         return await command.ExecuteNonQueryAsync();
+    }
+
+    // A write on the session, or the commit of its transaction, held back by the reader.
+    private static async Task<Task> StartWaitingToCommitAsync(
+        ISession session,
+        ISessionTransaction? transaction,
+        Guid id
+    )
+    {
+        if (transaction is null)
+        {
+            var writing = session.RestockWidget(id, 7).AsTask();
+            await Task.Delay(Held);
+
+            return writing;
+        }
+
+        await session.RestockWidget(id, 7);
+        var committing = transaction.CommitAsync().AsTask();
+        await Task.Delay(Held);
+
+        return committing;
     }
 
     private static async Task IncrementAsync(ISession session, Guid id)
