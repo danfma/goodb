@@ -50,15 +50,15 @@ internal static class ConstraintSql
             return new ChangeSql($"{drop} {Renderer.Quote(name)}", source);
         }
 
-        // An earlier version may have left the constraint under another name, or two of them. One that a foreign key
-        // depends on stays, but for the one the files name, whose failure has to be seen.
+        // An earlier version may have left the constraint under another name, or two of them. Each is dropped: one that
+        // a foreign key depends on fails, and the removal is not recorded while the rule is in force.
         var sameColumns = $"{Of(table, 'u')} AND {IsOver(change.Constraint.Columns)}";
 
         var body =
             "DECLARE target name; BEGIN "
             + $"IF EXISTS (SELECT 1 {Of(table, 'u')} AND k.conname = {Literal(name)}::name) "
             + $"OR NOT EXISTS (SELECT 1 {sameColumns}) THEN {drop} {Renderer.Quote(name)}; END IF; "
-            + $"FOR target IN SELECT k.conname {sameColumns} AND {IsFree} "
+            + $"FOR target IN SELECT k.conname {sameColumns} "
             + $"LOOP {CatalogLookups.Drop(table, "target")} END LOOP; END";
 
         return new ChangeSql(Block(body), source);
@@ -148,7 +148,8 @@ internal static class ConstraintSql
 
     private static string IsForeignKey(ForeignKeyDef key) =>
         $"(k.conname = {Literal(key.Name)}::name OR ({IsOver([key.Column])} "
-        + $"AND k.confrelid = {Literal(Renderer.QualifyTable(key.References))}::regclass))";
+        // The table referred to may be gone, and with it the key: then only the name is left to look for.
+        + $"AND k.confrelid = to_regclass({Literal(Renderer.QualifyTable(key.References))})))";
 
     private static RowsThatRefuse RowsOutside(string table, ConstraintDef constraint) =>
         new(
