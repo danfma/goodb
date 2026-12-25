@@ -87,7 +87,7 @@
       "name": "string.quoted.double.goodbql"
     },
     "number": {
-      "match": "(-(?=\\d))?\\b\\d+(\\.\\d+)?\\b",
+      "match": "(-(?=\\d))?\\b\\d+(\\.\\d+)?([eE][+-]?\\d+)?\\b",
       "name": "constant.numeric.goodbql"
     },
     "signature": {
