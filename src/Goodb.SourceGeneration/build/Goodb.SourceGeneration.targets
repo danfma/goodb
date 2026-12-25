@@ -15,17 +15,24 @@
       Include="**/*.goql"
       Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
     />
-    <!-- So that `dotnet watch` sees them. -->
+    <!-- So that `dotnet watch` sees them, and Visual Studio does not take the project for up to date. -->
     <Watch Include="@(_GoodbSchemaFile)" />
+    <UpToDateCheckInput Include="@(_GoodbSchemaFile)" />
   </ItemGroup>
 
   <!-- In a target, after everything a project lists, Directory.Build.targets included: a file that is in
-       AdditionalFiles already is not added again, or the generator would read its declarations twice. -->
+       AdditionalFiles already is not added again, or the generator would read its declarations twice.
+       What a project lists is handed over by its full path too. The compiler completes a relative one with the real
+       folder, which is not ProjectDir when the project is reached through a symbolic link, and the folders of the
+       machine would end up in the namespace. -->
   <Target Name="_GoodbAddSchemaFiles" BeforeTargets="_GenerateCompileDependencyCache;CoreCompile">
     <ItemGroup>
+      <_GoodbListedFile Include="@(AdditionalFiles)" Condition="'%(Extension)' == '.goql'" />
+      <AdditionalFiles Remove="@(_GoodbListedFile)" />
+      <AdditionalFiles Include="@(_GoodbListedFile->'%(FullPath)')" />
       <AdditionalFiles
         Include="@(_GoodbSchemaFile->'%(FullPath)')"
-        Exclude="@(AdditionalFiles->'%(FullPath)')"
+        Exclude="@(_GoodbListedFile->'%(FullPath)')"
       />
       <!-- A file that is taken away compiles the project again. -->
       <CoreCompileCache Include="@(_GoodbSchemaFile->'%(FullPath)')" />

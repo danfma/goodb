@@ -6,7 +6,8 @@
 set -euo pipefail
 
 repository=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/goodb-packages.XXXXXX")
+# The real path: the temporary folder of macOS is behind a symbolic link, where NuGet loses the references between projects.
+work=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/goodb-packages.XXXXXX")" && pwd -P)
 feed=$work/feed
 
 cleanup() {
@@ -55,6 +56,13 @@ for edge in Core:SourceGeneration Provider.PostgreSql:Core Provider.Sqlite:Core 
   if grep -qE 'exclude="[^"]*(Build|Analyzers|All)' <<<"$dependency"; then
     fail "$from keeps analyzers or build files of $to from who refers to it: $dependency"
   fi
+  # A list of what is handed over, when there is one, has both.
+  if grep -q 'include="' <<<"$dependency" && ! grep -q 'include="All"' <<<"$dependency"; then
+    for asset in Build Analyzers; do
+      grep -qE "include=\"([^\"]*,)?$asset[,\"]" <<<"$dependency" ||
+        fail "$from does not hand over $asset of $to: $dependency"
+    done
+  fi
 done
 
 # From here on: a cache of their own, so that no package of an earlier run stands in for one of this run.
@@ -78,6 +86,12 @@ cat >"$work/nuget.config" <<EOF
   </packageSourceMapping>
 </configuration>
 EOF
+
+# replace <file> <text> <by>: `sed -i` takes different arguments on Linux and on macOS.
+replace() {
+  sed "s|$2|$3|" "$1" >"$1.replaced"
+  mv "$1.replaced" "$1"
+}
 
 # project <folder> <output type> <items> [<properties>]
 project() {
@@ -174,14 +188,16 @@ grep -q '"email"' "$work/Planner/migrations/0001_init.json" || fail "the migrati
   fail "a second migration found changes"
 
 step "A project that lists its files itself, in the project or in Directory.Build.targets"
-cp -r "$work/Planner" "$work/Listed"
+# Reached through a symbolic link: the namespaces must be of the folders of the project, not of the machine.
+cp -r "$work/Planner" "$work/Listed.real"
+ln -s Listed.real "$work/Listed"
 rm -rf "$work/Listed/bin" "$work/Listed/obj" "$work/Listed/migrations"
 mv "$work/Listed/Planner.csproj" "$work/Listed/Listed.csproj"
-sed -i 's|<PublishAot>true</PublishAot>|<RootNamespace>Planner</RootNamespace>|' "$work/Listed/Listed.csproj"
+replace "$work/Listed/Listed.csproj" '<PublishAot>true</PublishAot>' '<RootNamespace>Planner</RootNamespace>'
 cp "$work/Listed/Listed.csproj" "$work/Listed.csproj.unlisted"
 # It also declares a property that the package declares, which must not be in the way.
 listed='<ItemGroup><CompilerVisibleProperty Include="RootNamespace" /><AdditionalFiles Include="schema/*.goql" /></ItemGroup>'
-sed -i "s|</Project>|  $listed\n</Project>|" "$work/Listed/Listed.csproj"
+replace "$work/Listed/Listed.csproj" '</Project>' "$listed</Project>"
 
 # The compiler drops a file that it is given twice without a word, so the build alone would prove nothing.
 times_added() {
@@ -209,12 +225,13 @@ build Listed --no-incremental -p:EnableDefaultGoodbItems=false
 for property in EnableDefaultGoodbItems EnableDefaultItems; do
   # The application lists nothing: without the files there is nothing generated to compile against. With
   # EnableDefaultItems=false it has to list its sources, and lists no schema.
+  # The odd expansion below is for bash 3.2, of macOS, which takes an empty array for an unset variable.
   extra=()
   if [[ $property == EnableDefaultItems ]]; then
     extra=(-p:CustomAfterMicrosoftCommonTargets="$work/compile.targets")
     echo '<Project><ItemGroup><Compile Include="Program.cs" /></ItemGroup></Project>' >"$work/compile.targets"
   fi
-  if build Planner --no-incremental -p:$property=false "${extra[@]}" >"$work/off.log"; then
+  if build Planner --no-incremental -p:$property=false ${extra[@]+"${extra[@]}"} >"$work/off.log"; then
     fail "$property=false did not turn the files off"
   fi
   grep -q 'CS0246' "$work/off.log" || { cat "$work/off.log"; fail "$property=false failed for another reason"; }
@@ -253,6 +270,17 @@ build Books
 # The naming convention of the application reaches the generator for the application, not for the library.
 grep -q '"Memo"' "$work/Books/migrations/0001_init.json" || fail "GoodbNamingConvention did not reach the generator"
 grep -q '"owner"' "$work/Books/migrations/0001_init.json" || fail "the schema of the library is not in the migration"
+
+step "A library that only has a schema: no engine, no driver, and one file left out"
+project Domain Library "$(package Goodb.Abstractions)$(package Goodb.SourceGeneration)" \
+  '<DefaultItemExcludes>$(DefaultItemExcludes);schema/draft.goql</DefaultItemExcludes>'
+cp "$work/Ledger/schema/ledger.goql" "$work/Domain/schema/domain.goql"
+echo 'this is not GoodbQL {' >"$work/Domain/schema/draft.goql"
+echo 'public sealed class Uses { public Domain.Schema.Ledger.Account? Account { get; init; } }' >"$work/Domain/Uses.cs"
+build Domain
+if grep -qE '"(Goodb\.(Core|Provider\.[A-Za-z]+)|Npgsql|Microsoft\.Data\.Sqlite[A-Za-z.]*)/' "$work/Domain/obj/project.assets.json"; then
+  fail "a library that only has a schema got the engine or a driver"
+fi
 
 step "A file that is taken away"
 rm "$work/Books/schema/books.goql"

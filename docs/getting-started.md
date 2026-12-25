@@ -11,13 +11,34 @@ local checkout, where the projects refer to each other.
 
 ## Install
 
-The packages are **not published yet**: nuget.org does not have them. Pack them from the sources into a folder and
-use it as a package source:
+The packages are **not published yet**: nuget.org does not have them. Pack them from the sources into a folder:
 
 ```sh
 git clone https://github.com/danfma/goodb.git
 dotnet pack goodb/Goodb.slnx -c Release -o "$PWD/feed"
-dotnet nuget add source "$PWD/feed" --name goodb-local
+```
+
+Next to that folder, or in any folder above your project, make a `nuget.config` that takes the packages of Goodb from
+it and from nowhere else. Without the mapping, a package that somebody else publishes under one of these names could be
+installed in place of yours:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="goodb" value="feed" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="goodb">
+      <package pattern="Goodb.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
 ```
 
 Then, in a `net10.0` project, refer to the provider of your database, `Goodb.Provider.Sqlite` or
@@ -29,12 +50,16 @@ dotnet add package Goodb.Provider.Sqlite --prerelease
 
 The engine, the abstractions and the source generator come with it, also to a project that refers to yours. Every
 `.goql` file of the project is compiled: there is nothing to list. Set the `EnableDefaultGoodbItems` property to
-`false` to list the files yourself in `AdditionalFiles`.
+`false` to list the files yourself in `AdditionalFiles`, or add a file to `DefaultItemExcludes` to leave only that one
+out.
+
+A library that only has a schema does not need a database driver: refer to `Goodb.Abstractions` and
+`Goodb.SourceGeneration` there, and to the provider in the application.
 
 The `goodb` command, for migrations, is a .NET tool:
 
 ```sh
-dotnet tool install --global Goodb.Tool --prerelease
+dotnet tool install --global Goodb.Tool --source ./feed --prerelease
 ```
 
 NuGet keeps what it restored once: after packing changed sources under the same version, delete the `goodb.*` folders

@@ -35,6 +35,10 @@ providers/tools/samples -> core/source generation -> abstractions
 
 `Goodb.Abstractions` contains stable contracts and dependency-light types. Providers adapt concrete engines to those contracts. Generated code binds consumer projects to the public/generated-code contract, so generated shapes are treated as compatibility surface.
 
+One reference goes against the picture, and only for packaging: `Goodb.Core` refers to `Goodb.SourceGeneration`, so that
+the package of a provider brings the generator with it. The engine uses nothing of it (an alias keeps it from doing so by
+accident), and generated code needs `Goodb.Abstractions` only.
+
 ## Abstraction Groups
 
 The stable kernel is grouped by capability rather than generic "ports" terminology:

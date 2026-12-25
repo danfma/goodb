@@ -43,6 +43,8 @@ The packages are **not published**. This feature makes them; publishing them is 
 - **FR-003** Every `.goql` file of the project folder, outside of `bin`, `obj` and folders that start with a dot,
   reaches the generator. A file that the project lists itself in `AdditionalFiles` is not added again.
   `EnableDefaultGoodbItems=false`, or `EnableDefaultItems=false`, turns this off.
+- **FR-003a** A `.goql` file that a project lists itself has the namespace of its folder in the project, also when the
+  project is reached through a symbolic link and the file is listed by a relative path.
 - **FR-004** The package makes `RootNamespace`, `ProjectDir` and `GoodbNamingConvention` visible to the generator.
 - **FR-005** `goodb migration create` works in a project that uses the packages.
 - **FR-006** Every package has the version of `Directory.Build.props`, a readme, the repository, a symbols package
