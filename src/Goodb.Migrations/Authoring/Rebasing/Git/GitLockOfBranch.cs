@@ -79,7 +79,9 @@ internal sealed class GitLockOfBranch : ILockOfBranch
 
         return shown.ExitCode == 0
             ? BranchLock.Of(shown.Output)
-            : BranchLock.Missing($"'{name}' has no {path}, so it has no migrations to come after.");
+            : BranchLock.Missing(
+                $"'{name}' has no {path}, so it has no migrations to come after ({shown.Error.Trim()})."
+            );
     }
 
     private string? DefaultBranch()
