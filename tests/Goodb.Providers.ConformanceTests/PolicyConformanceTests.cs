@@ -1,6 +1,8 @@
 using Goodb.Abstractions.Querying;
 using Goodb.Abstractions.Sessions;
+using Goodb.Core.Persistence;
 using Goodb.Provider.PostgreSql;
+using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Isolation;
 using Npgsql;
 
@@ -425,6 +427,23 @@ public sealed class PolicyConformanceTests
                 ])
             )
             .Throws<ArgumentException>();
+    }
+
+    [Test]
+    public async Task A_setting_that_two_records_read_is_sent_once()
+    {
+        var received = new ReceivedStatements(GoodbSqlite.CreateDataSource("Data Source=:memory:"));
+
+        await using var sessions = new SessionFactory(received);
+
+        await using var session = await sessions.OpenSessionAsync([
+            IsolatedSchool.ValuesOf(South),
+            new SouthernValues(),
+        ]);
+
+        await Assert
+            .That(received.Settings.Select(x => x.Name).Order(StringComparer.Ordinal))
+            .IsEquivalentTo(["isolation.clearance", "isolation.tenant_id"]);
     }
 
     // As a record that was written by hand and left a place of its array unfilled.

@@ -42,22 +42,24 @@ internal static class MemberDeclarations
         IEnumerable<string> members,
         ReferenceTargets targets,
         NamingConvention convention
-    ) =>
+    )
+    {
+        var columns = EntityColumns.ColumnsByMember(
+            entity,
+            x => targets.ColumnsOf(entity, x, convention),
+            convention
+        );
+
+        return
         [
             .. members
-                .SelectMany(x =>
-                    entity.References.FirstOrDefault(r => r.Name == x) is { } reference
-                        ? targets
-                            .ColumnsOf(entity, reference, convention)
-                            .Select(column => column.Column)
-                    : entity.Has(x) ? entity.ColumnsOf(x, targets, convention)
-                    : [x]
-                )
+                .SelectMany(x => columns.TryGetValue(x, out var held) ? held : [x])
                 .Distinct(),
         ];
+    }
 
-    /// <summary>The columns of every member, value or reference.</summary>
-    public static IEnumerable<(string Member, string Column)> ColumnsByMember(
+    /// <summary>The column of every value member, and those of every reference that no other member holds.</summary>
+    public static IEnumerable<(string Member, string Column)> OwnColumnsByMember(
         this EntityModel entity,
         ReferenceTargets targets,
         NamingConvention convention
@@ -79,7 +81,7 @@ internal static class MemberDeclarations
         NamingConvention convention
     )
     {
-        foreach (var (member, column) in entity.ColumnsByMember(targets, convention))
+        foreach (var (member, column) in entity.OwnColumnsByMember(targets, convention))
         {
             if (columns.Any(x => IsSameName(x, column)))
             {

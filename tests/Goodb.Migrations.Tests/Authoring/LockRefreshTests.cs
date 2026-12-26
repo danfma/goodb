@@ -88,7 +88,7 @@ public class LockRefreshTests
         var result = Rewrite(directory);
 
         await Assert.That(result.Diagnostics.Count).IsEqualTo(0);
-        await Assert.That(result.Listed).IsEquivalentTo(["0002_two", "0003_three"]);
+        await Assert.That(result.Added).IsEquivalentTo(["0002_two", "0003_three"]);
 
         await Assert
             .That(directory.Text("migrations.lock"))

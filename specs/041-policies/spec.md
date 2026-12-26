@@ -37,10 +37,9 @@ rows in silence where the program forgot something.
 - The types are `String Char Byte Short Int Long Float Double Decimal Bool Uuid DateTime LocalDateTime Date Time`, an
   `alias` of one, or a `scalar` over one (whose constraints are not held on the session value). No `?`, no `Json`, no
   `JsonText`, no collection.
-- Two session values of one module may not name one setting. Those of several modules may when they have one type; the
-  replay of the migrations does not ask for it, since the type changes in one statement for each module. This holds
-  whatever the case of its letters, since PostgreSQL does not tell
-  settings apart by case. Two values of one module may not give one C# property.
+- Two session values of one module may not name one setting, whatever the case of its letters, since PostgreSQL does not
+  tell settings apart by case. Those of several modules may when they have one type; the replay of the migrations does
+  not ask for it, since the type changes in one statement for each module. Two values of one module may not give one C# property.
 - The declarations of a module stand in files of one folder, since the generated record has one namespace.
 - `session::name` is a value of that type. It is allowed in `@policy`, `@default` and units, and refused in `@check`.
 
@@ -182,8 +181,8 @@ the database holds: SQLite has neither settings nor policies, so there only the 
 | ORM357 | error | `session::` where it is not allowed |
 | ORM358 | error | invalid policy |
 | ORM359 | error | two names for one policy |
-| ORM360 | warning | reference without the members of both policies |
-| ORM361 | warning | `@unique` without the members of the policy |
+| ORM360 | warning | reference without the columns of both policies |
+| ORM361 | warning | `@unique` without the columns of the policy |
 
 ## Not protected
 

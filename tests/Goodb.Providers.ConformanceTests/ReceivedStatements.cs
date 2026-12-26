@@ -4,12 +4,15 @@ using Goodb.Abstractions.Sessions;
 
 namespace Goodb.Providers.ConformanceTests;
 
-/// <summary>A data source that hands everything to a real one and keeps the statements it was asked to execute.</summary>
+/// <summary>A data source that hands everything to a real one and keeps the statements and the settings that it was given.</summary>
 internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
 {
     private readonly List<PreparedStatement> _statements = [];
 
     public IReadOnlyList<PreparedStatement> Statements => _statements;
+
+    /// <summary>The settings of the session that was opened last.</summary>
+    public IReadOnlyList<SessionSetting> Settings { get; private set; } = [];
 
     public async ValueTask<IDbSession> OpenAsync(CancellationToken cancellationToken = default) =>
         new Session(await dataSource.OpenAsync(cancellationToken), _statements);
@@ -17,7 +20,12 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
     public async ValueTask<IDbSession> OpenAsync(
         IReadOnlyList<SessionSetting> settings,
         CancellationToken cancellationToken = default
-    ) => new Session(await dataSource.OpenAsync(settings, cancellationToken), _statements);
+    )
+    {
+        Settings = settings;
+
+        return new Session(await dataSource.OpenAsync(settings, cancellationToken), _statements);
+    }
 
     public ValueTask DisposeAsync() => dataSource.DisposeAsync();
 

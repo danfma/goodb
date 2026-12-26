@@ -102,7 +102,7 @@ internal static class AuthoringCommands
             return 1;
         }
 
-        foreach (var name in result.Listed)
+        foreach (var name in result.Added)
         {
             Console.WriteLine($"Added {name} to the lock.");
         }

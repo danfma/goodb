@@ -13,7 +13,7 @@ internal sealed record AuthoringResult(
 )
 {
     /// <summary>The migrations whose lines were added to the lock, by <c>goodb migration lock</c>.</summary>
-    public IReadOnlyList<string> Listed { get; init; } = [];
+    public IReadOnlyList<string> Added { get; init; } = [];
 
     /// <summary>The <c>todo</c> of the file that was written (<c>ORM237</c>), each with its line.</summary>
     public IReadOnlyList<DiagnosticInfo> Undecided { get; init; } = [];

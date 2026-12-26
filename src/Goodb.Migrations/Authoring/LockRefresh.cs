@@ -40,7 +40,7 @@ internal sealed class LockRefresh
 
         return new AuthoringResult([], read.Path)
         {
-            Listed = [.. asGiven.Added.Select(x => x.FileName.Label)],
+            Added = [.. asGiven.Added.Select(x => x.FileName.Label)],
         };
     }
 

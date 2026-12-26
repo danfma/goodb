@@ -248,7 +248,7 @@ internal static class EntityStatements
     {
         var convention = migration.Database.Convention;
         var targets = migration.Database.References.TargetsOf(entity, entity.Model);
-        var members = entity.Model.ColumnsByMember(targets, convention).ToList();
+        var members = entity.Model.OwnColumnsByMember(targets, convention).ToList();
 
         var columns = migration
             .Database.ColumnsOf(entity)
