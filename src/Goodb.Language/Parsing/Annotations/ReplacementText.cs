@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Diagnostics;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -75,15 +76,12 @@ internal static class ReplacementText
         RemovedBlock block
     )
     {
-        var refused = block
-            .Statements.Where(x => x.Column is { Length: > 0 })
-            .Concat(block.OfTheEntity())
-            // What no annotation is written for is told with its own reason.
-            .Where(x => x.Refusal is null)
-            .ToList();
-
+        var refused = OfNoScalar(block);
         var staying = new RemovedBlock([.. block.Statements.Except(refused)]);
-        var text = $"'scalar {name} extending {baseType}{Joined(annotations, staying)};'";
+
+        var text =
+            TakenOnce(annotations, staying)
+            ?? $"'scalar {name} extending {baseType}{Joined(annotations, staying)};'";
 
         return WithoutTheUnsaid(Without(text, refused, "a scalar"), block);
     }
@@ -127,12 +125,11 @@ internal static class ReplacementText
     {
         var staying = block.OfTheMember().Statements;
 
-        var refused = staying
-            .Where(x => isReference && x.Constraint is not null && x.Refusal is null)
-            .ToList();
+        var refused = isReference ? OfNoReference(block) : [];
+        var written = new RemovedBlock([.. staying.Except(refused)]);
 
         var annotated =
-            $"'{member}{Joined(annotations, new RemovedBlock([.. staying.Except(refused)]))};'";
+            TakenOnce(annotations, written) ?? $"'{member}{Joined(annotations, written)};'";
 
         var moved = string.Join(
             " ",
@@ -143,6 +140,61 @@ internal static class ReplacementText
             moved.Length == 0 ? annotated : $"{annotated} and '{moved}' before '{declaration}'";
 
         return WithoutTheUnsaid(Without(text, refused, "a reference"), block);
+    }
+
+    /// <summary>Where what the new text of a scalar does not write stands.</summary>
+    public static IReadOnlyList<TextSpan> LeftOutOfScalar(RemovedBlock block) =>
+        LeftOut(block, OfNoScalar(block));
+
+    /// <summary>Where what the new text of a member does not write stands.</summary>
+    public static IReadOnlyList<TextSpan> LeftOutOfMember(RemovedBlock block, bool isReference) =>
+        LeftOut(block, isReference ? OfNoReference(block) : []);
+
+    private static IReadOnlyList<TextSpan> LeftOut(
+        RemovedBlock block,
+        IReadOnlyList<RemovedStatement> omitted
+    ) =>
+        [
+            .. block
+                .Statements.Where(x => x.Refusal is not null || x.HasNoAnnotation)
+                .Concat(omitted)
+                .Select(x => x.Span),
+        ];
+
+    // What the block says that a scalar does not take: a column, and what names members. What no annotation is written
+    // for is told with its own reason.
+    private static List<RemovedStatement> OfNoScalar(RemovedBlock block) =>
+        [
+            .. block
+                .Statements.Where(x => x.Column is { Length: > 0 })
+                .Concat(block.OfTheEntity())
+                .Where(x => x.Refusal is null),
+        ];
+
+    // What the block says that a reference does not take: a constraint of its value.
+    private static List<RemovedStatement> OfNoReference(RemovedBlock block) =>
+        [
+            .. block
+                .OfTheMember()
+                .Statements.Where(x => x.Constraint is not null && x.Refusal is null),
+        ];
+
+    // Instead of a text with an annotation twice, which would be refused: nothing says which of the two is meant. A
+    // check is the one that a member takes many times.
+    private static string? TakenOnce(IReadOnlyList<Annotation> annotations, RemovedBlock block)
+    {
+        var repeated = annotations
+            .Select(x => (x.Name, x.Text))
+            .Concat(
+                block
+                    .Statements.Where(x => x.NewText.Length > 0)
+                    .Select(x => (x.Name, Text: x.NewText))
+            )
+            .Distinct()
+            .GroupBy(x => x.Name)
+            .FirstOrDefault(x => x.Key != "check" && x.Count() > 1);
+
+        return repeated is null ? null : $"one '@{repeated.Key}', as the declaration takes it once";
     }
 
     // The annotations already written, then those that the old block says, each after a space.

@@ -24,6 +24,9 @@ internal sealed record RemovedStatement(
     string? Refusal = null
 )
 {
+    /// <summary>The text of the whole statement, or of the modifier.</summary>
+    public Diagnostics.TextSpan Span { get; init; } = Location.TextSpan;
+
     /// <summary>Whether no annotation has the name, so that none says what this said.</summary>
     public bool HasNoAnnotation => AnnotationCatalog.Find(Name) is null;
 
@@ -65,7 +68,8 @@ internal sealed record RemovedStatement(
 
     public static RemovedStatement? Read(TokenStream tokens)
     {
-        var isConstraint = tokens.Advance().Text == "constraint";
+        var keyword = tokens.Advance();
+        var isConstraint = keyword.Text == "constraint";
 
         if (tokens.Current.Kind != TokenKind.Identifier)
         {
@@ -88,6 +92,7 @@ internal sealed record RemovedStatement(
         var targets = ReadTargets(tokens);
         var sqlName = ReadSqlName(tokens);
         tokens.Expect(TokenKind.Semicolon, "';'");
+        var span = tokens.SpanFrom(keyword.Start);
 
         var location = tokens.LocationOf(name);
 
@@ -129,7 +134,10 @@ internal sealed record RemovedStatement(
                 : string.Empty,
             location,
             refusal
-        );
+        )
+        {
+            Span = span,
+        };
     }
 
     // Why the compiler would refuse the annotation that says the same, or null when it takes it.

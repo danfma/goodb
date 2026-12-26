@@ -1,6 +1,7 @@
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Names;
+using Goodb.SourceGeneration.Parsing.Annotations;
 
 namespace Goodb.SourceGeneration.Parsing;
 
@@ -47,6 +48,9 @@ internal sealed class TokenStream
 
     public string FilePath => _filePath;
 
+    /// <summary>The declarations that an <c>ORM105</c> writes anew, to be held to what else is wrong with them.</summary>
+    public List<RemovedFormSuggestion> Suggestions { get; } = [];
+
     /// <summary>What is told of the names that are read, if anything is.</summary>
     public ParserNames? Said { get; init; }
 
@@ -60,6 +64,10 @@ internal sealed class TokenStream
     public Token PeekAt(int offset) => _tokens[System.Math.Min(_pos + offset, _tokens.Count - 1)];
 
     public Token Previous => _tokens[System.Math.Max(_pos - 1, 0)];
+
+    /// <summary>The text from the start of <paramref name="first"/> to the end of the last token read.</summary>
+    public TextSpan SpanFrom(int first) =>
+        TextSpan.FromBounds(first, System.Math.Max(first, Previous.Start + Previous.Length));
 
     public bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
 

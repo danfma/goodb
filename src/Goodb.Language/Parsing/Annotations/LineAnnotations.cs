@@ -34,6 +34,15 @@ internal sealed record LineAnnotations(
             return;
         }
 
+        // An annotation stands where its name does, past the '@', and so does what is wrong with it.
+        tokens.Suggestions.Add(
+            new RemovedFormSuggestion(
+                misplaced[0].Location,
+                tokens.SpanFrom(misplaced[0].Location.TextSpan.Start),
+                []
+            )
+        );
+
         tokens.Report(
             DiagnosticDescriptors.RemovedDeclarationSyntax,
             misplaced[0].Location,

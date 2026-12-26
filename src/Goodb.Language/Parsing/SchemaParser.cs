@@ -27,6 +27,9 @@ internal readonly record struct ParseResult(
     bool LeavesMembersOut = false
 )
 {
+    /// <summary>The declarations that an <c>ORM105</c> writes anew.</summary>
+    public IReadOnlyList<RemovedFormSuggestion> Suggestions { get; init; } = [];
+
     /// <summary>The functions of the database that the file declares (042).</summary>
     public IReadOnlyList<DatabaseFunction> Functions { get; init; } = [];
 
@@ -126,6 +129,7 @@ internal sealed class SchemaParser
             ModuleLocation = _moduleLocation,
             Functions = _functions,
             Extensions = _extensions,
+            Suggestions = _tokens.Suggestions,
         };
     }
 
@@ -661,6 +665,19 @@ internal sealed class SchemaParser
 
             var held = HeldTo(block, name, baseType);
 
+            // What is said of an annotation before the base is that it goes after it, as the new text has it.
+            _tokens.Suggestions.Add(
+                Suggestion(
+                    location,
+                    nameToken,
+                    declared.All,
+                    [
+                        .. ReplacementText.LeftOutOfScalar(held),
+                        .. beforeBase.Select(x => x.Location.TextSpan),
+                    ]
+                )
+            );
+
             ReportRemoved(
                 location,
                 "{ … }",
@@ -786,6 +803,7 @@ internal sealed class SchemaParser
 
         var block = EndMember(
             members,
+            nameToken,
             name,
             type,
             declared,
@@ -811,6 +829,7 @@ internal sealed class SchemaParser
     // The ';' of a member, or what stood there before annotations: a block, or the modifiers removed in 012.
     private RemovedBlock EndMember(
         EntityMembers members,
+        Token nameToken,
         string name,
         string type,
         LineAnnotations annotations,
@@ -845,8 +864,21 @@ internal sealed class SchemaParser
         void WaitToReport(string removed, RemovedBlock block)
         {
             var held = HeldTo(block, name, valueType);
+            var declaration = _tokens.SpanFrom(nameToken.Start);
+            var isReference = valueType is null;
 
             members.Reports.Add(takes =>
+            {
+                var said = held.HeldTo(takes);
+
+                _tokens.Suggestions.Add(
+                    new RemovedFormSuggestion(
+                        location,
+                        declaration,
+                        ReplacementText.LeftOutOfMember(said, isReference)
+                    )
+                );
+
                 ReportRemoved(
                     location,
                     removed,
@@ -854,11 +886,11 @@ internal sealed class SchemaParser
                         members.Declaration,
                         $"{name}: {type}",
                         annotations.All,
-                        held.HeldTo(takes),
-                        isReference: valueType is null
+                        said,
+                        isReference
                     )
-                )
-            );
+                );
+            });
         }
     }
 
@@ -1095,6 +1127,18 @@ internal sealed class SchemaParser
         EntityConstraintAcceptance takesOverEntity,
         ParserNames? said = null
     ) => new SchemaParser(filePath, text, names, takes, takesOverEntity, said).ParseSchema();
+
+    private RemovedFormSuggestion Suggestion(
+        LocationInfo reported,
+        Token name,
+        IReadOnlyList<Annotation> annotations,
+        IReadOnlyList<TextSpan> leftOut
+    )
+    {
+        var first = annotations.Select(x => x.Location.TextSpan.Start).Append(name.Start).Min();
+
+        return new RemovedFormSuggestion(reported, _tokens.SpanFrom(first), leftOut);
+    }
 
     private static void AddEntity(EntityModel? entity, List<EntityModel> entities)
     {

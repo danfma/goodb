@@ -84,7 +84,8 @@ public sealed class AnnotationPlaceTests
         await Assert
             .That(diagnostics)
             .Contains(
-                "ORM105 an annotation before a member was removed; write 'a: Int @unique @unique;'"
+                "ORM105 an annotation before a member was removed; write the annotations in their place "
+                    + "once what else is wrong with the declaration is fixed"
             );
         await Assert
             .That(diagnostics.Count(x => x.StartsWith("ORM107 ", System.StringComparison.Ordinal)))

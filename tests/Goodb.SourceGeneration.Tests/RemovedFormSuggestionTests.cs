@@ -339,4 +339,69 @@ public sealed class RemovedFormSuggestionTests
         await Assert.That(removed).Contains("'@primary(a, b)'");
         await Assert.That(removed).DoesNotContain("@primary(a, c)");
     }
+
+    // The suggested text writes the declaration again, so what is wrong with it would be refused as well.
+    [Test]
+    [Arguments("@primary id: Int?;", "@primary")]
+    [Arguments("id: Int? primary;", "@primary")]
+    [Arguments("id: Int? { constraint primary; }", "@primary")]
+    [Arguments("id: Int @primary; @concurrency v: Int?;", "@concurrency")]
+    [Arguments("id: Int @primary; v: Int? concurrency;", "@concurrency")]
+    [Arguments("id: Int @primary; v: Int? { constraint concurrency; }", "@concurrency")]
+    [Arguments("id: Int @primary; @min(0) a: Int @min(5);", "@min(5)")]
+    [Arguments("id: Int @primary; @generated v: Int;", "@generated")]
+    [Arguments("id: Int @primary; @max_length(3) o: Int;", "@max_length")]
+    public async Task A_declaration_that_is_refused_however_it_is_written_is_not_suggested(
+        string members,
+        string annotation
+    )
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {members} }}");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain(annotation);
+        await Assert.That(removed).Contains("once what else is wrong");
+    }
+
+    [Test]
+    [Arguments("a: Int { constraint min(0); constraint min(5); }", "min")]
+    [Arguments("a: Int @min(0) { constraint min(5); }", "min")]
+    [Arguments("a: Int { annotation column(\"x\"); annotation column(\"y\"); }", "column")]
+    [Arguments("a: Int @column(\"x\") db(\"y\");", "column")]
+    public async Task An_annotation_that_a_member_takes_once_is_not_suggested_twice(
+        string member,
+        string name
+    )
+    {
+        var diagnostics = Filled.Diagnostics($"module d; entity E {{ {Id} {member} }}");
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain($"@{name}(");
+        await Assert.That(removed).Contains($"one '@{name}'");
+    }
+
+    [Test]
+    [Arguments("scalar S extending Int { constraint min(0); constraint min(5); }")]
+    [Arguments("scalar S @min(0) extending Int { constraint min(5); }")]
+    public async Task A_scalar_is_not_suggested_an_annotation_twice(string scalar)
+    {
+        var diagnostics = Filled.Diagnostics($"module d; {scalar}");
+
+        var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
+
+        await Assert.That(removed).DoesNotContain("@min(0) @min(5)");
+        await Assert.That(removed).Contains("one '@min'");
+    }
+
+    [Test]
+    public async Task What_is_wrong_elsewhere_takes_no_suggestion_away()
+    {
+        var diagnostics = Filled.Diagnostics(
+            $"module d; entity E {{ {Id} @min(0) a: Int; b: Nope; }}"
+        );
+
+        await Assert
+            .That(diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal)))
+            .Contains("'a: Int @min(0);'");
+    }
 }

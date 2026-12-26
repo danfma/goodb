@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Annotations;
 using Goodb.SourceGeneration.Parsing.DatabaseExtensions;
 using Goodb.SourceGeneration.Parsing.Functions;
 using Goodb.SourceGeneration.Parsing.Types;
@@ -108,7 +109,9 @@ internal static class SchemaReader
             parse.ModuleName,
             filePath,
             new EquatableArray<EntityModel>([.. parse.Entities]),
-            new EquatableArray<DiagnosticInfo>([.. diagnostics]),
+            new EquatableArray<DiagnosticInfo>([
+                .. RemovedFormSuggestion.Held(diagnostics, parse.Suggestions),
+            ]),
             parse.ModuleSchema
         )
         {
