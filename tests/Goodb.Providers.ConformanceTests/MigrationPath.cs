@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Goodb.Language.Tests.Replay;
 using Goodb.Language.Tests.Replay.Model;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Translation;
 
 namespace Goodb.Providers.ConformanceTests;
@@ -59,7 +60,10 @@ internal sealed class MigrationPath
                 continue;
             }
 
-            var reading = TranslatedDirectory.From(LanguageMigrations.Files([.. texts, text]));
+            var reading = TranslatedDirectory.From(
+                LanguageMigrations.Files([.. texts, text]),
+                PostgreSqlChangeWriter.Instance
+            );
 
             if (
                 reading.Directory is not { } read

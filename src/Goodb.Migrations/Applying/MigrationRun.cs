@@ -70,7 +70,7 @@ internal sealed class MigrationRun(
                 : MigrationRefusal.NotApplied(
                     migration,
                     "The run no longer holds the lock of the database: a migration before it gave it up, as with "
-                        + $"{held.GivenUpBy}. Run apply again. {held.LostWithout}",
+                        + $"{held.ExampleOfGivingUp}. Run apply again. {held.OtherCausesOfLoss}",
                     applied
                 );
         }
@@ -90,7 +90,7 @@ internal sealed class MigrationRun(
         try
         {
             await statements
-                .ReadStringsAsStandardAsync(Session, forTransactionOnly: true, cancellationToken)
+                .PrepareSessionAsync(Session, forTransactionOnly: true, cancellationToken)
                 .ConfigureAwait(false);
 
             await history.CreateIfMissingAsync(Session, cancellationToken).ConfigureAwait(false);
@@ -151,7 +151,7 @@ internal sealed class MigrationRun(
         try
         {
             await statements
-                .ReadStringsAsStandardAsync(Session, forTransactionOnly: false, cancellationToken)
+                .PrepareSessionAsync(Session, forTransactionOnly: false, cancellationToken)
                 .ConfigureAwait(false);
 
             await history.CreateIfMissingAsync(Session, cancellationToken).ConfigureAwait(false);
@@ -171,7 +171,12 @@ internal sealed class MigrationRun(
                 if (!await held.IsHeldAsync(cancellationToken).ConfigureAwait(false))
                 {
                     return RunOutcome.Refused(
-                        MigrationRefusal.GaveUpTheLock(migration, held.LostWithout, ran, applied)
+                        MigrationRefusal.GaveUpTheLock(
+                            migration,
+                            held.OtherCausesOfLoss,
+                            ran,
+                            applied
+                        )
                     );
                 }
             }

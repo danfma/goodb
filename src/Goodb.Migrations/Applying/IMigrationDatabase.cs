@@ -9,6 +9,9 @@ internal interface IMigrationDatabase
 {
     IStatementExecution Statements { get; }
 
+    /// <summary>What a directory of migrations is translated with, to be applied to such a database.</summary>
+    IChangeWriter Changes { get; }
+
     /// <summary>Waits for the lock of the database, on a session of its own.</summary>
     ValueTask<IRunLock> LockAsync(IDataSource dataSource, CancellationToken cancellationToken);
 
