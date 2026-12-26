@@ -8,7 +8,6 @@ using Goodb.Migrations.Applying.Sqlite;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Tool.CommandLine;
-using Goodb.Tool.Presentation;
 using Microsoft.Data.Sqlite;
 
 namespace Goodb.Tool.Databases;
@@ -18,6 +17,8 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
     : IAsyncDisposable
 {
     private const string Variable = "GOODB_DB";
+
+    private const string UriScheme = "file:";
 
     public System.Threading.Tasks.ValueTask DisposeAsync() => DataSource.DisposeAsync();
 
@@ -35,39 +36,54 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
 
     /// <summary>
     /// For who only reads. A SQLite file that is not there is not created: one in memory, which has no history either,
-    /// is read in its place.
+    /// is read in its place, and the path of the file is given to be told.
     /// </summary>
-    public static DatabaseTarget ForReading(string connection)
-    {
-        if (!IsSqlite(connection) || MissingFileOf(connection) is not { } file)
-        {
-            return Of(connection);
-        }
-
-        ProblemPresenter.Warn([$"There is no database '{file}': nothing is applied to it."]);
-
-        return Of("Data Source=:memory:");
-    }
+    public static (DatabaseTarget Target, string? MissingFile) ForReading(string connection) =>
+        IsSqlite(connection) && MissingFileOf(connection) is { } file
+            ? (Of("Data Source=:memory:"), file)
+            : (Of(connection), null);
 
     public static DatabaseTarget Of(string connection) =>
         IsSqlite(connection)
             ? new(SqliteMigrationDatabase.Instance, GoodbSqlite.CreateDataSource(connection))
             : new(PostgreSqlMigrationDatabase.Instance, GoodbPostgres.CreateDataSource(connection));
 
-    // Null for a database that is no file, or whose file is there. A URI is left to SQLite, which reads it.
+    // Null for a database that is no file, or whose file is there. '|DataDirectory|' is left to the driver.
     private static string? MissingFileOf(string connection)
     {
         var given = new SqliteConnectionStringBuilder(connection);
         var path = given.DataSource;
 
+        var isInMemory =
+            given.Mode == SqliteOpenMode.Memory
+            || path.Contains("mode=memory", StringComparison.OrdinalIgnoreCase);
+
+        if (path.StartsWith(UriScheme, StringComparison.OrdinalIgnoreCase))
+        {
+            path = PathOfUri(path);
+        }
+
         var isFile =
-            given.Mode != SqliteOpenMode.Memory
+            !isInMemory
             && path.Length > 0
             && path != ":memory:"
-            && !path.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
-            && !path.StartsWith('|');
+            && !path.StartsWith("|DataDirectory|", StringComparison.OrdinalIgnoreCase);
 
         return isFile && !File.Exists(path) ? Path.GetFullPath(path) : null;
+    }
+
+    // 'file:path', 'file:///path' or 'file://localhost/path', with what follows '?' as options.
+    private static string PathOfUri(string uri)
+    {
+        var rest = uri[UriScheme.Length..];
+        var options = rest.IndexOf('?', StringComparison.Ordinal);
+        var path = Uri.UnescapeDataString(options < 0 ? rest : rest[..options]);
+
+        return
+            path.StartsWith("//", StringComparison.Ordinal)
+            && path.IndexOf('/', 2) is >= 0 and var at
+            ? path[at..]
+            : path;
     }
 
     // SQLite names its database by one of these keys, anywhere in the string, and PostgreSQL has none of them.

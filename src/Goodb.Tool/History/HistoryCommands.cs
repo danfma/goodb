@@ -181,7 +181,15 @@ internal static class HistoryCommands
             ).ReadAsync(dataSource: null, sources, cancellationToken);
         }
 
-        await using var target = DatabaseTarget.ForReading(given);
+        var (opened, missingFile) = DatabaseTarget.ForReading(given);
+        await using var target = opened;
+
+        if (missingFile is not null)
+        {
+            ProblemPresenter.Warn([
+                $"There is no database '{missingFile}': nothing is applied to it.",
+            ]);
+        }
 
         return await new MigrationStatusReader(directory, target.Database, schema).ReadAsync(
             target.DataSource,
