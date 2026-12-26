@@ -536,7 +536,8 @@ public sealed class SharedPartMigrationConformanceTests
             var plan = MigrationPlanner.Plan(
                 state,
                 SchemaShape.Of(declared.Modules, NamingConvention.SnakeCase),
-                NamingConvention.SnakeCase
+                NamingConvention.SnakeCase,
+                declared.Extensions
             );
 
             migrations.Add(plan.Text);

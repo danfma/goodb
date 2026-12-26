@@ -602,7 +602,8 @@ public sealed class CompositeReferenceMigrationConformanceTests
             .Plan(
                 state,
                 SchemaShape.Of(declared.Modules, NamingConvention.SnakeCase),
-                NamingConvention.SnakeCase
+                NamingConvention.SnakeCase,
+                declared.Extensions
             )
             .Text;
     }
