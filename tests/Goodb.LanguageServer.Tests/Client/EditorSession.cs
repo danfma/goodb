@@ -252,6 +252,12 @@ internal sealed class EditorSession : IAsyncDisposable
         return told;
     }
 
+    /// <summary>Waits until a file is said to have these problems and no others.</summary>
+    public Task Says(string name, string codes) =>
+        Client.Next(x =>
+            IsDiagnostics(x, name) && Codes(x["params"]!["diagnostics"]!.AsArray()) == codes
+        );
+
     private bool IsDiagnostics(JsonObject message, string name) =>
         message["method"]?.GetValue<string>() == LanguageServerClient.Diagnostics
         && message["params"]!["uri"]!.GetValue<string>() == Project.UriOf(name);

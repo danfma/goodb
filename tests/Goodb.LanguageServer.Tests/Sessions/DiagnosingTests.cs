@@ -80,7 +80,7 @@ public sealed class DiagnosingTests
         await session.OpenDocument("saved.goql", Samples.Schema.Replace("Customer", "Buyer"));
         session.Close("saved.goql");
 
-        await Assert.That((await session.Told())["saved.goql"]).IsEqualTo("ORM002");
+        await session.Says("saved.goql", "ORM002");
     }
 
     [Test]

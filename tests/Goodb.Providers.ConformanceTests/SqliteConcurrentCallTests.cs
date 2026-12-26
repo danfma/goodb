@@ -47,7 +47,7 @@ public sealed class SqliteConcurrentCallTests
         using var goOn = new ManualResetEventSlim();
 
         // The row is read between the BEGIN and the COMMIT of the write, so the write stops there.
-        var writing = Task.Run(async () =>
+        var writing = OnItsOwnThread(async () =>
         {
             await foreach (
                 var _ in session.QueryAsync(
@@ -195,7 +195,7 @@ public sealed class SqliteConcurrentCallTests
             }
         );
 
-        var writing = Task.Run(async () => await session.ExecuteAsync(statement));
+        var writing = OnItsOwnThread(async () => await session.ExecuteAsync(statement));
         await Assert.That(reached.Wait(Patience)).IsTrue();
         var disposing = Task.Run(async () => await session.DisposeAsync());
         await Task.Delay(TimeSpan.FromMilliseconds(500));
@@ -271,6 +271,17 @@ public sealed class SqliteConcurrentCallTests
             return exception;
         }
     }
+
+    // What stops in the middle holds its thread: one of the pool may not be free for it while other tests run.
+    private static Task OnItsOwnThread(Func<Task> call) =>
+        Task
+            .Factory.StartNew(
+                call,
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default
+            )
+            .Unwrap();
 
     private static async Task CallAsync(
         IDbSession session,
