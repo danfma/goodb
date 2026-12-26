@@ -83,7 +83,6 @@ The stable kernel is grouped by capability rather than generic "ports" terminolo
 - `Mapping`: type binding registries, and the values that both databases store alike (`UtcInstant`, `WallClockDateTime`,
   `StoredSet`).
 - `Migrations`: the snapshot of the schema that generated code registers.
-- `Native`: provider-native functions and signatures.
 
 ## Generation Pipeline
 
