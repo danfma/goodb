@@ -1,0 +1,8 @@
+module app;
+session tenant_id: Uuid;
+@postgres::policy(tenant_id == session::tenant_id)
+entity Customer {
+  id: Long @primary;
+  tenant_id: Uuid;
+  email: String @unique;
+}

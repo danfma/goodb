@@ -29,6 +29,8 @@ internal static class ColumnDefaults
             MemberFill.Version => "0",
             MemberFill.Default when ValueCollectionType.Of(member.DslType) is { } collection =>
                 collection.IsMap ? EmptyMap : EmptyArray,
+            // Its value is of the session: the table says it apart (TableLowering).
+            MemberFill.Default when member.Default is { Session: not null } => null,
             MemberFill.Default when member.Default is { } value && IsAccepted(member, value) =>
                 Literal(member.DslType, value),
             _ => null,

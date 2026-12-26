@@ -35,6 +35,9 @@ internal sealed record ColumnDef(
 {
     /// <summary>Whether the database fills the column at the insert (029 FR-003).</summary>
     public bool IsGenerated { get; init; }
+
+    /// <summary>The session value that the column takes when an insert names none, where a database has one (041).</summary>
+    public SessionExpr? SessionDefault { get; init; }
 }
 
 /// <summary>
@@ -169,6 +172,12 @@ internal sealed record AddForeignKeysStatement(
 /// </summary>
 internal sealed record TableExistsStatement(TableRef Table) : SqlStatement;
 
+/// <summary>
+/// Turns on the row level security of a new table and creates its policy (041). Renders to nothing for a dialect
+/// without policies.
+/// </summary>
+internal sealed record AddPolicyStatement(TableRef Table, PolicyDef Policy) : SqlStatement;
+
 /// <summary>A <c>CREATE TABLE IF NOT EXISTS</c> with column definitions and optional table-level
 /// constraints (FR-020/FR-045; constraints from Feature 012).</summary>
 internal sealed record CreateTableStatement(
@@ -178,7 +187,11 @@ internal sealed record CreateTableStatement(
     IReadOnlyList<ForeignKeyDef>? ForeignKeys = null,
     // The entity that the table holds, as module.Entity, which the schema snapshot records.
     string? Entity = null
-) : SqlStatement;
+) : SqlStatement
+{
+    /// <summary>The row level security of the table (041).</summary>
+    public PolicyDef? Policy { get; init; }
+}
 
 /// <summary>A LIMIT/OFFSET value: an integer literal or a positional parameter.</summary>
 /// <param name="IsParameter">Whether the value is bound.</param>
@@ -245,6 +258,18 @@ internal sealed record WallClockExpr(long Ticks) : SqlExpr;
 /// the transaction began, SQLite that of the statement.
 /// </summary>
 internal sealed record NowExpr : SqlExpr;
+
+/// <summary>
+/// The value that a session holds under <paramref name="Setting"/>, as the database reads it in a policy (041). Only a
+/// database with settings writes it; a statement of a unit binds the value instead.
+/// </summary>
+internal sealed record SessionExpr(string Setting, GoodbType Type) : SqlExpr;
+
+/// <summary>
+/// The row level security of a table (041): one policy, which <paramref name="Condition"/> holds every read and write
+/// to. <paramref name="HoldsEverywhere"/> says that a database without policies must refuse the table.
+/// </summary>
+internal sealed record PolicyDef(string Name, SqlExpr Condition, bool HoldsEverywhere);
 
 /// <summary>The number one, as a value of <paramref name="Type"/>.</summary>
 internal sealed record OneExpr(GoodbType Type) : SqlExpr;

@@ -1307,6 +1307,76 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
+    /// <summary>Invalid session value (041).</summary>
+    public static readonly DiagnosticDescriptor InvalidSessionValue = new(
+        id: "ORM355",
+        title: "Invalid session value",
+        messageFormat: "Session value '{0}': {1}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Session value that no declaration gives (041).</summary>
+    public static readonly DiagnosticDescriptor UnknownSessionValue = new(
+        id: "ORM356",
+        title: "Session value that no declaration gives",
+        messageFormat: "'session::{0}' is not a session value of module '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Session value where it is not read (041).</summary>
+    public static readonly DiagnosticDescriptor SessionValueNotAllowed = new(
+        id: "ORM357",
+        title: "Session value where it is not read",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Invalid policy (041).</summary>
+    public static readonly DiagnosticDescriptor InvalidPolicy = new(
+        id: "ORM358",
+        title: "Invalid policy",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Two names for one policy (041).</summary>
+    public static readonly DiagnosticDescriptor TwoPolicyNames = new(
+        id: "ORM359",
+        title: "Two names for one policy",
+        messageFormat: "The policies of entity '{0}' are one in the database, which has one name; it is named '{1}' and '{2}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Reference that a policy does not reach (041).</summary>
+    public static readonly DiagnosticDescriptor ReferenceOutsidePolicy = new(
+        id: "ORM360",
+        title: "Reference that a policy does not reach",
+        messageFormat: "Reference '{0}' of '{1}': {2}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Unique value across tenants (041).</summary>
+    public static readonly DiagnosticDescriptor UniqueOutsidePolicy = new(
+        id: "ORM361",
+        title: "Unique value across tenants",
+        messageFormat: "'@unique' of '{0}' over {1} lacks {2}, which its policy compares: a refused insert tells that the value exists where the policy does not reach",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
     /// <summary>A migration could not be parsed (031).</summary>
     public static readonly DiagnosticDescriptor MigrationSyntaxError = new(
         id: "ORM230",

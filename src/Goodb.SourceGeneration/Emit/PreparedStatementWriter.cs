@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Emit;
@@ -25,16 +26,21 @@ internal static class PreparedStatementWriter
         string variable,
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds,
-        string session
+        string session,
+        IReadOnlyList<PolicedEntity> policed
     )
     {
+        var initializer = SessionRequirements.Initializer(
+            SessionRequirements.PolicedBy(statement, policed)
+        );
+
         if (IsConditional(statement))
         {
-            WriteComposed(writer, variable, statement, binds, session);
+            WriteComposed(writer, variable, statement, binds, session, initializer);
         }
         else
         {
-            WriteFixed(writer, variable, statement, binds, session);
+            WriteFixed(writer, variable, statement, binds, session, initializer);
         }
     }
 
@@ -47,7 +53,8 @@ internal static class PreparedStatementWriter
         string variable,
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds,
-        string session
+        string session,
+        string initializer
     )
     {
         writer.Line($"var {variable} = new {Statement}(");
@@ -61,7 +68,7 @@ internal static class PreparedStatementWriter
             );
         }
 
-        writer.Line("    });");
+        writer.Line($"    }}){initializer};");
     }
 
     private static void WriteComposed(
@@ -69,7 +76,8 @@ internal static class PreparedStatementWriter
         string variable,
         SqlStatement statement,
         IReadOnlyList<SqlBind> binds,
-        string session
+        string session,
+        string initializer
     )
     {
         var dialects = DialectRenderers
@@ -109,7 +117,7 @@ internal static class PreparedStatementWriter
             }
         }
 
-        WriteValues(writer, variable, values, session);
+        WriteValues(writer, variable, values, session, initializer);
     }
 
     // What decides which pieces are written, and when.
@@ -225,7 +233,8 @@ internal static class PreparedStatementWriter
         SourceWriter writer,
         string variable,
         IReadOnlyList<BoundHere> values,
-        string session
+        string session,
+        string initializer
     )
     {
         writer.Open($"var {variable} = new {Statement}(__sql.ToString(), __writer =>");
@@ -253,7 +262,7 @@ internal static class PreparedStatementWriter
             );
         }
 
-        writer.CloseWith("});");
+        writer.CloseWith($"}}){initializer};");
     }
 
     // The method of the parameter writer that binds it.

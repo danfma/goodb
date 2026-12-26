@@ -44,9 +44,24 @@ internal static class CheckDefinition
             return null;
         }
 
-        var scope = new Scope(entity, members, convention, diagnostics);
+        var scope = new Scope(entity, members, convention, diagnostics, sessions: null);
 
         return new PredicateTranslator(scope).Condition(expression);
+    }
+
+    /// <summary>The condition of a policy (041): that of a check, which may also read the values of the session.</summary>
+    public static SqlExpr? ConditionOfPolicy(
+        PolicyModel policy,
+        string entity,
+        IReadOnlyList<PropertyModel> members,
+        NamingConvention convention,
+        System.Func<SessionExpression, Operand?> sessions,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        var scope = new Scope(entity, members, convention, diagnostics, sessions);
+
+        return new PredicateTranslator(scope).Condition(policy.Condition);
     }
 
     // Inside a check a name is a member of the entity, or a to-one reference standing for its column, and a literal is
@@ -55,10 +70,14 @@ internal static class CheckDefinition
         string entity,
         IReadOnlyList<PropertyModel> members,
         NamingConvention convention,
-        List<DiagnosticInfo> diagnostics
+        List<DiagnosticInfo> diagnostics,
+        System.Func<SessionExpression, Operand?>? sessions
     ) : PredicateScope(diagnostics)
     {
         public override bool IsDefinition => true;
+
+        public override Operand? Session(SessionExpression value) =>
+            sessions is null ? base.Session(value) : sessions(value);
 
         protected override string Subject => entity;
 
@@ -166,8 +185,21 @@ internal static class CheckDefinition
             Report(descriptor, literal.Location, literal.Text, member.Name);
         }
 
-        public override void Invalid(LocationInfo location, string message) =>
-            Report(DiagnosticDescriptors.UnrunnableCheck, location, entity, message);
+        public override void Invalid(LocationInfo location, string message)
+        {
+            if (sessions is null)
+            {
+                Report(DiagnosticDescriptors.UnrunnableCheck, location, entity, message);
+
+                return;
+            }
+
+            Report(
+                DiagnosticDescriptors.InvalidPolicy,
+                location,
+                $"a policy of '{entity}' cannot be written: {message}"
+            );
+        }
 
         public override void Incomparable(
             Operand left,

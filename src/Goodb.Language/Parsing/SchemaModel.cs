@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Parsing;
@@ -32,6 +33,9 @@ internal sealed record SchemaModel(
     /// may still refer to them.
     /// </summary>
     public EquatableArray<EntityModel> Repeated { get; init; }
+
+    /// <summary>The session values of the module of the file (041), whichever file declares them.</summary>
+    public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
 
     /// <summary>The entities that a reference of the file may reach.</summary>
     public IReadOnlyList<EntityModel> Reachable => [.. Entities, .. Repeated];
@@ -131,6 +135,9 @@ internal sealed record EntityModel(
     /// </summary>
     public bool LacksMembers { get; init; }
 
+    /// <summary>The policies it declares and inherits (041), which are one policy in the database.</summary>
+    public EquatableArray<PolicyModel> Policies { get; init; } = new([]);
+
     /// <summary>Whether it has no table and no type: its members are in what extends it.</summary>
     public bool IsTemplate => Kind != EntityKind.Concrete;
 }
@@ -188,7 +195,30 @@ internal sealed record PropertyModel(
 /// <param name="IsString">Whether it was written in quotes.</param>
 /// <param name="IsNow">Whether it is <c>std::now()</c>.</param>
 /// <param name="Location">Where the annotation stands, or the value of the <c>=</c>.</param>
-internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, LocationInfo Location);
+internal sealed record MemberDefault(string Text, bool IsString, bool IsNow, LocationInfo Location)
+{
+    /// <summary>The name of the session value of <c>@default(session::name)</c> (041), or null.</summary>
+    public string? Session { get; init; }
+}
+
+/// <summary>One <c>@policy(condition)</c> (041).</summary>
+/// <param name="Condition">What it holds a row to.</param>
+/// <param name="SqlName">The name that <c>name:</c> pins, or null.</param>
+/// <param name="Database">The database of <c>@postgres::policy</c>; null for one that every database has to hold.</param>
+/// <param name="Location">Where it stands.</param>
+internal sealed record PolicyModel(
+    Expression Condition,
+    string? SqlName,
+    DatabaseName? Database,
+    LocationInfo Location
+)
+{
+    /// <summary>The trait that declares it, or null.</summary>
+    public string? Trait { get; init; }
+
+    /// <summary>Whether every database has to hold it.</summary>
+    public bool HoldsEverywhere => Database is null;
+}
 
 /// <summary>The kind of relationship reference (FR-049): single, or an NHibernate collection.</summary>
 internal enum ReferenceKind

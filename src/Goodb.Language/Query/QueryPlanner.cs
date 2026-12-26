@@ -37,6 +37,7 @@ internal sealed class QueryPlanner(PlanningContext context)
 
         var scope = new UnitScope(
             new UnitContext(
+                context.Module,
                 query.Name,
                 query.Alias,
                 root,

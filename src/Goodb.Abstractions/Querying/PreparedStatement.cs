@@ -21,4 +21,10 @@ public sealed class PreparedStatement
 
     /// <summary>Optional no-boxing parameter binder, or <see langword="null"/> when there are no parameters.</summary>
     public Action<IParameterWriter>? BindParameters { get; }
+
+    /// <summary>
+    /// The tables with a policy that the statement reads or writes (041). A session refuses the statement before it
+    /// is sent when it cannot hold those policies.
+    /// </summary>
+    public IReadOnlyList<PolicedTable> PolicedTables { get; init; } = [];
 }

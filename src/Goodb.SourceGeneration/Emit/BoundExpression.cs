@@ -27,6 +27,7 @@ internal static class BoundExpression
         input switch
         {
             ParameterInput x => Parameter(x),
+            SessionInput x => SessionRequirements.ValuesLocal(x.RecordType) + "." + x.Property,
             // A 'with' binding is a local of the method with exactly that name.
             BindingInput x => Of(MethodScope.Identifier(x.Name), x.Part),
             ConstantInput x => LiteralValue.Of(x, type),

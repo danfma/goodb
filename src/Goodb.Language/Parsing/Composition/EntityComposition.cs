@@ -65,6 +65,10 @@ internal sealed class EntityComposition(TokenStream tokens, ModuleNames names)
             composed.Constraints.AddRange(
                 from.Constraints.Where(x => x.Trait is null || !composed.Constraints.Contains(x))
             );
+
+            composed.Policies.AddRange(
+                from.Policies.Where(x => x.Trait is null || !composed.Policies.Contains(x))
+            );
         }
 
         bool Claim(string member, string? trait, bool isInherited)

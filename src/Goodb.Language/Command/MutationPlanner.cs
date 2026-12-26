@@ -133,6 +133,7 @@ internal static class MutationPlanner
 
             var scope = new UnitScope(
                 new UnitContext(
+                    module,
                     terminal.Name,
                     command.Alias,
                     root,
@@ -165,6 +166,8 @@ internal static class MutationPlanner
 
             var omitted = InsertOmissions.Of(command, root.Model, entities.PositionsOf(root));
 
+            var fromSession = SchemaFill.OfSession(omitted, root, convention, scope);
+
             var positions = SchemaFill
                 // A member that the schema fills may be one that the owner of the row shares.
                 .OfPositions(
@@ -172,7 +175,7 @@ internal static class MutationPlanner
                     root,
                     entities,
                     convention,
-                    [.. assignments, .. SchemaFill.OfInsert(omitted, convention)]
+                    [.. assignments, .. SchemaFill.OfInsert(omitted, convention), .. fromSession]
                 )
                 .ToList();
 
@@ -182,7 +185,8 @@ internal static class MutationPlanner
                 where,
                 scope.Binds,
                 positions,
-                omitted
+                omitted,
+                fromSession
             );
 
             statements.Add(command, translated);

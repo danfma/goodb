@@ -12,6 +12,7 @@ using Goodb.SourceGeneration.Projects;
 using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Reporting;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 using Microsoft.CodeAnalysis;
 
 namespace Goodb.SourceGeneration;
@@ -206,7 +207,45 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                             entity,
                             createTable,
                             targets,
-                            generatorConfig.Naming
+                            generatorConfig.Naming,
+                            createTable.Policy is null
+                                ? null
+                                : SessionValueAccess
+                                    .Of(generatorConfig, schema.ModuleName, schema.Sessions[0])
+                                    .RecordType
+                        )
+                    );
+                }
+            }
+        );
+
+        // 041: one record per module, whichever of its files declare the values.
+        context.RegisterSourceOutput(
+            schemas.Collect().Combine(config),
+            static (productionContext, pair) =>
+            {
+                var (allSchemas, generatorConfig) = pair;
+
+                foreach (
+                    var module in allSchemas
+                        .Where(x => x.Sessions.Count > 0)
+                        .GroupBy(x => x.ModuleName)
+                        .Select(x => x.First())
+                )
+                {
+                    var @namespace = generatorConfig.NamespaceOf(
+                        module.Sessions[0].DeclaredIn,
+                        module.ModuleName
+                    );
+
+                    var name = SessionValueAccess.RecordName(module.ModuleName);
+
+                    productionContext.AddSource(
+                        $"{@namespace}.{name}.g.cs",
+                        SessionValuesEmitter.Emit(
+                            @namespace,
+                            module.ModuleName,
+                            [.. module.Sessions]
                         )
                     );
                 }
@@ -295,7 +334,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                     @namespace,
                     queryFile.ModuleName,
                     judged.Queries,
-                    generatorConfig.Naming
+                    generatorConfig.Naming,
+                    projectEntities.Policed
                 );
 
                 if (source is not null)
@@ -401,7 +441,8 @@ public sealed class GoodbGenerator : IIncrementalGenerator
                 var source = CommandEmitter.Emit(
                     @namespace,
                     commandFile.ModuleName,
-                    judged.Mutations
+                    judged.Mutations,
+                    projectEntities.Policed
                 );
 
                 if (source is not null)

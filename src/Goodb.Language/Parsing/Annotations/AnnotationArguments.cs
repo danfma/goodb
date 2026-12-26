@@ -34,7 +34,7 @@ internal static class AnnotationArguments
     private static string? NamedFault(AnnotationDefinition definition, Annotation annotation)
     {
         var accepted =
-            definition.Constraint is not null ? Name
+            definition.Constraint is not null || definition.Name == AnnotationCatalog.Policy ? Name
             : definition.Name == AnnotationCatalog.Table ? AnnotationCatalog.Schema
             : null;
 
@@ -90,6 +90,13 @@ internal static class AnnotationArguments
                 : "members are named by their identifiers, not by texts";
         }
 
+        if (definition.Name == AnnotationCatalog.Policy)
+        {
+            return annotation.Check is null || positional.Count > 0
+                ? "it takes a condition, as in '@policy(member == session::name)'"
+                : null;
+        }
+
         // How many values a constraint takes, and of what form, is for the schema validator to say (ORM118).
         if (definition.Constraint is not null)
         {
@@ -112,6 +119,13 @@ internal static class AnnotationArguments
             return definition.IsArgumentRequired
                 ? "it takes one argument"
                 : "it takes one argument at most";
+        }
+
+        if (definition.Name == AnnotationCatalog.Setting)
+        {
+            return positional[0].Kind == TokenKind.String
+                ? null
+                : "it takes the name of a setting in quotes";
         }
 
         // '@column', '@schema' and '@table' take database names.

@@ -3,6 +3,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing.Annotations;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
 using Goodb.SourceGeneration.Schema;
 
@@ -183,6 +184,10 @@ internal sealed partial class UnitParser
             {
                 SkipAlias();
             }
+            else if (IsKeyword("session"))
+            {
+                SkipSession();
+            }
             else if (Current.Kind != TokenKind.EndOfFile)
             {
                 RefuseAnnotations(annotations);
@@ -250,6 +255,14 @@ internal sealed partial class UnitParser
         {
             _pos++;
         }
+    }
+
+    // `session name: Type @setting("…");` (041), which the SchemaParser reads and reports.
+    private void SkipSession()
+    {
+        var tokens = new TokenStream(_filePath, _written, _pos, []);
+        SessionSyntax.Read(tokens);
+        _pos = tokens.Position;
     }
 
     // `alias Name = Type;`, which the SchemaParser reads. One without its ';' ends before the next declaration.
@@ -556,7 +569,7 @@ internal sealed partial class UnitParser
         var token = _tokens[index];
 
         // Words that 035 added stay names, so they begin a declaration only before a name.
-        if (token.Kind == TokenKind.Identifier && token.Text is "alias" or "trait")
+        if (token.Kind == TokenKind.Identifier && token.Text is "alias" or "trait" or "session")
         {
             return depth == 0 && _tokens[index + 1].Kind == TokenKind.Identifier;
         }

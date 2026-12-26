@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -86,6 +87,9 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
 
         return Seen(declared);
     }
+
+    public SessionValueAccess? SessionValue(string module, string name) =>
+        project.SessionValue(module, name);
 
     /// <summary>The members of <paramref name="entity"/> that a list keeps the position of its elements in.</summary>
     public IReadOnlyList<ListPosition> PositionsOf(CatalogEntity entity) =>

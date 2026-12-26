@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Command;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -13,9 +15,18 @@ internal static class FilledMemberRules
     /// What is wrong with the filled members of an entity. A member is judged where it is declared as well, extended or
     /// not.
     /// </summary>
-    public static IEnumerable<DiagnosticInfo> Problems(EntityModel entity) =>
+    /// <param name="entity">The entity.</param>
+    /// <param name="sessions">
+    /// The session values of the module; null where only the old forms are judged, which have no session value.
+    /// </param>
+    public static IEnumerable<DiagnosticInfo> Problems(
+        EntityModel entity,
+        IReadOnlyList<SessionValueModel>? sessions
+    ) =>
         entity.Properties.SelectMany(x =>
-            Generated(entity, x).Concat(Version(entity, x)).Concat(Default(entity, x))
+            Generated(entity, x)
+                .Concat(Version(entity, x))
+                .Concat(Default(entity, x, sessions ?? []))
         );
 
     // SQLite fills no column but the whole key of one integer column.
@@ -72,12 +83,29 @@ internal static class FilledMemberRules
     }
 
     // A key, a number that the database makes and a version each have a value of their own.
-    private static IEnumerable<DiagnosticInfo> Default(EntityModel entity, PropertyModel member)
+    private static IEnumerable<DiagnosticInfo> Default(
+        EntityModel entity,
+        PropertyModel member,
+        IReadOnlyList<SessionValueModel> sessions
+    )
     {
         if (member.Default is not { } value)
         {
             yield break;
         }
+
+        if (value.Session is { } name && sessions.All(x => x.Name != name))
+        {
+            yield return new DiagnosticInfo(
+                DiagnosticDescriptors.UnknownSessionValue,
+                value.Location,
+                new EquatableArray<string>([name, "the module of the schema"])
+            );
+
+            yield break;
+        }
+
+        var session = sessions.FirstOrDefault(x => x.Name == value.Session);
 
         var problem =
             member.IsGenerated ? "the database fills it"
@@ -86,13 +114,19 @@ internal static class FilledMemberRules
             // A default takes no conversion: the column holds what the database computes for it.
             : value.IsNow && member.DslType != NativeFunction.Now.Type.Name
                 ? $"{NativeFunction.Now.Call} is a '{NativeFunction.Now.Type}', and this is a '{member.TypeName}'"
+            : session is not null && !AssignedValueValidator.Holds(member.DslType, session.DslType)
+                ? $"'session::{session.Name}' is a '{session.DslType}', and this is a '{member.TypeName}'"
             : null;
 
         if (problem is not null)
         {
             yield return Report(DiagnosticDescriptors.InvalidDefault, entity, member, problem);
         }
-        else if (!value.IsNow && ConstraintArguments.DefaultProblem(member, value) is { } wrong)
+        else if (
+            value.Session is null
+            && !value.IsNow
+            && ConstraintArguments.DefaultProblem(member, value) is { } wrong
+        )
         {
             yield return wrong;
         }

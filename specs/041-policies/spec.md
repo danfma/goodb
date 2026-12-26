@@ -116,7 +116,8 @@ SQLite has no row level security.
 - A `@unique` of an entity with a policy that lacks a member its policy compares: a refused insert tells that the value
   exists in another tenant.
 
-Only `member == session::name`, alone or joined by `&&`, counts as comparing a member.
+Only `member == session::name`, alone or joined by `&&`, counts as comparing a member. A `@unique` of an entity whose
+policy compares no member this way is warned of too: nothing in it tells tenants apart.
 
 ## Schema and migrations
 

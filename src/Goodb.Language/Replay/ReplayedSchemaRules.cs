@@ -290,7 +290,8 @@ internal sealed class ReplayedSchemaRules
             entity.Model,
             _database.SchemaOf(entity.Module),
             _database.Convention,
-            ReferenceTargets.Of(declared)
+            ReferenceTargets.Of(declared),
+            []
         );
     }
 

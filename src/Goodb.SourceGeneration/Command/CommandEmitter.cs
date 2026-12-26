@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Command;
 
@@ -22,7 +23,8 @@ internal static class CommandEmitter
     public static string? Emit(
         string @namespace,
         string moduleName,
-        IReadOnlyList<PlannedMutation> mutations
+        IReadOnlyList<PlannedMutation> mutations,
+        IReadOnlyList<PolicedEntity> policed
     )
     {
         if (mutations.Count == 0)
@@ -36,7 +38,7 @@ internal static class CommandEmitter
         foreach (var mutation in mutations)
         {
             var command = mutation.Terminal.Command;
-            var method = EmitMethod(mutation, out var projection);
+            var method = EmitMethod(mutation, policed, out var projection);
 
             var steps = mutation.Bindings.Select(x => x.Step).Append(mutation.Terminal).ToList();
 
@@ -71,21 +73,25 @@ internal static class CommandEmitter
         return writer.ToString();
     }
 
-    private static string EmitMethod(PlannedMutation mutation, out string? projection)
+    private static string EmitMethod(
+        PlannedMutation mutation,
+        IReadOnlyList<PolicedEntity> policed,
+        out string? projection
+    )
     {
         // 003 (FR-021/FR-022): a `with`-block mutation runs each binding as its own statement (locals) then
         // the terminal command, all in one transaction.
         if (mutation.Bindings.Count > 0)
         {
-            return EmitWithBlock(mutation, out projection);
+            return EmitWithBlock(mutation, policed, out projection);
         }
 
         var step = mutation.Terminal;
         projection = null;
 
         return step.Result is { } shape
-            ? EmitShapedMethod(step, shape, out projection)
-            : EmitWriteMethod(step);
+            ? EmitShapedMethod(step, shape, policed, out projection)
+            : EmitWriteMethod(step, policed);
     }
 
     // What a step gives: its shape, or the number of rows without one.
@@ -171,11 +177,19 @@ internal static class CommandEmitter
         string? materializer,
         bool isCount,
         string local,
+        IReadOnlyList<PolicedEntity> policed,
         bool mayReturnNoRow = false
     )
     {
         var stmtVar = MethodScope.Statement + suffix;
-        PreparedStatementWriter.Write(w, stmtVar, statement, binds, UnitWriter.SessionName);
+        PreparedStatementWriter.Write(
+            w,
+            stmtVar,
+            statement,
+            binds,
+            UnitWriter.SessionName,
+            policed
+        );
 
         if (mayReturnNoRow)
         {
@@ -213,7 +227,11 @@ internal static class CommandEmitter
     // 003 FR-021/FR-022: a `with`-block mutation — each binding runs as its own statement (result → C# local),
     // then the terminal command produces the unit result; all in the active transaction or one of its own, so
     // the unit is all-or-nothing (provider-portable, no CTE). `with`-bound names flow into later commands as locals (e.g. a parent id into a child FK).
-    private static string EmitWithBlock(PlannedMutation mutation, out string? projection)
+    private static string EmitWithBlock(
+        PlannedMutation mutation,
+        IReadOnlyList<PolicedEntity> policed,
+        out string? projection
+    )
     {
         var terminal = mutation.Terminal.Command;
         var methodName = Naming.ToPascalCase(terminal.Name);
@@ -228,6 +246,8 @@ internal static class CommandEmitter
             terminal,
             $"global::System.Threading.Tasks.ValueTask<{result.Clr}{optional}>"
         );
+
+        EmitRequirements(w, [.. mutation.Bindings.Select(x => x.Step), mutation.Terminal], policed);
 
         EmitDateTimeGuards(w, mutation);
 
@@ -253,7 +273,8 @@ internal static class CommandEmitter
                 bound.Clr,
                 bound.Materializer,
                 step.Result is null,
-                MethodScope.Identifier(name)
+                MethodScope.Identifier(name),
+                policed
             );
         }
 
@@ -267,6 +288,7 @@ internal static class CommandEmitter
             result.Materializer,
             mutation.Terminal.Result is null,
             MethodScope.Result,
+            policed,
             terminal.MayReturnNoRow
         );
 
@@ -284,6 +306,7 @@ internal static class CommandEmitter
     private static string EmitShapedMethod(
         PlannedCommand step,
         ReturningShape shape,
+        IReadOnlyList<PolicedEntity> policed,
         out string? projection
     )
     {
@@ -295,7 +318,8 @@ internal static class CommandEmitter
         var optional = mayReturnNoRow ? "?" : string.Empty;
 
         var w = OpenMethod(command, $"global::System.Threading.Tasks.ValueTask<{clr}{optional}>");
-        EmitStatement(w, step.Statement, step.Binds);
+        EmitRequirements(w, [step], policed);
+        EmitStatement(w, step.Statement, step.Binds, policed);
 
         if (mayReturnNoRow)
         {
@@ -412,22 +436,37 @@ internal static class CommandEmitter
     private static void EmitStatement(
         SourceWriter w,
         SqlStatement statement,
-        IReadOnlyList<SqlBind> binds
+        IReadOnlyList<SqlBind> binds,
+        IReadOnlyList<PolicedEntity> policed
     ) =>
         PreparedStatementWriter.Write(
             w,
             MethodScope.Statement,
             statement,
             binds,
+            UnitWriter.SessionName,
+            policed
+        );
+
+    private static void EmitRequirements(
+        SourceWriter w,
+        IReadOnlyList<PlannedCommand> steps,
+        IReadOnlyList<PolicedEntity> policed
+    ) =>
+        SessionRequirements.Write(
+            w,
+            [.. steps.Select(x => (x.Statement, x.Binds))],
+            policed,
             UnitWriter.SessionName
         );
 
     // update/delete return the affected-row count (0 on a stale concurrency token → caller's conflict).
-    private static string EmitWriteMethod(PlannedCommand step)
+    private static string EmitWriteMethod(PlannedCommand step, IReadOnlyList<PolicedEntity> policed)
     {
         var command = step.Command;
         var w = OpenMethod(command, "global::System.Threading.Tasks.ValueTask<int>");
-        EmitStatement(w, step.Statement, step.Binds);
+        EmitRequirements(w, [step], policed);
+        EmitStatement(w, step.Statement, step.Binds, policed);
 
         w.Line(
                 $"return await {UnitWriter.SessionName}.ExecuteWriteAsync({MethodScope.Statement}, {CancellationTokenName(command)}).ConfigureAwait(false);"

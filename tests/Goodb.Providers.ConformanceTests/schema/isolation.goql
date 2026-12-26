@@ -1,0 +1,174 @@
+# Feature 041: tenants kept apart by PostgreSQL. SQLite runs the same units without the isolation.
+module isolation;
+
+session tenant_id: Uuid;
+session clearance: Int;
+
+@postgres::policy(tenant_id == session::tenant_id)
+trait TenantOwned {
+  tenant_id: Uuid @default(session::tenant_id);
+}
+
+@unique(tenant_id, id)
+entity Lesson extending TenantOwned {
+  id: Int @primary;
+  title: String;
+  marks: Set<Mark>(owner: lesson);
+}
+
+@unique(tenant_id, id)
+entity Pupil extending TenantOwned {
+  id: Int @primary;
+  name: String;
+  credits: Int;
+  marks: Set<Mark>(owner: pupil);
+}
+
+entity Mark extending TenantOwned {
+  id: Int @primary;
+  pupil: Pupil(tenant_id: tenant_id);
+  lesson: Lesson(tenant_id: tenant_id);
+  grade: Int;
+}
+
+# A second policy narrows the one of the trait.
+@postgres::policy(level <= session::clearance)
+entity Secret extending TenantOwned {
+  id: Int @primary;
+  level: Int;
+  text: String;
+}
+
+query isolated_pupils() {
+  from p in Pupil
+  order by p.id
+  select p
+}
+
+query isolated_pupils_of_session() {
+  from p in Pupil
+  where p.tenant_id == session::tenant_id
+  order by p.id
+  select p
+}
+
+query isolated_report() {
+  from p in Pupil
+  order by p.id
+  select p { name, marks: { id, grade, lesson: { title } } }
+}
+
+query isolated_marks() {
+  from m in Mark
+  order by m.id
+  select m { id, pupil: { name }, lesson: { title } }
+}
+
+query isolated_joined() {
+  from m in Mark
+  join p in Pupil on p.id == m.pupil.id
+  order by m.id
+  select { mark = m.id, name = p.name }
+}
+
+query isolated_totals() {
+  from l in Lesson
+  order by l.id
+  select {
+    id = l.id,
+    marks = l.marks.Count(),
+    pupils = (from p in Pupil where p.id > 0 select p.id).Count(),
+    credits = (from p in Pupil where p.id > 0 select p.credits).Sum()
+  }
+}
+
+query isolated_graded(grade: Int) {
+  from p in Pupil
+  where (from m in Mark where m.grade >= grade && m.pupil.id == p.id select m).Any()
+  order by p.id
+  select p
+}
+
+query isolated_secrets() {
+  from s in Secret
+  order by s.id
+  select s
+}
+
+mutation isolated_add_lesson(id: Int, title: String) {
+  insert Lesson l {
+    l.id = id
+    l.title = title
+  }
+}
+
+mutation isolated_add_pupil(id: Int, name: String, credits: Int) {
+  insert Pupil p {
+    p.id = id
+    p.name = name
+    p.credits = credits
+  }
+}
+
+mutation isolated_add_pupil_of(id: Int, tenant: Uuid, name: String) {
+  insert Pupil p {
+    p.id = id
+    p.tenant_id = tenant
+    p.name = name
+    p.credits = 0
+  }
+}
+
+mutation isolated_add_mark(id: Int, pupil: Int, lesson: Int, grade: Int) {
+  insert Mark m {
+    m.id = id
+    m.pupil = pupil
+    m.lesson = lesson
+    m.grade = grade
+  }
+}
+
+mutation isolated_add_secret(id: Int, level: Int, text: String) {
+  insert Secret s {
+    s.id = id
+    s.level = level
+    s.text = text
+  }
+}
+
+mutation isolated_rename(id: Int, name: String) {
+  update Pupil p
+  where p.id == id
+  set { p.name = name }
+}
+
+mutation isolated_rename_returning(id: Int, name: String) {
+  update Pupil p
+  where p.id == id
+  set { p.name = name }
+  returning p.name
+}
+
+mutation isolated_give_away(id: Int, tenant: Uuid) {
+  update Pupil p
+  where p.id == id
+  set { p.tenant_id = tenant }
+}
+
+mutation isolated_remove(id: Int) {
+  delete Pupil p
+  where p.id == id
+}
+
+mutation isolated_put(id: Int, name: String, credits: Int) {
+  insert Pupil p {
+    p.id = id
+    p.name = name
+    p.credits = credits
+  }
+  on conflict (p.id) update {
+    p.name = name
+    p.credits += credits
+  }
+  returning p
+}

@@ -112,6 +112,18 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
     /// </summary>
     public virtual bool IsKey(Expression expression) => false;
 
+    /// <summary>A value of the session (041), or <see langword="null"/> after reporting why it is not read here.</summary>
+    public virtual Operand? Session(SessionExpression value)
+    {
+        Report(
+            DiagnosticDescriptors.SessionValueNotAllowed,
+            value.Location,
+            $"'{SessionExpression.Prefix}{value.Name}' is read in '@policy', '@default' and units alone"
+        );
+
+        return null;
+    }
+
     /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
     public abstract Operand? Name(NameExpression name);
 

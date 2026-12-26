@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Command;
@@ -23,6 +24,25 @@ internal static class SchemaFill
             EntityColumns.ValueColumn(member, convention),
             new FilledValue(value)
         );
+
+    /// <summary>
+    /// The values of the session that an insert binds for the members that it leaves out (041). Every database gets
+    /// them bound, so that none depends on the default of a column.
+    /// </summary>
+    public static List<SqlAssignment> OfSession(
+        InsertOmissions omitted,
+        CatalogEntity root,
+        NamingConvention convention,
+        UnitScope scope
+    ) =>
+        [
+            .. omitted
+                .BySchema.Where(x => x.Default?.Session is not null)
+                .Select(member => new SqlAssignment(
+                    EntityColumns.ValueColumn(member, convention),
+                    new ComputedValue(scope.SessionDefault(root.Module, member.Default!.Session!))
+                )),
+        ];
 
     /// <summary>
     /// The positions an insert computes, for the members that it leaves out (034), from the owner that

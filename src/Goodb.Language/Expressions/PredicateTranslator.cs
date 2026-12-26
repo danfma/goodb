@@ -76,6 +76,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             NameExpression x => scope.IsKey(x) ? OneValue(x, x.Path) : Name(x),
             ParameterExpression x => scope.IsKey(x) ? OneValue(x, x.Name) : scope.Parameter(x),
             FunctionExpression x => Function(x),
+            SessionExpression x => scope.Session(x),
             LiteralExpression x => Literal(x, expected, against),
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expression.GetType().Name}"

@@ -32,10 +32,11 @@ internal static class DialectSwitch
         string indent,
         string subject,
         Func<ISqlDialectRenderer, string> render,
-        string trailing
+        string trailing,
+        string lead = ""
     )
     {
-        writer.Line(indent + subject + " switch");
+        writer.Line(indent + lead + subject + " switch");
         writer.Line(indent + "{");
 
         var armIndent = indent + "    ";

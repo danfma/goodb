@@ -110,4 +110,23 @@ public interface ISession : IAsyncDisposable
     ValueTask<ISessionTransaction> JoinOrBeginTransactionAsync(
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>The values of one module that the session was opened with (041). Generated units use it.</summary>
+    /// <typeparam name="TValues">The generated record of the module.</typeparam>
+    /// <returns>The values.</returns>
+    /// <exception cref="InvalidOperationException">The session was opened without them.</exception>
+    TValues SessionValues<TValues>()
+        where TValues : class, ISessionValues =>
+        throw new NotSupportedException("This session holds no session values.");
+
+    /// <summary>
+    /// Refuses, before anything is sent, a unit whose tables have policies that the session cannot hold (041).
+    /// Generated units use it.
+    /// </summary>
+    /// <param name="tables">The policed tables of the unit.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The session was opened without the values that a policy reads.
+    /// </exception>
+    void RequirePolicies(IReadOnlyList<PolicedTable> tables) =>
+        throw new NotSupportedException("This session cannot hold the policy of a table.");
 }

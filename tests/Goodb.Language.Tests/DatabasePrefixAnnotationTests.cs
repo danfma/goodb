@@ -80,7 +80,7 @@ public sealed class DatabasePrefixAnnotationTests
     }
 
     [Test]
-    [Arguments("policy")]
+    [Arguments("audit")]
     [Arguments("order_by")]
     public async Task Lists_the_annotations_there_are(string name)
     {
@@ -92,8 +92,8 @@ public sealed class DatabasePrefixAnnotationTests
             .IsEqualTo(
                 $"Unknown annotation '@postgres::{name}'; the annotations are '@check', '@column', "
                     + "'@concurrency', '@default', '@generated', '@length', '@max', '@max_exclusive', "
-                    + "'@max_length', '@min', '@min_exclusive', '@min_length', '@one_of', '@primary', "
-                    + "'@range', '@regex', '@schema', '@table', '@unique'"
+                    + "'@max_length', '@min', '@min_exclusive', '@min_length', '@one_of', '@policy', '@primary', "
+                    + "'@range', '@regex', '@schema', '@setting', '@table', '@unique'"
             );
     }
 

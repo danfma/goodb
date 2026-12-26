@@ -27,7 +27,7 @@ internal static class EntityShapes
         NamingConvention convention
     )
     {
-        var table = TableLowering.BuildCreateTable(entity, moduleSchema, convention, targets);
+        var table = TableLowering.BuildCreateTable(entity, moduleSchema, convention, targets, []);
 
         var members = table
             .Columns.Where(x => x.Member is not null)

@@ -149,6 +149,41 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             ? let.Value?.Key is not null
             : unit.Bindings.TryGetValue(name, out var binding) && binding?.Entity is not null;
 
+    public override Operand? Session(SessionExpression value)
+    {
+        if (unit.Entities.SessionValue(unit.Module, value.Name) is not { } access)
+        {
+            Report(
+                DiagnosticDescriptors.UnknownSessionValue,
+                value.Location,
+                value.Name,
+                unit.Module
+            );
+
+            return null;
+        }
+
+        return Bind(
+            new SessionInput(access.RecordType, access.Property),
+            GoodbType.From(access.Declared.DslType)
+        );
+    }
+
+    /// <summary>The session value that a member of an entity of <paramref name="module"/> takes by default.</summary>
+    public SqlExpr SessionDefault(string module, string name)
+    {
+        var access =
+            unit.Entities.SessionValue(module, name)
+            ?? throw new System.InvalidOperationException(
+                $"'{SessionExpression.Prefix}{name}' reached the emitters without its declaration."
+            );
+
+        return Bind(
+            new SessionInput(access.RecordType, access.Property),
+            GoodbType.From(access.Declared.DslType)
+        ).Sql;
+    }
+
     public override Operand? Name(NameExpression name)
     {
         var first = name.Segments[0];
@@ -1181,10 +1216,12 @@ internal sealed record HeldColumns(
 /// <param name="Name">The unit, as diagnostics name it.</param>
 /// <param name="Alias">The alias of the row.</param>
 /// <param name="Root">The entity of the row.</param>
+/// <param name="Module">The module of the file of the unit, whose session values it reads.</param>
 /// <param name="Parameters">The declared parameters.</param>
 /// <param name="Entities">The entities of every module.</param>
 /// <param name="Convention">The naming convention.</param>
 internal sealed record UnitContext(
+    string Module,
     string Name,
     string Alias,
     CatalogEntity Root,

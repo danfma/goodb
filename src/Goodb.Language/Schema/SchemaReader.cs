@@ -4,6 +4,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -55,13 +56,22 @@ internal static class SchemaReader
         NamingConvention convention
     ) =>
         schema.IsValid
-            ? schema.Diagnostics.Concat(
-                ColumnNameRules.Problems(
-                    schema.Entities,
-                    ReferenceTargets.Of(schema.Entities),
-                    convention
+            ? schema
+                .Diagnostics.Concat(
+                    ColumnNameRules.Problems(
+                        schema.Entities,
+                        ReferenceTargets.Of(schema.Entities),
+                        convention
+                    )
                 )
-            )
+                // Warnings, which are not among those of the model: any of them would leave it unread.
+                .Concat(
+                    PolicyWarnings.Problems(
+                        schema.Entities,
+                        ReferenceTargets.Of(schema.Reachable),
+                        convention
+                    )
+                )
             : schema.Diagnostics;
 
     /// <summary>
@@ -94,7 +104,12 @@ internal static class SchemaReader
         if (!parse.LeavesMembersOut)
         {
             diagnostics.AddRange(
-                SchemaValidator.Validate(parse.Entities, convention, names.Module.Traits)
+                SchemaValidator.Validate(
+                    parse.Entities,
+                    convention,
+                    names.Module.Traits,
+                    [.. names.Module.Sessions]
+                )
             );
         }
 
@@ -106,6 +121,7 @@ internal static class SchemaReader
             parse.ModuleSchema
         )
         {
+            Sessions = names.Module.Sessions,
             LeavesMembersOut = parse.LeavesMembersOut,
             // Only a file that says something of the schema is told that it disagrees, and keeping the place of no other
             // keeps the model of a file of units as it was when a line moves in it.

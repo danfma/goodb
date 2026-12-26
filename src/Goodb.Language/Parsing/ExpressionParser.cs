@@ -836,9 +836,27 @@ internal sealed class ExpressionParser(
         return null;
     }
 
+    // Without a '(' it is a value of the session, and no call.
+    private bool StartsSessionValue() =>
+        IsWord(SessionExpression.Library)
+        && Next.Kind == TokenKind.DoubleColon
+        && Position + 2 < tokens.Count
+        && tokens[Position + 2].Kind == TokenKind.Identifier
+        && (Position + 3 >= tokens.Count || tokens[Position + 3].Kind != TokenKind.LeftParen);
+
     private Expression? ParseWordOrName()
     {
         var first = Current;
+
+        if (StartsSessionValue())
+        {
+            var library = Current;
+            Position += 2; // 'session' and '::'
+            var name = Current;
+            Position++;
+
+            return new SessionExpression(name.Text, TokenLocation.Between(filePath, library, name));
+        }
 
         if (Next.Kind == TokenKind.DoubleColon)
         {

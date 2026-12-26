@@ -2,13 +2,18 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
 using Goodb.Provider.PostgreSql.Io;
 using Npgsql;
 
 namespace Goodb.Provider.PostgreSql;
 
 /// <summary>An <see cref="IDbSession"/> over an <see cref="NpgsqlConnection"/> and its active transaction, if any.</summary>
-internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSession
+internal sealed class PostgreSqlSession(
+    NpgsqlConnection connection,
+    IReadOnlyList<SessionSetting> settings,
+    PolicyCheck policies
+) : IDbSession
 {
     // "goodb" in ASCII. Every version has to take the same key, so it must not change.
     private const string SchemaLock = "SELECT pg_advisory_xact_lock(444234163298)";
@@ -119,9 +124,20 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
 
         try
         {
-            await using var command = CreateCommand(statement);
+            await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
 
-            return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (settings.Count == 0)
+            {
+                await using var command = CreateCommand(statement);
+
+                return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await using var batch = CreateBatch(statement);
+            await batch.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+            // The rows of the statement alone: the settings before it read one.
+            return (int)batch.BatchCommands[1].RecordsAffected;
         }
         finally
         {
@@ -141,11 +157,24 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
 
         try
         {
-            await using var command = CreateCommand(statement);
-            var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            await CheckPoliciesAsync(statement, cancellationToken).ConfigureAwait(false);
+
+            // One of the two: a batch when settings have to go with the statement.
+            await using var command = settings.Count == 0 ? CreateCommand(statement) : null;
+            await using var batch = settings.Count == 0 ? null : CreateBatch(statement);
+
+            var reader = command is not null
+                ? await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false)
+                : await batch!.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
             try
             {
+                if (batch is not null)
+                {
+                    // Past what set_config returns.
+                    await reader.NextResultAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 var fieldReader = new PostgreSqlFieldReader(reader);
 
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -274,6 +303,66 @@ internal sealed class PostgreSqlSession(NpgsqlConnection connection) : IDbSessio
         command.Transaction = _transaction;
         statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
         return command;
+    }
+
+    // The settings and the statement go in one round trip, and in one transaction: the explicit one, or that which the
+    // batch is by itself, which lasts until its rows have been read. So the values end with it, on a pooled connection
+    // too, and no state is left that a cancelled or failed call could get wrong.
+    private NpgsqlBatch CreateBatch(PreparedStatement statement)
+    {
+        var batch = connection.CreateBatch();
+        batch.Transaction = _transaction;
+
+        var values = new NpgsqlBatchCommand(SettingsSql());
+
+        foreach (var setting in settings)
+        {
+            values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Name });
+            values.Parameters.Add(new NpgsqlParameter<string> { TypedValue = setting.Value });
+        }
+
+        var command = new NpgsqlBatchCommand(statement.Sql);
+        statement.BindParameters?.Invoke(new PostgreSqlParameterWriter(command.Parameters));
+
+        batch.BatchCommands.Add(values);
+        batch.BatchCommands.Add(command);
+
+        return batch;
+    }
+
+    private string SettingsSql() =>
+        "SELECT "
+        + string.Join(
+            ", ",
+            Enumerable
+                .Range(0, settings.Count)
+                .Select(x => $"set_config(${(2 * x) + 1}, ${(2 * x) + 2}, true)")
+        );
+
+    private ValueTask CheckPoliciesAsync(
+        PreparedStatement statement,
+        CancellationToken cancellationToken
+    )
+    {
+        if (statement.PolicedTables.Count == 0)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        if (settings.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"'{statement.PolicedTables[0].Entity}' has a policy, and the session holds no values: open it "
+                    + "with OpenSessionAsync(values)."
+            );
+        }
+
+        return policies.EnsureHeldAsync(
+            connection,
+            _transaction,
+            statement.PolicedTables,
+            cancellationToken
+        );
     }
 
     // What a call was left to do is nobody's to answer for: the caller of that call has to see how its own work went,

@@ -4,6 +4,8 @@ using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Parsing.Sessions;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -20,11 +22,14 @@ internal static class TableLowering
         EntityModel entity,
         string schema,
         NamingConvention convention,
-        ReferenceTargets targets
+        ReferenceTargets targets,
+        IReadOnlyList<SessionValueModel> sessions
     )
     {
         var tableRef = EntityTables.Of(entity, schema, convention);
-        var ddlColumns = entity.Properties.Select(p => ValueColumn(p, convention)).ToList();
+        var ddlColumns = entity
+            .Properties.Select(p => ValueColumn(p, convention, sessions))
+            .ToList();
 
         var references = EntityColumns
             .ToOne(entity)
@@ -46,19 +51,23 @@ internal static class TableLowering
             );
         }
 
-        return TableConstraints.Declare(
-            new CreateTableStatement(
-                tableRef,
-                ddlColumns,
-                BuildTableConstraints(
-                    entity,
-                    EntityColumns.ConstraintMembers(entity, targets, convention),
-                    references.ToDictionary(x => x.Reference.Name, x => x.Columns),
-                    convention
-                ),
-                ForeignKeys.Of(entity, targets, schema, convention)
-            )
-        );
+        var members = EntityColumns.ConstraintMembers(entity, targets, convention);
+        var table = new CreateTableStatement(
+            tableRef,
+            ddlColumns,
+            BuildTableConstraints(
+                entity,
+                members,
+                references.ToDictionary(x => x.Reference.Name, x => x.Columns),
+                convention
+            ),
+            ForeignKeys.Of(entity, targets, schema, convention)
+        )
+        {
+            Policy = PolicyDefinition.Of(entity, tableRef.Name, members, convention, sessions),
+        };
+
+        return TableConstraints.Declare(table);
     }
 
     // The table-level constraints of the members and of the entity (012). `primary` and `concurrency` stay on the
@@ -396,7 +405,11 @@ internal static class TableLowering
             );
 
     // A value column, with the value that an insert has for it when the command gives none.
-    private static ColumnDef ValueColumn(PropertyModel p, NamingConvention convention)
+    private static ColumnDef ValueColumn(
+        PropertyModel p,
+        NamingConvention convention,
+        IReadOnlyList<SessionValueModel> sessions
+    )
     {
         return new ColumnDef(
             EntityColumns.ValueColumn(p, convention),
@@ -408,7 +421,23 @@ internal static class TableLowering
         )
         {
             IsGenerated = p.IsGenerated,
+            SessionDefault = SessionDefaultOf(p, sessions),
         };
+    }
+
+    private static SessionExpr? SessionDefaultOf(
+        PropertyModel member,
+        IReadOnlyList<SessionValueModel> sessions
+    )
+    {
+        if (member.Default?.Session is not { } name)
+        {
+            return null;
+        }
+
+        var value = sessions.First(x => x.Name == name);
+
+        return new SessionExpr(value.Setting, GoodbType.From(value.DslType));
     }
 
     private static bool IsNamedKey(ConstraintModel constraint) =>

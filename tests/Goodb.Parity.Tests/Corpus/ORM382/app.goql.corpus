@@ -1,5 +1,5 @@
 module app;
-@postgres::policy
+@postgres::audit
 entity Customer {
   id: Long @primary;
 }

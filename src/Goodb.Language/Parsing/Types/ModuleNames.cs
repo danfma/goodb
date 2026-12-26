@@ -1,4 +1,5 @@
 using System.Linq;
+using Goodb.SourceGeneration.Parsing.Sessions;
 
 namespace Goodb.SourceGeneration.Parsing.Types;
 
@@ -29,6 +30,9 @@ internal sealed record ModuleNames(
     /// The names of the entities of every module, which a parameter may be typed by (040); in the order of the names.
     /// </summary>
     public EquatableArray<string> Entities { get; init; } = new([]);
+
+    /// <summary>The session values of the module (041).</summary>
+    public EquatableArray<SessionValueModel> Sessions { get; init; } = new([]);
 
     public static ModuleNames None { get; } =
         new(

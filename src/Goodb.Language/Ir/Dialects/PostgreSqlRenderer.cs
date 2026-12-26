@@ -70,6 +70,29 @@ internal sealed class PostgreSqlRenderer : SqlDialectRendererBase
         return "SELECT 1 WHERE to_regclass('" + table + "') IS NOT NULL";
     }
 
+    // Without FORCE, so that the owner, who runs the migrations, sees every row.
+    protected override string RenderAddPolicy(AddPolicyStatement add)
+    {
+        var table = QualifyTable(add.Table);
+        var condition = CheckSqlWriter.Write(add.Policy.Condition, PostgreSqlCheckSql.Instance);
+
+        return "ALTER TABLE "
+            + table
+            + " ENABLE ROW LEVEL SECURITY; CREATE POLICY "
+            + Quote(add.Policy.Name)
+            + " ON "
+            + table
+            + " USING ("
+            + condition
+            + ") WITH CHECK ("
+            + condition
+            + ")";
+    }
+
+    // A default takes no subquery.
+    protected override string SessionDefault(SessionExpr value) =>
+        " DEFAULT " + PostgreSqlSetting.Read(value);
+
     // PostgreSQL has a native regex match operator, so a `regex` constraint becomes a CHECK.
     protected override string RenderPattern(string column, string pattern) =>
         Quote(column) + " ~ '" + pattern.Replace("'", "''") + "'";

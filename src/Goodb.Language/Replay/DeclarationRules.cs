@@ -24,8 +24,8 @@ internal static class DeclarationRules
         NamingConvention convention
     ) =>
         SchemaValidator
-            .Validate([entity, .. targets], convention, [])
-            .Except(SchemaValidator.Validate([.. targets], convention, []))
+            .Validate([entity, .. targets], convention, [], [])
+            .Except(SchemaValidator.Validate([.. targets], convention, [], []))
             .Concat(
                 ColumnNameRules.Problems(
                     [entity],

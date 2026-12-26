@@ -12,7 +12,7 @@ namespace Goodb.Core.Persistence;
 /// commands, which run inside the explicit transaction while one is active and commit on their own otherwise.
 /// It holds no entities: every read goes to the database. Materialized results are immutable.
 /// </summary>
-internal sealed class Session(IDbSession db) : ISession
+internal sealed class Session(IDbSession db, HeldValues values) : ISession
 {
     private SessionTransaction? _transaction;
 
@@ -25,27 +25,40 @@ internal sealed class Session(IDbSession db) : ISession
         where TEntity : class
     {
         var binding = EntityBindings.Get<TEntity>();
+        var statement = binding.SelectByKey(db.Dialect, key);
+        RequirePolicies(statement.PolicedTables);
 
-        return FirstOrDefaultAsync(
-            binding.SelectByKey(db.Dialect, key),
-            binding.Materialize,
-            cancellationToken
-        );
+        return FirstOrDefaultAsync(statement, binding.Materialize, cancellationToken);
     }
+
+    public TValues SessionValues<TValues>()
+        where TValues : class, ISessionValues => values.Of<TValues>();
+
+    public void RequirePolicies(IReadOnlyList<PolicedTable> tables) =>
+        values.Require(tables, db.Dialect);
 
     public IAsyncEnumerable<TResult> QueryAsync<TResult>(
         CompiledQuery<TResult> query,
         CancellationToken cancellationToken = default
-    ) =>
-        new SessionRows<TResult>(
+    )
+    {
+        RequirePolicies(query.Statement.PolicedTables);
+
+        return new SessionRows<TResult>(
             this,
             db.QueryAsync(query.Statement, query.Materialize, cancellationToken)
         );
+    }
 
     public ValueTask<TResult?> QuerySingleOrDefaultAsync<TResult>(
         CompiledQuery<TResult> query,
         CancellationToken cancellationToken = default
-    ) => FirstOrDefaultAsync(query.Statement, query.Materialize, cancellationToken);
+    )
+    {
+        RequirePolicies(query.Statement.PolicedTables);
+
+        return FirstOrDefaultAsync(query.Statement, query.Materialize, cancellationToken);
+    }
 
     // Authored write command; INSERT … RETURNING yields one row.
     public async ValueTask<TResult> ExecuteCommandAsync<TResult>(
@@ -53,6 +66,8 @@ internal sealed class Session(IDbSession db) : ISession
         CancellationToken cancellationToken = default
     )
     {
+        RequirePolicies(command.Statement.PolicedTables);
+
         await foreach (
             var row in ReadAsync(command.Statement, command.Materialize, cancellationToken)
                 .ConfigureAwait(false)
@@ -70,6 +85,8 @@ internal sealed class Session(IDbSession db) : ISession
         CancellationToken cancellationToken = default
     )
     {
+        RequirePolicies(statement.PolicedTables);
+
         var write = db.ExecuteAsync(statement, cancellationToken);
         return _transaction is null ? write : _transaction.ObserveAsync(write);
     }

@@ -10,7 +10,33 @@ public sealed class SessionFactory(IDataSource dataSource) : ISessionFactory
     public async ValueTask<ISession> OpenSessionAsync(CancellationToken cancellationToken = default)
     {
         var dbSession = await dataSource.OpenAsync(cancellationToken).ConfigureAwait(false);
-        return new Session(dbSession);
+        return new Session(dbSession, HeldValues.None);
+    }
+
+    /// <inheritdoc/>
+    public ValueTask<ISession> OpenSessionAsync(
+        ISessionValues values,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        return OpenSessionAsync([values], cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<ISession> OpenSessionAsync(
+        IReadOnlyList<ISessionValues> values,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var held = HeldValues.Of(values);
+
+        var dbSession = await dataSource
+            .OpenAsync(held.Settings, cancellationToken)
+            .ConfigureAwait(false);
+
+        return new Session(dbSession, held);
     }
 
     /// <inheritdoc/>

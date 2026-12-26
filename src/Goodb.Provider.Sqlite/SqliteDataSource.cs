@@ -1,5 +1,6 @@
 using System;
 using Goodb.Abstractions.Providers;
+using Goodb.Abstractions.Sessions;
 using Microsoft.Data.Sqlite;
 
 namespace Goodb.Provider.Sqlite;
@@ -39,6 +40,12 @@ internal sealed class SqliteDataSource : IDataSource
 
         return new SqliteSession(connection);
     }
+
+    // SQLite has no settings: a unit binds the values that it reads, and a policy is not held here.
+    public ValueTask<IDbSession> OpenAsync(
+        IReadOnlyList<SessionSetting> settings,
+        CancellationToken cancellationToken = default
+    ) => OpenAsync(cancellationToken);
 
     public async ValueTask DisposeAsync()
     {

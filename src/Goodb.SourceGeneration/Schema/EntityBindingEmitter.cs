@@ -27,7 +27,8 @@ internal static class EntityBindingEmitter
         EntityModel entity,
         CreateTableStatement createTable,
         ReferenceTargets targets,
-        NamingConvention convention
+        NamingConvention convention,
+        string? policed
     )
     {
         var key = EntityKeyProperties.Of(entity, targets, convention);
@@ -64,11 +65,24 @@ internal static class EntityBindingEmitter
             .Line($"public string Schema => {Quote(tableRef.Schema!)};")
             .Line();
 
+        if (policed is not null)
+        {
+            EmitPoliced(writer, createTable, policed);
+        }
+
         EmitCreateSchemaSql(writer, new CreateSchemaStatement(tableRef.Schema!));
         EmitCreateTableSql(writer, createTable);
         EmitForeignKeySql(writer, createTable);
         EmitMaterialize(writer, entity);
-        EmitSelectByKey(writer, @namespace, entity, tableRef, selected, key);
+        EmitSelectByKey(
+            writer,
+            @namespace,
+            entity,
+            tableRef,
+            selected,
+            key,
+            createTable.Policy is null ? [] : [$"global::{@namespace}.{entity.Name}Binding"]
+        );
 
         return writer.Close().ToString();
     }
@@ -80,8 +94,68 @@ internal static class EntityBindingEmitter
         writer.Line();
     }
 
+    // The initializer of the table as statements find it, and the DDL of its policy.
+    private static void EmitPoliced(
+        SourceWriter writer,
+        CreateTableStatement createTable,
+        string values
+    )
+    {
+        var policy = createTable.Policy!;
+        var table = PostgreSqlRenderer.Instance.QualifyTable(createTable.Table);
+
+        writer
+            .Line(
+                $"internal static readonly {Abs}.Querying.PolicedTable Policed = new("
+                    + $"{Quote(table)}, {Quote(createTable.Entity!)}, {Quote(policy.Name)}, "
+                    + $"{(policy.HoldsEverywhere ? "true" : "false")}, typeof({values}));"
+            )
+            .Line()
+            .Line($"public string AddPolicySql({DialectId} dialect) =>");
+
+        DialectSwitch.WriteStatementArg(
+            writer,
+            "    ",
+            "dialect",
+            new AddPolicyStatement(createTable.Table, policy),
+            ";"
+        );
+
+        writer.Line();
+    }
+
     private static void EmitCreateTableSql(SourceWriter writer, CreateTableStatement createTable)
     {
+        if (createTable.Policy is { HoldsEverywhere: true })
+        {
+            writer
+                .Open($"public string CreateTableSql({DialectId} dialect)")
+                .Open($"if (dialect != {DialectId}.PostgreSql)")
+                .Line(
+                    "throw new global::System.NotSupportedException("
+                        + Quote(
+                            $"The entity '{createTable.Entity}' has a '@policy', which this database cannot hold. "
+                                + "Write '@postgres::policy' to run it here without the isolation."
+                        )
+                        + ");"
+                )
+                .Close()
+                .Line();
+
+            DialectSwitch.WriteSwitchArg(
+                writer,
+                "",
+                "dialect",
+                x => x.Render(createTable),
+                ";",
+                "return "
+            );
+
+            writer.Close().Line();
+
+            return;
+        }
+
         writer.Line($"public string CreateTableSql({DialectId} dialect) =>");
         DialectSwitch.WriteStatementArg(writer, "    ", "dialect", createTable, ";");
         writer.Line();
@@ -89,23 +163,28 @@ internal static class EntityBindingEmitter
 
     private static void EmitForeignKeySql(SourceWriter writer, CreateTableStatement createTable)
     {
-        if (createTable.ForeignKeys is not { Count: > 0 } foreignKeys)
+        var tableExists = new TableExistsStatement(createTable.Table);
+
+        if (createTable.ForeignKeys is { Count: > 0 } foreignKeys)
         {
-            writer
-                .Line($"public string AddForeignKeysSql({DialectId} dialect) => \"\";")
-                .Line()
-                .Line($"public string TableExistsSql({DialectId} dialect) => \"\";")
-                .Line();
+            var addForeignKeys = new AddForeignKeysStatement(createTable.Table, foreignKeys);
+
+            writer.Line($"public string AddForeignKeysSql({DialectId} dialect) =>");
+            DialectSwitch.WriteStatementArg(writer, "    ", "dialect", addForeignKeys, ";");
+            writer.Line();
+        }
+        else
+        {
+            writer.Line($"public string AddForeignKeysSql({DialectId} dialect) => \"\";").Line();
+        }
+
+        // What comes with a new table alone has to know whether it is one.
+        if (createTable.ForeignKeys is not { Count: > 0 } && createTable.Policy is null)
+        {
+            writer.Line($"public string TableExistsSql({DialectId} dialect) => \"\";").Line();
 
             return;
         }
-
-        var addForeignKeys = new AddForeignKeysStatement(createTable.Table, foreignKeys);
-        var tableExists = new TableExistsStatement(createTable.Table);
-
-        writer.Line($"public string AddForeignKeysSql({DialectId} dialect) =>");
-        DialectSwitch.WriteStatementArg(writer, "    ", "dialect", addForeignKeys, ";");
-        writer.Line();
 
         writer.Line($"public string TableExistsSql({DialectId} dialect) =>");
         DialectSwitch.WriteStatementArg(writer, "    ", "dialect", tableExists, ";");
@@ -128,7 +207,8 @@ internal static class EntityBindingEmitter
         EntityModel entity,
         TableRef table,
         IReadOnlyList<ColumnExpr> selected,
-        IReadOnlyList<KeyProperty> key
+        IReadOnlyList<KeyProperty> key,
+        IReadOnlyList<string> policed
     )
     {
         writer.Open($"public {Stmt} SelectByKey({DialectId} dialect, object key)");
@@ -178,6 +258,8 @@ internal static class EntityBindingEmitter
                 .Line();
         }
 
+        var initializer = SessionRequirements.Initializer(policed);
+
         writer.Line($"return new {Stmt}(");
         DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
 
@@ -188,7 +270,7 @@ internal static class EntityBindingEmitter
                 $"({EntityKeyProperties.ClrType(key[0].DslType)})key"
             );
 
-            writer.Line($"    writer => writer.Write(1, {value}));");
+            writer.Line($"    writer => writer.Write(1, {value})){initializer};");
         }
         else
         {
@@ -200,7 +282,7 @@ internal static class EntityBindingEmitter
                 writer.Line($"        writer.Write({i + 1}, {value});");
             }
 
-            writer.Line("    });");
+            writer.Line($"    }}){initializer};");
         }
 
         writer.Close();

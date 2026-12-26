@@ -3,6 +3,7 @@ using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
+using Goodb.SourceGeneration.Schema.Policies;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Goodb.SourceGeneration.Query;
@@ -24,7 +25,8 @@ internal static class QueryEmitter
         string @namespace,
         string moduleName,
         IReadOnlyList<JudgedQuery> queries,
-        NamingConvention convention
+        NamingConvention convention,
+        IReadOnlyList<PolicedEntity> policed
     )
     {
         if (queries.Count == 0)
@@ -42,6 +44,7 @@ internal static class QueryEmitter
                 plan,
                 root,
                 convention,
+                policed,
                 out var projection,
                 out var helpers
             );
@@ -78,6 +81,7 @@ internal static class QueryEmitter
         PlannedQuery plan,
         CatalogEntity root,
         NamingConvention convention,
+        IReadOnlyList<PolicedEntity> policed,
         out string? projection,
         out string? helpers
     )
@@ -140,6 +144,13 @@ internal static class QueryEmitter
             PreparedStatementWriter.IsConditional(plan.Statement)
         );
 
+        SessionRequirements.Write(
+            writer,
+            [(plan.Statement, plan.Binds)],
+            policed,
+            UnitWriter.SessionName
+        );
+
         foreach (var bounded in plan.NonNegative)
         {
             var name = MethodScope.Identifier(bounded.Name);
@@ -155,7 +166,8 @@ internal static class QueryEmitter
             MethodScope.Statement,
             plan.Statement,
             plan.Binds,
-            UnitWriter.SessionName
+            UnitWriter.SessionName,
+            policed
         );
 
         writer

@@ -52,6 +52,9 @@ internal sealed class TokenStream
 
     public Token Peek => _tokens[System.Math.Min(_pos + 1, _tokens.Count - 1)];
 
+    /// <summary>The token <paramref name="offset"/> ahead, or the last one.</summary>
+    public Token PeekAt(int offset) => _tokens[System.Math.Min(_pos + offset, _tokens.Count - 1)];
+
     public Token Previous => _tokens[System.Math.Max(_pos - 1, 0)];
 
     public bool IsAtEnd => Current.Kind == TokenKind.EndOfFile;
@@ -126,6 +129,7 @@ internal sealed class TokenStream
                     or "scalar"
                     or "trait"
                     or "alias"
+                    or "session"
                     or "query"
                     or "mutation"
                     or "group"

@@ -27,6 +27,8 @@ internal static class AnnotationCatalog
     public const string Schema = "schema";
     public const string Generated = "generated";
     public const string Default = "default";
+    public const string Policy = "policy";
+    public const string Setting = "setting";
 
     private static readonly AnnotationDefinition[] All =
     [
@@ -49,6 +51,8 @@ internal static class AnnotationCatalog
         new(Schema, null, IsArgumentRequired: true),
         new(Generated, null),
         new(Default, null, IsArgumentRequired: true),
+        new(Policy, null, TakesDatabase: true),
+        new(Setting, null, IsArgumentRequired: true),
     ];
 
     /// <summary>The name of the annotation that declares a constraint of that kind.</summary>

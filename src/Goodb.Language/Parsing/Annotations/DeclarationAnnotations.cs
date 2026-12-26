@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Expressions;
 
 namespace Goodb.SourceGeneration.Parsing.Annotations;
 
@@ -14,7 +15,8 @@ internal static class DeclarationAnnotations
     )
     {
         var constraints = new List<ConstraintModel>();
-        var declared = new DeclaredAnnotations(constraints);
+        var policies = new List<PolicyModel>();
+        var declared = new DeclaredAnnotations(constraints) { Policies = policies };
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
 
         foreach (var annotation in annotations)
@@ -29,6 +31,17 @@ internal static class DeclarationAnnotations
             if (definition.Constraint is { } kind)
             {
                 constraints.Add(Constraint(kind, annotation, target));
+            }
+            else if (definition.Name == AnnotationCatalog.Policy)
+            {
+                if (PolicyOf(tokens, annotation) is { } policy)
+                {
+                    policies.Add(policy);
+                }
+            }
+            else if (definition.Name == AnnotationCatalog.Setting)
+            {
+                // Read with the other names of the module, before any file is (FileDeclarations).
             }
             else if (definition.Name == AnnotationCatalog.Generated)
             {
@@ -165,6 +178,29 @@ internal static class DeclarationAnnotations
         return definition;
     }
 
+    // SQLite has no policy, so none is written for it.
+    private static PolicyModel? PolicyOf(TokenStream tokens, Annotation annotation)
+    {
+        if (annotation.Database == DatabaseName.Sqlite)
+        {
+            tokens.Report(
+                DiagnosticDescriptors.InvalidPolicy,
+                annotation.Location,
+                "'@sqlite::policy' is refused: SQLite has no policy; write '@postgres::policy' to run on SQLite "
+                    + "without the isolation"
+            );
+
+            return null;
+        }
+
+        return new PolicyModel(
+            annotation.Check!,
+            Named(annotation, "name"),
+            annotation.Database,
+            annotation.Location
+        );
+    }
+
     private static bool IsOfOneValue(AnnotationDefinition definition) =>
         definition.Constraint is not null
         || definition.Name is AnnotationCatalog.Generated or AnnotationCatalog.Default;
@@ -172,7 +208,8 @@ internal static class DeclarationAnnotations
     private static bool MayRepeat(AnnotationDefinition definition, AnnotationTarget target) =>
         definition.Constraint == ConstraintKind.Check
         || (target.RepeatsConstraints && definition.Constraint is not null)
-        || (definition.Constraint == ConstraintKind.Unique && target.IsEntity);
+        || (definition.Constraint == ConstraintKind.Unique && target.IsEntity)
+        || definition.Name == AnnotationCatalog.Policy;
 
     private static ConstraintModel Constraint(
         ConstraintKind kind,
@@ -209,9 +246,18 @@ internal static class DeclarationAnnotations
         new(
             TextLiteral.DecodeSchema(argument.Value),
             argument.Kind == TokenKind.String,
-            argument.Kind == TokenKind.DoubleColon,
+            argument.Kind == TokenKind.DoubleColon && argument.Value == NativeFunction.Now.Call,
             location
-        );
+        )
+        {
+            Session = SessionNameOf(argument),
+        };
+
+    private static string? SessionNameOf(AnnotationArgument argument) =>
+        argument.Kind == TokenKind.DoubleColon
+        && argument.Value.StartsWith(SessionExpression.Prefix, System.StringComparison.Ordinal)
+            ? argument.Value.Substring(SessionExpression.Prefix.Length)
+            : null;
 
     private static string? Named(Annotation annotation, string name) =>
         annotation.Arguments.FirstOrDefault(x => x.Name == name) is { } argument

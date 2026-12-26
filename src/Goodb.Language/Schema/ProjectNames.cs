@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Parsing.Sessions;
 using Goodb.SourceGeneration.Parsing.Types;
+using Goodb.SourceGeneration.Schema.Policies;
 
 namespace Goodb.SourceGeneration.Schema;
 
@@ -46,8 +48,40 @@ internal sealed record ProjectNames(EquatableArray<FileNames> Files)
                     .Zip(ordered, (names, x) => (Names: names, x.Index));
             })
             .OrderBy(x => x.Index)
-            .Select(x => x.Names with { Module = x.Names.Module with { Entities = entities } });
+            .Select(x => x.Names with { Module = x.Names.Module with { Entities = entities } })
+            .ToList();
 
-        return new ProjectNames(new EquatableArray<FileNames>([.. resolved]));
+        var (values, problems) = SessionResolution.Of(
+            [
+                .. given.Select(x => new SessionFile(
+                    x.FilePath,
+                    x.ModuleName,
+                    [.. x.Sessions],
+                    [.. x.Scalars.Select(s => (s.Name, s.Base))]
+                )),
+            ],
+            x => resolved[x].Module
+        );
+
+        return new ProjectNames(
+            new EquatableArray<FileNames>([
+                .. resolved.Select(
+                    (x, i) =>
+                        x with
+                        {
+                            Module = x.Module with
+                            {
+                                Sessions = new EquatableArray<SessionValueModel>([
+                                    .. values[given[i].ModuleName],
+                                ]),
+                            },
+                            Problems = new EquatableArray<DiagnosticInfo>([
+                                .. x.Problems,
+                                .. problems[i],
+                            ]),
+                        }
+                ),
+            ])
+        );
     }
 }

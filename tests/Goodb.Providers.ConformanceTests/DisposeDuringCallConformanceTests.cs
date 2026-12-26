@@ -300,7 +300,11 @@ public sealed class DisposeDuringCallConformanceTests
         await using var scene = await Scene.CreateAsync();
         await using var dataSource = NpgsqlDataSource.Create(scene.ConnectionString);
         var connection = await dataSource.OpenConnectionAsync();
-        var session = new PostgreSqlSession(connection);
+        var session = new PostgreSqlSession(
+            connection,
+            [],
+            new PolicyCheck(new PostgreSqlPolicyOptions())
+        );
         await session.BeginAsync();
         await session.ExecuteAsync(SetQuantity(9));
         var failed = false;

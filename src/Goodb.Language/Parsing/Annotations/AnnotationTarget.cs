@@ -15,6 +15,9 @@ internal enum DeclarationKind
 
     /// <summary>A collection of values, which is a column (037).</summary>
     ValueCollection,
+
+    /// <summary>A <c>session</c> value (041).</summary>
+    SessionValue,
 }
 
 /// <summary>The declaration that annotations are of.</summary>

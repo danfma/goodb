@@ -23,6 +23,8 @@ internal static class UnitNameRules
         "ExecuteWriteAsync",
         "BeginTransactionAsync",
         "JoinOrBeginTransactionAsync",
+        "SessionValues",
+        "RequirePolicies",
         "DisposeAsync",
         "Equals",
         "GetHashCode",

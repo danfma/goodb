@@ -14,4 +14,8 @@ internal sealed record DeclaredAnnotations(
     string? Schema = null,
     bool IsGenerated = false,
     MemberDefault? Default = null
-);
+)
+{
+    /// <summary>The policies of an entity (041), in the order written.</summary>
+    public IReadOnlyList<PolicyModel> Policies { get; init; } = [];
+}

@@ -502,3 +502,13 @@ internal sealed record LiteralExpression(LiteralKind Kind, string Text, Location
 {
     protected override string Detail => Kind + ":" + Text;
 }
+
+/// <summary><c>session::name</c> (041): a value that the session holds.</summary>
+internal sealed record SessionExpression(string Name, LocationInfo Location) : Expression(Location)
+{
+    public const string Library = "session";
+
+    public const string Prefix = Library + "::";
+
+    protected override string Detail => Name;
+}

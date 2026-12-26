@@ -91,7 +91,8 @@ internal static class PhysicalLowering
             WithoutUntypedChecks(model, referred, convention),
             entity.Schema,
             convention,
-            referred
+            referred,
+            []
         );
 
         var (columns, foreignKeys) = Resolved(model, lowered, references, referred, convention);
