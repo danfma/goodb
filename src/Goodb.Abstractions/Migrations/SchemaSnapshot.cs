@@ -65,6 +65,13 @@ public sealed record TableSnapshot(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Entity { get; init; }
+
+    /// <summary>
+    /// Whether a policy or a default of the table reads a session value (041). The artifacts of
+    /// <c>goodb migration</c> hold neither, so such a schema is refused there; no artifact has it, and it is left out.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReadsSession { get; init; }
 }
 
 /// <summary>One column in a <see cref="TableSnapshot"/>.</summary>

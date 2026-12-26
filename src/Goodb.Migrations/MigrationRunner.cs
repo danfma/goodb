@@ -92,6 +92,17 @@ public static class MigrationRunner
             );
         }
 
+        if (RefusalOfSession(current) is { } isolated)
+        {
+            return new CreateResult(
+                false,
+                null,
+                null,
+                Array.Empty<UnsupportedChange>(),
+                isolated
+            );
+        }
+
         var chain = MigrationChain.Load(migrationsDir);
         var problems = chain.Validate();
         if (problems.Count > 0)
@@ -424,6 +435,16 @@ public static class MigrationRunner
             );
         }
 
+        if (RefusalOfSession(current) is { } isolated)
+        {
+            return new StatusResult(
+                MigrationState.Drift,
+                Array.Empty<string>(),
+                applied.Select(a => a.Id).ToList(),
+                isolated
+            );
+        }
+
         // No pending: check for uncaptured drift (current model vs the head's recorded snapshot).
         var head = chain.Head?.PostSnapshot ?? SchemaSnapshotRegistry.Empty;
         var drift = SchemaDiffer.Diff(head, current);
@@ -444,6 +465,22 @@ public static class MigrationRunner
             applied.Select(a => a.Id).ToList(),
             null
         );
+    }
+
+    // Why these migrations cannot say what the schema is, when a policy or a session default is part of it (041).
+    private static string? RefusalOfSession(SchemaSnapshot current)
+    {
+        var tables = current
+            .Tables.Where(x => x.ReadsSession)
+            .Select(x => $"\"{x.Schema}\".\"{x.Name}\"")
+            .ToList();
+
+        return tables.Count == 0
+            ? null
+            : $"The schema has a policy or a session default on {string.Join(", ", tables)}. The migrations of "
+                + "'goodb migration' hold neither and would make those tables without them, so nothing is written. "
+                + "Create the schema with EnsureCreatedAsync, or write the migrations in the Goodb Migration Language "
+                + "(.goml).";
     }
 
     // What `create` would write, and what it could not.

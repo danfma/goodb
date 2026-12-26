@@ -95,6 +95,15 @@ public sealed class PolicyEmitTests
     }
 
     [Test]
+    public async Task The_snapshot_marks_the_table_that_reads_the_session()
+    {
+        var snapshot = Generated("Snapshot");
+
+        await Assert.That(snapshot).Contains("Entity = \"school.Student\", ReadsSession = true");
+        await Assert.That(snapshot.Split("ReadsSession").Length).IsEqualTo(2);
+    }
+
+    [Test]
     public async Task The_generated_code_compiles()
     {
         var errors = GeneratedCodeCompilation.Errors(Schema, "internal static class User;");

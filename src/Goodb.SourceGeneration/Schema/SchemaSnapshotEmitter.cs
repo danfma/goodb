@@ -174,6 +174,11 @@ internal static class SchemaSnapshotEmitter
             marks.Add($"Entity = {Str(entity)}");
         }
 
+        if (table.Policy is not null || table.Columns.Any(x => x.SessionDefault is not null))
+        {
+            marks.Add("ReadsSession = true");
+        }
+
         return marks.Count == 0 ? "" : $" {{ {string.Join(", ", marks)} }}";
     }
 
