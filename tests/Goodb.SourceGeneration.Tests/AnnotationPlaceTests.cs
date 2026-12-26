@@ -26,6 +26,12 @@ public sealed class AnnotationPlaceTests
     [Arguments(
         "module d; entity E { id: Int @primary; code: String @unique\n    @column(\"cod\")\n    @regex(\"^a$\"); }"
     )]
+    [Arguments(
+        "module d; entity E { id: Int @primary; tags: Set<String> @column(\"etiquetas\"); titles: Map<String, String> @column(\"nomes\"); }"
+    )]
+    [Arguments(
+        "module d; alias Tags = Set<String>; entity E { id: Int @primary; tags: Tags @column(\"etiquetas\"); }"
+    )]
     public async Task Takes_the_annotations_in_their_place(string schema)
     {
         await Assert.That(string.Join("\n", Filled.Diagnostics(schema))).IsEqualTo(string.Empty);
@@ -55,6 +61,10 @@ public sealed class AnnotationPlaceTests
     [Arguments(
         "module d; entity U { id: Int @primary; } entity E { id: Int @primary; @column(\"c\") owner: U; }",
         "an annotation before a member was removed; write 'owner: U @column(\"c\");'"
+    )]
+    [Arguments(
+        "module d; entity E { id: Int @primary; @column(\"etiquetas\") tags: Set<String>; }",
+        "an annotation before a member was removed; write 'tags: Set<String> @column(\"etiquetas\");'"
     )]
     public async Task Tells_the_old_place_once(string old, string message)
     {

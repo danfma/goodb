@@ -31,3 +31,32 @@ create entity Crate {
             (primitive_type))
           (type_expression
             (primitive_type)))))))
+
+==================
+A collection of values takes its annotations after its type (038)
+==================
+
+create entity Crate {
+  tags: Set<String> @column("labels");
+}
+
+---
+
+(source_file
+  (create_entity
+    (entity_name
+      (identifier))
+    (member_declaration
+      (identifier)
+      (type_expression
+        (type_identifier
+          (identifier))
+        (generic_arguments
+          (type_expression
+            (primitive_type))))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (string_literal))))))))
