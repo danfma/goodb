@@ -9,8 +9,11 @@ namespace Goodb.Providers.ConformanceTests;
 /// </summary>
 public static class ColumnTypesSetup
 {
-    public const string Sql =
-        "CREATE EXTENSION IF NOT EXISTS citext; CREATE TYPE mood AS ENUM ('calm', 'angry', 'bored');";
+    public const string Sql = """
+        CREATE EXTENSION IF NOT EXISTS citext;
+        CREATE TYPE mood AS ENUM ('calm', 'angry', 'bored');
+        CREATE FUNCTION public.goodb_reverse(value text) RETURNS text LANGUAGE sql AS 'SELECT reverse(value)';
+        """;
 
     [Before(HookType.TestDiscovery)]
     public static void Prepare() => PostgresServer.PrepareDatabasesWith(Sql);

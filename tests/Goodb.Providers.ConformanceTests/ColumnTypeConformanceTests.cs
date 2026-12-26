@@ -196,6 +196,19 @@ public sealed class ColumnTypeConformanceTests
     }
 
     [Test]
+    public async Task A_function_of_the_database_is_given_the_type_of_the_member()
+    {
+        await using var harness = await ProviderHarness.CreateAsync("postgres");
+        await using var session = await harness.Factory.OpenSessionAsync();
+        await AddAdaAsync(session);
+
+        var reversed = await session.ReversedAddresses().SingleAsync();
+
+        await Assert.That(reversed.Address).IsEqualTo("23/1.0.0.01");
+        await Assert.That(reversed.Feeling).IsEqualTo("mlac");
+    }
+
+    [Test]
     public async Task A_key_in_a_text_column_is_found_through_its_index()
     {
         await using var harness = await ProviderHarness.CreateExplainingPostgresAsync();

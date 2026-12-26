@@ -2,6 +2,8 @@
 # the tests.
 module column_types;
 
+function reversed(value: String?): String? = postgres::"public.goodb_reverse";
+
 scalar Email extending String @postgres::column_type("public.citext");
 scalar Address extending String @postgres::column_type("inet");
 scalar Feeling extending String @postgres::column_type("mood");
@@ -233,4 +235,9 @@ query emails_of_derived(email: String) {
   take 10
   where a.email == email
   select a { email }
+}
+
+query reversed_addresses() {
+  from a in Account
+  select { address = reversed(a.address), feeling = reversed(a.feeling) }
 }

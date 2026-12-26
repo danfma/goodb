@@ -202,8 +202,8 @@ with nothing after it, `ORM109` wrong arguments.
 `database::thing` exists in that database only, as `std::now()` belongs to `std`; the databases are `postgres` and
 `sqlite`, and neither word is reserved. An annotation may be written `@postgres::name(…)` only when it changes the
 database without changing the C# or the meaning of the model, so `@primary`, `@generated`, `@default`, `@concurrency` and
-`@unique` never may. No annotation takes a prefix yet: one is `ORM381`, an unknown database `ORM380`, and an unknown
-annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
+`@unique` never may. [`@postgres::column_type`](#column-types) is the one annotation that takes a database: a prefix on
+any other is `ORM381`, an unknown database `ORM380`, and an unknown annotation behind a prefix `ORM382`. In a migration, `postgres::sql { … }` and `sqlite::sql { … }` are SQL for one
 database ([migrations](migrations.md#sql-blocks)).
 
 ### Texts In An Annotation
@@ -371,6 +371,58 @@ A member is required unless `?` follows its type. A required value is `required`
 | `Json`, `JsonText` | `string` |
 
 The names are case sensitive: `string`, `uuid` or `int` is an unknown type (`ORM003`).
+
+## Column Types
+
+`@postgres::column_type` gives a column another PostgreSQL type than that of its GoodbQL type. The C# type does not
+change; Goodb writes the casts in the SQL. It goes on a member or on a `scalar`, and every member of that scalar takes it:
+
+```goql
+scalar Address extending String @postgres::column_type("inet");
+
+entity Account {
+  id: Uuid @primary @postgres::column_type("varchar(36)");
+  email: String @unique @postgres::column_type("public.citext");
+  address: Address?;
+}
+```
+
+The text is `name` or `schema.name`, either one followed by `(n)` or `(n, m)`. It is written into the SQL unquoted, so
+`varchar`, `char` and `timestamptz` keep their meaning. Arrays are not supported.
+
+| GoodbQL type | Column types it takes |
+| --- | --- |
+| `String` | any |
+| `Uuid` | `uuid`, `text`, `varchar`, `varchar(n)` with `n` of 36 or more, `char(36)` |
+| any other | none |
+
+A column of a reference takes the type of the key that it points to, part by part when the key is composite.
+
+**What the database then does.** A comparison, an order, `Min`, `Max` and a `unique` are those of the column: `citext`
+ignores case, `inet` orders by address, and an `enum` orders by the order of its values. A parameter is cast to the type of
+the column (`$1::varchar(36)`), so that the index is used; the column is never cast to compare. A `String` parameter is
+cast without the length (`$1::varchar`, `$1::bpchar`), because an explicit cast to `varchar(n)` would cut a longer value
+without an error. A value that is read is cast back to the type of the member, and a text function (`Contains`,
+`ToUpper`, `Length`, `+`) reads the column as `text`. As text, an `inet` has its netmask (`10.0.0.1/32`), and a `char(n)`
+loses its trailing spaces.
+
+**A `Uuid` in a text column** is written in lower case. One that another program wrote in upper case is not found.
+
+**The types have to exist.** Goodb creates none: an extension (`citext`) or an `enum` is created before the tables. Keep an
+extension in a schema of the `search_path`; the operators of a type elsewhere are not found, and `citext` then compares as
+`text`.
+
+SQLite has no such types: it keeps the column of the GoodbQL type, and `@sqlite::column_type` is not accepted.
+
+**Migrations.** `migration create` writes `alter` for a change that can neither refuse nor lose a value: between the types
+of a `Uuid`; and for a `String`, to `text`, to `varchar`, or to a `varchar(n)` at least as long as the `varchar` or `char`
+it was. Any other is written with `declare`, and an `alter` of it is `ORM252`. The migration runs
+`ALTER COLUMN … TYPE … USING …`, and drops and adds again the foreign keys over the column. Removing the annotation from a
+`Uuid` is what moves an existing table from text to `uuid`.
+
+Errors: `ORM390` no database before it, `ORM391` `@sqlite::column_type`, `ORM392` a text that is no type, `ORM393` a type
+that does not keep the values of the member (a collection of values of such a `scalar` too), `ORM394` a member that says
+another type than its `scalar`.
 
 ## JSON
 
