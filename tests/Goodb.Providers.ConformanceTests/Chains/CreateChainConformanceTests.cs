@@ -48,30 +48,39 @@ public sealed class CreateChainConformanceTests
             }
         );
 
-        var failures = outcomes
-            .Where(x => x.Value.Failure is not null)
-            .OrderBy(x => x.Key)
-            .Select(x => $"=== seed {x.Key}: {x.Value.Failure}")
-            .ToList();
+        await HoldAsync(outcomes, only is null);
+    }
 
-        Console.WriteLine(
-            $"chains {outcomes.Count}, migrations applied {outcomes.Values.Sum(x => x.Applied)}, "
-                + $"with a todo {outcomes.Values.Sum(x => x.Completed)}, ended by a warned refusal {outcomes.Values.Count(x => x.IsWarned)}, "
-                + $"failed {failures.Count}"
+    [Test]
+    public async Task Random_chains_apply_over_rows_of_SQLite_without_losing_any()
+    {
+        var only = Environment.GetEnvironmentVariable("GOODB_CHAIN_SEED");
+
+        var seeds = only is null
+            ? Enumerable.Range(Seed, Chains)
+            : only.Split(',').Select(int.Parse);
+
+        var outcomes = new ConcurrentDictionary<int, ChainOutcome>();
+
+        await Parallel.ForEachAsync(
+            seeds,
+            new ParallelOptions { MaxDegreeOfParallelism = 4 },
+            async (seed, _) =>
+            {
+                using var chain = new SqliteChain();
+
+                try
+                {
+                    outcomes[seed] = await chain.RunAsync(Schemas(seed));
+                }
+                catch (Exception exception)
+                {
+                    outcomes[seed] = new ChainOutcome(exception.ToString(), 0, 0, IsWarned: false);
+                }
+            }
         );
 
-        if (Environment.GetEnvironmentVariable("GOODB_CHAIN_REPORT") is { } report)
-        {
-            await File.WriteAllTextAsync(report, string.Join("\n", failures));
-        }
-
-        await Assert.That(failures).IsEmpty();
-
-        // A chain that ends early proves nothing of what follows: many of them would mean that a defect passes for one.
-        if (only is null)
-        {
-            await Assert.That(outcomes.Values.Count(x => x.IsWarned)).IsLessThan(Chains / 10);
-        }
+        await HoldAsync(outcomes, only is null);
     }
 
     [Test]
@@ -98,6 +107,37 @@ public sealed class CreateChainConformanceTests
             "entity E { id: Int @primary; code: Int?; }",
             "entity E { id: Int @primary; code: Int @unique; other: Int?; }"
         );
+
+    private static async Task HoldAsync(
+        ConcurrentDictionary<int, ChainOutcome> outcomes,
+        bool isWhole
+    )
+    {
+        var failures = outcomes
+            .Where(x => x.Value.Failure is not null)
+            .OrderBy(x => x.Key)
+            .Select(x => $"=== seed {x.Key}: {x.Value.Failure}")
+            .ToList();
+
+        Console.WriteLine(
+            $"chains {outcomes.Count}, migrations applied {outcomes.Values.Sum(x => x.Applied)}, "
+                + $"with a todo {outcomes.Values.Sum(x => x.Completed)}, ended by a warned refusal {outcomes.Values.Count(x => x.IsWarned)}, "
+                + $"failed {failures.Count}"
+        );
+
+        if (Environment.GetEnvironmentVariable("GOODB_CHAIN_REPORT") is { } report)
+        {
+            await File.WriteAllTextAsync(report, string.Join("\n", failures));
+        }
+
+        await Assert.That(failures).IsEmpty();
+
+        // A chain that ends early proves nothing of what follows: many of them would mean that a defect passes for one.
+        if (isWhole)
+        {
+            await Assert.That(outcomes.Values.Count(x => x.IsWarned)).IsLessThan(Chains / 10);
+        }
+    }
 
     // Each schema is applied over the rows of those before it, and none is refused.
     private static async Task AppliesOverRowsAsync(params string[] schemas)

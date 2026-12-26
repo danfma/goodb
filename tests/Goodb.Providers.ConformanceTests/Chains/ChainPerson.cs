@@ -1,13 +1,9 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Files;
 using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
-using Goodb.SourceGeneration.Ir;
-using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
@@ -26,19 +22,18 @@ internal sealed record PersonReport(bool IsLeftOut, bool HasNoRowToReference);
 /// </summary>
 internal static partial class ChainPerson
 {
-    private const string Fill = "postgres::sql { SELECT 'zz_fill' }";
-    private const string Declaration = "postgres::sql { SELECT 'zz_declare' }";
-
     /// <param name="directory">The directory of the migrations.</param>
     /// <param name="file">The migration to complete.</param>
     /// <param name="keys">By module, entity and member, what one of the rows holds: what fills a reference.</param>
+    /// <param name="writer">What the person writes for the database of the chain.</param>
     public static PersonReport Complete(
         string directory,
         string file,
-        IReadOnlyDictionary<string, ChainKey> keys
+        IReadOnlyDictionary<string, ChainKey> keys,
+        IChainWriter writer
     )
     {
-        var assigned = Assigned(directory, file, keys);
+        var assigned = Assigned(directory, file, keys, writer);
         var lines = assigned.Text.Split('\n').ToList();
         var isLeftOut = false;
 
@@ -61,11 +56,11 @@ internal static partial class ChainPerson
 
             if (lines[first..i].Any(x => x.Contains("Give each row", StringComparison.Ordinal)))
             {
-                lines[i] = indent + Fill;
+                lines[i] = indent + Placeholder(writer, "zz_fill");
             }
             else if (i > 0 && lines[i - 1].TrimEnd().EndsWith("run {", StringComparison.Ordinal))
             {
-                lines[i] = indent + Declaration;
+                lines[i] = indent + Placeholder(writer, "zz_declare");
             }
             else
             {
@@ -76,7 +71,7 @@ internal static partial class ChainPerson
         }
 
         Save(directory, file, string.Join('\n', lines));
-        WriteSql(directory, file);
+        WriteSql(directory, file, writer);
 
         return new PersonReport(isLeftOut, assigned.HasNoRowToReference);
     }
@@ -86,7 +81,8 @@ internal static partial class ChainPerson
     private static (string Text, bool HasNoRowToReference) Assigned(
         string directory,
         string file,
-        IReadOnlyDictionary<string, ChainKey> keys
+        IReadOnlyDictionary<string, ChainKey> keys,
+        IChainWriter writer
     )
     {
         var text = File.ReadAllText(file);
@@ -120,7 +116,7 @@ internal static partial class ChainPerson
 
                     var literal = at is null
                         ? Literal(type)
-                        : LiteralOf(type, target, at.After, read.Convention, keys);
+                        : LiteralOf(type, target, at.After, read.Convention, keys, writer);
 
                     hasNoRowToReference |= literal is null;
 
@@ -137,7 +133,8 @@ internal static partial class ChainPerson
         string target,
         SchemaState state,
         NamingConvention convention,
-        IReadOnlyDictionary<string, ChainKey> keys
+        IReadOnlyDictionary<string, ChainKey> keys,
+        IChainWriter writer
     )
     {
         var table = PhysicalLowering
@@ -162,40 +159,21 @@ internal static partial class ChainPerson
             || (row.Type != keyType && !TypeWidening.Allows(row.Type, keyType))
         )
         {
-            return FirstFilled(keyType);
+            return writer.FirstFilled(keyType);
         }
 
         return keyType is "String" or "Char" or "Uuid" ? $"\"{row.Value}\"" : row.Value;
     }
 
-    // The smallest of what 'ChainFill' draws from for a column of the type.
-    private static string FirstFilled(string type) =>
-        type switch
-        {
-            "String" => "\"f1\"",
-            "Char" => "\"a\"",
-            "Uuid" => $"\"{Enumerable.Range(1, 40).Select(Hashed).Min(StringComparer.Ordinal)}\"",
-            _ => "1",
-        };
-
-    // As PostgreSQL's md5() gives it to 'ChainFill': nothing is protected by it.
-#pragma warning disable CA5351
-    private static string Hashed(int number) =>
-        Convert
-            .ToHexStringLower(MD5.HashData(Encoding.ASCII.GetBytes($"f{number}")))
-            .Insert(8, "-")
-            .Insert(13, "-")
-            .Insert(18, "-")
-            .Insert(23, "-");
-#pragma warning restore CA5351
-
-    private static void WriteSql(string directory, string file)
+    private static void WriteSql(string directory, string file, IChainWriter writer)
     {
         var text = File.ReadAllText(file);
+        var fill = Placeholder(writer, "zz_fill");
+        var declaration = Placeholder(writer, "zz_declare");
 
         if (
-            !text.Contains(Fill, StringComparison.Ordinal)
-            && !text.Contains(Declaration, StringComparison.Ordinal)
+            !text.Contains(fill, StringComparison.Ordinal)
+            && !text.Contains(declaration, StringComparison.Ordinal)
         )
         {
             return;
@@ -212,8 +190,8 @@ internal static partial class ChainPerson
         if (declared.Count > 0)
         {
             text = text.Replace(
-                Declaration,
-                Block(ChainDeclaration.Write(declared, read.Convention)),
+                declaration,
+                Block(writer, writer.Declaration(declared, read.Convention)),
                 StringComparison.Ordinal
             );
         }
@@ -232,133 +210,21 @@ internal static partial class ChainPerson
             var final = ChainDeclaration.AsKept(
                 PhysicalLowering.TablesOf(steps[^1].After, [], read.Convention)
             );
-            text = text.Replace(Fill, Block(Values(now, final)), StringComparison.Ordinal);
+            text = text.Replace(
+                fill,
+                Block(writer, writer.Values(now, final)),
+                StringComparison.Ordinal
+            );
         }
 
         Save(directory, file, text);
     }
 
-    // What fills each column that is there, may hold no value, and is required at the end of the migration.
-    private static string Values(
-        IReadOnlyList<PhysicalTable> now,
-        IReadOnlyList<PhysicalTable> final
-    )
-    {
-        var renderer = PostgreSqlRenderer.Instance;
-        var sql = new List<string> { "SELECT 1;" };
+    private static string Placeholder(IChainWriter writer, string mark) =>
+        $"{writer.Dialect}::sql {{ SELECT '{mark}' }}";
 
-        foreach (var table in final)
-        {
-            if (now.FirstOrDefault(x => x.Id == table.Id) is not { } present)
-            {
-                continue;
-            }
-
-            var name = renderer.QualifyTable(present.Declared.Table);
-            var filled = new List<(ColumnDef Column, bool IsUnique)>();
-            var fills = new List<string>();
-
-            foreach (
-                var column in table.Columns.Where(x =>
-                    x.Definition.NotNull && !x.Definition.IsGenerated
-                )
-            )
-            {
-                if (present.Column(column.Member) is not { Definition.NotNull: false } old)
-                {
-                    continue;
-                }
-
-                var isUnique = table.Constraints.Any(x =>
-                    x.Kind is ConstraintIrKind.Unique or ConstraintIrKind.PrimaryKey
-                    && x.Columns is [var only]
-                    && only == column.Definition.Name
-                );
-
-                var key = table.ForeignKeys.FirstOrDefault(x =>
-                    x.Definition.Column == column.Definition.Name
-                );
-
-                if (key is null)
-                {
-                    filled.Add((old.Definition, isUnique));
-                }
-
-                fills.Add(
-                    key is null
-                        ? ChainFill.Values(
-                            name,
-                            old.Definition.Name,
-                            renderer.TypeName(old.Definition.DslType.Name),
-                            isUnique
-                        )
-                        : ChainFill.Reference(
-                            name,
-                            old.Definition.Name,
-                            renderer.QualifyTable(key.Definition.References),
-                            key.Definition.ReferencedColumn,
-                            isUnique
-                        )
-                );
-            }
-
-            sql.AddRange(Satisfying(name, present.Constraints, filled, fills));
-        }
-
-        return string.Join('\n', sql);
-    }
-
-    // A check(a != b) that the values of a fill may break is taken away while the rows are filled and made different.
-    private static IEnumerable<string> Satisfying(
-        string table,
-        IReadOnlyList<ConstraintDef> constraints,
-        IReadOnlyList<(ColumnDef Column, bool IsUnique)> filled,
-        IReadOnlyList<string> fills
-    )
-    {
-        var renderer = PostgreSqlRenderer.Instance;
-        var dropped = new List<string>();
-        var unequal = new List<string>();
-        var added = new List<string>();
-
-        foreach (var check in constraints)
-        {
-            if (
-                ChainDeclaration.Compared(check) is not { } compared
-                || filled.FirstOrDefault(x =>
-                    x.Column.Name == compared.Right || x.Column.Name == compared.Left
-                )
-                    is not { Column: { } column } fill
-            )
-            {
-                continue;
-            }
-
-            var other = column.Name == compared.Right ? compared.Left : compared.Right;
-            var constraint = renderer.Quote(check.Name);
-
-            dropped.Add($"ALTER TABLE {table} DROP CONSTRAINT {constraint};");
-
-            var made = ChainFill.Unequal(
-                table,
-                other,
-                column.Name,
-                ChainFill.CandidatesOf(renderer.TypeName(column.DslType.Name)),
-                fill.IsUnique,
-                ChainDeclaration.NoValuesLeft
-            );
-
-            unequal.Add($"DO $unequal$ BEGIN {made} END $unequal$;");
-
-            added.Add(
-                $"ALTER TABLE {table} ADD CONSTRAINT {constraint} CHECK ({renderer.CheckCondition(check)});"
-            );
-        }
-
-        return [.. dropped, .. fills, .. unequal, .. added];
-    }
-
-    private static string Block(string sql) => $"postgres::sql {{\n{sql}\n}}";
+    private static string Block(IChainWriter writer, string sql) =>
+        $"{writer.Dialect}::sql {{\n{sql}\n}}";
 
     private static void Save(string directory, string file, string text)
     {

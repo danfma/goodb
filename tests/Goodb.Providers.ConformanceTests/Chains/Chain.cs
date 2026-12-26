@@ -114,7 +114,12 @@ internal sealed partial class Chain : IDisposable
             _completed++;
         }
 
-        var person = ChainPerson.Complete(_directory, file, await KeysAsync(rows, _state));
+        var person = ChainPerson.Complete(
+            _directory,
+            file,
+            await KeysAsync(rows, _state),
+            PostgreSqlChainWriter.Instance
+        );
 
         // No person can help: the chain ends as one that a warned refusal ends.
         if (person.HasNoRowToReference)

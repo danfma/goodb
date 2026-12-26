@@ -162,16 +162,19 @@ internal static class DatabaseCatalog
         [
             .. lines
                 .Where(x => !x.Contains("migration_history", StringComparison.Ordinal))
-                // A foreign key is said by the pragma, whether it stands on its column or after them.
-                .Where(x => !IsForeignKeyClause(x))
+                // A foreign key and a key are said by the pragmas, whether they stand on their column or after all.
+                .Where(x => !IsSaidByAPragma(x))
                 .Select(Unnamed)
                 .Order(StringComparer.Ordinal),
         ];
     }
 
-    private static bool IsForeignKeyClause(string line) =>
+    private static bool IsSaidByAPragma(string line) =>
         line.StartsWith("declared ", StringComparison.Ordinal)
-        && line.Contains(" FOREIGN KEY (", StringComparison.Ordinal)
+        && (
+            line.Contains(" FOREIGN KEY (", StringComparison.Ordinal)
+            || line.Contains(" PRIMARY KEY (", StringComparison.Ordinal)
+        )
         && line.EndsWith(')');
 
     private static string Unnamed(string line)
