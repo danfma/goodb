@@ -131,9 +131,53 @@ internal static class EntityStatements
         }
 
         var database = migration.Database;
+        var references = kept.References.ToList();
         database.Restore(entity, database.Touch(statement.Location));
 
-        return !RefuseKeptTable(migration, entity, statement.Name.Location);
+        return !RefuseKeptTable(migration, entity, statement.Name.Location)
+            && !RefuseOtherParts(migration, entity, references, statement.Name.Location);
+    }
+
+    // Outside 'declare', a column that was kept comes back to the part of the key that it held: under another name, or
+    // of another key, nothing says that it is the same.
+    private static bool RefuseOtherParts(
+        ReplayedMigration migration,
+        ReplayedEntity entity,
+        IReadOnlyList<KeptColumn> references,
+        LocationInfo location
+    )
+    {
+        if (migration.IsDeclared)
+        {
+            return false;
+        }
+
+        var targets = migration.Database.References.TargetsOf(entity, entity.Model);
+
+        foreach (var kept in references)
+        {
+            var reference = entity.Model.References.First(x => x.Name == kept.Member);
+
+            var parts = KeptColumns.PartsOf(
+                entity.Model,
+                reference,
+                targets,
+                migration.Database.Convention
+            );
+
+            var held = new HashSet<string>(kept.Parts.Select(x => x.Referenced));
+
+            if (held.SetEquals(parts.Select(x => x.Referenced)))
+            {
+                continue;
+            }
+
+            migration.RefuseOtherColumns(entity, kept.Member, location);
+
+            return true;
+        }
+
+        return false;
     }
 
     public static bool Drop(ReplayedMigration migration, DropDeclaration statement)

@@ -93,4 +93,34 @@ public sealed class SharedPartReplayTests
 
         await Assert.That(said).IsEmpty();
     }
+
+    // The kept column is that of the part under its old name.
+    [Test]
+    [Arguments("alter entity Student { rename id to number; }")]
+    public async Task A_kept_entity_does_not_come_back_to_another_part_of_the_key(string change)
+    {
+        const string Restore = "restore entity Enrollment;";
+
+        string[] kept =
+        [
+            InTheKey,
+            "module school; keep entity Enrollment;",
+            $"module school; {change}",
+        ];
+
+        await Assert.That(Replayed.Said(kept)).IsEmpty();
+
+        await Assert
+            .That(Replayed.Said([.. kept, $"module school; {Restore}"]))
+            .Contains("Enrollment.student would be held by other columns than it is");
+
+        await Assert
+            .That(
+                Replayed.Said([
+                    .. kept,
+                    $"module school; declare {{ {Restore} }} run {{ sql {{ SELECT 1 }} }}",
+                ])
+            )
+            .IsEmpty();
+    }
 }

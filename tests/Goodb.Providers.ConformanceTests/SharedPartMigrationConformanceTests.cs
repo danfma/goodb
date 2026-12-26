@@ -387,6 +387,40 @@ public sealed class SharedPartMigrationConformanceTests
             .IsEquivalentTo(["10|1|7", "11|2|8"]);
     }
 
+    // The tenant is in the key and the code beside it, so that without the constraint the key alone would name others.
+    [Test]
+    [Arguments("")]
+    [Arguments("entity Enrollment { id: Int @primary; tenant_id: Int; code: Int; }")]
+    public async Task A_reference_is_kept_after_a_constraint_beside_the_key_goes(string enrollment)
+    {
+        const string Key = "@primary(tenant_id, id) ";
+        const string Pupil = "entity Student { id: Int; tenant_id: Int; code: Int; } ";
+
+        var written = Authored(
+            Key
+                + "@unique(tenant_id, id, code) "
+                + Pupil
+                + "@unique(student, id) entity Enrollment { id: Int @primary; tenant_id: Int; code: Int; "
+                + "student: Student(tenant_id: tenant_id, code: code); }",
+            Key + Pupil + enrollment
+        );
+
+        await using var database = await AppliesAsync(
+            written[0],
+            "sql { INSERT INTO school.student (id, tenant_id, code) VALUES (7, 1, 3), (7, 2, 4); "
+                + "INSERT INTO school.enrollment (id, tenant_id, code, student_id) VALUES (10, 1, 3, 7), (11, 2, 4, 7) }",
+            written[1]
+        );
+
+        await Assert
+            .That(
+                await database.RowsAsync(
+                    "SELECT id, tenant_id, code, student_id FROM school.enrollment ORDER BY id"
+                )
+            )
+            .IsEquivalentTo(["10|1|3|7", "11|2|4|7"]);
+    }
+
     // The migration that 'create' writes to each schema of the project in turn.
     private static string[] Authored(params string[] projects)
     {

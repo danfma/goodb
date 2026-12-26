@@ -33,12 +33,14 @@ internal static class UnwritableChange
                 continue;
             }
 
-            var held = before.Columns.Count(x => x.Member == was);
+            var old = before.Columns.Where(x => x.Member == was).ToList();
+            var held = old.Count;
+            var isOfAKey = old.Concat(member).Any(x => x.Part.Length > 0);
             var paired = pairs.Count(x => x.After.Member == member.Key);
 
             if (
                 held > 0
-                && (held > 1 || member.Count() > 1)
+                && (held > 1 || member.Count() > 1 || isOfAKey)
                 && (paired < held || paired < member.Count())
             )
             {

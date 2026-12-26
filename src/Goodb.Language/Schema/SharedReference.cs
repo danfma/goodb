@@ -59,18 +59,31 @@ internal sealed class SharedReference<TEntity>(
 
         if (members is null)
         {
-            return Without(
+            // The owner holds the same columns with the constraint or without it: only the foreign key needs it.
+            deferred = ProblemOf(
                 SharedProblemKind.NoUnique,
                 reference.Shared[0].Location,
                 UniqueToAdd(referredModel, reference)
-            );
+            ) with
+            {
+                HoldsColumns = true,
+            };
+
+            members =
+            [
+                .. EntityColumns
+                    .KeyMemberNames(referredModel)
+                    .Union(reference.Shared.Select(x => x.Part)),
+            ];
         }
 
         var columns = Columns(referred, referredModel, reference, key, members, held);
 
         if (columns.All(x => x.IsShared))
         {
-            return Without(SharedProblemKind.NothingLeft, reference.Shared[0].Location);
+            return deferred is { Kind: SharedProblemKind.NoUnique }
+                ? new ResolvedReference(resolution.Plain(reference, key), deferred)
+                : Without(SharedProblemKind.NothingLeft, reference.Shared[0].Location);
         }
 
         return columns.Count > KeyColumns.MaxColumns
@@ -85,12 +98,14 @@ internal sealed class SharedReference<TEntity>(
             SharedProblemKind kind,
             LocationInfo location,
             params string[] said
-        ) =>
-            new(
-                resolution.Plain(reference, key),
-                new SharedProblem(kind, location, new EquatableArray<string>(said))
-            );
+        ) => new(resolution.Plain(reference, key), ProblemOf(kind, location, said));
     }
+
+    private static SharedProblem ProblemOf(
+        SharedProblemKind kind,
+        LocationInfo location,
+        params string[] said
+    ) => new(kind, location, new EquatableArray<string>(said));
 
     // The members of the primary key, or those of the 'unique' over them and the parts; null without one.
     private static IReadOnlyList<string>? ReferredMembers(

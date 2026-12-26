@@ -85,7 +85,7 @@ internal static class PhysicalLowering
         var declaredHere = DeclaredWith(model, references, targets, convention);
 
         var referred = entity.KeptReferences is { } left
-            ? ReferenceTargets.OfKept(declaredHere, left.ToDictionary(x => x.Member, x => x.Held))
+            ? KeptColumns.TargetsOf(declaredHere, left)
             : ReferenceTargets.Of(declaredHere);
 
         var lowered = TableLowering.BuildCreateTable(
@@ -129,7 +129,11 @@ internal static class PhysicalLowering
             [.. FoldedConstraints.DeclaredBy(declared), .. UniquesOf(kept)],
             entity.IsKept
                 ? new HashSet<string>()
-                : references.Select(x => x.Member.Name).ToHashSet(),
+                : references
+                    .Select(x => x.Member)
+                    .Where(x => HasWhatItRefersTo(model, x, referred, convention))
+                    .Select(x => x.Name)
+                    .ToHashSet(),
             foreignKeys
         )
         {
@@ -165,6 +169,17 @@ internal static class PhysicalLowering
             ? kept.Referenced.Length > 0
             : referred.Target(reference.Member) is { } target
                 && EntityColumns.HasCompositeKey(target);
+
+    // Whether the target has the constraint over what a reference shares of it, which a migration may take away before
+    // the reference goes, or give later: without it there is no foreign key.
+    private static bool HasWhatItRefersTo(
+        EntityModel model,
+        ReferenceModel member,
+        ReferenceTargets referred,
+        NamingConvention convention
+    ) =>
+        referred.SharedProblemOf(model, member, convention)
+            is not { Kind: SharedProblemKind.NoUnique };
 
     // Each member of the path in the entity that has it; none when an entity of the path is not there.
     private static EquatableArray<MemberKey> MembersAlong(
@@ -315,7 +330,11 @@ internal static class PhysicalLowering
             var isComposite = IsPartOfAKey(reference, referred) || own.Count > 1;
             var hasKey = target is { Entity: var found } && EntityColumns.HasIdentity(found.Model);
 
-            if (hasKey && target is { Entity: var there, IsThere: var isThere })
+            if (
+                hasKey
+                && target is { Entity: var there, IsThere: var isThere }
+                && HasWhatItRefersTo(model, member, referred, convention)
+            )
             {
                 (isThere ? foreignKeys : awaited).Add(
                     ForeignKeyOf(model, member, parts, there, convention)
