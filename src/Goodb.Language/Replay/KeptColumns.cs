@@ -85,13 +85,7 @@ internal static class KeptColumns
                 x.Column,
                 isComposite ? x.Referenced : string.Empty,
                 x.DslType,
-                isComposite
-                    ? string.Join(
-                        "_",
-                        x.Names.Skip(1)
-                            .Select(name => NamingConventions.Resolve(name, null, convention))
-                    )
-                    : string.Empty
+                isComposite ? x.Suffix(convention) : string.Empty
             ))
             .ToList();
 
