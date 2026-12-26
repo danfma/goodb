@@ -191,11 +191,9 @@ internal sealed class KeptRecords
                 entity.Module.Name,
                 entity.Model,
                 entity.Kept.References.ToArray(),
-                entity.Kept.Since
+                entity.Kept.Since,
+                entity.Id
             )
-            {
-                Id = entity.Id,
-            }
         );
 
     // What a target became, when it is among those that moved.

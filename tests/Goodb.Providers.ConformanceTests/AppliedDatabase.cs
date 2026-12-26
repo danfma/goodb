@@ -102,7 +102,7 @@ internal sealed class AppliedDatabase : IAsyncDisposable
             DataSource,
             ToolVersion
         ).ApplyAsync(
-            MigrationSequence.Of(migrations),
+            HandMadeMigrations.Of(migrations),
             allowDestructive,
             cancellationToken: cancellationToken
         );

@@ -1,0 +1,99 @@
+using Goodb.Migrations.Files;
+using Goodb.Migrations.Translation;
+using Goodb.SourceGeneration.Diagnostics;
+using Goodb.SourceGeneration.Replay;
+
+namespace Goodb.Migrations.Applying;
+
+/// <summary>Migrations replayed in one order, and what the steps of that replay run on a database.</summary>
+/// <param name="Replay">The replay.</param>
+/// <param name="Migrations">Each migration, in that order; none when the replay is refused.</param>
+internal sealed record OrderedReplay(
+    ReplayResult Replay,
+    IReadOnlyList<PreparedMigration> Migrations
+);
+
+/// <summary>
+/// A directory of migrations prepared for a kind of database: each migration with the statements that run there. It is
+/// what may be applied, for it knows the files, and so whether the order of a database still replays.
+/// </summary>
+internal sealed class PreparedDirectory : IMigrationSource
+{
+    private readonly IMigrationDatabase _database;
+
+    private PreparedDirectory(ReadableDirectory directory, IMigrationDatabase database)
+    {
+        _database = database;
+        Directory = directory;
+        InFileOrder = Prepared(directory.Files, directory.Replayed);
+    }
+
+    public ReadableDirectory Directory { get; }
+
+    public OrderedReplay InFileOrder { get; }
+
+    /// <summary>What the database says of its tables.</summary>
+    public IDatabaseTranslation Translation => _database.Translation;
+
+    /// <summary>Why nothing of the directory runs or is recorded while a <c>todo</c> is left, or null.</summary>
+    public MigrationRefusal? Undecided =>
+        Directory.IsUndecided ? MigrationRefusal.Of(DiagnosticDescriptors.UndecidedChange) : null;
+
+    /// <summary>Every migration of the directory, as what runs, in the order of the files.</summary>
+    public MigrationSequence Sequence => MigrationSequence.Of(InFileOrder.Migrations);
+
+    public static PreparedDirectory Of(ReadableDirectory directory, IMigrationDatabase database) =>
+        new(directory, database);
+
+    /// <summary>
+    /// Replays these migrations of the directory in this order, which is that of a database when it got them in
+    /// another one than the files have. Nothing runs when the replay is refused.
+    /// </summary>
+    public OrderedReplay Replay(IReadOnlyList<ReadMigration> order)
+    {
+        var replay = Directory.Replay(order);
+
+        return replay.Diagnostics.Any(x => x.IsErrorBesidesTodo)
+            ? new OrderedReplay(replay, [])
+            : Prepared(order, replay);
+    }
+
+    public PendingMigrations PendingAfter(IReadOnlyList<HistoryRecord> records) =>
+        DatabaseOrder.Of(this, records);
+
+    private OrderedReplay Prepared(IReadOnlyList<ReadMigration> order, ReplayResult replay)
+    {
+        var translated = MigrationTranslation.Of(
+            [.. order.Select(x => x.File)],
+            replay,
+            Directory.Convention,
+            _database.Translation
+        );
+
+        return new OrderedReplay(replay, [.. order.Zip(translated, Written)]);
+    }
+
+    private PreparedMigration Written(ReadMigration read, TranslatedMigration translated) =>
+        PreparedMigration.From(
+            read.FileName,
+            read.Hash,
+            translated.Changes,
+            _database.Changes,
+            read.File.WithoutTransaction,
+            Undecided ?? NoSqlFor(read, translated),
+            [
+                .. translated.Skipped.Select(x =>
+                    _database.Translation.SkippedNote($"{read.FileName.FileName}({x})")
+                ),
+            ]
+        );
+
+    private static MigrationRefusal? NoSqlFor(ReadMigration read, TranslatedMigration translated) =>
+        translated.Problem is null
+            ? null
+            : MigrationRefusal.Of(
+                DiagnosticDescriptors.NoSqlForDatabase,
+                read.FileName.Label,
+                translated.Problem
+            );
+}

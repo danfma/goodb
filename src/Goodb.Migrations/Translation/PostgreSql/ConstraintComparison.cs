@@ -1,9 +1,10 @@
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.PostgreSql;
 using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.Migrations.Translation;
+namespace Goodb.Migrations.Translation.PostgreSql;
 
 /// <summary>The constraints of one table as it was and as it is to be.</summary>
 internal static class ConstraintComparison
@@ -110,12 +111,11 @@ internal static class ConstraintComparison
     private static bool Reads(ConstraintDef constraint, IReadOnlyList<string> columns) =>
         constraint.Condition is not null
         && columns.Any(x =>
-            PostgreSql.CheckCondition(constraint).Contains($"\"{x}\"", StringComparison.Ordinal)
+            PostgreSqlRenderer
+                .Instance.CheckCondition(constraint)
+                .Contains($"\"{x}\"", StringComparison.Ordinal)
         );
 
     private static bool IsNamed(ConstraintDef constraint, string name) =>
         ConstraintNames.AsStored(constraint.Name) == ConstraintNames.AsStored(name);
-
-    private static Goodb.SourceGeneration.Ir.Dialects.PostgreSqlRenderer PostgreSql =>
-        Goodb.SourceGeneration.Ir.Dialects.PostgreSqlRenderer.Instance;
 }

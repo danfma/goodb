@@ -1,10 +1,11 @@
-using Goodb.Migrations.Applying;
 using Goodb.Migrations.Files;
+using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
 
-namespace Goodb.Migrations.Translation;
+namespace Goodb.Migrations.Applying;
 
 /// <summary>
 /// The migrations in the order of one database: that of its history, then the pending ones. After a rebase it is not
@@ -18,15 +19,15 @@ internal static class DatabaseOrder
     /// <param name="directory">The migrations of the files.</param>
     /// <param name="records">The history, in order; each of its names has a file.</param>
     public static PendingMigrations Of(
-        TranslatedDirectory directory,
+        PreparedDirectory directory,
         IReadOnlyList<HistoryRecord> records
     )
     {
         var recorded = FilesOf(directory, records.Select(x => x.Name));
-        var pending = directory.Files.Except(recorded).ToList();
+        var pending = directory.Directory.Files.Except(recorded).ToList();
         var order = recorded.Concat(pending).ToList();
 
-        if (order.SequenceEqual(directory.Files))
+        if (order.SequenceEqual(directory.Directory.Files))
         {
             return Pending(directory.InFileOrder, pending, []);
         }
@@ -36,8 +37,8 @@ internal static class DatabaseOrder
 
         if (problem is not null)
         {
-            var moved = order.Where((x, i) => x != directory.Files[i]).First();
-            var displaced = directory.Files[order.IndexOf(moved)];
+            var moved = order.Where((x, i) => x != directory.Directory.Files[i]).First();
+            var displaced = directory.Directory.Files[order.IndexOf(moved)];
 
             var message =
                 $"This database has {moved.FileName.Name} before {displaced.FileName.Name}, and in that order "
@@ -55,24 +56,24 @@ internal static class DatabaseOrder
     /// <param name="directory">The migrations of the files.</param>
     /// <param name="recorded">The names its history would have, in order; each has a file.</param>
     public static string? ProblemAfter(
-        TranslatedDirectory directory,
+        PreparedDirectory directory,
         IEnumerable<MigrationName> recorded
     )
     {
         var first = FilesOf(directory, recorded);
-        var order = first.Concat(directory.Files.Except(first)).ToList();
+        var order = first.Concat(directory.Directory.Files.Except(first)).ToList();
 
-        return order.SequenceEqual(directory.Files)
+        return order.SequenceEqual(directory.Directory.Files)
             ? null
             : ProblemOf(directory, directory.Replay(order));
     }
 
     private static List<ReadMigration> FilesOf(
-        TranslatedDirectory directory,
+        PreparedDirectory directory,
         IEnumerable<MigrationName> names
     )
     {
-        var byName = directory.Files.ToDictionary(x => x.FileName.Name);
+        var byName = directory.Directory.Files.ToDictionary(x => x.FileName.Name);
 
         return [.. names.Select(x => byName[x])];
     }
@@ -92,12 +93,10 @@ internal static class DatabaseOrder
         );
     }
 
-    private static string? ProblemOf(TranslatedDirectory directory, OrderedReplay replayed)
+    private static string? ProblemOf(PreparedDirectory directory, OrderedReplay replayed)
     {
         // A 'todo' refuses the run by itself, and says nothing about the order.
-        var refused = replayed.Replay.Diagnostics.FirstOrDefault(x =>
-            x.Descriptor != DiagnosticDescriptors.UndecidedChange
-        );
+        var refused = replayed.Replay.Diagnostics.FirstOrDefault(x => x.IsErrorBesidesTodo);
 
         if (refused is not null)
         {
@@ -105,8 +104,8 @@ internal static class DatabaseOrder
         }
 
         var differences = SchemaOutline.Differences(
-            SchemaOutline.Of(directory.InFileOrder.Replay.Final, directory.Convention),
-            SchemaOutline.Of(replayed.Replay.Final, directory.Convention)
+            Outline(directory, directory.InFileOrder.Replay),
+            Outline(directory, replayed.Replay)
         );
 
         return differences.Count == 0
@@ -115,14 +114,17 @@ internal static class DatabaseOrder
                 + string.Join("; it ", differences.Take(LinesShown));
     }
 
+    private static IReadOnlySet<string> Outline(PreparedDirectory directory, ReplayResult replay) =>
+        SchemaOutline.Of(replay.Final, directory.Directory.Convention, directory.Translation);
+
     // The replay does not see what a 'sql' block does, so it cannot say that the order makes no difference to it.
     private static IReadOnlyList<string> WarningsOf(
-        TranslatedDirectory directory,
+        PreparedDirectory directory,
         IReadOnlyList<ReadMigration> order
     ) =>
         [
             .. order
-                .Where((x, i) => x != directory.Files[i] && RunsSql(x.File))
+                .Where((x, i) => x != directory.Directory.Files[i] && RunsSql(x.File))
                 .Select(x =>
                     $"{x.FileName.Label} has 'sql' that runs on this database in another order than in the files."
                 ),

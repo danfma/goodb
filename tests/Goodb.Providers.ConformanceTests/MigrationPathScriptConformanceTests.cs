@@ -52,7 +52,7 @@ public sealed class MigrationPathScriptConformanceTests
             PostgreSqlMigrationDatabase.Instance,
             source,
             "1"
-        ).ApplyAsync(sequence, allowDestructive: true);
+        ).ApplyAsync(HandMadeMigrations.Of(sequence), allowDestructive: true);
 
         await using var scripted = await PostgresDatabase.CreateAsync();
 

@@ -3,8 +3,9 @@ using Goodb.SourceGeneration.Ir;
 namespace Goodb.Migrations.Changes;
 
 /// <summary>
-/// Creates a table, which is not there, with its columns and constraints. Its foreign keys are added apart, once every
-/// table they refer to exists. It may have no column yet: a later statement of its migration adds one.
+/// Creates a table, which is not there, with its columns, its constraints and the foreign keys that it is given; a
+/// database may rather have them added once every table exists, and then it is given none. It may have no column yet: a
+/// later statement of its migration adds one.
 /// </summary>
 internal sealed class CreateTable : DatabaseChange
 {
@@ -12,19 +13,17 @@ internal sealed class CreateTable : DatabaseChange
     {
         ArgumentNullException.ThrowIfNull(table);
 
-        if (table.ForeignKeys is { Count: > 0 })
-        {
-            throw new ArgumentException(
-                $"The foreign keys of '{table.Table.Name}' are changes of their own."
-            );
-        }
-
         Table = table;
     }
 
     public CreateTableStatement Table { get; }
 
-    public override IEnumerable<string> Schemas => Table.Table.Schema is { } schema ? [schema] : [];
+    public override IEnumerable<string> Schemas =>
+        (Table.ForeignKeys ?? [])
+            .Select(x => x.References.Schema)
+            .Prepend(Table.Table.Schema)
+            .OfType<string>()
+            .Distinct();
 }
 
 internal sealed class DropTable : DatabaseChange

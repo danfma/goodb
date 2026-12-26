@@ -11,20 +11,19 @@ namespace Goodb.SourceGeneration.Replay;
 /// <param name="Columns">The members that left an entity and keep their column, the entity kept or not.</param>
 /// <param name="Entities">The kept entities. Their module may be kept or live.</param>
 /// <param name="KeptModules">The kept modules.</param>
+/// <param name="Identities">
+/// What tells each live entity from another of the same name: the same through every rename and move, so that two states
+/// can be compared.
+/// </param>
 internal sealed record SchemaState(
     IReadOnlyList<SchemaModel> Modules,
     IReadOnlyList<KeptColumn> Columns,
     IReadOnlyList<KeptEntity> Entities,
-    IReadOnlyList<KeptModule> KeptModules
+    IReadOnlyList<KeptModule> KeptModules,
+    IReadOnlyList<EntityIdentity> Identities
 )
 {
-    public static SchemaState Empty { get; } = new([], [], [], []);
-
-    /// <summary>
-    /// What tells each live entity from another of the same name: the same through every rename and move, so that two
-    /// states can be compared.
-    /// </summary>
-    public IReadOnlyList<EntityIdentity> Identities { get; init; } = [];
+    public static SchemaState Empty { get; } = new([], [], [], [], []);
 
     /// <summary>
     /// Which entity each reference of a live entity means at this state. Between two moves the name that a reference is
@@ -94,13 +93,11 @@ internal sealed record KeptTarget(string? Entity, string Name);
 /// </param>
 /// <param name="References">A column for each of its references, in their order.</param>
 /// <param name="Since">The migration that kept it.</param>
+/// <param name="Id">As the <see cref="EntityIdentity.Id"/> it had while it was live.</param>
 internal sealed record KeptEntity(
     string Module,
     EntityModel Entity,
     IReadOnlyList<KeptColumn> References,
-    string Since
-)
-{
-    /// <summary>As the <see cref="EntityIdentity.Id"/> it had while it was live.</summary>
-    public int Id { get; init; }
-}
+    string Since,
+    int Id
+);

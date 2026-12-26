@@ -126,7 +126,9 @@ internal static partial class ChainPerson
                 steps.Skip(filled + 1).Select(x => x.After),
                 read.Convention
             );
-            var final = PhysicalLowering.TablesOf(steps[^1].After, [], read.Convention);
+            var final = ChainDeclaration.AsKept(
+                PhysicalLowering.TablesOf(steps[^1].After, [], read.Convention)
+            );
             text = text.Replace(Fill, Block(Values(now, final)), StringComparison.Ordinal);
         }
 

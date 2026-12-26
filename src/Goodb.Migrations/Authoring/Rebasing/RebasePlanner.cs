@@ -30,7 +30,7 @@ internal static class RebasePlanner
             convention
         );
 
-        var broken = replay.Diagnostics.Where(WritingRefusals.KeepsFromWriting).ToList();
+        var broken = replay.Diagnostics.Where(x => x.IsErrorBesidesTodo).ToList();
 
         if (broken.Count > 0)
         {

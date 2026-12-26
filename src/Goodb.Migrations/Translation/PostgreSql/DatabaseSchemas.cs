@@ -5,7 +5,7 @@ using Goodb.SourceGeneration.Parsing.Migrations;
 using Goodb.SourceGeneration.Replay;
 using Goodb.SourceGeneration.Schema;
 
-namespace Goodb.Migrations.Translation;
+namespace Goodb.Migrations.Translation.PostgreSql;
 
 /// <summary>The database schemas that the migrations have made so far.</summary>
 internal sealed class DatabaseSchemas(NamingConvention convention)

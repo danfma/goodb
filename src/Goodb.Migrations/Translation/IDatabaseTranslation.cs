@@ -1,0 +1,66 @@
+using Goodb.Migrations.Changes;
+using Goodb.SourceGeneration.Emit;
+using Goodb.SourceGeneration.Ir;
+using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Replay;
+
+namespace Goodb.Migrations.Translation;
+
+/// <summary>
+/// What of the translation of migrations a kind of database decides: what it keeps of a table, when two things have one
+/// name in it, and which changes take its tables from one state to the next. The rest of a translation is the same for
+/// every database.
+/// </summary>
+internal interface IDatabaseTranslation
+{
+    /// <summary>The dialect of the <c>sql</c> blocks that run on it.</summary>
+    SqlDialects Dialect { get; }
+
+    /// <summary>The name of that dialect, as a file writes it.</summary>
+    string DialectName { get; }
+
+    /// <summary>What is said of a <c>sql</c> block, at a line of a file, that does not run on it.</summary>
+    string SkippedNote(string where);
+
+    /// <summary>Of the constraints that a table is declared with, those that the database has.</summary>
+    IReadOnlyList<ConstraintDef> ConstraintsKept(PhysicalTable table);
+
+    /// <summary>A constraint as the database is told it, with its name, its columns and what it says.</summary>
+    string Written(TableRef table, ConstraintDef constraint);
+
+    /// <summary>
+    /// Whether two things have one name in these tables, as the database names things: a state between statements that
+    /// only make sense together.
+    /// </summary>
+    bool NamesClash(IReadOnlyList<PhysicalTable> tables);
+
+    /// <summary>Follows the migrations of one replay, from a database that has nothing.</summary>
+    IDatabaseEvolution Begin(NamingConvention convention);
+}
+
+/// <summary>What a database has while the statements of one replay are taken to it, one after another.</summary>
+internal interface IDatabaseEvolution
+{
+    /// <summary>
+    /// The changes of a unit that changes the model, which takes the tables from <paramref name="before"/> to
+    /// <paramref name="after"/>.
+    /// </summary>
+    UnitChanges Change(
+        ReplayUnit unit,
+        IReadOnlyList<PhysicalTable> before,
+        IReadOnlyList<PhysicalTable> after
+    );
+
+    /// <summary>
+    /// What the database puts off and has to have before SQL of a person runs, and at the end of a migration.
+    /// </summary>
+    IReadOnlyList<DatabaseChange> PutOff(IReadOnlyList<PhysicalTable> tables);
+
+    /// <summary>
+    /// Takes it that the database has what these tables say, as after SQL that a person wrote for a <c>declare</c>.
+    /// </summary>
+    void TakeAsMade(SchemaState state, IReadOnlyList<PhysicalTable> tables);
+}
+
+/// <summary>The changes of one unit, in the order they run, or why there is no SQL for one of them.</summary>
+internal sealed record UnitChanges(IReadOnlyList<DatabaseChange> Changes, string? Problem);

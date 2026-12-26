@@ -179,22 +179,8 @@ internal static class DerivedNames
     /// <summary>
     /// Of the constraints of a table those that PostgreSQL has, the key that a column declares among them.
     /// </summary>
-    public static IEnumerable<ConstraintDef> Kept(CreateTableStatement table)
-    {
-        var constraints = FoldedConstraints.KeptByPostgreSql(table);
-        var columnKey = table.Columns.FirstOrDefault(x => x.PrimaryKey);
-
-        return columnKey is null
-            ? constraints
-            : constraints.Prepend(
-                new ConstraintDef(
-                    ConstraintIrKind.PrimaryKey,
-                    [columnKey.Name],
-                    null,
-                    ConstraintNames.OfColumnKey(table.Table.Name)
-                )
-            );
-    }
+    public static IEnumerable<ConstraintDef> Kept(CreateTableStatement table) =>
+        FoldedConstraints.KeptByPostgreSql([.. FoldedConstraints.DeclaredBy(table)]);
 
     private static string Renamed(IReadOnlyDictionary<string, string> renamed, string column) =>
         renamed.TryGetValue(column, out var name) ? name : column;

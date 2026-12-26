@@ -1,26 +1,15 @@
 namespace Goodb.Migrations.Applying;
 
-/// <summary>Every migration of a directory, in the order of the files.</summary>
-internal sealed class MigrationSequence : IMigrationSource
+/// <summary>
+/// Every migration of a directory, in the order of the files, which is what a script is written of. It is not what is
+/// applied: it cannot replay the order of a database (see <see cref="PreparedDirectory"/>).
+/// </summary>
+internal sealed class MigrationSequence
 {
     private MigrationSequence(IReadOnlyList<PreparedMigration> migrations) =>
         Migrations = migrations;
 
     public IReadOnlyList<PreparedMigration> Migrations { get; }
-
-    MigrationSequence IMigrationSource.Sequence => this;
-
-    // Without the files of the migrations, the order of a database cannot be replayed.
-    PendingMigrations IMigrationSource.PendingAfter(IReadOnlyList<HistoryRecord> records)
-    {
-        var recorded = records.Select(x => x.Name).ToHashSet();
-
-        return new PendingMigrations(
-            [.. Migrations.Where(x => !recorded.Contains(x.File.Name))],
-            null,
-            []
-        );
-    }
 
     /// <exception cref="ArgumentException">The numbers do not go up, or a name appears twice.</exception>
     public static MigrationSequence Of(IReadOnlyList<PreparedMigration> migrations)

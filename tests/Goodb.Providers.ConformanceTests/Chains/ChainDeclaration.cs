@@ -1,5 +1,6 @@
 using System.Text;
 using Goodb.Migrations.Translation;
+using Goodb.Migrations.Translation.PostgreSql;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -41,8 +42,8 @@ internal sealed class ChainDeclaration
         var unit = ReplayUnit.Of(steps)[0];
 
         var declaration = new ChainDeclaration(
-            PhysicalLowering.TablesOf(unit.Before, [], convention),
-            PhysicalLowering.TablesOf(unit.After, [], convention),
+            AsKept(PhysicalLowering.TablesOf(unit.Before, [], convention)),
+            AsKept(PhysicalLowering.TablesOf(unit.After, [], convention)),
             MemberOrigins.Of(unit)
         );
 
@@ -53,6 +54,17 @@ internal sealed class ChainDeclaration
 
         return declaration._sql.ToString();
     }
+
+    /// <summary>The tables with the constraints that PostgreSQL has of those they are declared with.</summary>
+    public static IReadOnlyList<PhysicalTable> AsKept(IReadOnlyList<PhysicalTable> tables) =>
+        [
+            .. tables.Select(x =>
+                x with
+                {
+                    Constraints = PostgreSqlTranslation.Instance.ConstraintsKept(x),
+                }
+            ),
+        ];
 
     // Every key, constraint, default and requirement goes, to come back as the state after says.
     private void Unbind()

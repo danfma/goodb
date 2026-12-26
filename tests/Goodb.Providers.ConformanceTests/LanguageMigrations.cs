@@ -1,5 +1,6 @@
 using Goodb.Migrations.Applying;
 using Goodb.Migrations.Applying.PostgreSql;
+using Goodb.Migrations.Files;
 using Goodb.Migrations.Translation;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Ir.Dialects;
@@ -41,17 +42,18 @@ internal static class LanguageMigrations
         return files;
     }
 
-    public static TranslatedDirectory Directory(params string[] texts) => Read(Files(texts));
+    public static PreparedDirectory Directory(params string[] texts) => Read(Files(texts));
 
-    public static TranslatedDirectory Directory(params (string Name, string Text)[] migrations) =>
+    public static PreparedDirectory Directory(params (string Name, string Text)[] migrations) =>
         Read(Named(migrations));
 
-    private static TranslatedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files)
+    private static PreparedDirectory Read(IReadOnlyList<MigrationDirectoryFile> files)
     {
-        var reading = TranslatedDirectory.From(files, PostgreSqlMigrationDatabase.Instance.Changes);
+        var reading = ReadableDirectory.From(files);
 
-        return reading.Directory
-            ?? throw new InvalidOperationException(
+        return reading.Directory is { } directory
+            ? PreparedDirectory.Of(directory, PostgreSqlMigrationDatabase.Instance)
+            : throw new InvalidOperationException(
                 string.Join(
                     '\n',
                     reading.Diagnostics.Select(x =>

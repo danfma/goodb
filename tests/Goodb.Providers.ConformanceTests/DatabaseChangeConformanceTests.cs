@@ -42,6 +42,23 @@ public sealed class DatabaseChangeConformanceTests
         await database.ShouldBeAsync(after);
     }
 
+    // A database that cannot add a key to a table that is there gives it with the table; PostgreSQL takes that too.
+    [Test]
+    public async Task A_table_is_created_with_the_foreign_keys_that_it_is_given()
+    {
+        var before = LoweredSchema.Of("module app; entity Tag { id: Int @primary; }");
+
+        var after = LoweredSchema.Of(
+            "module app; entity Tag { id: Int @primary; } entity Item { id: Int @primary; tag: Tag; up: Item?; }"
+        );
+
+        await using var database = await ChangedDatabase.CreateAsync(before);
+
+        await database.RunAsync(new CreateTable(after.Entity("Item")));
+
+        await database.ShouldBeAsync(after);
+    }
+
     [Test]
     public async Task A_table_and_its_schema_are_dropped_without_cascade()
     {
@@ -852,14 +869,11 @@ public sealed class DatabaseChangeConformanceTests
             "module team; entity Member { id: Int @primary @generated; other: Member?; }"
         );
 
-        var lone = LoweredSchema.Of("module app; entity Item { id: Int @primary; parent: Item?; }");
-
         var table = schema.Table("Item");
         var key = new ConstraintDef(ConstraintIrKind.PrimaryKey, ["id"], null, "item_pkey");
 
         Action[] refused =
         [
-            () => _ = new CreateTable(lone.Entity("Item")),
             () => _ = new AddColumn(table, schema.Column("Item", "id")),
             () => _ = new AddColumn(table, schema.Column("Member", "id")),
             () => _ = new AddConstraint(table, key),

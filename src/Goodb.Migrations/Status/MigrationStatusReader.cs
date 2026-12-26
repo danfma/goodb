@@ -1,9 +1,8 @@
+using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
-using Goodb.Migrations.Authoring.Comparison;
-using Goodb.Migrations.Authoring.Planning;
-using Goodb.Migrations.Translation;
-using Goodb.SourceGeneration.Parsing;
+using Goodb.Migrations.Authoring;
+using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Status;
@@ -13,7 +12,7 @@ namespace Goodb.Migrations.Status;
 /// nothing, so it answers while an <c>apply</c> runs, with what is committed (031, "Commands").
 /// </summary>
 internal sealed class MigrationStatusReader(
-    TranslatedDirectory directory,
+    ReadableDirectory directory,
     IMigrationDatabase database,
     HistorySchema? historySchema = null
 )
@@ -21,26 +20,60 @@ internal sealed class MigrationStatusReader(
     private readonly HistorySchema _historySchema = historySchema ?? HistorySchema.Default;
 
     /// <param name="dataSource">The database, or null to look at the files alone.</param>
-    /// <param name="project">The schema of the project, or null when there is none to compare.</param>
+    /// <param name="project">The schema files of the project, or null when there are none to compare.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public async ValueTask<MigrationStatus> ReadAsync(
         IDataSource? dataSource,
-        IReadOnlyList<SchemaModel>? project,
+        IReadOnlyList<SchemaSource>? project,
         CancellationToken cancellationToken = default
     )
     {
-        var final = directory.InFileOrder.Replay.Final;
-
-        var ofFiles = new MigrationStatus
-        {
-            Kept = KeptOf(final),
-            Drift = project is null ? [] : DriftOf(final, project),
-            IsDriftLookedAt = project is not null,
-        };
+        var ofFiles = OfFiles(project);
 
         return dataSource is null
             ? ofFiles
             : await WithDatabaseAsync(ofFiles, dataSource, cancellationToken).ConfigureAwait(false);
+    }
+
+    // What 'create' would write itself, so that there is drift exactly when it would write something.
+    private MigrationStatus OfFiles(IReadOnlyList<SchemaSource>? project)
+    {
+        var status = new MigrationStatus { Kept = KeptOf(directory.Replayed.Final) };
+
+        if (project is null)
+        {
+            return status;
+        }
+
+        var proposal = MigrationProposal.Of(
+            directory.Given,
+            new MigrationRequest(project, FreeName())
+        );
+
+        var isLookedAt = !proposal.Diagnostics.Any(x => x.IsError);
+
+        return status with
+        {
+            Drift = proposal.File is { } file
+                ? file.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                : [],
+            IsDriftLookedAt = isLookedAt,
+            ProjectProblems = isLookedAt ? [] : proposal.Diagnostics,
+        };
+    }
+
+    // A name that no migration has: who asks for the status chose none that could clash.
+    private string FreeName()
+    {
+        var taken = directory.Files.Select(x => x.FileName.Name.Value).ToHashSet();
+        var name = "status";
+
+        while (taken.Contains(name))
+        {
+            name += "_";
+        }
+
+        return name;
     }
 
     private async ValueTask<MigrationStatus> WithDatabaseAsync(
@@ -66,9 +99,10 @@ internal sealed class MigrationStatusReader(
             return looked with { Divergences = [reading.Refusal] };
         }
 
-        var sequence = directory.Sequence;
+        var prepared = PreparedDirectory.Of(directory, database);
+        var sequence = prepared.Sequence;
         var recorded = reading.Records.Select(x => x.Name).ToHashSet();
-        var disagreements = MigrationApplier.Disagreements(sequence, reading.Records).ToList();
+        var disagreements = HistoryAgreement.Disagreements(sequence, reading.Records).ToList();
 
         var lacking = sequence.Migrations.Where(x => !recorded.Contains(x.File.Name)).ToList();
         var pending = lacking.Select(x => x.File.Label).ToList();
@@ -87,7 +121,7 @@ internal sealed class MigrationStatusReader(
             return looked with { Pending = pending, Divergences = disagreements, Warnings = said };
         }
 
-        var plan = directory.PendingAfter(reading.Records);
+        var plan = prepared.PendingAfter(reading.Records);
 
         return looked with
         {
@@ -95,16 +129,6 @@ internal sealed class MigrationStatusReader(
             Divergences = plan.Refusal is null ? [] : [plan.Refusal],
             Warnings = [.. plan.Warnings, .. said],
         };
-    }
-
-    // The planner of 'create' itself, so that there is drift exactly when it would write something.
-    private string[] DriftOf(SchemaState final, IReadOnlyList<SchemaModel> project)
-    {
-        var convention = directory.Convention;
-
-        var plan = MigrationPlanner.Plan(final, SchemaShape.Of(project, convention), convention);
-
-        return plan.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private static IReadOnlyList<string> KeptOf(SchemaState state) =>

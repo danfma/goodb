@@ -116,23 +116,22 @@ internal sealed partial class Chain : IDisposable
 
         var isLeftOut = ChainPerson.Complete(_directory, file, await KeysAsync(rows, _state));
 
-        var read = TranslatedDirectory.From(
-            new MigrationDirectory(_directory).Read(),
-            PostgreSqlMigrationDatabase.Instance.Changes
-        );
+        var read = ReadableDirectory.From(new MigrationDirectory(_directory).Read());
 
-        if (read.Directory is not { Undecided: null } directory)
+        if (read.Directory is not { IsUndecided: false } readable)
         {
             var problems = string.Join(" | ", read.Diagnostics.Select(x => x.Message));
 
             return Failed($"not read: {problems}");
         }
 
+        var directory = PreparedDirectory.Of(readable, PostgreSqlMigrationDatabase.Instance);
+
         var report = await new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
             source,
             "1"
-        ).ApplyAsync(directory.Sequence, allowDestructive: true);
+        ).ApplyAsync(directory, allowDestructive: true);
 
         if (report.Refusal is { } refusal)
         {
