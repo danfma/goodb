@@ -279,7 +279,8 @@ goodb migration status --check
 
 Without a connection it looks at the files and, when there is a project, for drift. It ends with 1 when something diverged,
 and with `--check` also when something is pending or drifts, or when drift could not be looked at. `status` only reads: it
-takes no lock and creates no table, so it answers while an `apply` runs. It compares the history with the files, not the
+takes no lock and creates no table, so it answers while an `apply` runs. Nor does it create a SQLite file that is not
+there: it warns, and says that everything is pending. It compares the history with the files, not the
 tables with the files, so what `sql` or a hand changed goes unseen.
 
 When there is no `--project` and the current folder does not hold exactly one project, `status` still works, and says

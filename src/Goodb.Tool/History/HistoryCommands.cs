@@ -181,7 +181,7 @@ internal static class HistoryCommands
             ).ReadAsync(dataSource: null, sources, cancellationToken);
         }
 
-        await using var target = DatabaseTarget.Of(given);
+        await using var target = DatabaseTarget.ForReading(given);
 
         return await new MigrationStatusReader(directory, target.Database, schema).ReadAsync(
             target.DataSource,
