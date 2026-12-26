@@ -162,11 +162,11 @@ public sealed class AliasReadingTests
     // The text to write names the alias, and holds only what the type behind it takes.
     [Test]
     [Arguments(
-        "scalar Code extending Text @max_length(3);",
+        "scalar Code extending Text { constraint max_length(3); }",
         "'scalar Code extending Text @max_length(3);'"
     )]
     [Arguments(
-        "entity E { id: Int @primary; code: Text @max_length(3); }",
+        "entity E { id: Int @primary; code: Text { constraint max_length(3); } }",
         "'code: Text @max_length(3);'"
     )]
     [Arguments(
@@ -192,7 +192,7 @@ public sealed class AliasReadingTests
     {
         var schema = SchemaReader.Read(
             "schema/app.goql",
-            "module app; alias Whole = Int; scalar Code extending Whole @max_length(3);",
+            "module app; alias Whole = Int; scalar Code extending Whole { constraint max_length(3); }",
             NamingConvention.SnakeCase
         );
 

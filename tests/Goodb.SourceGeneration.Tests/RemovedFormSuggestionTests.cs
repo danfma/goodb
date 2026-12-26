@@ -7,11 +7,11 @@ namespace Goodb.SourceGeneration.Tests;
 /// <summary>An old form is replaced only by annotations that exist.</summary>
 public sealed class RemovedFormSuggestionTests
 {
-    private const string Id = "@primary id: Int;";
+    private const string Id = "id: Int @primary;";
 
     [Test]
-    [Arguments("@primary id: Int db;")]
-    [Arguments("@primary id: Int db();")]
+    [Arguments("id: Int @primary db;")]
+    [Arguments("id: Int @primary db();")]
     public async Task A_removed_db_without_a_name_suggests_no_annotation_that_does_not_exist(
         string member
     )
@@ -19,7 +19,7 @@ public sealed class RemovedFormSuggestionTests
         var diagnostics = Filled.Diagnostics($"module d; entity E {{ {member} }}");
 
         await Assert.That(diagnostics.Single()).StartsWith("ORM105 ");
-        await Assert.That(diagnostics.Single()).Contains("'@primary id: Int;'");
+        await Assert.That(diagnostics.Single()).Contains("'id: Int @primary;'");
         await Assert.That(diagnostics.Single()).DoesNotContain("@db");
         await Assert.That(diagnostics.Single()).DoesNotContain("no annotation");
     }
@@ -104,7 +104,7 @@ public sealed class RemovedFormSuggestionTests
         var diagnostics = Filled.Diagnostics("module d; entity E { id: Int primary primary; }");
         var removed = diagnostics.Single(x => x.StartsWith("ORM105 ", StringComparison.Ordinal));
 
-        await Assert.That(removed).Contains("'@primary id: Int;'");
+        await Assert.That(removed).Contains("'id: Int @primary;'");
     }
 
     // A scalar is told why as a member is, and names nothing that is not there.
@@ -194,8 +194,8 @@ public sealed class RemovedFormSuggestionTests
 
     // A key is written without arguments, so what stood in them is not judged, whatever the type of the member.
     [Test]
-    [Arguments("id: Uuid { constraint primary(1); }", "'@primary id: Uuid;'")]
-    [Arguments("id: Date { constraint unique(1); }", "'@unique id: Date;'")]
+    [Arguments("id: Uuid { constraint primary(1); }", "'id: Uuid @primary;'")]
+    [Arguments("id: Date { constraint unique(1); }", "'id: Date @unique;'")]
     public async Task The_arguments_of_an_old_key_do_not_take_its_suggestion_away(
         string member,
         string newText
@@ -232,7 +232,7 @@ public sealed class RemovedFormSuggestionTests
     [Test]
     [Arguments("a: Int; constraint check (a > 1);", "'@check(a > 1)' before 'entity E'")]
     [Arguments("a: Int; o: F; constraint unique on (a, o);", "'@unique(a, o)' before 'entity E'")]
-    [Arguments("a: Int { constraint check (a > 1); }", "'@check(a > 1) a: Int;'")]
+    [Arguments("a: Int { constraint check (a > 1); }", "'a: Int @check(a > 1);'")]
     public async Task What_the_entity_takes_is_suggested(string members, string newText)
     {
         var diagnostics = Filled.Diagnostics(

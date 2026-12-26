@@ -235,21 +235,21 @@ public sealed class AnnotationTests
     }
 
     [Test]
-    [Arguments("id: Int @primary;", "'id: Int @primary;'")]
+    [Arguments("id: Int { constraint primary; }", "'id: Int @primary;'")]
     [Arguments(
-        "id: Int @primary @column(\"k\");",
+        "id: Int { constraint primary; annotation column(\"k\"); }",
         "'id: Int @primary @column(\"k\");'"
     )]
     [Arguments(
-        "id: Int @primary; n: String? @max_length(5, name: \"n_len\");",
+        "id: Int @primary; n: String? { constraint max_length(value = 5) as n_len; }",
         "'n: String? @max_length(5, name: \"n_len\");'"
     )]
     [Arguments(
-        "id: Int @primary; n: Int @range(1, 9);",
+        "id: Int @primary; n: Int { constraint range(max = 9, min = 1); }",
         "'n: Int @range(1, 9);'"
     )]
     [Arguments(
-        "id: Int @primary; n: Int @check(n > 0 && n < 9);",
+        "id: Int @primary; n: Int { constraint check (n > 0 && n < 9); }",
         "'n: Int @check(n > 0 && n < 9);'"
     )]
     [Arguments("id: Int primary;", "'id: Int @primary;'")]
@@ -265,32 +265,32 @@ public sealed class AnnotationTests
         "'@primary(a, b, name: \"k\")' before 'entity E'"
     )]
     [Arguments("constraint check (a < b) as o;", "'@check(a < b, name: \"o\")' before 'entity E'")]
-    [Arguments("constraint min(0) on (a);", "'@min(0)' before the member")]
+    [Arguments("constraint min(0) on (a);", "'@min(0)' after the type of the member")]
     public async Task An_old_constraint_of_an_entity_shows_the_new_text(
         string statement,
         string newText
     ) => await Refused($"entity E {{ a: Int; b: Int; {statement} }}", "ORM105", newText);
 
     [Test]
-    [Arguments("@table(\"t\") entity E { id: Int @primary; }", "'@table(\"t\")' before 'entity E'")]
+    [Arguments("entity E db(\"t\") { id: Int @primary; }", "'@table(\"t\")' before 'entity E'")]
     [Arguments(
-        "@table(\"t\", schema: \"s\") entity E { id: Int @primary; }",
+        "entity E db(\"s\", \"t\") { id: Int @primary; }",
         "'@table(\"t\", schema: \"s\")' before 'entity E'"
     )]
     [Arguments(
-        "scalar S extending Int @min(0);",
+        "scalar S extending Int { constraint min(0); }",
         "'scalar S extending Int @min(0);'"
     )]
-    [Arguments("scalar S extending Int;", "'scalar S extending Int;'")]
+    [Arguments("scalar S extending Int { }", "'scalar S extending Int;'")]
     public async Task An_old_declaration_shows_the_new_text(string declaration, string newText) =>
         await Refused(declaration, "ORM105", newText);
 
     // Neither takes what stood in the old form, so the text to write leaves it out: it would be refused.
     [Test]
-    [Arguments("abstract entity E { id: Int; }", "'abstract entity E'")]
-    [Arguments("abstract entity E { id: Int; }", "'abstract entity E'")]
+    [Arguments("abstract entity E db(\"t\") { id: Int; }", "'abstract entity E'")]
+    [Arguments("abstract entity E db(\"s\", \"t\") { id: Int; }", "'abstract entity E'")]
     [Arguments(
-        "scalar S extending Int @min(0);",
+        "scalar S extending Int { constraint min(0); annotation column(\"c\"); }",
         "'scalar S extending Int @min(0);', without '@column(\"c\")', which a scalar does not take"
     )]
     [Arguments(
@@ -333,7 +333,7 @@ public sealed class AnnotationTests
     [Test]
     public async Task An_old_module_shows_the_new_text()
     {
-        var diagnostics = Run("module app @schema(\"s\");\nentity E { id: Int @primary; }").Diagnostics;
+        var diagnostics = Run("module app db(\"s\");\nentity E { id: Int @primary; }").Diagnostics;
 
         await Assert.That(diagnostics.Select(x => x.Id)).IsEquivalentTo(["ORM105"]);
         await Assert.That(Message(diagnostics[0])).Contains("'module app @schema(\"s\");'");
@@ -344,19 +344,19 @@ public sealed class AnnotationTests
     {
         var diagnostics = Run(
             """
-            module app @schema("s");
+            module app db("s");
 
-            scalar Code extending String @max_length(3);
-
-            @table("owners")
-            @check(code != "")
-            entity Owner {
-              id: Int @primary;
-              code: Code @unique(name: "owner_code") @column("cd");
+            scalar Code extending String {
+              constraint max_length(3);
             }
 
-            @unique(owner, id)
-            entity Pet { id: Int @primary; owner: Owner @column("o"); }
+            entity Owner db("owners") {
+              id: Int { constraint primary; }
+              code: Code { constraint unique as owner_code; annotation column("cd"); }
+              constraint check (code != "");
+            }
+
+            entity Pet { id: Int primary; owner: Owner { annotation column("o"); } constraint unique on (owner, id); }
 
             query pets() { from p in Pet order by p.id select p }
 
@@ -429,7 +429,7 @@ public sealed class AnnotationTests
         await Refused(Entity("a: Int @column(\"\");"), "ORM109", "empty");
 
     [Test]
-    [Arguments("id: Int @primary;", "'id: Int @primary;'")]
+    [Arguments("id: Int { constraint primary; annotation column(\"\"); }", "'id: Int @primary;'")]
     [Arguments("id: Int db(\"\");", "'id: Int;'")]
     public async Task An_old_empty_column_name_had_no_effect(string member, string newText) =>
         await Refused($"entity E {{ {member} }}", "ORM105", newText);

@@ -211,7 +211,7 @@ public sealed class MigrationGrammarTests
     {
         var file = Parse("create entity A { x: Int @column(\"a\") @column(\"b\"); }");
 
-        await Assert.That(Places(file)).IsEqualTo("ORM107(1,33)");
+        await Assert.That(Places(file)).IsEqualTo("ORM107(1,40)");
     }
 
     // Every word of the language is contextual.
