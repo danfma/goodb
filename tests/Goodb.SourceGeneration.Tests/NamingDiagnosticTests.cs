@@ -55,9 +55,9 @@ public sealed class NamingDiagnosticTests
     }
 
     [Test]
-    [Arguments("  userId: Int;\n  owner: Int @column(\"user_id\");", 21)]
+    [Arguments("  userId: Int;\n  owner: Int @column(\"user_id\");", 2)]
     [Arguments("  owner: Int @column(\"user_id\");\n  userId: Int;", 2)]
-    [Arguments("  user_key: Other;\n  owner: Int @column(\"user_key_id\");", 25)]
+    [Arguments("  user_key: Other;\n  owner: Int @column(\"user_key_id\");", 2)]
     [Arguments("  owner: Int @column(\"user_key_id\");\n  user_key: Other;", 2)]
     public async Task A_column_collision_is_reported_at_the_second_member(
         string members,

@@ -131,7 +131,7 @@ public sealed class CollectionOwnerTests
     public async Task The_options_already_written_stay_where_an_annotation_was()
     {
         var diagnostics = Filled.Diagnostics(
-            Schema("written: List<Post>(order: id, owner: writer);"),
+            Schema("@order_by(id) written: List<Post>(owner: writer);"),
             Query
         );
 

@@ -10,7 +10,7 @@ public sealed class RemovedCollectionAnnotationTests
     private const string Line = """
         @unique(order, code)
         entity Line {
-          @primary id: Long;
+          id: Long @primary;
           order: Order;
           group: Int;
           position: Int;
@@ -86,5 +86,5 @@ public sealed class RemovedCollectionAnnotationTests
     }
 
     private static string[] Of(string member) =>
-        Filled.Diagnostics($"module app;\nentity Order {{ @primary id: Long; {member} }}\n{Line}");
+        Filled.Diagnostics($"module app;\nentity Order {{ id: Long @primary; {member} }}\n{Line}");
 }

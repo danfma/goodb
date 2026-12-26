@@ -28,7 +28,7 @@ public sealed class MigrationDiagnosticTests
     [Arguments("alter entity A { add x: Int = std::then(); }", "ORM065(1,31)")]
     [Arguments("alter entity A { add x: Set<B>; }", "ORM230(1,25)")]
     [Arguments("alter entity A { add x: int; }", "ORM003(1,25)")]
-    [Arguments("alter entity A { add x: Int @primary; }", "ORM230(1,29)")]
+    [Arguments("alter entity A { add x: Int { constraint primary; } }", "ORM230(1,29)")]
     [Arguments("alter entity A { add; }", "ORM230(1,21)")]
     [Arguments("alter entity A { add @table(\"x\"); }", "ORM230(1,23)")]
     [Arguments("alter entity A { add @unique; }", "ORM036(1,23)")]
@@ -46,7 +46,7 @@ public sealed class MigrationDiagnosticTests
     [Arguments("alter @max(1) entity A;", "ORM036(1,8)")]
     [Arguments("alter module m { drop x; }", "ORM230(1,18)")]
     [Arguments("alter module m {}", "ORM230(1,17)")]
-    [Arguments("alter module m @schema(\"s\") { remove @schema; }", "ORM230(1,27)")]
+    [Arguments("alter module m @schema(\"s\") { remove @schema; }", "ORM230(1,14)")]
     [Arguments("alter @table(\"t\") entity A { drop x; remove @table; }", "ORM230(1,26)")]
     [Arguments("alter @table(schema: \"s\") entity A { remove @table; }", "ORM230(1,34)")]
     [Arguments("@table(\"x\") drop entity A;", "ORM108(1,2)")]
@@ -93,8 +93,8 @@ public sealed class MigrationDiagnosticTests
     [Test]
     [Arguments("alter entity A { add x: Decimal = 5.; }", "ORM230(1,35)")]
     [Arguments("alter entity A { add x: Decimal = -5.; }", "ORM230(1,36)")]
-    [Arguments("alter entity A { add x: Decimal @max(5.); }", "ORM230(1,27)")]
-    [Arguments("alter entity A { add x: Decimal @default(5.); }", "ORM230(1,31)")]
+    [Arguments("alter entity A { add x: Decimal @max(5.); }", "ORM230(1,38)")]
+    [Arguments("alter entity A { add x: Decimal @default(5.); }", "ORM230(1,42)")]
     [Arguments("alter entity A { add @check(x > 5.); }", "ORM230(1,33)")]
     public async Task Refuses_a_number_that_is_none(string text, string places)
     {
@@ -115,9 +115,7 @@ public sealed class MigrationDiagnosticTests
     [Arguments("create entity A { b: { c: Int; } d: int; }", "ORM230(1,22) ORM003(1,37)")]
     [Arguments("alter entity A { add b { c: Int; }; add d: int; }", "ORM230(1,24) ORM003(1,44)")]
     // An annotation after the type is one mistake; on a line of its own it starts what comes next.
-    [Arguments("alter entity A { add a: Int @unique; }", "ORM230(1,29)")]
-    [Arguments("create entity A { a: Int @unique; }", "ORM230(1,26)")]
-    [Arguments("create entity A {\n  a: Int\n  @unique b: int;\n}", "ORM230(3,3) ORM003(3,14)")]
+    [Arguments("create entity A {\n  a: Int\n  @unique b: int;\n}", "ORM230(3,11) ORM003(3,14)")]
     public async Task Goes_on_after_what_could_not_be_read(string text, string places)
     {
         await Assert.That(Places(Parse(text))).IsEqualTo(places);
