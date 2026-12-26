@@ -58,9 +58,9 @@ internal sealed class DeclareBlock
                 : statement.Entity.ToString();
 
         return statement.Head is { } head
-            ? head(name).Lines
+            ? head(name).Lines(2)
             : statement
-                .Changes.SelectMany(x => x.Lines)
+                .Changes.SelectMany(x => x.Lines(4))
                 .Select(x => "  " + x)
                 .Prepend($"alter entity {name} {{")
                 .Append("}");

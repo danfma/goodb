@@ -50,7 +50,7 @@ internal static class DeclarationText
     /// <param name="hasDefault">
     /// Whether what gives its column a default is written: <c>@default</c>, and <c>@concurrency</c>, whose default is 0.
     /// </param>
-    public static string Member(
+    public static MemberText Member(
         EntityModel entity,
         string member,
         bool? isNullable = null,
@@ -59,20 +59,20 @@ internal static class DeclarationText
     {
         if (entity.References.FirstOrDefault(x => x.Name == member) is { } reference)
         {
-            var column = reference.NameOverride is { } named
-                ? $"@column({GoodbqlText.Quoted(named)}) "
-                : string.Empty;
+            IReadOnlyList<string> column = reference.NameOverride is { } named
+                ? [$"@column({GoodbqlText.Quoted(named)})"]
+                : [];
 
             var optional = isNullable ?? !reference.IsRequired;
 
-            return $"{column}{member}: {reference.TargetEntity}{Mark(optional)}";
+            return new MemberText($"{member}: {reference.TargetEntity}{Mark(optional)}", column);
         }
 
         var property = entity.Properties.First(x => x.Name == member);
         var annotations = Annotations(entity, property, hasDefault);
         var type = property.DslType + Mark(isNullable ?? property.IsNullable);
 
-        return string.Join(" ", annotations.Append($"{member}: {type}"));
+        return new MemberText($"{member}: {type}", annotations);
     }
 
     private static List<string> Annotations(

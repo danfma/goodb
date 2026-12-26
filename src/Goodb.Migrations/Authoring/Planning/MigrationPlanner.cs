@@ -140,11 +140,11 @@ internal sealed class MigrationPlanner
         if (!_replayed.IsKeptModule(module.Name))
         {
             var schema = DeclarationText.Schema(module.Annotated);
-            var annotated = schema is null ? string.Empty : schema + " ";
+            var annotated = schema is null ? string.Empty : " " + schema;
 
             _migration.CreateModule(
                 module.Name,
-                new ChangeLine($"create {annotated}module {module.Name};")
+                new ChangeLine($"create module {module.Name}{annotated};")
             );
 
             return;
@@ -160,7 +160,7 @@ internal sealed class MigrationPlanner
 
     private static string Moving(ModuleShape module) =>
         DeclarationText.Schema(module.Annotated) is { } schema
-            ? $"alter {schema} module {module.Name};"
+            ? $"alter module {module.Name} {schema};"
             : $"alter module {module.Name} {{ remove @schema; }}";
 
     // The name of the table is a statement of its own, before anything that derives a name from it.
@@ -187,9 +187,9 @@ internal sealed class MigrationPlanner
             entity.Module,
             string.Join(" ", annotations.Prepend("create").Append($"entity {entity.Name}")),
             [
-                .. entity.Members.Select(x => new ChangeLine(
-                    DeclarationText.Member(model, x.Name) + ";"
-                )),
+                .. entity.Members.Select(x =>
+                    ChangeLine.Writing(null, DeclarationText.Member(model, x.Name))
+                ),
             ]
         );
     }
