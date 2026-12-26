@@ -573,3 +573,20 @@ entity Draft {
       (identifier)
       (type_expression
         (primitive_type)))))
+
+==================
+An annotation of one database
+==================
+
+entity E { id: Int @postgres::primary @sqlite::column("c"); }
+
+---
+
+(source_file
+  (entity_definition
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression (primitive_type))
+      (annotation (dialect) (identifier))
+      (annotation (dialect) (identifier) (argument_list (argument (expression (string_literal))))))))
