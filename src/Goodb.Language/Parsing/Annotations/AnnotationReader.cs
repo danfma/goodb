@@ -13,30 +13,38 @@ internal static class AnnotationReader
 
         while (StartsAnnotation(tokens.Current))
         {
-            var at = tokens.Advance();
-
-            // '@name' is one token; '@' alone has no name, whatever comes after it.
-            if (at.Kind == TokenKind.Parameter)
-            {
-                Add(annotations, ReadNamed(tokens, at, NameOf(at)));
-
-                continue;
-            }
-
-            tokens.Report(
-                DiagnosticDescriptors.SyntaxError,
-                tokens.LocationOf(at),
-                "expected the name of an annotation right after '@'"
-            );
-
-            // Read all the same when it is surely one, so that the space is the only thing reported.
-            if (NamesAnnotation(tokens))
-            {
-                Add(annotations, ReadNamed(tokens, at, tokens.Advance()));
-            }
+            ReadNext(tokens, annotations);
         }
 
         return annotations;
+    }
+
+    /// <summary>
+    /// Reads the one that starts here into <paramref name="annotations"/>, which what names none is not added to.
+    /// </summary>
+    public static void ReadNext(TokenStream tokens, List<Annotation> annotations)
+    {
+        var at = tokens.Advance();
+
+        // '@name' is one token; '@' alone has no name, whatever comes after it.
+        if (at.Kind == TokenKind.Parameter)
+        {
+            Add(annotations, ReadNamed(tokens, at, NameOf(at)));
+
+            return;
+        }
+
+        tokens.Report(
+            DiagnosticDescriptors.SyntaxError,
+            tokens.LocationOf(at),
+            "expected the name of an annotation right after '@'"
+        );
+
+        // Read all the same when it is surely one, so that the space is the only thing reported.
+        if (NamesAnnotation(tokens))
+        {
+            Add(annotations, ReadNamed(tokens, at, tokens.Advance()));
+        }
     }
 
     /// <summary>
@@ -185,7 +193,7 @@ internal static class AnnotationReader
         return new AnnotationArgument(name, value.Text, kind);
     }
 
-    private static bool StartsAnnotation(Token token) =>
+    public static bool StartsAnnotation(Token token) =>
         token.Kind == TokenKind.Parameter || token is { Kind: TokenKind.Unknown, Text: "@" };
 
     private static bool NamesAnnotation(TokenStream tokens) =>

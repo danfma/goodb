@@ -348,29 +348,11 @@ internal sealed partial class UnitParser
     }
 
     // Those after the name of a module (038), which the SchemaParser reads. Where the ';' is missing, those that are not on
-    // the line of the name are left, for they are of what follows.
-    private void SkipModuleAnnotations()
-    {
-        var start = _pos;
-        var line = _tokens[_pos - 1].Line;
-        SkipAnnotations();
-
-        if (Current.Kind == TokenKind.Semicolon)
-        {
-            return;
-        }
-
-        var end = start;
-
-        while (
-            end < _pos && !(_written[end].Kind == TokenKind.Parameter && _written[end].Line != line)
-        )
-        {
-            end++;
-        }
-
-        _pos = end;
-    }
+    // the line of the name are read again, as what may be of what follows.
+    private void SkipModuleAnnotations() =>
+        _pos = LineAnnotations
+            .ReadFollowing(new TokenStream(_filePath, _written, _pos, []))
+            .MissingSemicolonAt;
 
     // group := 'group' snake_name '{' (query | mutation)* '}'   — one level (022).
     private void ParseGroup(List<QueryModel> queries, List<CommandModel> commands)
