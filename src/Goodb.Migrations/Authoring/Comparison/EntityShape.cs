@@ -19,13 +19,15 @@ namespace Goodb.Migrations.Authoring.Comparison;
 /// <param name="SqliteTable">The name of the table on SQLite.</param>
 /// <param name="Members">The members that have a column.</param>
 /// <param name="Constraints">Every constraint that the table is created with, its key included.</param>
+/// <param name="Targets">What the columns of its references were read from.</param>
 internal sealed record EntityShape(
     string Module,
     EntityModel Model,
     TableRef Table,
     string SqliteTable,
     IReadOnlyList<MemberShape> Members,
-    IReadOnlyList<ComparedConstraint> Constraints
+    IReadOnlyList<ComparedConstraint> Constraints,
+    ReferenceTargets Targets
 )
 {
     public string Name => Model.Name;
@@ -35,6 +37,9 @@ internal sealed record EntityShape(
     /// <summary>The members of the primary key, in its order; none without a key.</summary>
     public IReadOnlyList<string> Key =>
         Constraints.FirstOrDefault(x => x.Role == ConstraintRole.PrimaryKey)?.Members ?? [];
+
+    /// <summary>The type of the key when it is of one member, which a reference of one column takes; else null.</summary>
+    public string? SingleKeyType => Key.Count == 1 ? Member(Key[0])!.Type : null;
 
     /// <summary>The constraints that no member restates: those of several members, and the checks of the entity.</summary>
     public IEnumerable<ComparedConstraint> ConstraintsOfTheEntity =>
@@ -75,7 +80,19 @@ internal sealed record MemberShape(
     string? Default,
     bool IsGenerated,
     bool IsConcurrency
-);
+)
+{
+    /// <summary>
+    /// The columns of a reference to a key of several, each with the part that it holds, of which <see cref="Column"/>
+    /// is the first; empty for a member of one column.
+    /// </summary>
+    public EquatableArray<KeptPart> Parts { get; init; } = new([]);
+
+    /// <summary>The parts that members of the owner hold, as they are written; none for most references.</summary>
+    public EquatableArray<string> Shared { get; init; } = new([]);
+
+    public IEnumerable<string> Columns => Parts.Count == 0 ? [Column] : Parts.Select(x => x.Column);
+}
 
 internal enum ConstraintRole
 {

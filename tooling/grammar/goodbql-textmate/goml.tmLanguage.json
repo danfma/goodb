@@ -708,10 +708,41 @@
         }
       ]
     },
+    "collection-options": {
+      "comment": "What a reference shares with its owner, in parentheses after its type (040).",
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "match": "(?<=[A-Za-z0-9_]\\s)\\s*desc\\b",
+          "name": "keyword.control.goodbql"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
+          "name": "variable.other.property.goodbql"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
+    },
     "member-type": {
       "begin": ":(?!:)",
       "end": ";|(?=[}@])|(?=\\b[A-Za-z_][A-Za-z0-9_]*\\s*:(?!:))",
       "patterns": [
+        {
+          "include": "#collection-options"
+        },
         {
           "include": "#comment"
         },

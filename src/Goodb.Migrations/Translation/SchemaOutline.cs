@@ -57,7 +57,7 @@ internal static class SchemaOutline
 
         yield return $"entity {entity}, table {table.Table.Schema}.{table.Table.Name}";
 
-        foreach (var (member, column) in table.Columns)
+        foreach (var (member, column, _) in table.Columns)
         {
             var optionality = column.NotNull ? "required" : "optional";
 
@@ -72,7 +72,9 @@ internal static class SchemaOutline
 
         foreach (var key in table.ForeignKeys)
         {
-            var (name, column, target, referenced) = key.Definition;
+            var (name, pairs, target) = key.Definition;
+            var column = string.Join(", ", pairs.Select(x => x.Column));
+            var referenced = string.Join(", ", pairs.Select(x => x.Referenced));
 
             yield return $"foreign key of {entity}: {name}, {column} to {target.Schema}.{target.Name}.{referenced}";
         }

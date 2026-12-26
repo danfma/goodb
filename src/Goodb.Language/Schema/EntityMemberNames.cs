@@ -17,16 +17,18 @@ internal static class EntityMemberNames
     /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
         IEnumerable<EntityModel> entities,
+        ReferenceTargets targets,
         NamingConvention convention
     ) =>
         InheritedProblems.ToldOnce(
             entities,
-            x => Problems(x, convention, $"a member of entity '{x.Name}'"),
-            x => Problems(x, convention, "a member")
+            x => Problems(x, targets, convention, $"a member of entity '{x.Name}'"),
+            x => Problems(x, targets, convention, "a member")
         );
 
     private static IEnumerable<DiagnosticInfo> Problems(
         EntityModel entity,
+        ReferenceTargets targets,
         NamingConvention convention,
         string description
     )
@@ -36,17 +38,48 @@ internal static class EntityMemberNames
 
         var keys = EntityColumns
             .ToOne(entity)
-            .Select(x => Declared(x, EntityColumns.ForeignKeyProperty(x), convention));
+            .SelectMany(x =>
+            {
+                var columns = targets.ColumnsOf(entity, x, convention).Own();
+
+                return columns.Select(part =>
+                    Declared(x, part.Property, columns.Count == 1, convention)
+                );
+            })
+            .ToList();
 
         var references = entity.References.Select(x =>
-            Declared(x, Naming.ToPascalCase(x.Name), convention)
+            Declared(x, Naming.ToPascalCase(x.Name), isOneColumn: true, convention)
         );
 
         // A property is in both kinds of type, so what is wrong with it is found twice.
         return GeneratedName
             .Check(type, properties.Concat(keys))
             .Concat(GeneratedName.Check(type, properties.Concat(references)))
+            .Concat(NamedAsTheKeyType(entity, properties.Concat(keys), description))
             .Distinct();
+    }
+
+    // A part of a composite key is a member of the type of the key too, whose name it cannot have (040).
+    private static IEnumerable<DiagnosticInfo> NamedAsTheKeyType(
+        EntityModel entity,
+        IEnumerable<DeclaredMember> members,
+        string description
+    )
+    {
+        var key = EntityColumns.KeyMemberNames(entity);
+
+        if (key.Count < 2)
+        {
+            return [];
+        }
+
+        var type = new GeneratedType(EntityKeyProperties.TypeName(entity.Name), description);
+
+        return GeneratedName.Check(
+            type,
+            members.Where(x => x.CSharpName == type.Name && key.Contains(x.Authored))
+        );
     }
 
     private static DeclaredMember Declared(PropertyModel property, NamingConvention convention) =>
@@ -60,13 +93,14 @@ internal static class EntityMemberNames
     private static DeclaredMember Declared(
         ReferenceModel reference,
         string csharpName,
+        bool isOneColumn,
         NamingConvention convention
     ) =>
         new(
             reference.Name,
             csharpName,
             reference.NameLocation,
-            reference.Kind == ReferenceKind.Ref
+            reference.Kind == ReferenceKind.Ref && isOneColumn
                 ? KeepingColumn(EntityColumns.ForeignKeyColumn(reference, convention))
                 : "rename it"
         );

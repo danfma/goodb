@@ -16,39 +16,79 @@ internal static class MemberDeclarations
         entity.Properties.Any(x => x.Name == member)
         || entity.References.Any(x => x.Name == member);
 
-    /// <summary>The column of a member that the entity has.</summary>
-    public static string ColumnOf(
+    /// <summary>The columns of a member that the entity has: several for a reference to a key of several.</summary>
+    public static IReadOnlyList<string> ColumnsOf(
         this EntityModel entity,
         string member,
+        ReferenceTargets targets,
         NamingConvention convention
     ) =>
         entity.Properties.FirstOrDefault(x => x.Name == member) is { } property
-            ? EntityColumns.ValueColumn(property, convention)
-            : EntityColumns.ForeignKeyColumn(
-                entity.References.First(x => x.Name == member),
-                convention
-            );
+            ? [EntityColumns.ValueColumn(property, convention)]
+            :
+            [
+                .. targets
+                    .ColumnsOf(entity, entity.References.First(x => x.Name == member), convention)
+                    .Own()
+                    .Select(x => x.Column),
+            ];
 
-    /// <summary>The column of every member, value or reference.</summary>
+    /// <summary>
+    /// The columns of a constraint over members: a reference stands for every column it is held by, those it shares
+    /// included, and a column that two of them bring is one. A name that is no member stands for itself.
+    /// </summary>
+    public static IReadOnlyList<string> ConstraintColumns(
+        this EntityModel entity,
+        IEnumerable<string> members,
+        ReferenceTargets targets,
+        NamingConvention convention
+    ) =>
+        [
+            .. members
+                .SelectMany(x =>
+                    entity.References.FirstOrDefault(r => r.Name == x) is { } reference
+                        ? targets
+                            .ColumnsOf(entity, reference, convention)
+                            .Select(column => column.Column)
+                    : entity.Has(x) ? entity.ColumnsOf(x, targets, convention)
+                    : [x]
+                )
+                .Distinct(),
+        ];
+
+    /// <summary>The columns of every member, value or reference.</summary>
     public static IEnumerable<(string Member, string Column)> ColumnsByMember(
         this EntityModel entity,
+        ReferenceTargets targets,
         NamingConvention convention
     ) =>
         entity
             .Properties.Select(x => (x.Name, EntityColumns.ValueColumn(x, convention)))
             .Concat(
-                entity.References.Select(x =>
-                    (x.Name, EntityColumns.ForeignKeyColumn(x, convention))
+                entity.References.SelectMany(
+                    x => targets.ColumnsOf(entity, x, convention).Own(),
+                    (x, column) => (x.Name, column.Column)
                 )
             );
 
-    /// <summary>The member whose column is that one on either database, if any.</summary>
-    public static string? MemberOfColumn(
+    /// <summary>The first member that has one of the columns, on either database, if any.</summary>
+    public static (string? Member, string? Column) HolderOf(
         this EntityModel entity,
-        string column,
+        IReadOnlyList<string> columns,
+        ReferenceTargets targets,
         NamingConvention convention
-    ) =>
-        entity.ColumnsByMember(convention).FirstOrDefault(x => IsSameName(x.Column, column)).Member;
+    )
+    {
+        foreach (var (member, column) in entity.ColumnsByMember(targets, convention))
+        {
+            if (columns.Any(x => IsSameName(x, column)))
+            {
+                return (member, column);
+            }
+        }
+
+        return (null, null);
+    }
 
     public static bool IsSameName(string one, string other) =>
         SqliteNameComparer.Instance.Equals(
@@ -127,6 +167,7 @@ internal static class MemberDeclarations
         this EntityModel entity,
         ConstraintModel constraint,
         PropertyModel? owner,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
@@ -144,9 +185,7 @@ internal static class MemberDeclarations
             return ConstraintNames.OfMember(constraint.Kind, table, column);
         }
 
-        var columns = constraint
-            .Targets.Select(x => entity.Has(x) ? entity.ColumnOf(x, convention) : x)
-            .ToList();
+        var columns = entity.ConstraintColumns(constraint.Targets, targets, convention);
 
         return ConstraintNames.OfEntity(constraint.Kind, table, columns);
     }
@@ -176,9 +215,47 @@ internal static class MemberDeclarations
                 ),
             ]),
             References = new EquatableArray<ReferenceModel>([
-                .. entity.References.Select(x => x.Name == from ? x with { Name = to } : x),
+                .. entity.References.Select(x =>
+                    x with
+                    {
+                        Name = x.Name == from ? to : x.Name,
+                        Shared = new EquatableArray<SharedPart>([
+                            .. x.Shared.Select(pair =>
+                                pair.Member == from ? pair with { Member = to } : pair
+                            ),
+                        ]),
+                    }
+                ),
             ]),
             Constraints = Renaming(entity.Constraints, from, to),
+        };
+
+    /// <summary>
+    /// The entity with a member of the target of <paramref name="reference"/> under another name, where the reference
+    /// names it (040).
+    /// </summary>
+    public static EntityModel WithPartRenamed(
+        this EntityModel entity,
+        string reference,
+        string from,
+        string to
+    ) =>
+        entity with
+        {
+            References = new EquatableArray<ReferenceModel>([
+                .. entity.References.Select(x =>
+                    x.Name != reference
+                        ? x
+                        : x with
+                        {
+                            Shared = new EquatableArray<SharedPart>([
+                                .. x.Shared.Select(pair =>
+                                    pair.Part == from ? pair with { Part = to } : pair
+                                ),
+                            ]),
+                        }
+                ),
+            ]),
         };
 
     private static EquatableArray<ConstraintModel> Renaming(

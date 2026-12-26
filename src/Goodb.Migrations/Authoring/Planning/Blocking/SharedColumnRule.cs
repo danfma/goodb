@@ -36,21 +36,27 @@ internal static class SharedColumnRule
     {
         var old = pair.Source.Member(member.Name);
 
-        if (old is not null && MemberDeclarations.IsSameName(old.Column, member.Column))
+        if (old is not null && Shares(old, member.Columns))
         {
             return null;
         }
 
         var live = pair.Source.Members.FirstOrDefault(x =>
             x.Name != member.Name
-            && MemberDeclarations.IsSameName(x.Column, member.Column)
+            && Shares(x, member.Columns)
             // Two members that stay and exchange their columns are renamed through a name aside.
             && (old is null || pair.Target.Member(x.Name) is null)
         );
 
         return live?.Name
             ?? pair.KeptColumns.FirstOrDefault(x =>
-                x.Member != member.Name && MemberDeclarations.IsSameName(x.Column, member.Column)
+                x.Member != member.Name && x.Parts.Any(part => IsAmong(part.Column, member.Columns))
             )?.Member;
     }
+
+    private static bool Shares(MemberShape holder, IEnumerable<string> columns) =>
+        holder.Columns.Any(x => IsAmong(x, columns));
+
+    private static bool IsAmong(string column, IEnumerable<string> columns) =>
+        columns.Any(x => MemberDeclarations.IsSameName(x, column));
 }

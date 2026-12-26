@@ -68,10 +68,16 @@ internal static class MutationPlanner
                 command,
                 root,
                 result,
-                CommandStatements.Of(command, root, convention, result, translated),
+                CommandStatements.Of(command, root, entities, convention, result, translated),
                 translated.Binds,
                 translated.Omitted
-            );
+            )
+            {
+                Key =
+                    result?.Kind == ReturningKind.Key
+                        ? EntityKeyProperties.Of(root.Model, entities.KeyOf(root, convention))
+                        : null,
+            };
         }
 
         var bindings = terminal
@@ -108,6 +114,11 @@ internal static class MutationPlanner
         if (command.Kind != CommandKind.Insert || command.Returning is not null)
         {
             return command.Returning;
+        }
+
+        if (root.HasCompositeKey)
+        {
+            return new ReturningShape(ReturningKind.Key, new EquatableArray<SelectedMember>([]));
         }
 
         // The check of the bindings refused one without a key.
@@ -173,10 +184,7 @@ internal static class MutationPlanner
                 scope
             );
 
-            var assignments = command
-                .Assignments.Select(translator.Translate)
-                .OfType<SqlAssignment>()
-                .ToList();
+            var assignments = command.Assignments.SelectMany(translator.Translate).ToList();
 
             var where = WriteFilter.Translate(command.Filters, scope, terminal.Parameters);
 
@@ -186,7 +194,14 @@ internal static class MutationPlanner
             var omitted = InsertOmissions.Of(command, root.Model, entities.PositionsOf(root));
 
             var positions = SchemaFill
-                .OfPositions(omitted, root, entities, convention, assignments)
+                // A member that the schema fills may be one that the owner of the row shares.
+                .OfPositions(
+                    omitted,
+                    root,
+                    entities,
+                    convention,
+                    [.. assignments, .. SchemaFill.OfInsert(omitted, convention)]
+                )
                 .ToList();
 
             var translated = new TranslatedCommand(
@@ -252,7 +267,7 @@ internal static class MutationPlanner
 
         var translator = new AssignmentTranslator(root, command.Alias, entities, convention, scope);
 
-        return conflict.Assignments.Select(translator.Translate).OfType<SqlAssignment>().ToList();
+        return conflict.Assignments.SelectMany(translator.Translate).ToList();
     }
 
     private static int ErrorCount(List<DiagnosticInfo> diagnostics) =>
@@ -267,6 +282,13 @@ internal static class MutationPlanner
     private static BindingValue? BindingType(CommandModel command, CatalogEntity root) =>
         BoundValue.Of(command, root) is { } value
             ? new BindingValue(GoodbType.From(value.DslType), value.IsNullable)
+            {
+                Entity =
+                    value.KeyOf is { HasCompositeKey: true } keyed
+                    && value.DslType == keyed.Model.Name
+                        ? keyed
+                        : null,
+            }
             : null;
 
     // A unit may bind two identical commands; each keeps its own filter.

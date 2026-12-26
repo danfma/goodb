@@ -228,6 +228,19 @@ members and entities, and reports a migration that holds them as edited after cr
 `create` cannot tell, and says nothing, when the last migration was written by an earlier version of the tool, which did
 not record the members or the entities. They are recorded by the next migration that `create` writes.
 
+## References That Share Members
+
+A migration writes a reference that shares members as the schema does, `student: Student(tenant_id: tenant_id)`. A rename
+of the member of the owner or of the target takes the foreign key with it, and `keep` and `restore` leave the shared column
+where it is, since it belongs to its own member.
+
+- When the key of the target has one member (with a `@unique` over it and the shared ones), making a reference start or
+  stop sharing only replaces the foreign key. Starting to share is refused (`ORM244`) over rows that point at another
+  tenant.
+- When the primary key of the target holds the shared member, a reference that stops sharing gets a column of its own for
+  it, which has to be filled from the shared one, and one that starts to share leaves that column. `create` writes a
+  `declare` block for you to complete.
+
 ## A File That Cannot Be Read
 
 Every `.json` file of the folder is a migration. A command that reads the folder stops at the first one that is not, and

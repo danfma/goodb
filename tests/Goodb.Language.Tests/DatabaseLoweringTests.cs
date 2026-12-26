@@ -97,7 +97,10 @@ public sealed class DatabaseLoweringTests
 
     [Test]
     [Arguments("Order", "'Order.buyer' refers to 'Buyer', which has no table in its module.")]
-    [Arguments("Order,Keyless", "'Order.buyer' refers to 'Buyer', which has no key of one member.")]
+    [Arguments(
+        "Order,Keyless",
+        "'Order.buyer' refers to 'Buyer', which has no key that it can hold."
+    )]
     public async Task Refuses_a_model_that_lacks_what_a_reference_reaches(
         string entities,
         string message

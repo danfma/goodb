@@ -5,6 +5,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Names;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Query;
 using Goodb.SourceGeneration.Schema;
 using Goodb.SourceGeneration.Units;
 
@@ -93,6 +94,27 @@ internal static class MutationJudge
         NameIndex? names
     )
     {
+        if (
+            KeyParameters.Typed(command.Parameters, module, entities, diagnostics)
+            is not { } parameters
+        )
+        {
+            return null;
+        }
+
+        command = command with
+        {
+            Parameters = parameters,
+            Bindings = new EquatableArray<WithBinding>([
+                .. command.Bindings.Select(x =>
+                    x with
+                    {
+                        Command = x.Command with { Parameters = parameters },
+                    }
+                ),
+            ]),
+        };
+
         if (!Validate(command, root, entities, diagnostics))
         {
             return null;

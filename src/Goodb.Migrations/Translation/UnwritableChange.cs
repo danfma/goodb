@@ -15,6 +15,42 @@ internal static class UnwritableChange
             : $"the primary key of \"{after.Table.Name}\" changes; write it with 'declare'";
     }
 
+    /// <summary>
+    /// Why a member that stays and is held by other columns than it was has no SQL, or null: nothing says what the new
+    /// ones hold.
+    /// </summary>
+    public static string? OfTheMembers(
+        PhysicalTable before,
+        PhysicalTable after,
+        IReadOnlyList<ColumnPair> pairs,
+        MemberOrigins origins
+    )
+    {
+        foreach (var member in after.Columns.GroupBy(x => x.Member))
+        {
+            if (origins.Before(new(after.Id, member.Key)) is not { } was)
+            {
+                continue;
+            }
+
+            var old = before.Columns.Where(x => x.Member == was).ToList();
+            var held = old.Count;
+            var isOfAKey = old.Concat(member).Any(x => x.Part.Length > 0);
+            var paired = pairs.Count(x => x.After.Member == member.Key);
+
+            if (
+                held > 0
+                && (held > 1 || member.Count() > 1 || isOfAKey)
+                && (paired < held || paired < member.Count())
+            )
+            {
+                return $"'{member.Key}' is held by other columns than it was; write it with 'declare'";
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Why a column that a table keeps has no SQL for what it becomes, or null.</summary>
     public static string? OfAColumn(ColumnPair pair)
     {

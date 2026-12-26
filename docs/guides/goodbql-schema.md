@@ -189,8 +189,8 @@ entity InvoiceLine { invoice: Invoice; position: Int; description: String; }
 - Every constraint takes `name: "…"`, the name of the constraint in the database. Named arguments come last.
 - Constraints and `@column` of an abstract entity and of a trait are inherited, and so are the constraints of a custom
   scalar. `@table` is not: neither has a table.
-- A composite primary key may name required references, along with other members. No single reference can refer to it
-  (`ORM165`), and it has no identity equality. A key of one reference is not supported.
+- A composite primary key may name required references, along with other members. A reference to such an entity has
+  [one column for each part](#references-to-a-composite-key). A key of one reference is not supported.
 - Only `@check`, and `@unique` over an entity, may be written twice on one declaration.
 - A `query`, a `mutation` and a `group` have no annotation yet.
 
@@ -682,7 +682,8 @@ entity Post {
 }
 ```
 
-The generated entity holds the key of the target, not the target: `Guid AuthorId` and `Guid? ReviewerId`. To read the target,
+The generated entity holds the key of the target, not the target: `Guid AuthorId` and `Guid? ReviewerId`, or one property
+for each part of a [composite key](#references-to-a-composite-key). To read the target,
 a query names what it needs of it, and gets it in the same round trip:
 
 ```goql
@@ -695,8 +696,8 @@ query posts_with_author() {
 
 ### Foreign Keys
 
-A single reference to an entity with a single-column key is a foreign key on both databases, named
-`{table}_{column}_fkey`, such as `article_writer_id_fkey` (a name over 63 bytes, the limit of PostgreSQL, keeps its beginning
+A single reference is a foreign key on both databases, named `{table}_{column}_fkey` (with one `_{column}` for each column
+of a composite key), such as `article_writer_id_fkey` (a name over 63 bytes, the limit of PostgreSQL, keeps its beginning
 and ends in a hash). The column has the type of the key. So a write that refers to a row
 that does not exist fails, and so does the delete of a row that is referred to (the default rule, `NO ACTION`). `on delete`
 cannot be chosen.
@@ -740,36 +741,85 @@ was typed `Uuid`) is reported by `migration create` as a change to make by hand.
 [rebuild the table](https://www.sqlite.org/lang_altertable.html#otheralter); the same query, with `"app.article"` and
 `"app.author"`, finds the rows that would break them.
 
-### A Composite Key Cannot Be Referred To
+### References To A Composite Key
 
-A reference is one column, so it cannot hold a primary key of several members: a single reference to such an entity is a build
-error (`ORM165`). Declare the members of the key as value members instead:
+A reference to an entity with `@primary(a, b)` is written as any other. It is held by one column for each part of the key:
 
 ```dql
 @primary(row, column)
 entity Slot {
   row: Int;
   column: Int;
+  label: String;
+  reservations: Set<Reservation>;
 }
 
-@unique(slot_row, slot_column)
+@unique(slot, day)
 entity Reservation {
   id: Uuid @primary;
-  slot_row: Int;
-  slot_column: Int;
+  slot: Slot;      # slot_row, slot_column
+  moved: Slot?;    # moved_row, moved_column
+  day: Date;
 }
 ```
 
-A part of the key that refers to an entity with a composite key of its own is held by the members of that key, so the
-error names them too (`slot_hall_building`, `slot_hall_number`). For a part with nothing to hold, such as one that refers
-to an entity without a key, the error names no member and says why.
+- **Columns.** In the order of the key, each of the type of its part, named after the reference and the part by the naming
+  convention (the member of the part, not its `@column`). One foreign key covers them all, and the database refuses a row
+  whose values are not together in one row of the target.
+- **A part that is a reference** gives the columns of that reference, all the way down (`booking_seat_row`). A key that
+  leads back to itself is `ORM340`; a part that leads to no key, or a key of more than 32 columns, is `ORM165`.
+- **Optional.** `?` makes every column optional, and a `check` keeps them all null or all set.
+- **`@column`** names one column, so it cannot be written on such a reference (`ORM341`). `@check` cannot name it (`ORM342`).
+- **C#.** The entity holds `SlotRow` and `SlotColumn`. An entity with a composite key is equal by all of its parts, and
+  has a `readonly record struct` for the key: `GetAsync<Slot>(new SlotKey(3, 4))`. No entity of the namespace can have that name (`ORM343`).
 
-A navigation cannot use those members yet, and the database does not check that they name a row that exists. A collection
-is read through the reference of its elements, so an entity with a composite key has no collection of its own either. It can be
-the element of a collection of an entity with a key of one column.
+A query compares, reads and writes the reference as a whole; see
+[references to a composite key](queries-and-mutations.md#references-to-a-composite-key).
 
-Earlier versions built such a reference as a `uuid` column that could never hold the key. In a database that has that
-column, replacing the reference with the value members is, to `migration create`, one column dropped and others added.
+**Migrations** take the reference as one member over its columns. A rename of the reference or of a part of the key
+renames the columns. Its columns cannot be filled by one value (`= …`): add it optional, fill the columns with `sql`, then
+require it. A change of the key of an entity that is referred to is written with `declare`.
+
+Earlier versions refused these references and suggested value members: replacing those members with the
+reference is, to `migration create`, columns dropped and columns added. A `rename` cannot turn several members into one.
+
+### References That Share Members Of The Owner
+
+Parentheses after the type of a reference say which of its values members of the owner already hold. Before the colon
+stands a member of the target, after it the member of the owner:
+
+```dql
+@unique(tenant_id, id)
+entity Student {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+}
+
+entity Enrollment {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student: Student(tenant_id: tenant_id);   # FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id)
+}
+```
+
+This matters for row level security: PostgreSQL does not apply it when it checks a foreign key, so only a key that
+includes the tenant stops a row from pointing at a row of another tenant.
+
+- **What is referred to** is the primary key of the target and the members named. When the names are all in the primary
+  key, the foreign key goes to it. Otherwise the target needs a `@unique` over exactly the primary key and them, in any
+  order, and the foreign key follows the order of that constraint. Without it, `ORM352` writes the `@unique` to add.
+- **Columns.** The members not named get a column each, named as for any reference (`student_id`); the named ones use the
+  column of the member of the owner. At least one column has to be the reference's own (`ORM353`).
+- **The member of the owner** has the type of the part, is required, and is neither `@generated` nor `@concurrency`
+  (`ORM351`). It may come from a trait or an `abstract entity`, several references may share it, and it may be a required
+  reference when the part is a reference to the same entity. A part that is optional cannot be shared.
+- **Optional.** The `?` follows the parentheses (`Student(tenant_id: tenant_id)?`; before them it is `ORM354`). Only the
+  columns of the reference are optional. With them null there is no reference, whatever the shared member holds: what is
+  read of it is null, and `is null` is true.
+- A name that the target does not have is `ORM350`.
+
+Every join, navigation, collection, shape and comparison uses all the pairs. What a query or a mutation does with such a
+reference is in [references that share members](queries-and-mutations.md#references-that-share-members).
 
 ## Collections
 

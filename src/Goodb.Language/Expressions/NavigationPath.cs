@@ -1,18 +1,24 @@
 using System.Collections.Generic;
 using System.Linq;
+using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Expressions;
 
 /// <summary>A to-one reference followed on the way to a member.</summary>
-internal sealed record NavigationHop(ReferenceModel Reference, EntityModel Target, string Schema);
+internal sealed record NavigationHop(
+    ReferenceModel Reference,
+    EntityModel Target,
+    string Schema,
+    IReadOnlyList<ReferenceColumn> Columns
+);
 
 /// <summary>Why a path leads nowhere.</summary>
 /// <param name="Segment">The index of the segment that does not resolve.</param>
 /// <param name="Owner">The entity that the segment is a name of.</param>
 /// <param name="Reference">The kind of reference the segment names, or null when it names none.</param>
-/// <param name="Keyless">The target of the reference, when it has no key of one column to be joined on.</param>
+/// <param name="Keyless">The target of the reference, when it has no key to be joined on.</param>
 internal sealed record NavigationFailure(
     int Segment,
     EntityModel Owner,
@@ -41,6 +47,7 @@ internal sealed record NavigationPath(
         CatalogEntity root,
         IReadOnlyList<string> names,
         EntityCatalog entities,
+        NamingConvention convention,
         out NavigationFailure? failure
     )
     {
@@ -62,13 +69,21 @@ internal sealed record NavigationPath(
             }
 
             // Following a reference joins the target on its key.
-            if (EntityColumns.SingleKey(target.Model) is null)
+            if (!EntityColumns.HasIdentity(target.Model))
             {
                 failure = new NavigationFailure(i, owner.Model, reference.Kind, target.Model);
                 return null;
             }
 
-            hops.Add(new NavigationHop(reference, target.Model, target.DefaultSchema));
+            hops.Add(
+                new NavigationHop(
+                    reference,
+                    target.Model,
+                    target.DefaultSchema,
+                    entities.ColumnsOf(owner, reference, convention)
+                )
+            );
+
             owner = target;
         }
 

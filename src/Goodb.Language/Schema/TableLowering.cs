@@ -26,16 +26,23 @@ internal static class TableLowering
         var tableRef = EntityTables.Of(entity, schema, convention);
         var ddlColumns = entity.Properties.Select(p => ValueColumn(p, convention)).ToList();
 
-        foreach (var reference in EntityColumns.ToOne(entity))
+        var references = EntityColumns
+            .ToOne(entity)
+            .Select(x => (Reference: x, Columns: targets.ColumnsOf(entity, x, convention)))
+            .ToList();
+
+        foreach (var (reference, held) in references)
         {
-            ddlColumns.Add(
-                new ColumnDef(
-                    EntityColumns.ForeignKeyColumn(reference, convention),
-                    GoodbType.From(EntityColumns.ForeignKeyDslType(reference, targets.KeyTypes)),
-                    reference.IsRequired,
-                    false,
-                    Member: reference.Name
-                )
+            // A shared column is declared by the member that holds it.
+            ddlColumns.AddRange(
+                held.Own()
+                    .Select(x => new ColumnDef(
+                        x.Column,
+                        GoodbType.From(x.DslType),
+                        reference.IsRequired,
+                        false,
+                        Member: reference.Name
+                    ))
             );
         }
 
@@ -45,10 +52,11 @@ internal static class TableLowering
                 ddlColumns,
                 BuildTableConstraints(
                     entity,
-                    EntityColumns.ConstraintMembers(entity, targets.KeyTypes, convention),
+                    EntityColumns.ConstraintMembers(entity, targets, convention),
+                    references.ToDictionary(x => x.Reference.Name, x => x.Columns),
                     convention
                 ),
-                ForeignKeys.Of(entity, targets.Entities, schema, convention)
+                ForeignKeys.Of(entity, targets, schema, convention)
             )
         );
     }
@@ -58,15 +66,33 @@ internal static class TableLowering
     private static List<ConstraintDef>? BuildTableConstraints(
         EntityModel entity,
         IReadOnlyList<PropertyModel> members,
+        Dictionary<string, IReadOnlyList<ReferenceColumn>> references,
         NamingConvention convention
     )
     {
         var result = new List<ConstraintDef>();
         var table = EntityTables.NameOf(entity, convention);
-        var colByMember = new Dictionary<string, string>();
+        var colByMember = new Dictionary<string, List<string>>();
+
         foreach (var p in members)
         {
-            colByMember[p.Name] = EntityColumns.ValueColumn(p, convention);
+            colByMember[p.Name] = references.TryGetValue(p.Name, out var held)
+                ? [.. held.Select(x => x.Column)]
+                : [EntityColumns.ValueColumn(p, convention)];
+        }
+
+        // An optional reference of several columns is all there or not there at all: a foreign key says nothing of a
+        // row that holds a part of the key alone.
+        foreach (var reference in EntityColumns.ToOne(entity))
+        {
+            var own = references[reference.Name].Own();
+
+            if (!reference.IsRequired && own.Count > 1)
+            {
+                result.Add(
+                    AllOrNone(table, [.. own.Select(x => x.Column)], members, reference.Name)
+                );
+            }
         }
 
         foreach (var property in entity.Properties)
@@ -258,14 +284,16 @@ internal static class TableLowering
                     continue;
                 }
 
+                // A column that a reference shares is one, however many of the members name it.
                 var cols = ec
-                    .Targets.Select(x =>
-                        colByMember.TryGetValue(x, out var column)
-                            ? column
+                    .Targets.SelectMany(x =>
+                        colByMember.TryGetValue(x, out var columns)
+                            ? columns
                             : throw new System.InvalidOperationException(
                                 $"A constraint of '{entity.Name}' names '{x}', which is no member with a column."
                             )
                     )
+                    .Distinct()
                     .ToList();
 
                 if (cols.Count == 0)
@@ -307,6 +335,28 @@ internal static class TableLowering
         }
 
         return result.Count > 0 ? result : null;
+    }
+
+    private static ConstraintDef AllOrNone(
+        string table,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<PropertyModel> members,
+        string reference
+    )
+    {
+        // The columns are tested for NULL alone, so their types are not asked for.
+        var type = GoodbType.From(members.First(x => x.Name == reference).DslType);
+
+        return new ConstraintDef(
+            ConstraintIrKind.Check,
+            columns,
+            new AllOrNoneCondition(
+                new EquatableArray<ColumnExpr>([
+                    .. columns.Select(x => new ColumnExpr(null, x, type)),
+                ])
+            ),
+            ConstraintNames.Of($"{table}_{string.Join("_", columns)}", "check")
+        );
     }
 
     private static BoundCondition Bounds(

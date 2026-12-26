@@ -267,7 +267,17 @@ internal sealed record QueryParameter(
     string ClrType,
     bool IsOptional = false,
     bool IsList = false
-);
+)
+{
+    /// <summary>
+    /// Where the type is written when it is no value type: then it names an entity, whose composite key the parameter
+    /// holds (040). Null for every other parameter.
+    /// </summary>
+    public LocationInfo? EntityTypeLocation { get; init; }
+
+    /// <summary>The module whose entity of that name the parameter holds a key of; null for any other parameter.</summary>
+    public string? KeyModule { get; init; }
+}
 
 /// <summary>An order-by term.</summary>
 /// <param name="Key">What the rows are sorted by.</param>

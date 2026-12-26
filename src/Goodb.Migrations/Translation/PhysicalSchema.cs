@@ -1,18 +1,35 @@
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.Migrations.Translation;
 
 /// <summary>A column of a table, and the member that it is, live or kept.</summary>
-internal sealed record PhysicalColumn(string Member, ColumnDef Definition);
+/// <param name="Member">The member.</param>
+/// <param name="Definition">The column.</param>
+/// <param name="Part">
+/// The part of the key that the column holds, of a reference to a key of several; empty for a member of one column.
+/// </param>
+internal sealed record PhysicalColumn(string Member, ColumnDef Definition, string Part = "")
+{
+    /// <summary>
+    /// The members from the target of a reference to a key of several to the value that the column holds, each in its
+    /// entity, which a rename of any of them follows; empty for any other column, a kept one included.
+    /// </summary>
+    public EquatableArray<MemberKey> Path { get; init; } = new([]);
+}
 
 /// <summary>A foreign key that a table is to have: that of a reference whose target is in the schema.</summary>
 internal sealed record PhysicalForeignKey(
     string Member,
     ForeignKeyDef Definition,
     int TargetId,
-    string TargetMember
-);
+    IReadOnlyList<string> TargetMembers
+)
+{
+    /// <summary>The members of the owner that hold shared parts of the key (040).</summary>
+    public IReadOnlyList<string> SharedMembers { get; init; } = [];
+}
 
 /// <summary>
 /// An entity as the table that a database holds for it at one point of the migrations, what is kept of it included.
@@ -25,7 +42,8 @@ internal sealed record PhysicalForeignKey(
 /// Every constraint that the table is declared with, the key that a column declares and the <c>unique</c>s of kept
 /// columns among them. Which of them a database keeps is for <see cref="IDatabaseTranslation"/> to say.
 /// </param>
-/// <param name="References">The members that are live references, with a foreign key or waiting for their target.</param>
+/// <param name="References">The members that are live references, with a foreign key or waiting for their target. One whose target has no
+/// constraint over what it shares has no foreign key, and is not among them.</param>
 /// <param name="ForeignKeys">Those of them whose target is in the schema at this point.</param>
 internal sealed record PhysicalTable(
     int Id,
@@ -51,8 +69,10 @@ internal sealed record PhysicalTable(
             .. Constraints
                 .Where(x => x.Kind == ConstraintIrKind.PrimaryKey)
                 .SelectMany(x => x.Columns)
-                .Select(x => Columns.First(c => c.Definition.Name == x).Member),
+                .Select(x => Columns.First(c => c.Definition.Name == x).Member)
+                .Distinct(),
         ];
 
+    /// <summary>The first column of the member, or null.</summary>
     public PhysicalColumn? Column(string member) => Columns.FirstOrDefault(x => x.Member == member);
 }

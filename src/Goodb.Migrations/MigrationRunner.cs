@@ -344,15 +344,19 @@ public static class MigrationRunner
         string databaseMessage
     )
     {
-        var column = $"child.\"{foreignKey.Column}\"";
-        var key = $"parent.\"{foreignKey.ReferencedColumn}\"";
+        var columns = foreignKey
+            .Columns.Zip(foreignKey.ReferencedColumns)
+            .Select(x => ($"\"{x.First}\"", $"\"{x.Second}\""))
+            .ToList();
+
+        var named = string.Join(", ", columns.Select(x => x.Item1));
 
         return $"Migration {migration.Id} '{migration.Name}' was not applied: table {foreignKey.Table} has rows whose "
-            + $"\"{foreignKey.Column}\" matches no row of {foreignKey.ReferencedTable}, so foreign key "
+            + $"{named} matches no row of {foreignKey.ReferencedTable}, so foreign key "
             + $"\"{foreignKey.Constraint}\" cannot be added. Nothing of this migration was changed. Fix those rows and "
             + "apply again. This query finds them:\n"
-            + $"SELECT child.* FROM {foreignKey.Table} AS child LEFT JOIN {foreignKey.ReferencedTable} AS parent "
-            + $"ON {key} = {column} WHERE {column} IS NOT NULL AND {key} IS NULL;\n"
+            + OrphanedRows.Query(foreignKey.Table, columns, foreignKey.ReferencedTable)
+            + "\n"
             + databaseMessage;
     }
 

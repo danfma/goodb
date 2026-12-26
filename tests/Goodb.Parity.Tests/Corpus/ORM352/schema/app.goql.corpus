@@ -1,0 +1,12 @@
+module app;
+
+entity Student {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+}
+
+entity Enrollment {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student: Student(tenant_id: tenant_id);
+}

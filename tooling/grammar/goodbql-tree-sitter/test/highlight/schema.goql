@@ -63,3 +63,22 @@ entity Offer {
   ends: Int;
   free: Bool;
 }
+
+@unique(tenant_id, id)
+entity Student {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+}
+
+entity Enrollment {
+  id: Uuid @primary;
+  student: Student(tenant_id: tenant_id)?;
+# ^ property
+#          ^ type
+#                  ^ property
+#                             ^ property
+#                                       ^ operator
+  tenant_id: Uuid;
+# ^ property
+#            ^ type.builtin
+}

@@ -95,8 +95,21 @@ internal static class CommandEmitter
         string projectionName
     ) =>
         step.Result is { } shape
-            ? ShapeResult(shape, step.Root, projectionName)
+            ? shape.Kind == ReturningKind.Key
+                ? KeyResult(step)
+                : ShapeResult(shape, step.Root, projectionName)
             : ("int", null, null);
+
+    // The composite key of the new row, from its columns in the order of the key.
+    private static (string Clr, string? Materializer, string? Projection) KeyResult(
+        PlannedCommand step
+    )
+    {
+        var type = EntityKeyProperties.TypeName(step.Root.ClrName);
+        var parts = step.Key!.Select((x, i) => ColumnRead.FromRow(x.DslType, x.ClrType, i));
+
+        return (type, $"static reader => new {type}({string.Join(", ", parts)})", null);
+    }
 
     // Result shape → (CLR type, materializer expression, optional projection record source). Shared by the
     // with-block emitter and by EmitShapedMethod.
@@ -329,6 +342,8 @@ internal static class CommandEmitter
             System.StringComparer.Ordinal
         );
 
+        EmitKeyPartGuards(w, mutation);
+
         foreach (
             var parameter in mutation.Terminal.Command.Parameters.Where(x => bound.Contains(x.Name))
         )
@@ -350,6 +365,27 @@ internal static class CommandEmitter
             w.Open($"foreach (var __element in {name})");
             w.Line($"{ValueConversion.Guard(parameter.DslType, "__element")};");
             w.Close();
+        }
+    }
+
+    // The values of a key are bound one by one, each with the type of its column.
+    private static void EmitKeyPartGuards(SourceWriter w, PlannedMutation mutation)
+    {
+        var guards = mutation
+            .Bindings.Select(x => x.Step)
+            .Append(mutation.Terminal)
+            .SelectMany(x => x.Binds)
+            .Select(x =>
+                x.Input is ParameterInput { Part: not null } parameter
+                    ? ValueConversion.Guard(x.Type.Name, BoundExpression.Parameter(parameter))
+                    : null
+            )
+            .OfType<string>()
+            .Distinct();
+
+        foreach (var guard in guards)
+        {
+            w.Line($"{guard};");
         }
     }
 

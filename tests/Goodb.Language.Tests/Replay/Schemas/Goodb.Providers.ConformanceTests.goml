@@ -866,3 +866,30 @@ create entity Person {
 create module routines_labels;
 
 create entity Sticker { id: Long @primary; }
+
+create module seating;
+create entity Hall { id: Int @primary; }
+create @primary(row, column) entity Seat { row: Int; column: Int; hall: Hall; label: String; }
+create entity Ticket { id: Int @primary; seat: Seat; upgrade: Seat?; }
+create entity SeatNote { id: Long @primary @generated; seat: Seat; position: Int; text: String; }
+create @primary(seat, day) entity Booking { seat: Seat; day: Int; note: String; }
+create entity CheckIn { id: Int @primary; booking: Booking; }
+create @unique(seat, day) entity Hold { id: Int @primary; seat: Seat; day: Int; note: String; }
+create entity Round { id: Int @primary; }
+create @primary(seat, round) entity Stop { round: Round; seat: Seat; rank: Int; }
+create @primary(seat, round) entity Visit { round: Round; seat: Seat; }
+create @unique(seat, code) entity Tag { id: Int @primary; seat: Seat; code: String; }
+create @primary(code, serial) entity Plan { code: Int; serial: Int; title: String; }
+create entity Printout { id: Long @primary @generated; revision: Int @concurrency; plan: Plan; }
+create module tenancy;
+create @primary(tenant_id, id) entity Student { tenant_id: Int; id: Int; name: String; }
+create @unique(tenant_id, id) entity Course { id: Int @primary; tenant_id: Int; title: String; }
+create entity Enrollment { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); mentor: Student(tenant_id: tenant_id)?; course: Course(tenant_id: tenant_id)?; }
+create entity Note { id: Long @primary @generated; tenant_id: Int; student: Student(tenant_id: tenant_id); position: Int; text: String; }
+create entity Errand { id: Long @primary @generated; tenant_id: Int; student: Student(tenant_id: tenant_id)?; position: Int; }
+create @unique(student, day) entity Attendance { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); day: Int; note: String; }
+create @primary(student, code) entity Visit { tenant_id: Int; student: Student(tenant_id: tenant_id); code: Int; }
+create entity Stamp { id: Int @primary; tenant_id: Int; student: Student(tenant_id: tenant_id); visit: Visit(student: student); }
+create entity Tenant { id: Int @primary; }
+create @unique(holder, id) entity Club { id: Int @primary; holder: Tenant; name: String; }
+create entity Membership { id: Int @primary; holder: Tenant; club: Club(holder: holder); }

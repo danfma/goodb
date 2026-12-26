@@ -82,6 +82,8 @@
 
 ; Declared member names, and those a change names
 (member_declaration name: (identifier) @property)
+(collection_option name: (identifier) @property)
+(option_member member: (identifier) @property)
 (rename_change name: (identifier) @property)
 (rename_change new_name: (identifier) @property)
 (ending_change name: (identifier) @property)

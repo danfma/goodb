@@ -301,9 +301,9 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
         + Quote(foreignKey.Name)
         + " "
         + KeyClauses.ForeignKey(
-            [Quote(foreignKey.Column)],
+            foreignKey.Columns.Select(x => Quote(x.Column)),
             QualifyTable(foreignKey.References),
-            Quote(foreignKey.ReferencedColumn)
+            foreignKey.Columns.Select(x => Quote(x.Referenced))
         );
 
     public string ConstraintDefinition(ConstraintDef constraint)
@@ -827,6 +827,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + RenderExpr(c.Then, numbered)
                 + " ELSE "
                 + RenderExpr(c.Otherwise, numbered)
+                + " END",
+            FilledExpr f => RenderFilled(f.Literal),
+            GuardedExpr g => "CASE WHEN "
+                + RenderExpr(g.Guard, numbered)
+                + " IS NOT NULL THEN "
+                + RenderExpr(g.Value, numbered)
                 + " END",
             CoalesceExpr c => "COALESCE("
                 + RenderExpr(c.Value, numbered)

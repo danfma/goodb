@@ -145,12 +145,14 @@ internal sealed record ConstraintDef(
     public bool IsNameWritten { get; init; }
 }
 
-/// <summary>A foreign key over one column, with the default delete rule of the database (024).</summary>
+/// <summary>A column of a foreign key and the column of the key that it holds.</summary>
+internal sealed record ForeignKeyColumn(string Column, string Referenced);
+
+/// <summary>A foreign key, with the default delete rule of the database (024, 040).</summary>
 internal sealed record ForeignKeyDef(
     string Name,
-    string Column,
-    TableRef References,
-    string ReferencedColumn
+    EquatableArray<ForeignKeyColumn> Columns,
+    TableRef References
 );
 
 /// <summary>
@@ -435,6 +437,12 @@ internal sealed record DatabaseCallExpr(
     DatabaseFunction Function,
     EquatableArray<SqlExpr> Arguments
 ) : SqlExpr;
+
+/// <summary>What the schema fills a column with, where a condition compares that column with it.</summary>
+internal sealed record FilledExpr(string Literal) : SqlExpr;
+
+/// <summary>A value where another is there, and NULL where that one is.</summary>
+internal sealed record GuardedExpr(SqlExpr Guard, SqlExpr Value) : SqlExpr;
 
 /// <summary>What is added, in order, to the rows of the source of a block.</summary>
 internal abstract record SqlJoinClause;

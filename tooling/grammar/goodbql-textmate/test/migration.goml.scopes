@@ -92,3 +92,14 @@ alter entity Order {
 //^ keyword.control
   fax;
 }
+create entity Enrollment {
+  student: Student(tenant_id: tenant_id)?;
+//^ variable.other.property
+//         ^ entity.name.type
+//                 ^ variable.other.property
+//                            ^ variable.other.property
+//                                      ^ keyword.operator
+  tenant_id: Uuid;
+//^ variable.other.property
+//           ^ storage.type
+}

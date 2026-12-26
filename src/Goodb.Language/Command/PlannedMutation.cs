@@ -22,7 +22,11 @@ internal sealed record PlannedCommand(
     SqlStatement Statement,
     IReadOnlyList<SqlBind> Binds,
     InsertOmissions Omitted
-);
+)
+{
+    /// <summary>The properties of the composite key, where the command returns it (040).</summary>
+    public IReadOnlyList<KeyProperty>? Key { get; init; }
+}
 
 /// <summary>The result of an earlier statement, under its name.</summary>
 internal sealed record PlannedBinding(string Name, PlannedCommand Step);

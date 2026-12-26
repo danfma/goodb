@@ -17,7 +17,11 @@ namespace Goodb.SourceGeneration.Schema;
 internal static class EntityColumns
 {
     /// <summary>Whether the class is equal by its key, so that it declares <c>Equals</c> and <c>GetHashCode</c>.</summary>
-    public static bool HasIdentity(EntityModel entity) => SingleKey(entity) is not null;
+    public static bool HasIdentity(EntityModel entity) =>
+        SingleKey(entity) is not null || HasCompositeKey(entity);
+
+    /// <summary>Whether the primary key is of several members, which have a column each or more.</summary>
+    public static bool HasCompositeKey(EntityModel entity) => KeyMemberNames(entity).Count > 1;
 
     /// <summary>The single (to-one) references, in declaration order — each backs a column.</summary>
     internal static IEnumerable<ReferenceModel> ToOne(EntityModel entity) =>
@@ -59,29 +63,6 @@ internal static class EntityColumns
             .ToList();
 
     /// <summary>
-    /// The type of the key of each entity that has one, which types the columns that refer to it. Of an entity declared
-    /// again, the first counts.
-    /// </summary>
-    internal static Dictionary<string, string> KeyTypes(IEnumerable<EntityModel> entities)
-    {
-        var types = new Dictionary<string, string>(System.StringComparer.Ordinal);
-
-        foreach (var entity in entities)
-        {
-            if (
-                !types.ContainsKey(entity.Name)
-                && (SingleKey(entity) ?? entity.Properties.FirstOrDefault(x => x.IsPrimary))
-                    is { } key
-            )
-            {
-                types[entity.Name] = key.DslType;
-            }
-        }
-
-        return types;
-    }
-
-    /// <summary>
     /// The column of a value member: the one <c>@column("…")</c> names, as written, or else its name under
     /// the convention.
     /// </summary>
@@ -103,68 +84,64 @@ internal static class EntityColumns
             suffix: "_id"
         );
 
-    /// <summary>The C# property name for a to-one reference's foreign-key scalar (e.g. <c>WriterId</c>).</summary>
-    internal static string ForeignKeyProperty(ReferenceModel reference) =>
-        Naming.ToPascalCase(reference.Name) + "Id";
-
-    /// <summary>The CLR type of a to-one reference's foreign-key scalar (the target entity's PK CLR type).</summary>
-    internal static string ForeignKeyClrType(
-        ReferenceModel reference,
-        IReadOnlyDictionary<string, string> refPkDslTypes
-    )
-    {
-        var dsl = ForeignKeyDslType(reference, refPkDslTypes);
-        return TypeMap.TryMap(dsl, out var clr) ? clr : "global::System.Guid";
-    }
-
-    /// <summary>The GoodbQL type of a to-one reference's foreign key (the target entity's PK type).</summary>
-    internal static string ForeignKeyDslType(
-        ReferenceModel reference,
-        IReadOnlyDictionary<string, string> refPkDslTypes
-    ) => refPkDslTypes.TryGetValue(reference.TargetEntity, out var type) ? type : "Uuid";
-
     /// <summary>
-    /// What a constraint of the entity may name in <c>@primary(…)</c>, <c>@unique(…)</c> and <c>@check(…)</c>: its value members and its
-    /// to-one references, each of these standing for its column and typed as the key it refers to (027).
+    /// What a constraint of the entity may name in <c>@primary(…)</c>, <c>@unique(…)</c> and <c>@check(…)</c>: its value
+    /// members and its to-one references, each of these standing for its column and typed as the key it refers to
+    /// (027). One of several columns (040) is typed as the entity it refers to, which no expression takes.
     /// </summary>
     internal static List<PropertyModel> ConstraintMembers(
         EntityModel entity,
-        IReadOnlyDictionary<string, string> refPkDslTypes,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
         var references = ToOne(entity)
-            .Select(x => new PropertyModel(
-                x.Name,
-                ForeignKeyDslType(x, refPkDslTypes),
-                ForeignKeyClrType(x, refPkDslTypes),
-                IsNullable: !x.IsRequired,
-                IsPrimary: false,
-                IsConcurrency: false,
-                NameOverride: ForeignKeyColumn(x, convention)
-            ));
+            .Select(x =>
+            {
+                var columns = targets.ColumnsOf(entity, x, convention);
+                var type = columns.Count > 1 ? x.TargetEntity : columns[0].DslType;
+
+                return new PropertyModel(
+                    x.Name,
+                    type,
+                    TypeMap.TryMap(type, out var clr) ? clr : type,
+                    IsNullable: !x.IsRequired,
+                    IsPrimary: false,
+                    IsConcurrency: false,
+                    NameOverride: columns[0].Column
+                );
+            });
 
         return [.. entity.Properties, .. references];
     }
 
     /// <summary>
+    /// Whether a member of <see cref="ConstraintMembers"/> is a reference of several columns, which is no one value: its
+    /// type is the entity that it refers to.
+    /// </summary>
+    internal static bool IsSeveralColumns(PropertyModel member) =>
+        !member.IsValueCollection && !TypeMap.TryMap(member.DslType, out _);
+
+    /// <summary>
     /// What the columns of an entity hold, in the order a read selects them and its materializer reads them: the value
-    /// members as declared, then the to-one references.
+    /// members as declared, then the columns of the to-one references.
     /// </summary>
     internal static List<T> InSelectOrder<T>(
         EntityModel entity,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf,
         Func<PropertyModel, T> value,
-        Func<ReferenceModel, T> reference
-    ) => [.. entity.Properties.Select(value), .. ToOne(entity).Select(reference)];
+        Func<ReferenceModel, ReferenceColumn, T> reference
+    ) =>
+        [
+            .. entity.Properties.Select(value),
+            .. ToOne(entity)
+                .SelectMany(x => columnsOf(x).Own().Select(column => reference(x, column))),
+        ];
 
     /// <summary>Value-column database names (declaration order) followed by the to-one FK columns.</summary>
     internal static List<string> SelectColumnNames(
         EntityModel entity,
+        Func<ReferenceModel, IReadOnlyList<ReferenceColumn>> columnsOf,
         NamingConvention convention
-    ) =>
-        InSelectOrder(
-            entity,
-            x => ValueColumn(x, convention),
-            x => ForeignKeyColumn(x, convention)
-        );
+    ) => InSelectOrder(entity, columnsOf, x => ValueColumn(x, convention), (_, x) => x.Column);
 }

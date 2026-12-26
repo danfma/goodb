@@ -26,26 +26,47 @@ internal static class DeclarationRules
         SchemaValidator
             .Validate([entity, .. targets], convention, [])
             .Except(SchemaValidator.Validate([.. targets], convention, []))
-            .Concat(ColumnNameRules.Problems([entity], convention))
+            .Concat(
+                ColumnNameRules.Problems(
+                    [entity],
+                    ReferenceTargets.Of([entity, .. targets]),
+                    convention
+                )
+            )
             .ToList();
 
-    /// <summary>What is wrong with the whole of an entity that is about to be kept.</summary>
+    /// <summary>
+    /// What is wrong with the whole of an entity that is about to be kept. It loses its foreign keys, so that nothing is
+    /// asked of what they share: the migration may have taken it from the target already.
+    /// </summary>
     public static List<DiagnosticInfo> ProblemsOfKept(
         ReplayedDatabase database,
         ReplayedEntity entity
     )
     {
         // Two targets of one name may be in two modules by now, and a schema has one of a name.
-        var targets = entity
-            .Model.References.Select(x => database.References.TargetOf(entity, x.Name))
-            .OfType<ReplayedEntity>()
+        var targets = database
+            .References.Reached(entity)
             .Where(x => x != entity && x.Name != entity.Name)
             .GroupBy(x => x.Name)
-            .Select(x => KeyOnly(x.First().Model))
+            .Select(x => KeyOnly(x.First().Model, Referring(database, entity)))
             .ToList();
 
-        return ProblemsOf(entity.Model, targets, database.Convention);
+        return
+        [
+            .. ProblemsOf(entity.Model, targets, database.Convention)
+                .Where(x => !IsOfSharedParts(x.Descriptor)),
+        ];
     }
+
+    private static bool IsOfSharedParts(DiagnosticDescriptor rule) =>
+        rule == DiagnosticDescriptors.UnknownSharedPart
+        || rule == DiagnosticDescriptors.UnfitSharedMember
+        || rule == DiagnosticDescriptors.SharedPartWithoutUnique
+        || rule == DiagnosticDescriptors.NoColumnOfItsOwn;
+
+    private static List<EntityModel> Referring(ReplayedDatabase database, ReplayedEntity entity) =>
+        [entity.Model, .. database.References.Reached(entity).Select(x => x.Model)];
 
     /// <summary>
     /// What is wrong with a value member that is about to be kept, whose column stays with the 'unique' over it and
@@ -93,13 +114,28 @@ internal static class DeclarationRules
             References = new EquatableArray<ReferenceModel>([member]),
         };
 
-        return ColumnNameRules.FindSystemColumns(alone, convention).ToList();
+        // Without its target, the one column that a reference has at least.
+        return ColumnNameRules
+            .FindSystemColumns(alone, ReferenceTargets.Of([alone]), convention)
+            .ToList();
     }
 
-    /// <summary>What the rules of a referring entity read of its target: its name and its key.</summary>
-    public static EntityModel KeyOnly(EntityModel target)
+    /// <summary>
+    /// What the rules of a referring entity read of its target: its name, its key, and the members that
+    /// <paramref name="referrers"/> name as shared parts, with the <c>unique</c> over them and the key.
+    /// </summary>
+    public static EntityModel KeyOnly(EntityModel target, IEnumerable<EntityModel> referrers)
     {
-        var key = EntityColumns.KeyMemberNames(target);
+        var key = new HashSet<string>(EntityColumns.KeyMemberNames(target));
+
+        var named = referrers
+            .SelectMany(x => x.References)
+            .Where(x => x.TargetEntity == target.Name)
+            .SelectMany(x => x.Shared)
+            .Select(x => x.Part);
+
+        key.UnionWith(named);
+        KeepWhatHoldsShared(target, key);
 
         return target with
         {
@@ -110,9 +146,31 @@ internal static class DeclarationRules
                 .. target.References.Where(x => key.Contains(x.Name)),
             ]),
             Constraints = new EquatableArray<ConstraintModel>([
-                .. target.Constraints.Where(x => x.Kind == ConstraintKind.Primary),
+                .. target.Constraints.Where(x =>
+                    x.Kind == ConstraintKind.Primary
+                    || x.Kind == ConstraintKind.Unique && x.Targets.All(key.Contains)
+                ),
             ]),
         };
+    }
+
+    // A reference that stays keeps the members that hold its shared parts, which may be references that share too.
+    private static void KeepWhatHoldsShared(EntityModel target, HashSet<string> kept)
+    {
+        var count = 0;
+
+        while (count != kept.Count)
+        {
+            count = kept.Count;
+
+            var holders = target
+                .References.Where(x => kept.Contains(x.Name))
+                .SelectMany(x => x.Shared)
+                .Select(x => x.Member)
+                .ToList();
+
+            kept.UnionWith(holders);
+        }
     }
 
     /// <summary>A target of which nothing can be said.</summary>

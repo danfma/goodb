@@ -227,7 +227,9 @@ internal sealed class ChainDeclaration
         // The keys first, which the references are pointed at.
         foreach (var table in _after)
         {
-            var references = table.ForeignKeys.Select(x => x.Definition.Column).ToHashSet();
+            var references = table
+                .ForeignKeys.Select(x => x.Definition.Columns[0].Column)
+                .ToHashSet();
 
             foreach (var column in table.Columns.Select(x => x.Definition))
             {
@@ -256,10 +258,10 @@ internal sealed class ChainDeclaration
 
             foreach (var key in table.ForeignKeys)
             {
-                var column = key.Definition.Column;
+                var column = key.Definition.Columns[0].Column;
                 var quoted = Renderer.Quote(column);
                 var target = Renderer.QualifyTable(key.Definition.References);
-                var referenced = Renderer.Quote(key.Definition.ReferencedColumn);
+                var referenced = Renderer.Quote(key.Definition.Columns[0].Referenced);
 
                 var orphan =
                     $"{quoted} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM {target} p WHERE p.{referenced}::text = t.{quoted}::text)";
@@ -286,7 +288,7 @@ internal sealed class ChainDeclaration
                             name,
                             column,
                             target,
-                            key.Definition.ReferencedColumn,
+                            key.Definition.Columns[0].Referenced,
                             isUnique
                         )
                     );
@@ -406,10 +408,11 @@ internal sealed class ChainDeclaration
     }
 
     private static string CandidatesOf(PhysicalTable table, ColumnDef column) =>
-        table.ForeignKeys.FirstOrDefault(x => x.Definition.Column == column.Name) is { } key
+        table.ForeignKeys.FirstOrDefault(x => x.Definition.Columns[0].Column == column.Name)
+            is { } key
             ? ChainFill.CandidatesOf(
                 Renderer.QualifyTable(key.Definition.References),
-                key.Definition.ReferencedColumn
+                key.Definition.Columns[0].Referenced
             )
             : ChainFill.CandidatesOf(TypeOf(column));
 
@@ -479,8 +482,10 @@ internal sealed class ChainDeclaration
 
         return old is null
             || old.TargetId != key.TargetId
-            || _origins.Before(new(key.TargetId, key.TargetMember)) != old.TargetMember
-            || IsRetyped(key.TargetId, key.TargetMember);
+            || !key
+                .TargetMembers.Select(x => _origins.Before(new(key.TargetId, x)))
+                .SequenceEqual(old.TargetMembers)
+            || key.TargetMembers.Any(x => IsRetyped(key.TargetId, x));
     }
 
     private bool IsRetyped(int id, string member)

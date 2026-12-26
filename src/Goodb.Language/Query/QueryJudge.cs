@@ -112,13 +112,49 @@ internal static class QueryJudge
                 x.Unfinished,
                 IsWhole: true
             ),
-            (query, found) =>
-                new CallQueryPlanner(query, file.ModuleName, entities, convention, found).Plan()
-                    is { } plan
-                    ? new JudgedCallQuery(query, plan)
-                    : null,
+            (query, found) => PlanCalls(query, file, entities, convention, found),
             cancellationToken
         );
+
+    // As Plan, for a query without an entity.
+    private static JudgedCallQuery? PlanCalls(
+        QueryModel query,
+        QueryFile file,
+        EntityCatalog entities,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics
+    )
+    {
+        if (Typed(query, file, entities, diagnostics) is not { } typed)
+        {
+            return null;
+        }
+
+        var planner = new CallQueryPlanner(
+            typed,
+            file.ModuleName,
+            entities,
+            convention,
+            diagnostics
+        );
+
+        return planner.Plan() is { } plan ? new JudgedCallQuery(typed, plan) : null;
+    }
+
+    // The query with the types of its parameters, or null after reporting one that has none.
+    private static QueryModel? Typed(
+        QueryModel query,
+        QueryFile file,
+        EntityCatalog entities,
+        List<DiagnosticInfo> diagnostics
+    ) =>
+        KeyParameters.Typed(query.Parameters, file.ModuleName, entities, diagnostics)
+            is { } parameters
+            ? query with
+            {
+                Parameters = parameters,
+            }
+            : null;
 
     // The query with its plan, or null after reporting why there is none.
     private static JudgedQuery? Plan(
@@ -131,8 +167,13 @@ internal static class QueryJudge
         NameIndex? names
     )
     {
+        if (Typed(query, file, entities, diagnostics) is not { } typed)
+        {
+            return null;
+        }
+
         var context = new PlanningContext(
-            query,
+            typed,
             file.ModuleName,
             file.FilePath,
             root,
@@ -146,6 +187,6 @@ internal static class QueryJudge
 
         var plan = new QueryPlanner(context).Plan();
 
-        return plan is null ? null : new JudgedQuery(query, root, plan);
+        return plan is null ? null : new JudgedQuery(typed, root, plan);
     }
 }

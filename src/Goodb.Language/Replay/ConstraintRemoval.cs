@@ -21,6 +21,8 @@ internal sealed class ConstraintRemoval
 
     private ReplayedDatabase Database => _migration.Database;
 
+    private ReferenceTargets Targets => Database.References.TargetsOf(_entity, Model);
+
     private EntityModel Model => _entity.Model;
 
     public bool Apply(MemberChange change) =>
@@ -48,7 +50,7 @@ internal sealed class ConstraintRemoval
         var names = Model
             .Constrained()
             .Where(x => Matches(x.Constraint, x.Owner))
-            .Select(x => Model.NameOf(x.Constraint, x.Owner, Database.Convention))
+            .Select(x => Model.NameOf(x.Constraint, x.Owner, Targets, Database.Convention))
             .Distinct(System.StringComparer.Ordinal)
             .ToList();
 
@@ -201,11 +203,14 @@ internal sealed class ConstraintRemoval
     }
 
     private bool IsNamed(ConstraintModel constraint, PropertyModel? owner, string name) =>
-        MemberDeclarations.IsSameName(Model.NameOf(constraint, owner, Database.Convention), name);
+        MemberDeclarations.IsSameName(
+            Model.NameOf(constraint, owner, Targets, Database.Convention),
+            name
+        );
 
     private string? ForeignKeyNamed(string name) =>
         ForeignKeys
-            .Named(Model, Database.Convention)
+            .Named(Model, Targets, Database.Convention)
             .FirstOrDefault(x => MemberDeclarations.IsSameName(x.Name, name))
             .Member;
 

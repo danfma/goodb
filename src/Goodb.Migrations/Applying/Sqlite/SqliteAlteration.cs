@@ -20,7 +20,8 @@ internal enum SqliteStepKind
 /// <param name="Sql">As a script writes it.</param>
 /// <param name="Kind">What the database is asked about it.</param>
 /// <param name="Refusal">What it means when the rows that are there refuse it.</param>
-/// <param name="Column">The column that a foreign key is over, or that is dropped.</param>
+/// <param name="Column">The column that is dropped.</param>
+/// <param name="KeyColumns">The columns that a foreign key is over.</param>
 /// <param name="Target">The table that a foreign key refers to.</param>
 /// <param name="Name">The name of the constraint that is dropped.</param>
 internal sealed record SqliteStep(
@@ -28,6 +29,7 @@ internal sealed record SqliteStep(
     SqliteStepKind Kind = SqliteStepKind.Other,
     RowsThatRefuse? Refusal = null,
     string? Column = null,
+    IReadOnlyList<string>? KeyColumns = null,
     string? Target = null,
     string? Name = null
 );

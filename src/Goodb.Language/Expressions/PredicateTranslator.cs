@@ -73,14 +73,94 @@ internal sealed class PredicateTranslator(PredicateScope scope)
             ChoiceExpression x => Choice(x, expected),
             CoalesceExpression x => Coalesce(x, expected),
             MembershipExpression x => Membership(x),
-            NameExpression x => Name(x),
-            ParameterExpression x => scope.Parameter(x),
+            NameExpression x => scope.IsKey(x) ? OneValue(x, x.Path) : Name(x),
+            ParameterExpression x => scope.IsKey(x) ? OneValue(x, x.Name) : scope.Parameter(x),
             FunctionExpression x => Function(x),
             LiteralExpression x => Literal(x, expected, against),
             _ => throw new System.NotSupportedException(
                 $"Unknown expression: {expression.GetType().Name}"
             ),
         };
+
+    private Operand? OneValue(Expression expression, string written)
+    {
+        // The parts of a key are members of a row; a parameter has no members.
+        var advice =
+            expression is ParameterExpression
+                ? "compare it as a whole, or take the part as a parameter of its own"
+                : "name one of its parts";
+
+        scope.Report(
+            DiagnosticDescriptors.SeveralColumnsForOneValue,
+            expression.Location,
+            $"'{written}' is a key of several columns, and one value is expected here; {advice}"
+        );
+
+        return null;
+    }
+
+    /// <summary>A value that may be a composite key, as 'order by' and 'let' take one.</summary>
+    public Operand? ReadWhole(Expression expression) =>
+        scope.IsKey(expression.Unwrapped) ? Whole(expression.Unwrapped) : Read(expression);
+
+    private Operand? Whole(Expression expression) =>
+        expression is ParameterExpression parameter
+            ? scope.Parameter(parameter)
+            : scope.Name((NameExpression)expression);
+
+    // Two keys of one entity are equal when every column is.
+    private Operand? Keys(ComparisonExpression comparison)
+    {
+        var left = ReadWhole(comparison.Left);
+        var right = ReadWhole(comparison.Right);
+
+        if (left is null || right is null)
+        {
+            return null;
+        }
+
+        var isEquality = comparison.Operator == ComparisonOperator.Equal;
+
+        if (
+            left.Key is not { } first
+            || right.Key is not { } second
+            || first.Entity != second.Entity
+            || !isEquality && comparison.Operator != ComparisonOperator.NotEqual
+        )
+        {
+            scope.Report(
+                DiagnosticDescriptors.SeveralColumnsForOneValue,
+                comparison.Location,
+                "a key of several columns is compared with a key of the same entity, by '==' or '!='"
+            );
+
+            return null;
+        }
+
+        // A reference may refer to more than the key, which a key alone does not hold.
+        var missing = first
+            .Held.Except(second.Held)
+            .Concat(second.Held.Except(first.Held))
+            .FirstOrDefault();
+
+        if (missing is not null)
+        {
+            scope.Report(
+                DiagnosticDescriptors.SeveralColumnsForOneValue,
+                comparison.Location,
+                $"'{missing}' is compared on one side alone: compare two references that refer by the same members"
+            );
+
+            return null;
+        }
+
+        var columns = first.Held.Select(x =>
+            (first.Part(x)!.Sql, second.Part(x)!.Sql, first.Part(x)!.Type)
+        );
+        var sql = isEquality ? KeyMatch.Equal(columns) : KeyMatch.NotEqual(columns);
+
+        return new Operand(sql, GoodbType.Bool) { CanBeNull = left.CanBeNull || right.CanBeNull };
+    }
 
     private bool IsAggregate(CallExpression call) =>
         CollectionMethods.Contains(call.Method) && scope.IsCollection(call.Receiver);
@@ -385,7 +465,7 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         }
 
         var operand = test.Operand is NameExpression name
-            ? scope.RowPresence(name) ?? Name(name)
+            ? scope.RowPresence(name) ?? (scope.IsKey(name) ? Whole(name) : Name(name))
             : Translate(test.Operand, expected: null);
 
         return operand is null
@@ -533,6 +613,11 @@ internal sealed class PredicateTranslator(PredicateScope scope)
         )
         {
             return null;
+        }
+
+        if (scope.IsKey(comparison.Left.Unwrapped) || scope.IsKey(comparison.Right.Unwrapped))
+        {
+            return Keys(comparison);
         }
 
         // A written value takes its type from the other side, so that side is translated first.

@@ -140,6 +140,53 @@ The generated method declares the parameters in the order of the unit, so every 
 (`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be called `cancellationToken`, start with
 `__`, or be declared twice (`ORM064`).
 
+## References To A Composite Key
+
+A [reference to an entity with a composite key](goodbql-schema.md#references-to-a-composite-key) is used as any other. Each
+form works on every column of it:
+
+```goql
+query by_slot(slot: Slot) {
+  from r in Reservation
+  where r.slot == slot
+  order by r.slot
+  select { id = r.id, row = r.slot.row, label = r.slot.label }
+}
+```
+
+| Form | What it does |
+| --- | --- |
+| `r.slot = slot` | writes every column; a parameter or a `with` binding that holds a key of `Slot` |
+| `==`, `!=` | equal when every column is, different when any is |
+| `is null`, `is not null` | as for any optional member |
+| `r.slot.row` | read from the row itself, without a join |
+| `r.slot.label` | one join, on every column |
+| shapes, `join`, `let`, `order by` (in the order of the key), `on conflict`, collections | every column |
+
+**A parameter** whose type is an entity with a composite key holds a key of it: `slot: Slot` is a `SlotKey` in C#, and
+`optional Slot` is one that may be missing. A list of keys is refused. Anywhere one value is expected, such as `<`, `+` or a
+member of a `select`, the reference is `ORM342`: name its parts. A reference to an entity with a key of one member is not
+compared as a whole; compare `p.author.id`.
+
+## References That Share Members
+
+A [reference that shares members of its owner](goodbql-schema.md#references-that-share-members-of-the-owner) is read,
+compared and followed with every pair of columns. It is written with its own columns only:
+
+```goql
+mutation move(id: Uuid, tenant: Uuid, student: Uuid) {
+  update Enrollment e where e.id == id && e.tenant_id == tenant set { e.student = student }
+}
+```
+
+- `e.student = …` writes `student_id` alone. The shared member is assigned by its own member (`e.tenant_id = …`), and an
+  `insert` that leaves it out is the same error as for any required member.
+- When the key of the target is composite, the parameter or `with` binding that is assigned holds a whole key, and **the
+  values of its shared parts are not used**: the row keeps its own. A key of another tenant therefore points at the row
+  of the owner's tenant that has the rest of the key, or is refused by the foreign key when there is none.
+- `r.a == r.b` between two such references compares every pair.
+- A `Set` of them in a shape selects every member of the key of the element, the shared one included.
+
 ## Predicates
 
 From the tightest to the loosest: `.member` and `.Method()`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and

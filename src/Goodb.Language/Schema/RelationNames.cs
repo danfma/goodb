@@ -26,13 +26,13 @@ internal sealed class RelationNames
         CreateTableStatement table
     ) => [.. Named(owner, entity, table).SelectMany(Take)];
 
-    /// <summary>Takes the name of a <c>unique</c> that stays over a column of a table that is not created.</summary>
+    /// <summary>Takes the name of a <c>unique</c> that stays over the columns of a kept member.</summary>
     /// <returns>What another thing has of it, as <see cref="Add"/> says it.</returns>
     public IReadOnlyList<DiagnosticInfo> ReserveUniqueOverKeptColumn(
         int owner,
         TableRef table,
         string name,
-        string column,
+        IEnumerable<string> columns,
         string description
     ) =>
         Reserve(
@@ -40,7 +40,7 @@ internal sealed class RelationNames
             table,
             name,
             RelationScope.TableAndSchema,
-            NameCoverage.UniqueOver([column]),
+            NameCoverage.UniqueOver(columns),
             description
         );
 
@@ -235,10 +235,12 @@ internal sealed class RelationNames
 
         foreach (var key in table.ForeignKeys ?? [])
         {
+            var columns = string.Join(",", key.Columns.Select(x => x.Column));
+
             yield return Of(
                 key.Name,
-                $"foreign key {ownTable} {key.Column}",
-                $"the foreign key of '{entity.Name}' over '{key.Column}'",
+                $"foreign key {ownTable} {columns}",
+                $"the foreign key of '{entity.Name}' over '{columns}'",
                 RelationScope.Table
             );
         }

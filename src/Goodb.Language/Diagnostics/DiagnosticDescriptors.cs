@@ -1197,11 +1197,11 @@ internal static class DiagnosticDescriptors
         isEnabledByDefault: true
     );
 
-    /// <summary>A reference targets an entity whose primary key has several members.</summary>
+    /// <summary>A reference targets an entity whose composite primary key no columns can hold (040).</summary>
     public static readonly DiagnosticDescriptor CompositeKeyReference = new(
         id: "ORM165",
-        title: "Reference to an entity with a composite key",
-        messageFormat: "Reference '{0}' targets '{1}', whose primary key has several members ({2}), which the one column of a reference cannot hold; {3}",
+        title: "Reference to a key that cannot be held",
+        messageFormat: "Reference '{0}' targets '{1}', whose primary key ({2}) no columns can hold: {3}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true
@@ -1212,6 +1212,96 @@ internal static class DiagnosticDescriptors
         id: "ORM166",
         title: "Reference to an entity without a key",
         messageFormat: "Reference '{0}' targets '{1}', which has no primary key for the reference to hold; mark a member of '{1}' with @primary, or declare a value member here instead of the reference",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A composite key that leads back to its own entity (040).</summary>
+    public static readonly DiagnosticDescriptor ReferenceToCircularKey = new(
+        id: "ORM340",
+        title: "Key that leads back to itself",
+        messageFormat: "Reference '{0}' targets '{1}', whose primary key leads back to itself, so no columns could hold it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary><c>@column</c> on a reference that is held by several columns (040).</summary>
+    public static readonly DiagnosticDescriptor ColumnOfSeveralColumns = new(
+        id: "ORM341",
+        title: "One column name for several columns",
+        messageFormat: "Reference '{0}' is held by {1} columns, one for each part of the key of '{2}', which @column cannot name; remove it",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>An entity named as the key type of another (040).</summary>
+    public static readonly DiagnosticDescriptor NameOfAKeyType = new(
+        id: "ORM343",
+        title: "Entity named as the key type of another",
+        messageFormat: "Entity '{0}' has the name of the type generated for the composite key of '{1}'; rename one of them",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Several columns where one value is expected (040).</summary>
+    public static readonly DiagnosticDescriptor SeveralColumnsForOneValue = new(
+        id: "ORM342",
+        title: "Several columns where one value is expected",
+        messageFormat: "{0}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A shared part that is no member of the target (040).</summary>
+    public static readonly DiagnosticDescriptor UnknownSharedPart = new(
+        id: "ORM350",
+        title: "Shared part that the target does not have",
+        messageFormat: "Reference '{0}' targets '{1}', which has no member '{2}' that a column holds",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>A member of the owner that cannot hold a part of what is referred to (040).</summary>
+    public static readonly DiagnosticDescriptor UnfitSharedMember = new(
+        id: "ORM351",
+        title: "Member that cannot hold a shared part",
+        messageFormat: "Reference '{0}' cannot take '{2}' of '{1}' from '{3}': {4}",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Parts outside the primary key that no @unique holds with it (040).</summary>
+    public static readonly DiagnosticDescriptor SharedPartWithoutUnique = new(
+        id: "ORM352",
+        title: "Shared parts without a unique constraint",
+        messageFormat: "Reference '{0}' refers to '{1}' by more than its primary key; add {2} to '{1}'",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Every member of the key is shared (040).</summary>
+    public static readonly DiagnosticDescriptor NoColumnOfItsOwn = new(
+        id: "ORM353",
+        title: "Reference without a column of its own",
+        messageFormat: "Reference '{0}' names every member of the key of '{1}', so no column is left for it to hold; leave one out",
+        category: Category,
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>Shared parts that say nothing (040).</summary>
+    public static readonly DiagnosticDescriptor UnreadableSharedParts = new(
+        id: "ORM354",
+        title: "Shared parts that cannot be read",
+        messageFormat: "Reference '{0}' to '{1}': {2}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true

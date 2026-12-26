@@ -1,0 +1,134 @@
+# Feature 040: references to an entity with a composite key
+
+`@primary(a, b)` exists, but nothing could refer to such an entity (`ORM165`), it had no collection and no identity, and
+`GetAsync` took one value. A reference to it is now written as any other, and no syntax is added.
+
+```goql
+module booking;
+
+@primary(row, column)
+entity Seat {
+    row: Int;
+    column: Int;
+    label: String;
+    tickets: Set<Ticket>;
+}
+
+entity Ticket {
+    id: Uuid @primary;
+    seat: Seat;        // seat_row, seat_column
+    upgrade: Seat?;    // upgrade_row, upgrade_column, both null or both set
+}
+```
+
+## Columns
+
+- One column for each part of the key of the target, in the order of the key, of the type of the part, named after the
+  reference and the part by the naming convention: `seat_row`, `seat_column`. The name comes from the member of the
+  part, not from its `@column`.
+- A part that is a reference gives the columns of that reference, all the way down: to an entity with a composite key
+  `flight_seat_row`, to one with a key of one member `flight_plane_id`.
+- One foreign key over all of them, `{table}_{column}_{column}_fkey`, to the columns of the key of the target.
+- `?` makes every column optional, and the check `{table}_{column}_{column}_check` keeps them all null or all set.
+- Which column holds which part is a list of pairs everywhere, never "one reference, one column".
+- A reference to an entity with a key of one member is as it was: `<ref>_id`, and the same SQL, C#, snapshot and hashes.
+
+## Where a reference is used
+
+| Form | What it does |
+| --- | --- |
+| `t.seat = s` | writes every column; `s` is a parameter or a `with` binding that holds a key of `Seat` |
+| `t.seat == s`, `t.seat != u.seat` | compares every column: equal when all are, different when any is |
+| `t.seat is null`, `is not null` | as for any optional member |
+| `t.seat.row` | read from the row itself, without a join |
+| `t.seat.label` | one join, on every column |
+| shapes, `[left] join`, `let`, `order by` (in the order of the key) | as for any reference |
+| `with`, `upsert`, `@unique(seat, day)`, `@primary(seat, day)` | every column |
+| `owner:`, `index:`, `order:`, `key:` | a composite owner or element: every column; `order:` and `key:` name value members, as before |
+| `overwrite` | as before, over `@generated` and `@concurrency` members, which no reference and no part of a key can be; the insert writes its references whole |
+
+Comparing a reference to an entity with a key of one member stays as it was: it is refused, `t.writer.id` is compared.
+
+## A parameter that holds a key
+
+The smallest form that adds no syntax: the type of the parameter is the entity.
+
+```goql
+query by_seat(seat: Seat) { from t in Ticket where t.seat == seat select t }
+```
+
+The C# parameter is of the key type of the entity, `SeatKey`. `optional Seat` is one that may be missing, for a `when`. A list of keys is
+refused.
+
+## C#
+
+- One property for each column: `SeatRow`, `SeatColumn`, and `FlightSeatRow` for a part of a part.
+- The entity with a composite key is equal by all of its parts, and has a `readonly record struct SeatKey(int Row,
+  int Column)`, whose members are named as the properties of the parts.
+- `GetAsync<Seat>(new SeatKey(3, 4))`. A key of another type is an `ArgumentException` that names the one expected.
+
+## Migrations
+
+The replay, `create`, `keep` and `restore`, the schema snapshot and `baseline` take a composite reference as one member
+with several columns. A rename of the reference or of a part of the key renames them. No one value fills them (`ORM342`).
+A member that stays and is held by other columns than it was is a change for `declare`.
+The columns that are kept do not follow a rename of a part of the key: restore them under the name the part had.
+
+## A reference that shares members of its owner
+
+```goql
+@unique(tenant_id, id)
+entity Student {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+}
+
+entity Enrollment {
+  id: Uuid @primary;
+  tenant_id: Uuid;
+  student: Student(tenant_id: tenant_id);   // FOREIGN KEY (tenant_id, student_id) REFERENCES student (tenant_id, id)
+}
+```
+
+Before the colon, a member of the target; after it, the member of the owner that holds it. PostgreSQL does not apply row
+level security when it checks a foreign key, so only a key that includes the tenant stops a row from pointing at a row of
+another tenant.
+
+- What is referred to is the primary key of the target and the members named. Names that are all in the primary key: the
+  foreign key goes to it. Otherwise the target needs a `@unique` over exactly the primary key and them, in any order, and
+  the foreign key follows the order of that constraint.
+- The members not named get a column each. At least one has to remain.
+- The member of the owner has the type of the part, is required, is neither `@generated` nor `@concurrency`, may come from
+  a trait or an `abstract entity`, may be shared by several references, and may be a required reference when the part is
+  a reference to the same entity. A part that is optional is not shared.
+- `Student(tenant_id: tenant_id)?`: only the columns of the reference are optional. With them null there is no reference,
+  and the shared columns are read as null through it (`CASE WHEN own IS NOT NULL`).
+- `e.student = p` writes only the columns of the reference. The shared parts of a key parameter are not used.
+- Every join, navigation, collection, shape, order and comparison uses all the pairs. `owner:` and the other options of a
+  collection are unchanged.
+- A collection option written on a reference whose target has no member of that name stays `ORM300`.
+- Migrations: `.goml` reads the same form. A target with a key of one member only has its foreign key replaced when a
+  reference starts or stops sharing. When the primary key holds the shared member the columns change, and `create` leaves
+  it to `declare`; without `declare` it is `ORM236`. An entity that is kept keeps the columns and the constraints of its
+  references as they were, whatever its targets become, and the rules of shared parts are asked of it again by `restore`.
+  When the part that its column holds has another name by then, `restore` needs `declare` (`ORM236`). While a migration
+  leaves the target without the `@unique`, the reference keeps its columns and has no foreign key.
+
+## Not done, and left open
+
+Referring to a `@unique` that does not include the primary key is not decided.
+
+## Diagnostics
+
+| Code | When |
+| --- | --- |
+| `ORM165` | a reference that still cannot be held: a part of the key leads to no key, or the key has more than 32 columns |
+| `ORM340` | the key of an entity leads back to itself |
+| `ORM341` | `@column` on a reference of several columns |
+| `ORM342` | a composite reference or key where one value is expected, or compared with a key of another entity |
+| `ORM343` | an entity with the name of the key type of another one, in its namespace |
+| `ORM350` | a shared part that the target does not have |
+| `ORM351` | a member of the owner that cannot hold the part |
+| `ORM352` | shared parts outside the primary key without a `@unique` over them and it |
+| `ORM353` | every member of the key is shared, so the reference has no column of its own |
+| `ORM354` | shared parts that cannot be read, `?` before the parentheses included |

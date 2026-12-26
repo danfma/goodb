@@ -917,8 +917,86 @@ public class CreateTests
             "module m; entity Person { id: Int; } entity Item { id: Int @primary; }"
         );
 
-        await Assert.That(text).Contains("which has no key of one member");
+        await Assert.That(text).Contains("which has no key that it could hold: its column");
         await Assert.That(text).DoesNotContain("restore entity Item;");
+    }
+
+    // The key of Spot goes through Seat: without it, nothing says the key that Pass holds but the columns it left.
+    [Test]
+    [Arguments("drop entity Seat;", "")]
+    [Arguments(
+        "drop entity Seat; create entity Seat { id: Uuid @primary; }",
+        "entity Seat { id: Uuid @primary; }"
+    )]
+    [Arguments(
+        "declare { alter entity Seat { remove @primary(row, column); } } run { }",
+        "entity Seat { row: Int; column: Int; }"
+    )]
+    public async Task A_kept_reference_to_a_key_that_reaches_no_other_is_todo(
+        string change,
+        string left
+    )
+    {
+        string[] migrations =
+        [
+            "create module m; create @primary(row, column) entity Seat { row: Int; column: Int; } "
+                + "create @primary(seat, day) entity Spot { seat: Seat; day: Int; } "
+                + "create entity Pass { id: Int @primary; spot: Spot?; }",
+            $"module m; keep entity Pass; keep entity Spot; {change}",
+        ];
+
+        var restored = Created(migrations, $"module m; {left} entity Pass {{ id: Int @primary; }}");
+
+        await Assert
+            .That(restored)
+            .Contains(
+                "`Pass.spot` refers to Spot, which has no key that it could hold: its columns have to go first"
+            );
+
+        await Assert.That(restored).DoesNotContain("restore entity Pass;");
+
+        // What has nothing to do with them is written as ever.
+        await Assert
+            .That(Created(migrations, $"module m; {left} entity Other {{ id: Int @primary; }}"))
+            .IsEqualTo("module m;\n\ncreate entity Other {\n  id: Int @primary;\n}\n");
+
+        await Assert
+            .That(
+                Created(
+                    [.. migrations, "module m; alter entity Pass { drop spot; }"],
+                    $"module m; {left} entity Pass {{ id: Int @primary; }}"
+                )
+            )
+            .Contains("restore entity Pass;");
+    }
+
+    [Test]
+    public async Task Entities_whose_key_went_with_another_come_back_once_their_columns_are_gone()
+    {
+        const string Entities =
+            "@primary(row, column) entity Seat { row: Int; column: Int; } "
+            + "@primary(seat, day) entity Spot { seat: Seat; day: Int; } "
+            + "entity Pass { id: Int @primary; spot: Spot?; }";
+
+        var text = Created(
+            [
+                "create module m; "
+                    + Entities
+                        .Replace("@primary(", "create @primary(")
+                        .Replace("entity Pass", "create entity Pass"),
+                "module m; keep entity Pass; keep entity Spot; drop entity Seat;",
+            ],
+            "module m; " + Entities
+        );
+
+        await Assert
+            .That(text)
+            .Contains(
+                "`Spot.seat` referred to a Seat that was dropped: its columns have to go first, with their data."
+            );
+
+        await Assert.That(text).Contains("`Pass` waits for `Spot`");
+        await Assert.That(text).DoesNotContain("restore");
     }
 
     [Test]

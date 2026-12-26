@@ -28,42 +28,59 @@ internal sealed class ListOrder(
     {
         var members = list.ReadingOrder!;
 
-        var declared = members.Select(x => Term(x.Name, x.Descending));
+        var declared = members.SelectMany(x => Terms(x.Name, x.Descending));
 
         var keys = EntityColumns
             .KeyMemberNames(element.Model)
             .Where(name => members.All(x => x.Name != name))
-            .Select(name => Term(name, descending: false));
+            .SelectMany(name => Terms(name, descending: false));
 
         return [.. declared, .. keys];
     }
 
-    // A member of a key may be a reference, whose column holds the key of its target.
-    private SqlOrderExpr Term(string name, bool descending)
+    // A member of a key may be a reference, whose columns hold the key of its target.
+    private IEnumerable<SqlOrderExpr> Terms(string name, bool descending)
     {
         if (element.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property)
         {
-            return new SqlOrderExpr(
-                new ColumnExpr(
-                    alias,
-                    EntityColumns.ValueColumn(property, convention),
-                    GoodbType.From(property.DslType)
+            return
+            [
+                new SqlOrderExpr(
+                    new ColumnExpr(
+                        alias,
+                        EntityColumns.ValueColumn(property, convention),
+                        GoodbType.From(property.DslType)
+                    ),
+                    descending,
+                    GoodbType.From(property.DslType),
+                    property.IsNullable
                 ),
-                descending,
-                GoodbType.From(property.DslType),
-                property.IsNullable
-            );
+            ];
         }
 
         var reference = element.Model.References.First(x => x.Name == name);
 
-        var keyType = GoodbType.From(entities.KeyTypeOf(element, reference));
+        var columns = entities.ColumnsOf(element, reference, convention);
 
-        return new SqlOrderExpr(
-            new ColumnExpr(alias, EntityColumns.ForeignKeyColumn(reference, convention), keyType),
-            descending,
-            keyType,
-            !reference.IsRequired
-        );
+        // A shared column orders no row that has no reference.
+        var guard = !reference.IsRequired && columns.Any(x => x.IsShared) ? columns.Own()[0] : null;
+
+        return columns.Select(x =>
+        {
+            var type = GoodbType.From(x.DslType);
+            var column = (SqlExpr)new ColumnExpr(alias, x.Column, type);
+
+            return new SqlOrderExpr(
+                x.IsShared && guard is not null
+                    ? new GuardedExpr(
+                        new ColumnExpr(alias, guard.Column, GoodbType.From(guard.DslType)),
+                        column
+                    )
+                    : column,
+                descending,
+                type,
+                !reference.IsRequired
+            );
+        });
     }
 }

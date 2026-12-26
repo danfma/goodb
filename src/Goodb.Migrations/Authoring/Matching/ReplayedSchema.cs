@@ -39,25 +39,10 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
     /// </summary>
     public EntityShape ShapeOf(KeptEntity kept, string moduleSchema)
     {
-        var gone = kept
-            .References.Where(x => x.Target!.Entity is null)
-            .Select(x => x.Member)
-            .ToHashSet();
-
         var declared = Keyed(DeclaredIn(kept.Module), kept);
 
-        var model = kept.Entity with
-        {
-            References = new EquatableArray<ReferenceModel>([
-                .. kept.Entity.References.Where(x => !gone.Contains(x.Name)),
-            ]),
-            Constraints = new EquatableArray<ConstraintModel>([
-                .. kept.Entity.Constraints.Where(x => !x.Targets.Any(gone.Contains)),
-            ]),
-        };
-
         return EntityShapes.Of(
-            model,
+            WithoutGone(kept),
             kept.Module,
             moduleSchema,
             ReferenceTargets.Of(declared),
@@ -65,40 +50,40 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
         );
     }
 
-    // A target that has no key of one member at this point is given that of the kept column, so that the reference is
-    // still known to be there.
-    private static IReadOnlyList<EntityModel> Keyed(
-        IReadOnlyList<EntityModel> declared,
-        KeptEntity kept
-    ) =>
+    // What a kept reference holds is what its columns say. A target of it that has no key that can be held at this
+    // point, itself or in what its key refers to, is given that of the columns: the reference is still known to be there.
+    private IReadOnlyList<EntityModel> Keyed(IReadOnlyList<EntityModel> declared, KeptEntity kept)
+    {
+        var targets = ReferenceTargets.Of(declared);
+
+        return
         [
             .. declared.Select(target =>
-                EntityColumns.SingleKey(target) is null
+                !CanBeHeld(target, targets)
                 && kept.References.FirstOrDefault(x => x.Target?.Name == target.Name) is { } column
-                    ? target with
-                    {
-                        Properties = new EquatableArray<PropertyModel>([
-                            new PropertyModel("id", column.Type, column.Type, false, true, false),
-                        ]),
-                        References = new EquatableArray<ReferenceModel>([]),
-                        Constraints = new EquatableArray<ConstraintModel>([]),
-                    }
+                    ? KeptKeys.WithKeyOf(target, column)
                     : target
             ),
         ];
+    }
 
-    /// <summary>Whether an entity of the module has a key of one member, which a reference to it needs.</summary>
-    public bool HasSingleKey(string module, string entity) => HasKey(DeclaredIn(module), entity);
+    /// <summary>Whether an entity of the module has a key that a reference to it can hold.</summary>
+    public bool HasKey(string module, string entity)
+    {
+        var targets = ReferenceTargets.Of(DeclaredIn(module));
 
-    private static bool HasKey(IReadOnlyList<EntityModel> declared, string entity) =>
-        declared.FirstOrDefault(x => x.Name == entity) is { } target
-        && EntityColumns.SingleKey(target) is not null;
+        return targets.Entities.FirstOrDefault(x => x.Name == entity) is { } target
+            && CanBeHeld(target, targets);
+    }
+
+    private bool CanBeHeld(EntityModel target, ReferenceTargets targets) =>
+        targets.KeyOf(target, convention).Problem == KeyProblem.None;
 
     // The live entities of the module first: a kept one of a name stays behind a live one.
     private IReadOnlyList<EntityModel> DeclaredIn(string module) =>
         [
             .. state.Modules.Where(x => x.ModuleName == module).SelectMany(x => x.Entities),
-            .. state.Entities.Where(x => x.Module == module).Select(x => x.Entity),
+            .. state.Entities.Where(x => x.Module == module).Select(WithoutGone),
         ];
 
     /// <summary>A live module as it is once it has the database schema that the project gives it.</summary>
@@ -121,4 +106,24 @@ internal sealed class ReplayedSchema(SchemaState state, NamingConvention convent
     /// <summary>The database schema that a module has, whatever its entities are.</summary>
     public string SchemaOf(string module) =>
         EntityTables.SchemaOf(module, AnnotatedSchemaOf(module), convention);
+
+    // A kept entity without its references to entities that were dropped: a new one of the name is not what they mean,
+    // and a key that has one of them can be held no more.
+    private static EntityModel WithoutGone(KeptEntity kept)
+    {
+        var gone = kept
+            .References.Where(x => x.Target!.Entity is null)
+            .Select(x => x.Member)
+            .ToHashSet();
+
+        return kept.Entity with
+        {
+            References = new EquatableArray<ReferenceModel>([
+                .. kept.Entity.References.Where(x => !gone.Contains(x.Name)),
+            ]),
+            Constraints = new EquatableArray<ConstraintModel>([
+                .. kept.Entity.Constraints.Where(x => !x.Targets.Any(gone.Contains)),
+            ]),
+        };
+    }
 }

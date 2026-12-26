@@ -127,14 +127,11 @@ internal sealed class EntityAlteration
         }
 
         var model = Model.With(change.Member.Parsed);
-        var column = model.ColumnOf(name, Database.Convention);
+        var columns = ColumnsOf(model, name);
 
-        if (Model.MemberOfColumn(column, Database.Convention) is { } holder)
-        {
-            return Refuse(location, ColumnHeld(column, name, holder));
-        }
-
-        if (RefuseKeptColumn(column, name, location))
+        if (
+            RefuseHeld(Model, columns, name, location) || RefuseKeptColumns(columns, name, location)
+        )
         {
             return false;
         }
@@ -166,12 +163,15 @@ internal sealed class EntityAlteration
             )
             .With(change.Member.Parsed);
 
-        if (RefuseKeptColumn(model.ColumnOf(name, Database.Convention), name, location))
+        if (RefuseKeptColumns(ColumnsOf(model, name), name, location))
         {
             return false;
         }
 
-        if (RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location))
+        if (
+            RefuseOtherKey(model, name, location)
+            || RefuseNarrowing(name, TypeOfColumn(name), TypeOfColumn(model, name), location)
+        )
         {
             return false;
         }
@@ -185,7 +185,14 @@ internal sealed class EntityAlteration
             Database.ReleaseReference(_entity, name);
         }
 
-        _migration.ReferenceFills.Remove((_entity, name));
+        var waitsForKey = WaitsForKey(model, name);
+        _migration.Forget(_entity, name);
+
+        if (waitsForKey)
+        {
+            _migration.LaterKeys[(_entity, name)] = location;
+        }
+
         Replace(model, location);
         ExistingRowFills.Apply(_migration, _entity, change.Member);
 
@@ -219,6 +226,11 @@ internal sealed class EntityAlteration
 
         Database.RemoveColumn(_entity, name, Database.Touch(location));
         Replace(model, location);
+
+        if (!_migration.IsDeclared && kept.Target is null && IsReference(model, name))
+        {
+            _migration.LaterKeys[(_entity, name)] = location;
+        }
 
         if (
             target is not null
@@ -258,21 +270,61 @@ internal sealed class EntityAlteration
             return true;
         }
 
-        var column = restored.ColumnOf(name, Database.Convention);
+        var columns = ColumnsOf(restored, name);
 
-        if (Model.MemberOfColumn(column, Database.Convention) is { } holder)
+        return RefuseHeld(Model, columns, name, location)
+            || RefuseKeptColumns(columns, name, location)
+            || RefuseRestoringColumns(kept, restored, name, location);
+    }
+
+    // Each kept column takes the type of the part of the key that it comes back to, as 'alter' would.
+    private bool RefuseRestoringColumns(
+        KeptColumn kept,
+        EntityModel restored,
+        string name,
+        LocationInfo location
+    )
+    {
+        var columns = restored.References.FirstOrDefault(x => x.Name == name) is { } reference
+            ? Database
+                .References.TargetsOf(_entity, restored)
+                .ColumnsOf(restored, reference, Database.Convention)
+                .Own()
+            : [];
+
+        var parts = kept.Parts.ToList();
+
+        if (parts.Count == 1 && columns.Count <= 1 && parts[0].Referenced.Length == 0)
         {
-            Refuse(location, ColumnHeld(column, name, holder));
+            return RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location);
+        }
+
+        var isSameKey =
+            parts.Count == columns.Count
+            && columns.All(x => parts.Any(y => y.Referenced == x.Referenced));
+
+        if (!isSameKey)
+        {
+            Refuse(
+                location,
+                $"{_entity.Name}.{name} was kept with the columns "
+                    + $"{string.Join(", ", parts.Select(x => $"'{x.Column}'"))}, which are not those of the member; "
+                    + "a part of the key that was renamed has to take its name again for the restore; otherwise drop "
+                    + "the member and add it."
+            );
 
             return true;
         }
 
-        return RefuseKeptColumn(column, name, location)
-            || RefuseNarrowing(name, kept.Type, TypeOfColumn(restored, name), location);
+        return columns.Any(x =>
+            RefuseNarrowing(
+                name,
+                parts.First(y => y.Referenced == x.Referenced).Type,
+                x.DslType,
+                location
+            )
+        );
     }
-
-    private string ColumnHeld(string column, string member, string holder) =>
-        $"The column '{column}' of {_entity.Name}.{member} is that of '{holder}' at this point.";
 
     // Outside 'declare', a column takes a type that holds every value it has (031, "Members"). A reference to an entity
     // that is not there yet, or that has no key of one member, has no type to hold to.
@@ -291,6 +343,92 @@ internal sealed class EntityAlteration
         return true;
     }
 
+    // Outside 'declare', a member is not held by other columns than it was: those of a key of several stay with the
+    // entity whose key it is, for nothing says what the columns of another one would hold (040).
+    private bool RefuseOtherKey(EntityModel model, string name, LocationInfo location)
+    {
+        var from = Database.References.TargetOf(_entity, name);
+        var to = WrittenTarget(model, name);
+
+        if (_migration.IsDeclared || !HasCompositeKey(from) && !HasCompositeKey(to))
+        {
+            return false;
+        }
+
+        if (from == to && !IsOfLaterEntity(model, name) && HoldsWhatItDid(model, name))
+        {
+            return false;
+        }
+
+        // Of a reference to an entity that is not there yet, the columns are not known.
+        if (from is null && IsReference(Model, name) || to is null && IsReference(model, name))
+        {
+            return false;
+        }
+
+        _migration.RefuseOtherColumns(_entity, name, location);
+
+        return true;
+    }
+
+    // Whether the member has a column for the same parts of the key as before: one that it starts to share is held by the
+    // owner, and one that it no longer shares would have no value. What cannot be shared yet is told at the end.
+    private bool HoldsWhatItDid(EntityModel model, string name)
+    {
+        var reference = model.References.FirstOrDefault(x => x.Name == name);
+        var targets = Database.References.TargetsOf(_entity, model);
+
+        return reference is null
+            || targets.SharedProblemOf(model, reference, Database.Convention)
+                is { HoldsColumns: false }
+            || OwnParts(Model, name).SetEquals(OwnParts(model, name));
+    }
+
+    private HashSet<string> OwnParts(EntityModel model, string name) =>
+        model.References.FirstOrDefault(x => x.Name == name) is { } reference
+            ?
+            [
+                .. Database
+                    .References.TargetsOf(_entity, model)
+                    .ColumnsOf(model, reference, Database.Convention)
+                    .Own()
+                    .Select(x => x.Referenced),
+            ]
+            : [];
+
+    // Whether only the key of what comes later says if the member is held by other columns: it had a column of its own,
+    // or already waits for one.
+    private bool WaitsForKey(EntityModel model, string name)
+    {
+        if (_migration.IsDeclared)
+        {
+            return false;
+        }
+
+        if (_migration.LaterKeys.ContainsKey((_entity, name)))
+        {
+            return IsReference(model, name);
+        }
+
+        return IsOfLaterEntity(model, name)
+            && (
+                Database.References.TargetOf(_entity, name) is not null || !IsReference(Model, name)
+            );
+    }
+
+    // Whether a reference is written with another name than it had, of no entity that is there: one that comes later.
+    private bool IsOfLaterEntity(EntityModel model, string name) =>
+        model.References.FirstOrDefault(x => x.Name == name) is { TargetEntity: var written }
+        && !_entity.Module.Entities.ContainsKey(written)
+        && written != Database.References.TargetOf(_entity, name)?.Name
+        && Model.References.All(x => x.Name != name || x.TargetEntity != written);
+
+    private static bool HasCompositeKey(ReplayedEntity? target) =>
+        target is not null && EntityColumns.HasCompositeKey(target.Model);
+
+    private static bool IsReference(EntityModel model, string name) =>
+        model.References.Any(x => x.Name == name);
+
     // The type of the column that a member of the entity has now: of a reference, that of the key it refers to.
     private string? TypeOfColumn(string name) =>
         Database.References.TargetOf(_entity, name) is { } target
@@ -305,15 +443,17 @@ internal sealed class EntityAlteration
             return property.DslType;
         }
 
-        var written = model.References.FirstOrDefault(x => x.Name == name)?.TargetEntity;
-
-        var target =
-            written is not null && _entity.Module.Entities.TryGetValue(written, out var named)
-                ? named
-                : Database.References.TargetOf(_entity, name);
-
-        return target is null ? null : EntityColumns.SingleKey(target.Model)?.DslType;
+        return WrittenTarget(model, name) is { } target
+            ? EntityColumns.SingleKey(target.Model)?.DslType
+            : null;
     }
+
+    // The entity that a reference means as it is written: that of the name in the module, else the one it meant.
+    private ReplayedEntity? WrittenTarget(EntityModel model, string name) =>
+        model.References.FirstOrDefault(x => x.Name == name) is not { TargetEntity: var written }
+            ? null
+        : _entity.Module.Entities.TryGetValue(written, out var named) ? named
+        : Database.References.TargetOf(_entity, name);
 
     private bool Rename(RenameMember change)
     {
@@ -339,18 +479,34 @@ internal sealed class EntityAlteration
 
         var model = Model.Renamed(from, to);
 
-        if (RefuseKeptColumn(model.ColumnOf(to, Database.Convention), to, location))
+        if (RefuseKeptColumns(ColumnsOf(model, to), to, location))
         {
             return false;
         }
 
         Database.RenameReference(_entity, from, to);
         Rekey(_migration.ReferenceFills, from, to);
+        Rekey(_migration.LaterKeys, from, to);
         Replace(model, location);
+        RenameShared(from, to, location);
         _entity.Traces[from] = _migration.Trace(location, "renamed");
         _entity.Traces[to] = _migration.Trace(location, "named");
 
         return true;
+    }
+
+    // Those that name the member as a part of what they refer to go on naming it.
+    private void RenameShared(string from, string to, LocationInfo location)
+    {
+        foreach (var (owner, member) in Database.References.Of(_entity))
+        {
+            var renamed = owner.Model.WithPartRenamed(member, from, to);
+
+            if (renamed != owner.Model)
+            {
+                Database.Replace(owner, renamed, Database.Touch(location));
+            }
+        }
     }
 
     private bool Keep(KeepMember change)
@@ -381,15 +537,12 @@ internal sealed class EntityAlteration
             return false;
         }
 
-        if (Without(name).MemberOfColumn(column.Column, Database.Convention) is { } holder)
+        if (RefuseHeld(Without(name), [.. column.Parts.Select(x => x.Column)], name, location))
         {
-            return Refuse(
-                location,
-                $"The column '{column.Column}' of {_entity.Name}.{name} is that of '{holder}' at this point."
-            );
+            return false;
         }
 
-        _migration.ReferenceFills.Remove((_entity, name));
+        _migration.Forget(_entity, name);
         Database.AddColumn(_entity, column, Database.Touch(location));
         Replace(Without(name), location);
         _entity.Traces[name] = _migration.Trace(location, "kept");
@@ -427,7 +580,7 @@ internal sealed class EntityAlteration
         }
         else
         {
-            _migration.ReferenceFills.Remove((_entity, name));
+            _migration.Forget(_entity, name);
             Database.DropKeptReference(_entity, name);
             Replace(Without(name), location);
         }
@@ -463,23 +616,63 @@ internal sealed class EntityAlteration
             .WithoutMember(member)
             .WithoutConstraints((constraint, _) => MemberDeclarations.Names(constraint, member));
 
-    private bool RefuseKeptColumn(string column, string member, LocationInfo location)
-    {
-        var kept = Database
-            .ColumnsOf(_entity)
-            .FirstOrDefault(x =>
-                x.Member != member && MemberDeclarations.IsSameName(x.Column, column)
-            );
+    private IReadOnlyList<string> ColumnsOf(EntityModel model, string member) =>
+        model.ColumnsOf(member, Database.References.TargetsOf(_entity, model), Database.Convention);
 
-        if (kept is null)
+    // Whether another member of the model has one of the columns, which it says.
+    private bool RefuseHeld(
+        EntityModel model,
+        IReadOnlyList<string> columns,
+        string member,
+        LocationInfo location
+    )
+    {
+        var (holder, column) = model.HolderOf(
+            columns,
+            Database.References.TargetsOf(_entity, model),
+            Database.Convention
+        );
+
+        if (holder is null)
         {
             return false;
         }
 
         Refuse(
             location,
-            $"The column '{column}' of {_entity.Name}.{member} is kept, for '{kept.Member}', since {kept.Since}; "
-                + $"write 'restore', or 'drop {kept.Member};' first."
+            $"The column '{column}' of {_entity.Name}.{member} is that of '{holder}' at this point."
+        );
+
+        return true;
+    }
+
+    private bool RefuseKeptColumns(
+        IReadOnlyList<string> columns,
+        string member,
+        LocationInfo location
+    )
+    {
+        var held = Database
+            .ColumnsOf(_entity)
+            .Where(x => x.Member != member)
+            .SelectMany(x => x.Parts.Select(part => (Kept: x, part.Column)))
+            .Select(x =>
+                (
+                    x.Kept,
+                    Column: columns.FirstOrDefault(y => MemberDeclarations.IsSameName(x.Column, y))
+                )
+            )
+            .FirstOrDefault(x => x.Column is not null);
+
+        if (held.Kept is not { } kept)
+        {
+            return false;
+        }
+
+        Refuse(
+            location,
+            $"The column '{held.Column}' of {_entity.Name}.{member} is kept, for '{kept.Member}', since "
+                + $"{kept.Since}; write 'restore', or 'drop {kept.Member};' first."
         );
 
         return true;

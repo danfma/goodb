@@ -31,6 +31,7 @@ internal static class CommandStatements
     public static SqlStatement Of(
         CommandModel cmd,
         CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         ReturningShape? shape,
         TranslatedCommand translated
@@ -55,10 +56,11 @@ internal static class CommandStatements
                         ?? throw new System.InvalidOperationException(
                             "An insert returns a row, so its plan has a shape."
                         ),
-                    entity,
+                    root,
+                    entities,
                     convention
                 ),
-                Resolution(cmd, entity, convention, translated)
+                Resolution(cmd, root, entities, convention, translated)
             )
             {
                 OverridesGeneratedKey = cmd.Assignments.Any(x =>
@@ -70,7 +72,7 @@ internal static class CommandStatements
 
         // A subquery in the condition is correlated with the row through its alias.
         var rowAlias = translated.Where.Any(x => x is ExistsExpr) ? cmd.Alias : null;
-        var returning = shape is null ? null : ReturningColumns(shape, entity, convention);
+        var returning = shape is null ? null : ReturningColumns(shape, root, entities, convention);
 
         return cmd.Kind == CommandKind.Update
             ? new UpdateStatement(
@@ -88,17 +90,24 @@ internal static class CommandStatements
 
     private static ConflictResolution? Resolution(
         CommandModel command,
-        EntityModel entity,
+        CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention,
         TranslatedCommand translated
     )
     {
+        var entity = root.Model;
+
         if (command.Conflict is not { } conflict)
         {
             return null;
         }
 
-        var key = conflict.Key.Select(x => KeyColumn(x, entity, convention)).ToList();
+        // A column that references share is one, however many of the names bring it.
+        var key = conflict
+            .Key.SelectMany(x => ColumnsOf(x, root, entities, convention))
+            .Distinct()
+            .ToList();
 
         var update = conflict.IsIgnore
             ? null
@@ -113,28 +122,47 @@ internal static class CommandStatements
         return new ConflictResolution(key, update);
     }
 
-    private static string KeyColumn(string name, EntityModel entity, NamingConvention convention) =>
-        entity.Properties.FirstOrDefault(x => x.Name == name) is { } property
-            ? EntityColumns.ValueColumn(property, convention)
-            : EntityColumns.ForeignKeyColumn(
-                EntityColumns.ToOne(entity).First(x => x.Name == name),
-                convention
-            );
-
-    // The RETURNING column list (database names) for a result shape: Entity → all columns; Projection → the
-    // projected members; Scalar → the single member.
-    private static List<string> ReturningColumns(
-        ReturningShape shape,
-        EntityModel entity,
+    private static IEnumerable<string> ColumnsOf(
+        string name,
+        CatalogEntity root,
+        EntityCatalog entities,
         NamingConvention convention
     ) =>
-        shape.Kind == ReturningKind.Entity
-            ? EntityColumns.SelectColumnNames(entity, convention)
-            : shape
+        root.Model.Properties.FirstOrDefault(x => x.Name == name) is { } property
+            ? [EntityColumns.ValueColumn(property, convention)]
+            : entities
+                .ColumnsOf(
+                    root,
+                    EntityColumns.ToOne(root.Model).First(x => x.Name == name),
+                    convention
+                )
+                .Select(x => x.Column);
+
+    // The RETURNING column list (database names) for a result shape: Entity → all columns; Projection → the
+    // projected members; Scalar → the single member; Key → the columns of the key.
+    private static List<string> ReturningColumns(
+        ReturningShape shape,
+        CatalogEntity root,
+        EntityCatalog entities,
+        NamingConvention convention
+    ) =>
+        shape.Kind switch
+        {
+            ReturningKind.Entity => EntityColumns.SelectColumnNames(
+                root.Model,
+                x => entities.ColumnsOf(root, x, convention),
+                convention
+            ),
+            ReturningKind.Key =>
+            [
+                .. entities.KeyOf(root, convention).Columns.Select(x => x.Column),
+            ],
+            _ => shape
                 .Members.Select(m =>
                 {
-                    var prop = entity.Properties.First(x => x.Name == m.Name);
+                    var prop = root.Model.Properties.First(x => x.Name == m.Name);
                     return EntityColumns.ValueColumn(prop, convention);
                 })
-                .ToList();
+                .ToList(),
+        };
 }

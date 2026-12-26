@@ -57,11 +57,89 @@ internal static class SchemaFill
         IReadOnlyList<SqlAssignment> written
     )
     {
-        var type = GoodbType.From(entities.KeyTypeOf(root, reference));
-        var name = EntityColumns.ForeignKeyColumn(reference, convention);
-        var column = new ColumnExpr(Alias: null, name, type);
+        var columns = entities.ColumnsOf(root, reference, convention);
 
-        if (written.FirstOrDefault(x => x.Column == name) is not { } assigned)
+        // Without the reference, a shared column says nothing of which owner the row has: there is none.
+        if (!reference.IsRequired && columns.Any(x => x.IsShared))
+        {
+            return OfSharingOwner(columns, written);
+        }
+
+        return All(
+            columns,
+            part => Grouped(Of(part, reference.IsRequired, written), columns.Count)
+        );
+    }
+
+    // The rows of the owner that is given, or those without one where the reference is given none.
+    private static SqlExpr OfSharingOwner(
+        IReadOnlyList<ReferenceColumn> columns,
+        IReadOnlyList<SqlAssignment> written
+    )
+    {
+        var own = columns.Own();
+
+        var absent = All(own, part => new IsNullExpr(ColumnOf(part), Negated: false));
+
+        // Nothing is given to an insert that leaves the reference out.
+        if (own.Any(x => written.All(y => y.Column != x.Column)))
+        {
+            return absent;
+        }
+
+        var present = All(columns, part => Of(part, isRequired: true, written));
+
+        var none = All(
+            own,
+            part => new LogicalExpr(
+                LogicalOperator.And,
+                new IsNullExpr(ColumnOf(part), Negated: false),
+                new IsNullExpr(
+                    Expression(
+                        written.First(y => y.Column == part.Column).Value,
+                        GoodbType.From(part.DslType)
+                    ),
+                    Negated: false
+                )
+            )
+        );
+
+        return new GroupExpr(
+            new LogicalExpr(LogicalOperator.Or, new GroupExpr(present), new GroupExpr(none))
+        );
+    }
+
+    private static ColumnExpr ColumnOf(ReferenceColumn part) =>
+        new(Alias: null, part.Column, GoodbType.From(part.DslType));
+
+    private static SqlExpr Of(
+        ReferenceColumn part,
+        bool isRequired,
+        IReadOnlyList<SqlAssignment> written
+    ) => OfColumn(ColumnOf(part), GoodbType.From(part.DslType), isRequired, written);
+
+    private static SqlExpr All(
+        IReadOnlyList<ReferenceColumn> columns,
+        System.Func<ReferenceColumn, SqlExpr> condition
+    ) =>
+        columns
+            .Select(condition)
+            .Aggregate((all, next) => new LogicalExpr(LogicalOperator.And, all, next));
+
+    // A condition of one column is written as it is; several that are joined keep their parentheses.
+    private static SqlExpr Grouped(SqlExpr condition, int columns) =>
+        columns > 1 && condition is LogicalExpr { Operator: LogicalOperator.Or }
+            ? new GroupExpr(condition)
+            : condition;
+
+    private static SqlExpr OfColumn(
+        ColumnExpr column,
+        GoodbType type,
+        bool isRequired,
+        IReadOnlyList<SqlAssignment> written
+    )
+    {
+        if (written.FirstOrDefault(x => x.Column == column.Column) is not { } assigned)
         {
             return new IsNullExpr(column, Negated: false);
         }
@@ -69,7 +147,7 @@ internal static class SchemaFill
         var value = Expression(assigned.Value, type);
         var same = new ComparisonExpr(column, ComparisonOperator.Equal, value, type);
 
-        if (reference.IsRequired)
+        if (isRequired)
         {
             return same;
         }
@@ -89,6 +167,8 @@ internal static class SchemaFill
         {
             ParamValue x => new ParamExpr(x.Index, type),
             ComputedValue x => new GroupExpr(x.Expr),
+            // A shared member that the schema fills.
+            FilledValue x => new FilledExpr(x.Literal),
             _ => throw new System.NotSupportedException(
                 $"A reference cannot be written with {value.GetType().Name}."
             ),

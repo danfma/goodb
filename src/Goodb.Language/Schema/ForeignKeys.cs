@@ -11,12 +11,11 @@ internal static class ForeignKeys
 {
     /// <summary>
     /// One for each to-one reference, named <c>{table}_{column}_fkey</c> (shortened past 63 bytes). A reference only
-    /// reaches the entities <paramref name="declared"/> in its module; one that reaches none, or one without a key of a
-    /// single member, throws: without its key the column would have a type that nobody chose.
+    /// reaches the entities of <paramref name="targets"/>; one that reaches none, or one without a key, throws: without its key the column would have a type that nobody chose.
     /// </summary>
     public static IReadOnlyList<ForeignKeyDef> Of(
         EntityModel entity,
-        IEnumerable<EntityModel> declared,
+        ReferenceTargets targets,
         string schema,
         NamingConvention convention
     )
@@ -27,25 +26,27 @@ internal static class ForeignKeys
         foreach (var reference in EntityColumns.ToOne(entity))
         {
             var target =
-                declared.FirstOrDefault(x => !x.IsTemplate && x.Name == reference.TargetEntity)
+                targets.Target(reference)
                 ?? throw new System.InvalidOperationException(
                     $"'{entity.Name}.{reference.Name}' refers to '{reference.TargetEntity}', which has no table in its module."
                 );
 
-            var key =
-                EntityColumns.SingleKey(target)
-                ?? throw new System.InvalidOperationException(
-                    $"'{entity.Name}.{reference.Name}' refers to '{target.Name}', which has no key of one member."
+            if (targets.KeyOf(target, convention).Problem != KeyProblem.None)
+            {
+                throw new System.InvalidOperationException(
+                    $"'{entity.Name}.{reference.Name}' refers to '{target.Name}', which has no key that it can hold."
                 );
+            }
 
-            var column = EntityColumns.ForeignKeyColumn(reference, convention);
+            var columns = targets.ColumnsOf(entity, reference, convention);
 
             result.Add(
                 new ForeignKeyDef(
-                    NameOf(table, column),
-                    column,
-                    EntityTables.Of(target, schema, convention),
-                    EntityColumns.ValueColumn(key, convention)
+                    NameOf(table, columns),
+                    new EquatableArray<ForeignKeyColumn>([
+                        .. columns.Select(x => new ForeignKeyColumn(x.Column, x.Referenced)),
+                    ]),
+                    EntityTables.Of(target, schema, convention)
                 )
             );
         }
@@ -56,6 +57,7 @@ internal static class ForeignKeys
     /// <summary>The name of the foreign key of each to-one reference of an entity, with the member.</summary>
     public static IEnumerable<(string Name, string Member)> Named(
         EntityModel entity,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
@@ -63,9 +65,9 @@ internal static class ForeignKeys
 
         return EntityColumns
             .ToOne(entity)
-            .Select(x => (NameOf(table, EntityColumns.ForeignKeyColumn(x, convention)), x.Name));
+            .Select(x => (NameOf(table, targets.ColumnsOf(entity, x, convention)), x.Name));
     }
 
-    private static string NameOf(string table, string column) =>
-        ConstraintNames.Of($"{table}_{column}", "fkey");
+    public static string NameOf(string table, IReadOnlyList<ReferenceColumn> columns) =>
+        ConstraintNames.Of($"{table}_{string.Join("_", columns.Select(x => x.Column))}", "fkey");
 }

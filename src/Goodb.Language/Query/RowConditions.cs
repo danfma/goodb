@@ -45,7 +45,9 @@ internal static class RowConditions
             MembershipExpression { Parameter: { } list } x
                 when MemberNamed(x.Operand, unit) is { } member =>
                 $"{member} {(x.Negated ? "not in" : "in")} {list.Name}",
-            _ => $"{unit.Alias}.{unit.Root.Key?.Name ?? unit.Root.Model.Properties[0].Name} == …",
+            _ =>
+                $"{unit.Alias}.{unit.Root.Key?.Name
+                ?? (unit.Root.Model.Properties.Count > 0 ? unit.Root.Model.Properties[0].Name : "id")} == …",
         };
 
     private static string? MemberNamed(Expression expression, UnitContext unit) =>

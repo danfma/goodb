@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -9,6 +10,18 @@ namespace Goodb.SourceGeneration.Replay;
 internal interface IReferenceBindings
 {
     ReplayedEntity? TargetOf(ReplayedEntity owner, string member);
+
+    /// <summary>
+    /// The entities that the columns of the references of an entity are read from: the targets, and those of the
+    /// references that are parts of their keys, all the way down.
+    /// </summary>
+    IReadOnlyList<ReplayedEntity> Reached(ReplayedEntity owner);
+
+    /// <summary>
+    /// What the columns of an entity as written are read from: its own declaration and every entity it reaches. A
+    /// reference that is not bound yet means the entity of its name in the module of the owner.
+    /// </summary>
+    ReferenceTargets TargetsOf(ReplayedEntity owner, EntityModel model);
 
     /// <summary>The members that mean that entity, in the order their entities were created.</summary>
     IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target);
@@ -45,6 +58,71 @@ internal sealed class ReferenceBindings : IReferenceBindings
         _targets.TryGetValue(owner, out var targets) && targets.TryGetValue(member, out var target)
             ? target
             : null;
+
+    public IReadOnlyList<ReplayedEntity> Reached(ReplayedEntity owner) =>
+        Following(
+            EntityColumns
+                .ToOne(owner.Model)
+                .Select(x => TargetOf(owner, x.Name))
+                .OfType<ReplayedEntity>()
+        );
+
+    public ReferenceTargets TargetsOf(ReplayedEntity owner, EntityModel model)
+    {
+        var direct = EntityColumns
+            .ToOne(model)
+            .Select(x =>
+                TargetOf(owner, x.Name) is { } bound && bound.Name == x.TargetEntity ? bound
+                : owner.Module.Entities.TryGetValue(x.TargetEntity, out var named) ? named
+                : null
+            )
+            .OfType<ReplayedEntity>();
+
+        // The owner stands as it is written, which a reference to itself reads.
+        return ReferenceTargets.Of([
+            model,
+            .. Following(direct).Where(x => x != owner).Select(x => x.Model),
+        ]);
+    }
+
+    private List<ReplayedEntity> Following(IEnumerable<ReplayedEntity> direct)
+    {
+        var reached = new List<ReplayedEntity>();
+        var seen = new HashSet<ReplayedEntity>();
+        var pending = new Queue<ReplayedEntity>(direct);
+
+        while (pending.Count > 0)
+        {
+            var target = pending.Dequeue();
+
+            if (!seen.Add(target))
+            {
+                continue;
+            }
+
+            reached.Add(target);
+
+            // A reference that shares parts reads the key, and the members of a 'unique' beside it.
+            var key = EntityColumns
+                .KeyMemberNames(target.Model)
+                .Concat(
+                    target
+                        .Model.Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                        .SelectMany(x => x.Targets)
+                )
+                .ToList();
+
+            foreach (var part in EntityColumns.ToOne(target.Model))
+            {
+                if (key.Contains(part.Name) && TargetOf(target, part.Name) is { } next)
+                {
+                    pending.Enqueue(next);
+                }
+            }
+        }
+
+        return reached;
+    }
 
     public IReadOnlyList<(ReplayedEntity Owner, string Member)> Of(ReplayedEntity target) =>
         _referrers.TryGetValue(target, out var found)

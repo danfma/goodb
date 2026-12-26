@@ -43,8 +43,10 @@ internal sealed class ForeignKeysInDatabase
                 table is null
                 || member is null
                 || (wanted is not null && wanted.TargetId != inDatabase.TargetId)
+                || (wanted is not null && !HasTheColumnsOf(wanted, inDatabase, key.Entity, columns))
                 || Retypes(columns, key.Entity, member)
-                || Retypes(columns, inDatabase.TargetId, inDatabase.TargetMember)
+                || inDatabase.SharedMembers.Any(x => Retypes(columns, key.Entity, x))
+                || inDatabase.TargetMembers.Any(x => Retypes(columns, inDatabase.TargetId, x))
             )
             {
                 changes.Add(
@@ -98,6 +100,33 @@ internal sealed class ForeignKeysInDatabase
             }
         }
     }
+
+    // Whether the key that is wanted is over the columns of the one that is there, under the names they have by now.
+    private static bool HasTheColumnsOf(
+        PhysicalForeignKey wanted,
+        PhysicalForeignKey inDatabase,
+        int owner,
+        IReadOnlyDictionary<int, ColumnComparison> columns
+    ) =>
+        wanted
+            .Definition.Columns.Select(x => (x.Column, x.Referenced))
+            .SequenceEqual(
+                inDatabase.Definition.Columns.Select(x =>
+                    (
+                        Renamed(columns, owner, x.Column),
+                        Renamed(columns, inDatabase.TargetId, x.Referenced)
+                    )
+                )
+            );
+
+    private static string Renamed(
+        IReadOnlyDictionary<int, ColumnComparison> columns,
+        int entity,
+        string column
+    ) =>
+        columns.TryGetValue(entity, out var comparison)
+            ? comparison.Renames.GetValueOrDefault(column, column)
+            : column;
 
     private static bool Retypes(
         IReadOnlyDictionary<int, ColumnComparison> columns,

@@ -59,7 +59,7 @@ internal sealed class PostgreSqlTableLookup(IDbSession session) : ITableLookup
         var missing = new List<string>();
         var notes = new List<string>();
 
-        foreach (var (_, column) in table.Columns)
+        foreach (var (_, column, _) in table.Columns)
         {
             var isKept = !isLive || keptColumns.Contains(column.Name);
 

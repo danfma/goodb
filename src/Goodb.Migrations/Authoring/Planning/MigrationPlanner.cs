@@ -258,14 +258,20 @@ internal sealed class MigrationPlanner
 
         var comments = references
             .SelectMany(x =>
-                OrphanQuery.WarningOf(pair.Target, x, _project.Entity(pair.Module, x.Type)!)
+                OrphanQuery.WarningOf(
+                    pair.Target,
+                    x,
+                    _project.Entity(pair.Module, x.Type)!,
+                    _convention
+                )
             )
             .Prepend("The entity comes back with its rows, which may be out of date.")
             .ToList();
 
         var line = new ChangeLine($"restore entity {pair.Name};", comments);
 
-        if (references.Any(x => !HasKeyFor(pair, x)))
+        // A target whose key this migration changes has the other one until its 'declare'.
+        if (_keys.IsReferredBy(pair.Target) || references.Any(x => !HasKeyFor(pair, x)))
         {
             _declare.Add(
                 pair.QualifiedName,
@@ -291,8 +297,7 @@ internal sealed class MigrationPlanner
         var kept = pair.Kept!.References.First(x => x.Member == reference.Name);
         var target = _project.Entity(pair.Module, reference.Type)!;
 
-        return target.Key.Count == 1
-            && TypeWidening.Allows(kept.Type, target.Member(target.Key[0])!.Type);
+        return ColumnAlteration.Allows(kept, reference, target.SingleKeyType);
     }
 
     private void WriteDeclare(IReadOnlyList<EntityShape> created)

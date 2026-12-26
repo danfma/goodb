@@ -1,5 +1,6 @@
 using Goodb.Migrations.Changes;
 using Goodb.Migrations.Changes.Sqlite;
+using Goodb.SourceGeneration;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Ir.Dialects;
 using Goodb.SourceGeneration.Replay;
@@ -15,6 +16,9 @@ namespace Goodb.Migrations.Translation.Sqlite;
 internal sealed class SqliteEvolution : IDatabaseEvolution
 {
     private const string Aside = "goodb_aside_table_";
+
+    private static readonly IReadOnlyDictionary<string, string> NoRenames =
+        new Dictionary<string, string>();
 
     // The tables that the database has, by what their entity is.
     private readonly Dictionary<int, SqliteShape> _tables = [];
@@ -38,11 +42,12 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             .Select(SqliteShape.Of)
             .ToList();
 
-        changes.AddRange(created.Select(x => new CreateTable(x.Statement)));
+        var targets = Targets(will, origins);
+        changes.AddRange(created.Select(x => new CreateTable(WithNamesOfNow(x, targets))));
 
         foreach (var table in staying)
         {
-            var (change, shape, problem) = Alter(_tables[table.Id], table, will, origins);
+            var (change, shape, problem) = Alter(_tables[table.Id], table, targets, origins);
 
             if (problem is not null)
             {
@@ -51,6 +56,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
 
             changes.Add(change!);
             _tables[table.Id] = shape!;
+            targets[table.Id] = targets[table.Id] with { IsAltered = true };
         }
 
         foreach (var shape in created)
@@ -110,11 +116,31 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         ];
     }
 
+    // What each table is to be, and the new names of the columns that a key may refer to.
+    private Dictionary<int, Target> Targets(
+        IReadOnlyDictionary<int, PhysicalTable> will,
+        MemberOrigins origins
+    ) =>
+        will.ToDictionary(
+            x => x.Key,
+            x => new Target(
+                x.Value,
+                _tables.TryGetValue(x.Key, out var was)
+                    ? RenamesOf(ColumnPair.Of(was.Table, x.Value, origins))
+                    : NoRenames,
+                IsAltered: false
+            )
+        );
+
+    // The new name of each column that stays, by the old one.
+    private static Dictionary<string, string> RenamesOf(IReadOnlyList<ColumnPair> pairs) =>
+        pairs.ToDictionary(x => x.Before.Definition.Name, x => x.After.Definition.Name);
+
     // What one table is to become, or why there is no SQL for it.
     private static (DatabaseChange? Change, SqliteShape? Shape, string? Problem) Alter(
         SqliteShape was,
         PhysicalTable table,
-        IReadOnlyDictionary<int, PhysicalTable> will,
+        IReadOnlyDictionary<int, Target> targets,
         MemberOrigins origins
     )
     {
@@ -125,7 +151,7 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             return (null, null, problem);
         }
 
-        var shape = new SqliteShape(table, KeysOf(was, table, will, origins));
+        var shape = new SqliteShape(table, KeysOf(was, table, RenamesOf(pairs), targets, origins));
 
         var columns = table
             .Columns.Select(x => new SqliteColumn(
@@ -145,8 +171,9 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             .ToList();
 
         var change = new AlterSqliteTable(
-            AsItIsNow(was, table, will, origins),
-            shape.Statement,
+            AsItIsNow(was, table, targets),
+            KeysInDatabase(was, targets),
+            WithNamesOfNow(shape, targets),
             columns,
             removed
         );
@@ -161,17 +188,20 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         MemberOrigins origins
     ) =>
         UnwritableChange.OfTheKey(before, after, origins)
+        ?? UnwritableChange.OfTheMembers(before, after, pairs, origins)
         ?? pairs.Select(UnwritableChange.OfAColumn).FirstOrDefault(x => x is not null)
         ?? after
             .Columns.Where(x => pairs.All(y => y.After != x))
             .Select(UnwritableChange.OfANewColumn)
             .FirstOrDefault(x => x is not null);
 
-    // The keys that the table has after the unit. One whose target is between two modules stays as it is.
+    // The keys that the table has after the unit. One whose target is between two modules
+    // is kept, under the new names of what it refers to.
     private static List<PhysicalForeignKey> KeysOf(
         SqliteShape was,
         PhysicalTable table,
-        IReadOnlyDictionary<int, PhysicalTable> will,
+        Dictionary<string, string> renames,
+        IReadOnlyDictionary<int, Target> targets,
         MemberOrigins origins
     )
     {
@@ -186,21 +216,24 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
             if (
                 member is null
                 || wanted.Any(x => x.Member == member)
-                || !will.TryGetValue(key.TargetId, out var target)
-                || table.Column(member) is not { } column
+                || !targets.TryGetValue(key.TargetId, out var target)
+                || !key.Definition.Columns.All(x => renames.ContainsKey(x.Column))
             )
             {
                 continue;
             }
 
+            var referring = Referring(key.Definition, target, target.Renames);
+
             wanted.Add(
                 key with
                 {
                     Member = member,
-                    Definition = key.Definition with
+                    Definition = referring with
                     {
-                        Column = column.Definition.Name,
-                        References = target.Table,
+                        Columns = new EquatableArray<ForeignKeyColumn>([
+                            .. referring.Columns.Select(x => x with { Column = renames[x.Column] }),
+                        ]),
                     },
                 }
             );
@@ -209,39 +242,93 @@ internal sealed class SqliteEvolution : IDatabaseEvolution
         return wanted;
     }
 
-    // The table as the database has it, in the names that the tables have once they are renamed. SQLite rewrites what
-    // refers to a table or a column that is renamed.
+    // The table as it was, with what its keys refer to under the names of when it is altered. Its own columns have their
+    // new names by then: a rebuild renames them first.
     private static CreateTableStatement AsItIsNow(
         SqliteShape was,
         PhysicalTable table,
-        IReadOnlyDictionary<int, PhysicalTable> will,
-        MemberOrigins origins
-    )
-    {
-        var statement = was.Statement;
-
-        var keys = was.Keys.Select(x =>
-        {
-            if (!will.TryGetValue(x.TargetId, out var target))
-            {
-                return x.Definition;
-            }
-
-            var referred = target.Columns.FirstOrDefault(y =>
-                origins.Before(new(target.Id, y.Member)) == x.TargetMember
-            );
-
-            return x.Definition with
-            {
-                References = target.Table,
-                ReferencedColumn = referred?.Definition.Name ?? x.Definition.ReferencedColumn,
-            };
-        });
-
-        return statement with
+        IReadOnlyDictionary<int, Target> targets
+    ) =>
+        was.Statement with
         {
             Table = table.Table,
-            ForeignKeys = [.. keys],
+            ForeignKeys = ReferringNow(
+                was.Keys,
+                targets,
+                x => x.IsAltered || x.Table.Id == table.Id
+            ),
         };
+
+    // The keys as the statement of the table says them before anything of it is altered.
+    private static List<ForeignKeyDef> KeysInDatabase(
+        SqliteShape was,
+        IReadOnlyDictionary<int, Target> targets
+    ) => ReferringNow(was.Keys, targets, x => x.IsAltered);
+
+    // Every table is renamed before the first is altered, and a column when its table is.
+    private static List<ForeignKeyDef> ReferringNow(
+        IReadOnlyList<PhysicalForeignKey> keys,
+        IReadOnlyDictionary<int, Target> targets,
+        Func<Target, bool> isRenamed
+    ) =>
+        [
+            .. keys.Select(x =>
+                targets.TryGetValue(x.TargetId, out var target)
+                    ? Referring(
+                        x.Definition,
+                        target,
+                        isRenamed(target) ? target.Renames : NoRenames
+                    )
+                    : x.Definition
+            ),
+        ];
+
+    // The table as it is to be, whose keys say the old name of a column that is renamed later: SQLite rewrites them then,
+    // and a name of the end would be rewritten too where names are exchanged.
+    private static CreateTableStatement WithNamesOfNow(
+        SqliteShape shape,
+        IReadOnlyDictionary<int, Target> targets
+    ) =>
+        shape.Statement with
+        {
+            ForeignKeys =
+            [
+                .. shape.Keys.Select(x =>
+                    targets.TryGetValue(x.TargetId, out var target)
+                    && !target.IsAltered
+                    && target.Table.Id != shape.Table.Id
+                        ? Referring(x.Definition, target, target.FormerNames)
+                        : x.Definition
+                ),
+            ],
+        };
+
+    private static ForeignKeyDef Referring(
+        ForeignKeyDef key,
+        Target target,
+        IReadOnlyDictionary<string, string> names
+    ) =>
+        key with
+        {
+            References = target.Table.Table,
+            Columns = new EquatableArray<ForeignKeyColumn>([
+                .. key.Columns.Select(x =>
+                    x with
+                    {
+                        Referenced = names.GetValueOrDefault(x.Referenced, x.Referenced),
+                    }
+                ),
+            ]),
+        };
+
+    // A table that a key may refer to: what it is to be, the new names of its columns, and whether it has them.
+    private sealed record Target(
+        PhysicalTable Table,
+        IReadOnlyDictionary<string, string> Renames,
+        bool IsAltered
+    )
+    {
+        public IReadOnlyDictionary<string, string> FormerNames { get; } =
+            Renames.ToDictionary(x => x.Value, x => x.Key);
     }
 }

@@ -45,6 +45,11 @@ internal sealed class ColumnComparison
     {
         var table = _after.Table;
 
+        if (UnwritableChange.OfTheMembers(_before, _after, _pairs, _origins) is { } rearranged)
+        {
+            return rearranged;
+        }
+
         foreach (var column in _before.Columns.Where(x => _pairs.All(y => y.Before != x)))
         {
             changes.Add(

@@ -26,14 +26,20 @@ internal static class EntityBindingEmitter
         string @namespace,
         EntityModel entity,
         CreateTableStatement createTable,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
-        var key = EntityColumns.SingleKey(entity);
+        var key = EntityKeyProperties.Of(entity, targets, convention);
         var tableRef = createTable.Table;
+
         // Full-entity read layout: value columns then the to-one `<ref>_id` FK columns (009 P-A) — the same
         // order the entity materializer ctor reads.
-        var colNames = EntityColumns.SelectColumnNames(entity, convention);
+        var colNames = EntityColumns.SelectColumnNames(
+            entity,
+            x => targets.ColumnsOf(entity, x, convention),
+            convention
+        );
 
         // Two members of one column are reported (ORM013), and the binding is still written.
         var columnTypes = createTable
@@ -63,7 +69,7 @@ internal static class EntityBindingEmitter
         EmitCreateTableSql(writer, createTable);
         EmitForeignKeySql(writer, createTable);
         EmitMaterialize(writer, entity);
-        EmitSelectByKey(writer, entity, tableRef, selected, key, convention);
+        EmitSelectByKey(writer, @namespace, entity, tableRef, selected, key);
 
         return writer.Close().ToString();
     }
@@ -119,48 +125,83 @@ internal static class EntityBindingEmitter
 
     private static void EmitSelectByKey(
         SourceWriter writer,
+        string @namespace,
         EntityModel entity,
         TableRef table,
         IReadOnlyList<ColumnExpr> selected,
-        PropertyModel? key,
-        NamingConvention convention
+        IReadOnlyList<KeyProperty> key
     )
     {
         writer.Open($"public {Stmt} SelectByKey({DialectId} dialect, object key)");
 
-        if (key is null)
+        if (key.Count == 0)
         {
             writer.Line(
                 "throw new global::System.NotSupportedException(\"Entity has no single primary key.\");"
             );
+
+            writer.Close();
+
+            return;
+        }
+
+        var select = new SelectBlock(
+            new TableSource(table, Alias: null),
+            [.. selected.Select(x => new ExpressionItem(x))]
+        )
+        {
+            Where =
+            [
+                .. key.Select(
+                    (x, i) =>
+                        new ComparisonExpr(
+                            new ColumnExpr(null, x.Column, GoodbType.From(x.DslType)),
+                            ComparisonOperator.Equal,
+                            new ParamExpr(i + 1, GoodbType.From(x.DslType)),
+                            GoodbType.From(x.DslType)
+                        )
+                ),
+            ],
+        };
+
+        // A composite key is its own type, so that no part of it is boxed on the way to its parameter.
+        if (key.Count > 1)
+        {
+            var type = $"global::{@namespace}.{EntityKeyProperties.TypeName(entity.Name)}";
+
+            writer
+                .Open($"if (key is not {type} __key)")
+                .Line(
+                    "throw new global::System.ArgumentException("
+                        + $"$\"The key of '{entity.Name}' is a '{type.Substring("global::".Length)}', and this is a '{{key?.GetType().ToString() ?? \"null\"}}'.\", nameof(key));"
+                )
+                .Close()
+                .Line();
+        }
+
+        writer.Line($"return new {Stmt}(");
+        DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
+
+        if (key.Count == 1)
+        {
+            var value = ValueConversion.Bind(
+                key[0].DslType,
+                $"({EntityKeyProperties.ClrType(key[0].DslType)})key"
+            );
+
+            writer.Line($"    writer => writer.Write(1, {value}));");
         }
         else
         {
-            var select = new SelectBlock(
-                new TableSource(table, Alias: null),
-                [.. selected.Select(x => new ExpressionItem(x))]
-            )
+            writer.Line("    writer =>").Line("    {");
+
+            for (var i = 0; i < key.Count; i++)
             {
-                Where =
-                [
-                    new ComparisonExpr(
-                        new ColumnExpr(
-                            null,
-                            EntityColumns.ValueColumn(key, convention),
-                            GoodbType.From(key.DslType)
-                        ),
-                        ComparisonOperator.Equal,
-                        new ParamExpr(1, GoodbType.From(key.DslType)),
-                        GoodbType.From(key.DslType)
-                    ),
-                ],
-            };
+                var value = ValueConversion.Bind(key[i].DslType, $"__key.{key[i].Name}");
+                writer.Line($"        writer.Write({i + 1}, {value});");
+            }
 
-            writer.Line($"return new {Stmt}(");
-            DialectSwitch.WriteStatementArg(writer, "    ", "dialect", select, ",");
-
-            var value = ValueConversion.Bind(key.DslType, $"({key.ClrType})key");
-            writer.Line($"    writer => writer.Write(1, {value}));");
+            writer.Line("    });");
         }
 
         writer.Close();

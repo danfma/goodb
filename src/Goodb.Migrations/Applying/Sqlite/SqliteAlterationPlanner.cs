@@ -89,10 +89,11 @@ internal sealed class SqliteAlterationPlanner
             )
             .Order(StringComparer.Ordinal);
 
-    // SQLite adds a foreign key with its column alone, and changes none.
+    // SQLite adds a foreign key with its column alone, so none of several, and changes none.
     private bool KeysAskForARebuild() =>
         KeysAfter.Any(x =>
-            !IsNew(x.Column) && !KeysBefore.Any(y => IsSame(y, x) && !IsDropped(y.Column))
+            !(x.Columns is [var only] && IsNew(only.Column))
+            && !KeysBefore.Any(y => IsSame(y, x) && !LosesAColumn(y))
         );
 
     private bool ColumnsAskForARebuild() =>
@@ -112,7 +113,7 @@ internal sealed class SqliteAlterationPlanner
     {
         foreach (var key in KeysBefore)
         {
-            if (!IsDropped(key.Column) && KeysAfter.Any(x => IsSame(key, x)))
+            if (!LosesAColumn(key) && KeysAfter.Any(x => IsSame(key, x)))
             {
                 continue;
             }
@@ -121,7 +122,7 @@ internal sealed class SqliteAlterationPlanner
                 new SqliteStep(
                     $"ALTER TABLE {_table} DROP CONSTRAINT {Renderer.Quote(key.Name)}",
                     SqliteStepKind.DropForeignKey,
-                    Column: key.Column,
+                    KeyColumns: [.. key.Columns.Select(x => x.Column)],
                     Target: SqliteRenderer.TableName(key.References),
                     Name: key.Name
                 )
@@ -215,12 +216,14 @@ internal sealed class SqliteAlterationPlanner
             var definition = column.After!;
             var isWhole = definition is { NotNull: true, Default: not null } && column.Fill is null;
 
-            var key = KeysAfter.FirstOrDefault(x => x.Column == definition.Name);
+            var key = KeysAfter.FirstOrDefault(x =>
+                x.Columns is [var only] && only.Column == definition.Name
+            );
 
             var references = key is null
                 ? string.Empty
                 : $" CONSTRAINT {Renderer.Quote(key.Name)} REFERENCES "
-                    + $"{Renderer.QualifyTable(key.References)} ({Renderer.Quote(key.ReferencedColumn)})";
+                    + $"{Renderer.QualifyTable(key.References)} ({Renderer.Quote(key.Columns[0].Referenced)})";
 
             var written = isWhole ? definition : definition with { NotNull = false };
 
@@ -309,14 +312,15 @@ internal sealed class SqliteAlterationPlanner
     private bool IsNew(string column) =>
         _change.Columns.Any(x => x.Before is null && x.After?.Name == column);
 
-    private bool IsDropped(string before) =>
-        _change.Columns.Any(x => x.Before == before && x.After is null);
+    private bool LosesAColumn(ForeignKeyDef before) =>
+        before.Columns.Any(x => _change.Columns.Any(y => y.Before == x.Column && y.After is null));
 
     // A key as it was and one as it is to be, which are one to the database.
     private bool IsSame(ForeignKeyDef before, ForeignKeyDef after) =>
-        _renamed.GetValueOrDefault(before.Column, before.Column) == after.Column
-        && SqliteRenderer.TableName(before.References) == SqliteRenderer.TableName(after.References)
-        && before.ReferencedColumn == after.ReferencedColumn;
+        SqliteRenderer.TableName(before.References) == SqliteRenderer.TableName(after.References)
+        && before
+            .Columns.Select(x => x with { Column = _renamed.GetValueOrDefault(x.Column, x.Column) })
+            .SequenceEqual(after.Columns);
 
     // A pattern is not held by SQLite, which has no constraint to add nor to drop for it.
     private static IEnumerable<ConstraintDef> Checks(CreateTableStatement table) =>

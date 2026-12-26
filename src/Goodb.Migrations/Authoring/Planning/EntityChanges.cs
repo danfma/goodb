@@ -214,7 +214,8 @@ internal sealed class EntityChanges
             return OrphanQuery.WarningOf(
                 Target,
                 member,
-                _project.Entity(Target.Module, member.Type)!
+                _project.Entity(Target.Module, member.Type)!,
+                _convention
             );
         }
 
@@ -283,7 +284,8 @@ internal sealed class EntityChanges
         bool isRequired
     )
     {
-        var isFilled = !isDeclared && isRequired;
+        // No one value fills the columns of a reference to a key of several.
+        var isFilled = !isDeclared && isRequired && member.Parts.Count == 0;
         var text = DeclarationText.Member(Target.Model, member.Name);
 
         if (isFilled)
@@ -350,7 +352,12 @@ internal sealed class EntityChanges
         var line = new ChangeLine(
             $"keep {member.Name};",
             member.IsReference
-                ? [$"The foreign key of \"{member.Column}\" goes; the column and its data stay."]
+                ?
+                [
+                    member.Parts.Count == 0
+                        ? $"The foreign key of \"{member.Column}\" goes; the column and its data stay."
+                        : $"The foreign key of {Quoted(member.Columns)} goes; the columns and their data stay.",
+                ]
                 : null,
             $"drop {member.Name};"
         );
@@ -426,6 +433,9 @@ internal sealed class EntityChanges
     // The column of a collection of values keeps its default when it is kept, so no row is without a value (037).
     private static bool HasEmptyForMissing(MemberShape member) =>
         ValueCollectionType.Of(member.Type) is not null;
+
+    private static string Quoted(IEnumerable<string> columns) =>
+        string.Join(", ", columns.Select(x => $"\"{x}\""));
 
     private static string Fill(bool isFilled) => isFilled ? " = todo" : string.Empty;
 }

@@ -4,12 +4,13 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
 using Goodb.SourceGeneration.Parsing.Migrations;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>
-/// One migration while it is replayed: the module of its names, what it is refused for (ORM236), and what only its end
-/// can judge.
+/// One migration while it is replayed: the module of its names, what it is refused for (ORM236), and what waits
+/// for its end, or for a later statement, to be judged.
 /// </summary>
 internal sealed class ReplayedMigration
 {
@@ -20,6 +21,7 @@ internal sealed class ReplayedMigration
         Database = database;
         Path = path;
         ReferenceFills = [];
+        LaterKeys = [];
 
         Label =
             MigrationFileName.From(path)?.Label ?? System.IO.Path.GetFileNameWithoutExtension(path);
@@ -49,6 +51,19 @@ internal sealed class ReplayedMigration
     /// <summary>The values for existing rows of the references, whose type is that of the key at the end.</summary>
     public Dictionary<(ReplayedEntity Owner, string Member), MemberDefault> ReferenceFills { get; }
 
+    /// <summary>
+    /// The members of one column written as references to an entity that a later statement creates: its key says, once
+    /// it is there, whether other columns hold them.
+    /// </summary>
+    public Dictionary<(ReplayedEntity Owner, string Member), LocationInfo> LaterKeys { get; }
+
+    /// <summary>Leaves nothing of a member for the end: it is written anew, or it is gone.</summary>
+    public void Forget(ReplayedEntity owner, string member)
+    {
+        ReferenceFills.Remove((owner, member));
+        LaterKeys.Remove((owner, member));
+    }
+
     public void Refuse(LocationInfo location, string problem) =>
         Report(
             new DiagnosticInfo(
@@ -56,6 +71,40 @@ internal sealed class ReplayedMigration
                 location,
                 new EquatableArray<string>([problem])
             )
+        );
+
+    /// <summary>
+    /// Judges the members of <see cref="LaterKeys"/> whose target has a key by now. After each statement: what a later one
+    /// does to the member starts from the columns it has then.
+    /// </summary>
+    public void JudgeLaterKeys()
+    {
+        foreach (var later in LaterKeys.OrderBy(x => x.Value.TextSpan.Start).ToList())
+        {
+            var (owner, member) = later.Key;
+
+            if (
+                Database.References.TargetOf(owner, member) is not { } target
+                || !EntityColumns.HasIdentity(target.Model)
+            )
+            {
+                continue;
+            }
+
+            LaterKeys.Remove(later.Key);
+
+            if (EntityColumns.HasCompositeKey(target.Model))
+            {
+                RefuseOtherColumns(owner, member, later.Value);
+            }
+        }
+    }
+
+    /// <summary>Refuses to let a member be held by other columns than it was, which only a <c>declare</c> says.</summary>
+    public void RefuseOtherColumns(ReplayedEntity owner, string member, LocationInfo location) =>
+        Refuse(
+            location,
+            $"{owner.Name}.{member} would be held by other columns than it is; write it with 'declare'."
         );
 
     public void Report(DiagnosticInfo diagnostic) => _diagnostics.Add(diagnostic);

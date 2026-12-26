@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Expressions;
 using Goodb.SourceGeneration.Ir;
 using Goodb.SourceGeneration.Parsing;
@@ -30,32 +31,31 @@ internal sealed record CollectionRows(
 }
 
 /// <summary>A collection of a row: the elements that refer to it.</summary>
+/// <param name="Entity">What an element is of.</param>
+/// <param name="Reference">The collection.</param>
+/// <param name="Backlink">The reference of an element to its owner.</param>
+/// <param name="OwnerAlias">The alias of the row of the owner.</param>
+/// <param name="Columns">The columns of the backlink of an element, each with the column of the owner that it holds.</param>
 internal sealed record OwnedCollection(
     CatalogEntity Entity,
     ReferenceModel Reference,
     ReferenceModel Backlink,
     string OwnerAlias,
-    PropertyModel OwnerKey
+    IReadOnlyList<ReferenceColumn> Columns
 )
 {
     /// <summary>What ties an element, under <paramref name="alias"/>, to its owner.</summary>
-    public SqlExpr Correlation(string alias, Emit.NamingConvention convention)
-    {
-        var type = GoodbType.From(OwnerKey.DslType);
+    public SqlExpr Correlation(string alias) =>
+        KeyMatch.Equal(
+            Columns.Select(x =>
+            {
+                var type = GoodbType.From(x.DslType);
 
-        return new ComparisonExpr(
-            new ColumnExpr(
-                alias,
-                Schema.EntityColumns.ForeignKeyColumn(Backlink, convention),
-                type
-            ),
-            ComparisonOperator.Equal,
-            new ColumnExpr(
-                OwnerAlias,
-                Schema.EntityColumns.ValueColumn(OwnerKey, convention),
-                type
-            ),
-            type
+                return (
+                    (SqlExpr)new ColumnExpr(alias, x.Column, type),
+                    (SqlExpr)new ColumnExpr(OwnerAlias, x.Referenced, type),
+                    type
+                );
+            })
         );
-    }
 }

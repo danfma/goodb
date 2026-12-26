@@ -21,6 +21,36 @@ internal sealed record Operand(SqlExpr Sql, GoodbType Type, PropertyModel? Membe
 
     /// <summary>What it is, when it is a whole number computed from literals alone.</summary>
     public decimal? Constant { get; init; }
+
+    /// <summary>
+    /// The columns, when it is a composite key (040) and no one value: <see cref="Sql"/> is then that of the first.
+    /// </summary>
+    public CompositeValue? Key { get; init; }
+}
+
+/// <summary>
+/// A key of several columns as an expression reads it: the entity whose key it is, each column of it, and what each one
+/// holds, as the column of the table of the entity that it matches.
+/// </summary>
+internal sealed record CompositeValue(
+    CatalogEntity Entity,
+    IReadOnlyList<Operand> Parts,
+    IReadOnlyList<string> Held
+)
+{
+    /// <summary>The part that holds what <paramref name="held"/> says, or null.</summary>
+    public Operand? Part(string held)
+    {
+        for (var i = 0; i < Held.Count; i++)
+        {
+            if (Held[i] == held)
+            {
+                return Parts[i];
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>What the names, parameters and literals of an expression mean where it is written.</summary>
@@ -93,6 +123,12 @@ internal abstract class PredicateScope(List<DiagnosticInfo> diagnostics)
 
         return null;
     }
+
+    /// <summary>
+    /// Whether a name or a parameter stands for a composite key, which only a comparison, a test for null, 'order by',
+    /// 'let' and an assignment take.
+    /// </summary>
+    public virtual bool IsKey(Expression expression) => false;
 
     /// <summary>The member, binding or alias path, or <see langword="null"/> after reporting why it is none.</summary>
     public abstract Operand? Name(NameExpression name);

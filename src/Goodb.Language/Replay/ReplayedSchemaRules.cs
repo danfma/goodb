@@ -86,16 +86,52 @@ internal sealed class ReplayedSchemaRules
             return null;
         }
 
-        var key = EntityColumns.SingleKey(entity.Model) is { } member
-            ? (member.DslType, EntityColumns.ValueColumn(member, _database.Convention))
-            : ((string, string)?)null;
+        var columns = _database
+            .References.TargetsOf(entity, entity.Model)
+            .KeyOf(entity.Model, _database.Convention)
+            .Columns;
+
+        var key =
+            columns.Count > 0
+                ? (
+                    string.Join(",", columns.Select(x => x.DslType)),
+                    string.Join(",", columns.Select(x => x.Column))
+                )
+                : ((string, string)?)null;
 
         return new TargetSignature(
             entity.QualifiedName,
             entity.IsKept,
             _database.TableOf(entity),
-            key
+            key,
+            SharedParts(entity)
         );
+    }
+
+    // What a reference that shares parts reads of its target beyond the columns of the key: the members of the key, and
+    // those of each 'unique', with what each of them holds.
+    private string SharedParts(ReplayedEntity entity) =>
+        string.Join(
+            ";",
+            entity
+                .Model.Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                .Select(x => x.Targets.AsEnumerable())
+                .Prepend(EntityColumns.KeyMemberNames(entity.Model))
+                .Select(x => string.Join(",", x.Select(y => PartOf(entity, y))))
+        );
+
+    // A value is held by one of its type, and a reference by one to the same entity.
+    private string PartOf(ReplayedEntity entity, string member)
+    {
+        if (entity.Model.Properties.FirstOrDefault(x => x.Name == member) is { } property)
+        {
+            return $"{member}:{property.DslType}:{property.IsNullable}";
+        }
+
+        var reference = entity.Model.References.FirstOrDefault(x => x.Name == member);
+        var target = _database.References.TargetOf(entity, member);
+
+        return $"{member}:{target?.Id}:{reference?.IsRequired}";
     }
 
     private static void CheckReferences(ReplayedMigration migration, List<ReplayedEntity> live)
@@ -136,7 +172,8 @@ internal sealed class ReplayedSchemaRules
     private void CheckDeclaration(ReplayedMigration migration, ReplayedEntity entity)
     {
         var targets = Targets(entity).Where(x => x != entity).ToList();
-        var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model)).ToList();
+        var referring = targets.Select(x => x.Model).Prepend(entity.Model).ToList();
+        var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model, referring)).ToList();
         var problems = DeclarationRules.ProblemsOf(entity.Model, stubs, _database.Convention);
 
         if (problems.Count == 0)
@@ -176,8 +213,23 @@ internal sealed class ReplayedSchemaRules
         {
             var (owner, member) = fill.Key;
 
-            if (
-                _database.References.TargetOf(owner, member) is { } target
+            var target = _database.References.TargetOf(owner, member);
+
+            if (target is not null && EntityColumns.HasCompositeKey(target.Model))
+            {
+                migration.Report(
+                    new DiagnosticInfo(
+                        DiagnosticDescriptors.SeveralColumnsForOneValue,
+                        fill.Value.Location,
+                        new EquatableArray<string>([
+                            $"{owner.Name}.{member} refers to {target.Name}, whose key is of several columns, so "
+                                + "no one value fills it; add it optional and fill its columns with SQL",
+                        ])
+                    )
+                );
+            }
+            else if (
+                target is not null
                 && EntityColumns.SingleKey(target.Model) is { } key
                 && ExistingRowFills.ProblemOf(owner.Name, key with { Name = member }, fill.Value)
                     is { } problem
@@ -266,7 +318,7 @@ internal sealed class ReplayedSchemaRules
                         entity.Id,
                         table,
                         unique,
-                        column.Column,
+                        column.Parts.Select(x => x.Column),
                         $"the 'unique' of '{entity.Name}' that stays over the kept column '{column.Column}'"
                     )
                 );
@@ -281,7 +333,7 @@ internal sealed class ReplayedSchemaRules
                     table,
                     entity.Name,
                     entity.Model.Properties.Any(x => x.IsPrimary),
-                    KeptConstraints(entity.Model)
+                    KeptConstraints(entity)
                 )
             );
         }
@@ -290,12 +342,18 @@ internal sealed class ReplayedSchemaRules
     }
 
     // The constraints of a kept entity whose names its table has.
-    private List<KeptConstraint> KeptConstraints(EntityModel model)
+    private List<KeptConstraint> KeptConstraints(ReplayedEntity entity)
     {
+        var now = _database.References.TargetsOf(entity, entity.Model);
+
+        var targets = entity.Kept is { } left
+            ? KeptColumns.TargetsOf(now.Entities, left.References)
+            : now;
+
         var kept = new List<KeptConstraint>();
         var position = 0;
 
-        foreach (var (constraint, owner) in model.Constrained())
+        foreach (var (constraint, owner) in entity.Model.Constrained())
         {
             var kind = constraint.Kind switch
             {
@@ -315,8 +373,8 @@ internal sealed class ReplayedSchemaRules
                 kept.Add(
                     new KeptConstraint(
                         kind,
-                        model.NameOf(constraint, owner, _database.Convention),
-                        CoverageOf(model, constraint, owner, position)
+                        entity.Model.NameOf(constraint, owner, targets, _database.Convention),
+                        CoverageOf(entity.Model, targets, constraint, owner, position)
                     )
                 );
             }
@@ -328,6 +386,7 @@ internal sealed class ReplayedSchemaRules
     // A key is the one of its table, and a 'unique' is its columns; anything else is a thing of its own.
     private NameCoverage CoverageOf(
         EntityModel entity,
+        ReferenceTargets targets,
         ConstraintModel constraint,
         PropertyModel? owner,
         int position
@@ -339,7 +398,7 @@ internal sealed class ReplayedSchemaRules
                 EntityColumns.ValueColumn(owner, _database.Convention),
             ]),
             ConstraintKind.Unique => NameCoverage.UniqueOver(
-                constraint.Targets.Select(x => entity.ColumnOf(x, _database.Convention))
+                entity.ConstraintColumns(constraint.Targets, targets, _database.Convention)
             ),
             _ => NameCoverage.ItsOwn(position),
         };
@@ -358,11 +417,7 @@ internal sealed class ReplayedSchemaRules
 
     // Those that the entity means, which CheckReferences has found to be in its module.
     private List<ReplayedEntity> Targets(ReplayedEntity entity) =>
-        EntityColumns
-            .ToOne(entity.Model)
-            .Select(x => _database.References.TargetOf(entity, x.Name)!)
-            .Distinct()
-            .ToList();
+        [.. _database.References.Reached(entity)];
 
     private static SchemaModel Alone(ReplayedEntity entity) =>
         new(
@@ -386,5 +441,6 @@ internal readonly record struct TargetSignature(
     QualifiedEntityName Name,
     bool IsKept,
     Ir.TableRef Table,
-    (string Type, string Column)? Key
+    (string Type, string Column)? Key,
+    string Uniques
 );

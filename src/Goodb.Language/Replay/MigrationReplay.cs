@@ -167,6 +167,8 @@ internal static class MigrationReplay
             _ => throw new System.NotSupportedException(qualified.GetType().Name),
         };
 
+        migration.JudgeLaterKeys();
+
         return applied ? qualified : null;
     }
 

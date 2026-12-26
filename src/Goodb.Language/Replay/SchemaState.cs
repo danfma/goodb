@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Schema;
 
 namespace Goodb.SourceGeneration.Replay;
 
@@ -74,7 +76,34 @@ internal sealed record KeptColumn(
     KeptTarget? Target,
     EquatableArray<string> Uniques,
     string Since
-);
+)
+{
+    /// <summary>The part of the key that <see cref="Column"/> holds, of a reference to a key of several.</summary>
+    public string Referenced { get; init; } = string.Empty;
+
+    /// <summary>What names the part in <see cref="Column"/>, after the name of the reference.</summary>
+    public string Suffix { get; init; } = string.Empty;
+
+    /// <summary>The columns after the first, of a reference to a key of several.</summary>
+    public EquatableArray<KeptPart> More { get; init; } = new([]);
+
+    /// <summary>
+    /// The columns that the reference had when it was kept, in the order of the key, those that its owner holds among
+    /// them. A kept entity changes no member, so that they are its columns until it is restored or dropped.
+    /// </summary>
+    public IReadOnlyList<ReferenceColumn> Held { get; init; } = [];
+
+    /// <summary>Every column that the member left, each with the part of the key that it holds.</summary>
+    public IEnumerable<KeptPart> Parts =>
+        More.Prepend(new KeptPart(Column, Referenced, Type, Suffix));
+}
+
+/// <summary>A column that a member left.</summary>
+/// <param name="Column">The name of the column.</param>
+/// <param name="Referenced">The part of the key that it holds; empty for a member of one column.</param>
+/// <param name="Type">The GoodbQL type of the column.</param>
+/// <param name="Suffix">What names the part in the column, after the name of the reference.</param>
+internal sealed record KeptPart(string Column, string Referenced, string Type, string Suffix);
 
 /// <summary>What a kept reference referred to.</summary>
 /// <param name="Entity">

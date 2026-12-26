@@ -16,16 +16,20 @@ internal static class ColumnNameRules
     /// </summary>
     public static IEnumerable<DiagnosticInfo> Problems(
         IEnumerable<EntityModel> entities,
+        ReferenceTargets targets,
         NamingConvention convention
     ) =>
         InheritedProblems.ToldOnce(
             entities.Where(x => !x.IsTemplate),
-            x => FindColumnCollisions(x, convention).Concat(FindSystemColumns(x, convention))
+            x =>
+                FindColumnCollisions(x, targets, convention)
+                    .Concat(FindSystemColumns(x, targets, convention))
         );
 
     /// <summary>ORM116 for each member whose column is named like a system column of PostgreSQL.</summary>
     public static IEnumerable<DiagnosticInfo> FindSystemColumns(
         EntityModel entity,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
@@ -35,8 +39,11 @@ internal static class ColumnNameRules
 
         var references = EntityColumns
             .ToOne(entity)
-            .Select(x =>
-                (Column: EntityColumns.ForeignKeyColumn(x, convention), Location: x.NameLocation)
+            .SelectMany(x =>
+                targets
+                    .ColumnsOf(entity, x, convention)
+                    .Own()
+                    .Select(part => (part.Column, Location: x.NameLocation))
             );
 
         return values
@@ -55,6 +62,7 @@ internal static class ColumnNameRules
     /// </summary>
     private static IEnumerable<DiagnosticInfo> FindColumnCollisions(
         EntityModel entity,
+        ReferenceTargets targets,
         NamingConvention convention
     )
     {
@@ -68,12 +76,11 @@ internal static class ColumnNameRules
 
         var references = EntityColumns
             .ToOne(entity)
-            .Select(x =>
-                (
-                    Member: x.Name,
-                    Column: EntityColumns.ForeignKeyColumn(x, convention),
-                    Location: x.NameLocation
-                )
+            .SelectMany(x =>
+                targets
+                    .ColumnsOf(entity, x, convention)
+                    .Own()
+                    .Select(part => (Member: x.Name, part.Column, Location: x.NameLocation))
             );
 
         // In the order they are written, so that the second of two members is the one reported.
