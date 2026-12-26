@@ -875,3 +875,9 @@ create entity SeatNote { id: Long @primary @generated; seat: Seat; position: Int
 create @primary(seat, day) entity Booking { seat: Seat; day: Int; note: String; }
 create entity CheckIn { id: Int @primary; booking: Booking; }
 create @unique(seat, day) entity Hold { id: Int @primary; seat: Seat; day: Int; note: String; }
+create entity Round { id: Int @primary; }
+create @primary(seat, round) entity Stop { round: Round; seat: Seat; rank: Int; }
+create @primary(seat, round) entity Visit { round: Round; seat: Seat; }
+create @unique(seat, code) entity Tag { id: Int @primary; seat: Seat; code: String; }
+create @primary(code, serial) entity Plan { code: Int; serial: Int; title: String; }
+create entity Printout { id: Long @primary @generated; revision: Int @concurrency; plan: Plan; }
