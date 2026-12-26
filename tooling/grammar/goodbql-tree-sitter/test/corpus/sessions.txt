@@ -1,0 +1,42 @@
+==================
+A session value and its use
+==================
+
+session tenant_id: Uuid;
+
+@postgres::policy(owner == session::tenant_id)
+trait Owned { owner: Uuid @default(session::tenant_id); }
+
+---
+
+(source_file
+  (session_definition
+    (identifier)
+    (type_expression
+      (primitive_type)))
+  (trait_definition
+    (annotation
+      (dialect)
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (binary_expression
+              (expression
+                (identifier))
+              (binary_operator)
+              (expression
+                (session_value
+                  (identifier))))))))
+    (identifier)
+    (member_declaration
+      (identifier)
+      (type_expression
+        (primitive_type))
+      (annotation
+        (identifier)
+        (argument_list
+          (argument
+            (expression
+              (session_value
+                (identifier)))))))))

@@ -466,6 +466,36 @@
     }
   },
   {
+    "type": "declare_session",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "type_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "declare_statement",
     "named": true,
     "fields": {},
@@ -498,7 +528,15 @@
           "named": true
         },
         {
+          "type": "declare_session",
+          "named": true
+        },
+        {
           "type": "disposal_statement",
+          "named": true
+        },
+        {
+          "type": "drop_session",
           "named": true
         },
         {
@@ -563,6 +601,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "drop_session",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -677,6 +731,10 @@
         },
         {
           "type": "prefix_expression",
+          "named": true
+        },
+        {
+          "type": "session_value",
           "named": true
         },
         {
@@ -1184,6 +1242,22 @@
     }
   },
   {
+    "type": "session_value",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "source_file",
     "named": true,
     "root": true,
@@ -1221,11 +1295,19 @@
           "named": true
         },
         {
+          "type": "declare_session",
+          "named": true
+        },
+        {
           "type": "declare_statement",
           "named": true
         },
         {
           "type": "disposal_statement",
+          "named": true
+        },
+        {
+          "type": "drop_session",
           "named": true
         },
         {
@@ -1688,6 +1770,14 @@
   },
   {
     "type": "run",
+    "named": false
+  },
+  {
+    "type": "session",
+    "named": false
+  },
+  {
+    "type": "session::",
     "named": false
   },
   {

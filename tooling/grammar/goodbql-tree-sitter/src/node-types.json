@@ -401,6 +401,10 @@
           "named": true
         },
         {
+          "type": "session_value",
+          "named": true
+        },
+        {
           "type": "string_literal",
           "named": true
         },
@@ -1301,6 +1305,52 @@
     }
   },
   {
+    "type": "session_definition",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "annotation",
+          "named": true
+        },
+        {
+          "type": "type_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "session_value",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "shape_expression",
     "named": true,
     "fields": {},
@@ -1421,6 +1471,10 @@
         },
         {
           "type": "scalar_definition",
+          "named": true
+        },
+        {
+          "type": "session_definition",
           "named": true
         },
         {
@@ -1943,6 +1997,14 @@
   },
   {
     "type": "select",
+    "named": false
+  },
+  {
+    "type": "session",
+    "named": false
+  },
+  {
+    "type": "session::",
     "named": false
   },
   {

@@ -1,0 +1,27 @@
+==================
+Session values and a policy
+==================
+
+create session tenant_id: Uuid;
+alter session tenant_id: Uuid @setting("app.tenant");
+drop session tenant_id;
+
+---
+
+(source_file
+  (declare_session
+    (identifier)
+    (type_expression
+      (primitive_type)))
+  (declare_session
+    (identifier)
+    (type_expression
+      (primitive_type))
+    (annotation
+      (identifier)
+      (argument_list
+        (argument
+          (expression
+            (string_literal))))))
+  (drop_session
+    (identifier)))

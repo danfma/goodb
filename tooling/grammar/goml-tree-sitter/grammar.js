@@ -71,6 +71,8 @@ module.exports = grammar(goodbql, {
       $.create_module,
       $.create_entity,
       $.create_extension,
+      $.declare_session,
+      $.drop_session,
       $.alter_module,
       $.alter_entity,
       $.alter_extension,
@@ -90,6 +92,20 @@ module.exports = grammar(goodbql, {
     create_extension: $ => seq('create', $.extension_name, optional($._annotations), $._end),
 
     alter_extension: $ => seq('alter', $.extension_name, optional($._annotations), $._end),
+
+    // `create session name: Type;` and `alter session`, which restates the value whole (041).
+    declare_session: $ => seq(
+      choice('create', 'alter'),
+      'session',
+      field('name', $.identifier),
+      ':',
+      $.type_expression,
+      optional('?'),
+      optional($._annotations),
+      $._end,
+    ),
+
+    drop_session: $ => seq('drop', 'session', field('name', $.identifier), $._end),
 
     create_entity: $ => seq(
       'create',

@@ -1,0 +1,29 @@
+// Session values and policies: the notes of each shop, held apart by PostgreSQL.
+module bookshop;
+
+create session shop_id: Uuid;
+create session reader_level: Int;
+create session trial: String;
+
+create @postgres::policy(shop_id == session::shop_id, name: "shop_note_policy")
+entity ShopNote {
+  shop_id: Uuid @default(session::shop_id);
+  id: Uuid @primary;
+  level: Int;
+  text: String;
+}
+
+# A session value is restated whole.
+alter session reader_level: Int @setting("legacy.reader_level");
+
+# A policy is added to those there are, and removed by what it says.
+alter entity ShopNote {
+  add @postgres::policy(level <= session::reader_level);
+  add @postgres::policy(level >= 0 && shop_id == session::shop_id);
+}
+
+alter entity ShopNote {
+  remove @postgres::policy(level >= 0 && shop_id == session::shop_id);
+}
+
+drop session trial;
