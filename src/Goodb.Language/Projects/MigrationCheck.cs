@@ -62,10 +62,5 @@ internal static class MigrationCheck
     public static IEnumerable<DiagnosticInfo> OfReplay(
         IReadOnlyList<MigrationFile> parsed,
         NamingConvention convention
-    )
-    {
-        var replay = MigrationReplay.Run(parsed, convention);
-
-        return replay.Diagnostics.Concat(HistorySchemaRule.Problems(replay, convention));
-    }
+    ) => MigrationReplay.Run(parsed, convention).Diagnostics;
 }

@@ -21,20 +21,6 @@ internal sealed record ReadMigration(
         );
 }
 
-/// <summary>Migrations replayed in one order, with what the replay and the rules of the history say of them.</summary>
-internal sealed record Replaying(ReplayResult Replay, IReadOnlyList<DiagnosticInfo> Diagnostics)
-{
-    public static Replaying Of(IEnumerable<MigrationFile> inOrder, NamingConvention convention)
-    {
-        var replay = MigrationReplay.Run([.. inOrder], convention);
-
-        return new Replaying(
-            replay,
-            [.. replay.Diagnostics, .. HistorySchemaRule.Problems(replay, convention)]
-        );
-    }
-}
-
 /// <summary>A directory of migrations read and replayed.</summary>
 /// <param name="Set">What its names, its numbers and its lock show.</param>
 /// <param name="Convention">That of the project when it is given, and else that of the lock.</param>
@@ -74,14 +60,14 @@ internal sealed record ReplayedDirectory(
         }
 
         var migrations = set.Files.Select(ReadMigration.Of).ToList();
-        var replaying = Replaying.Of(migrations.Select(x => x.File), convention);
+        var replay = MigrationReplay.Run([.. migrations.Select(x => x.File)], convention);
 
         return new ReplayedDirectory(
             set,
             convention,
             migrations,
-            replaying.Replay,
-            [.. diagnostics, .. replaying.Diagnostics]
+            replay,
+            [.. diagnostics, .. replay.Diagnostics]
         );
     }
 }

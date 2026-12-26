@@ -8,6 +8,7 @@ using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Migrations.Files;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Replay;
 
 namespace Goodb.Migrations.Authoring.Rebasing;
 
@@ -24,9 +25,12 @@ internal static class RebasePlanner
         NamingConvention convention
     )
     {
-        var replaying = Replaying.Of(order.Select(x => ReadMigration.Of(x.File).File), convention);
+        var replay = MigrationReplay.Run(
+            [.. order.Select(x => ReadMigration.Of(x.File).File)],
+            convention
+        );
 
-        var broken = replaying.Diagnostics.Where(WritingRefusals.KeepsFromWriting).ToList();
+        var broken = replay.Diagnostics.Where(WritingRefusals.KeepsFromWriting).ToList();
 
         if (broken.Count > 0)
         {
