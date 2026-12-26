@@ -582,7 +582,55 @@ fills `LastName`), so a class whose constructor parameters are camelCase does no
 does not have (`CS1739`), a required parameter that no member fills (`CS7036`) and a wrong type (`CS1503`) are C# build errors
 on the generated call.
 
-Only a composition takes `into`: after a `select` of an entity, of members or of a shape it is a build error (`ORM059`).
+### A Shape And Its Objects
+
+The root of a shape, and each nested object, to-one or to-many, may name the type that it builds, after its `}`:
+
+```goql
+query order(id: Uuid) {
+  from o in Order
+  where o.id == id
+  select o {
+    id,
+    customer: { id, name } into Domain.Customer,
+    items: { id, quantity } into Domain.OrderItem
+  } into Domain.Order
+}
+```
+
+```csharp
+public sealed record Customer(Guid Id, string Name);
+
+public sealed record OrderItem(Guid Id, int Quantity);
+
+public sealed record Order(Guid Id, Customer Customer, IReadOnlySet<OrderItem> Items);
+```
+
+- Each `into` stands alone. A nested object without it keeps its generated record, and an `into` on a nested object asks none
+  of the root, nor the reverse. The record of the root or of a node names the type of the user by that type.
+- The constructor is called with named arguments, as after a composition, and the types need no interface and no reference to
+  Goodb. The SQL is that of the shape without `into`.
+- An optional reference without a row gives `null`, so the parameter it fills has to take it.
+- A collection keeps the kind it was declared with: `IReadOnlySet`, `IReadOnlyList` or `IReadOnlyDictionary` of your type.
+- **A `Set` compares your type by the key of its elements**, which the shape has to select: by the properties named as the
+  members of the key (`Id`; for a key that holds a reference, `Owner.Id`), not by the `Equals` of the type. A type without
+  such a property is a C# error (`CS1061`). Classes, records and structs work.
+
+A query in parentheses names the type of its rows in the same way, after its shape or its composition:
+
+```goql
+select {
+  recent = (from o in c.orders order by o.day descending take 3 select o { id, total } into Domain.OrderSummary)
+}
+```
+
+A query of a group takes `into` as any other. `returning` takes no shape and no `into`.
+
+`into` follows a shape or a composition. After a `select` of an entity, of members (`{ a.id, a.title }`) or of a value it is
+`ORM059`; after one member of a collection (`tags: label into T`), whose elements are values, `ORM400`; and in a query in
+parentheses whose rows are no member of the result, such as the source of a `Count`, `ORM401`.
+
+A member called `into` that follows a nested shape needs the comma: `writer: { name }, into`.
 
 ## Mutation
 

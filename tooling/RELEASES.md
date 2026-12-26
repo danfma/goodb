@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Language — `into` for objects with children (046)
+
+- The root of a shape, each nested object (to-one and to-many) and each query in parentheses may name the type that it
+  builds: `customer: { id, name } into Domain.Customer`. A `Set` of such a type compares its elements by the properties named
+  as the members of the key.
+- `ORM059` no longer refuses `into` after a shape. New errors: `ORM400` (`into` after one member of a collection) and `ORM401`
+  (`into` in a query in parentheses whose rows are no member of the result).
+- A member called `into` that follows a nested shape now needs a comma before it.
+
+### Grammar — `into` on the nodes of a shape (046)
+
+- Tree-sitter: `shape_field` of a nested shape takes an `into_clause`. TextMate highlights it. The Zed extension pins it.
+
 ### Language — annotations after the type, and `.goml` (038, breaking)
 
 - A member, a `scalar` and a `module` take their annotations after their type or name: `id: Uuid @primary;`,

@@ -30,7 +30,7 @@ Goodb is early project code. This page says what exists in the repository today 
 | `query` and `mutation` units, `group`, `with` bindings, `returning` | **Implemented** | See [queries and mutations](guides/queries-and-mutations.md). |
 | Predicates, arithmetic, text operations, choices (`??`, `? :`), membership | **Implemented** | Type-checked at build time. |
 | Parameters by name, `where … when`, `order by`, `skip` and `take` | **Implemented** | |
-| Shapes, nested references and collections, backlinks, `into` your own records | **Implemented** | One statement for each query. |
+| Shapes, nested references and collections, backlinks, `into` your own types, for the root and each nested object | **Implemented** | One statement for each query. |
 | Upsert (`on conflict … update \| ignore`) | **Implemented** | |
 | `let`, `join`, queries in parentheses and aggregates (`Any`, `All`, `Count`, `Sum`, `Average`, `Min`, `Max`) | **Implemented** | |
 | Grouping (`group by`) | **Planned** | |
