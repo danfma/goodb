@@ -37,6 +37,13 @@ internal sealed class SavedProject
     {
         Take(_store.BuildOf(_build.Folder));
 
+        if (!_build.TakesDefaultItems)
+        {
+            _files = [];
+
+            return;
+        }
+
         var listing = _store.FilesOf(_build);
         var unseen = _files.Keys.Select(x => x.Path).Where(listing.MayHold);
 
@@ -112,6 +119,11 @@ internal sealed class SavedProject
     /// <param name="cancellationToken">Cancelled when what is asked here is of no use any more.</param>
     public ProjectAnalysis Analyze(IEnumerable<Document> open, CancellationToken cancellationToken)
     {
+        if (!_build.TakesDefaultItems)
+        {
+            return NotJudged(open);
+        }
+
         var documents = new Dictionary<DocumentUri, Document>(_files);
 
         foreach (var document in open)
@@ -132,6 +144,16 @@ internal sealed class SavedProject
             cancellationToken
         );
     }
+
+    // Its open documents are answered with nothing: judged alone they would be told of names that the project declares.
+    private ProjectAnalysis NotJudged(IEnumerable<Document> open) =>
+        new(
+            [
+                .. open.Where(x => _build.RoleOf(x.Uri.Path) is not null)
+                    .Select(x => new DocumentDiagnosis(x, default)),
+            ],
+            []
+        );
 
     private void Take(ProjectBuild build)
     {

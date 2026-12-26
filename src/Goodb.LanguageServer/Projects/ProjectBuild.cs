@@ -17,13 +17,17 @@ namespace Goodb.LanguageServer.Projects;
 /// Whether its SDK is one of those of the web, which pass over the folders of front-end packages too.
 /// </param>
 /// <param name="SharedFile">The path of the file with what is shared, when there is one above.</param>
+/// <param name="TakesDefaultItems">
+/// Whether the build takes the files of the folder by itself. One that does not lists them, which is not read.
+/// </param>
 internal sealed record ProjectBuild(
     ProjectFolder Folder,
     NamingConvention Naming,
     bool ChecksMigrations,
     string RootNamespace,
     bool HasWebAssets,
-    string? SharedFile
+    string? SharedFile,
+    bool TakesDefaultItems
 )
 {
     /// <summary>What a project file is called.</summary>

@@ -21,6 +21,9 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
     // The project files that each folder had when it was last listed: it has them still when it cannot be listed now.
     private readonly Dictionary<string, string[]> _projectFiles = [];
 
+    // What was last said of each project, so that it is said when it is another and not at every read.
+    private readonly Dictionary<string, string> _said = [];
+
     public ProjectFolder? NearestProject(string folder)
     {
         for (var next = folder; !string.IsNullOrEmpty(next); next = Path.GetDirectoryName(next))
@@ -36,7 +39,8 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
 
     public ProjectBuild BuildOf(ProjectFolder folder)
     {
-        var projectFile = ProjectFilesOf(folder).Order(StringComparer.Ordinal).FirstOrDefault();
+        var projectFiles = ProjectFilesOf(folder).Order(StringComparer.Ordinal).ToList();
+        var projectFile = projectFiles.FirstOrDefault();
         var projectText = projectFile is null ? null : Read(projectFile).Text;
         var sharedFile = SharedFileOf(folder);
         var sharedText = sharedFile is null ? null : Read(sharedFile).Text;
@@ -47,13 +51,24 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
             projectName
         );
 
+        // As the targets have it: the one of GoodbQL follows that of the SDK when it is not set.
+        var takesDefaultItems = !string.Equals(
+            properties.ValueOf("EnableDefaultGoodbItems")
+                ?? properties.ValueOf("EnableDefaultItems"),
+            "false",
+            StringComparison.OrdinalIgnoreCase
+        );
+
+        SayLimits(folder, projectFiles, takesDefaultItems);
+
         return new ProjectBuild(
             folder,
             NamingConventions.Parse(properties.ValueOf("GoodbNamingConvention")),
             MigrationCheckSetting.Parse(properties.ValueOf(MigrationCheckSetting.PropertyName)),
             properties.ValueOf("RootNamespace") ?? projectName.Replace(' ', '_'),
             ProjectSdk.HasWebAssets(projectText ?? string.Empty),
-            sharedFile
+            sharedFile,
+            takesDefaultItems
         );
     }
 
@@ -126,6 +141,36 @@ internal sealed class FileSystemProjectStore(IServerLog log) : IProjectStore
 
             return SavedFile.Unreadable;
         }
+    }
+
+    private void SayLimits(string folder, List<string> projectFiles, bool takesDefaultItems)
+    {
+        var limits = new List<string>();
+
+        if (projectFiles.Count > 1)
+        {
+            var counted = Path.GetFileName(projectFiles[0]);
+            limits.Add(
+                $"{folder} has {projectFiles.Count} project files: {counted} counts, the first by name"
+            );
+        }
+
+        if (!takesDefaultItems)
+        {
+            limits.Add(
+                $"{folder}: EnableDefaultGoodbItems is false, so the project is not judged: the files that it lists are not read"
+            );
+        }
+
+        var said = string.Join('\n', limits);
+
+        if (_said.GetValueOrDefault(folder, string.Empty) == said)
+        {
+            return;
+        }
+
+        _said[folder] = said;
+        limits.ForEach(log.Write);
     }
 
     private static string? SharedFileOf(string folder)
