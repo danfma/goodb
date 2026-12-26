@@ -292,6 +292,36 @@ public sealed class ListPositionTests
         await Assert.That(Filled.Generated(Schema, Units)).Contains("= (now())");
     }
 
+    // Of an entity declared twice, the first counts; a list says nothing of its position through the other.
+    [Test]
+    [Arguments("")]
+    [Arguments("owner: Other; ")]
+    public async Task A_declaration_that_is_ignored_gives_no_position_to_the_one_that_counts(
+        string counted
+    )
+    {
+        var schema = $$"""
+            module app;
+            entity Owner { id: Long @primary; lines: List<Line>(index: position); }
+            entity Other { id: Long @primary; }
+            entity Line { id: Long @primary; {{counted}}position: Int; }
+            entity Line { id: Long @primary; owner: Owner; position: Int; }
+            """;
+
+        const string Units = "mutation add(id: Long) { insert Line l { l.id = id } }";
+
+        var diagnostics = Filled.DiagnosticsOfTwoFiles(schema, Units);
+
+        await Assert
+            .That(
+                diagnostics.Count(x =>
+                    x.StartsWith("ORM026 ", System.StringComparison.Ordinal)
+                    && x.Contains("position", System.StringComparison.Ordinal)
+                )
+            )
+            .IsEqualTo(1);
+    }
+
     private static string Schema(string member, string annotation = "") =>
         $$"""
             module app;
