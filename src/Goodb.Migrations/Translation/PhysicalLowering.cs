@@ -179,28 +179,32 @@ internal static class PhysicalLowering
             named.Add(model.Name);
         }
 
-        var pending = new Queue<(string Name, EntityModel? Target, string KeyType)>(
+        var pending = new Queue<(string Name, EntityModel? Target, StandInKey Key)>(
             references.Select(x =>
-                (x.Member.TargetEntity, x.Target?.Entity.Model, x.Frozen?.Type ?? "Uuid")
+                (
+                    x.Member.TargetEntity,
+                    x.Target?.Entity.Model,
+                    StandInKey.Of(x.Member, x.Frozen, convention)
+                )
             )
         );
 
         while (pending.Count > 0)
         {
-            var (name, target, keyType) = pending.Dequeue();
+            var (name, target, key) = pending.Dequeue();
 
             if (!named.Add(name))
             {
                 continue;
             }
 
-            var standIn = StandIn(name, target, keyType, convention);
+            var standIn = StandIn(name, target, key);
             declared.Add(standIn);
 
             foreach (var part in EntityColumns.ToOne(standIn))
             {
                 var there = targets.Of(module, part.TargetEntity);
-                pending.Enqueue((part.TargetEntity, there?.Entity.Model, "Uuid"));
+                pending.Enqueue((part.TargetEntity, there?.Entity.Model, StandInKey.Unknown));
             }
         }
 
@@ -313,26 +317,36 @@ internal static class PhysicalLowering
         );
     }
 
-    private static EntityModel StandIn(
-        string name,
-        EntityModel? target,
-        string keyType,
-        NamingConvention convention
-    ) =>
-        target is not null && EntityColumns.HasIdentity(target)
-            ? DeclarationRules.KeyOnly(target)
-            : DeclarationRules.WithAPlainKey(
-                new EntityModel(
-                    name,
-                    new EquatableArray<PropertyModel>([]),
-                    new EquatableArray<ReferenceModel>([])
+    private static EntityModel StandIn(string name, EntityModel? target, StandInKey key)
+    {
+        if (target is not null && EntityColumns.HasIdentity(target))
+        {
+            return DeclarationRules.KeyOnly(target);
+        }
+
+        var empty = new EntityModel(
+            name,
+            new EquatableArray<PropertyModel>([]),
+            new EquatableArray<ReferenceModel>([])
+        );
+
+        return empty with
+        {
+            Properties = new EquatableArray<PropertyModel>([
+                .. key.Parts.Select(x => new PropertyModel(
+                    x.Name,
+                    x.Type,
+                    x.Type,
+                    false,
+                    IsPrimary: true,
+                    false
                 )
-            ) with
-            {
-                Properties = new EquatableArray<PropertyModel>([
-                    new PropertyModel("id", keyType, keyType, false, true, false),
-                ]),
-            };
+                {
+                    NameOverride = x.Column,
+                }),
+            ]),
+        };
+    }
 
     private static TableRef TableRefOf(StateEntity entity, NamingConvention convention) =>
         EntityTables.Of(entity.Model, entity.Schema, convention);
@@ -367,6 +381,36 @@ internal static class PhysicalLowering
 
             return new PhysicalColumn(kept.Member, definition, part.Referenced);
         });
+
+    // What is known of the key of a target that is not there: that of the columns of a kept reference.
+    private sealed record StandInKey(IReadOnlyList<(string Name, string Column, string Type)> Parts)
+    {
+        public static StandInKey Unknown { get; } = new([("id", "id", "Uuid")]);
+
+        public static StandInKey Of(
+            ReferenceModel reference,
+            KeptColumn? frozen,
+            NamingConvention convention
+        )
+        {
+            if (frozen is null)
+            {
+                return Unknown;
+            }
+
+            if (frozen.More.Count == 0)
+            {
+                return new([("id", "id", frozen.Type)]);
+            }
+
+            // Each column is the name of the reference, then what names the part.
+            var prefix = NamingConventions.Resolve(reference.Name, null, convention).Length + 1;
+
+            return new([
+                .. frozen.Parts.Select(x => (x.Column.Substring(prefix), x.Referenced, x.Type)),
+            ]);
+        }
+    }
 
     private sealed record StateReference(
         ReferenceModel Member,
