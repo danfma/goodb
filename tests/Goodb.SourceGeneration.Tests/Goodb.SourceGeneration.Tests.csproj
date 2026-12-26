@@ -33,8 +33,6 @@
     <ProjectReference Include="../../src/Goodb.SourceGeneration/Goodb.SourceGeneration.csproj" />
     <!-- Generated code is compiled against it, so that a test can see the C# errors it produces. -->
     <ProjectReference Include="../../src/Goodb.Abstractions/Goodb.Abstractions.csproj" />
-    <!-- For what the generator and the differ must agree on. -->
-    <ProjectReference Include="../../src/Goodb.Migrations/Goodb.Migrations.csproj" />
     <!-- Run as the process that an editor starts. -->
     <ProjectReference Include="../../src/Goodb.LanguageServer/Goodb.LanguageServer.csproj" />
     <ProjectReference Include="../../src/Goodb.Language/Goodb.Language.csproj" />

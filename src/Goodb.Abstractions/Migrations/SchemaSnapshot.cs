@@ -1,14 +1,11 @@
 using System.Collections.Generic;
-using System.Text.Json.Serialization;
 
 namespace Goodb.Abstractions.Migrations;
 
 /// <summary>
-/// A dialect-neutral capture of the declarative GoodbQL schema at a point in the migration chain
-/// (Feature 014). It is the "model" side of the model-to-model diff: the generator emits the current
-/// snapshot; each migration embeds the snapshot after its change as the next diff's "before". Mirrors
-/// the generator's <c>ColumnDef</c>/<c>ConstraintDef</c> shape so emission is a direct projection.
-/// Structural equality is established by canonical serialization / content hashing, not record Equals.
+/// A dialect-neutral capture of the declarative GoodbQL schema (014), which the generator emits and each assembly
+/// registers. The tool reads the text of the schema files that it carries, to compare the project with its migrations.
+/// Mirrors the generator's <c>ColumnDef</c>/<c>ConstraintDef</c> shape so emission is a direct projection.
 /// </summary>
 /// <param name="SchemaVersion">The format version of the snapshot itself (a compatibility surface).</param>
 /// <param name="Schemas">Distinct module/database schema names (ordered, stable).</param>
@@ -21,9 +18,8 @@ public sealed record SchemaSnapshot(
 {
     /// <summary>
     /// The text of the <c>.goql</c> files that the schema was read from (031), so that the compiled project can be compared
-    /// with the migrations. Never part of a migration artifact, whose content hash it would change.
+    /// with the migrations.
     /// </summary>
-    [JsonIgnore]
     public IReadOnlyList<SchemaSource> Sources { get; init; } = [];
 }
 
@@ -53,17 +49,13 @@ public sealed record TableSnapshot(
 {
     /// <summary>
     /// Whether <c>@table</c> gave <see cref="Name"/>, which is then the whole name of the table on a dialect without
-    /// schemas. Left out of migration artifacts when not, so those written before 027 keep their content hash.
+    /// schemas.
     /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsNameExplicit { get; init; }
 
     /// <summary>
-    /// The entity that the table holds, as <c>module.Entity</c>, so that entities that exchange their tables are told
-    /// apart from ones that did not change. <see langword="null"/> in a migration written before it was recorded, and
-    /// then left out of the artifact, which keeps its content hash.
+    /// The entity that the table holds, as <c>module.Entity</c>.
     /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Entity { get; init; }
 }
 
@@ -72,31 +64,16 @@ public sealed record TableSnapshot(
 /// <param name="DslType">The neutral GoodbQL value type (e.g. <c>String</c>, <c>Int</c>, <c>Uuid</c>).</param>
 /// <param name="NotNull">Whether the column is NOT NULL.</param>
 /// <param name="PrimaryKey">Whether the column is a single-column primary key.</param>
-/// <param name="Default">
-/// An optional literal DEFAULT expression, or <see langword="null"/>. It is written as PostgreSQL reads it (<c>now()</c>,
-/// <c>DATE '…'</c>); the SQLite renderers rewrite what SQLite does not read.
-/// </param>
-public sealed record ColumnSnapshot(
-    string Name,
-    string DslType,
-    bool NotNull,
-    bool PrimaryKey,
-    string? Default
-)
+public sealed record ColumnSnapshot(string Name, string DslType, bool NotNull, bool PrimaryKey)
 {
     /// <summary>
-    /// Whether the database fills the column at the insert (029). Left out of migration artifacts when not, so those
-    /// written before keep their content hash.
+    /// Whether the database fills the column at the insert (029).
     /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsGenerated { get; init; }
 
     /// <summary>
-    /// The member of the entity that the column holds, a value or a to-one reference, so that a column that passes to
-    /// another member is told apart from one that did not change. <see langword="null"/> in a migration written before
-    /// it was recorded, and then left out of the artifact, which keeps its content hash.
+    /// The member of the entity that the column holds, a value or a to-one reference.
     /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Member { get; init; }
 }
 
@@ -123,7 +100,7 @@ public enum ConstraintSnapshotKind
 
 /// <summary>One table-level constraint in a <see cref="TableSnapshot"/>.</summary>
 /// <param name="Kind">The constraint kind.</param>
-/// <param name="Name">The deterministic / pinned constraint name (used to render DROP CONSTRAINT).</param>
+/// <param name="Name">The deterministic / pinned constraint name.</param>
 /// <param name="Columns">The columns the constraint spans (for primary key / unique / foreign key).</param>
 /// <param name="CheckSql">
 /// The neutral CHECK expression of a <see cref="ConstraintSnapshotKind.Check"/>, or the pattern of a
@@ -137,20 +114,9 @@ public sealed record ConstraintSnapshot(
 )
 {
     /// <summary>
-    /// What a <see cref="ConstraintSnapshotKind.ForeignKey"/> refers to; <see langword="null"/> for the other kinds,
-    /// and then left out of migration artifacts, so those written before 024 keep their content hash.
+    /// What a <see cref="ConstraintSnapshotKind.ForeignKey"/> refers to; <see langword="null"/> for the other kinds.
     /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ForeignKeyTarget? References { get; init; }
-
-    /// <summary>
-    /// What SQLite reads in place of <see cref="CheckSql"/>, where rewriting that cannot give it; otherwise
-    /// <see langword="null"/>, and then left out of migration artifacts. It is not final SQL: the SQLite renderer
-    /// rewrites its date and time literals as it does those of <see cref="CheckSql"/>. Two constraints are the same
-    /// whatever it says.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? SqliteCheckSql { get; init; }
 }
 
 /// <summary>The column a foreign key refers to.</summary>
@@ -160,6 +126,5 @@ public sealed record ConstraintSnapshot(
 public sealed record ForeignKeyTarget(string? Schema, string Table, string Column)
 {
     /// <inheritdoc cref="TableSnapshot.IsNameExplicit" />
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsNameExplicit { get; init; }
 }

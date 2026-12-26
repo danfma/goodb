@@ -38,8 +38,4 @@
     <Compile Include="../Goodb.Language.Tests/Replay/Model/SchemaByIdentity.cs" LinkBase="Replay" />
     <Compile Include="../Goodb.Language.Tests/Replay/Model/SchemaObjects.cs" LinkBase="Replay" />
   </ItemGroup>
-
-  <ItemGroup>
-    <None Include="Artifacts/**/*.json" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
 </Project>

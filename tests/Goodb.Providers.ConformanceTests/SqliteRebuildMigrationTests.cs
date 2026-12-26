@@ -1,3 +1,4 @@
+using Goodb.Abstractions.Querying;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
 using TUnit.Core;
@@ -447,5 +448,32 @@ public sealed class SqliteRebuildMigrationTests
             Shop,
             NewDefault + " sql { INSERT INTO nowhere VALUES (1) }"
         );
+    }
+
+    // A computed whole number is converted in a way that only the text written for SQLite says.
+    [Test]
+    public async Task A_check_over_a_computed_whole_number_holds_in_a_migrated_table()
+    {
+        await using var database = SqliteAppliedDatabase.Create();
+
+        await database.AppliesAsync(
+            "create module app; create @check(price >= count + 1) entity Above { id: Int @primary; count: Int; price: Decimal; }"
+        );
+
+        await using var session = await database.DataSource.OpenAsync();
+
+        await session.ExecuteAsync(
+            new PreparedStatement("INSERT INTO \"app.above\" (id, count, price) VALUES (1, 0, '1')")
+        );
+
+        await Assert
+            .That(async () =>
+                await session.ExecuteAsync(
+                    new PreparedStatement(
+                        "INSERT INTO \"app.above\" (id, count, price) VALUES (2, 0, '0.9999999999999999999999')"
+                    )
+                )
+            )
+            .ThrowsException();
     }
 }

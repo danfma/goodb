@@ -1,5 +1,5 @@
-using Goodb.Abstractions.Migrations;
-using Goodb.Migrations;
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 using Goodb.Testing.PostgreSql;
@@ -21,8 +21,6 @@ public sealed class ConcurrentSchemaConformanceTests
 
     // Given to every statement of the connection, so it has to be enough for them on a loaded machine.
     private const int CommandTimeoutSeconds = 5;
-
-    private static readonly string[] EachOnce = ["0001", "0002"];
 
     [Test]
     public async Task Postgres_is_created_by_processes_that_start_together()
@@ -118,15 +116,23 @@ public sealed class ConcurrentSchemaConformanceTests
     {
         for (var round = 0; round < Rounds; round++)
         {
-            await using var database = await MigratedDatabase.CreateAsync();
-            var id = new ColumnSnapshot("id", "Int", true, true, null);
-            database.Capture(Members(id));
-            database.Capture(Members(id, new ColumnSnapshot("code", "Int", false, false, null)));
+            await using var database = await AppliedDatabase.CreateAsync();
+
+            var directory = LanguageMigrations.Directory(
+                "create module app; create entity Member { id: Int @primary; }",
+                "alter entity Member { add code: Int?; }"
+            );
+
             var applied = new System.Collections.Concurrent.ConcurrentBag<string>();
 
             await Together(async () =>
             {
-                var result = await database.ApplyAsync();
+                var result = await new MigrationApplier(
+                    PostgreSqlMigrationDatabase.Instance,
+                    database.DataSource,
+                    AppliedDatabase.ToolVersion
+                ).ApplyAsync(directory);
+
                 await Assert.That(result.Refusal).IsNull();
 
                 foreach (var done in result.Applied)
@@ -135,7 +141,7 @@ public sealed class ConcurrentSchemaConformanceTests
                 }
             });
 
-            await Assert.That(applied).IsEquivalentTo(EachOnce);
+            await Assert.That(applied).IsEquivalentTo(["0001_m1", "0002_m2"]);
         }
     }
 
@@ -180,9 +186,6 @@ public sealed class ConcurrentSchemaConformanceTests
             await Task.Delay(TimeSpan.FromMilliseconds(100), giveUp.Token);
         }
     }
-
-    private static SchemaSnapshot Members(params ColumnSnapshot[] columns) =>
-        new(1, ["app"], [new TableSnapshot("app", "member", columns, [])]);
 
     private static async Task Together(Func<Task> start)
     {

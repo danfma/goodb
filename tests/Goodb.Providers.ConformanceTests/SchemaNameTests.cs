@@ -1,8 +1,5 @@
 using Goodb.Abstractions.Entities;
-using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
-using Goodb.Migrations;
-using Goodb.Migrations.MigrationDdl;
 using Goodb.Provider.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Outlet;
 using Npgsql;
@@ -140,66 +137,6 @@ public sealed class SchemaNameTests
             .IsEquivalentTo(["True"]);
     }
 
-    [Test]
-    public async Task A_migration_creates_the_missing_schema_and_leaves_public_alone()
-    {
-        await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
-        await Assert.That(await Migrate(harness.ConnectionString, Outlet())).IsNull();
-
-        await Assert
-            .That(
-                await harness.RowsAsync(
-                    "SELECT schemaname || '.' || tablename FROM pg_tables "
-                        + "WHERE tablename IN ('tb_buyers', 'tb_purchases', 'jotting') ORDER BY 1"
-                )
-            )
-            .IsEquivalentTo(["legacy.tb_buyers", "public.jotting", "public.tb_purchases"]);
-    }
-
-    [Test]
-    public async Task A_migration_of_public_alone_needs_no_right_to_create_schemas()
-    {
-        await using var harness = await ProviderHarness.CreateEmptyAsync("postgres");
-        var restricted = await RestrictedRoleAsync(harness);
-        var outlet = Outlet();
-
-        var publicOnly = outlet with
-        {
-            Schemas = ["public"],
-            Tables = [outlet.Tables.Single(x => x.Name == "jotting")],
-        };
-
-        await Assert.That(await Migrate(restricted, publicOnly)).IsNull();
-
-        await Assert
-            .That(await harness.RowsAsync("SELECT to_regclass('public.jotting')::text"))
-            .IsEquivalentTo(["jotting"]);
-    }
-
-    // The generator and the migrations each write this statement, from code that cannot be shared.
-    [Test]
-    [Arguments(DialectId.PostgreSql)]
-    [Arguments(DialectId.Sqlite)]
-    public async Task Schema_creation_and_migrations_write_one_statement_for_a_schema(
-        DialectId dialect
-    )
-    {
-        var renderer = MigrationDdlRenderers.For(dialect);
-
-        foreach (
-            var binding in new IEntityBinding[]
-            {
-                EntityBindings.Get<Buyer>(),
-                EntityBindings.Get<Jotting>(),
-            }
-        )
-        {
-            await Assert
-                .That(renderer.Render(new CreateSchemaOperation(binding.Schema)) ?? "")
-                .IsEqualTo(binding.CreateSchemaSql(dialect));
-        }
-    }
-
     // The connection of a role that may use the schema public, and may not create a schema. A role belongs to the
     // whole server, so its name comes from the database.
     private static async Task<string> RestrictedRoleAsync(ProviderHarness harness)
@@ -217,37 +154,5 @@ public sealed class SchemaNameTests
             Username = role,
             Password = "tenant",
         }.ConnectionString;
-    }
-
-    // The tables of this module alone, of all that the generator registered.
-    private static SchemaSnapshot Outlet()
-    {
-        var all = SchemaSnapshotRegistry.Current!;
-
-        return all with
-        {
-            Schemas = ["legacy", "public"],
-            Tables =
-            [
-                .. all.Tables.Where(x => x.Name is "tb_buyers" or "tb_purchases" or "jotting"),
-            ],
-        };
-    }
-
-    private static async Task<string?> Migrate(string connectionString, SchemaSnapshot snapshot)
-    {
-        var directory = Directory.CreateTempSubdirectory("goodb_schema_").FullName;
-
-        try
-        {
-            MigrationRunner.Create(snapshot, directory, "init");
-            await using var dataSource = GoodbPostgres.CreateDataSource(connectionString);
-
-            return (await MigrationRunner.ApplyAsync(dataSource, directory)).Refusal;
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
     }
 }

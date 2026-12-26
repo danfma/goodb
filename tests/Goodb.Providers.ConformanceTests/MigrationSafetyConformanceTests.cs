@@ -219,6 +219,39 @@ public sealed class MigrationSafetyConformanceTests
         await Assert.That(report.Applied).IsEquivalentTo(["0002_insert"]);
     }
 
+    // 'public' is there already: no statement asks for the right to create it.
+    [Test]
+    public async Task A_migration_of_public_alone_needs_no_right_to_create_schemas()
+    {
+        await using var database = await CreateAsync();
+
+        await database.ExecuteAsync("CREATE SCHEMA goodb");
+
+        var (role, asRole) = await RoleAsync(database, privilege: null);
+
+        await database.ExecuteAsync(
+            $"GRANT USAGE, CREATE ON SCHEMA public TO {role}; GRANT USAGE, CREATE ON SCHEMA goodb TO {role}"
+        );
+
+        await using var dataSource = GoodbPostgres.CreateDataSource(asRole);
+
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            dataSource,
+            ToolVersion
+        ).ApplyAsync(
+            LanguageMigrations.Directory(
+                "create module public; create entity Jotting { id: Int @primary; }"
+            )
+        );
+
+        await Assert.That(report.Refusal?.Message).IsNull();
+
+        await Assert
+            .That(await database.RowsAsync("SELECT to_regclass('public.jotting')::text"))
+            .IsEquivalentTo(["jotting"]);
+    }
+
     [Test]
     public async Task A_role_that_cannot_create_runs_a_script_where_the_history_is()
     {

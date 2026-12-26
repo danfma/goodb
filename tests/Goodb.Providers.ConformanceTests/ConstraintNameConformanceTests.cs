@@ -1,4 +1,5 @@
-using Goodb.Abstractions.Migrations;
+using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Providers.ConformanceTests.Schema.Longnames;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -88,20 +89,33 @@ public sealed class ConstraintNameConformanceTests
     [Test]
     public async Task A_constraint_under_its_cut_name_is_renamed_rather_than_created_again()
     {
-        await using var database = await MigratedDatabase.CreateAsync();
-        database.Capture(Members(Unique, Minimum));
-        await database.ApplyAsync();
-        var cut = await database.QueryAsync(Constraints);
+        var first =
+            "create module app; create "
+            + $"@check(code >= 0, name: \"{Minimum}\") "
+            + $"entity Member {{ id: Int @primary; code: Int @unique(name: \"{Unique}\"); }}";
 
-        var captured = database.Capture(Members("member_code_key", "member_code_min"));
-        var result = await database.ApplyAsync();
+        var second =
+            "alter entity Member { alter code: Int @unique(name: \"member_code_key\"); "
+            + $"remove @check(name: \"{Minimum}\"); add @check(code >= 0, name: \"member_code_min\"); }}";
 
-        await Assert.That(captured.Migration!.IsDestructive).IsFalse();
-        await Assert.That(result.Refusal).IsNull();
+        await using var database = await AppliedDatabase.CreateAsync();
+
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            AppliedDatabase.ToolVersion
+        );
+
+        var created = await applier.ApplyAsync(LanguageMigrations.Directory(first));
+        var cut = await database.RowsAsync(Constraints);
+        var renamed = await applier.ApplyAsync(LanguageMigrations.Directory(first, second));
+
+        await Assert.That(created.Refusal?.Message).IsNull();
+        await Assert.That(renamed.Refusal?.Message).IsNull();
 
         // The same constraints, by their object ids, under the new names.
         await Assert
-            .That(Ids(await database.QueryAsync(Constraints), "member_code_key", "member_code_min"))
+            .That(Ids(await database.RowsAsync(Constraints), "member_code_key", "member_code_min"))
             .IsEquivalentTo(Ids(cut, Unique[..63], Minimum[..63]));
     }
 
@@ -113,23 +127,6 @@ public sealed class ConstraintNameConformanceTests
                     .Split(' ')[1]
             ),
         ];
-
-    private static SchemaSnapshot Members(string unique, string minimum) =>
-        new(
-            1,
-            ["app"],
-            [
-                new TableSnapshot(
-                    "app",
-                    "member",
-                    [new("id", "Int", true, true, null), new("code", "Int", true, false, null)],
-                    [
-                        new(ConstraintSnapshotKind.Unique, unique, ["code"], null),
-                        new(ConstraintSnapshotKind.Check, minimum, ["code"], "\"code\" >= 0"),
-                    ]
-                ),
-            ]
-        );
 
     private static async Task<string> Outcome(Func<Task> write)
     {

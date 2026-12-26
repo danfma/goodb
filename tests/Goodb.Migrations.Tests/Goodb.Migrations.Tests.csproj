@@ -16,9 +16,6 @@
     <ProjectReference Include="..\..\src\Goodb.Migrations\Goodb.Migrations.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Artifacts/*.json" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-  <ItemGroup>
     <Compile
       Include="../Goodb.Providers.ConformanceTests/RepositorySchemas.cs"
       Link="Authoring/RepositorySchemas.cs"

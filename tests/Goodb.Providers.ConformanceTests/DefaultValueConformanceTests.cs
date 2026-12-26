@@ -1,4 +1,3 @@
-using Goodb.Abstractions.Migrations;
 using Goodb.Providers.ConformanceTests.Schema.Defaults;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -86,31 +85,6 @@ public sealed class DefaultValueConformanceTests
         await Assert.That(updated.Tag).IsEqualTo("kept");
         await Assert.That(updated.CreatedAt).IsEqualTo(first.CreatedAt);
     }
-
-    [Test]
-    public async Task A_required_member_is_added_to_a_table_that_has_rows()
-    {
-        await using var database = await MigratedDatabase.CreateAsync();
-        var id = new ColumnSnapshot("id", "Int", true, true, null);
-        database.Capture(Items(id));
-        await database.ApplyAsync();
-        await database.QueryAsync("INSERT INTO app.item (id) VALUES (1) RETURNING ''");
-        database.Capture(Items(id, new("status", "String", true, false, "'open'")));
-
-        var added = await database.ApplyAsync();
-        database.Capture(Items(id, new("status", "String", true, false, "'new'")));
-        var changed = await database.ApplyAsync();
-        await database.QueryAsync("INSERT INTO app.item (id) VALUES (2) RETURNING ''");
-
-        await Assert.That(added.Refusal).IsNull();
-        await Assert.That(changed.Refusal).IsNull();
-        await Assert
-            .That(await database.QueryAsync("SELECT status FROM app.item ORDER BY id"))
-            .IsEquivalentTo(["open", "new"]);
-    }
-
-    private static SchemaSnapshot Items(params ColumnSnapshot[] columns) =>
-        new(1, ["app"], [new TableSnapshot("app", "item", columns, [])]);
 
     private static async Task AssertFilled(
         Goodb.Abstractions.Sessions.ISession session,

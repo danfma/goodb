@@ -11,7 +11,7 @@ namespace Goodb.SourceGeneration.Schema;
 /// <c>SchemaSnapshotRegistry</c> from a <c>[ModuleInitializer]</c> — the same reflection-free pattern as
 /// entity bindings. The snapshot is projected from the very same <see cref="CreateTableStatement"/> IR
 /// the bindings render their CREATE TABLE from (<see cref="TableLowering.BuildCreateTable"/>), so
-/// the migration tool's view of the schema matches the generated DDL by construction (SC-002).
+/// its view of the schema matches the generated DDL by construction (SC-002).
 /// One snapshot is emitted per assembly across all modules.
 /// </summary>
 internal static class SchemaSnapshotEmitter
@@ -33,8 +33,8 @@ internal static class SchemaSnapshotEmitter
         }
 
         // Roslyn does not guarantee a stable order for AdditionalTextsProvider (hence schemas.Collect()),
-        // so sort tables by (schema, name) and schemas alphabetically — otherwise the snapshot (and its
-        // content hash) would vary across machines/builds, breaking determinism and the chain (SC-007).
+        // so sort tables by (schema, name) and schemas alphabetically — otherwise the generated code would
+        // vary across machines and builds.
         var tables = new List<CreateTableStatement>(input);
         tables.Sort(
             (a, b) =>
@@ -95,7 +95,7 @@ internal static class SchemaSnapshotEmitter
         foreach (var c in t.Columns)
         {
             sb.AppendLine(
-                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}, {NullableStr(c.Default)}){ColumnMarks(c)},"
+                $"                        new({Str(c.Name)}, {Str(c.DslType)}, {Bool(c.NotNull)}, {Bool(c.PrimaryKey)}){ColumnMarks(c)},"
             );
         }
 
@@ -107,7 +107,7 @@ internal static class SchemaSnapshotEmitter
             foreach (var c in cons)
             {
                 sb.AppendLine(
-                    $"                        new({Mig}.ConstraintSnapshotKind.{SnapshotKind(c.Kind)}, {Str(c.Name)}, new {ListT}<string> {{ {string.Join(", ", System.Linq.Enumerable.Select(c.Columns, Str))} }}, {NullableStr(CheckSql(c))}){CheckMarks(c)},"
+                    $"                        new({Mig}.ConstraintSnapshotKind.{SnapshotKind(c.Kind)}, {Str(c.Name)}, new {ListT}<string> {{ {string.Join(", ", System.Linq.Enumerable.Select(c.Columns, Str))} }}, {NullableStr(CheckSql(c))}),"
                 );
             }
         }
@@ -130,14 +130,6 @@ internal static class SchemaSnapshotEmitter
             PatternCondition x => x.Pattern,
             _ => PostgreSqlRenderer.Instance.CheckCondition(constraint),
         };
-
-    // Said only of a check that SQLite cannot get by rewriting the text of PostgreSQL, which is what the migration
-    // engine does with a snapshot (until 031 replaces it).
-    private static string CheckMarks(ConstraintDef constraint) =>
-        constraint.Condition is ExpressionCondition x
-        && SqliteCheckSql.ConvertsComputed(x.Expression)
-            ? $" {{ SqliteCheckSql = {Str(CheckSqlWriter.Write(x.Expression, SqliteDefinedCheckSql.Instance))} }}"
-            : string.Empty;
 
     private static string ColumnMarks(ColumnDef column)
     {
