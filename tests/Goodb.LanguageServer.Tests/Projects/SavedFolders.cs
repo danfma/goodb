@@ -11,6 +11,12 @@ internal sealed class SavedFolders : IProjectStore
     /// <summary>The folders with a project file.</summary>
     public HashSet<string> Projects { get; } = [];
 
+    /// <summary>
+    /// Whether a name is found however its accents are written, as on the disk of macOS. What is listed keeps the way
+    /// it was saved.
+    /// </summary>
+    public bool IgnoresNormalization { get; set; }
+
     /// <summary>The files that are there and cannot be read now.</summary>
     public HashSet<string> Unreadable { get; } = [];
 
@@ -64,8 +70,12 @@ internal sealed class SavedFolders : IProjectStore
     {
         FilesRead.Add(path);
 
-        return Unreadable.Contains(path) ? SavedFile.Unreadable
-            : Files.TryGetValue(path, out var text) ? SavedFile.Of(text)
+        var saved = IgnoresNormalization
+            ? Files.Keys.FirstOrDefault(x => x.Normalize() == path.Normalize()) ?? path
+            : path;
+
+        return Unreadable.Contains(saved) ? SavedFile.Unreadable
+            : Files.TryGetValue(saved, out var text) ? SavedFile.Of(text)
             : SavedFile.Absent;
     }
 }
