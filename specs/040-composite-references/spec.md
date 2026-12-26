@@ -1,0 +1,86 @@
+# Feature 040: references to an entity with a composite key
+
+`@primary(a, b)` exists, but nothing could refer to such an entity (`ORM165`), it had no collection and no identity, and
+`GetAsync` took one value. A reference to it is now written as any other, and no syntax is added.
+
+```goql
+module booking;
+
+@primary(row, column)
+entity Seat {
+    row: Int;
+    column: Int;
+    label: String;
+    tickets: Set<Ticket>;
+}
+
+entity Ticket {
+    id: Uuid @primary;
+    seat: Seat;        // seat_row, seat_column
+    upgrade: Seat?;    // upgrade_row, upgrade_column, both null or both set
+}
+```
+
+## Columns
+
+- One column for each part of the key of the target, in the order of the key, of the type of the part, named after the
+  reference and the part by the naming convention: `seat_row`, `seat_column`. The name comes from the member of the
+  part, not from its `@column`.
+- A part that is a reference gives the columns of that reference, all the way down: to an entity with a composite key
+  `flight_seat_row`, to one with a key of one member `flight_plane_id`.
+- One foreign key over all of them, `{table}_{column}_{column}_fkey`, to the columns of the key of the target.
+- `?` makes every column optional, and the check `{table}_{column}_{column}_check` keeps them all null or all set.
+- Which column holds which part is a list of pairs everywhere, never "one reference, one column".
+- A reference to an entity with a key of one member is as it was: `<ref>_id`, and the same SQL, C#, snapshot and hashes.
+
+## Where a reference is used
+
+| Form | What it does |
+| --- | --- |
+| `t.seat = s` | writes every column; `s` is a parameter or a `with` binding that holds a key of `Seat` |
+| `t.seat == s`, `t.seat != u.seat` | compares every column: equal when all are, different when any is |
+| `t.seat == null`, `!= null` | as for any optional member |
+| `t.seat.row` | read from the row itself, without a join |
+| `t.seat.label` | one join, on every column |
+| shapes, `[left] join`, `let`, `order by` (in the order of the key) | as for any reference |
+| `with`, `upsert`, `@unique(seat, day)`, `@primary(seat, day)` | every column |
+| `owner:`, `index:`, `order:`, `key:` | a composite owner or element: every column |
+
+Comparing a reference to an entity with a key of one member stays as it was: it is refused, `t.writer.id` is compared.
+
+## A parameter that holds a key
+
+The smallest form that adds no syntax: the type of the parameter is the entity.
+
+```goql
+query by_seat(seat: Seat) { from t in Ticket where t.seat == seat select t }
+```
+
+The C# parameter is of the key type of the entity, `SeatKey`. `Seat?` is an optional one, for a `when`. A list of keys is
+refused.
+
+## C#
+
+- One property for each column: `SeatRow`, `SeatColumn`, and `FlightSeatRow` for a part of a part.
+- The entity with a composite key is equal by all of its parts, and has a `readonly record struct SeatKey(int Row,
+  int Column)`, whose members are named as the properties of the parts.
+- `GetAsync<Seat>(new SeatKey(3, 4))`. A key of another type is an `ArgumentException` that names the one expected.
+
+## Migrations
+
+The replay, `create`, `keep` and `restore`, the schema snapshot and `baseline` take a composite reference as one member
+with several columns.
+
+## Not done, and left open
+
+Sharing a column between the key of the owner and a reference, and referring to a `@unique` instead of the primary key,
+are not decided. The list of pairs does not forbid either.
+
+## Diagnostics
+
+| Code | When |
+| --- | --- |
+| `ORM165` | a reference that still cannot be held: a part of the key leads to no key, or the key has more than 32 columns |
+| `ORM340` | the key of an entity leads back to itself |
+| `ORM341` | `@column` on a reference of several columns |
+| `ORM342` | a composite reference or key where one value is expected, or compared with a key of another entity |
