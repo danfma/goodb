@@ -14,6 +14,11 @@ internal static class ChainFill
     public static string CandidatesOf(string type) =>
         type switch
         {
+            _ when type.EndsWith("[]", StringComparison.Ordinal) =>
+                $"SELECT ARRAY[e.value] FROM ({CandidatesOf(type[..^2])}) e(value)",
+            "jsonb" => "SELECT to_jsonb(g) FROM generate_series(1, 40) g",
+            "timestamp with time zone" or "timestamptz" =>
+                "SELECT timestamptz '2000-01-01' + g * interval '1 day' FROM generate_series(1, 40) g",
             "boolean" => "SELECT g FROM unnest(ARRAY[true, false]) g",
             "uuid" => "SELECT md5('f' || g)::uuid FROM generate_series(1, 40) g",
             "text" => "SELECT 'f' || g FROM generate_series(1, 40) g",
@@ -52,6 +57,34 @@ internal static class ChainFill
             FROM (SELECT ctid AS row_id, row_number() OVER (ORDER BY ctid) AS n FROM {table}) d
             JOIN (SELECT {values}, row_number() OVER () AS n FROM {domains}) p ON p.n = d.n
             WHERE t.ctid = d.row_id;
+            """;
+    }
+
+    /// <summary>
+    /// Gives each row that holds one value in two columns another one in the second; the SQL fails with
+    /// <paramref name="noneLeft"/> when no value is left for a row.
+    /// </summary>
+    public static string Unequal(
+        string table,
+        string left,
+        string right,
+        string candidates,
+        bool isUnique,
+        string noneLeft
+    )
+    {
+        var free = isUnique
+            ? $" AND v.value NOT IN (SELECT \"{right}\" FROM {table} WHERE \"{right}\" IS NOT NULL)"
+            : "";
+
+        // One row at a time, for a value that is taken is not free for the next.
+        return $"""
+             DECLARE r record; BEGIN
+              FOR r IN SELECT ctid AS row_id, "{left}" AS other FROM {table} WHERE "{left}" = "{right}" LOOP
+                UPDATE {table} SET "{right}" = (SELECT v.value FROM ({candidates}) v(value) WHERE v.value <> r.other{free} ORDER BY v.value LIMIT 1) WHERE ctid = r.row_id;
+              END LOOP;
+              IF EXISTS (SELECT 1 FROM {table} WHERE "{right}" IS NULL) THEN RAISE EXCEPTION '{noneLeft}'; END IF;
+            END;
             """;
     }
 

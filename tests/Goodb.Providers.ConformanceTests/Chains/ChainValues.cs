@@ -16,10 +16,12 @@ internal static class ChainValues
 
         return type switch
         {
+            _ when type.EndsWith("[]", StringComparison.Ordinal) =>
+                $"ARRAY[{Of(type[..^2], row, column)}]",
             "integer" or "bigint" or "smallint" or "double precision" => small,
             "boolean" => $"((({row}) + {column}) % 2 = 0)",
             "json" or "jsonb" => $"to_json({small})::{type}",
-            "timestamp with time zone" =>
+            "timestamp with time zone" or "timestamptz" =>
                 $"(timestamptz '2000-01-01' + {small} * interval '1 day')",
             "uuid" => $"md5(({row})::text || '-{column}')::uuid",
             "text" => $"('s' || ({row}) || 'k{column}')",
@@ -30,3 +32,6 @@ internal static class ChainValues
         };
     }
 }
+
+/// <summary>What a row holds in a column that may be a key, with the type of the column.</summary>
+internal sealed record ChainKey(string Type, string Value);

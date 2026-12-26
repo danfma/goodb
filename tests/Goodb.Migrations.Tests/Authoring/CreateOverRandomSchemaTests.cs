@@ -26,6 +26,22 @@ public class CreateOverRandomSchemaTests
         await Assert.That(pairs).IsGreaterThan(3000);
     }
 
+    // A schema with an error is passed over, so one that writes a form the language removed would go unnoticed, with
+    // whatever it was drawn to show.
+    [Test]
+    public async Task A_random_schema_writes_no_removed_form()
+    {
+        var removed = Enumerable
+            .Range(0, Chains)
+            .Select(x => CreateRounds.Read(RandomSchema.Start(new Random(x)).Files()))
+            .SelectMany(x => x.Diagnostics)
+            .Where(x => x.Descriptor.Id == "ORM105")
+            .Select(x => x.Message)
+            .Take(3);
+
+        await Assert.That(removed).IsEmpty();
+    }
+
     // One project through several schemas, some of them ones it had before; the number of pairs it was held to.
     private static int Run(int seed, List<string> problems)
     {
