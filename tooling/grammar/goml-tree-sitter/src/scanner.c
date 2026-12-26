@@ -3,6 +3,8 @@
 // is a change in the other. A block for both databases is read by the rules of each. Where they disagree the compiler
 // refuses the block, and the later end is taken here, as the compiler takes it to read the rest of the file.
 
+#include <string.h>
+
 #include "tree_sitter/alloc.h"
 #include "tree_sitter/array.h"
 #include "tree_sitter/parser.h"
@@ -404,36 +406,59 @@ static bool skip_trivia(TSLexer *lexer) {
   }
 }
 
-// Whether the word ahead is the given one, which is consumed as far as it is.
-static bool skip_word(TSLexer *lexer, const char *word) {
-  for (const char *c = word; *c != '\0'; c++) {
-    if (lexer->lookahead != *c) {
+// Reads the name ahead into `word`, which holds nothing when the name is longer than any word looked for or has a
+// character beyond ASCII.
+static void read_name(TSLexer *lexer, char *word, size_t size) {
+  size_t length = 0;
+  bool fits = true;
+
+  while (is_name_character(lexer->lookahead)) {
+    fits = fits && length + 1 < size && lexer->lookahead < 0x80;
+
+    if (fits) {
+      word[length++] = (char)lexer->lookahead;
+    }
+
+    lexer->advance(lexer, false);
+  }
+
+  word[fits ? length : 0] = '\0';
+}
+
+// Past '::'; false where it is not.
+static bool skip_scope(TSLexer *lexer) {
+  for (int i = 0; i < 2; i++) {
+    if (lexer->lookahead != ':') {
       return false;
     }
 
     lexer->advance(lexer, false);
   }
 
-  return !is_name_character(lexer->lookahead);
+  return true;
 }
 
-// Whether 'sql' and what a block has in front of its body come next: '{', '(', ',' or the name of a database. The token
-// is empty: what is read here is read again.
+// Whether 'sql {', 'postgres::sql {' or 'sqlite::sql {' come next. The token is empty: what is read here is read again.
 static bool is_before_sql_block(TSLexer *lexer) {
+  char word[sizeof "postgres"];
+
   lexer->mark_end(lexer);
+
   if (!skip_trivia(lexer)) {
     return false;
   }
 
-  if (!skip_word(lexer, "sql") || !skip_trivia(lexer)) {
-    return false;
+  read_name(lexer, word, sizeof word);
+
+  if (strcmp(word, "postgres") == 0 || strcmp(word, "sqlite") == 0) {
+    if (!skip_trivia(lexer) || !skip_scope(lexer) || !skip_trivia(lexer)) {
+      return false;
+    }
+
+    read_name(lexer, word, sizeof word);
   }
 
-  if (lexer->lookahead == '{' || lexer->lookahead == '(' || lexer->lookahead == ',') {
-    return true;
-  }
-
-  return skip_word(lexer, lexer->lookahead == 'p' ? "postgres" : "sqlite");
+  return strcmp(word, "sql") == 0 && skip_trivia(lexer) && lexer->lookahead == '{';
 }
 
 void *tree_sitter_goml_external_scanner_create(void) { return NULL; }

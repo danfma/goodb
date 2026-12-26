@@ -40,12 +40,22 @@ module.exports = grammar({
     // entity and a trait take them in front (038).
     _annotations: $ => repeat1($.annotation),
 
-    // The name is glued to its '@', as the compiler reads it. An '@' alone is read too, so that one that is still being
-    // written does not take the next member with it: an annotation follows a type, and that member is on the next line.
+    // The name, or the database before it, is glued to its '@', as the compiler reads it. An '@' alone is read too, so
+    // that one that is still being written does not take the next member with it: an annotation follows a type, and that
+    // member is on the next line.
+    //
+    // `@database::name` is read with any word before the '::'; the compiler says which databases and annotations there are.
     annotation: $ => seq(
       '@',
       optional(seq(
-        field('name', alias(token.immediate(/[a-zA-Z_][a-zA-Z0-9_]*/), $.identifier)),
+        choice(
+          field('name', alias(token.immediate(/[a-zA-Z_][a-zA-Z0-9_]*/), $.identifier)),
+          seq(
+            alias(token.immediate(/[a-zA-Z_][a-zA-Z0-9_]*/), $.dialect),
+            '::',
+            field('name', $.identifier),
+          ),
+        ),
         optional($.argument_list),
       )),
     ),

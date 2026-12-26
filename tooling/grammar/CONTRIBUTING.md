@@ -23,12 +23,17 @@ of the compiler's scanner read the same list. What is in front of a block, and t
 `test/corpus/sql_blocks.txt`. A block for both databases that they would end at different places is read to the
 later end, as the compiler does; it says `ORM238` there, and the editor says nothing.
 
-What stands between `sql` and the `{` follows the compiler's `SqlBlockHeader`: `sql postgres {` and `sql(postgres {` are
-read without an error, so that their body is still read as SQL, and the compiler reports the missing parenthesis.
+What stands in front of the `{` follows the compiler's `SqlBlockHeader`: `sql {`, `postgres::sql {` and
+`sqlite::sql {`. Neither database is a reserved word. The `sql(postgres) {` of before is an error here; the compiler reports
+it as `ORM105`. An annotation is read with any word before `::`, and the compiler says which databases and annotations
+there are.
+
+The injected SQL is `sql` for every block in Tree-sitter, for want of a grammar of each database that editors share. The
+TextMate grammar adds `meta.dialect.postgres` or `meta.dialect.sqlite` to the body of a block of one database.
 
 Where the `;` before a `sql` block is missing, the tree-sitter grammar goes on without an error, so that the body is
 still read as SQL. The compiler reports it. A block written where no statement can stand, as inside the braces of an
-entity, or one that names an unknown database after a missing `;`, is an error here, and its body may be read as GoodbQL.
+entity, or one that names an unknown database, is an error here, and its body may be read as GoodbQL.
 
 ## When to Update the Grammar
 

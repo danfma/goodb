@@ -95,6 +95,7 @@
 ; Annotations (028): `@unique`, `@max_length(…)`, `@column(…)`, …
 (annotation "@" @attribute)
 (annotation name: (identifier) @attribute)
+(annotation (dialect) @constant.builtin)
 (argument name: (identifier) @property)
 (collection_option name: (identifier) @property)
 (option_member member: (identifier) @property)
