@@ -140,6 +140,34 @@ The generated method declares the parameters in the order of the unit, so every 
 (`ORM063`). `List<T>` declares a list, which becomes an `IReadOnlyList<T>`. A parameter cannot be called `cancellationToken`, start with
 `__`, or be declared twice (`ORM064`).
 
+## References To A Composite Key
+
+A [reference to an entity with a composite key](goodbql-schema.md#references-to-a-composite-key) is used as any other. Each
+form works on every column of it:
+
+```goql
+query by_slot(slot: Slot) {
+  from r in Reservation
+  where r.slot == slot
+  order by r.slot
+  select { id = r.id, row = r.slot.row, label = r.slot.label }
+}
+```
+
+| Form | What it does |
+| --- | --- |
+| `r.slot = slot` | writes every column; a parameter or a `with` binding that holds a key of `Slot` |
+| `==`, `!=` | equal when every column is, different when any is |
+| `is null`, `is not null` | as for any optional member |
+| `r.slot.row` | read from the row itself, without a join |
+| `r.slot.label` | one join, on every column |
+| shapes, `join`, `let`, `order by` (in the order of the key), `on conflict`, collections | every column |
+
+**A parameter** whose type is an entity with a composite key holds a key of it: `slot: Slot` is a `SlotKey` in C#, and
+`optional Slot` is one that may be missing. A list of keys is refused. Anywhere one value is expected, such as `<`, `+` or a
+member of a `select`, the reference is `ORM342`: name its parts. A reference to an entity with a key of one member is not
+compared as a whole; compare `p.author.id`.
+
 ## Predicates
 
 From the tightest to the loosest: `.member` and `.Method()`; `!` and unary `-`; `*` `/` `%`; `+` `-`; comparison (with `in`, `is` and

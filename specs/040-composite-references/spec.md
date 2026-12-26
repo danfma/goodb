@@ -39,7 +39,7 @@ entity Ticket {
 | --- | --- |
 | `t.seat = s` | writes every column; `s` is a parameter or a `with` binding that holds a key of `Seat` |
 | `t.seat == s`, `t.seat != u.seat` | compares every column: equal when all are, different when any is |
-| `t.seat == null`, `!= null` | as for any optional member |
+| `t.seat is null`, `is not null` | as for any optional member |
 | `t.seat.row` | read from the row itself, without a join |
 | `t.seat.label` | one join, on every column |
 | shapes, `[left] join`, `let`, `order by` (in the order of the key) | as for any reference |
@@ -56,7 +56,7 @@ The smallest form that adds no syntax: the type of the parameter is the entity.
 query by_seat(seat: Seat) { from t in Ticket where t.seat == seat select t }
 ```
 
-The C# parameter is of the key type of the entity, `SeatKey`. `Seat?` is an optional one, for a `when`. A list of keys is
+The C# parameter is of the key type of the entity, `SeatKey`. `optional Seat` is one that may be missing, for a `when`. A list of keys is
 refused.
 
 ## C#
@@ -69,7 +69,8 @@ refused.
 ## Migrations
 
 The replay, `create`, `keep` and `restore`, the schema snapshot and `baseline` take a composite reference as one member
-with several columns.
+with several columns. A rename of the reference or of a part of the key renames them. No one value fills them (`ORM342`).
+A member that stays and is held by other columns than it was is a change for `declare`.
 
 ## Not done, and left open
 
