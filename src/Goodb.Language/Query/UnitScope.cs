@@ -255,9 +255,9 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                     )
                     .ToList();
 
-                if (under.Count > 0)
+                if (under.Count > 0 && HoldsWhole(target, rest, under))
                 {
-                    return Held(hops, reference, target, rest, under);
+                    return Held(hops, owner, reference, target, rest, under);
                 }
             }
 
@@ -271,9 +271,10 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
     // Follows the path into the key, to the value or the entity that the columns under it hold.
     private HeldColumns? Held(
         IReadOnlyList<NavigationHop> hops,
+        CatalogEntity owner,
         ReferenceModel reference,
         CatalogEntity target,
-        IReadOnlyList<string> path,
+        List<string> path,
         List<ReferenceColumn> columns
     )
     {
@@ -301,12 +302,53 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         // A part that refers to an entity with a key of one member is no key of several, and is not compared as a
         // whole, as no such reference is.
-        if (member is null && !entity.HasCompositeKey)
+        if (path.Count > 0 && member is null && !entity.HasCompositeKey)
         {
             return null;
         }
 
-        return new HeldColumns(hops, reference, entity, columns, member, member is not null);
+        return new HeldColumns(
+            hops,
+            reference,
+            entity,
+            columns,
+            member,
+            member is not null,
+            owner,
+            path.Count
+        );
+    }
+
+    // Whether the columns under a path are all that it stands for: a part of a key that is a reference shares some of
+    // its columns with the members of that key, and is read through a join then.
+    private bool HoldsWhole(CatalogEntity target, List<string> path, List<ReferenceColumn> under)
+    {
+        var entity = target;
+
+        foreach (var name in path)
+        {
+            var reference = entity.Model.References.FirstOrDefault(x => x.Name == name);
+
+            if (reference is null)
+            {
+                return true;
+            }
+
+            if (reference.Shared.Count > 0)
+            {
+                return under.Count
+                    == unit.Entities.ColumnsOf(entity, reference, unit.Convention).Count;
+            }
+
+            if (unit.Entities.Target(entity, reference) is not { } next)
+            {
+                return true;
+            }
+
+            entity = next;
+        }
+
+        return true;
     }
 
     /// <summary>The entity whose key a parameter of the unit holds, or null.</summary>
@@ -329,12 +371,23 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             || !held.Reference.IsRequired
             || held.Hops.Any(x => !x.Reference.IsRequired);
 
+        // A shared column holds a value whether the reference is there or not, which a column of its own says.
+        var guard =
+            !held.Reference.IsRequired && held.Columns.Any(x => x.IsShared)
+                ? OwnColumnOf(held, qualifier)
+                : null;
+
         var parts = held
             .Columns.Select(x =>
             {
                 var type = GoodbType.From(x.DslType);
+                SqlExpr column = new ColumnExpr(qualifier, x.Column, type);
 
-                return new Operand(new ColumnExpr(qualifier, x.Column, type), type, held.Member)
+                return new Operand(
+                    x.IsShared && guard is not null ? new GuardedExpr(guard, column) : column,
+                    type,
+                    held.Member
+                )
                 {
                     CanBeNull = mayBeAbsent,
                 };
@@ -346,16 +399,28 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
             : new Operand(parts[0].Sql, GoodbType.From(held.Entity.Model.Name))
             {
                 CanBeNull = mayBeAbsent,
-                Key = new CompositeValue(held.Entity, parts),
+                Key = new CompositeValue(
+                    held.Entity,
+                    parts,
+                    [.. held.Columns.Select(x => string.Join(".", x.Path.Skip(held.Depth)))]
+                ),
             };
+    }
+
+    private ColumnExpr OwnColumnOf(HeldColumns held, string? qualifier)
+    {
+        var own = unit.Entities.ColumnsOf(held.Owner, held.Reference, unit.Convention).Own()[0];
+
+        return new ColumnExpr(qualifier, own.Column, GoodbType.From(own.DslType));
     }
 
     // The parts of a key that a parameter or a binding holds, each bound by itself.
     private Operand Held(CatalogEntity entity, System.Func<ReferenceKeyPart, SqlInput> input)
     {
-        var parts = unit
-            .Entities.KeyOf(entity, unit.Convention)
-            .Columns.Select(x =>
+        var columns = unit.Entities.KeyOf(entity, unit.Convention).Columns;
+
+        var parts = columns
+            .Select(x =>
             {
                 var type = GoodbType.From(x.DslType);
                 return Bind(input(new ReferenceKeyPart(x.Property)), type);
@@ -364,7 +429,11 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
 
         return new Operand(parts[0].Sql, GoodbType.From(entity.Model.Name))
         {
-            Key = new CompositeValue(entity, parts),
+            Key = new CompositeValue(
+                entity,
+                parts,
+                [.. columns.Select(x => string.Join(".", x.Path))]
+            ),
         };
     }
 
@@ -459,7 +528,7 @@ internal sealed class UnitScope(UnitContext unit, List<DiagnosticInfo> diagnosti
                 && EntityColumns.HasIdentity(target.Model)
             )
             {
-                var first = unit.Entities.ColumnsOf(entity, reference, unit.Convention)[0];
+                var first = unit.Entities.ColumnsOf(entity, reference, unit.Convention).Own()[0];
 
                 return (first.Column, first.DslType);
             }
@@ -1077,13 +1146,17 @@ internal sealed record BindingValue(GoodbType Type, bool IsNullable)
 /// <param name="Columns">The columns read.</param>
 /// <param name="Member">The value member, when the name ends at one.</param>
 /// <param name="IsOneValue">Whether it is one value, and no key of several columns.</param>
+/// <param name="Owner">The entity that declares the reference.</param>
+/// <param name="Depth">How many members of the key the name goes into after the reference.</param>
 internal sealed record HeldColumns(
     IReadOnlyList<NavigationHop> Hops,
     ReferenceModel Reference,
     CatalogEntity Entity,
     IReadOnlyList<ReferenceColumn> Columns,
     PropertyModel? Member,
-    bool IsOneValue
+    bool IsOneValue,
+    CatalogEntity Owner,
+    int Depth
 );
 
 /// <summary>What a unit declares, for the expressions written in it.</summary>

@@ -102,9 +102,29 @@ internal sealed class ReplayedSchemaRules
             entity.QualifiedName,
             entity.IsKept,
             _database.TableOf(entity),
-            key
+            key,
+            Uniques(entity.Model)
         );
     }
+
+    // What a reference that shares parts reads of its target beyond the key: each 'unique' of several members, with
+    // the types of those members.
+    private static string Uniques(EntityModel entity) =>
+        string.Join(
+            ";",
+            entity
+                .Constraints.Where(x => x.Kind == ConstraintKind.Unique)
+                .Select(x =>
+                    string.Join(
+                        ",",
+                        x.Targets.Select(t =>
+                            entity.Properties.FirstOrDefault(p => p.Name == t) is { } property
+                                ? $"{t}:{property.DslType}:{property.IsNullable}"
+                                : t
+                        )
+                    )
+                )
+        );
 
     private static void CheckReferences(ReplayedMigration migration, List<ReplayedEntity> live)
     {
@@ -144,7 +164,8 @@ internal sealed class ReplayedSchemaRules
     private void CheckDeclaration(ReplayedMigration migration, ReplayedEntity entity)
     {
         var targets = Targets(entity).Where(x => x != entity).ToList();
-        var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model)).ToList();
+        EntityModel[] referring = [entity.Model, .. targets.Select(x => x.Model)];
+        var stubs = targets.Select(x => DeclarationRules.KeyOnly(x.Model, referring)).ToList();
         var problems = DeclarationRules.ProblemsOf(entity.Model, stubs, _database.Convention);
 
         if (problems.Count == 0)
@@ -366,12 +387,10 @@ internal sealed class ReplayedSchemaRules
                 EntityColumns.ValueColumn(owner, _database.Convention),
             ]),
             ConstraintKind.Unique => NameCoverage.UniqueOver(
-                constraint.Targets.SelectMany(x =>
-                    entity.Model.ColumnsOf(
-                        x,
-                        _database.References.TargetsOf(entity, entity.Model),
-                        _database.Convention
-                    )
+                entity.Model.ConstraintColumns(
+                    constraint.Targets,
+                    _database.References.TargetsOf(entity, entity.Model),
+                    _database.Convention
                 )
             ),
             _ => NameCoverage.ItsOwn(position),
@@ -415,5 +434,6 @@ internal readonly record struct TargetSignature(
     QualifiedEntityName Name,
     bool IsKept,
     Ir.TableRef Table,
-    (string Type, string Column)? Key
+    (string Type, string Column)? Key,
+    string Uniques
 );

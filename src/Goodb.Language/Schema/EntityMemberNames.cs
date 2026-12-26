@@ -40,7 +40,7 @@ internal static class EntityMemberNames
             .ToOne(entity)
             .SelectMany(x =>
             {
-                var columns = targets.ColumnsOf(x, convention);
+                var columns = targets.ColumnsOf(entity, x, convention).Own();
 
                 return columns.Select(part =>
                     Declared(x, part.Property, columns.Count == 1, convention)

@@ -25,7 +25,11 @@ internal sealed record PhysicalForeignKey(
     ForeignKeyDef Definition,
     int TargetId,
     IReadOnlyList<string> TargetMembers
-);
+)
+{
+    /// <summary>The members of the owner that hold shared parts of the key (040).</summary>
+    public IReadOnlyList<string> SharedMembers { get; init; } = [];
+}
 
 /// <summary>
 /// An entity as the table that a database holds for it at one point of the migrations, what is kept of it included.

@@ -115,6 +115,7 @@ internal sealed class EntityCatalog(ProjectEntities project, string unitNamespac
         NamingConvention convention
     ) =>
         KeyColumns.OfReference(
+            owner,
             reference,
             Target(owner, reference),
             x => x.Model,

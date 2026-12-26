@@ -152,6 +152,11 @@ ORM340  | GoodbQL | Error    | Key that leads back to itself
 ORM341  | GoodbQL | Error    | One column name for several columns
 ORM342  | GoodbQL | Error    | Several columns where one value is expected
 ORM343  | GoodbQL | Error    | Entity named as the key type of another
+ORM350  | GoodbQL | Error    | Shared part that the target does not have
+ORM351  | GoodbQL | Error    | Member that cannot hold a shared part
+ORM352  | GoodbQL | Error    | Shared parts without a unique constraint
+ORM353  | GoodbQL | Error    | Reference without a column of its own
+ORM354  | GoodbQL | Error    | Shared parts that cannot be read
 ORM380  | GoodbQL | Error    | Unknown database
 ORM381  | GoodbQL | Error    | Annotation that takes no database
 ORM382  | GoodbQL | Error    | Unknown annotation of a database

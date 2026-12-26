@@ -428,6 +428,12 @@ internal sealed record CaseExpr(SqlExpr Condition, SqlExpr Then, SqlExpr Otherwi
 
 internal sealed record CoalesceExpr(SqlExpr Value, SqlExpr Fallback) : SqlExpr;
 
+/// <summary>What the schema fills a column with, where a condition compares that column with it.</summary>
+internal sealed record FilledExpr(string Literal) : SqlExpr;
+
+/// <summary>A value where another is there, and NULL where that one is.</summary>
+internal sealed record GuardedExpr(SqlExpr Guard, SqlExpr Value) : SqlExpr;
+
 /// <summary>What is added, in order, to the rows of the source of a block.</summary>
 internal abstract record SqlJoinClause;
 

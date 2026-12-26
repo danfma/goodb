@@ -60,18 +60,27 @@ internal sealed class ListOrder(
 
         var reference = element.Model.References.First(x => x.Name == name);
 
-        return entities
-            .ColumnsOf(element, reference, convention)
-            .Select(x =>
-            {
-                var type = GoodbType.From(x.DslType);
+        var columns = entities.ColumnsOf(element, reference, convention);
 
-                return new SqlOrderExpr(
-                    new ColumnExpr(alias, x.Column, type),
-                    descending,
-                    type,
-                    !reference.IsRequired
-                );
-            });
+        // A shared column orders no row that has no reference.
+        var guard = !reference.IsRequired && columns.Any(x => x.IsShared) ? columns.Own()[0] : null;
+
+        return columns.Select(x =>
+        {
+            var type = GoodbType.From(x.DslType);
+            SqlExpr column = new ColumnExpr(alias, x.Column, type);
+
+            return new SqlOrderExpr(
+                x.IsShared && guard is not null
+                    ? new GuardedExpr(
+                        new ColumnExpr(alias, guard.Column, GoodbType.From(guard.DslType)),
+                        column
+                    )
+                    : column,
+                descending,
+                type,
+                !reference.IsRequired
+            );
+        });
     }
 }

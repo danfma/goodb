@@ -258,7 +258,12 @@ internal sealed class MigrationPlanner
 
         var comments = references
             .SelectMany(x =>
-                OrphanQuery.WarningOf(pair.Target, x, _project.Entity(pair.Module, x.Type)!)
+                OrphanQuery.WarningOf(
+                    pair.Target,
+                    x,
+                    _project.Entity(pair.Module, x.Type)!,
+                    _convention
+                )
             )
             .Prepend("The entity comes back with its rows, which may be out of date.")
             .ToList();

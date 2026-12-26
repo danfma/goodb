@@ -166,7 +166,14 @@ internal static class MutationPlanner
             var omitted = InsertOmissions.Of(command, root.Model, entities.PositionsOf(root));
 
             var positions = SchemaFill
-                .OfPositions(omitted, root, entities, convention, assignments)
+                // A member that the schema fills may be one that the owner of the row shares.
+                .OfPositions(
+                    omitted,
+                    root,
+                    entities,
+                    convention,
+                    [.. assignments, .. SchemaFill.OfInsert(omitted, convention)]
+                )
                 .ToList();
 
             var translated = new TranslatedCommand(

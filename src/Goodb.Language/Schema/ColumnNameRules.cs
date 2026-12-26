@@ -41,7 +41,8 @@ internal static class ColumnNameRules
             .ToOne(entity)
             .SelectMany(x =>
                 targets
-                    .ColumnsOf(x, convention)
+                    .ColumnsOf(entity, x, convention)
+                    .Own()
                     .Select(part => (part.Column, Location: x.NameLocation))
             );
 
@@ -77,7 +78,8 @@ internal static class ColumnNameRules
             .ToOne(entity)
             .SelectMany(x =>
                 targets
-                    .ColumnsOf(x, convention)
+                    .ColumnsOf(entity, x, convention)
+                    .Own()
                     .Select(part => (Member: x.Name, part.Column, Location: x.NameLocation))
             );
 

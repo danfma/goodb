@@ -823,6 +823,12 @@ internal abstract class SqlDialectRendererBase : ISqlDialectRenderer
                 + " ELSE "
                 + RenderExpr(c.Otherwise, numbered)
                 + " END",
+            FilledExpr f => RenderFilled(f.Literal),
+            GuardedExpr g => "CASE WHEN "
+                + RenderExpr(g.Guard, numbered)
+                + " IS NOT NULL THEN "
+                + RenderExpr(g.Value, numbered)
+                + " END",
             CoalesceExpr c => "COALESCE("
                 + RenderExpr(c.Value, numbered)
                 + ", "
