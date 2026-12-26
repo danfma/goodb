@@ -6,10 +6,11 @@ namespace Goodb.LanguageServer.Workspaces;
 internal sealed class WorkspaceDiagnosis(
     IProjectStore store,
     AnalysisGuard guard,
-    IDiagnosticAudience audience
+    IDiagnosticAudience audience,
+    DiskSight sight
 )
 {
-    private readonly Workspace _workspace = new(store, guard);
+    private readonly Workspace _workspace = new(store, guard, sight);
     private readonly ShownDiagnostics _shown = new(audience);
 
     /// <returns>What the analysis found.</returns>
