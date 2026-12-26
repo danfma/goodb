@@ -17,11 +17,11 @@ repository = "https://github.com/danfma/goodb"
 path = "tooling/grammar/goodbql-tree-sitter"
 # Pinned to a pushed commit that contains tooling/grammar/goodbql-tree-sitter/src/parser.c.
 # Bump this whenever the grammar changes (regenerate parser.c, push, update SHA).
-commit = "596c2a7359a42b00013dd4296b28a0ab2bad8a0a"
+commit = "756d415586f6055229097f7b29f7f434c004a34b"
 
 # Migrations (.goml) have a grammar of their own, which extends the one above and has a scanner (src/scanner.c) for the
 # body of 'sql' blocks.
 [grammars.goml]
 repository = "https://github.com/danfma/goodb"
 path = "tooling/grammar/goml-tree-sitter"
-commit = "596c2a7359a42b00013dd4296b28a0ab2bad8a0a"
+commit = "756d415586f6055229097f7b29f7f434c004a34b"
