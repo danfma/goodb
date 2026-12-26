@@ -32,6 +32,25 @@ public sealed class FunctionConformanceTests
         "CREATE FUNCTION \"goodb\"\"(x); DROP SCHEMA routines CASCADE; --\"(value text) RETURNS text LANGUAGE sql AS 'SELECT value'",
     ];
 
+    private static readonly string[] PostgresTypes =
+    [
+        "text",
+        "smallint",
+        "integer",
+        "bigint",
+        "real",
+        "double precision",
+        "numeric",
+        "boolean",
+        "uuid",
+        "timestamptz",
+        "timestamp",
+        "date",
+        "time",
+        "jsonb",
+        "json",
+    ];
+
     private static readonly string[] ExpectedRows =
     [
         "1|ada lovelace|A|ada lovelace|x+y|2|12",
@@ -133,6 +152,55 @@ public sealed class FunctionConformanceTests
         });
 
         string[] expected = ["1", "2 goodb_numbers 1", "abab"];
+
+        await Assert.That(postgres).IsEquivalentTo(expected);
+        await Assert.That(sqlite).IsEquivalentTo(expected);
+    }
+
+    [Test]
+    public async Task A_value_of_every_type_reaches_the_function_of_its_type()
+    {
+        var instant = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var wallClock = new DateTime(2026, 6, 7, 8, 9, 10);
+        var key = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
+
+        var (postgres, sqlite) = await ObserveBoth(async session =>
+        {
+            var scalars = await session
+                .SameScalars("it's", 'c', 200, 3, 4, 5_000_000_000, true, key)
+                .SingleAsync();
+
+            var fractions = await session.SameFractions(1.5f, 2.25, 3.75m, 7).SingleAsync();
+
+            var moments = await session
+                .SameMoments(
+                    instant,
+                    wallClock,
+                    new DateOnly(2026, 1, 2),
+                    new TimeOnly(3, 4),
+                    "[1]",
+                    "[1,  2]"
+                )
+                .SingleAsync();
+
+            return
+            [
+                FormattableString.Invariant($"{scalars}"),
+                FormattableString.Invariant($"{fractions}"),
+                $"{moments.Instant == instant} {moments.Instant?.Kind} {moments.WallClock == wallClock}",
+                FormattableString.Invariant($"{moments.Date:O} {moments.Time:O}"),
+                $"{moments.Json} {moments.Exact}",
+            ];
+        });
+
+        string[] expected =
+        [
+            $"SameScalarsResult {{ Text = it's, Letter = c, Tiny = 200, Short = 3, Whole = 4, Long = 5000000000, Flag = True, Key = {key} }}",
+            "SameFractionsResult { Single = 1.5, Double = 2.25, Exact = 3.75, WidenedLong = 7, WidenedExact = 7, Literal = 1.5 }",
+            "True Utc True",
+            "2026-01-02 03:04:00.0000000",
+            "[1] [1,  2]",
+        ];
 
         await Assert.That(postgres).IsEquivalentTo(expected);
         await Assert.That(sqlite).IsEquivalentTo(expected);
@@ -247,6 +315,13 @@ public sealed class FunctionConformanceTests
                 await harness.ExecuteAsync(function);
             }
 
+            foreach (var type in PostgresTypes)
+            {
+                await harness.ExecuteAsync(
+                    $"CREATE FUNCTION goodb_same(value {type}) RETURNS {type} LANGUAGE sql AS 'SELECT value'"
+                );
+            }
+
             return new FunctionDatabase(harness, registering: null);
         }
 
@@ -289,6 +364,7 @@ public sealed class FunctionConformanceTests
                 );
                 connection.CreateFunction("goodb_twice", (string value) => value + value);
                 connection.CreateFunction(HostileName, (string value) => value);
+                connection.CreateFunction("goodb_same", (object? value) => value);
             };
         }
     }
