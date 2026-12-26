@@ -6,10 +6,12 @@
 //
 //   dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
 //
-// Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals and inside Markdown code blocks. What cannot be converted
+// Takes `.goql` and `.goml` files, the GoodbQL inside C# string literals, inside Markdown code blocks and in the inline
+// code of Markdown tables. What cannot be converted
 // without changing the generated code is left as it is and listed, and the exit code is then 1.
 
 using System.Text;
+using System.Text.RegularExpressions;
 
 if (args.Length == 0)
 {
@@ -2990,14 +2992,34 @@ internal static class MarkdownFile
                 block.Clear();
                 fence = null;
             }
+            else if (fence is not null)
+            {
+                block.Append(line);
+            }
             else
             {
-                (fence is null ? result : block).Append(line);
+                result.Append(trimmed.StartsWith('|') ? TableRow(line, number, notes) : line);
             }
         }
 
         return result.Append(block).ToString();
     }
+
+    // A span of code is between two runs of backticks of the same length.
+    private static string TableRow(string line, int number, List<Note> notes) =>
+        Regex.Replace(
+            line,
+            "(?<!`)(?<ticks>`+)(?!`)(?<code>.+?)(?<!`)\\k<ticks>(?!`)",
+            span =>
+            {
+                var found = new List<Note>();
+                var ticks = span.Groups["ticks"].Value;
+                var converted = GoqlFile.Convert(span.Groups["code"].Value, found);
+                notes.AddRange(found.Select(x => x with { Line = number }));
+
+                return ticks + converted + ticks;
+            }
+        );
 
     private static string Block(string language, string content, int opened, List<Note> notes)
     {

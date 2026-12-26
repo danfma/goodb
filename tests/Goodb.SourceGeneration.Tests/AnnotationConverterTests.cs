@@ -492,6 +492,47 @@ public sealed class AnnotationConverterTests
             .IsEqualTo(prose + "- item:\n\n  ```goodbql\n  id: Int @primary;\n  ```\n");
     }
 
+    // A collection of values is a column (037), and takes its annotations after its type.
+    [Test]
+    [Arguments(
+        "entity E {\n  @column(\"etiquetas\") tags: Set<String>;\n}\n",
+        "entity E {\n  tags: Set<String> @column(\"etiquetas\");\n}\n"
+    )]
+    [Arguments(
+        "create entity E { @column(\"nomes\") titles: Map<String, String>; }",
+        "create entity E { titles: Map<String, String> @column(\"nomes\"); }"
+    )]
+    public async Task Moves_the_annotations_after_the_type_of_a_collection_of_values(
+        string old,
+        string expected
+    )
+    {
+        var (exitCode, converted) = Convert("schema.goql", old);
+
+        await Assert.That(converted).IsEqualTo(expected);
+        await Assert.That(exitCode).IsEqualTo(0);
+        await Assert.That(Convert("schema.goql", converted).Converted).IsEqualTo(converted);
+    }
+
+    // The code of a table has no block to stand in. That of the prose says what the sentence is about, old forms too.
+    [Test]
+    [Arguments(
+        "| `scalar` | `@max_length(5) scalar Locale extending String;` |\n",
+        "| `scalar` | `scalar Locale extending String @max_length(5);` |\n"
+    )]
+    [Arguments(
+        "  | ``@primary id: Uuid;`` | a `@key` | `@schema(\"s\") module m;` |\r\n",
+        "  | ``id: Uuid @primary;`` | a `@key` | `module m @schema(\"s\");` |\r\n"
+    )]
+    [Arguments("| `@check(a \\|\\| b) flag: Bool;` |\n", "| `flag: Bool @check(a \\|\\| b);` |\n")]
+    public async Task Rewrites_the_inline_code_of_a_Markdown_table(string old, string expected)
+    {
+        var (exitCode, converted) = Convert("guide.md", "| a | b |\n| --- | --- |\n" + old);
+
+        await Assert.That(converted).IsEqualTo("| a | b |\n| --- | --- |\n" + expected);
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
     // A name that is empty named nothing, so it is dropped.
     [Test]
     public async Task Drops_an_empty_column_name()

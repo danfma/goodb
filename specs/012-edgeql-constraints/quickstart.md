@@ -93,9 +93,9 @@ The old trailing modifiers are removed. Rewrite:
 
 | Old (removed) | New |
 |---------------|-----|
-| `id: Uuid primary;` | `id: Uuid { constraint primary; }` |
-| `version: Int concurrency;` | `version: Int { constraint concurrency; }` |
-| `email: String db("email_addr");` | `email: String { annotation column("email_addr"); }` |
+| `id: Uuid primary;` | `id: Uuid @primary;` |
+| `version: Int concurrency;` | `version: Int @concurrency;` |
+| `email: String db("email_addr");` | `email: String @column("email_addr");` |
 
 The compiler flags leftover legacy modifiers with a source-located diagnostic pointing to the new
 form. All bundled sample/test schemas have been migrated; do the same in your `.dqls` before
