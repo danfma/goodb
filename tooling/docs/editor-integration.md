@@ -30,7 +30,7 @@ to check a theme against. Each scope ends in `.goodbql`, which the table leaves 
 | Entity, trait, custom scalar and alias, where declared and where used; the record of `into` | `entity.name.type` |
 | Built-in type (`String`, `Int`, `Uuid`, …) | `storage.type` |
 | Field: declared member, member after a dot, field of a shape, target of an assignment, name of an option or of an annotation's argument, name in a `@check` | `variable.other.property` |
-| Parameter: its declaration, and a name alone in an expression (a parameter, or a `let` or `with` used there) | `variable.parameter` |
+| Parameter: its declaration, and a name alone in an expression, or one that a method or `Length` is read of (a parameter, or a `let` or `with` used there) | `variable.parameter` |
 | Local variable of `let` and `with`, where declared | `variable.other.constant` |
 | Alias of a row, the name before `=>`, module name | `variable.other` |
 | Unit (`query`, `mutation`) and method (`.Contains(…)`, `.Sum(…)`) | `entity.name.function` |
@@ -62,8 +62,9 @@ parameter looks like an alias; `variable.parameter` is used only where a theme h
 The queries read by syntax too, and are wrong or vague about:
 
 - a parameter and a `let`, which look the same in an expression;
-- a `let` or a `with` that is selected whole or has a member read (`select score`, `created.id`), which looks like an alias
-  there and like a value where it is declared;
+- a `let` that is selected whole or, being a row, has a member read (`select score`, `owner.name`), which looks like an
+  alias there and like a value where it is declared;
+- a row with a member called `Length`, which looks like a value in `b.Length`;
 - a member in a `@check` under more than eight operators, `&&` and `||` included, which looks like a value.
 
 The language server is to settle these. Its semantic token `parameter` is `variable.parameter` to Zed unless the extension

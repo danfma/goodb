@@ -11,11 +11,17 @@
 ; Zed tries first, is another. A theme that has `variable` and not `variable.special` gives the color of `variable`.
 (expression (identifier) @variable.parameter @variable.special)
 
-; What a member is read of, and what a command gives back whole, is taken for a row. It may be a `let` or a `with` instead
-; (`select score`, `created.id`), which only the language server tells apart.
+; What a member is read of, and what is given back whole, is taken for a row. It may be a `let` instead (`select score`, or
+; `owner.name` where `owner` is a `let` of a row), which only the language server tells apart.
 (member_expression . (expression (identifier) @variable))
 (select_clause (expression (identifier) @variable))
 (returning_clause (expression (identifier) @variable))
+
+; A row has no methods, and `Length` is taken for that of a text: what they are read of is a value (`published.Any()`,
+; `title.Trim()`). A row with a member called `Length` is read wrong.
+(call_expression function: (member_expression . (expression (identifier) @variable.parameter @variable.special)))
+((member_expression . (expression (identifier) @variable.parameter @variable.special) (identifier) @property)
+  (#eq? @property "Length"))
 
 ; A name in the condition of a `@check` is a member. A query cannot ask for any depth, so it asks for those in use, and a
 ; name under more than eight operators is taken for a value. The queries of migrations repeat this block.

@@ -139,3 +139,26 @@ query search(statuses: List<String>, text: optional String, offset: optional Int
   select b
 #        ^ variable.other
 }
+
+mutation publish(id: Long, title: String) {
+  with book = (insert Book b { b.title = title.Trim() })
+#      ^ variable.other.constant
+#                                        ^ variable.parameter
+#                                              ^ entity.name.function
+  insert Order o { o.id = id o.book = book }
+#                                     ^ variable.parameter
+}
+
+query found_books(text: String) {
+  from a in Author
+  let found = (from b in a.books where b.title == text select b)
+#     ^ variable.other.constant
+  where found.Any()
+#       ^ variable.parameter
+#             ^ entity.name.function
+  select { total = found.Count(), size = text.Length }
+#                  ^ variable.parameter
+#                        ^ entity.name.function
+#                                        ^ variable.parameter
+#                                             ^ variable.other.property
+}
