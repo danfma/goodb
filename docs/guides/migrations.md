@@ -168,6 +168,29 @@ that holds `migrations`, or name it.
 When there is no `--project` and the current folder does not hold exactly one project, `status` still compares the files with
 the database, and says `Drift: not checked`. `UpToDate` then means that every migration of the folder is applied.
 
+## SQL Blocks
+
+A migration holds SQL where `create` cannot write a change, or where only the database can say it:
+
+```goml
+sql { DELETE FROM app.audit WHERE id < 0; }
+postgres::sql { CREATE INDEX audit_at ON app.audit (at); }
+sqlite::sql { CREATE INDEX "audit_at" ON "app.audit" (at); }
+```
+
+`sql { … }` runs on every database, `postgres::sql { … }` on PostgreSQL alone and `sqlite::sql { … }` on SQLite alone:
+`database::thing` exists in that database only, as `std::now()` belongs to `std`. There is no form for a list of
+databases: write one block for each. Neither `postgres` nor `sqlite` is a reserved word.
+
+Earlier versions wrote `sql(postgres) { … }` and `sql(sqlite) { … }`. Each is now `ORM105` with the new text, and the
+converter rewrites them, leaving every body byte by byte:
+
+```bash
+dotnet run tooling/convert-annotations/convert-annotations.cs -- <file or directory> …
+```
+
+The hash of a migration is that of its text, so run `goodb migration lock` after it.
+
 ## A Column That Passes To Another Member
 
 A migration changes columns, not members. When a column stays and the member that it holds is another one, no statement
