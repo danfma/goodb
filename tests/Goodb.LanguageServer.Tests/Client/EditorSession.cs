@@ -49,7 +49,8 @@ internal sealed class EditorSession : IAsyncDisposable
         IReadOnlyList<ILanguageRequest>? requests = null,
         bool refreshesTokens = false,
         string? root = null,
-        bool relativePatterns = false
+        bool relativePatterns = false,
+        int? processId = null
     )
     {
         var session = new EditorSession(project, requests);
@@ -93,6 +94,7 @@ internal sealed class EditorSession : IAsyncDisposable
                     root is null ? project.Folder : project.PathOf(root)
                 ).AbsoluteUri,
                 ["capabilities"] = capabilities,
+                ["processId"] = processId,
             }
         );
 
