@@ -83,7 +83,7 @@ internal static class QueryJudge
             cancellationToken
         );
 
-        var calls = JudgeCalls(file, entities, settings.Naming, cancellationToken);
+        var calls = JudgeCalls(file, entities, settings.Naming, names, cancellationToken);
 
         return new JudgedQueries(
             verdicts.Passed,
@@ -100,6 +100,7 @@ internal static class QueryJudge
         QueryFile file,
         EntityCatalog entities,
         NamingConvention convention,
+        NameIndex? names,
         CancellationToken cancellationToken
     ) =>
         UnitJudging.JudgeEach<QueryModel, JudgedCallQuery>(
@@ -112,13 +113,39 @@ internal static class QueryJudge
                 x.Unfinished,
                 IsWhole: true
             ),
-            (query, found) =>
-                new CallQueryPlanner(query, file.ModuleName, entities, convention, found).Plan()
-                    is { } plan
-                    ? new JudgedCallQuery(query, plan)
-                    : null,
+            (query, found) => PlanCalls(query, file, entities, convention, found, names),
             cancellationToken
         );
+
+    private static JudgedCallQuery? PlanCalls(
+        QueryModel query,
+        QueryFile file,
+        EntityCatalog entities,
+        NamingConvention convention,
+        List<DiagnosticInfo> diagnostics,
+        NameIndex? names
+    )
+    {
+        var plan = new CallQueryPlanner(
+            query,
+            file.ModuleName,
+            entities,
+            convention,
+            diagnostics
+        ).Plan();
+
+        if (plan is null)
+        {
+            return null;
+        }
+
+        if (names is not null && query.NameLocation is { } declared)
+        {
+            names.Describe(declared, UnitSignature.Of(query, plan));
+        }
+
+        return new JudgedCallQuery(query, plan);
+    }
 
     // The query with its plan, or null after reporting why there is none.
     private static JudgedQuery? Plan(

@@ -1,6 +1,7 @@
 using System.Linq;
 using Goodb.SourceGeneration.Emit;
 using Goodb.SourceGeneration.Parsing;
+using Goodb.SourceGeneration.Units;
 
 namespace Goodb.SourceGeneration.Query;
 
@@ -11,20 +12,13 @@ internal static class CallQueryEmitter
 
     public static string Method(QueryModel query, PlannedCallQuery plan)
     {
-        var methodName = Naming.ToPascalCase(query.Name);
-        var resultType = ResultType(query, plan);
+        var resultType = UnitSignature.ResultType(query, plan);
 
-        var declared = string.Join(
-            ", ",
-            query.Parameters.Select(x => $"{x.ClrType} {MethodScope.Identifier(x.Name)}")
+        var cancellationToken = UnitSignature.CancellationToken(
+            query.Parameters.Select(x => x.Name)
         );
 
-        var parameterList = declared.Length > 0 ? declared + ", " : string.Empty;
-        var cancellationToken = MethodScope.CancellationToken(query.Parameters.Select(x => x.Name));
-
-        var writer = new SourceWriter().Open(
-            $"public global::System.Collections.Generic.IAsyncEnumerable<{resultType}> {methodName}({parameterList}global::System.Threading.CancellationToken {cancellationToken} = default)"
-        );
+        var writer = new SourceWriter().Open(UnitSignature.Of(query, plan));
 
         UnitWriter.WriteUnavailable(writer, plan.Unavailable);
 
@@ -56,15 +50,10 @@ internal static class CallQueryEmitter
             return null;
         }
 
-        var members = plan.Values.Select(x => $"{ClrType(x)} {Naming.ToPascalCase(x.Name)}");
+        var members = plan.Values.Select(x => $"{x.ClrType} {Naming.ToPascalCase(x.Name)}");
 
-        return $"public sealed record {ResultType(query, plan)}({string.Join(", ", members)});";
+        return $"public sealed record {UnitSignature.ResultType(query, plan)}({string.Join(", ", members)});";
     }
-
-    private static string ResultType(QueryModel query, PlannedCallQuery plan) =>
-        query.SelectsOneValue
-            ? ClrType(plan.Values[0])
-            : GroupName.ResultTypeName(query.Group, Naming.ToPascalCase(query.Name));
 
     private static string Materializer(QueryModel query, PlannedCallQuery plan)
     {
@@ -72,21 +61,13 @@ internal static class CallQueryEmitter
 
         return query.SelectsOneValue
             ? $"static reader => {reads[0]}"
-            : $"static reader => new {ResultType(query, plan)}({string.Join(", ", reads)})";
+            : $"static reader => new {UnitSignature.ResultType(query, plan)}({string.Join(", ", reads)})";
     }
 
     private static string Read(CalledValue value, int ordinal)
     {
-        var read = ColumnRead.FromRow(value.DslType, TypeOf(value.DslType), ordinal);
+        var read = ColumnRead.FromRow(value.DslType, value.ValueClrType, ordinal);
 
         return value.CanBeNull ? $"reader.IsNull({ordinal}) ? null : {read}" : read;
     }
-
-    private static string ClrType(CalledValue value) =>
-        value.CanBeNull ? TypeOf(value.DslType) + "?" : TypeOf(value.DslType);
-
-    private static string TypeOf(string dslType) =>
-        TypeMap.TryMap(dslType, out var clrType)
-            ? clrType
-            : throw new System.InvalidOperationException($"No CLR type for '{dslType}'.");
 }

@@ -107,6 +107,7 @@ public sealed class HoverRepositoryTests
         NameKind.Let,
         NameKind.Binding,
         NameKind.RowAlias,
+        NameKind.DatabaseFunction,
     ];
 
     private static readonly HashSet<NameKind> Typed =

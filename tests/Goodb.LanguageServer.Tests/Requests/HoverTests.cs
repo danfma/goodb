@@ -87,6 +87,27 @@ public sealed class HoverTests
     }
 
     [Test]
+    public async Task A_function_of_the_database_and_its_module_are_shown()
+    {
+        await using var session = await Open("plaintext");
+        session.Send(
+            "units.goql",
+            "module shop;\nfunction folded(value: String): String = \"lower\";\n"
+                + "query fold(text: String) { select shop::folded(text) }\n"
+        );
+
+        var (_, function, _) = await Shown(session, "folded(text)");
+        var (_, module, _) = await Shown(session, "shop::");
+
+        await Assert
+            .That(function)
+            .IsEqualTo(
+                "function folded(value: String): String = \"lower\";\n\nfunction of the database"
+            );
+        await Assert.That(module).IsEqualTo("module shop;\n\nmodule");
+    }
+
+    [Test]
     public async Task Where_there_is_nothing_to_show_the_answer_is_null()
     {
         await using var session = await Open("markdown");
