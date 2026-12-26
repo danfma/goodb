@@ -2,7 +2,7 @@ schema_version = 1
 
 id = "goodbql"
 name = "GoodbQL"
-version = "0.2.1"
+version = "0.3.0"
 description = "Language support for GoodbQL: schemas and queries (.goql) and migrations (.goml)"
 authors = ["Goodb Team"]
 repository = "https://github.com/danfma/goodb"
@@ -24,7 +24,7 @@ commit = "668fe6038b8946d34e6033a3d892a77b66594ab1"
 [grammars.goml]
 repository = "https://github.com/danfma/goodb"
 path = "tooling/grammar/goml-tree-sitter"
-commit = "57c0e44122528a9dd4ae4b7069467050e86de5e7"
+commit = "668fe6038b8946d34e6033a3d892a77b66594ab1"
 
 # One server for both, because a migration is read beside the others of its folder and the schemas it leads to. Without
 # the identifiers Zed would send "goodb migration language".
