@@ -11,6 +11,14 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
+  <!-- The tool is a package of its own for each of these: `dotnet pack` makes the one that names them, and `dotnet pack
+       -r <rid>`, on that system, the native executable of one. `any` runs on the .NET of the machine, for the rest. There
+       are no symbols: the package that names the others has no assembly. -->
+  <PropertyGroup>
+    <ToolPackageRuntimeIdentifiers>linux-x64;linux-arm64;osx-x64;osx-arm64;win-x64;win-arm64;any</ToolPackageRuntimeIdentifiers>
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+
   <!-- A trimming or AOT warning fails the publish: the root of the repository treats warnings as errors. -->
   <PropertyGroup>
     <PublishAot>true</PublishAot>
