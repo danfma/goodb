@@ -58,6 +58,9 @@ internal sealed partial class UnitParser
     // Every parameter of the list of the unit, those of a type that is none as well.
     private readonly List<QueryParameter> _declared = [];
 
+    // Those of them that are of a type that is none.
+    private readonly List<QueryParameter> _untyped = [];
+
     // The tokens as written, where the '@' of an annotation still tells it from a name.
     private readonly List<Token> _written;
 
@@ -841,9 +844,7 @@ internal sealed partial class UnitParser
     private UnfinishedParts Unfinished() =>
         new(_leavesParametersOut, _end)
         {
-            Untyped = new EquatableArray<QueryParameter>([
-                .. _declared.Where(x => !TypeMap.TryMap(x.DslType, out _)),
-            ]),
+            Untyped = new EquatableArray<QueryParameter>([.. _untyped]),
         };
 
     // block := 'from' source clause* select ; a query in parentheses ends at ')'.
@@ -1810,6 +1811,7 @@ internal sealed partial class UnitParser
         var parameters = new List<QueryParameter>();
         var declarations = new List<Token>();
         _declared.Clear();
+        _untyped.Clear();
 
         while (Current.Kind != TokenKind.RightParen && Current.Kind != TokenKind.EndOfFile)
         {
@@ -1853,6 +1855,7 @@ internal sealed partial class UnitParser
             else
             {
                 _leavesParametersOut = true;
+                _untyped.Add(parameter);
             }
 
             if (Current.Kind == TokenKind.Comma)
