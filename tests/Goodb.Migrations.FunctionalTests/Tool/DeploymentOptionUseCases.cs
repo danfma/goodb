@@ -106,22 +106,35 @@ public sealed class DeploymentOptionUseCases
 
     // A file that is there and cannot be opened is a failure, not a database with nothing applied.
     [Test]
-    [Arguments("")]
-    [Arguments("file:")]
+    [Arguments("", "private/app.db")]
+    [Arguments("file:", "private/app.db")]
+    [Arguments("", "private")]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    public async Task A_status_of_a_SQLite_file_that_cannot_be_opened_fails(string form)
+    public async Task A_status_of_a_SQLite_file_that_cannot_be_opened_fails(
+        string form,
+        string locked
+    )
     {
         using var solution = new UserSolution();
-        solution.Write("locked.db", "");
-        File.SetUnixFileMode(solution.PathOf("locked.db"), UnixFileMode.None);
+        solution.Write("private/app.db", "");
+        var mode = File.GetUnixFileMode(solution.PathOf(locked));
+        File.SetUnixFileMode(solution.PathOf(locked), UnixFileMode.None);
 
-        var status = await StatusOfAsync(
-            solution,
-            $"Data Source={form}{solution.PathOf("locked.db")}"
-        );
+        try
+        {
+            var status = await StatusOfAsync(
+                solution,
+                $"Data Source={form}{solution.PathOf("private/app.db")}"
+            );
 
-        await Assert.That(status.ExitCode).IsEqualTo(1).Because(status.Transcript);
-        await Assert.That(status.Error).DoesNotContain("There is no database");
+            await Assert.That(status.ExitCode).IsEqualTo(1).Because(status.Transcript);
+            await Assert.That(status.Error).DoesNotContain("There is no database");
+        }
+        finally
+        {
+            // The solution could not be deleted with a directory that may not be read.
+            File.SetUnixFileMode(solution.PathOf(locked), mode);
+        }
     }
 
     [Test]
