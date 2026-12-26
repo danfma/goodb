@@ -216,7 +216,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
         "(" + RenderExpr(column) + match + " AND " + exact + ")";
 
     protected override string LiteralFor(string literal, GoodbType type) =>
-        ColumnDefaults.IsEmptyArray(literal, type.Name) ? "'[]'" : literal;
+        ColumnDefaults.WithArraysAsJson(literal, type.Name);
 
     protected override string RenderFilled(string literal) =>
         literal == ColumnDefaults.Now ? NativeFunc("now")
@@ -312,7 +312,7 @@ internal sealed class SqliteRenderer : SqlDialectRendererBase
     protected override string NativeFunc(string func) =>
         func switch
         {
-            // The fixed format of SqliteDateTimeText; SQLite's clock stops at the millisecond.
+            // The fixed format of the stored moments; SQLite's clock stops at the millisecond.
             "now" => "strftime('%Y-%m-%d %H:%M:%f000', 'now')",
             _ => func + "()",
         };

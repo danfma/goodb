@@ -126,9 +126,7 @@ internal static class ShapeWriter
 
         for (var i = 0; i < reader.Columns.Count; i++)
         {
-            var (clrType, isNullable) = reader.Columns[i];
-            var readAs = isNullable ? clrType + "?" : clrType;
-            writer.Line($"var column{i} = rows.ReadColumn<{readAs}>();");
+            writer.Line($"var column{i} = rows.{ReadOf(reader.Columns[i])};");
         }
 
         writer
@@ -140,6 +138,19 @@ internal static class ShapeWriter
             .Close();
 
         return writer.ToString().TrimEnd('\n');
+    }
+
+    // The call of the collection reader that gives the column.
+    private static string ReadOf(ColumnType column)
+    {
+        var collection = column.Collection is { } type ? ValueCollectionType.Of(type.Name) : null;
+
+        return collection switch
+        {
+            null => $"ReadColumn<{column.ClrType}{(column.IsNullable ? "?" : "")}>()",
+            { IsMap: true } map => $"ReadMapColumn<{map.KeyClrType}, {map.ElementClrType}>()",
+            _ => $"ReadArrayColumn<{collection.ElementClrType}>()",
+        };
     }
 
     // How the reader creates the collection, how far it fills it, how it stores an element and what it gives back.

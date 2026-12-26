@@ -5,9 +5,10 @@ using Goodb.Abstractions.Mapping;
 namespace Goodb.StoredValues;
 
 /// <summary>
-/// The text that a value of a type without one of its own in JSON and SQLite is written as, which is what columns hold:
-/// the single source of the providers, for a column of one value, for a collection of values and for the list of
-/// <c>in</c>. This file is compiled into each provider, so that none of it is public.
+/// The text that a value of a type without one of its own in JSON and SQLite is written as, for the collections of
+/// values and the lists of <c>in</c> of the providers. A column of one value on SQLite holds the same text, which for a
+/// <c>Uuid</c>, a time of day and a <c>Decimal</c> the driver writes. This file is compiled into each provider, so that
+/// none of it is public.
 /// </summary>
 internal static class StoredText
 {
@@ -48,6 +49,14 @@ internal static class StoredText
     public static TimeOnly ReadTime(string text) => TimeOnly.Parse(text, Invariant);
 
     public static string Uuid(Guid id) => id.ToString().ToUpperInvariant();
+
+    // A collection keeps the zeros that the value has.
+    public static string CollectionDecimal(decimal number) => number.ToString(Invariant);
+
+    // A column of one value has at least one place, as Microsoft.Data.Sqlite writes it, which a list of 'in' has to
+    // match. The two forms are stored: neither may take the other's.
+    public static string ColumnDecimal(decimal number) =>
+        number.ToString("0.0###########################", Invariant);
 
     // PostgreSQL gives a number where it makes the JSON itself; Goodb stores a text.
     public static decimal ReadDecimal(ref Utf8JsonReader reader) =>

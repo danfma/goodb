@@ -27,16 +27,11 @@ internal static class ColumnRead
         };
 
     /// <summary>
-    /// The expression that reads a collection that travels as one <paramref name="element"/> of a column, as that of a
-    /// collection of entities does.
+    /// The expression for the collection that an <paramref name="element"/> of a column holds, as one of a collection of
+    /// entities does.
     /// </summary>
     public static string FromElement(ValueCollectionType collection, string element) =>
-        collection.IsMap
-            ? Entries(
-                collection,
-                $"rows.ReadMap<{collection.KeyClrType}, {collection.ElementClrType}>({element})"
-            )
-            : Values(collection, $"rows.ReadArray<{collection.ElementClrType}>({element})");
+        collection.IsMap ? Entries(collection, element) : Values(collection, element);
 
     private static string Values(ValueCollectionType collection, string array)
     {

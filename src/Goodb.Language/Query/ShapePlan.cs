@@ -97,7 +97,13 @@ internal sealed record PresentValue(ResultValue IsAbsent, ResultValue Value) : R
 internal abstract record CollectionDeclaration;
 
 /// <summary>What a column of a collection is read as.</summary>
-internal readonly record struct ColumnType(string ClrType, bool IsNullable);
+/// <param name="ClrType">The type of one value.</param>
+/// <param name="IsNullable">Whether it can be NULL.</param>
+internal readonly record struct ColumnType(string ClrType, bool IsNullable)
+{
+    /// <summary>The collection of values (037) that each element of the column holds; null for a column of values.</summary>
+    public GoodbType? Collection { get; init; }
+}
 
 /// <summary>Reads the collection of a result from its columns.</summary>
 /// <param name="Record">The record it is named after.</param>
