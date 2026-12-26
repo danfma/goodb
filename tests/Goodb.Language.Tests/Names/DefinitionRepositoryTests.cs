@@ -69,6 +69,7 @@ public sealed class DefinitionRepositoryTests
                 }
 
                 followed++;
+
                 var there = names
                     .Of(declaration.FilePath)
                     .FirstOrDefault(x => x.Location == declaration);
@@ -87,8 +88,10 @@ public sealed class DefinitionRepositoryTests
     private static string Told(Dictionary<string, string> texts, Name name)
     {
         var location = name.Location;
+
         var written = texts[location.FilePath]
             .Substring(location.TextSpan.Start, location.TextSpan.Length);
+
         var line = location.LineSpan.Start.Line + 1;
 
         return $"{Path.GetRelativePath(RepositoryProjects.Root, location.FilePath)}:{line} {name.Kind} {written}";

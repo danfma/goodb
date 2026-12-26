@@ -27,6 +27,7 @@ public sealed class HoverTests
         var (kind, value, range) = await Shown(session, "name\n");
 
         await Assert.That(kind).IsEqualTo("markdown");
+
         await Assert
             .That(value)
             .IsEqualTo(
@@ -40,6 +41,7 @@ public sealed class HoverTests
                 Column ``full`name`` of `shop.user`
                 """
             );
+
         await Assert.That(range).IsEqualTo("4:21-4:25");
     }
 
@@ -56,6 +58,7 @@ public sealed class HoverTests
 
         session.Send("schema.goql", AskedDocuments.Schema);
         var answer = await session.At(Hover, "schema.goql", "User {");
+
         await Assert
             .That(answer["result"]!["contents"]!["value"]!.GetValue<string>())
             .Contains(@"Who buys \*books\*\.");
@@ -69,6 +72,7 @@ public sealed class HoverTests
         var (kind, value, _) = await Shown(session, "next, ");
 
         await Assert.That(kind).IsEqualTo("plaintext");
+
         await Assert
             .That(value)
             .IsEqualTo("let next = b.owner.name\n\nvalue of a let\n\nType: String");
@@ -90,6 +94,7 @@ public sealed class HoverTests
     public async Task A_function_of_the_database_and_its_module_are_shown()
     {
         await using var session = await Open("plaintext");
+
         session.Send(
             "units.goql",
             "module shop;\nfunction folded(value: String): String = \"lower\";\n"
@@ -104,6 +109,7 @@ public sealed class HoverTests
             .IsEqualTo(
                 "function folded(value: String): String = \"lower\";\n\nfunction of the database"
             );
+
         await Assert.That(module).IsEqualTo("module shop;\n\nmodule");
     }
 

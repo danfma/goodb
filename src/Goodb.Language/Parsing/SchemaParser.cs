@@ -150,7 +150,7 @@ internal sealed class SchemaParser
     {
         _tokens.Advance(); // 'module'
         var name = ModuleNames.UnnamedModule;
-        Token? nameToken = null;
+        var nameToken = default(Token?);
 
         if (_tokens.Current.Kind == TokenKind.Identifier)
         {

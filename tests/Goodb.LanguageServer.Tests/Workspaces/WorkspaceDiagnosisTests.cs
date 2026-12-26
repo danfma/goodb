@@ -95,6 +95,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
                 throw new InvalidOperationException("no such luck");
             }
         };
+
         var state = Opened("/shop/units.goql", Samples.Unit)
             .With(Document("/bad/other.goql", 1, "module other;\n"));
 
@@ -117,6 +118,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
                 throw new InvalidOperationException("no such luck");
             }
         };
+
         var diagnosis = NewDiagnosis();
         var state = Opened("/shop/units.goql", Samples.Unit);
         diagnosis.Run(state, CancellationToken.None);
@@ -141,6 +143,7 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
                 throw new InvalidOperationException("no such luck");
             }
         };
+
         var (diagnosis, state) = Analyzed();
         var closed = state.Without(state.Open[0].Uri);
         diagnosis.Run(closed, CancellationToken.None);
@@ -209,8 +212,10 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         _disk.Projects.Add("/other");
         _disk.Files["/other/schema.goql"] = Samples.Schema;
         var diagnosis = NewDiagnosis();
+
         var state = Opened("/shop/units.goql", Samples.Unit)
             .With(Document("/other/units.goql", 1, Samples.Unit));
+
         diagnosis.Run(state, CancellationToken.None);
         _disk.Listed.Clear();
         _disk.Files["/shop/new/more.goql"] = "module more;\n";
@@ -241,12 +246,14 @@ public sealed class WorkspaceDiagnosisTests : IDisposable
         diagnosis.Run(state, CancellationToken.None);
         var opened = Told();
         _disk.Files[Decomposed] = Entity + "// saved\n";
+
         diagnosis.Run(
             state
                 .With(Document(Composed, 2, Entity + "// saved\n"))
                 .WithChanged([Change(Composed)]),
             CancellationToken.None
         );
+
         var saved = Told();
         diagnosis.Run(state.Without(DocumentUri.OfFile(Composed)), CancellationToken.None);
 
