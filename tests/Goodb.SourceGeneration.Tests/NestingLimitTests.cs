@@ -19,8 +19,14 @@ public sealed class NestingLimitTests
 {
     private const int Huge = 100_000;
 
+#if DEBUG
+    // A Debug build of the renderer takes a few times the stack for each link of a chain: on the stack below it overflows
+    // at some 400 links, fewer than the parser takes. What is shipped is built in Release, which is held to that stack.
+    private const int SmallStack = 2 * 1024 * 1024;
+#else
     // The stack a secondary thread has on Windows.
     private const int SmallStack = 1024 * 1024;
+#endif
 
     private const string Schema =
         "module app;\nentity A { id: Int @primary; next: A?; s: String; }\n";
@@ -122,6 +128,21 @@ public sealed class NestingLimitTests
     public async Task A_chain_of_five_hundred_terms_builds(string link, string term, string test)
     {
         var expression = string.Join(link, Enumerable.Repeat(term, 500)) + test;
+
+        var result = Run($"{Schema}query q() {{ from x in A where {expression} select x }}");
+
+        await Assert.That(result.Results[0].Exception).IsNull();
+        await Assert.That(result.Diagnostics).IsEmpty();
+    }
+
+    // The longest that the parser takes: what builds it has to fit in the stack, in every configuration.
+    [Test]
+    [Arguments(" && ", "x.id == 1", "")]
+    [Arguments(" || ", "x.id == 1", "")]
+    [Arguments(" + ", "x.id", " > 0")]
+    public async Task The_longest_chain_that_is_taken_builds(string link, string term, string test)
+    {
+        var expression = string.Join(link, Enumerable.Repeat(term, 510)) + test;
 
         var result = Run($"{Schema}query q() {{ from x in A where {expression} select x }}");
 
