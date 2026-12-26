@@ -48,7 +48,6 @@ public sealed class HistorySchemaRuleTests
     public async Task The_rule_costs_what_the_statements_touch_and_not_the_schema_after_each()
     {
         const int changes = 500;
-        Allocated(Parsed(changes, changes));
 
         var overFew = Allocated(Parsed(500, changes)) - Allocated(Parsed(500, 0));
         var overMany = Allocated(Parsed(4000, changes)) - Allocated(Parsed(4000, 0));
@@ -73,7 +72,12 @@ public sealed class HistorySchemaRuleTests
                 )
         );
 
-    private static long Allocated(MigrationFile file)
+    // The least of some runs: what the runtime itself allocates once, in the first run or after a collection, is not
+    // the cost of the replay.
+    private static long Allocated(MigrationFile file) =>
+        Enumerable.Range(0, 3).Min(_ => AllocatedOnce(file));
+
+    private static long AllocatedOnce(MigrationFile file)
     {
         var before = GC.GetAllocatedBytesForCurrentThread();
         var replay = MigrationReplay.Run([file], NamingConvention.SnakeCase);
