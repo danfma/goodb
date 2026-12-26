@@ -6,7 +6,7 @@ using Goodb.SourceGeneration.Parsing;
 namespace Goodb.SourceGeneration.Replay;
 
 /// <summary>Which entity each reference member means, to who only asks.</summary>
-internal interface IReferenceTargets
+internal interface IReferenceBindings
 {
     ReplayedEntity? TargetOf(ReplayedEntity owner, string member);
 
@@ -19,7 +19,7 @@ internal interface IReferenceTargets
 /// that name first shows up in the module of its owner; from then on the reference stays with that entity, whatever it
 /// is called and wherever either of them goes.
 /// </summary>
-internal sealed class ReferenceBindings : IReferenceTargets
+internal sealed class ReferenceBindings : IReferenceBindings
 {
     private readonly Dictionary<ReplayedEntity, Dictionary<string, ReplayedEntity>> _targets = [];
 

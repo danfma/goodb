@@ -7,9 +7,9 @@ using Goodb.PostgreSql;
 namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
-/// The lock of <see cref="IRunLock"/> as an advisory lock of PostgreSQL. It is asked for again and again instead of waited for: a statement that
-/// waits holds a snapshot, which <c>CREATE INDEX CONCURRENTLY</c> in the run that holds the lock waits for, and neither
-/// would end.
+/// The lock of <see cref="IRunLock"/> as an advisory lock of PostgreSQL. It is asked for again and again instead of
+/// waited for: a statement that waits holds a snapshot, which <c>CREATE INDEX CONCURRENTLY</c> in the run that holds
+/// the lock waits for, and neither would end.
 /// </summary>
 internal sealed class PostgreSqlRunLock : IRunLock
 {

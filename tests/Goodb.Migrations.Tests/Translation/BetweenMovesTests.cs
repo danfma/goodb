@@ -43,6 +43,7 @@ public sealed class BetweenMovesTests
 
         await Assert.That(replay.Diagnostics).IsEmpty();
         await Assert.That($"{key.References.Schema}.{key.References.Name}").IsEqualTo("b.client");
+
         await Assert
             .That(order.Declared.Columns.Single(x => x.Name == "customer_id").DslType.ToString())
             .IsEqualTo("Int");

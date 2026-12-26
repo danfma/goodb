@@ -68,9 +68,11 @@ public sealed class ReplayBindingTests
         var between = replay.Steps.First(x => x.File.Path.Contains("0002")).After;
 
         await Assert.That(replay.Diagnostics).IsEmpty();
+
         await Assert
             .That(string.Join(";", between.Targets.Select(x => $"{x.Owner}.{x.Member} {x.Target}")))
             .IsEqualTo("a.Order.customer b.Client");
+
         await Assert
             .That(
                 string.Join(

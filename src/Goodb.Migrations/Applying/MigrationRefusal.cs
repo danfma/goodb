@@ -93,8 +93,9 @@ internal sealed record MigrationRefusal(string Code, string Message)
     ) =>
         NotApplied(
             migration,
-            "A statement of it gave up the lock of the database, without which it cannot go on. Take that out of "
-                + "the file, which may be edited while it is not applied. The next apply runs the file from the top, "
+            "The lock of the database is gone after a statement of it, and it cannot go on without it. If the statement "
+                + "gave it up, take that out of the file, which may be edited while it is not applied. The next apply "
+                + "runs the file from the top, "
                 + $"so what stays in it has to bear running twice. {Stayed(ran)}\n{otherCausesOfLoss}",
             applied
         ) with

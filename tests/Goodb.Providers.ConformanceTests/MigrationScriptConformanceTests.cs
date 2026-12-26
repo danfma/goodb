@@ -63,6 +63,7 @@ public sealed class MigrationScriptConformanceTests
         var script = MigrationScript
             .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 3)
             .Script!;
+
         var errors = await database.RunWithPsqlAsync(script);
 
         await Assert.That(errors).Contains("fill has to be applied first");
@@ -97,6 +98,7 @@ public sealed class MigrationScriptConformanceTests
 
         await Assert.That(refused.Script).IsNull();
         await Assert.That(refused.Refusal!.Code).IsEqualTo("ORM245");
+
         await Assert
             .That(
                 MigrationScript

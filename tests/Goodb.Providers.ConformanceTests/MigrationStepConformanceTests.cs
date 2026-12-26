@@ -376,6 +376,7 @@ public sealed class MigrationStepConformanceTests
         );
 
         await using var database = await AppliedDatabase.CreateAsync();
+
         var applier = new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,

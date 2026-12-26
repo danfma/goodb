@@ -63,6 +63,7 @@ public sealed class MigrationSafetyConformanceTests
             Migration(1, "module", new CreateSchema(role)),
             Double(2),
         ]);
+
         var script = MigrationScript
             .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
             .Script!;
@@ -181,6 +182,7 @@ public sealed class MigrationSafetyConformanceTests
     {
         await using var database = await CreateAsync();
         var migrations = await DirtyingAsync(database, withoutTransaction);
+
         var script = MigrationScript
             .Write(
                 PostgreSqlMigrationDatabase.Instance,
@@ -255,6 +257,7 @@ public sealed class MigrationSafetyConformanceTests
         );
 
         var report = await database.ApplyAsync(Initial());
+
         var script = MigrationScript
             .Write(
                 PostgreSqlMigrationDatabase.Instance,
@@ -262,6 +265,7 @@ public sealed class MigrationSafetyConformanceTests
                 ToolVersion
             )
             .Script!;
+
         var errors = await database.RunWithPsqlAsync(script);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM246");
@@ -298,6 +302,7 @@ public sealed class MigrationSafetyConformanceTests
         ];
 
         var report = await database.ApplyAsync(migrations);
+
         var script = MigrationScript.Write(
             PostgreSqlMigrationDatabase.Instance,
             MigrationSequence.Of(migrations),
@@ -358,9 +363,11 @@ public sealed class MigrationSafetyConformanceTests
         );
 
         var sequence = MigrationSequence.Of([first, index]);
+
         var script = MigrationScript
             .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2)
             .Script!;
+
         await using var writer = await database.DataSource.OpenAsync();
         await writer.BeginAsync();
         await writer.ExecuteAsync(new("INSERT INTO app.item VALUES (1, 1)"));

@@ -164,6 +164,7 @@ internal sealed class MigrationRun(
                 await statements
                     .ExecuteAsync(Session, statement, cancellationToken)
                     .ConfigureAwait(false);
+
                 ran.Add(statement);
                 running = null;
 

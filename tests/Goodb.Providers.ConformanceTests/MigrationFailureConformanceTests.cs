@@ -187,9 +187,11 @@ public sealed class MigrationFailureConformanceTests
         ]);
 
         await database.ApplyAsync(sequence.Migrations[0]);
+
         var script = MigrationScript
             .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2)
             .Script!;
+
         await database.RunWithPsqlAsync(script, stopsAtAnError: true);
 
         var errors = await database.RunWithPsqlAsync(script, stopsAtAnError: true);
@@ -407,7 +409,7 @@ public sealed class MigrationFailureConformanceTests
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM251");
         await Assert.That(report.Refusal.Message).Contains("lock of the database");
         await Assert.That(report.Refusal.Message).Contains("connection pooler in transaction mode");
-        await Assert.That(report.Refusal.Message).Contains("Take that out of the file");
+        await Assert.That(report.Refusal.Message).Contains("take that out of the file");
         await Assert
             .That(report.Refusal.Message)
             .Contains("ran and stay: SELECT pg_advisory_unlock_all()");
@@ -424,6 +426,7 @@ public sealed class MigrationFailureConformanceTests
         await holder.BeginAsync();
         await holder.LockSchemaAsync();
         await database.ExecuteAsync($"ALTER DATABASE {name} SET statement_timeout = '300ms'");
+
         var script = MigrationScript
             .Write(
                 PostgreSqlMigrationDatabase.Instance,

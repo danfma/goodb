@@ -67,11 +67,13 @@ public sealed class MigrationPathConformanceTests
     private static async Task<string?> FailureOfAsync(MigrationPath path)
     {
         await using var database = await AppliedDatabase.CreateAsync();
+
         var applier = new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1"
         );
+
         var migrations = path.Directory.Sequence.Migrations;
 
         for (var i = 0; i < migrations.Count; i++)

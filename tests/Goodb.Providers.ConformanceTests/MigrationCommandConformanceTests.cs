@@ -33,6 +33,7 @@ public sealed class MigrationCommandConformanceTests
     public async Task An_order_of_a_database_that_does_not_replay_runs_nothing()
     {
         await using var database = await AppliedDatabase.CreateAsync();
+
         var applier = new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
@@ -69,11 +70,13 @@ public sealed class MigrationCommandConformanceTests
     public async Task Sql_that_runs_in_another_order_than_the_files_is_warned_about()
     {
         await using var database = await AppliedDatabase.CreateAsync();
+
         var applier = new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1"
         );
+
         await applier.ApplyAsync(Directory(("base", Base), ("add_b", AddB)));
 
         var rebased = Directory(("base", Base), ("add_a", $"{AddA}\n{Run}"), ("add_b", AddB));
@@ -107,6 +110,7 @@ public sealed class MigrationCommandConformanceTests
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM243");
         await Assert.That(report.Applied).IsEquivalentTo(["0001_base"]);
+
         await Assert
             .That(
                 MigrationScript
@@ -136,6 +140,7 @@ public sealed class MigrationCommandConformanceTests
     public async Task Status_creates_nothing_and_tells_what_is_pending()
     {
         await using var database = await AppliedDatabase.CreateAsync();
+
         var reader = new MigrationStatusReader(
             Directory(("base", Base), ("add_a", AddA)),
             PostgreSqlMigrationDatabase.Instance
@@ -157,11 +162,13 @@ public sealed class MigrationCommandConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
         var directory = Directory(("base", Base));
+
         await new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1"
         ).ApplyAsync(directory);
+
         await using var held = await PostgreSqlRunLock.TakeAsync(database.DataSource, default);
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
@@ -177,6 +184,7 @@ public sealed class MigrationCommandConformanceTests
     public async Task Status_tells_each_of_what_holds()
     {
         await using var database = await AppliedDatabase.CreateAsync();
+
         await new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
@@ -246,6 +254,7 @@ public sealed class MigrationCommandConformanceTests
         );
 
         await using var source = GoodbPostgres.CreateDataSource(created.ConnectionString);
+
         var recorder = new MigrationRecorder(
             directory,
             PostgreSqlMigrationDatabase.Instance,
@@ -299,12 +308,14 @@ public sealed class MigrationCommandConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
         var directory = Directory(("base", Base), ("add_a", AddA));
+
         var recorder = new MigrationRecorder(
             directory,
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1"
         );
+
         var reader = new MigrationStatusReader(directory, PostgreSqlMigrationDatabase.Instance);
 
         await Assert.That((await recorder.MarkAppliedAsync("1")).Refusal).IsNull();
@@ -337,6 +348,7 @@ public sealed class MigrationCommandConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
         var directory = Directory(("base", Base), ("add_a", AddA), ("add_b", AddB));
+
         var recorder = new MigrationRecorder(
             directory,
             PostgreSqlMigrationDatabase.Instance,
@@ -413,6 +425,7 @@ public sealed class MigrationCommandConformanceTests
     public async Task A_todo_is_not_told_as_an_order_that_the_database_cannot_have()
     {
         await using var database = await AppliedDatabase.CreateAsync();
+
         var applier = new MigrationApplier(
             PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
@@ -433,6 +446,7 @@ public sealed class MigrationCommandConformanceTests
             directory,
             PostgreSqlMigrationDatabase.Instance
         ).ReadAsync(database.DataSource, null);
+
         var applied = await applier.ApplyAsync(directory.Sequence);
 
         await Assert.That(status.Divergences).IsEmpty();

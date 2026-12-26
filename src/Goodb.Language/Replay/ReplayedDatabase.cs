@@ -49,7 +49,7 @@ internal sealed class ReplayedDatabase
     public IReadOnlyList<ReplayedModule> Modules => _modules;
 
     /// <summary>Which entity each reference means.</summary>
-    public IReferenceTargets References => _references;
+    public IReferenceBindings References => _references;
 
     /// <summary>What the qualified name of an entity that no longer has it was last through.</summary>
     public Dictionary<QualifiedEntityName, Trace> Gone { get; } = [];
