@@ -3,22 +3,21 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Goodb.Abstractions.Mapping;
 
-namespace Goodb.Abstractions.Mapping;
+namespace Goodb.StoredValues;
 
 /// <summary>
 /// The JSON of a collection of values (037), the one form that is stored and read: the column of a collection on SQLite,
 /// the <c>jsonb</c> of a <c>Map</c> on PostgreSQL, and each element that a collection inside a collection travels as.
 /// </summary>
 /// <remarks>
-/// A <c>Decimal</c> is a text, which keeps its trailing zeros. A <c>Bool</c> is 1 or 0. A date and time is a text of one
-/// width in UTC, a <c>Uuid</c> a text in upper case: the forms that a column of one value has on SQLite. Every type
+/// A <c>Decimal</c> is a text, which keeps its trailing zeros. A <c>Bool</c> is 1 or 0. A date and time, a <c>Uuid</c>,
+/// a day and a time of day are texts (<see cref="StoredText"/>), as in a column of one value on SQLite. Every type
 /// is told by <c>typeof</c>, which the compiler resolves for each instantiation, so nothing is boxed or reflected on.
 /// </remarks>
-public static class ValueCollectionJson
+internal static class ValueCollectionJson
 {
-    private const string MomentFormat = "yyyy-MM-dd HH:mm:ss.ffffff";
-
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
     // The JSON writer would put U+FFFD where a text is not one, which would lose it without a word.
@@ -204,34 +203,24 @@ public static class ValueCollectionJson
         }
         else if (typeof(T) == typeof(Guid))
         {
-            json.WriteStringValue(Unsafe.As<T, Guid>(ref value).ToString().ToUpperInvariant());
+            json.WriteStringValue(StoredText.Uuid(Unsafe.As<T, Guid>(ref value)));
         }
         else if (typeof(T) == typeof(DateTime))
         {
-            var instant = UtcInstant.From(Unsafe.As<T, DateTime>(ref value)).Value;
-            json.WriteStringValue(instant.ToString(MomentFormat, Invariant));
+            var instant = UtcInstant.From(Unsafe.As<T, DateTime>(ref value));
+            json.WriteStringValue(StoredText.Moment(instant));
         }
         else if (typeof(T) == typeof(WallClockDateTime))
         {
-            var moment = Unsafe.As<T, WallClockDateTime>(ref value).Value;
-            json.WriteStringValue(moment.ToString(MomentFormat, Invariant));
+            json.WriteStringValue(StoredText.Moment(Unsafe.As<T, WallClockDateTime>(ref value)));
         }
         else if (typeof(T) == typeof(DateOnly))
         {
-            var day = Unsafe.As<T, DateOnly>(ref value);
-            json.WriteStringValue(day.ToString(@"yyyy\-MM\-dd", Invariant));
+            json.WriteStringValue(StoredText.Day(Unsafe.As<T, DateOnly>(ref value)));
         }
         else if (typeof(T) == typeof(TimeOnly))
         {
-            var time = Unsafe.As<T, TimeOnly>(ref value);
-
-            // To the microsecond, as the column of one value on either database.
-            var format =
-                time.Ticks % TimeSpan.TicksPerSecond < TimeSpan.TicksPerMicrosecond
-                    ? "HH:mm:ss"
-                    : "HH:mm:ss.ffffff0";
-
-            json.WriteStringValue(time.ToString(format, Invariant));
+            json.WriteStringValue(StoredText.Time(Unsafe.As<T, TimeOnly>(ref value)));
         }
         else
         {
@@ -294,12 +283,7 @@ public static class ValueCollectionJson
 
         if (typeof(T) == typeof(decimal))
         {
-            var number =
-                reader.TokenType == JsonTokenType.Number
-                    ? reader.GetDecimal()
-                    : decimal.Parse(reader.GetString()!, NumberStyles.Float, Invariant);
-
-            return As<decimal, T>(number);
+            return As<decimal, T>(StoredText.ReadDecimal(ref reader));
         }
 
         return ReadText<T>(reader.GetString()!);
@@ -369,7 +353,7 @@ public static class ValueCollectionJson
             {
                 "infinity" => DateOnly.MaxValue,
                 "-infinity" => DateOnly.MinValue,
-                _ => DateOnly.Parse(text, Invariant),
+                _ => StoredText.ReadDay(text),
             };
 
             return As<DateOnly, T>(day);
@@ -377,25 +361,19 @@ public static class ValueCollectionJson
 
         if (typeof(T) == typeof(TimeOnly))
         {
-            return As<TimeOnly, T>(TimeOnly.Parse(text, Invariant));
+            return As<TimeOnly, T>(StoredText.ReadTime(text));
         }
 
         throw new NotSupportedException($"A collection cannot hold values of type '{typeof(T)}'.");
     }
 
-    // A text without an offset is in UTC; PostgreSQL writes its infinities as words.
+    // PostgreSQL writes its infinities as words.
     private static DateTime Moment(string text) =>
         text switch
         {
             "infinity" => DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc),
             "-infinity" => DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc),
-            _ => UtcInstant.FromStored(
-                DateTime.Parse(
-                    text,
-                    Invariant,
-                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal
-                )
-            ),
+            _ => StoredText.ReadMoment(text),
         };
 
     private static TTo As<TFrom, TTo>(TFrom value) => Unsafe.As<TFrom, TTo>(ref value);

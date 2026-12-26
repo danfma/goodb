@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Goodb.Abstractions.Mapping;
 using Goodb.Abstractions.Querying;
+using Goodb.StoredValues;
 using Microsoft.Data.Sqlite;
 
 namespace Goodb.Provider.Sqlite.Io;
@@ -11,7 +12,7 @@ namespace Goodb.Provider.Sqlite.Io;
 /// An <see cref="IParameterWriter"/> over a <see cref="SqliteParameterCollection"/>. Binds named
 /// <c>@pN</c> parameters (matching <see cref="SqliteDialect"/>'s placeholders) so binding is order-independent.
 /// Microsoft.Data.Sqlite maps Guid to TEXT and <c>byte[]</c> to BLOB; a date and time is formatted here
-/// (<see cref="SqliteDateTimeText"/>). The value is boxed (an inherent cost of the SQLite parameter API, isolated to
+/// (<see cref="StoredText"/>). The value is boxed (an inherent cost of the SQLite parameter API, isolated to
 /// this adapter — not the core hot path).
 /// </summary>
 internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters) : IParameterWriter
@@ -21,9 +22,9 @@ internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters
             "@p" + index.ToString(CultureInfo.InvariantCulture),
             value switch
             {
-                DateTime instant => SqliteDateTimeText.Write(UtcInstant.From(instant)),
-                WallClockDateTime wallClock => SqliteDateTimeText.Write(wallClock),
-                TimeOnly time => ToMicrosecond(time),
+                DateTime instant => StoredText.Moment(UtcInstant.From(instant)),
+                WallClockDateTime wallClock => StoredText.Moment(wallClock),
+                TimeOnly time => StoredText.ToMicrosecond(time),
                 _ => (object?)value ?? DBNull.Value,
             }
         );
@@ -35,8 +36,12 @@ internal sealed class SqliteParameterWriter(SqliteParameterCollection parameters
     public void WriteArray<T>(int index, IReadOnlyCollection<T> values) =>
         Write(index, ValueCollectionJson.Array(values));
 
-    // PostgreSQL and the literals of the constraints stop at the microsecond; a seventh digit would order the text
-    // after the value it equals there.
-    private static TimeOnly ToMicrosecond(TimeOnly time) =>
-        new(time.Ticks - (time.Ticks % TimeSpan.TicksPerMicrosecond));
+    public void WriteMap<TKey, TValue>(int index, IReadOnlyDictionary<TKey, TValue> entries)
+        where TKey : notnull => Write(index, ValueCollectionJson.Map(entries));
+
+    public void WriteMapKey<TKey>(int index, TKey key)
+        where TKey : notnull => Write(index, ValueCollectionJson.Key(key));
+
+    public void WriteMapValue<TValue>(int index, TValue value) =>
+        Write(index, ValueCollectionJson.Value(value));
 }

@@ -5,8 +5,6 @@ namespace Goodb.SourceGeneration.Emit;
 /// <summary>Writes the C# that reads a column, which a collection of values (037) does differently from one value.</summary>
 internal static class ColumnRead
 {
-    private const string Codec = "global::Goodb.Abstractions.Mapping.ValueCollectionJson";
-
     private const string WallClock = "global::Goodb.Abstractions.Mapping.WallClockDateTime";
 
     private const string KeyedSet = "global::Goodb.Abstractions.Querying.KeyedSet";
@@ -18,7 +16,10 @@ internal static class ColumnRead
         ValueCollectionType.Of(dslType) switch
         {
             null => ValueConversion.Read(dslType, $"reader.GetValue<{clrType}>({ordinal})"),
-            { IsMap: true } map => Entries(map, $"reader.GetValue<string>({ordinal})"),
+            { IsMap: true } map => Entries(
+                map,
+                $"reader.GetMap<{map.KeyClrType}, {map.ElementClrType}>({ordinal})"
+            ),
             { } collection => Values(
                 collection,
                 $"reader.GetArray<{collection.ElementClrType}>({ordinal})"
@@ -26,13 +27,16 @@ internal static class ColumnRead
         };
 
     /// <summary>
-    /// The expression that reads a collection that travels as the JSON <paramref name="text"/>, as an element of a
+    /// The expression that reads a collection that travels as one <paramref name="element"/> of a column, as that of a
     /// collection of entities does.
     /// </summary>
-    public static string FromText(ValueCollectionType collection, string text) =>
+    public static string FromElement(ValueCollectionType collection, string element) =>
         collection.IsMap
-            ? Entries(collection, text)
-            : Values(collection, $"{Codec}.ReadArray<{collection.ElementClrType}>({text})");
+            ? Entries(
+                collection,
+                $"rows.ReadMap<{collection.KeyClrType}, {collection.ElementClrType}>({element})"
+            )
+            : Values(collection, $"rows.ReadArray<{collection.ElementClrType}>({element})");
 
     private static string Values(ValueCollectionType collection, string array)
     {
@@ -46,10 +50,8 @@ internal static class ColumnRead
             : values;
     }
 
-    private static string Entries(ValueCollectionType map, string text)
+    private static string Entries(ValueCollectionType map, string entries)
     {
-        var entries = $"{Codec}.ReadMap<{map.KeyClrType}, {map.ElementClrType}>({text})";
-
         var keyed = map.Key == "LocalDateTime" ? $"{WallClock}.FromStoredKeys({entries})" : entries;
 
         return map.Element == "LocalDateTime" ? $"{WallClock}.FromStoredValues({keyed})" : keyed;

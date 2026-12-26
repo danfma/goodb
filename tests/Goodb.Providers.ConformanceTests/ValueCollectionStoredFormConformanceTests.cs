@@ -79,7 +79,7 @@ public sealed class ValueCollectionStoredFormConformanceTests
         ("times", "{00:00:00,23:59:59.999999,12:34:56,00:00:00}", "{}"),
         (
             "prices",
-            "{\"5\": \"2.00\", \"7\": \"79228162514264337593543950335\", \"-2147483648\": \"1.500\"}",
+            "{\"5\": \"2.00\", \"7\": \"79228162514264337593543950335\", \"8\": \"3\", \"9\": \"4\", \"-2147483648\": \"1.500\"}",
             "{}"
         ),
         (
@@ -91,7 +91,6 @@ public sealed class ValueCollectionStoredFormConformanceTests
         ("alarms", "{01:02:03,00:00:00,23:59:59.999999}", "{04:05:06.007008}"),
     ];
 
-    // As the code of 'main' stored them, before the ports of a Map: they are never to change.
     private static readonly (string Column, string First, string Second)[] StoredOnSqlite =
     [
         (
@@ -139,7 +138,7 @@ public sealed class ValueCollectionStoredFormConformanceTests
         ("times", "[\"00:00:00\",\"23:59:59.9999990\",\"12:34:56\",\"00:00:00\"]", "[]"),
         (
             "prices",
-            "{\"-2147483648\":\"1.500\",\"7\":\"79228162514264337593543950335\",\"5\":\"2.00\"}",
+            "{\"-2147483648\":\"1.500\",\"7\":\"79228162514264337593543950335\",\"5\":\"2.00\",\"8\":\"3\",\"9\":\"4\"}",
             "{}"
         ),
         (
@@ -342,6 +341,8 @@ public sealed class ValueCollectionStoredFormConformanceTests
         await session.TitleCrate(1, "a,b", "changed");
         await session.UntitleCrate(1, "null");
         await session.PriceCrate(1, 5, 2.00m);
+        await session.PriceCrateWhole(1, 8, 3m);
+        await session.PriceCrateFixed(1);
         await session.LogCrate(1, instant.AddDays(1), wall.AddDays(1));
         await session.AnswerCrate(1);
         await session.AddAlarms(

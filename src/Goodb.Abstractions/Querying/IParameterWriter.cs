@@ -27,11 +27,41 @@ public interface IParameterWriter
 
     /// <summary>
     /// Binds the values of a collection (037) as the one parameter <paramref name="index"/>, in the form its column
-    /// has: an array on PostgreSQL, a JSON array on SQLite. A <c>Map</c> is bound as the JSON text that
-    /// <see cref="Mapping.ValueCollectionJson.Map"/> writes.
+    /// has: an array on PostgreSQL, a JSON array on SQLite.
     /// </summary>
     /// <typeparam name="T">The CLR type of the values.</typeparam>
     /// <param name="index">One-based positional parameter index.</param>
     /// <param name="values">The values, none of them null; may be empty.</param>
     void WriteArray<T>(int index, System.Collections.Generic.IReadOnlyCollection<T> values);
+
+    /// <summary>
+    /// Binds the entries of a <c>Map</c> of values (037) as the one parameter <paramref name="index"/>: <c>jsonb</c> on
+    /// PostgreSQL, a JSON object on SQLite.
+    /// </summary>
+    /// <typeparam name="TKey">The CLR type of the keys.</typeparam>
+    /// <typeparam name="TValue">The CLR type of the values.</typeparam>
+    /// <param name="index">One-based positional parameter index.</param>
+    /// <param name="entries">The entries, no value of them null; may be empty.</param>
+    /// <exception cref="System.ArgumentException">Two keys are one at the precision they are stored with.</exception>
+    void WriteMap<TKey, TValue>(
+        int index,
+        System.Collections.Generic.IReadOnlyDictionary<TKey, TValue> entries
+    )
+        where TKey : notnull;
+
+    /// <summary>
+    /// Binds the key of one entry of a <c>Map</c>, which a statement sets, removes or asks for, as the name that the
+    /// stored entry has.
+    /// </summary>
+    /// <typeparam name="TKey">The CLR type of the key.</typeparam>
+    /// <param name="index">One-based positional parameter index.</param>
+    /// <param name="key">The key.</param>
+    void WriteMapKey<TKey>(int index, TKey key)
+        where TKey : notnull;
+
+    /// <summary>Binds the value of one entry of a <c>Map</c>, in the form it has inside the stored map.</summary>
+    /// <typeparam name="TValue">The CLR type of the value.</typeparam>
+    /// <param name="index">One-based positional parameter index.</param>
+    /// <param name="value">The value, not null.</param>
+    void WriteMapValue<TValue>(int index, TValue value);
 }

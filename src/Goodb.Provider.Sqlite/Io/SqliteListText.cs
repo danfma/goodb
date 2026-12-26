@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Goodb.Abstractions.Mapping;
+using Goodb.StoredValues;
 
 namespace Goodb.Provider.Sqlite.Io;
 
@@ -75,24 +76,21 @@ internal static class SqliteListText
                 json.WriteStringValue(number.ToString("0.0###########################", invariant));
                 break;
             case Guid id:
-                json.WriteStringValue(id.ToString().ToUpperInvariant());
+                json.WriteStringValue(StoredText.Uuid(id));
                 break;
             case DateTime moment:
-                json.WriteStringValue(SqliteDateTimeText.Write(UtcInstant.From(moment)));
+                json.WriteStringValue(StoredText.Moment(UtcInstant.From(moment)));
 
                 break;
             case WallClockDateTime wallClock:
-                json.WriteStringValue(SqliteDateTimeText.Write(wallClock));
+                json.WriteStringValue(StoredText.Moment(wallClock));
 
                 break;
             case DateOnly day:
-                json.WriteStringValue(day.ToString(@"yyyy\-MM\-dd", invariant));
+                json.WriteStringValue(StoredText.Day(day));
                 break;
             case TimeOnly time:
-                var format =
-                    time.Ticks % TimeSpan.TicksPerSecond == 0 ? "HH:mm:ss" : "HH:mm:ss.fffffff";
-
-                json.WriteStringValue(time.ToString(format, invariant));
+                json.WriteStringValue(StoredText.Time(time));
                 break;
             default:
                 throw new NotSupportedException(

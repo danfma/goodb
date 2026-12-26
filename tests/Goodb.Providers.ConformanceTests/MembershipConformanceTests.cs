@@ -93,6 +93,29 @@ public sealed class MembershipConformanceTests
             .IsEqualTo("d-annotated,e-quoted,urgent");
     }
 
+    // A column holds a time to the microsecond, so a list has to ask for it at that precision too.
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_time_of_a_list_is_compared_to_the_microsecond(string provider)
+    {
+        await using var harness = await ProviderHarness.CreateAsync(provider);
+        await using var session = await harness.Factory.OpenSessionAsync();
+        var batch = await CollectionConformanceTests.CreateBatch(session, "membership");
+        var hour = new TimeOnly(new TimeOnly(12, 34, 56, 789).Ticks + 3);
+
+        await CollectionConformanceTests.CreateBareSample(
+            session,
+            batch,
+            SampleValues.Smallest with
+            {
+                Hour = hour,
+            }
+        );
+
+        await Expect(session.SamplesInTime([hour]), $"{int.MinValue}");
+    }
+
     private static async Task<ISession> SeededAsync(ProviderHarness harness)
     {
         var session = await harness.Factory.OpenSessionAsync();
