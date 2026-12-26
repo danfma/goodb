@@ -18,8 +18,6 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
 {
     private const string Variable = "GOODB_DB";
 
-    private const string UriScheme = "file:";
-
     public System.Threading.Tasks.ValueTask DisposeAsync() => DataSource.DisposeAsync();
 
     /// <summary>The connection of <c>--connection</c> or <c>GOODB_DB</c>, or null.</summary>
@@ -35,55 +33,50 @@ internal sealed record DatabaseTarget(IMigrationDatabase Database, IDataSource D
             );
 
     /// <summary>
-    /// For who only reads. A SQLite file that is not there is not created: one in memory, which has no history either,
-    /// is read in its place, and the path of the file is given to be told.
+    /// For who only reads. SQLite is opened so that it creates no file. Where there is none, a database in memory,
+    /// which has no history either, is read in its place, and what was named is given to be told.
     /// </summary>
-    public static (DatabaseTarget Target, string? MissingFile) ForReading(string connection) =>
-        IsSqlite(connection) && MissingFileOf(connection) is { } file
-            ? (Of("Data Source=:memory:"), file)
-            : (Of(connection), null);
+    public static (DatabaseTarget Target, string? Missing) ForReading(string connection)
+    {
+        if (!IsSqlite(connection))
+        {
+            return (Of(connection), null);
+        }
+
+        var given = new SqliteConnectionStringBuilder(connection);
+
+        if (given.Mode == SqliteOpenMode.ReadWriteCreate)
+        {
+            given.Mode = SqliteOpenMode.ReadWrite;
+        }
+
+        return CanBeOpened(given)
+            ? (Of(given.ConnectionString), null)
+            : (Of("Data Source=:memory:"), given.DataSource);
+    }
 
     public static DatabaseTarget Of(string connection) =>
         IsSqlite(connection)
             ? new(SqliteMigrationDatabase.Instance, GoodbSqlite.CreateDataSource(connection))
             : new(PostgreSqlMigrationDatabase.Instance, GoodbPostgres.CreateDataSource(connection));
 
-    // Null for a database that is no file, or whose file is there. '|DataDirectory|' is left to the driver.
-    private static string? MissingFileOf(string connection)
+    // What SQLite says of a file that is not there; of one that is there and cannot be read it is a failure.
+    private static bool CanBeOpened(SqliteConnectionStringBuilder given)
     {
-        var given = new SqliteConnectionStringBuilder(connection);
-        var path = given.DataSource;
+        const int cannotOpen = 14;
+        using var probe = new SqliteConnection(given.ConnectionString);
 
-        var isInMemory =
-            given.Mode == SqliteOpenMode.Memory
-            || path.Contains("mode=memory", StringComparison.OrdinalIgnoreCase);
-
-        if (path.StartsWith(UriScheme, StringComparison.OrdinalIgnoreCase))
+        try
         {
-            path = PathOfUri(path);
+            probe.Open();
+        }
+        catch (SqliteException failure)
+            when (failure.SqliteErrorCode == cannotOpen && !File.Exists(given.DataSource))
+        {
+            return false;
         }
 
-        var isFile =
-            !isInMemory
-            && path.Length > 0
-            && path != ":memory:"
-            && !path.StartsWith("|DataDirectory|", StringComparison.OrdinalIgnoreCase);
-
-        return isFile && !File.Exists(path) ? Path.GetFullPath(path) : null;
-    }
-
-    // 'file:path', 'file:///path' or 'file://localhost/path', with what follows '?' as options.
-    private static string PathOfUri(string uri)
-    {
-        var rest = uri[UriScheme.Length..];
-        var options = rest.IndexOf('?', StringComparison.Ordinal);
-        var path = Uri.UnescapeDataString(options < 0 ? rest : rest[..options]);
-
-        return
-            path.StartsWith("//", StringComparison.Ordinal)
-            && path.IndexOf('/', 2) is >= 0 and var at
-            ? path[at..]
-            : path;
+        return true;
     }
 
     // SQLite names its database by one of these keys, anywhere in the string, and PostgreSQL has none of them.
