@@ -6,7 +6,7 @@ Both marks of a comment
 module app; // two
 
 entity A { // three
-  @primary id: Uuid; # four
+  id: Uuid @primary; # four
 }
 
 ---
@@ -20,11 +20,11 @@ entity A { // three
     (identifier)
     (comment)
     (member_declaration
-      (annotation
-        name: (identifier))
       name: (identifier)
       (type_expression
-        (primitive_type)))
+        (primitive_type))
+      (annotation
+        name: (identifier)))
     (comment)))
 
 ==================
@@ -34,7 +34,7 @@ A mark of comment inside a text is text
 module app;
 
 entity A {
-  @default("a // b # c") site: String;
+  site: String @default("a // b # c");
 }
 
 ---
@@ -45,21 +45,23 @@ entity A {
   (entity_definition
     (identifier)
     (member_declaration
+      name: (identifier)
+      (type_expression
+        (primitive_type))
       (annotation
         name: (identifier)
         (argument_list
           (argument
             (expression
-              (string_literal)))))
-      name: (identifier)
-      (type_expression
-        (primitive_type)))))
+              (string_literal))))))))
 
 ==================
 A line comment ends at a carriage return alone
 ==================
 
-# amodule app; // bmodule c;
+# a
+module app; // b
+module c;
 
 ---
 
