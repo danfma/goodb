@@ -73,14 +73,17 @@ public static class GoodbPostgres
         builder.EnableArrays(); // collections travel as one array per column
         builder.EnableTransportSecurity(); // without it, "prefer" connects in clear text and says nothing
 
-        var source = new PostgreSqlDataSource(
-            builder.Build(),
-            NamesTimeLimit(connectionString),
-            ownsDataSource: true,
+        return ConfiguredDataSource.Over(
+            () =>
+                new PostgreSqlDataSource(
+                    builder.Build(),
+                    NamesTimeLimit(connectionString),
+                    ownsDataSource: true,
+                    new PolicyCheck(options.DangerouslyAllowRoleThatBypassesPolicies)
+                ),
+            Dialect,
             options
         );
-
-        return ConfiguredDataSource.Over(source, Dialect, options);
     }
 
     /// <summary>
@@ -110,14 +113,17 @@ public static class GoodbPostgres
         ArgumentNullException.ThrowIfNull(dataSource);
         ArgumentNullException.ThrowIfNull(options);
 
-        var source = new PostgreSqlDataSource(
-            dataSource,
-            NamesTimeLimit(dataSource.ConnectionString),
-            ownsDataSource: false,
+        return ConfiguredDataSource.Over(
+            () =>
+                new PostgreSqlDataSource(
+                    dataSource,
+                    NamesTimeLimit(dataSource.ConnectionString),
+                    ownsDataSource: false,
+                    new PolicyCheck(options.DangerouslyAllowRoleThatBypassesPolicies)
+                ),
+            Dialect,
             options
         );
-
-        return ConfiguredDataSource.Over(source, Dialect, options);
     }
 
     // Read from the text: the driver answers its default for a limit that is not written.

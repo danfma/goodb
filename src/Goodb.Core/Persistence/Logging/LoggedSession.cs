@@ -15,7 +15,6 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
 {
     public DialectId Dialect => session.Dialect;
 
-    // Forwarded, though the interface has a default: that one would refuse the tables whose policy holds everywhere.
     public bool HoldsPolicies => session.HoldsPolicies;
 
     public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
@@ -28,7 +27,6 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
             )
             : session.BeginAsync(cancellationToken);
 
-    // Forwarded, though the interface has a default: that one would take no lock.
     public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
         log.IsListening
             ? ObserveAsync(
@@ -84,14 +82,16 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
     )
     {
         var entry = log.Entry(statement, Stopwatch.GetTimestamp());
-        var affected = await ExecuteAsync(entry, cancellationToken).ConfigureAwait(false);
+
+        var affected = await ExecuteNotingFailureAsync(entry, cancellationToken)
+            .ConfigureAwait(false);
 
         entry.Executed(affected);
 
         return affected;
     }
 
-    private async ValueTask<int> ExecuteAsync(
+    private async ValueTask<int> ExecuteNotingFailureAsync(
         StatementEntry entry,
         CancellationToken cancellationToken
     )
@@ -129,22 +129,19 @@ internal sealed class LoggedSession(IDbSession session, SqlLog log) : IDbSession
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            var elapsed = Elapsed(started);
+            var elapsed = SqlLog.Elapsed(started);
             SqlLogMessages.TransactionCancelled(log.Logger, operation, elapsed);
 
             throw;
         }
         catch (Exception exception)
         {
-            var elapsed = Elapsed(started);
+            var elapsed = SqlLog.Elapsed(started);
             SqlLogMessages.TransactionFailed(log.Logger, exception, operation, elapsed);
 
             throw;
         }
 
-        succeeded(log.Logger, Elapsed(started));
+        succeeded(log.Logger, SqlLog.Elapsed(started));
     }
-
-    private static double Elapsed(long started) =>
-        Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 }

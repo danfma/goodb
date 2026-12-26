@@ -1,6 +1,5 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Sessions;
-using Goodb.Core.Persistence;
 using Goodb.Provider.Sqlite;
 using Goodb.Providers.ConformanceTests.Schema.Catalog;
 using Microsoft.Data.Sqlite;
@@ -18,7 +17,7 @@ internal sealed class SqliteFileDatabase : IAsyncDisposable
     private SqliteFileDatabase(
         DirectoryInfo directory,
         string connectionString,
-        GoodbOptions sessionOptions
+        SqliteOptions sessionOptions
     )
     {
         _directory = directory;
@@ -47,8 +46,9 @@ internal sealed class SqliteFileDatabase : IAsyncDisposable
         var database = new SqliteFileDatabase(
             directory,
             connectionString,
-            RecordedLog.OptionsWhen(logged)
+            RecordedLog.SqliteWhen(logged)
         );
+
         await GoodbSqlite.EnsureCreatedAsync(connectionString);
 
         return database;

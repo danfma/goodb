@@ -21,10 +21,10 @@ public interface IDbSession : IAsyncDisposable
     DialectId Dialect { get; }
 
     /// <summary>
-    /// Whether the database holds the policy of a table (041). A provider that does not say so is refused the tables
-    /// whose policy has to hold everywhere.
+    /// Whether the database holds the policy of a table (041). One that does not is refused the tables whose policy has to
+    /// hold everywhere.
     /// </summary>
-    bool HoldsPolicies => false;
+    bool HoldsPolicies { get; }
 
     /// <summary>Begins a transaction that the following statements run inside. Without one, each commits on its own.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -38,7 +38,7 @@ public interface IDbSession : IAsyncDisposable
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the schema is this transaction's to change.</returns>
-    ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) => default;
+    ValueTask LockSchemaAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Commits the active transaction, if any, and ends it.</summary>
     /// <remarks>

@@ -3,9 +3,9 @@ using Microsoft.Extensions.Logging;
 namespace Goodb.Core.Persistence;
 
 /// <summary>
-/// What an application turns on in the configuration of any database. A provider that has options of its own adds them.
+/// What an application turns on in the configuration of any database. Each provider derives its own options from it.
 /// </summary>
-public record GoodbOptions
+public abstract record GoodbOptions
 {
     /// <summary>
     /// Where the statements are logged, in the category <c>Goodb.Sql</c>. Without one, nothing is logged and nothing is

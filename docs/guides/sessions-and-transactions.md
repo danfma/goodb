@@ -32,9 +32,8 @@ await using var factory = GoodbPostgres.CreateSessionFactory(
 );
 ```
 
-SQLite takes a `GoodbOptions`, of `Goodb.Core.Persistence`, and `PostgreSqlOptions` adds to it what only PostgreSQL has. Every
-`CreateSessionFactory` and `CreateDataSource` takes them: from a connection string or an `NpgsqlDataSource` on PostgreSQL,
-with or without `configureConnection` on SQLite. Without a `LoggerFactory`, nothing is added to the sessions.
+SQLite takes `SqliteOptions`, with the same two and what only SQLite has. Every `CreateSessionFactory` and `CreateDataSource`
+takes the options of its provider. Without a `LoggerFactory`, nothing is added to the sessions.
 
 With a logger, a read by key on SQLite allocated about 0.35 KB more than without one while `Debug` is off (13 KB without),
 and 0.03 KB more with the category turned off; the difference in time was within the noise of the benchmark
@@ -76,7 +75,6 @@ The category is `Goodb.Sql`, filtered in `appsettings.json` as any other:
 With the `Microsoft.Extensions.Logging.Console` package:
 
 ```csharp
-using Goodb.Core.Persistence;
 using Goodb.Provider.Sqlite;
 using Microsoft.Extensions.Logging;
 
@@ -86,7 +84,7 @@ using var loggerFactory = LoggerFactory.Create(logging =>
 
 await using var factory = GoodbSqlite.CreateSessionFactory(
     "Data Source=app.db",
-    new GoodbOptions { LoggerFactory = loggerFactory }
+    new SqliteOptions { LoggerFactory = loggerFactory }
 );
 ```
 
@@ -106,6 +104,8 @@ The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistenc
 | 1014 | `SchemaLocked` | Debug | `ElapsedMilliseconds` |
 | 1015 | `TransactionFailed` | Error | `Operation`, `ElapsedMilliseconds`, and the exception |
 | 1016 | `TransactionCancelled` | Debug | `Operation`, `ElapsedMilliseconds` |
+| 1021 | `ConnectionFailed` | Error | `ElapsedMilliseconds`, and the exception |
+| 1022 | `ConnectionCancelled` | Debug | `ElapsedMilliseconds` |
 
 - Each statement has one entry. `Rows` is the rows affected by a write, or the rows read; for a failure or a cancellation, the
   rows read until then. A statement for which the driver counts no rows, as the creation of a table on PostgreSQL, says
@@ -117,9 +117,12 @@ The numbers and names are constants of `SqlLogEvents`, in `Goodb.Core.Persistenc
   that returns a row take the first row and stop, so this is their usual entry.
 - A statement that the caller cancelled with its token is not an error. A `TransactionCancelled` of a rollback on SQLite
   comes after the transaction was rolled back: only the call was cancelled.
+- A connection that opens has no entry; one that does not, as with a wrong password, is `ConnectionFailed`.
 - An exception thrown by your logger is not caught, as is usual with `ILogger`: it reaches the caller, also after a commit
   that did keep its work.
 - On PostgreSQL, `BEGIN` travels with the next statement, so `TransactionBegun` takes no time of its own.
+- With `Debug` off, the parameters of a statement that fails are read again for its entry, after it failed: a converter of
+  yours runs once more, and a collection changed meanwhile is written as it is then.
 - What a provider sends below Goodb's port is not logged: the `PRAGMA`s of SQLite, the `BEGIN` and `COMMIT` that it makes
   around a write outside a transaction, the rollback of a session disposed with its transaction open, or the queries of
   Npgsql about types. Nor are the [values of a session](multi-tenancy.md) and the check of its role. Npgsql has a log of its

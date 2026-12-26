@@ -49,7 +49,12 @@ registers on each connection:
 ```csharp
 var sessions = GoodbSqlite.CreateSessionFactory(
     connectionString,
-    connection => connection.CreateFunction("unaccent", (string value) => Unaccent(value)));
+    new SqliteOptions
+    {
+        ConfigureConnection = connection =>
+            connection.CreateFunction("unaccent", (string value) => Unaccent(value)),
+    }
+);
 ```
 
 ## Foreign keys

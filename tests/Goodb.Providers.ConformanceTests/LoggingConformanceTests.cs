@@ -227,6 +227,31 @@ public sealed class LoggingConformanceTests
             ]);
     }
 
+    // The provider refuses to be disposed while it reads. The statement goes on, and its entry says how it ended.
+    [Test]
+    public async Task A_disposal_refused_while_a_row_is_read_is_not_how_the_statement_ended()
+    {
+        await using var scene = await Scene.CreateAsync("postgres");
+        await using var db = await scene.DataSource.OpenAsync();
+
+        var rows = db.QueryAsync(
+                new PreparedStatement("SELECT 7 FROM pg_sleep(0.5)"),
+                static reader => reader.GetValue<int>(0)
+            )
+            .GetAsyncEnumerator();
+
+        var reading = rows.MoveNextAsync().AsTask();
+        await CaughtAsync(() => rows.DisposeAsync().AsTask());
+
+        await Assert.That(scene.Log.Entries).IsEmpty();
+        await Assert.That(await reading).IsTrue();
+        await rows.DisposeAsync();
+
+        var entry = scene.Log.Entries.Single();
+        await Assert.That(entry.Event.Id).IsEqualTo(SqlLogEvents.StatementStopped);
+        await Assert.That(entry.Rows).IsEqualTo(1);
+    }
+
     [Test]
     public async Task A_statement_cancelled_while_the_server_runs_it_is_not_an_error()
     {
@@ -421,7 +446,12 @@ public sealed class LoggingConformanceTests
     {
         await using var scene = await Scene.CreateAsync("postgres");
         await using var driver = new NpgsqlDataSourceBuilder(scene.ConnectionString).Build();
-        await using var factory = GoodbPostgres.CreateSessionFactory(driver, scene.Log.Options());
+
+        await using var factory = GoodbPostgres.CreateSessionFactory(
+            driver,
+            scene.Log.ForPostgreSql()
+        );
+
         await using var session = await factory.OpenSessionAsync();
 
         await session.CreateWidget(Guid.NewGuid(), "a", 1);
@@ -437,8 +467,10 @@ public sealed class LoggingConformanceTests
 
         await using var factory = GoodbSqlite.CreateSessionFactory(
             scene.ConnectionString,
-            _ => configured++,
-            scene.Log.Options()
+            scene.Log.ForSqlite() with
+            {
+                ConfigureConnection = _ => configured++,
+            }
         );
 
         await using var session = await factory.OpenSessionAsync();
@@ -454,9 +486,10 @@ public sealed class LoggingConformanceTests
     {
         const string connectionString = "Data Source=:memory:";
         await using var plain = GoodbSqlite.CreateDataSource(connectionString);
+
         await using var configured = GoodbSqlite.CreateDataSource(
             connectionString,
-            new GoodbOptions()
+            new SqliteOptions()
         );
 
         await Assert.That(configured.GetType()).IsEqualTo(plain.GetType());
@@ -475,9 +508,10 @@ public sealed class LoggingConformanceTests
         async Task<string> RefusedRowAsync(string connectionString)
         {
             scene.Log.Clear();
+
             await using var factory = GoodbPostgres.CreateSessionFactory(
                 connectionString,
-                scene.Log.Options()
+                scene.Log.ForPostgreSql()
             );
 
             await using var session = await factory.OpenSessionAsync();
@@ -499,6 +533,7 @@ public sealed class LoggingConformanceTests
     {
         await using var scene = await Scene.CreateAsync("postgres");
         await using var db = await scene.DataSource.OpenAsync();
+
         var statement = new PreparedStatement(
             "SELECT CAST($1 AS integer)",
             writer => writer.Write(1, "secret-value")
@@ -523,9 +558,9 @@ public sealed class LoggingConformanceTests
         var received = new ReceivedStatements(GoodbSqlite.CreateDataSource(scene.ConnectionString));
 
         await using var dataSource = ConfiguredDataSource.Over(
-            received,
+            () => received,
             GoodbSqlite.Dialect,
-            scene.Log.Options()
+            scene.Log.ForSqlite()
         );
 
         await using var db = await dataSource.OpenAsync();
@@ -575,22 +610,56 @@ public sealed class LoggingConformanceTests
         }
     }
 
-    // A member with a default in the interface compiles without being forwarded, and the default would run in place of
+    [Test]
+    [Arguments("postgres")]
+    [Arguments("sqlite")]
+    public async Task A_connection_that_does_not_open_is_an_error(string provider)
+    {
+        var log = new RecordedLog(LogLevel.Error);
+
+        await using var dataSource =
+            provider == "postgres"
+                ? GoodbPostgres.CreateDataSource(
+                    "Host=127.0.0.1;Port=1;Username=nobody;Password=secret-value",
+                    log.ForPostgreSql()
+                )
+                : GoodbSqlite.CreateDataSource(
+                    $"Data Source={Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "none.sqlite")}",
+                    log.ForSqlite()
+                );
+
+        var thrown = await CaughtAsync(() => dataSource.OpenAsync().AsTask());
+
+        var entry = log.Entries.Single();
+        await Assert.That(entry.Event.Id).IsEqualTo(SqlLogEvents.ConnectionFailed);
+        await Assert.That(entry.Level).IsEqualTo(LogLevel.Error);
+        await Assert.That(entry.Exception).IsSameReferenceAs(thrown);
+        await Assert.That(entry.Exception!.ToString()).DoesNotContain("secret-value");
+    }
+
+    [Test]
+    public async Task A_connection_that_the_caller_gives_up_is_no_error()
+    {
+        await using var scene = await Scene.CreateAsync("postgres");
+
+        await CaughtAsync(() =>
+            scene.DataSource.OpenAsync(new CancellationToken(canceled: true)).AsTask()
+        );
+
+        var entry = scene.Log.Entries.Single();
+        await Assert.That(entry.Event.Id).IsEqualTo(SqlLogEvents.ConnectionCancelled);
+        await Assert.That(entry.Level).IsEqualTo(LogLevel.Debug);
+    }
+
+    // A member with a default compiles in what wraps the port without being forwarded, and the default would run in place of
     // the provider.
     [Test]
-    public async Task The_logged_session_forwards_every_member_of_the_port()
+    [Arguments(typeof(IDataSource))]
+    [Arguments(typeof(IDbSession))]
+    [Arguments(typeof(IParameterWriter))]
+    public async Task No_member_of_a_port_has_a_default(Type port)
     {
-        await using var scene = await Scene.CreateAsync("sqlite");
-        await using var db = await scene.DataSource.OpenAsync();
-
-        var members = db.GetType().GetInterfaceMap(typeof(IDbSession)).TargetMethods;
-
-        await Assert.That(members.Where(x => x.DeclaringType != db.GetType())).IsEmpty();
-
-        var source = scene.DataSource.GetType();
-        var ofSource = source.GetInterfaceMap(typeof(IDataSource)).TargetMethods;
-
-        await Assert.That(ofSource.Where(x => x.DeclaringType != source)).IsEmpty();
+        await Assert.That(port.GetMethods().Where(x => !x.IsAbstract)).IsEmpty();
     }
 
     // What the log puts around a session has to let the values of the session and the check of the policies through (041).
@@ -601,7 +670,7 @@ public sealed class LoggingConformanceTests
     public async Task The_log_keeps_the_tenants_apart(LogLevel level)
     {
         var log = new RecordedLog(level);
-        await using var school = await IsolatedSchool.CreateAsync(log.Options(values: true));
+        await using var school = await IsolatedSchool.CreateAsync(log.ForPostgreSql(values: true));
         await school.SeedAsync();
 
         await using var south = await school.OpenAsync(IsolatedSchool.South);
@@ -616,7 +685,7 @@ public sealed class LoggingConformanceTests
 
         await using var owner = GoodbPostgres.CreateSessionFactory(
             school.OwnerConnection,
-            log.Options()
+            log.ForPostgreSql()
         );
 
         await using var unheld = await owner.OpenSessionAsync(
@@ -636,7 +705,7 @@ public sealed class LoggingConformanceTests
 
         await using var dataSource = GoodbSqlite.CreateDataSource(
             database.ConnectionString,
-            log.Options(values: true)
+            log.ForSqlite(values: true)
         );
 
         await using var holder = new SqliteConnection(database.ConnectionString);
@@ -755,12 +824,14 @@ public sealed class LoggingConformanceTests
         {
             var harness = await ProviderHarness.CreateAsync(provider);
             var log = new RecordedLog(level);
-            var options = log.Options(values);
 
             var dataSource =
                 provider == "postgres"
-                    ? GoodbPostgres.CreateDataSource(harness.ConnectionString, options)
-                    : GoodbSqlite.CreateDataSource(harness.ConnectionString, options);
+                    ? GoodbPostgres.CreateDataSource(
+                        harness.ConnectionString,
+                        log.ForPostgreSql(values)
+                    )
+                    : GoodbSqlite.CreateDataSource(harness.ConnectionString, log.ForSqlite(values));
 
             return new Scene(harness, log, dataSource, new SessionFactory(dataSource));
         }

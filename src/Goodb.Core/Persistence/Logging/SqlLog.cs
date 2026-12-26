@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
 using Microsoft.Extensions.Logging;
@@ -15,4 +16,8 @@ internal sealed class SqlLog(ILogger logger, ISqlDialect dialect, bool withValue
     /// <summary>The entry that the statement will have, started at <paramref name="started"/>.</summary>
     public StatementEntry Entry(PreparedStatement statement, long started) =>
         new(this, statement, new BoundParameters(dialect, withValues), started);
+
+    /// <summary>The milliseconds since <paramref name="started"/>.</summary>
+    public static double Elapsed(long started) =>
+        Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 }

@@ -4,7 +4,6 @@ using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Sessions;
 using Goodb.Core.Migrations;
 using Goodb.Core.Persistence;
-using Microsoft.Data.Sqlite;
 
 namespace Goodb.Provider.Sqlite;
 
@@ -25,36 +24,14 @@ public static class GoodbSqlite
     public static ISessionFactory CreateSessionFactory(string connectionString) =>
         new SessionFactory(CreateDataSource(connectionString));
 
-    /// <summary>Creates a session factory whose connections the program configures.</summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
-    /// <param name="configureConnection">
-    /// Run on each connection that is opened for a session, to register on it the functions that the schema declares.
-    /// </param>
-    /// <returns>A session factory.</returns>
-    public static ISessionFactory CreateSessionFactory(
-        string connectionString,
-        Action<SqliteConnection> configureConnection
-    ) => new SessionFactory(CreateDataSource(connectionString, configureConnection));
-
-    /// <summary>Creates a session factory with options, as for logging the SQL.</summary>
+    /// <summary>Creates a session factory with options, as for logging the SQL or registering functions.</summary>
     /// <param name="connectionString">The SQLite connection string.</param>
     /// <param name="options">The options.</param>
     /// <returns>A session factory.</returns>
     public static ISessionFactory CreateSessionFactory(
         string connectionString,
-        GoodbOptions options
+        SqliteOptions options
     ) => new SessionFactory(CreateDataSource(connectionString, options));
-
-    /// <summary>Creates a session factory with options, whose connections the program configures.</summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
-    /// <param name="configureConnection">Run on each connection that is opened for a session.</param>
-    /// <param name="options">The options.</param>
-    /// <returns>A session factory.</returns>
-    public static ISessionFactory CreateSessionFactory(
-        string connectionString,
-        Action<SqliteConnection> configureConnection,
-        GoodbOptions options
-    ) => new SessionFactory(CreateDataSource(connectionString, configureConnection, options));
 
     /// <summary>
     /// Creates a data source with options. Given to <see cref="EnsureCreatedAsync(IDataSource, CancellationToken)"/>, its
@@ -63,47 +40,12 @@ public static class GoodbSqlite
     /// <param name="connectionString">The SQLite connection string.</param>
     /// <param name="options">The options.</param>
     /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(string connectionString, GoodbOptions options)
-    {
-        // Before the data source is created, which may hold a connection that nothing would close.
-        ArgumentNullException.ThrowIfNull(options);
-
-        return ConfiguredDataSource.Over(CreateDataSource(connectionString), Dialect, options);
-    }
-
-    /// <summary>Creates a data source with options, whose connections the program configures.</summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
-    /// <param name="configureConnection">Run on each connection that is opened.</param>
-    /// <param name="options">The options.</param>
-    /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(
-        string connectionString,
-        Action<SqliteConnection> configureConnection,
-        GoodbOptions options
-    )
-    {
-        ArgumentNullException.ThrowIfNull(options);
-
-        return ConfiguredDataSource.Over(
-            CreateDataSource(connectionString, configureConnection),
+    public static IDataSource CreateDataSource(string connectionString, SqliteOptions options) =>
+        ConfiguredDataSource.Over(
+            () => new SqliteDataSource(connectionString, options.ConfigureConnection),
             Dialect,
             options
         );
-    }
-
-    /// <summary>Creates a data source whose connections the program configures.</summary>
-    /// <param name="connectionString">The SQLite connection string.</param>
-    /// <param name="configureConnection">Run on each connection that is opened.</param>
-    /// <returns>An open-able data source.</returns>
-    public static IDataSource CreateDataSource(
-        string connectionString,
-        Action<SqliteConnection> configureConnection
-    )
-    {
-        ArgumentNullException.ThrowIfNull(configureConnection);
-
-        return new SqliteDataSource(connectionString, configureConnection);
-    }
 
     /// <summary>Creates a SQLite <see cref="IDataSource"/> (keeps a shared in-memory database alive for its lifetime).</summary>
     /// <param name="connectionString">The SQLite connection string.</param>

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Goodb.Provider.PostgreSql;
+using Goodb.Provider.Sqlite;
 using Microsoft.Extensions.Logging;
 
 namespace Goodb.Providers.ConformanceTests;
@@ -30,15 +31,10 @@ internal sealed class RecordedLog(LogLevel minimumLevel = LogLevel.Debug) : ILog
 
     public IReadOnlyList<LoggedEntry> Entries => [.. _entries];
 
-    /// <summary>
-    /// For the tests that run with and without the log: what a session does must not change for it (050). Logged, every
-    /// level is on and the values are written, which puts the whole of the log in the way.
-    /// </summary>
-    public static PostgreSqlOptions OptionsWhen(bool logged) =>
-        logged ? new RecordedLog().Options(values: true) : new PostgreSqlOptions();
+    public PostgreSqlOptions ForPostgreSql(bool values = false) =>
+        new() { LoggerFactory = this, LogParameterValues = values };
 
-    /// <summary>Those of PostgreSQL, which any other provider takes as the ones it shares.</summary>
-    public PostgreSqlOptions Options(bool values = false) =>
+    public SqliteOptions ForSqlite(bool values = false) =>
         new() { LoggerFactory = this, LogParameterValues = values };
 
     public void Clear() => _entries.Clear();
@@ -48,6 +44,17 @@ internal sealed class RecordedLog(LogLevel minimumLevel = LogLevel.Debug) : ILog
     public void AddProvider(ILoggerProvider provider) => throw new NotSupportedException();
 
     public void Dispose() { }
+
+    /// <summary>
+    /// For the tests that run with and without the log: what a session does must not change for it (050). Logged, every
+    /// level is on and the values are written, which puts the whole of the log in the way.
+    /// </summary>
+    public static PostgreSqlOptions PostgreSqlWhen(bool logged) =>
+        logged ? new RecordedLog().ForPostgreSql(values: true) : new PostgreSqlOptions();
+
+    /// <summary>As <see cref="PostgreSqlWhen"/>, for SQLite.</summary>
+    public static SqliteOptions SqliteWhen(bool logged) =>
+        logged ? new RecordedLog().ForSqlite(values: true) : new SqliteOptions();
 
     private sealed class Logger(RecordedLog log, string category) : ILogger
     {

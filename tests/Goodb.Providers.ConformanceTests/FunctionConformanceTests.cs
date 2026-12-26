@@ -308,7 +308,10 @@ public sealed class FunctionConformanceTests
             {
                 return new FunctionDatabase(
                     harness,
-                    GoodbSqlite.CreateSessionFactory(harness.ConnectionString, Register())
+                    GoodbSqlite.CreateSessionFactory(
+                        harness.ConnectionString,
+                        new SqliteOptions { ConfigureConnection = Register() }
+                    )
                 );
             }
 

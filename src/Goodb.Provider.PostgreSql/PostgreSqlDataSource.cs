@@ -8,17 +8,14 @@ namespace Goodb.Provider.PostgreSql;
 /// <param name="dataSource">The data source of the driver.</param>
 /// <param name="namesTimeLimit">Whether the connection string says how long a statement may take.</param>
 /// <param name="ownsDataSource">Whether it is disposed with this one.</param>
-/// <param name="options">What is asked of the role and the policies.</param>
+/// <param name="policies">The check of the policies, one for the data source so that each table is asked about once.</param>
 internal sealed class PostgreSqlDataSource(
     NpgsqlDataSource dataSource,
     bool namesTimeLimit,
     bool ownsDataSource,
-    PostgreSqlOptions options
+    PolicyCheck policies
 ) : IDataSource
 {
-    // Of the data source, so that each table is asked about once.
-    private readonly PolicyCheck _policies = new(options);
-
     public ValueTask<IDbSession> OpenAsync(CancellationToken cancellationToken = default) =>
         OpenAsync([], cancellationToken);
 
@@ -31,7 +28,7 @@ internal sealed class PostgreSqlDataSource(
             .OpenConnectionAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return new PostgreSqlSession(connection, namesTimeLimit, [.. settings], _policies);
+        return new PostgreSqlSession(connection, namesTimeLimit, [.. settings], policies);
     }
 
     public ValueTask DisposeAsync() =>

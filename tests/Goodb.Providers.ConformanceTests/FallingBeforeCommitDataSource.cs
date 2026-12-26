@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Data.Common;
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -20,12 +21,23 @@ internal sealed class FallingBeforeCommitDataSource(
             x => end(database, x)
         );
 
+    public async ValueTask<IDbSession> OpenAsync(
+        IReadOnlyList<SessionSetting> settings,
+        CancellationToken cancellationToken = default
+    ) =>
+        new FallingSession(
+            await database.DataSource.OpenAsync(settings, cancellationToken),
+            x => end(database, x)
+        );
+
     // The database owns the sessions and their source.
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     private sealed class FallingSession(IDbSession session, Func<IDbSession, Task> end) : IDbSession
     {
         public DialectId Dialect => session.Dialect;
+
+        public bool HoldsPolicies => session.HoldsPolicies;
 
         public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
             session.BeginAsync(cancellationToken);

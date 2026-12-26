@@ -88,15 +88,21 @@ internal sealed class ProviderHarness : IAsyncDisposable
     public static async Task<ProviderHarness> CreateAsync(string provider, bool logged)
     {
         var harness = await CreateAsync(provider);
-        var options = RecordedLog.OptionsWhen(logged);
 
         ISessionFactory factory =
             provider == "postgres"
-                ? GoodbPostgres.CreateSessionFactory(harness.ConnectionString, options)
-                : GoodbSqlite.CreateSessionFactory(harness.ConnectionString, options);
+                ? GoodbPostgres.CreateSessionFactory(
+                    harness.ConnectionString,
+                    RecordedLog.PostgreSqlWhen(logged)
+                )
+                : GoodbSqlite.CreateSessionFactory(
+                    harness.ConnectionString,
+                    RecordedLog.SqliteWhen(logged)
+                );
 
         // A database in memory goes with its last connection, so the first factory is disposed after the new one is there.
         await harness.Factory.DisposeAsync();
+
         harness.Factory = factory;
 
         return harness;

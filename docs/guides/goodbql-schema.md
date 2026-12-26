@@ -1181,7 +1181,12 @@ SQLite has no stored functions: the program registers each one on every connecti
 ```csharp
 var sessions = GoodbSqlite.CreateSessionFactory(
     connectionString,
-    connection => connection.CreateFunction("unaccent", (string value) => Unaccent(value), isDeterministic: true));
+    new SqliteOptions
+    {
+        ConfigureConnection = connection =>
+            connection.CreateFunction("unaccent", (string value) => Unaccent(value), isDeterministic: true),
+    }
+);
 ```
 
 The name is the one declared for SQLite, without quotes. The function receives and returns values as SQLite stores them:

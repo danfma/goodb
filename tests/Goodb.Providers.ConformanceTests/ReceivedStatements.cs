@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Abstractions.Querying;
+using Goodb.Abstractions.Sessions;
 
 namespace Goodb.Providers.ConformanceTests;
 
@@ -13,6 +14,11 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
     public async ValueTask<IDbSession> OpenAsync(CancellationToken cancellationToken = default) =>
         new Session(await dataSource.OpenAsync(cancellationToken), _statements);
 
+    public async ValueTask<IDbSession> OpenAsync(
+        IReadOnlyList<SessionSetting> settings,
+        CancellationToken cancellationToken = default
+    ) => new Session(await dataSource.OpenAsync(settings, cancellationToken), _statements);
+
     public ValueTask DisposeAsync() => dataSource.DisposeAsync();
 
     private sealed class Session(IDbSession session, List<PreparedStatement> statements)
@@ -20,8 +26,13 @@ internal sealed class ReceivedStatements(IDataSource dataSource) : IDataSource
     {
         public DialectId Dialect => session.Dialect;
 
+        public bool HoldsPolicies => session.HoldsPolicies;
+
         public ValueTask BeginAsync(CancellationToken cancellationToken = default) =>
             session.BeginAsync(cancellationToken);
+
+        public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) =>
+            session.LockSchemaAsync(cancellationToken);
 
         public ValueTask CommitAsync(CancellationToken cancellationToken = default) =>
             session.CommitAsync(cancellationToken);

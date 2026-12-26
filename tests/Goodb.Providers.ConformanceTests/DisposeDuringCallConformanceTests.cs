@@ -139,10 +139,12 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
     public async Task Caller_that_stops_waiting_leaves_no_connection_behind(bool inTransaction)
     {
         await using var scene = await Scene.CreateAsync(logged);
+
         await using var factory = GoodbPostgres.CreateSessionFactory(
             scene.ConnectionString,
-            RecordedLog.OptionsWhen(logged)
+            RecordedLog.PostgreSqlWhen(logged)
         );
+
         await scene.HoldTableAsync();
         var abandoned = new List<Task>();
 
@@ -312,7 +314,7 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
             connection,
             namesTimeLimit: false,
             [],
-            new PolicyCheck(new PostgreSqlOptions())
+            new PolicyCheck(allowsRoleThatBypasses: false)
         );
 
         await session.BeginAsync();
@@ -442,7 +444,10 @@ public sealed class DisposeDuringCallConformanceTests(bool logged)
             return new Scene(
                 harness,
                 relay,
-                GoodbPostgres.CreateDataSource(connectionString, RecordedLog.OptionsWhen(logged)),
+                GoodbPostgres.CreateDataSource(
+                    connectionString,
+                    RecordedLog.PostgreSqlWhen(logged)
+                ),
                 connectionString,
                 holder
             );

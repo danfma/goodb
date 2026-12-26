@@ -19,6 +19,8 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
 
     public DialectId Dialect => DialectId.Sqlite;
 
+    public bool HoldsPolicies => false;
+
     // Immediate, not deferred: the write lock is taken at the start, where it can be waited for. Two deferred
     // transactions that read and then write block each other in a way no wait solves.
     public async ValueTask BeginAsync(CancellationToken cancellationToken = default)
@@ -45,6 +47,9 @@ internal sealed class SqliteSession(SqliteConnection connection) : IDbSession
             LeaveExclusiveCall();
         }
     }
+
+    // BEGIN IMMEDIATE already lets one transaction write at a time.
+    public ValueTask LockSchemaAsync(CancellationToken cancellationToken = default) => default;
 
     public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
     {

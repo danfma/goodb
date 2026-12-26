@@ -83,10 +83,12 @@ public sealed class CommitInFlightConformanceTests(bool logged)
     {
         await using var harness = await ProviderHarness.CreateAsync("postgres", logged);
         await using var gate = await HoldCommitsAsync(harness, commitFails: false);
+
         await using var dataSource = GoodbPostgres.CreateDataSource(
             harness.ConnectionString,
-            RecordedLog.OptionsWhen(logged)
+            RecordedLog.PostgreSqlWhen(logged)
         );
+
         await using var db = await dataSource.OpenAsync();
         await db.BeginAsync();
         var id = Guid.NewGuid();
@@ -122,7 +124,7 @@ public sealed class CommitInFlightConformanceTests(bool logged)
 
         await using var factory = GoodbPostgres.CreateSessionFactory(
             harness.ConnectionString + ";Maximum Pool Size=1;Timeout=5",
-            RecordedLog.OptionsWhen(logged)
+            RecordedLog.PostgreSqlWhen(logged)
         );
 
         var session = await factory.OpenSessionAsync();

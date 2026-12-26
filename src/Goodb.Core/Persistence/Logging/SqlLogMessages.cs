@@ -126,4 +126,24 @@ internal static partial class SqlLogMessages
         string operation,
         double elapsedMilliseconds
     );
+
+    [LoggerMessage(
+        EventId = SqlLogEvents.ConnectionFailed,
+        EventName = SqlLogEvents.ConnectionFailedName,
+        Level = LogLevel.Error,
+        Message = "A connection failed to open after {ElapsedMilliseconds} ms"
+    )]
+    public static partial void ConnectionFailed(
+        ILogger logger,
+        Exception exception,
+        double elapsedMilliseconds
+    );
+
+    [LoggerMessage(
+        EventId = SqlLogEvents.ConnectionCancelled,
+        EventName = SqlLogEvents.ConnectionCancelledName,
+        Level = LogLevel.Debug,
+        Message = "Cancelled the opening of a connection after {ElapsedMilliseconds} ms"
+    )]
+    public static partial void ConnectionCancelled(ILogger logger, double elapsedMilliseconds);
 }

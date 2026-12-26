@@ -86,7 +86,12 @@ A function on SQLite is one that the program registers on each connection:
 ```csharp
 var sessions = GoodbSqlite.CreateSessionFactory(
     connectionString,
-    connection => connection.CreateFunction("unaccent", (string value) => Unaccent(value), isDeterministic: true));
+    new SqliteOptions
+    {
+        ConfigureConnection = connection =>
+            connection.CreateFunction("unaccent", (string value) => Unaccent(value), isDeterministic: true),
+    }
+);
 ```
 
 It receives and returns values as SQLite stores them ([guide](../../docs/guides/goodbql-schema.md)).

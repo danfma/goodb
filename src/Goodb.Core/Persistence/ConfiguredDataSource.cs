@@ -12,23 +12,25 @@ namespace Goodb.Core.Persistence;
 public static class ConfiguredDataSource
 {
     /// <summary>The data source with what the options ask for around it.</summary>
-    /// <param name="dataSource">The data source of the provider.</param>
+    /// <param name="create">
+    /// Makes the data source of the provider, after the logger was made: when that throws, there is no data source to close.
+    /// </param>
     /// <param name="dialect">The dialect of the provider, whose placeholders the log names.</param>
     /// <param name="options">The options of the application.</param>
     /// <returns>The data source itself when the options ask for nothing.</returns>
     public static IDataSource Over(
-        IDataSource dataSource,
+        Func<IDataSource> create,
         ISqlDialect dialect,
         GoodbOptions options
     )
     {
-        ArgumentNullException.ThrowIfNull(dataSource);
+        ArgumentNullException.ThrowIfNull(create);
         ArgumentNullException.ThrowIfNull(dialect);
         ArgumentNullException.ThrowIfNull(options);
 
         if (options.LoggerFactory is not { } factory)
         {
-            return dataSource;
+            return create();
         }
 
         var log = new SqlLog(
@@ -37,6 +39,6 @@ public static class ConfiguredDataSource
             options.LogParameterValues
         );
 
-        return new LoggedDataSource(dataSource, log);
+        return new LoggedDataSource(create(), log);
     }
 }

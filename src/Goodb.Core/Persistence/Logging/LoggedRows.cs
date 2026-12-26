@@ -43,6 +43,7 @@ internal sealed class LoggedRows<TRow>(
     {
         private int _read;
         private bool _sent;
+        private bool _isReading;
 
         private bool CancelledByCaller =>
             callToken.IsCancellationRequested || enumerationToken.IsCancellationRequested;
@@ -72,7 +73,8 @@ internal sealed class LoggedRows<TRow>(
             {
                 await rows.DisposeAsync().ConfigureAwait(false);
             }
-            catch (Exception exception)
+            // Disposed while a row is read, which a provider may refuse: how the statement ended is for that read to say.
+            catch (Exception exception) when (!_isReading)
             {
                 Failed(exception);
 
@@ -88,6 +90,8 @@ internal sealed class LoggedRows<TRow>(
 
         private async ValueTask<bool> ReadAsync()
         {
+            _isReading = true;
+
             try
             {
                 return await rows.MoveNextAsync().ConfigureAwait(false);
@@ -97,6 +101,10 @@ internal sealed class LoggedRows<TRow>(
                 Failed(exception);
 
                 throw;
+            }
+            finally
+            {
+                _isReading = false;
             }
         }
 

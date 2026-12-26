@@ -1,7 +1,6 @@
 using BenchmarkDotNet.Attributes;
 using Goodb.Abstractions.Sessions;
 using Goodb.Benchmarks.Infrastructure;
-using Goodb.Core.Persistence;
 using Goodb.Provider.Sqlite;
 using Microsoft.Extensions.Logging;
 using GoodbProduct = Goodb.Benchmarks.Schema.Bench.Product;
@@ -52,6 +51,6 @@ public class LoggedReadByKeyBenchmarks : BenchmarkBase
     private ISessionFactory Logged(LogLevel level) =>
         GoodbSqlite.CreateSessionFactory(
             Harness.ConnectionString,
-            new GoodbOptions { LoggerFactory = new SilentLog(level) }
+            new SqliteOptions { LoggerFactory = new SilentLog(level) }
         );
 }

@@ -10,7 +10,8 @@ namespace Goodb.Provider.PostgreSql;
 /// is found to be held: what somebody undoes by hand after that is not seen until the program starts again. What is not
 /// held is asked again, so that a repair is seen.
 /// </summary>
-internal sealed class PolicyCheck(PostgreSqlOptions options)
+/// <param name="allowsRoleThatBypasses">Whether a role that no policy holds is let through.</param>
+internal sealed class PolicyCheck(bool allowsRoleThatBypasses)
 {
     // row_security_active is false for a superuser, a role with BYPASSRLS and, without FORCE, the owner. Permissive
     // policies are joined with OR, so another one that applies to the role would widen what Goodb's allows.
@@ -104,7 +105,7 @@ internal sealed class PolicyCheck(PostgreSqlOptions options)
             );
         }
 
-        if (!reader.GetBoolean(2) && !options.DangerouslyAllowRoleThatBypassesPolicies)
+        if (!reader.GetBoolean(2) && !allowsRoleThatBypasses)
         {
             throw new InvalidOperationException(
                 $"The role '{role}' is not held by the policy of {table.Table}: a superuser, a role with BYPASSRLS "

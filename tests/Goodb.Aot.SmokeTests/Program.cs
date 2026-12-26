@@ -14,7 +14,6 @@ using System.Threading.Tasks;
 using Goodb.Abstractions.Sessions;
 using Goodb.Aot.SmokeTests;
 using Goodb.Aot.SmokeTests.Schema.Smoke;
-using Goodb.Core.Persistence;
 using Goodb.Provider.PostgreSql;
 using Goodb.Provider.Sqlite;
 
@@ -24,7 +23,6 @@ const string LocalDatabase =
 // Every statement of the two providers is logged, values included (050), so that the publish analyzes that path and the run
 // goes through it.
 var log = new CountingLog();
-var logged = new PostgreSqlOptions { LoggerFactory = log, LogParameterValues = true };
 
 var requiredDatabase = Environment.GetEnvironmentVariable("DATABASE_URL");
 var connectionString = requiredDatabase ?? LocalDatabase;
@@ -33,7 +31,10 @@ try
 {
     await GoodbPostgres.EnsureCreatedAsync(connectionString);
 
-    await using var factory = GoodbPostgres.CreateSessionFactory(connectionString, logged);
+    await using var factory = GoodbPostgres.CreateSessionFactory(
+        connectionString,
+        new PostgreSqlOptions { LoggerFactory = log, LogParameterValues = true }
+    );
 
     if (!await ReadsAsExpected("PostgreSQL", factory))
     {
@@ -54,8 +55,13 @@ const string sqliteConnectionString = "Data Source=smoke_aot;Mode=Memory;Cache=S
 await using (
     var sqliteFactory = GoodbSqlite.CreateSessionFactory(
         sqliteConnectionString,
-        connection => connection.CreateFunction("goodb_absolute", (int value) => Math.Abs(value)),
-        logged
+        new SqliteOptions
+        {
+            LoggerFactory = log,
+            LogParameterValues = true,
+            ConfigureConnection = connection =>
+                connection.CreateFunction("goodb_absolute", (int value) => Math.Abs(value)),
+        }
     )
 )
 {
