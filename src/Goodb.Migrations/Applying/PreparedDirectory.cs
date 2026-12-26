@@ -42,9 +42,6 @@ internal sealed class PreparedDirectory : IMigrationSource
     /// <summary>Every migration of the directory, as what runs, in the order of the files.</summary>
     public MigrationSequence Sequence => MigrationSequence.Of(InFileOrder.Migrations);
 
-    public static PreparedDirectory Of(ReadableDirectory directory, IMigrationDatabase database) =>
-        new(directory, database);
-
     /// <summary>
     /// Replays these migrations of the directory in this order, which is that of a database when it got them in
     /// another one than the files have. Nothing runs when the replay is refused.
@@ -96,4 +93,7 @@ internal sealed class PreparedDirectory : IMigrationSource
                 read.FileName.Label,
                 translated.Problem
             );
+
+    public static PreparedDirectory Of(ReadableDirectory directory, IMigrationDatabase database) =>
+        new(directory, database);
 }

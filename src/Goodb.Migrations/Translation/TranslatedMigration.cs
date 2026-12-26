@@ -7,6 +7,11 @@ namespace Goodb.Migrations.Translation;
 /// The changes that go to the database together, with the tables as they were before them and as they are after them: a
 /// database that rebuilds a table needs the whole of it.
 /// </summary>
+/// <remarks>
+/// A <c>declare</c> is the exception to a chain of states: the unit of what it states as dropped holds the whole of its
+/// transition, and each of its <c>sql</c> blocks holds the tables before it on both sides, since what the SQL of a person
+/// leaves halfway is not known.
+/// </remarks>
 /// <param name="Changes">What runs, in order; none for a statement that changes the model alone.</param>
 /// <param name="Before">The tables before them.</param>
 /// <param name="After">The tables after them.</param>

@@ -18,7 +18,7 @@ internal sealed record DirectoryReading(
 
 /// <summary>
 /// The migrations of a directory, read, which replay into a schema. It says nothing of any database: see
-/// <see cref="Applying.PreparedDirectory"/> for what runs on one.
+/// what prepares it for a database for what runs on one.
 /// </summary>
 internal sealed class ReadableDirectory
 {
@@ -50,6 +50,10 @@ internal sealed class ReadableDirectory
     /// <summary>Whether a <c>todo</c> is left, while which nothing runs or is recorded.</summary>
     public bool IsUndecided { get; }
 
+    /// <summary>Replays these migrations of the directory in this order.</summary>
+    public ReplayResult Replay(IReadOnlyList<ReadMigration> order) =>
+        MigrationReplay.Run([.. order.Select(x => x.File)], Convention);
+
     /// <summary>Reads the migrations and the lock of a directory on disk.</summary>
     public static DirectoryReading Read(string directory) =>
         From(new MigrationDirectory(directory).Read());
@@ -62,8 +66,4 @@ internal sealed class ReadableDirectory
             ? new DirectoryReading(null, replayed.Diagnostics)
             : new DirectoryReading(new ReadableDirectory(given, replayed), replayed.Diagnostics);
     }
-
-    /// <summary>Replays these migrations of the directory in this order.</summary>
-    public ReplayResult Replay(IReadOnlyList<ReadMigration> order) =>
-        MigrationReplay.Run([.. order.Select(x => x.File)], Convention);
 }
