@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Changes;
 using Goodb.Provider.PostgreSql;
 using Npgsql;
@@ -62,7 +63,9 @@ public sealed class MigrationSafetyConformanceTests
             Migration(1, "module", new CreateSchema(role)),
             Double(2),
         ]);
-        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
+        var script = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
+            .Script!;
 
         await database.RunWithPsqlAsync(script, role);
         await database.RunWithPsqlAsync(script, role);
@@ -177,7 +180,13 @@ public sealed class MigrationSafetyConformanceTests
     {
         await using var database = await CreateAsync();
         var migrations = await DirtyingAsync(database, withoutTransaction);
-        var script = MigrationScript.Write(MigrationSequence.Of(migrations), ToolVersion).Script!;
+        var script = MigrationScript
+            .Write(
+                PostgreSqlMigrationDatabase.Instance,
+                MigrationSequence.Of(migrations),
+                ToolVersion
+            )
+            .Script!;
 
         var errors = await database.RunWithPsqlAsync(script);
 
@@ -224,7 +233,9 @@ public sealed class MigrationSafetyConformanceTests
             Migration(2, "insert", Sql("INSERT INTO app.owner VALUES (1)")),
         ]);
 
-        var script = MigrationScript.Write(sequence, ToolVersion, from: 2).Script!;
+        var script = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2)
+            .Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(script, role)).IsEqualTo(string.Empty);
         await Assert
@@ -243,7 +254,13 @@ public sealed class MigrationSafetyConformanceTests
         );
 
         var report = await database.ApplyAsync(Initial());
-        var script = MigrationScript.Write(MigrationSequence.Of([Initial()]), ToolVersion).Script!;
+        var script = MigrationScript
+            .Write(
+                PostgreSqlMigrationDatabase.Instance,
+                MigrationSequence.Of([Initial()]),
+                ToolVersion
+            )
+            .Script!;
         var errors = await database.RunWithPsqlAsync(script);
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM246");
@@ -280,7 +297,11 @@ public sealed class MigrationSafetyConformanceTests
         ];
 
         var report = await database.ApplyAsync(migrations);
-        var script = MigrationScript.Write(MigrationSequence.Of(migrations), ToolVersion);
+        var script = MigrationScript.Write(
+            PostgreSqlMigrationDatabase.Instance,
+            MigrationSequence.Of(migrations),
+            ToolVersion
+        );
 
         await Assert.That(report.Refusal!.Code).IsEqualTo("ORM236");
         await Assert.That(report.Refusal.Message).Contains("0002_clash.goqm(2)");
@@ -296,15 +317,23 @@ public sealed class MigrationSafetyConformanceTests
         await database.ApplyAsync(Initial());
         var migration = Migration(1, "create", Sql("SELECT 1"));
 
-        var report = await new MigrationApplier(database.DataSource, ToolVersion, other).ApplyAsync(
-            MigrationSequence.Of([migration])
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            ToolVersion,
+            other
+        ).ApplyAsync(MigrationSequence.Of([migration]));
 
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Applied).IsEquivalentTo(["0001_create"]);
 
         var script = MigrationScript
-            .Write(MigrationSequence.Of([migration]), ToolVersion, historySchema: other)
+            .Write(
+                PostgreSqlMigrationDatabase.Instance,
+                MigrationSequence.Of([migration]),
+                ToolVersion,
+                historySchema: other
+            )
             .Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(script)).Contains("duplicate key value");
@@ -328,7 +357,9 @@ public sealed class MigrationSafetyConformanceTests
         );
 
         var sequence = MigrationSequence.Of([first, index]);
-        var script = MigrationScript.Write(sequence, ToolVersion, from: 2).Script!;
+        var script = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2)
+            .Script!;
         await using var writer = await database.DataSource.OpenAsync();
         await writer.BeginAsync();
         await writer.ExecuteAsync(new("INSERT INTO app.item VALUES (1, 1)"));
@@ -398,9 +429,11 @@ public sealed class MigrationSafetyConformanceTests
     {
         await using var dataSource = GoodbPostgres.CreateDataSource(connectionString);
 
-        return await new MigrationApplier(dataSource, ToolVersion).ApplyAsync(
-            MigrationSequence.Of(migrations)
-        );
+        return await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            dataSource,
+            ToolVersion
+        ).ApplyAsync(MigrationSequence.Of(migrations));
     }
 
     // A migration that leaves in its session all that a session holds, and one that writes down what it finds.

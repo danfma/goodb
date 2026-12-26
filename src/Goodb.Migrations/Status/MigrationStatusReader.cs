@@ -14,6 +14,7 @@ namespace Goodb.Migrations.Status;
 /// </summary>
 internal sealed class MigrationStatusReader(
     TranslatedDirectory directory,
+    IMigrationDatabase database,
     HistorySchema? historySchema = null
 )
 {
@@ -52,8 +53,8 @@ internal sealed class MigrationStatusReader(
             .OpenAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        var reading = await HistoryTable
-            .Of(session, _historySchema)
+        var reading = await database
+            .HistoryOf(session, _historySchema)
             .ReadAsync(session, cancellationToken)
             .ConfigureAwait(false);
 

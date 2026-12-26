@@ -1,12 +1,12 @@
 using Goodb.Migrations.Changes.PostgreSql;
 
-namespace Goodb.Migrations.Applying;
+namespace Goodb.Migrations.Applying.PostgreSql;
 
 /// <summary>
 /// Makes of a session one that has run nothing, as each migration is to find it. It is <c>DISCARD ALL</c> without the
 /// release of the advisory locks, which would give up the lock of the run. The statements that a driver prepared stay.
 /// </summary>
-internal static class SessionReset
+internal static class PostgreSqlSessionReset
 {
     public static IReadOnlyList<string> Statements { get; } =
     [

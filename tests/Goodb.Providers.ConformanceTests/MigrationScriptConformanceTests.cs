@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Changes;
 using TUnit.Assertions;
 using TUnit.Assertions.Extensions;
@@ -23,7 +24,9 @@ public sealed class MigrationScriptConformanceTests
         await using var applied = await CreateAsync();
         var sequence = Sequence();
 
-        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
+        var script = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
+            .Script!;
 
         await Assert.That(await scripted.RunWithPsqlAsync(script)).IsEqualTo(string.Empty);
         await applied.ApplyAsync([.. sequence.Migrations]);
@@ -51,7 +54,9 @@ public sealed class MigrationScriptConformanceTests
         await database.ApplyAsync(sequence.Migrations[0]);
 
         // The third, without the second.
-        var script = MigrationScript.Write(sequence, ToolVersion, from: 3).Script!;
+        var script = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 3)
+            .Script!;
         var errors = await database.RunWithPsqlAsync(script);
 
         await Assert.That(errors).Contains("fill has to be applied first");
@@ -61,7 +66,9 @@ public sealed class MigrationScriptConformanceTests
             .That(await database.RowsAsync("SELECT coalesce(to_regclass('app.third')::text, '')"))
             .IsEquivalentTo([""]);
 
-        var rest = MigrationScript.Write(sequence, ToolVersion, from: 2, to: 2).Script!;
+        var rest = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, from: 2, to: 2)
+            .Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(rest)).DoesNotContain("ERROR");
         await Assert.That(await database.RunWithPsqlAsync(script)).DoesNotContain("ERROR");
@@ -76,14 +83,33 @@ public sealed class MigrationScriptConformanceTests
             Migration(2, "drop_a", new DropColumn(Item, "a")),
         ]);
 
-        var refused = MigrationScript.Write(sequence, ToolVersion);
+        var refused = MigrationScript.Write(
+            PostgreSqlMigrationDatabase.Instance,
+            sequence,
+            ToolVersion
+        );
 
         await Assert.That(refused.Script).IsNull();
         await Assert.That(refused.Refusal!.Code).IsEqualTo("ORM245");
-        await Assert.That(MigrationScript.Write(sequence, ToolVersion, to: 1).Refusal).IsNull();
+        await Assert
+            .That(
+                MigrationScript
+                    .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion, to: 1)
+                    .Refusal
+            )
+            .IsNull();
 
         await Assert
-            .That(MigrationScript.Write(sequence, ToolVersion, allowDestructive: true).Script)
+            .That(
+                MigrationScript
+                    .Write(
+                        PostgreSqlMigrationDatabase.Instance,
+                        sequence,
+                        ToolVersion,
+                        allowDestructive: true
+                    )
+                    .Script
+            )
             .Contains("DROP COLUMN \"a\";");
     }
 
@@ -103,7 +129,9 @@ public sealed class MigrationScriptConformanceTests
             ),
         ]);
 
-        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
+        var script = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
+            .Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(script)).IsEqualTo(string.Empty);
 
@@ -124,7 +152,9 @@ public sealed class MigrationScriptConformanceTests
             Prepared(2, "path", "path", withoutTransaction: true, Sql("SET search_path TO app")),
         ]);
 
-        var script = MigrationScript.Write(sequence, ToolVersion).Script!;
+        var script = MigrationScript
+            .Write(PostgreSqlMigrationDatabase.Instance, sequence, ToolVersion)
+            .Script!;
 
         await Assert.That(await database.RunWithPsqlAsync(script)).IsEqualTo(string.Empty);
 

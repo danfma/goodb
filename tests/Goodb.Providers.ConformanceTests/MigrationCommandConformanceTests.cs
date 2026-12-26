@@ -1,5 +1,6 @@
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Recording;
 using Goodb.Migrations.Status;
 using Goodb.Migrations.Translation;
@@ -32,7 +33,11 @@ public sealed class MigrationCommandConformanceTests
     public async Task An_order_of_a_database_that_does_not_replay_runs_nothing()
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        var applier = new MigrationApplier(database.DataSource, "1");
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
 
         await applier.ApplyAsync(
             Directory(("base", Base), ("add_x", "alter entity app.C { add y: Int?; }"))
@@ -51,7 +56,10 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That(report.Refusal!.Message).Contains("add_x before free_y");
         await Assert.That(report.Applied).IsEmpty();
 
-        var status = await new MigrationStatusReader(rebased).ReadAsync(database.DataSource, null);
+        var status = await new MigrationStatusReader(
+            rebased,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, null);
 
         await Assert.That(status.Standing).IsEqualTo(Standing.Pending | Standing.Diverged);
         await Assert.That(status.Divergences[0].Code).IsEqualTo("ORM242");
@@ -61,7 +69,11 @@ public sealed class MigrationCommandConformanceTests
     public async Task Sql_that_runs_in_another_order_than_the_files_is_warned_about()
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        var applier = new MigrationApplier(database.DataSource, "1");
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
         await applier.ApplyAsync(Directory(("base", Base), ("add_b", AddB)));
 
         var rebased = Directory(("base", Base), ("add_a", $"{AddA}\n{Run}"), ("add_b", AddB));
@@ -87,12 +99,20 @@ public sealed class MigrationCommandConformanceTests
             )
         );
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory);
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM243");
         await Assert.That(report.Applied).IsEquivalentTo(["0001_base"]);
         await Assert
-            .That(MigrationScript.Write(directory.Sequence, "1").Refusal?.Code)
+            .That(
+                MigrationScript
+                    .Write(PostgreSqlMigrationDatabase.Instance, directory.Sequence, "1")
+                    .Refusal?.Code
+            )
             .IsEqualTo("ORM243");
     }
 
@@ -102,7 +122,11 @@ public sealed class MigrationCommandConformanceTests
         await using var database = await AppliedDatabase.CreateAsync();
         var directory = Directory(("base", Base), ("other", "sql(sqlite) { SELECT 1 }"));
 
-        var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory);
 
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Warnings).Count().IsEqualTo(1);
@@ -112,7 +136,10 @@ public sealed class MigrationCommandConformanceTests
     public async Task Status_creates_nothing_and_tells_what_is_pending()
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        var reader = new MigrationStatusReader(Directory(("base", Base), ("add_a", AddA)));
+        var reader = new MigrationStatusReader(
+            Directory(("base", Base), ("add_a", AddA)),
+            PostgreSqlMigrationDatabase.Instance
+        );
 
         var status = await reader.ReadAsync(database.DataSource, null);
 
@@ -130,15 +157,18 @@ public sealed class MigrationCommandConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
         var directory = Directory(("base", Base));
-        await new MigrationApplier(database.DataSource, "1").ApplyAsync(directory);
-        await using var held = await DatabaseLock.TakeAsync(database.DataSource, default);
+        await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory);
+        await using var held = await PostgreSqlRunLock.TakeAsync(database.DataSource, default);
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
-        var status = await new MigrationStatusReader(directory).ReadAsync(
-            database.DataSource,
-            null,
-            limit.Token
-        );
+        var status = await new MigrationStatusReader(
+            directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, null, limit.Token);
 
         await Assert.That(status.Standing).IsEqualTo(Standing.UpToDate);
     }
@@ -147,7 +177,11 @@ public sealed class MigrationCommandConformanceTests
     public async Task Status_tells_each_of_what_holds()
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        await new MigrationApplier(database.DataSource, "1").ApplyAsync(Directory(("base", Base)));
+        await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(Directory(("base", Base)));
 
         // The applied file was changed, one more is pending, and the project has neither change.
         var changed = Directory(
@@ -156,10 +190,10 @@ public sealed class MigrationCommandConformanceTests
             ("keep_x", "alter entity app.C { keep x; }")
         );
 
-        var status = await new MigrationStatusReader(changed).ReadAsync(
-            database.DataSource,
-            ProjectOf(Schema)
-        );
+        var status = await new MigrationStatusReader(
+            changed,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, ProjectOf(Schema));
 
         await Assert
             .That(status.Standing)
@@ -175,10 +209,10 @@ public sealed class MigrationCommandConformanceTests
     [Test]
     public async Task A_project_with_the_schema_of_the_files_has_no_drift()
     {
-        var status = await new MigrationStatusReader(Directory(("base", Base))).ReadAsync(
-            null,
-            ProjectOf(Schema)
-        );
+        var status = await new MigrationStatusReader(
+            Directory(("base", Base)),
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(null, ProjectOf(Schema));
 
         await Assert.That(string.Join('\n', status.Drift)).IsEqualTo(string.Empty);
         await Assert.That(status.IsDriftLookedAt).IsTrue();
@@ -193,10 +227,10 @@ public sealed class MigrationCommandConformanceTests
             "module app; @table(\"c\") entity C { @primary id: Int; x: Int?; }"
         );
 
-        var status = await new MigrationStatusReader(Directory(("base", Base))).ReadAsync(
-            null,
-            project
-        );
+        var status = await new MigrationStatusReader(
+            Directory(("base", Base)),
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(null, project);
 
         await Assert.That(status.Standing).IsEqualTo(Standing.Drift);
         await Assert.That(string.Join('\n', status.Drift)).Contains("alter @table(\"c\")");
@@ -212,7 +246,12 @@ public sealed class MigrationCommandConformanceTests
         );
 
         await using var source = GoodbPostgres.CreateDataSource(created.ConnectionString);
-        var recorder = new MigrationRecorder(directory, source, "1");
+        var recorder = new MigrationRecorder(
+            directory,
+            PostgreSqlMigrationDatabase.Instance,
+            source,
+            "1"
+        );
 
         var report = await recorder.BaselineAsync();
 
@@ -220,7 +259,11 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That(report.Migrations).IsEquivalentTo(["0001_base"]);
         await Assert.That((await recorder.BaselineAsync()).Refusal?.Code).IsEqualTo("ORM250");
 
-        var applied = await new MigrationApplier(source, "1").ApplyAsync(directory);
+        var applied = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            source,
+            "1"
+        ).ApplyAsync(directory);
 
         await Assert.That(applied.Applied).IsEquivalentTo(["0002_add_a"]);
     }
@@ -236,7 +279,12 @@ public sealed class MigrationCommandConformanceTests
 
         await using var source = GoodbPostgres.CreateDataSource(created.ConnectionString);
 
-        var report = await new MigrationRecorder(directory, source, "1").BaselineAsync(through: 2);
+        var report = await new MigrationRecorder(
+            directory,
+            PostgreSqlMigrationDatabase.Instance,
+            source,
+            "1"
+        ).BaselineAsync(through: 2);
 
         await Assert.That(report.Refusal?.Code).IsEqualTo("ORM250");
         await Assert.That(report.Refusal!.Message).Contains("column \"a\" of \"app\".\"c\"");
@@ -251,8 +299,13 @@ public sealed class MigrationCommandConformanceTests
     {
         await using var database = await AppliedDatabase.CreateAsync();
         var directory = Directory(("base", Base), ("add_a", AddA));
-        var recorder = new MigrationRecorder(directory, database.DataSource, "1");
-        var reader = new MigrationStatusReader(directory);
+        var recorder = new MigrationRecorder(
+            directory,
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
+        var reader = new MigrationStatusReader(directory, PostgreSqlMigrationDatabase.Instance);
 
         await Assert.That((await recorder.MarkAppliedAsync("1")).Refusal).IsNull();
         await Assert
@@ -268,7 +321,12 @@ public sealed class MigrationCommandConformanceTests
         // A record whose file is gone is forgotten by its name.
         await recorder.MarkAppliedAsync("add_a");
 
-        var without = new MigrationRecorder(Directory(("base", Base)), database.DataSource, "1");
+        var without = new MigrationRecorder(
+            Directory(("base", Base)),
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
 
         await Assert.That((await without.ForgetAsync("add_a")).Refusal).IsNull();
     }
@@ -284,17 +342,20 @@ public sealed class MigrationCommandConformanceTests
 
         var directory = reading.Directory!;
 
-        var status = await new MigrationStatusReader(directory).ReadAsync(
-            database.DataSource,
-            ProjectOf(Schema)
-        );
+        var status = await new MigrationStatusReader(
+            directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, ProjectOf(Schema));
 
-        var applied = await new MigrationApplier(database.DataSource, "1").ApplyAsync(
-            directory.Sequence
-        );
+        var applied = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        ).ApplyAsync(directory.Sequence);
 
         var marked = await new MigrationRecorder(
             directory,
+            PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1"
         ).MarkAppliedAsync("1");
@@ -307,7 +368,11 @@ public sealed class MigrationCommandConformanceTests
         await Assert.That(marked.Refusal?.Code).IsEqualTo("ORM237");
 
         await Assert
-            .That(MigrationScript.Write(directory.Sequence, "1").Refusal?.Code)
+            .That(
+                MigrationScript
+                    .Write(PostgreSqlMigrationDatabase.Instance, directory.Sequence, "1")
+                    .Refusal?.Code
+            )
             .IsEqualTo("ORM237");
     }
 
@@ -315,7 +380,11 @@ public sealed class MigrationCommandConformanceTests
     public async Task A_todo_is_not_told_as_an_order_that_the_database_cannot_have()
     {
         await using var database = await AppliedDatabase.CreateAsync();
-        var applier = new MigrationApplier(database.DataSource, "1");
+        var applier = new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            "1"
+        );
 
         await applier.ApplyAsync(Directory(("base", Base), ("add_b", AddB)).Sequence);
 
@@ -327,10 +396,10 @@ public sealed class MigrationCommandConformanceTests
             ("undecided", "alter entity app.C { add d: Int = todo; }")
         );
 
-        var status = await new MigrationStatusReader(directory).ReadAsync(
-            database.DataSource,
-            null
-        );
+        var status = await new MigrationStatusReader(
+            directory,
+            PostgreSqlMigrationDatabase.Instance
+        ).ReadAsync(database.DataSource, null);
         var applied = await applier.ApplyAsync(directory.Sequence);
 
         await Assert.That(status.Divergences).IsEmpty();
@@ -344,6 +413,7 @@ public sealed class MigrationCommandConformanceTests
 
         var recorder = new MigrationRecorder(
             Directory(("base", Base)),
+            PostgreSqlMigrationDatabase.Instance,
             database.DataSource,
             "1",
             HistorySchema.From("app")
@@ -380,7 +450,11 @@ public sealed class MigrationCommandConformanceTests
             }
 
             var read = TranslatedDirectory.Read(directory.FullName).Directory!;
-            var report = await new MigrationApplier(database.DataSource, "1").ApplyAsync(read);
+            var report = await new MigrationApplier(
+                PostgreSqlMigrationDatabase.Instance,
+                database.DataSource,
+                "1"
+            ).ApplyAsync(read);
 
             await Assert.That(report.Refusal).IsNull();
             await Assert.That(report.Applied).Count().IsEqualTo(1);

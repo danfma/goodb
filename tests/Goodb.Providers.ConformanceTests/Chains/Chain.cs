@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Goodb.Abstractions.Migrations;
 using Goodb.Abstractions.Providers;
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Authoring;
 using Goodb.Migrations.Authoring.Comparison;
 using Goodb.Migrations.Authoring.Files;
@@ -123,10 +124,11 @@ internal sealed partial class Chain : IDisposable
             return Failed($"not read: {problems}");
         }
 
-        var report = await new MigrationApplier(source, "1").ApplyAsync(
-            directory.Sequence,
-            allowDestructive: true
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            source,
+            "1"
+        ).ApplyAsync(directory.Sequence, allowDestructive: true);
 
         if (report.Refusal is { } refusal)
         {

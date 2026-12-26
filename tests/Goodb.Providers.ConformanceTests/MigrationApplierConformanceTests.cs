@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Changes;
 using Goodb.SourceGeneration.Migrations.Files;
 using Npgsql;
@@ -32,10 +33,11 @@ public sealed class MigrationApplierConformanceTests
         var second = Migration(2, "fill", Sql("INSERT INTO app.item VALUES (1, 2);"));
         var applied = new List<string>();
 
-        var report = await new MigrationApplier(database.DataSource, ToolVersion).ApplyAsync(
-            MigrationSequence.Of([first, second]),
-            onApplied: applied.Add
-        );
+        var report = await new MigrationApplier(
+            PostgreSqlMigrationDatabase.Instance,
+            database.DataSource,
+            ToolVersion
+        ).ApplyAsync(MigrationSequence.Of([first, second]), onApplied: applied.Add);
 
         await Assert.That(report.Refusal).IsNull();
         await Assert.That(report.Applied).IsEquivalentTo(["0001_create", "0002_fill"]);
@@ -71,7 +73,7 @@ public sealed class MigrationApplierConformanceTests
         await holder.BeginAsync();
         await holder.LockSchemaAsync();
         await using var session = await database.DataSource.OpenAsync();
-        var history = HistoryTable.Of(session, HistorySchema.Default);
+        var history = PostgreSqlHistoryTable.Of(session, HistorySchema.Default);
 
         var none = await history.ReadAsync(session, CancellationToken.None);
 
@@ -85,7 +87,7 @@ public sealed class MigrationApplierConformanceTests
     {
         await using var database = await CreateAsync();
         await using var session = await database.DataSource.OpenAsync();
-        var history = HistoryTable.Of(session, HistorySchema.Default);
+        var history = PostgreSqlHistoryTable.Of(session, HistorySchema.Default);
         await history.CreateIfMissingAsync(session, CancellationToken.None);
         var migration = Initial();
 

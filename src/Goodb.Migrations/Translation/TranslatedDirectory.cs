@@ -1,4 +1,5 @@
 using Goodb.Migrations.Applying;
+using Goodb.Migrations.Applying.PostgreSql;
 using Goodb.Migrations.Files;
 using Goodb.SourceGeneration.Diagnostics;
 using Goodb.SourceGeneration.Emit;
@@ -131,6 +132,7 @@ internal sealed class TranslatedDirectory : IMigrationSource
             read.FileName,
             read.Hash,
             translated.Changes,
+            PostgreSqlChangeWriter.Instance,
             read.File.WithoutTransaction,
             unwritable,
             [
