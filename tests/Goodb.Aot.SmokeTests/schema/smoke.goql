@@ -449,6 +449,10 @@ mutation lend(id: Int, tenant: Int, locker: Locker) {
   insert Loan l { l.id = id, l.tenant = tenant, l.locker = locker }
 }
 
+mutation move_loan(id: Int, locker: Locker) {
+  update Loan l where l.id == id set { l.locker = locker }
+}
+
 mutation reserve(id: Int, tenant: Int) { insert Loan l { l.id = id, l.tenant = tenant } }
 
 query loan_by_id(id: Int) {

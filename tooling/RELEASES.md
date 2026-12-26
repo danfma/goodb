@@ -27,6 +27,13 @@
 
 - Tree-sitter: `shape_field` of a nested shape takes an `into_clause`. TextMate highlights it. The Zed extension pins it.
 
+### Language — a key of another owner is an error (040, breaking)
+
+- A key written to a reference that shares members (`student: Student(tenant_id: tenant_id)`) has to have the values that
+  the row holds for them. One that differs throws `SharedPartMismatchException` and writes no row. It was ignored, and
+  the row could point at another row of its own owner with the same rest of the key.
+- The provider packages and `Goodb.Abstractions` have to be of the same version as the generator.
+
 ### Language — annotations after the type, and `.goml` (038, breaking)
 
 - A member, a `scalar` and a `module` take their annotations after their type or name: `id: Uuid @primary;`,

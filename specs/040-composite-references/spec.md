@@ -117,7 +117,18 @@ another tenant.
   a reference to the same entity. A part that is optional is not shared.
 - `Student(tenant_id: tenant_id)?`: only the columns of the reference are optional. With them null there is no reference,
   and the shared columns are read as null through it (`CASE WHEN own IS NOT NULL`).
-- `e.student = p` writes only the columns of the reference. The shared parts of a key parameter are not used.
+- `e.student = p` writes only the columns of the reference, and every shared part of the key has to be what the row
+  holds once it is written. One that differs throws `SharedPartMismatchException`
+  (`Goodb.Abstractions.Sessions`), which names the entity, the reference and the member and no value, and no row is
+  written: not by an `insert`, an `update` of several rows or the `update` of a conflict, inside a transaction or out of
+  one. This holds for a parameter, a `with` binding and a key copied from another reference. The one of an optional
+  reference that is missing is not compared, nor is a key copied from a reference that shares the same member.
+  - When the caller gives the part and the member (parameters, literals, the key of a binding), C# compares them before
+    the statement, as the database would hold them (a date and time to the microsecond).
+  - Otherwise the statement compares them, in one round trip: PostgreSQL fails on a text that is no boolean, SQLite in a
+    function of the provider, and each provider recognizes its failure.
+  - A key of one member holds no shared part, so nothing is compared when it is given alone; the foreign key still holds
+    the row to its owner's values.
 - Every join, navigation, collection, shape, order and comparison uses all the pairs. `owner:` and the other options of a
   collection are unchanged.
 - A collection option written on a reference whose target has no member of that name stays `ORM300`.

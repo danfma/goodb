@@ -106,7 +106,12 @@ static async Task<bool> ReadsAsExpected(string provider, ISessionFactory factory
         && Matches(provider, "basket", await Basket(session), "next:4 2,3,1,4 100/9.5 b c")
         && Matches(provider, "into", await IntoTargets(session), "True/1/True b,a/9.5 7/back -")
         && Matches(provider, "seats", await Seats(session), "2/10:00Utc 1:1,2 1/1,2 none")
-        && Matches(provider, "loans", await Loans(session), "mine none")
+        && Matches(
+            provider,
+            "loans",
+            await Loans(session),
+            "mine none smoke.Loan.locker.tenant smoke.Loan.locker.tenant"
+        )
         && Matches(provider, "stickers", await Stickers(session), "a,b/1.50/10:00Utc/1 a,b/1")
         && Matches(
             provider,
@@ -393,6 +398,19 @@ static async Task<string> Loans(ISession session)
         read.Append(loan.Locker?.Label ?? "none");
     }
 
+    // A locker of another tenant: C# finds it for the insert, and the statement for the update.
+    read.Append(' ')
+        .Append(
+            await Mismatch(async () =>
+                await session.Lend(lent + 1, tenant, new LockerKey(tenant + 1, 7))
+            )
+        );
+
+    read.Append(' ')
+        .Append(
+            await Mismatch(async () => await session.MoveLoan(lent, new LockerKey(tenant + 1, 7)))
+        );
+
     return read.ToString();
 }
 
@@ -440,6 +458,20 @@ static async Task<string> IntoTargets(ISession session)
     }
 
     return read.ToString();
+}
+
+static async Task<string> Mismatch(Func<Task> write)
+{
+    try
+    {
+        await write();
+
+        return "accepted";
+    }
+    catch (SharedPartMismatchException x)
+    {
+        return $"{x.Entity}.{x.Reference}.{x.Member}";
+    }
 }
 
 // A list in its order, by a Decimal, and maps of a text key, a value key and a date key.

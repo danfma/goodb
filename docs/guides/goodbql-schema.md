@@ -815,6 +815,8 @@ includes the tenant stops a row from pointing at a row of another tenant.
   columns of the reference are optional. With them null there is no reference, whatever the shared member holds: what is
   read of it is null, and `is null` is true.
 - A name that the target does not have is `ORM350`.
+- **Writing.** A key given to such a reference has to have the shared values of the row, or the write fails and writes
+  nothing: see [a key of another owner](queries-and-mutations.md#a-key-of-another-owner).
 
 Every join, navigation, collection, shape and comparison uses all the pairs. What a query or a mutation does with such a
 reference is in [references that share members](queries-and-mutations.md#references-that-share-members).
