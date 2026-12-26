@@ -35,3 +35,9 @@ create entity HalfWritten {
 # ^ property
 #         ^ type.builtin
 }
+
+create entity postgres { sqlite: Int @postgres::primary; }
+# <- keyword
+#                                    ^ attribute
+#                                     ^ constant.builtin
+#                                               ^ attribute

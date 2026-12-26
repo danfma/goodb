@@ -180,3 +180,11 @@ entity Draft {
 # ^ variable.other.property
 #       ^ storage.type
 }
+
+entity postgres { sqlite: Int @postgres::primary; }
+# <- keyword.control
+#      ^ entity.name.type
+#                 ^ variable.other.property
+#                             ^ punctuation.definition.annotation
+#                              ^ support.constant.dialect
+#                                        ^ entity.name.function.decorator
