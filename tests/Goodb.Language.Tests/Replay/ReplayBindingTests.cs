@@ -56,6 +56,27 @@ public sealed class ReplayBindingTests
         """;
 
     [Test]
+    public async Task A_state_between_two_moves_says_which_entity_a_reference_means()
+    {
+        var replay = Replayed.Run(
+            "create module a;\ncreate entity Customer { @primary id: Int; }\n"
+                + "create entity Client { @primary id: Int; }\n"
+                + "create entity Order { @primary id: Int; customer: Customer; }\ncreate module b;\n",
+            "rename entity a.Customer to b.Client;\nrename entity a.Order to b.Order;\n"
+        );
+
+        var between = replay.Steps.First(x => x.File.Path.Contains("0002")).After;
+
+        await Assert.That(replay.Diagnostics).IsEmpty();
+        await Assert
+            .That(string.Join(";", between.Targets.Select(x => $"{x.Owner}.{x.Member} {x.Target}")))
+            .IsEqualTo("a.Order.customer b.Client");
+        await Assert
+            .That(string.Join(";", replay.Final.Targets.Select(x => $"{x.Owner}.{x.Member} {x.Target}")))
+            .IsEqualTo("b.Order.customer b.Client");
+    }
+
+    [Test]
     public async Task A_reference_keeps_its_target_when_two_entities_move()
     {
         var state = Replayed.State(

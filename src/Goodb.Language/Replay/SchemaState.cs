@@ -25,7 +25,24 @@ internal sealed record SchemaState(
     /// states can be compared.
     /// </summary>
     public IReadOnlyList<EntityIdentity> Identities { get; init; } = [];
+
+    /// <summary>
+    /// Which entity each reference of a live entity means at this state. Between two moves the name that a reference is
+    /// written with does not say it: another entity may have it where the owner is. A reference that waits for an entity
+    /// of its name to show up is not among them.
+    /// </summary>
+    public IReadOnlyList<ReferenceTarget> Targets { get; init; } = [];
 }
+
+/// <summary>What a reference of a live entity means.</summary>
+/// <param name="Owner">The entity of the reference.</param>
+/// <param name="Member">The reference.</param>
+/// <param name="Target">The entity it means, live or kept, by the name it has at that state.</param>
+internal sealed record ReferenceTarget(
+    QualifiedEntityName Owner,
+    string Member,
+    QualifiedEntityName Target
+);
 
 /// <summary>A live entity, by its qualified name, and what it is from state to state.</summary>
 internal sealed record EntityIdentity(string Module, string Entity, int Id);
